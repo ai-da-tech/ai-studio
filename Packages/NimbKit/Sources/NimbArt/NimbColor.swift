@@ -2,22 +2,21 @@ import AppKit
 import SwiftUI
 
 /// Colours of Nimb's interface beyond the system ones, each with a night and a day value.
-/// The interface is neutral; violet is its one accent.
+/// The interface is monochrome: ink on a neutral surface. Colour is kept for meaning only,
+/// like signal lamps on an instrument panel: warm for what waits for the user, green and red for outcomes.
 public enum NimbColor {
-    /// The accent: progress, the thinking moon, the caret.
-    public static let accent = dynamic(night: 0x9B87FF, day: 0x6B55E8)
+    /// The mark and anything that moves while an agent works: the orbiting moon, the scan line, the caret.
+    public static let ink = dynamic(night: 0xE8E8EA, day: 0x18181B)
     /// What waits for the user: approvals and questions.
     public static let warm = dynamic(night: 0xFFB86B, day: 0xA85A0C)
-    /// Tool names, agent handles and other identifiers.
-    public static let identifier = dynamic(night: 0xB7A9FF, day: 0x5B45D6)
     public static let success = dynamic(night: 0x8FE3B0, day: 0x1E7A45)
     public static let failure = dynamic(night: 0xFF9D9D, day: 0xB42318)
+    /// Tool names, agent handles and other identifiers: ink, a step back from the text.
+    public static let identifier = dynamic(night: 0xCFCFD4, day: 0x2E2E33)
     /// Hairlines between rows and around cards.
-    public static let hairline = dynamic(night: 0x26252F, day: 0xE1E0E6)
-    /// The mark and other ink drawn in the text colour but without its pure black or white.
-    public static let ink = dynamic(night: 0xE6E4EE, day: 0x16151C)
-    /// The empty track behind progress bars.
-    public static let track = dynamic(night: 0x1F1E27, day: 0xE6E5EB)
+    public static let hairline = dynamic(night: 0x262629, day: 0xE2E2DF)
+    /// The empty track behind progress bars and the scan line.
+    public static let track = dynamic(night: 0x1F1F22, day: 0xE6E6E3)
 
     private static func dynamic(night: UInt32, day: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in

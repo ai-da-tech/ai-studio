@@ -128,7 +128,7 @@ private struct PanelFooter: View {
     }
 }
 
-/// A 2-point line across the top of the panel; while the agent works, a violet light sweeps along it.
+/// A 2-point line across the top of the panel; while the agent works, a light sweeps along it.
 private struct ScanBar: View {
     let isActive: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -139,12 +139,12 @@ private struct ScanBar: View {
                 Rectangle().fill(NimbColor.track)
                 if isActive {
                     if reduceMotion {
-                        Rectangle().fill(NimbColor.accent)
+                        Rectangle().fill(NimbColor.ink)
                     } else {
                         TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                             let phase = (context.date.timeIntervalSinceReferenceDate / 1.8).truncatingRemainder(dividingBy: 1)
                             let width = geometry.size.width * 0.4
-                            LinearGradient(colors: [.clear, NimbColor.accent, .clear], startPoint: .leading, endPoint: .trailing)
+                            LinearGradient(colors: [.clear, NimbColor.ink, .clear], startPoint: .leading, endPoint: .trailing)
                                 .frame(width: width)
                                 .offset(x: -width + phase * (geometry.size.width + width))
                         }

@@ -114,5 +114,5 @@ Activity watching, long-term memory, Telegram access, on-screen pointer, full co
 | Storage | SQLite |
 | Bundle ID | `io.github.rtmo0.nimb` |
 | Default icon | Lunar halo with mock moons (variant C); flat variant E at 16–32 px |
-| Visual style | "Instruments" (mockup B): neutral near-black or warm off-white with a faint grid, hairlines, one violet accent, monospaced labels; Liquid Glass sidebar and ask panel; the flat halo mark with a violet moon circling it while an agent thinks |
+| Visual style | "Instruments" (mockup B), monochrome: ink on a neutral near-black or warm off-white surface with a faint grid, hairlines, monospaced labels, graphite system accent; colour only for meaning (warm = waits for you, green/red = outcome); Liquid Glass sidebar and ask panel; the flat halo mark with two mock moons, one of which circles the ring while an agent thinks |
 | Alternate icons | Lunar halo A, B, D; Crown and Eclipse from the first series |

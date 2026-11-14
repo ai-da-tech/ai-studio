@@ -29,12 +29,12 @@ struct RunView: View {
 }
 
 extension RunView {
-    /// The answer with a caret in the accent colour while it still streams.
+    /// The answer with a caret in ink while it still streams.
     private var answer: AttributedString {
         var answer = AttributedString(transcript.text)
         if !transcript.isFinished {
             var caret = AttributedString(" ▍")
-            caret.foregroundColor = NimbColor.accent
+            caret.foregroundColor = NimbColor.ink
             answer += caret
         }
         return answer
