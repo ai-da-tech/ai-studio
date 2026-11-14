@@ -42,13 +42,14 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 **Done when** the empty app builds in CI and runs from the Dock.
 
-## Stage 1 — Agent core (1.5–2 weeks)
+## Stage 1 — Agent core (1.5–2 weeks) — in progress
 
-- `Providers` module: tool calling for the Anthropic API and OpenAI-compatible servers (OpenAI, DeepSeek, Ollama, LM Studio, OpenRouter); then ChatGPT and Claude Code subscriptions (ported from Siri+).
-- Permission UI: approve once, always for this agent and folder, or deny.
-- Built-in tools: files (read, Spotlight search), shell (always asks), clipboard, screenshot with text recognition, open app or link.
-- `Store` module: sessions in SQLite (GRDB).
-- The ⌃⌥Space panel runs the agent: streamed text, tool steps, approvals.
+- [x] `Providers` module: tool calling for the Anthropic API and OpenAI-compatible servers (OpenAI, DeepSeek, Ollama, LM Studio, OpenRouter).
+- [ ] ChatGPT and Claude Code subscriptions (ported from Siri+).
+- [ ] Permission UI: approve once, always for this agent and folder, or deny.
+- [ ] Built-in tools: files (read, Spotlight search), shell (always asks), clipboard, screenshot with text recognition, open app or link.
+- [ ] `Store` module: sessions in SQLite (GRDB).
+- [ ] The ⌃⌥Space panel runs the agent: streamed text, tool steps, approvals.
 
 **Done when** the agent reads a file, runs `git log` after approval and answers a question about the code.
 
