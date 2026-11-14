@@ -13,11 +13,11 @@ final class AskPanelController {
         if panel?.isVisible == true { close() } else { show() }
     }
 
-    func show() {
+    /// Opens the panel in the upper middle of `window`, or of the main screen when there is none.
+    func show(over window: NSWindow? = nil) {
         let panel = panel ?? makePanel()
         self.panel = panel
-        if let screen = NSScreen.main {
-            let frame = screen.visibleFrame
+        if let frame = window?.frame ?? NSScreen.main?.visibleFrame {
             panel.setFrameOrigin(NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.maxY - frame.height * 0.3))
         }
         panel.makeKeyAndOrderFront(nil)
@@ -45,7 +45,11 @@ final class AskPanelController {
         let hosting = NSHostingView(rootView: AskView { [weak self] in self?.close() })
         // A fixed panel: letting the hosting view resize the window during layout crashes AppKit.
         hosting.sizingOptions = []
-        panel.contentView = hosting
+        // AppKit's glass, not SwiftUI's: only it sees through a borderless window to what lies behind.
+        let glass = NSGlassEffectView()
+        glass.cornerRadius = 22
+        glass.contentView = hosting
+        panel.contentView = glass
         return panel
     }
 }
@@ -95,7 +99,6 @@ private struct AskView: View {
             PanelFooter(stepCount: isRunning ? transcript.steps.count : nil, maxSteps: agent.maxSteps)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onAppear { focused = true }
         .onExitCommand(perform: close)
     }

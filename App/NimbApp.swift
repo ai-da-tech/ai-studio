@@ -48,5 +48,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         hotKey = GlobalHotKey { [askPanel] in askPanel.toggle() }
+        #if DEBUG
+        // `-NimbShowAskPanel YES` opens the panel at launch over the main window, so a screenshot
+        // shows its glass against Nimb's own sky rather than whatever else is on screen.
+        if UserDefaults.standard.bool(forKey: "NimbShowAskPanel") {
+            Task { @MainActor [askPanel] in
+                try? await Task.sleep(for: .seconds(1))
+                askPanel.show(over: NSApp.windows.first { !($0 is NSPanel) && $0.isVisible })
+            }
+        }
+        #endif
     }
 }
