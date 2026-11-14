@@ -10,6 +10,8 @@ let package = Package(
         .library(name: "AgentKit", targets: ["AgentKit"]),
         // Model backends: the Claude API and OpenAI-compatible servers.
         .library(name: "Providers", targets: ["Providers"]),
+        // The agent's own tools: files, Spotlight, shell, clipboard, screenshot, open.
+        .library(name: "BuiltinTools", targets: ["BuiltinTools"]),
         // Drawing only: app icons and other artwork shared by the app and the icon renderer.
         .library(name: "NimbArt", targets: ["NimbArt"]),
         .executable(name: "nimb-render-icons", targets: ["RenderIcons"])
@@ -17,9 +19,11 @@ let package = Package(
     targets: [
         .target(name: "AgentKit"),
         .target(name: "Providers", dependencies: ["AgentKit"]),
+        .target(name: "BuiltinTools", dependencies: ["AgentKit"]),
         .target(name: "NimbArt"),
         .executableTarget(name: "RenderIcons", dependencies: ["NimbArt"]),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
-        .testTarget(name: "ProvidersTests", dependencies: ["Providers"])
+        .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
+        .testTarget(name: "BuiltinToolsTests", dependencies: ["BuiltinTools"])
     ]
 )

@@ -8,7 +8,7 @@ public protocol PermissionGate: Sendable {
     func decide(_ call: ToolCall, spec: ToolSpec) async -> PermissionDecision
 }
 
-/// Runs tools up to `autoAllow` risk on its own and asks about the rest.
+/// Runs tools up to `autoAllow` risk on its own and asks about the rest, and about every tool that always asks.
 /// The default asks about nothing and denies everything above reading.
 public struct RiskPolicy: PermissionGate {
     public let autoAllow: ToolRisk
@@ -23,6 +23,6 @@ public struct RiskPolicy: PermissionGate {
     }
 
     public func decide(_ call: ToolCall, spec: ToolSpec) async -> PermissionDecision {
-        spec.risk <= autoAllow ? .allow : await ask(call, spec)
+        spec.risk <= autoAllow && !spec.alwaysAsks ? .allow : await ask(call, spec)
     }
 }

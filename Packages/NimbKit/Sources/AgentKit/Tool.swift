@@ -19,12 +19,22 @@ public struct ToolSpec: Sendable, Equatable, Codable {
     /// JSON Schema of the arguments.
     public let inputSchema: JSONValue
     public let risk: ToolRisk
+    /// Asks before every call, whatever the risk and whatever the user allowed before:
+    /// the shell, which can do anything, and the screenshot, which sees everything on screen.
+    public let alwaysAsks: Bool
 
-    public init(name: String, description: String, inputSchema: JSONValue = .object(["type": .string("object")]), risk: ToolRisk) {
+    public init(
+        name: String,
+        description: String,
+        inputSchema: JSONValue = .object(["type": .string("object")]),
+        risk: ToolRisk,
+        alwaysAsks: Bool = false
+    ) {
         self.name = name
         self.description = description
         self.inputSchema = inputSchema
         self.risk = risk
+        self.alwaysAsks = alwaysAsks
     }
 }
 

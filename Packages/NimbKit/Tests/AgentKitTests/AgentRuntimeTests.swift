@@ -186,6 +186,17 @@ private let profile = AgentProfile(id: "test", displayName: "Test", systemPrompt
     }
 }
 
+@Test func aToolThatAlwaysAsksIsNeverRunUnasked() async {
+    let screenshot = ToolSpec(name: "screenshot", description: "", risk: .read, alwaysAsks: true)
+    let asked = Mutex(false)
+    let policy = RiskPolicy { _, _ in
+        asked.withLock { $0 = true }
+        return .deny
+    }
+    #expect(await policy.decide(ToolCall(id: "1", name: "screenshot"), spec: screenshot) == .deny)
+    #expect(asked.withLock { $0 })
+}
+
 @Test func toolRisksAreOrdered() {
     #expect(ToolRisk.read < .write)
     #expect(ToolRisk.write < .external)
