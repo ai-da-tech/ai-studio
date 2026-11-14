@@ -1,0 +1,28 @@
+public enum PermissionDecision: Sendable {
+    case allow
+    case deny
+}
+
+/// Decides, before every tool call, whether it may run.
+public protocol PermissionGate: Sendable {
+    func decide(_ call: ToolCall, spec: ToolSpec) async -> PermissionDecision
+}
+
+/// Runs tools up to `autoAllow` risk on its own and asks about the rest.
+/// The default asks about nothing and denies everything above reading.
+public struct RiskPolicy: PermissionGate {
+    public let autoAllow: ToolRisk
+    public let ask: @Sendable (ToolCall, ToolSpec) async -> PermissionDecision
+
+    public init(
+        autoAllow: ToolRisk = .read,
+        ask: @escaping @Sendable (ToolCall, ToolSpec) async -> PermissionDecision = { _, _ in .deny }
+    ) {
+        self.autoAllow = autoAllow
+        self.ask = ask
+    }
+
+    public func decide(_ call: ToolCall, spec: ToolSpec) async -> PermissionDecision {
+        spec.risk <= autoAllow ? .allow : await ask(call, spec)
+    }
+}
