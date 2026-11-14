@@ -29,7 +29,7 @@ final class AskPanelController {
 
     private func makePanel() -> NSPanel {
         let panel = KeyPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 680, height: 76),
+            contentRect: NSRect(x: 0, y: 0, width: 680, height: 104),
             styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -61,24 +61,53 @@ private final class KeyPanel: NSPanel {
 
 private struct AskView: View {
     let close: () -> Void
+    var agent = AgentProfile.general
     @State private var question = ""
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 14) {
-            HaloMark().frame(width: 34, height: 34)
-            TextField("Ask \(AgentProfile.general.displayName)…", text: $question)
-                .textFieldStyle(.plain)
-                .font(.title3)
-                .focused($focused)
-                .onSubmit {
-                    // Stage 1 (docs/ROADMAP.md) runs the agent here.
-                }
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                HaloMark().frame(width: 34, height: 34)
+                TextField("Ask \(agent.displayName)…", text: $question)
+                    .textFieldStyle(.plain)
+                    .font(.title3)
+                    .focused($focused)
+                    .onSubmit {
+                        // Stage 1 (docs/ROADMAP.md) runs the agent here.
+                    }
+                AgentChip(agent: agent)
+            }
+            .padding(.horizontal, 18)
+            .frame(maxHeight: .infinity)
+            Divider()
+            HStack {
+                Text("↩ ask")
+                Spacer()
+                Text("esc close")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 18)
+            .frame(height: 32)
         }
-        .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onAppear { focused = true }
         .onExitCommand(perform: close)
+    }
+}
+
+/// Who answers: the agent's handle and, once one is chosen, its model.
+private struct AgentChip: View {
+    let agent: AgentProfile
+
+    var body: some View {
+        Text(verbatim: agent.model.isEmpty ? "@\(agent.id)" : "@\(agent.id) · \(agent.model)")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }

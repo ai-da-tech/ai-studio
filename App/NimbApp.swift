@@ -6,7 +6,7 @@ struct NimbApp: App {
 
     var body: some Scene {
         Window("Nimb", id: "main") {
-            MainWindow()
+            MainWindow(askPanel: appDelegate.askPanel)
         }
         .defaultSize(width: 1100, height: 720)
         .windowResizability(.contentMinSize)
@@ -20,12 +20,17 @@ struct NimbApp: App {
     }
 }
 
+/// The menu bar menu: what Nimb is doing, then the ways in.
 private struct StatusMenu: View {
     let askPanel: AskPanelController
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Ask Nimb… (⌃⌥Space)") { askPanel.show() }
+        // Stage 5 (docs/ROADMAP.md) fills this with running agents and the approval queue.
+        Text("No agents running")
+        Divider()
+        Button("Ask…") { askPanel.show() }
+            .keyboardShortcut(.space, modifiers: [.control, .option])
         Button("Open Nimb") {
             openWindow(id: "main")
             NSApp.activate()

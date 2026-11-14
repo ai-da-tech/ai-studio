@@ -18,6 +18,30 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         }
     }
 
+    /// One line under the title saying what the section is for.
+    var subtitle: LocalizedStringKey {
+        switch self {
+        case .feed: "What agents did while you were away"
+        case .chats: "Conversations with agents"
+        case .meetings: "Calls Nimb listened to"
+        case .automations: "When something happens: which agent, and what it does"
+        case .agents: "Model, instructions, tools and limits of each agent"
+        case .tools: "Built-in and MCP tools, and what they may do"
+        case .memory: "What Nimb remembers about you"
+        }
+    }
+
+    /// When the section starts working, by docs/ROADMAP.md.
+    var arrives: LocalizedStringKey {
+        switch self {
+        case .tools: "Arrives with MCP support."
+        case .chats, .agents: "Arrives with the first full interface."
+        case .meetings: "Arrives with call support."
+        case .feed, .automations: "Arrives with automations."
+        case .memory: "Arrives after the first release."
+        }
+    }
+
     var symbol: String {
         switch self {
         case .feed: "list.bullet.below.rectangle"
@@ -32,6 +56,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 }
 
 struct MainWindow: View {
+    let askPanel: AskPanelController
     @State private var selection: SidebarItem? = .feed
 
     var body: some View {
@@ -40,23 +65,59 @@ struct MainWindow: View {
                 Label(item.title, systemImage: item.symbol)
                     .tag(item)
             }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 220)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 232)
             .safeAreaInset(edge: .top) {
                 HStack(spacing: 10) {
-                    HaloMark().frame(width: 22, height: 22)
+                    HaloMark().frame(width: 24, height: 24)
                     Text("Nimb").font(.headline)
                     Spacer()
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
             }
+            .safeAreaInset(edge: .bottom) {
+                ActivityCard()
+                    .padding(12)
+            }
         } detail: {
-            ContentUnavailableView(
-                selection?.title ?? "Nimb",
-                systemImage: selection?.symbol ?? "circle",
-                description: Text("Arrives in a later stage of docs/ROADMAP.md.")
-            )
+            let item = selection ?? .feed
+            ContentUnavailableView {
+                Label(item.title, systemImage: item.symbol)
+            } description: {
+                Text(item.arrives)
+            }
+            .navigationTitle(item.title)
+            .navigationSubtitle(item.subtitle)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        askPanel.show()
+                    } label: {
+                        Label("Ask", systemImage: "circle.circle")
+                    }
+                    .help("Ask Nimb (⌃⌥Space)")
+                }
+            }
         }
         .frame(minWidth: 760, minHeight: 480)
+    }
+}
+
+/// What runs in the background, at the foot of the sidebar.
+private struct ActivityCard: View {
+    var body: some View {
+        // Stage 5 (docs/ROADMAP.md) shows running agents and the next call here.
+        HStack(spacing: 8) {
+            Circle()
+                .fill(.secondary)
+                .frame(width: 8, height: 8)
+                .accessibilityHidden(true)
+            Text("No agents running")
+                .font(.callout)
+            Spacer()
+        }
+        .foregroundStyle(.secondary)
+        .padding(12)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }

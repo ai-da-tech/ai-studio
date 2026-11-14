@@ -1,0 +1,289 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты"
+          }
+        }
+      }
+    },
+    "Arrives after the first release.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Появится после первого релиза."
+          }
+        }
+      }
+    },
+    "Arrives with MCP support.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Появится вместе с поддержкой MCP."
+          }
+        }
+      }
+    },
+    "Arrives with automations.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Появится вместе с автоматизациями."
+          }
+        }
+      }
+    },
+    "Arrives with call support.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Появится вместе с поддержкой созвонов."
+          }
+        }
+      }
+    },
+    "Arrives with the first full interface.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Появится в первой полной версии интерфейса."
+          }
+        }
+      }
+    },
+    "Ask": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросить"
+          }
+        }
+      }
+    },
+    "Ask %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросить %@…"
+          }
+        }
+      }
+    },
+    "Ask Nimb (⌃⌥Space)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросить Nimb (⌃⌥Space)"
+          }
+        }
+      }
+    },
+    "Ask…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросить…"
+          }
+        }
+      }
+    },
+    "Automations": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматизации"
+          }
+        }
+      }
+    },
+    "Built-in and MCP tools, and what they may do": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенные инструменты и MCP и что им разрешено"
+          }
+        }
+      }
+    },
+    "Calls Nimb listened to": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Созвоны, которые слушал Nimb"
+          }
+        }
+      }
+    },
+    "Chats": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чаты"
+          }
+        }
+      }
+    },
+    "Conversations with agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разговоры с агентами"
+          }
+        }
+      }
+    },
+    "Feed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лента"
+          }
+        }
+      }
+    },
+    "Meetings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встречи"
+          }
+        }
+      }
+    },
+    "Memory": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Память"
+          }
+        }
+      }
+    },
+    "Model, instructions, tools and limits of each agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель, инструкции, инструменты и лимиты каждого агента"
+          }
+        }
+      }
+    },
+    "Nimb": {
+      "shouldTranslate": false
+    },
+    "No agents running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты не работают"
+          }
+        }
+      }
+    },
+    "Open Nimb": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть Nimb"
+          }
+        }
+      }
+    },
+    "Quit Nimb": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выйти из Nimb"
+          }
+        }
+      }
+    },
+    "Tools": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инструменты"
+          }
+        }
+      }
+    },
+    "What Nimb remembers about you": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что Nimb помнит о вас"
+          }
+        }
+      }
+    },
+    "What agents did while you were away": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что агенты сделали без вас"
+          }
+        }
+      }
+    },
+    "When something happens: which agent, and what it does": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда что-то происходит — какой агент и что делает"
+          }
+        }
+      }
+    },
+    "esc close": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "esc закрыть"
+          }
+        }
+      }
+    },
+    "↩ ask": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↩ спросить"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
