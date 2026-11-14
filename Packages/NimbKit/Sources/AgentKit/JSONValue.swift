@@ -1,3 +1,5 @@
+import Foundation
+
 /// Any JSON value: tool arguments, tool input schemas and other provider-neutral payloads.
 public enum JSONValue: Sendable, Equatable, Codable {
     case null
@@ -42,5 +44,30 @@ public enum JSONValue: Sendable, Equatable, Codable {
 
     public var stringValue: String? {
         if case .string(let value) = self { value } else { nil }
+    }
+
+    public var arrayValue: [JSONValue]? {
+        if case .array(let value) = self { value } else { nil }
+    }
+
+    public var objectValue: [String: JSONValue]? {
+        if case .object(let value) = self { value } else { nil }
+    }
+
+    public var numberValue: Double? {
+        if case .number(let value) = self { value } else { nil }
+    }
+
+    /// Parses JSON text.
+    public init(json data: Data) throws {
+        self = try JSONDecoder().decode(JSONValue.self, from: data)
+    }
+
+    /// JSON text with sorted keys, so the same value always gives the same bytes.
+    public func json() -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        // Encoding a JSONValue cannot fail: it holds only JSON types.
+        return (try? encoder.encode(self)) ?? Data("null".utf8)
     }
 }

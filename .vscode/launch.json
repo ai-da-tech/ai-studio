@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:nimb}/Packages/NimbKit",
+            "name": "Debug nimb-render-icons (Packages/NimbKit)",
+            "target": "nimb-render-icons",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug nimb-render-icons (Packages/NimbKit)"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:nimb}/Packages/NimbKit",
+            "name": "Release nimb-render-icons (Packages/NimbKit)",
+            "target": "nimb-render-icons",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release nimb-render-icons (Packages/NimbKit)"
+        }
+    ]
+}

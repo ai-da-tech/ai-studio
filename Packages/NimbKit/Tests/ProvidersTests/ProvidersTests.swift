@@ -1,0 +1,205 @@
+import AgentKit
+import Foundation
+import Testing
+@testable import Providers
+
+/// Feeds raw SSE text through the line parser and a decoder.
+private func decode<Decoder>(_ text: String, with decoder: inout Decoder, _ consume: (inout Decoder, ServerSentEvent) throws -> [ModelEvent]) throws -> [ModelEvent] {
+    var parser = SSELineParser()
+    var events: [ModelEvent] = []
+    for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        if let event = parser.consume(line) { events += try consume(&decoder, event) }
+    }
+    return events
+}
+
+private func turn(_ events: [ModelEvent]) -> ModelTurn? {
+    if case .finished(let turn) = events.last { turn } else { nil }
+}
+
+private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", risk: .read)]
+
+@Suite struct SSELineParserTests {
+    @Test func namedAndUnnamedEvents() {
+        var parser = SSELineParser()
+        #expect(parser.consume("event: ping") == nil)
+        #expect(parser.consume("data: {}") == ServerSentEvent(name: "ping", data: "{}"))
+        #expect(parser.consume(": comment") == nil)
+        #expect(parser.consume("data:[DONE]") == ServerSentEvent(name: nil, data: "[DONE]"))
+    }
+
+    @Test func errorBodiesGiveTheirMessage() {
+        #expect(ServerSentEvents.errorMessage(in: Data(#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#.utf8)) == "invalid x-api-key")
+        #expect(ServerSentEvents.errorMessage(in: Data("Bad Gateway".utf8)) == "Bad Gateway")
+    }
+}
+
+@Suite struct AnthropicTests {
+    @Test func aToolTurnKeepsThinkingTextAndCallInOrder() throws {
+        let stream = """
+        event: message_start
+        data: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","content":[]}}
+
+        event: content_block_start
+        data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}
+
+        event: content_block_delta
+        data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig=="}}
+
+        event: content_block_stop
+        data: {"type":"content_block_stop","index":0}
+
+        event: content_block_start
+        data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}
+
+        event: content_block_delta
+        data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Let me "}}
+
+        event: content_block_delta
+        data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"look."}}
+
+        event: content_block_start
+        data: {"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"toolu_1","name":"read_file","input":{}}}
+
+        event: content_block_delta
+        data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{\\"path\\": \\"READ"}}
+
+        event: content_block_delta
+        data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"ME.md\\"}"}}
+
+        event: message_delta
+        data: {"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":40}}
+
+        event: message_stop
+        data: {"type":"message_stop"}
+        """
+        var decoder = AnthropicStreamDecoder()
+        let events = try decode(stream, with: &decoder) { try $0.consume($1) }
+
+        #expect(events.prefix(2) == [.text("Let me "), .text("look.")])
+        let finished = try #require(turn(events))
+        #expect(finished.stopReason == .toolUse)
+        #expect(finished.parts == [
+            .opaque(provider: "anthropic", block: .object(["type": .string("thinking"), "thinking": .string(""), "signature": .string("sig==")])),
+            .text("Let me look."),
+            .toolCall(ToolCall(id: "toolu_1", name: "read_file", arguments: .object(["path": .string("README.md")])))
+        ])
+    }
+
+    @Test func aStreamedErrorThrows() {
+        var decoder = AnthropicStreamDecoder()
+        #expect(throws: ProviderError.api(type: "overloaded_error", message: "Overloaded")) {
+            _ = try decoder.consume(ServerSentEvent(name: "error", data: #"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#))
+        }
+    }
+
+    @Test func blocksOfADeclinedAttemptAreDropped() {
+        let thinking = MessagePart.opaque(provider: "anthropic", block: .object(["type": .string("thinking")]))
+        let fallback = MessagePart.opaque(provider: "anthropic", block: .object(["type": .string("fallback")]))
+        let call = MessagePart.toolCall(ToolCall(id: "1", name: "read_file"))
+        let parts = AnthropicStreamDecoder.droppingDeclinedPartial([thinking, .text("Partial"), call, fallback, thinking, .text("Rest")])
+        #expect(parts == [.text("Partial"), fallback, thinking, .text("Rest")])
+    }
+
+    @Test func requestBodyJoinsToolResultsWithTheNextUserTurn() {
+        let thinking = JSONValue.object(["type": .string("thinking"), "thinking": .string(""), "signature": .string("s")])
+        let call = ToolCall(id: "toolu_1", name: "read_file", arguments: .object(["path": .string("a")]))
+        let request = ModelRequest(
+            model: "claude-opus-5-5",
+            system: "Be brief.",
+            messages: [
+                .user("Read a"),
+                ModelMessage(role: .assistant, parts: [.opaque(provider: "anthropic", block: thinking), .opaque(provider: "openai", block: .null), .toolCall(call)]),
+                ModelMessage(role: .tool, parts: [.toolResult(callID: "toolu_1", result: ToolResult("no such file", isError: true))]),
+                .user("Try b")
+            ],
+            tools: tools,
+            maxTokens: 64000
+        )
+        let body = AnthropicBackend.body(for: request)
+        #expect(body["system"] == .string("Be brief."))
+        #expect(body["fallbacks"] == .string("default"))
+        #expect(body["tools"]?.arrayValue?.first?["input_schema"] == .object(["type": .string("object")]))
+        let messages = body["messages"]?.arrayValue ?? []
+        #expect(messages.count == 3)
+        #expect(messages[1]["content"] == .array([thinking, .object(["type": .string("tool_use"), "id": .string("toolu_1"), "name": .string("read_file"), "input": .object(["path": .string("a")])])]))
+        #expect(messages[2]["content"] == .array([
+            .object(["type": .string("tool_result"), "tool_use_id": .string("toolu_1"), "content": .string("no such file"), "is_error": .bool(true)]),
+            .object(["type": .string("text"), "text": .string("Try b")])
+        ]))
+    }
+
+    @Test func headersAndFallbacksDependOnTheModel() {
+        let backend = AnthropicBackend(apiKey: "key")
+        let opus = backend.makeURLRequest(ModelRequest(model: "claude-opus-5-5", system: "", messages: [.user("Hi")], tools: [], maxTokens: 1000))
+        #expect(opus.url?.absoluteString == "https://api.anthropic.com/v1/messages")
+        #expect(opus.value(forHTTPHeaderField: "x-api-key") == "key")
+        #expect(opus.value(forHTTPHeaderField: "anthropic-version") == "2026-10-21")
+        #expect(opus.value(forHTTPHeaderField: "anthropic-beta") == "server-side-fallback-2026-07-01")
+        let haiku = backend.makeURLRequest(ModelRequest(model: "claude-haiku-5-5", system: "", messages: [.user("Hi")], tools: [], maxTokens: 1000))
+        #expect(haiku.value(forHTTPHeaderField: "anthropic-beta") == nil)
+        #expect(AnthropicBackend.body(for: ModelRequest(model: "claude-haiku-5-5", system: "", messages: [], tools: [], maxTokens: 1))["fallbacks"] == nil)
+    }
+}
+
+@Suite struct OpenAICompatibleTests {
+    @Test func toolCallsArriveInPieces() throws {
+        let stream = """
+        data: {"choices":[{"index":0,"delta":{"role":"assistant","content":"Reading"}}]}
+
+        data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"read_file","arguments":""}}]}}]}
+
+        data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\\"path\\":"}}]}}]}
+
+        data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\"a\\"}"}}]}}]}
+
+        data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+
+        data: [DONE]
+        """
+        var decoder = OpenAIStreamDecoder()
+        let events = try decode(stream, with: &decoder) { try $0.consume($1) }
+        #expect(try decoder.finish().isEmpty)
+
+        #expect(events.first == .text("Reading"))
+        let finished = try #require(turn(events))
+        #expect(finished.stopReason == .toolUse)
+        #expect(finished.parts == [.text("Reading"), .toolCall(ToolCall(id: "call_1", name: "read_file", arguments: .object(["path": .string("a")])))])
+    }
+
+    @Test func aStreamWithoutDoneStillFinishes() throws {
+        var decoder = OpenAIStreamDecoder()
+        _ = try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"content":"Hi"},"finish_reason":"stop"}]}"#))
+        #expect(try decoder.finish() == [.finished(ModelTurn(parts: [.text("Hi")], stopReason: .endTurn))])
+    }
+
+    @Test func requestBodyUsesToolMessagesAndTheServersLimitField() {
+        let call = ToolCall(id: "call_1", name: "read_file", arguments: .object(["path": .string("a")]))
+        let request = ModelRequest(
+            model: "gpt-5",
+            system: "Be brief.",
+            messages: [
+                .user("Read a"),
+                ModelMessage(role: .assistant, parts: [.opaque(provider: "anthropic", block: .null), .toolCall(call)]),
+                ModelMessage(role: .tool, parts: [.toolResult(callID: "call_1", result: ToolResult("text"))])
+            ],
+            tools: tools,
+            maxTokens: 2000
+        )
+        let body = OpenAICompatibleBackend.body(for: request, outputLimitField: .maxCompletionTokens)
+        #expect(body["max_completion_tokens"] == .number(2000))
+        #expect(body["max_tokens"] == nil)
+        #expect(body["tools"]?.arrayValue?.first?["function"]?["name"] == .string("read_file"))
+        let messages = body["messages"]?.arrayValue ?? []
+        #expect(messages.map { $0["role"]?.stringValue } == ["system", "user", "assistant", "tool"])
+        #expect(messages[2]["content"] == .null)
+        #expect(messages[2]["tool_calls"]?.arrayValue?.first?["function"]?["arguments"] == .string(#"{"path":"a"}"#))
+        #expect(messages[3] == .object(["role": .string("tool"), "tool_call_id": .string("call_1"), "content": .string("text")]))
+    }
+
+    @Test func localServersNeedNoKey() {
+        let request = OpenAICompatibleBackend(server: .ollama).makeURLRequest(ModelRequest(model: "llama", system: "", messages: [], tools: [], maxTokens: 1))
+        #expect(request.url?.absoluteString == "http://localhost:11434/v1/chat/completions")
+        #expect(request.value(forHTTPHeaderField: "authorization") == nil)
+    }
+}

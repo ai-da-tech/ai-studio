@@ -1,0 +1,214 @@
+import AgentKit
+import Foundation
+
+/// The Claude API's Messages endpoint, streamed. Thinking and other Claude-only blocks travel through the
+/// conversation as `.opaque` parts and go back unchanged, which tool loops on current models require.
+public struct AnthropicBackend: ModelBackend {
+    public static let defaultModel = "claude-opus-5-5"
+    static let apiVersion = "2026-10-21"
+    static let provider = "anthropic"
+    /// Models that take server-side fallbacks: when a safety classifier declines, the API retries on another model.
+    static let fallbackModels: Set<String> = ["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"]
+    static let fallbackBeta = "server-side-fallback-2026-07-01"
+
+    public let apiKey: String
+    public let baseURL: URL
+    let session: URLSession
+
+    public init(apiKey: String, baseURL: URL = URL(string: "https://api.anthropic.com")!, session: URLSession = .shared) {
+        self.apiKey = apiKey
+        self.baseURL = baseURL
+        self.session = session
+    }
+
+    public func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
+        let urlRequest = makeURLRequest(request)
+        let session = session
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    var decoder = AnthropicStreamDecoder()
+                    for try await event in ServerSentEvents.stream(urlRequest, session: session) {
+                        for output in try decoder.consume(event) { continuation.yield(output) }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    func makeURLRequest(_ request: ModelRequest) -> URLRequest {
+        var urlRequest = URLRequest(url: baseURL.appending(path: "v1/messages"))
+        urlRequest.httpMethod = "POST"
+        urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
+        urlRequest.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+        urlRequest.setValue(Self.apiVersion, forHTTPHeaderField: "anthropic-version")
+        if Self.fallbackModels.contains(request.model) {
+            urlRequest.setValue(Self.fallbackBeta, forHTTPHeaderField: "anthropic-beta")
+        }
+        urlRequest.httpBody = Self.body(for: request).json()
+        return urlRequest
+    }
+
+    static func body(for request: ModelRequest) -> JSONValue {
+        var body: [String: JSONValue] = [
+            "model": .string(request.model),
+            "max_tokens": .number(Double(request.maxTokens)),
+            "stream": .bool(true),
+            "messages": .array(messages(request.messages))
+        ]
+        if !request.system.isEmpty { body["system"] = .string(request.system) }
+        if !request.tools.isEmpty {
+            body["tools"] = .array(request.tools.map { tool in
+                .object(["name": .string(tool.name), "description": .string(tool.description), "input_schema": tool.inputSchema])
+            })
+        }
+        if fallbackModels.contains(request.model) { body["fallbacks"] = .string("default") }
+        return .object(body)
+    }
+
+    /// Claude's messages: tool results go in a user turn, and turns of the same role are joined,
+    /// so a tool turn followed by the user's next message becomes one user turn.
+    static func messages(_ messages: [ModelMessage]) -> [JSONValue] {
+        var result: [(role: String, content: [JSONValue])] = []
+        for message in messages {
+            let role = message.role == .assistant ? "assistant" : "user"
+            let content = message.parts.compactMap(block)
+            guard !content.isEmpty else { continue }
+            if result.last?.role == role {
+                result[result.count - 1].content += content
+            } else {
+                result.append((role, content))
+            }
+        }
+        return result.map { .object(["role": .string($0.role), "content": .array($0.content)]) }
+    }
+
+    static func block(_ part: MessagePart) -> JSONValue? {
+        switch part {
+        case .text(let text):
+            return text.isEmpty ? nil : .object(["type": .string("text"), "text": .string(text)])
+        case .toolCall(let call):
+            return .object(["type": .string("tool_use"), "id": .string(call.id), "name": .string(call.name), "input": call.arguments])
+        case .toolResult(let callID, let result):
+            var block: [String: JSONValue] = ["type": .string("tool_result"), "tool_use_id": .string(callID), "content": .string(result.content)]
+            if result.isError { block["is_error"] = .bool(true) }
+            return .object(block)
+        case .opaque(let provider, let block):
+            return provider == Self.provider ? block : nil
+        }
+    }
+}
+
+/// Folds the Messages API's stream into `ModelEvent`s: text as it arrives, and at `message_stop` the whole turn.
+struct AnthropicStreamDecoder {
+    private enum Block {
+        case text(String)
+        case toolUse(id: String, name: String, json: String)
+        /// Thinking, a fallback marker or any other block, rebuilt field by field from its deltas.
+        case other([String: JSONValue])
+    }
+
+    private var blocks: [Int: Block] = [:]
+    private var stopReason: StopReason = .endTurn
+
+    mutating func consume(_ event: ServerSentEvent) throws -> [ModelEvent] {
+        let json = try JSONValue(json: Data(event.data.utf8))
+        switch json["type"]?.stringValue {
+        case "content_block_start":
+            guard let index = json["index"]?.numberValue.map(Int.init), let block = json["content_block"]?.objectValue else { return [] }
+            switch block["type"]?.stringValue {
+            case "text":
+                let text = block["text"]?.stringValue ?? ""
+                blocks[index] = .text(text)
+                return text.isEmpty ? [] : [.text(text)]
+            case "tool_use":
+                blocks[index] = .toolUse(id: block["id"]?.stringValue ?? "", name: block["name"]?.stringValue ?? "", json: "")
+            default:
+                blocks[index] = .other(block)
+            }
+            return []
+        case "content_block_delta":
+            guard let index = json["index"]?.numberValue.map(Int.init), let delta = json["delta"], let block = blocks[index] else { return [] }
+            switch (block, delta["type"]?.stringValue) {
+            case (.text(let text), "text_delta"):
+                let fragment = delta["text"]?.stringValue ?? ""
+                blocks[index] = .text(text + fragment)
+                return [.text(fragment)]
+            case (.toolUse(let id, let name, let partial), "input_json_delta"):
+                blocks[index] = .toolUse(id: id, name: name, json: partial + (delta["partial_json"]?.stringValue ?? ""))
+            case (.other(var fields), "thinking_delta"):
+                fields["thinking"] = .string((fields["thinking"]?.stringValue ?? "") + (delta["thinking"]?.stringValue ?? ""))
+                blocks[index] = .other(fields)
+            case (.other(var fields), "signature_delta"):
+                fields["signature"] = delta["signature"]
+                blocks[index] = .other(fields)
+            default:
+                break
+            }
+            return []
+        case "message_delta":
+            if let reason = json["delta"]?["stop_reason"]?.stringValue { stopReason = Self.stopReason(reason) }
+            return []
+        case "message_stop":
+            return [.finished(ModelTurn(parts: try finalParts(), stopReason: stopReason))]
+        case "error":
+            throw ProviderError.api(
+                type: json["error"]?["type"]?.stringValue ?? "error",
+                message: json["error"]?["message"]?.stringValue ?? event.data
+            )
+        default:
+            // message_start, content_block_stop, ping.
+            return []
+        }
+    }
+
+    private func finalParts() throws -> [MessagePart] {
+        var parts: [MessagePart] = []
+        for index in blocks.keys.sorted() {
+            switch blocks[index]! {
+            case .text(let text):
+                if !text.isEmpty { parts.append(.text(text)) }
+            case .toolUse(let id, let name, let json):
+                let arguments: JSONValue
+                if json.isEmpty {
+                    arguments = .object([:])
+                } else {
+                    do {
+                        arguments = try JSONValue(json: Data(json.utf8))
+                    } catch {
+                        throw ProviderError.invalidResponse("tool input for \(name) is not JSON")
+                    }
+                }
+                parts.append(.toolCall(ToolCall(id: id, name: name, arguments: arguments)))
+            case .other(let fields):
+                parts.append(.opaque(provider: AnthropicBackend.provider, block: .object(fields)))
+            }
+        }
+        return Self.droppingDeclinedPartial(parts)
+    }
+
+    /// After a classifier declines mid-output and a fallback model continues, the blocks before the last
+    /// `fallback` marker other than text belong to the declined attempt and must not be sent back.
+    static func droppingDeclinedPartial(_ parts: [MessagePart]) -> [MessagePart] {
+        guard let boundary = parts.lastIndex(where: { opaqueType($0) == "fallback" }) else { return parts }
+        let kept = parts[..<boundary].filter { if case .text = $0 { true } else { false } }
+        return kept + parts[boundary...]
+    }
+
+    private static func opaqueType(_ part: MessagePart) -> String? {
+        if case .opaque(_, let block) = part { block["type"]?.stringValue } else { nil }
+    }
+
+    static func stopReason(_ reason: String) -> StopReason {
+        switch reason {
+        case "tool_use": .toolUse
+        case "max_tokens", "model_context_window_exceeded": .maxTokens
+        case "refusal": .refusal
+        default: .endTurn
+        }
+    }
+}

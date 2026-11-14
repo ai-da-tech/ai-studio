@@ -1,0 +1,186 @@
+import AgentKit
+import Foundation
+
+/// Any server that speaks OpenAI's streamed Chat Completions: OpenAI itself, DeepSeek, OpenRouter,
+/// and local servers such as Ollama and LM Studio.
+public struct OpenAICompatibleBackend: ModelBackend {
+    /// How a server names the output limit: OpenAI's current models want `max_completion_tokens`,
+    /// most other servers still read `max_tokens`.
+    public enum OutputLimitField: String, Sendable {
+        case maxTokens = "max_tokens"
+        case maxCompletionTokens = "max_completion_tokens"
+    }
+
+    public struct Server: Sendable, Equatable {
+        public var baseURL: URL
+        public var outputLimitField: OutputLimitField
+
+        public init(baseURL: URL, outputLimitField: OutputLimitField = .maxTokens) {
+            self.baseURL = baseURL
+            self.outputLimitField = outputLimitField
+        }
+
+        public static let openAI = Server(baseURL: URL(string: "https://api.openai.com/v1")!, outputLimitField: .maxCompletionTokens)
+        public static let deepSeek = Server(baseURL: URL(string: "https://api.deepseek.com/v1")!)
+        public static let openRouter = Server(baseURL: URL(string: "https://openrouter.ai/api/v1")!)
+        public static let ollama = Server(baseURL: URL(string: "http://localhost:11434/v1")!)
+        public static let lmStudio = Server(baseURL: URL(string: "http://localhost:1234/v1")!)
+    }
+
+    public let server: Server
+    /// Local servers need none.
+    public let apiKey: String?
+    let session: URLSession
+
+    public init(server: Server, apiKey: String? = nil, session: URLSession = .shared) {
+        self.server = server
+        self.apiKey = apiKey
+        self.session = session
+    }
+
+    public func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
+        let urlRequest = makeURLRequest(request)
+        let session = session
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    var decoder = OpenAIStreamDecoder()
+                    for try await event in ServerSentEvents.stream(urlRequest, session: session) {
+                        for output in try decoder.consume(event) { continuation.yield(output) }
+                    }
+                    // Some servers close the stream without `[DONE]`.
+                    for output in try decoder.finish() { continuation.yield(output) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    func makeURLRequest(_ request: ModelRequest) -> URLRequest {
+        var urlRequest = URLRequest(url: server.baseURL.appending(path: "chat/completions"))
+        urlRequest.httpMethod = "POST"
+        urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
+        if let apiKey, !apiKey.isEmpty {
+            urlRequest.setValue("Bearer \(apiKey)", forHTTPHeaderField: "authorization")
+        }
+        urlRequest.httpBody = Self.body(for: request, outputLimitField: server.outputLimitField).json()
+        return urlRequest
+    }
+
+    static func body(for request: ModelRequest, outputLimitField: OutputLimitField) -> JSONValue {
+        var messages: [JSONValue] = []
+        if !request.system.isEmpty {
+            messages.append(.object(["role": .string("system"), "content": .string(request.system)]))
+        }
+        messages += request.messages.flatMap(Self.messages)
+        var body: [String: JSONValue] = [
+            "model": .string(request.model),
+            "stream": .bool(true),
+            "messages": .array(messages),
+            outputLimitField.rawValue: .number(Double(request.maxTokens))
+        ]
+        if !request.tools.isEmpty {
+            body["tools"] = .array(request.tools.map { tool in
+                .object([
+                    "type": .string("function"),
+                    "function": .object(["name": .string(tool.name), "description": .string(tool.description), "parameters": tool.inputSchema])
+                ])
+            })
+        }
+        return .object(body)
+    }
+
+    /// One conversation turn as Chat Completions messages: a tool turn becomes one `tool` message per result.
+    static func messages(_ message: ModelMessage) -> [JSONValue] {
+        switch message.role {
+        case .user:
+            return [.object(["role": .string("user"), "content": .string(message.text)])]
+        case .assistant:
+            let calls = message.parts.compactMap { part -> JSONValue? in
+                guard case .toolCall(let call) = part else { return nil }
+                return .object([
+                    "id": .string(call.id),
+                    "type": .string("function"),
+                    "function": .object(["name": .string(call.name), "arguments": .string(String(decoding: call.arguments.json(), as: UTF8.self))])
+                ])
+            }
+            var assistant: [String: JSONValue] = ["role": .string("assistant"), "content": message.text.isEmpty ? .null : .string(message.text)]
+            if !calls.isEmpty { assistant["tool_calls"] = .array(calls) }
+            return [.object(assistant)]
+        case .tool:
+            return message.parts.compactMap { part in
+                guard case .toolResult(let callID, let result) = part else { return nil }
+                return .object(["role": .string("tool"), "tool_call_id": .string(callID), "content": .string(result.content)])
+            }
+        }
+    }
+}
+
+/// Folds Chat Completions chunks into `ModelEvent`s. Tool calls arrive in pieces keyed by index.
+struct OpenAIStreamDecoder {
+    private var text = ""
+    private var calls: [Int: (id: String, name: String, arguments: String)] = [:]
+    private var stopReason: StopReason = .endTurn
+    private var isFinished = false
+
+    mutating func consume(_ event: ServerSentEvent) throws -> [ModelEvent] {
+        if event.data == "[DONE]" { return try finish() }
+        let json = try JSONValue(json: Data(event.data.utf8))
+        if let error = json["error"] {
+            throw ProviderError.api(type: error["type"]?.stringValue ?? "error", message: error["message"]?.stringValue ?? event.data)
+        }
+        guard let choice = json["choices"]?.arrayValue?.first else { return [] }
+        var events: [ModelEvent] = []
+        if let fragment = choice["delta"]?["content"]?.stringValue, !fragment.isEmpty {
+            text += fragment
+            events.append(.text(fragment))
+        }
+        for piece in choice["delta"]?["tool_calls"]?.arrayValue ?? [] {
+            let index = piece["index"]?.numberValue.map(Int.init) ?? 0
+            var call = calls[index] ?? (id: "", name: "", arguments: "")
+            if let id = piece["id"]?.stringValue { call.id = id }
+            if let name = piece["function"]?["name"]?.stringValue { call.name += name }
+            if let arguments = piece["function"]?["arguments"]?.stringValue { call.arguments += arguments }
+            calls[index] = call
+        }
+        if let reason = choice["finish_reason"]?.stringValue {
+            stopReason = switch reason {
+            case "tool_calls", "function_call": .toolUse
+            case "length": .maxTokens
+            case "content_filter": .refusal
+            default: .endTurn
+            }
+        }
+        return events
+    }
+
+    /// The whole turn, once: at `[DONE]` or when the stream ends.
+    mutating func finish() throws -> [ModelEvent] {
+        guard !isFinished else { return [] }
+        isFinished = true
+        var parts: [MessagePart] = text.isEmpty ? [] : [.text(text)]
+        for index in calls.keys.sorted() {
+            let call = calls[index]!
+            let arguments: JSONValue
+            if call.arguments.trimmingCharacters(in: .whitespaces).isEmpty {
+                arguments = .object([:])
+            } else {
+                do {
+                    arguments = try JSONValue(json: Data(call.arguments.utf8))
+                } catch {
+                    // A call cut off by the output limit is reported as such; the runtime will not run it.
+                    if stopReason == .maxTokens { arguments = .object([:]) } else {
+                        throw ProviderError.invalidResponse("tool arguments for \(call.name) are not JSON")
+                    }
+                }
+            }
+            // Some local servers leave the id out; the conversation still needs one to pair the result.
+            let id = call.id.isEmpty ? "call_\(index)" : call.id
+            parts.append(.toolCall(ToolCall(id: id, name: call.name, arguments: arguments)))
+        }
+        return [.finished(ModelTurn(parts: parts, stopReason: stopReason))]
+    }
+}

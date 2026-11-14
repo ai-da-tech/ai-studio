@@ -42,6 +42,16 @@ struct WriteTool: Tool {
     }
 }
 
+/// A turn that answers with text.
+private func reply(_ fragments: String...) -> [ModelEvent] {
+    fragments.map(ModelEvent.text) + [.finished(ModelTurn(parts: [.text(fragments.joined())], stopReason: .endTurn))]
+}
+
+/// A turn that only calls tools.
+private func use(_ calls: ToolCall...) -> [ModelEvent] {
+    [.finished(ModelTurn(parts: calls.map(MessagePart.toolCall), stopReason: .toolUse))]
+}
+
 private func collect(_ stream: AsyncThrowingStream<AgentEvent, any Error>) async throws -> [AgentEvent] {
     var events: [AgentEvent] = []
     for try await event in stream { events.append(event) }
@@ -51,7 +61,7 @@ private func collect(_ stream: AsyncThrowingStream<AgentEvent, any Error>) async
 private let profile = AgentProfile(id: "test", displayName: "Test", systemPrompt: "Be brief.", model: "test-model")
 
 @Test func answerWithoutToolsFinishesInOneTurn() async throws {
-    let backend = ScriptedBackend([[.text("Hel"), .text("lo"), .finished(.endTurn)]])
+    let backend = ScriptedBackend([reply("Hel", "lo")])
     let runtime = AgentRuntime(backend: backend, tools: [EchoTool()])
 
     let events = try await collect(runtime.run(profile, messages: [.user("Hi")]))
@@ -68,8 +78,8 @@ private let profile = AgentProfile(id: "test", displayName: "Test", systemPrompt
 @Test func toolResultGoesBackToTheModel() async throws {
     let call = ToolCall(id: "1", name: "echo", arguments: .object(["text": .string("ping")]))
     let backend = ScriptedBackend([
-        [.toolCall(call), .finished(.toolUse)],
-        [.text("Got ping"), .finished(.endTurn)]
+        use(call),
+        reply("Got ping")
     ])
     let runtime = AgentRuntime(backend: backend, tools: [EchoTool()])
 
@@ -84,7 +94,7 @@ private let profile = AgentProfile(id: "test", displayName: "Test", systemPrompt
 
 @Test func riskyToolIsDeniedByDefault() async throws {
     let call = ToolCall(id: "w", name: "write_file")
-    let backend = ScriptedBackend([[.toolCall(call), .finished(.toolUse)], [.text("OK"), .finished(.endTurn)]])
+    let backend = ScriptedBackend([use(call), reply("OK")])
     let runtime = AgentRuntime(backend: backend, tools: [WriteTool()])
 
     let events = try await collect(runtime.run(profile, messages: [.user("Write it")]))
@@ -97,7 +107,7 @@ private let profile = AgentProfile(id: "test", displayName: "Test", systemPrompt
 
 @Test func askingTheUserCanAllowARiskyTool() async throws {
     let call = ToolCall(id: "w", name: "write_file")
-    let backend = ScriptedBackend([[.toolCall(call), .finished(.toolUse)], [.text("Done"), .finished(.endTurn)]])
+    let backend = ScriptedBackend([use(call), reply("Done")])
     let runtime = AgentRuntime(backend: backend, tools: [WriteTool()], gate: RiskPolicy { _, _ in .allow })
 
     let events = try await collect(runtime.run(profile, messages: [.user("Write it")]))
@@ -107,7 +117,7 @@ private let profile = AgentProfile(id: "test", displayName: "Test", systemPrompt
 
 @Test func unknownToolReturnsAnErrorToTheModel() async throws {
     let call = ToolCall(id: "x", name: "missing")
-    let backend = ScriptedBackend([[.toolCall(call), .finished(.toolUse)], [.text("Sorry"), .finished(.endTurn)]])
+    let backend = ScriptedBackend([use(call), reply("Sorry")])
     let runtime = AgentRuntime(backend: backend, tools: [])
 
     _ = try await collect(runtime.run(profile, messages: [.user("Go")]))
@@ -117,7 +127,7 @@ private let profile = AgentProfile(id: "test", displayName: "Test", systemPrompt
 }
 
 @Test func stepLimitStopsAnEndlessAgent() async throws {
-    let backend = ScriptedBackend([[.toolCall(ToolCall(id: "1", name: "echo")), .finished(.toolUse)]])
+    let backend = ScriptedBackend([use(ToolCall(id: "1", name: "echo"))])
     var limited = profile
     limited.maxSteps = 3
     let runtime = AgentRuntime(backend: backend, tools: [EchoTool()])
@@ -129,7 +139,7 @@ private let profile = AgentProfile(id: "test", displayName: "Test", systemPrompt
 }
 
 @Test func profileLimitsTheToolsOffered() async throws {
-    let backend = ScriptedBackend([[.text("Hi"), .finished(.endTurn)]])
+    let backend = ScriptedBackend([reply("Hi")])
     var reader = profile
     reader.toolNames = ["echo"]
     let runtime = AgentRuntime(backend: backend, tools: [EchoTool(), WriteTool()])
@@ -137,6 +147,43 @@ private let profile = AgentProfile(id: "test", displayName: "Test", systemPrompt
     _ = try await collect(runtime.run(reader, messages: [.user("Hi")]))
 
     #expect(backend.recorded[0].tools.map(\.name) == ["echo"])
+}
+
+@Test func providerBlocksStayInTheirPlace() async throws {
+    let thinking = MessagePart.opaque(provider: "anthropic", block: .object(["type": .string("thinking"), "signature": .string("s")]))
+    let call = ToolCall(id: "1", name: "echo", arguments: .object(["text": .string("a")]))
+    let backend = ScriptedBackend([
+        [.finished(ModelTurn(parts: [thinking, .toolCall(call)], stopReason: .toolUse))],
+        reply("Done")
+    ])
+    let runtime = AgentRuntime(backend: backend, tools: [EchoTool()])
+
+    _ = try await collect(runtime.run(profile, messages: [.user("Go")]))
+
+    #expect(backend.recorded[1].messages[1].parts == [thinking, .toolCall(call)])
+}
+
+@Test func aRefusalEndsTheRunWithoutRunningTools() async throws {
+    let call = ToolCall(id: "1", name: "echo")
+    let backend = ScriptedBackend([[.finished(ModelTurn(parts: [.text("I can't"), .toolCall(call)], stopReason: .refusal))]])
+    let runtime = AgentRuntime(backend: backend, tools: [EchoTool()])
+
+    let events = try await collect(runtime.run(profile, messages: [.user("Go")]))
+
+    #expect(events.contains(.refused))
+    #expect(!events.contains(.toolStarted(call)))
+    guard case .finished(let transcript) = events.last else { Issue.record("No finished event"); return }
+    #expect(transcript.last?.parts == [.text("I can't")])
+}
+
+@Test func aToolCallCutOffByTheOutputLimitDoesNotRun() async throws {
+    let call = ToolCall(id: "1", name: "echo")
+    let backend = ScriptedBackend([[.finished(ModelTurn(parts: [.toolCall(call)], stopReason: .maxTokens))]])
+    let runtime = AgentRuntime(backend: backend, tools: [EchoTool()])
+
+    await #expect(throws: AgentError.outputLimitReached) {
+        _ = try await collect(runtime.run(profile, messages: [.user("Go")]))
+    }
 }
 
 @Test func toolRisksAreOrdered() {

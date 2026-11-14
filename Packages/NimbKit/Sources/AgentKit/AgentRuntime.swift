@@ -6,12 +6,18 @@ public enum AgentEvent: Sendable, Equatable {
     case toolFinished(ToolCall, ToolResult)
     /// The permission gate refused the call; the model is told the user declined.
     case toolDenied(ToolCall)
+    /// The model declined to go on. The run ends without running that turn's tools.
+    case refused
     /// The whole conversation, including this run's turns, for the caller to store.
     case finished([ModelMessage])
 }
 
 public enum AgentError: Error, Equatable {
     case stepLimitReached(Int)
+    /// The output limit cut a turn off in the middle of a tool call.
+    case outputLimitReached
+    /// The backend's stream ended without a finished turn.
+    case incompleteTurn
 }
 
 /// Runs an agent: asks the model, runs the tools it calls through the permission gate,
@@ -59,20 +65,26 @@ public struct AgentRuntime: Sendable {
                 tools: available.map(\.spec),
                 maxTokens: profile.maxTokens
             )
-            var text = ""
-            var calls: [ToolCall] = []
+            var turn: ModelTurn?
             for try await event in backend.stream(request) {
                 switch event {
-                case .text(let fragment):
-                    text += fragment
-                    emit(.text(fragment))
-                case .toolCall(let call):
-                    calls.append(call)
-                case .finished:
-                    break
+                case .text(let fragment): emit(.text(fragment))
+                case .finished(let finished): turn = finished
                 }
             }
-            transcript.append(ModelMessage(role: .assistant, parts: (text.isEmpty ? [] : [.text(text)]) + calls.map(MessagePart.toolCall)))
+            guard let turn else { throw AgentError.incompleteTurn }
+            let calls = turn.toolCalls
+            switch turn.stopReason {
+            case .refusal:
+                // Tool calls without results would break the next request, so the turn goes in without them.
+                transcript.append(ModelMessage(role: .assistant, parts: turn.parts.filter { if case .toolCall = $0 { false } else { true } }))
+                emit(.refused)
+                return transcript
+            case .maxTokens where !calls.isEmpty:
+                throw AgentError.outputLimitReached
+            default:
+                transcript.append(ModelMessage(role: .assistant, parts: turn.parts))
+            }
             if calls.isEmpty { return transcript }
 
             var results: [MessagePart] = []

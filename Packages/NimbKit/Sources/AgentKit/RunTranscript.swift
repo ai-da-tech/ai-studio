@@ -24,6 +24,8 @@ public struct RunTranscript: Sendable, Equatable {
     public private(set) var steps: [Step] = []
     public private(set) var text = ""
     public private(set) var isFinished = false
+    /// The model declined to go on.
+    public private(set) var isRefused = false
 
     public init() {}
 
@@ -47,6 +49,8 @@ public struct RunTranscript: Sendable, Equatable {
                 steps.append(Step(id: call.id, tool: call.name, subject: Self.subject(of: call.arguments), state: .denied, startedAt: now))
             }
             finish(call.id, as: .denied, at: now)
+        case .refused:
+            isRefused = true
         case .finished:
             isFinished = true
         }
