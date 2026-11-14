@@ -62,13 +62,17 @@ private final class KeyPanel: NSPanel {
 private struct AskView: View {
     let close: () -> Void
     var agent = AgentProfile.general
+    // Stage 1 (docs/ROADMAP.md) fills this from AgentRuntime's events.
+    @State private var transcript = RunTranscript()
+    @State private var isRunning = false
     @State private var question = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
-                HaloMark().frame(width: 34, height: 34)
+                HaloMark(isThinking: isRunning && transcript.isThinking)
+                    .frame(width: 34, height: 34)
                 TextField("Ask \(agent.displayName)…", text: $question)
                     .textFieldStyle(.plain)
                     .font(.title3)
@@ -79,22 +83,42 @@ private struct AskView: View {
                 AgentChip(agent: agent)
             }
             .padding(.horizontal, 18)
-            .frame(maxHeight: .infinity)
-            Divider()
-            HStack {
-                Text("↩ ask")
-                Spacer()
-                Text("esc close")
+            .frame(minHeight: 70)
+            if isRunning || transcript.isFinished {
+                Divider()
+                RunView(transcript: transcript)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 18)
-            .frame(height: 32)
+            Spacer(minLength: 0)
+            Divider()
+            PanelFooter(stepCount: isRunning ? transcript.steps.count : nil, maxSteps: agent.maxSteps)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onAppear { focused = true }
         .onExitCommand(perform: close)
+    }
+}
+
+/// Keys on the left; while the agent works, how far it has gone on the right.
+private struct PanelFooter: View {
+    let stepCount: Int?
+    let maxSteps: Int
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Text("↩ ask")
+            Text("esc close")
+            Spacer()
+            if let stepCount {
+                Text("step \(stepCount) of \(maxSteps)")
+            }
+        }
+        .font(.caption.monospaced())
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 18)
+        .frame(height: 32)
     }
 }
 
@@ -104,10 +128,10 @@ private struct AgentChip: View {
 
     var body: some View {
         Text(verbatim: agent.model.isEmpty ? "@\(agent.id)" : "@\(agent.id) · \(agent.model)")
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(.caption.monospaced())
+            .foregroundStyle(NimbColor.identifier)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.quaternary))
     }
 }

@@ -274,6 +274,36 @@
         }
       }
     },
+    "step %lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "шаг %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "thinking": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "думает"
+          }
+        }
+      }
+    },
+    "writing the answer…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "составляет ответ…"
+          }
+        }
+      }
+    },
     "↩ ask": {
       "localizations": {
         "ru": {

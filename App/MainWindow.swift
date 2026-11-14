@@ -81,11 +81,7 @@ struct MainWindow: View {
             }
         } detail: {
             let item = selection ?? .feed
-            ContentUnavailableView {
-                Label(item.title, systemImage: item.symbol)
-            } description: {
-                Text(item.arrives)
-            }
+            SectionPlaceholder(item: item)
             .navigationTitle(item.title)
             .navigationSubtitle(item.subtitle)
             .toolbar {
@@ -100,6 +96,25 @@ struct MainWindow: View {
             }
         }
         .frame(minWidth: 760, minHeight: 480)
+        .containerBackground(for: .window) { NimbSky() }
+    }
+}
+
+/// A section that is not built yet: the mark at rest, the section's name and when it arrives.
+private struct SectionPlaceholder: View {
+    let item: SidebarItem
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HaloMark()
+                .frame(width: 64, height: 64)
+            Text(item.title)
+                .font(.title2.weight(.semibold))
+            Text(item.arrives)
+                .font(.callout.monospaced())
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -113,7 +128,7 @@ private struct ActivityCard: View {
                 .frame(width: 8, height: 8)
                 .accessibilityHidden(true)
             Text("No agents running")
-                .font(.callout)
+                .font(.callout.monospaced())
             Spacer()
         }
         .foregroundStyle(.secondary)
