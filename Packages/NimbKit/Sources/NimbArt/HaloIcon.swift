@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Nimb's app icons: a lunar halo by default, the others offered in Settings → Appearance.
+/// Nimb's app icons: a graphite lunar halo by default, the others offered in Settings → Appearance.
 public enum HaloIcon: String, CaseIterable, Identifiable, Sendable {
     case mockMoons
     case flat
@@ -88,30 +88,31 @@ private struct Artwork: View {
 
     // MARK: Lunar halos
 
-    /// A crisp 22° halo with its red inner edge and blue outer haze, and the two mock moons beside it.
+    /// A crisp 22° halo in graphite and white, as Nimb's monochrome interface: the halo, the moon inside
+    /// and the two mock moons beside it, with no colour of their own.
     @ViewBuilder private var mockMoons: some View {
-        night
+        graphite
         stars([(24, 26, 1, 0.7), (146, 24, 0.9, 0.6), (146, 146, 1, 0.5), (22, 146, 0.8, 0.5)])
-        disc(84, 84, 78, halo(78))
-        ring(84, 84, 58, Color(hex: 0x8FA8FF, opacity: 0.4), width: 8).blur(radius: 3 * u)
-        ring(84, 84, 54.5, Color.white.opacity(0.85), width: 2.2)
-        ring(84, 84, 52.3, Color(hex: 0xFF9A7A, opacity: 0.5), width: 2).blur(radius: 0.6 * u)
+        disc(84, 84, 78, neutralHalo(78))
+        ring(84, 84, 58, Color.white.opacity(0.16), width: 8).blur(radius: 3 * u)
+        ring(84, 84, 54.5, Color.white.opacity(0.88), width: 2.2)
+        ring(84, 84, 52.3, Color.white.opacity(0.3), width: 2).blur(radius: 0.6 * u)
         // Mock moons are stretched sideways, brightest where they touch the halo.
         ForEach([29.5, 138.5], id: \.self) { x in
-            oval(x, 84, 12, 6, Color(hex: 0xFFE7D2, opacity: 0.6)).blur(radius: 3 * u)
+            oval(x, 84, 12, 6, Color.white.opacity(0.4)).blur(radius: 3 * u)
             oval(x, 84, 4, 2, Color.white).blur(radius: 0.7 * u)
         }
-        disc(84, 84, 20, Color.white.opacity(0.35)).blur(radius: 6 * u)
-        moon(84, 84, 13)
+        disc(84, 84, 20, Color.white.opacity(0.3)).blur(radius: 6 * u)
+        disc(84, 84, 13, neutralMoonGradient(13))
     }
 
     /// The same halo in flat shapes, for 16–32 px and tinted menus.
     @ViewBuilder private var flat: some View {
-        Color(hex: 0x141A3E)
-        ring(84, 84, 50, Color(hex: 0xE8ECFF), width: 7)
-        disc(84, 84, 19, Color(hex: 0xF4F2EA))
+        Color(hex: 0x16161A)
+        ring(84, 84, 50, Color(hex: 0xE8E8EA), width: 7)
+        disc(84, 84, 19, Color(hex: 0xF2F2F2))
         ForEach([34.0, 134.0], id: \.self) { x in
-            disc(x, 84, 6, Color(hex: 0x141A3E))
+            disc(x, 84, 6, Color(hex: 0x16161A))
             disc(x, 84, 4, Color.white)
         }
     }
@@ -225,6 +226,11 @@ private struct Artwork: View {
 
     // MARK: Pieces
 
+    /// The default icon's sky: graphite, lighter at the top, like the interface's dark surface.
+    private var graphite: some View {
+        LinearGradient(colors: [Color(hex: 0x1E1E22), Color(hex: 0x08080A)], startPoint: .top, endPoint: .bottom)
+    }
+
     private var night: some View {
         LinearGradient(colors: [Color(hex: 0x070A1F), Color(hex: 0x1A2352)], startPoint: .top, endPoint: .bottom)
     }
@@ -243,6 +249,32 @@ private struct Artwork: View {
             center: .center,
             startRadius: 0,
             endRadius: radius * u
+        )
+    }
+
+    /// The 22° halo without colour: darker sky inside, a sharp white edge, a fading white haze.
+    private func neutralHalo(_ radius: CGFloat) -> RadialGradient {
+        RadialGradient(
+            stops: [
+                .init(color: .black.opacity(0.2), location: 0),
+                .init(color: .black.opacity(0.2), location: 0.6),
+                .init(color: .white.opacity(0.35), location: 0.655),
+                .init(color: .white.opacity(0.85), location: 0.7),
+                .init(color: .white.opacity(0.16), location: 0.78),
+                .init(color: .white.opacity(0), location: 1)
+            ],
+            center: .center,
+            startRadius: 0,
+            endRadius: radius * u
+        )
+    }
+
+    private func neutralMoonGradient(_ radius: CGFloat) -> RadialGradient {
+        RadialGradient(
+            stops: [.init(color: .white, location: 0), .init(color: Color(hex: 0xEDEDEE), location: 0.6), .init(color: Color(hex: 0xBDBDC1), location: 1)],
+            center: UnitPoint(x: 0.42, y: 0.4),
+            startRadius: 0,
+            endRadius: 1.2 * radius * u
         )
     }
 

@@ -113,6 +113,6 @@ Activity watching, long-term memory, Telegram access, on-screen pointer, full co
 | Dependencies | Few and deliberate: MCP Swift SDK, GRDB |
 | Storage | SQLite |
 | Bundle ID | `io.github.rtmo0.nimb` |
-| Default icon | Lunar halo with mock moons (variant C); flat variant E at 16–32 px |
+| Default icon | Lunar halo with mock moons (variant C) in graphite and white, matching the monochrome interface; flat variant E at 16–32 px, also graphite |
 | Visual style | "Instruments" (mockup B), monochrome: ink on a neutral near-black or warm off-white surface with a faint grid, hairlines, monospaced labels, graphite system accent; colour only for meaning (warm = waits for you, green/red = outcome); Liquid Glass sidebar and ask panel; the flat halo mark with two mock moons, one of which circles the ring while an agent thinks |
 | Alternate icons | Lunar halo A, B, D; Crown and Eclipse from the first series |
