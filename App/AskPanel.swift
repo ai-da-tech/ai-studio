@@ -1,5 +1,6 @@
 import AgentKit
 import AppKit
+import NimbArt
 import SwiftUI
 
 /// The ⌃⌥Space panel: floats over every app and Space and takes typing without activating Nimb,
@@ -65,7 +66,7 @@ private struct AskView: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Orb(size: 34)
+            HaloMark().frame(width: 34, height: 34)
             TextField("Ask \(AgentProfile.general.displayName)…", text: $question)
                 .textFieldStyle(.plain)
                 .font(.title3)

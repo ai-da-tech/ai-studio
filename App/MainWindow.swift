@@ -1,3 +1,4 @@
+import NimbArt
 import SwiftUI
 
 enum SidebarItem: String, CaseIterable, Identifiable {
@@ -42,7 +43,7 @@ struct MainWindow: View {
             .navigationSplitViewColumnWidth(min: 200, ideal: 220)
             .safeAreaInset(edge: .top) {
                 HStack(spacing: 10) {
-                    Orb(size: 22)
+                    HaloMark().frame(width: 22, height: 22)
                     Text("Nimb").font(.headline)
                     Spacer()
                 }
