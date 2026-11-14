@@ -6,6 +6,10 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
+    /// Sections the user works in, then sections that set Nimb up.
+    static let work: [Self] = [.feed, .chats, .meetings, .automations]
+    static let setup: [Self] = [.agents, .tools, .memory]
+
     var title: LocalizedStringKey {
         switch self {
         case .feed: "Feed"
@@ -65,7 +69,7 @@ struct MainWindow: View {
             if showsSidebar {
                 Sidebar(selection: $selection)
                     .frame(width: 232)
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .padding(8)
                     // The panel floats from the window's top edge and holds the window buttons, as macOS 26 sidebars do.
                     .ignoresSafeArea(.container, edges: .top)
@@ -96,11 +100,11 @@ struct MainWindow: View {
             }
         }
         .frame(minWidth: 760, minHeight: 480)
-        .containerBackground(for: .window) { NimbSky() }
+        .containerBackground(for: .window) { NimbBackdrop() }
     }
 }
 
-/// The floating glass sidebar: room for the window buttons, the mark, the sections and what runs now.
+/// The floating glass sidebar: room for the window buttons, the wordmark, the sections and what runs now.
 private struct Sidebar: View {
     @Binding var selection: SidebarItem
 
@@ -108,14 +112,28 @@ private struct Sidebar: View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 44)
             HStack(spacing: 10) {
-                HaloMark().frame(width: 24, height: 24)
-                Text("Nimb").font(.headline)
+                HaloMark().frame(width: 20, height: 20)
+                Text(verbatim: "nimb")
+                    .font(.system(.body, design: .monospaced, weight: .semibold))
+                    .kerning(0.5)
+                Spacer()
+                Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-            List(SidebarItem.allCases, selection: Binding($selection)) { item in
-                Label(item.title, systemImage: item.symbol)
-                    .tag(item)
+            .padding(.bottom, 6)
+            List(selection: Binding($selection)) {
+                Section {
+                    ForEach(SidebarItem.work) { row($0) }
+                } header: {
+                    GroupLabel("Work")
+                }
+                Section {
+                    ForEach(SidebarItem.setup) { row($0) }
+                } header: {
+                    GroupLabel("Setup")
+                }
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
@@ -123,23 +141,52 @@ private struct Sidebar: View {
                 .padding(10)
         }
     }
+
+    private func row(_ item: SidebarItem) -> some View {
+        Label(item.title, systemImage: item.symbol)
+            .tag(item)
+    }
 }
 
-/// A section's page: its title and purpose in large type, then its content.
+/// A sidebar group's name: small monospaced capitals, like a label on an instrument panel.
+private struct GroupLabel: View {
+    let title: LocalizedStringKey
+
+    init(_ title: LocalizedStringKey) {
+        self.title = title
+    }
+
+    var body: some View {
+        Text(title)
+            .font(.caption2.monospaced())
+            .textCase(.uppercase)
+            .kerning(1)
+            .foregroundStyle(.tertiary)
+    }
+}
+
+/// A section's page: a compact header bar with the title and its purpose, a hairline, then the content.
 private struct SectionView: View {
     let item: SidebarItem
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(item.title)
-                .font(.largeTitle.weight(.bold))
-            Text(item.subtitle)
-                .font(.callout.monospaced())
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(item.title)
+                    .font(.title3.weight(.semibold))
+                Text(verbatim: "/")
+                    .foregroundStyle(.tertiary)
+                Text(item.subtitle)
+                    .foregroundStyle(.secondary)
+            }
+            .font(.callout.monospaced())
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+            Rectangle()
+                .fill(NimbColor.hairline)
+                .frame(height: 1)
             SectionPlaceholder(item: item)
         }
-        .padding(.horizontal, 28)
-        .padding(.top, 8)
     }
 }
 
@@ -150,7 +197,8 @@ private struct SectionPlaceholder: View {
     var body: some View {
         VStack(spacing: 14) {
             HaloMark()
-                .frame(width: 64, height: 64)
+                .frame(width: 48, height: 48)
+                .opacity(0.8)
             Text(item.arrives)
                 .font(.callout.monospaced())
                 .foregroundStyle(.secondary)
@@ -162,18 +210,18 @@ private struct SectionPlaceholder: View {
 /// What runs in the background, at the foot of the sidebar.
 private struct ActivityCard: View {
     var body: some View {
-        // Stage 5 (docs/ROADMAP.md) shows running agents and the next call here.
+        // Stage 5 (docs/ROADMAP.md) lists running agents here, each with a step bar, and the day's cost.
         HStack(spacing: 8) {
-            Circle()
-                .fill(.secondary)
-                .frame(width: 8, height: 8)
+            Rectangle()
+                .fill(.tertiary)
+                .frame(width: 6, height: 6)
                 .accessibilityHidden(true)
             Text("No agents running")
-                .font(.callout.monospaced())
             Spacer()
         }
+        .font(.caption.monospaced())
         .foregroundStyle(.secondary)
         .padding(12)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(NimbColor.hairline))
     }
 }

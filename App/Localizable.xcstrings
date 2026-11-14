@@ -224,6 +224,36 @@
         }
       }
     },
+    "Setup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройка"
+          }
+        }
+      }
+    },
+    "Show or hide the sidebar (⌃⌘S)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать или скрыть сайдбар (⌃⌘S)"
+          }
+        }
+      }
+    },
+    "Sidebar": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайдбар"
+          }
+        }
+      }
+    },
     "Tools": {
       "localizations": {
         "ru": {
@@ -260,6 +290,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Когда что-то происходит — какой агент и что делает"
+          }
+        }
+      }
+    },
+    "Work": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работа"
           }
         }
       }

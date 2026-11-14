@@ -74,6 +74,7 @@ private struct AskView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ScanBar(isActive: isRunning && !transcript.isFinished)
             HStack(spacing: 14) {
                 HaloMark(isThinking: isRunning && transcript.isThinking)
                     .frame(width: 34, height: 34)
@@ -110,7 +111,7 @@ private struct PanelFooter: View {
     let maxSteps: Int
 
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 18) {
             Text("↩ ask")
             Text("esc close")
             Spacer()
@@ -118,10 +119,43 @@ private struct PanelFooter: View {
                 Text("step \(stepCount) of \(maxSteps)")
             }
         }
-        .font(.caption.monospaced())
+        .font(.caption2.monospaced())
+        .textCase(.uppercase)
+        .kerning(0.5)
         .foregroundStyle(.secondary)
         .padding(.horizontal, 18)
         .frame(height: 32)
+    }
+}
+
+/// A 2-point line across the top of the panel; while the agent works, a violet light sweeps along it.
+private struct ScanBar: View {
+    let isActive: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(NimbColor.track)
+                if isActive {
+                    if reduceMotion {
+                        Rectangle().fill(NimbColor.accent)
+                    } else {
+                        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                            let phase = (context.date.timeIntervalSinceReferenceDate / 1.8).truncatingRemainder(dividingBy: 1)
+                            let width = geometry.size.width * 0.4
+                            LinearGradient(colors: [.clear, NimbColor.accent, .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: width)
+                                .offset(x: -width + phase * (geometry.size.width + width))
+                        }
+                    }
+                }
+            }
+        }
+        .frame(height: 2)
+        .clipped()
+        .opacity(isActive ? 1 : 0)
+        .accessibilityHidden(true)
     }
 }
 
