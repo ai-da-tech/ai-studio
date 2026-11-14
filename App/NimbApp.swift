@@ -11,6 +11,10 @@ struct NimbApp: App {
         .defaultSize(width: 1100, height: 720)
         .windowResizability(.contentMinSize)
 
+        Settings {
+            SettingsView()
+        }
+
         MenuBarExtra {
             StatusMenu(askPanel: appDelegate.askPanel)
         } label: {
@@ -24,6 +28,7 @@ struct NimbApp: App {
 private struct StatusMenu: View {
     let askPanel: AskPanelController
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         // Stage 5 (docs/ROADMAP.md) fills this with running agents and the approval queue.
@@ -35,6 +40,11 @@ private struct StatusMenu: View {
             openWindow(id: "main")
             NSApp.activate()
         }
+        Button("Settings…") {
+            openSettings()
+            NSApp.activate()
+        }
+        .keyboardShortcut(",")
         Divider()
         Button("Quit Nimb") { NSApp.terminate(nil) }
             .keyboardShortcut("q")

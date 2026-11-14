@@ -4,9 +4,14 @@ import NimbArt
 import SwiftUI
 
 /// The ⌃⌥Space panel: floats over every app and Space and takes typing without activating Nimb,
-/// so the app the user was in stays in front.
+/// so the app the user was in stays in front. It grows when the agent starts working.
 @MainActor
 final class AskPanelController {
+    static let width: CGFloat = 680
+    static let compactHeight: CGFloat = 104
+    static let expandedHeight: CGFloat = 480
+
+    let session = AgentSession()
     private var panel: NSPanel?
 
     func toggle() {
@@ -18,18 +23,33 @@ final class AskPanelController {
         let panel = panel ?? makePanel()
         self.panel = panel
         if let frame = window?.frame ?? NSScreen.main?.visibleFrame {
-            panel.setFrameOrigin(NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.maxY - frame.height * 0.3))
+            let top = frame.maxY - frame.height * 0.3 + panel.frame.height
+            panel.setFrame(NSRect(x: frame.midX - Self.width / 2, y: top - panel.frame.height, width: Self.width, height: panel.frame.height), display: true)
         }
         panel.makeKeyAndOrderFront(nil)
     }
 
+    /// Closing ends the conversation: a waiting approval is denied and the run stops.
     func close() {
+        session.reset()
         panel?.orderOut(nil)
+        setExpanded(false)
+    }
+
+    /// Grows or shrinks the panel downwards, keeping its top edge where the user put it.
+    func setExpanded(_ expanded: Bool) {
+        guard let panel else { return }
+        let height = expanded ? Self.expandedHeight : Self.compactHeight
+        guard panel.frame.height != height else { return }
+        var frame = panel.frame
+        frame.origin.y = frame.maxY - height
+        frame.size.height = height
+        panel.setFrame(frame, display: true, animate: panel.isVisible)
     }
 
     private func makePanel() -> NSPanel {
         let panel = KeyPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 680, height: 104),
+            contentRect: NSRect(x: 0, y: 0, width: Self.width, height: Self.compactHeight),
             styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -42,8 +62,13 @@ final class AskPanelController {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true
-        let hosting = NSHostingView(rootView: AskView { [weak self] in self?.close() })
-        // A fixed panel: letting the hosting view resize the window during layout crashes AppKit.
+        panel.onCancel = { [weak self] in self?.close() }
+        let hosting = NSHostingView(rootView: AskView(
+            session: session,
+            close: { [weak self] in self?.close() },
+            expand: { [weak self] in self?.setExpanded($0) }
+        ))
+        // The panel's size is set here, never by the hosting view: letting it resize the window during layout crashes AppKit.
         hosting.sizingOptions = []
         // AppKit's glass, not SwiftUI's: only it sees through a borderless window to what lies behind.
         let glass = NSGlassEffectView()
@@ -56,52 +81,128 @@ final class AskPanelController {
 
 /// A borderless panel can't become key on its own, and without that the text field gets no typing.
 private final class KeyPanel: NSPanel {
+    var onCancel: (() -> Void)?
+
     override var canBecomeKey: Bool { true }
 
     override func cancelOperation(_ sender: Any?) {
-        orderOut(nil)
+        onCancel?()
     }
 }
 
 private struct AskView: View {
+    let session: AgentSession
     let close: () -> Void
-    var agent = AgentProfile.general
-    // Stage 1 (docs/ROADMAP.md) fills this from AgentRuntime's events.
-    @State private var transcript = RunTranscript()
-    @State private var isRunning = false
+    let expand: (Bool) -> Void
     @State private var question = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            ScanBar(isActive: isRunning && !transcript.isFinished)
+            ScanBar(isActive: session.isRunning)
             HStack(spacing: 14) {
-                HaloMark(isThinking: isRunning && transcript.isThinking)
+                HaloMark(isThinking: session.isRunning && session.transcript.isThinking)
                     .frame(width: 34, height: 34)
-                TextField("Ask \(agent.displayName)…", text: $question)
+                TextField("Ask \(session.agent.displayName)…", text: $question)
                     .textFieldStyle(.plain)
                     .font(.title3)
                     .focused($focused)
+                    .disabled(session.isRunning)
                     .onSubmit {
-                        // Stage 1 (docs/ROADMAP.md) runs the agent here.
+                        session.ask(question)
+                        question = ""
                     }
-                AgentChip(agent: agent)
+                AgentChip(agent: session.agent, model: ProviderSettings.model(for: ProviderSettings.provider))
             }
             .padding(.horizontal, 18)
-            .frame(minHeight: 70)
-            if isRunning || transcript.isFinished {
+            .frame(height: 70)
+            if session.hasActivity {
                 Divider()
-                RunView(transcript: transcript)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 12)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            RunView(transcript: session.transcript)
+                            if session.transcript.isRefused {
+                                Text("The model declined to continue.")
+                                    .foregroundStyle(NimbColor.warm)
+                            }
+                            if let error = session.errorMessage {
+                                Text(verbatim: error)
+                                    .font(.callout.monospaced())
+                                    .foregroundStyle(NimbColor.failure)
+                                    .textSelection(.enabled)
+                            }
+                            Color.clear.frame(height: 1).id("end")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 12)
+                    }
+                    .onChange(of: session.transcript) { proxy.scrollTo("end", anchor: .bottom) }
+                }
+                if let approval = session.approval {
+                    Divider()
+                    ApprovalBar(approval: approval, agent: session.agent) { session.resolve($0) }
+                }
             }
             Spacer(minLength: 0)
             Divider()
-            PanelFooter(stepCount: isRunning ? transcript.steps.count : nil, maxSteps: agent.maxSteps)
+            PanelFooter(stepCount: session.isRunning ? session.transcript.steps.count : nil, maxSteps: session.agent.maxSteps)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { focused = true }
+        .onChange(of: session.hasActivity) { _, active in expand(active) }
+        .onChange(of: session.isRunning) { _, running in if !running { focused = true } }
         .onExitCommand(perform: close)
+    }
+}
+
+/// The agent asks to run a tool: what it wants to do, and the user's three answers.
+private struct ApprovalBar: View {
+    let approval: AgentSession.Approval
+    let agent: AgentProfile
+    let resolve: (AgentSession.Choice) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "hand.raised")
+                    .foregroundStyle(NimbColor.warm)
+                Text("Run \(Text(verbatim: approval.spec.name).foregroundStyle(NimbColor.identifier))?")
+                    .font(.callout.weight(.semibold))
+            }
+            if !summary.isEmpty {
+                Text(verbatim: summary)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(4)
+                    .textSelection(.enabled)
+            }
+            HStack(spacing: 8) {
+                Button("Allow once") { resolve(.once) }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.return, modifiers: [.command])
+                if !approval.spec.alwaysAsks {
+                    Button("Allow for @\(agent.id)") { resolve(.forAgent) }
+                }
+                Spacer()
+                Button("Deny", role: .cancel) { resolve(.deny) }
+            }
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .background(NimbColor.warm.opacity(0.08))
+    }
+
+    /// The call's arguments as the user should see them: a command or path alone, otherwise the JSON.
+    private var summary: String {
+        let arguments = approval.call.arguments
+        for key in ["command", "target", "path", "text"] {
+            if let value = arguments[key]?.stringValue { return value }
+        }
+        if case .object(let fields) = arguments, fields.isEmpty { return "" }
+        return String(decoding: arguments.json(), as: UTF8.self)
     }
 }
 
@@ -162,9 +263,10 @@ private struct ScanBar: View {
 /// Who answers: the agent's handle and, once one is chosen, its model.
 private struct AgentChip: View {
     let agent: AgentProfile
+    let model: String
 
     var body: some View {
-        Text(verbatim: agent.model.isEmpty ? "@\(agent.id)" : "@\(agent.id) · \(agent.model)")
+        Text(verbatim: model.isEmpty ? "@\(agent.id)" : "@\(agent.id) · \(model)")
             .font(.caption.monospaced())
             .foregroundStyle(NimbColor.identifier)
             .padding(.horizontal, 10)

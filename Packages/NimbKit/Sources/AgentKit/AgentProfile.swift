@@ -34,7 +34,12 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
     public static let general = AgentProfile(
         id: "default",
         displayName: "Nimb",
-        systemPrompt: "You are Nimb, an assistant that lives on the user's Mac. Use the tools you have when they help, and say what you did.",
-        model: ""
+        systemPrompt: """
+        You are Nimb, an assistant that lives on the user's Mac. Use the tools you have when they help, and say what you did. \
+        To look at files, prefer read_file, list_files and spotlight_search to the shell; the user approves every shell command. \
+        Answer in the language the user writes in.
+        """,
+        model: "",
+        maxTokens: 16000
     )
 }

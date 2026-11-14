@@ -46,10 +46,10 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 - [x] `Providers` module: tool calling for the Anthropic API and OpenAI-compatible servers (OpenAI, DeepSeek, Ollama, LM Studio, OpenRouter).
 - [ ] ChatGPT and Claude Code subscriptions (ported from Siri+).
-- [ ] Permission UI: approve once, always for this agent and folder, or deny.
-- [ ] Built-in tools: files (read, Spotlight search), shell (always asks), clipboard, screenshot with text recognition, open app or link.
+- [x] Permission UI: allow once, allow for the whole agent (revocable in Settings), or deny; the shell and screenshots ask every time.
+- [x] Built-in tools: files (read, Spotlight search), shell (always asks), clipboard, screenshot with text recognition, open app or link.
 - [ ] `Store` module: sessions in SQLite (GRDB).
-- [ ] The ⌃⌥Space panel runs the agent: streamed text, tool steps, approvals.
+- [x] The ⌃⌥Space panel runs the agent: streamed text, tool steps, approvals. Provider, model and key in Settings (key in the keychain).
 
 **Done when** the agent reads a file, runs `git log` after approval and answers a question about the code.
 

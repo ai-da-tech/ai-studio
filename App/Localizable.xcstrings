@@ -1,12 +1,62 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "API key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-ключ"
+          }
+        }
+      }
+    },
+    "Add an API key for %@ in Settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте API-ключ для %@ в настройках."
+          }
+        }
+      }
+    },
     "Agents": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Агенты"
+          }
+        }
+      }
+    },
+    "Allow for @%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить для @%@"
+          }
+        }
+      }
+    },
+    "Allow once": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить один раз"
+          }
+        }
+      }
+    },
+    "Allowed for @%@ without asking": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешено для @%@ без вопросов"
           }
         }
       }
@@ -151,6 +201,16 @@
         }
       }
     },
+    "Deny": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отказать"
+          }
+        }
+      }
+    },
     "Feed": {
       "localizations": {
         "ru": {
@@ -181,6 +241,16 @@
         }
       }
     },
+    "Model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
+          }
+        }
+      }
+    },
     "Model, instructions, tools and limits of each agent": {
       "localizations": {
         "ru": {
@@ -204,6 +274,16 @@
         }
       }
     },
+    "Nothing yet. When Nimb asks before running a tool, “Allow for @%@” adds it here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока ничего. Когда Nimb спрашивает перед запуском инструмента, «Разрешить для @%@» добавляет его сюда."
+          }
+        }
+      }
+    },
     "Open Nimb": {
       "localizations": {
         "ru": {
@@ -214,12 +294,142 @@
         }
       }
     },
+    "Paste the key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставьте ключ"
+          }
+        }
+      }
+    },
+    "Permissions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешения"
+          }
+        }
+      }
+    },
+    "Provider": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Провайдер"
+          }
+        }
+      }
+    },
     "Quit Nimb": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Выйти из Nimb"
+          }
+        }
+      }
+    },
+    "Reading files, Spotlight and the clipboard never ask. The shell and screenshots ask every time.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтение файлов, Spotlight и буфер обмена не спрашивают. Shell и скриншоты спрашивают каждый раз."
+          }
+        }
+      }
+    },
+    "Remove Key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить ключ"
+          }
+        }
+      }
+    },
+    "Removed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалён."
+          }
+        }
+      }
+    },
+    "Revoke": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отозвать"
+          }
+        }
+      }
+    },
+    "Run %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить %@?"
+          }
+        }
+      }
+    },
+    "Runs on this Mac; no key needed. Start the server first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает на этом Mac, ключ не нужен. Сначала запустите сервер."
+          }
+        }
+      }
+    },
+    "Save Key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить ключ"
+          }
+        }
+      }
+    },
+    "Saved in the keychain": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранён в связке ключей"
+          }
+        }
+      }
+    },
+    "Saved.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранён."
+          }
+        }
+      }
+    },
+    "Settings…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки…"
           }
         }
       }
@@ -250,6 +460,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сайдбар"
+          }
+        }
+      }
+    },
+    "The model declined to continue.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель отказалась продолжать."
           }
         }
       }
