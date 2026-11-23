@@ -178,12 +178,17 @@ private struct TurnView: View {
                 .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 80)
+            HStack(alignment: .top, spacing: 10) {
+            AgentAvatar(agentID: turn.agentID, size: 24)
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    HaloMark(isThinking: turn.transcript.isThinking && !turn.transcript.isFinished)
-                        .frame(width: 16, height: 16)
+                HStack(spacing: 8) {
                     Text(verbatim: "@\(turn.agentID)")
                         .font(.callout.weight(.semibold))
+                        .foregroundStyle(AgentLook.color(turn.agentID))
+                    if !turn.transcript.isFinished && turn.errorMessage == nil {
+                        HaloMark(isThinking: true)
+                            .frame(width: 14, height: 14)
+                    }
                 }
                 RunView(transcript: turn.transcript)
                 if turn.transcript.isRefused {
@@ -196,6 +201,7 @@ private struct TurnView: View {
                         .foregroundStyle(StudioColor.failure)
                         .textSelection(.enabled)
                 }
+            }
             }
         }
     }

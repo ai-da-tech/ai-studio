@@ -76,21 +76,19 @@ struct TaskDetail: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            // The title is on the tab and atop the history; here, where the task stands and what can be done.
+        HStack(alignment: .center, spacing: 10) {
+            // The title is on the tab and atop the history; here, where the task stands and who has it.
             Menu {
                 ForEach(TaskStatus.allCases, id: \.self) { status in
                     Button(status.title) { workspace.setStatus(status, of: task) }
                 }
             } label: {
-                HStack(spacing: 6) {
-                    StatusDot(status: task.status)
-                    Text(task.status.title)
-                }
+                StatusPill(status: task.status)
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(.plain)
             .fixedSize()
-            Spacer()
+            .help("Change the status")
             Menu {
                 ForEach(workspace.agents.filter { $0.id != task.assignee }) { agent in
                     Button {
@@ -101,16 +99,105 @@ struct TaskDetail: View {
                     }
                 }
             } label: {
-                Label(task.assignee.map { "@\($0)" } ?? String(localized: "Give to…"), systemImage: "arrow.triangle.turn.up.right.circle")
+                if let assignee = task.assignee {
+                    AgentChip(agentID: assignee)
+                } else {
+                    Label("Give to…", systemImage: "arrow.turn.up.right")
+                        .font(.callout)
+                }
             }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
             .fixedSize()
             .disabled(session.isRunning)
             .help("Hand the task with its history to another agent")
-            Button("Edit…") { editing = true }
+            Spacer()
+            Button {
+                editing = true
+            } label: {
+                Image(systemName: "pencil")
+            }
+            .buttonStyle(.borderless)
+            .help("Edit the task")
+            .accessibilityLabel("Edit the task")
         }
-        .controlSize(.small)
         .padding(.horizontal, 16)
-        .frame(height: 36)
+        .frame(height: 40)
+    }
+}
+
+/// Each agent's colour, from the JetBrains editor palette, so whose turn it is reads at a glance.
+enum AgentLook {
+    static func color(_ agentID: String) -> Color {
+        switch agentID {
+        case "lead": Color(red: 0.33, green: 0.54, blue: 0.97)
+        case "dev": Color(red: 0.16, green: 0.67, blue: 0.72)
+        case "review": Color(red: 0.81, green: 0.56, blue: 0.43)
+        default: Color(red: 0.55, green: 0.57, blue: 0.62)
+        }
+    }
+
+    static func symbol(_ agentID: String) -> String {
+        switch agentID {
+        case "lead": "point.3.connected.trianglepath.dotted"
+        case "dev": "chevron.left.forwardslash.chevron.right"
+        case "review": "checkmark.seal"
+        default: "sparkle"
+        }
+    }
+}
+
+/// An agent's round mark: its symbol on its colour.
+struct AgentAvatar: View {
+    let agentID: String
+    var size: CGFloat = 22
+
+    var body: some View {
+        Image(systemName: AgentLook.symbol(agentID))
+            .font(.system(size: size * 0.45, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(AgentLook.color(agentID), in: Circle())
+            .accessibilityHidden(true)
+    }
+}
+
+/// Who has the task: the agent's mark and handle.
+struct AgentChip: View {
+    let agentID: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            AgentAvatar(agentID: agentID, size: 18)
+            Text(verbatim: "@\(agentID)")
+                .font(.callout.weight(.medium))
+            Image(systemName: "chevron.down")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.leading, 3)
+        .padding(.trailing, 9)
+        .padding(.vertical, 3)
+        .background(AgentLook.color(agentID).opacity(0.14), in: Capsule())
+    }
+}
+
+/// Where the task stands, as a tinted capsule.
+struct StatusPill: View {
+    let status: TaskStatus
+
+    var body: some View {
+        HStack(spacing: 6) {
+            StatusDot(status: status)
+            Text(status.title)
+                .font(.callout.weight(.medium))
+            Image(systemName: "chevron.down")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background((status == .queued ? Color.secondary : status.color).opacity(0.14), in: Capsule())
     }
 }
 
@@ -120,41 +207,55 @@ private struct TaskTimeline: View {
     let entries: [TaskEntry]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(verbatim: task.title)
-                    .font(.title3.weight(.semibold))
+                    .font(.title2.weight(.semibold))
+                    .textSelection(.enabled)
                 if !task.details.isEmpty {
                     Text(verbatim: task.details)
                         .foregroundStyle(.secondary)
+                        .lineSpacing(2)
                         .textSelection(.enabled)
                 }
+                HStack(spacing: 6) {
+                    Text("Created \(task.createdAt, format: .relative(presentation: .named))")
+                    if case .mcp(let server, let reference) = task.source {
+                        Text(verbatim: "· \(server) \(reference)")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.tertiary)
                 if entries.isEmpty {
                     Text("Give the task to an agent: write to it below, or pick one with “Give to…”.")
                         .font(.callout)
-                        .foregroundStyle(.tertiary)
-                        .padding(.top, 4)
+                        .foregroundStyle(.secondary)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .padding(.top, 6)
                 }
             }
+            .padding(.bottom, 4)
             ForEach(entries) { entry in
                 switch entry.kind {
                 case .turn(let agent, let prompt, let answer, let steps, let error):
                     KeptTurn(agent: agent, prompt: prompt, answer: answer, steps: steps, error: error)
                 case .handOff(let from, let to, let note):
-                    EventLine {
+                    EventRow(symbol: "arrow.turn.down.right", tint: AgentLook.color(to), at: entry.at) {
                         if let from {
-                            Text(verbatim: "@\(from) → @\(to)")
+                            Text("\(Text(verbatim: "@" + from).fontWeight(.semibold)) handed it to \(Text(verbatim: "@" + to).fontWeight(.semibold))")
                         } else {
-                            Text("Given to \(Text(verbatim: "@" + to))")
+                            Text("Given to \(Text(verbatim: "@" + to).fontWeight(.semibold))")
                         }
-                        if !note.isEmpty {
-                            Text(verbatim: "· \(note)").lineLimit(2)
-                        }
+                    } note: {
+                        note
                     }
                 case .status(let status):
-                    EventLine {
-                        StatusDot(status: status)
-                        Text(status.title)
+                    EventRow(symbol: "circle.fill", tint: status == .queued ? .secondary : status.color, at: entry.at) {
+                        Text("Status: \(Text(status.title).fontWeight(.semibold))")
+                    } note: {
+                        ""
                     }
                 }
             }
@@ -168,9 +269,10 @@ private struct KeptTurn: View {
     let answer: String
     let steps: [String]
     let error: String?
+    @State private var showsSteps = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text(verbatim: prompt)
                 .textSelection(.enabled)
                 .padding(.horizontal, 14)
@@ -178,50 +280,88 @@ private struct KeptTurn: View {
                 .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 80)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    HaloMark().frame(width: 16, height: 16)
-                    Text(verbatim: "@\(agent)").font(.callout.weight(.semibold))
-                }
-                if !steps.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
-                            Label { Text(verbatim: step).lineLimit(1).truncationMode(.middle) } icon: {
-                                Image(systemName: "checkmark").foregroundStyle(StudioColor.success)
+            HStack(alignment: .top, spacing: 10) {
+                AgentAvatar(agentID: agent, size: 24)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text(verbatim: "@\(agent)")
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(AgentLook.color(agent))
+                        if !steps.isEmpty {
+                            Button {
+                                withAnimation(.snappy) { showsSteps.toggle() }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: showsSteps ? "chevron.down" : "chevron.right")
+                                        .font(.caption2.weight(.semibold))
+                                    Text("^[\(steps.count) step](inflect: true)")
+                                }
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                             }
+                            .buttonStyle(.plain)
                         }
                     }
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                }
-                if !answer.isEmpty {
-                    Text(verbatim: answer)
-                        .lineSpacing(3)
-                        .textSelection(.enabled)
-                }
-                if let error {
-                    Text(verbatim: error)
-                        .font(.callout)
-                        .foregroundStyle(StudioColor.failure)
-                        .textSelection(.enabled)
+                    if showsSteps {
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
+                                Label { Text(verbatim: step).lineLimit(1).truncationMode(.middle) } icon: {
+                                    Image(systemName: "checkmark").foregroundStyle(StudioColor.success)
+                                }
+                            }
+                        }
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    if !answer.isEmpty {
+                        Text(verbatim: answer)
+                            .lineSpacing(3)
+                            .textSelection(.enabled)
+                    }
+                    if let error {
+                        Label { Text(verbatim: error).textSelection(.enabled) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
+                            .font(.callout)
+                            .foregroundStyle(StudioColor.failure)
+                    }
                 }
             }
         }
     }
 }
 
-/// A hand-off or a status change: one quiet line between turns.
-private struct EventLine<Content: View>: View {
-    @ViewBuilder let content: () -> Content
+/// A hand-off or a status change: a quiet row with an icon, what happened, a note and when.
+private struct EventRow<Title: View>: View {
+    let symbol: String
+    let tint: Color
+    let at: Date
+    @ViewBuilder let title: () -> Title
+    let note: () -> String
 
     var body: some View {
-        HStack(spacing: 8) {
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            HStack(spacing: 6) { content() }
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: symbol == "circle.fill" ? 7 : 11, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                title()
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                let note = note()
+                if !note.isEmpty {
+                    Text(verbatim: note)
+                        .font(.callout)
+                        .foregroundStyle(.primary.opacity(0.85))
+                        .textSelection(.enabled)
+                }
+            }
+            Spacer(minLength: 8)
+            Text(at, format: .dateTime.hour().minute())
                 .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize()
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                .foregroundStyle(.tertiary)
         }
     }
 }

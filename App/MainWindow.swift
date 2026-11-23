@@ -81,7 +81,7 @@ struct MainWindow: View {
                     editProject: { editedProject = $0 },
                     newTask: { newTaskProject = $0 }
                 )
-                    .frame(width: 248)
+                    .frame(width: 272)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .padding(8)
                     // The panel floats from the window's top edge and holds the window buttons, as macOS 26 sidebars do.
@@ -295,18 +295,19 @@ private struct ProjectTaskRows: View {
         ForEach(rows, id: \.task.id) { row in
             let task = row.task
             HStack(spacing: 8) {
+                if row.isSubtask {
+                    Rectangle()
+                        .fill(StudioColor.hairline)
+                        .frame(width: 1, height: 16)
+                        .padding(.leading, 3)
+                }
                 StatusDot(status: task.status)
                 Text(verbatim: task.title)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                Spacer(minLength: 4)
-                if let assignee = task.assignee, task.status != .done {
-                    Text(verbatim: "@\(assignee)")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
+                    .font(row.isSubtask ? .callout : .body)
             }
-            .padding(.leading, row.isSubtask ? 14 : 0)
+            .help(Text(verbatim: task.assignee.map { "\(task.title) — @\($0)" } ?? task.title))
             .opacity(task.status == .done ? 0.55 : 1)
             .tag(SidebarSelection.task(workspace.project.id, task.id))
             .contextMenu {

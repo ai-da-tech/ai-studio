@@ -16,8 +16,8 @@ struct ProjectView: View {
     let newTask: () -> Void
     @State private var panel = Panel.files
     @State private var files = OpenFiles()
-    /// The tab waiting for the user to say what to do with its unsaved changes.
-    @State private var closing: URL?
+    /// Tabs waiting for the user to say what to do with their unsaved changes.
+    @State private var closing: [URL] = []
     @State private var activeTab = Tab.tasks
     @State private var treeSelection: URL?
     @AppStorage("ShowsProjectPanel") private var showsPanel = true
@@ -61,16 +61,16 @@ struct ProjectView: View {
             }
             .frame(height: 36)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                .confirmationDialog("Save changes to \(closing?.lastPathComponent ?? "")?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } })) {
-                    Button("Save") {
-                        if let url = closing, files.buffer(url)?.save() == true { forceClose(url) }
-                        closing = nil
+                .confirmationDialog(closingTitle, isPresented: Binding(get: { !closing.isEmpty }, set: { if !$0 { closing = [] } })) {
+                    Button(closing.count > 1 ? "Save All" : "Save") {
+                        for url in closing where files.buffer(url)?.save() != false { forceClose(url) }
+                        closing = []
                     }
                     Button("Don’t Save", role: .destructive) {
-                        if let url = closing { forceClose(url) }
-                        closing = nil
+                        for url in closing { forceClose(url) }
+                        closing = []
                     }
-                    Button("Cancel", role: .cancel) { closing = nil }
+                    Button("Cancel", role: .cancel) { closing = [] }
                 } message: {
                     Text("Your changes are lost if you don’t save them.")
                 }
@@ -101,7 +101,8 @@ struct ProjectView: View {
         }
         .onChange(of: taskID) { activeTab = .tasks }
         .onChange(of: treeSelection) { _, url in
-            guard let url else { return }
+            // Folders open in the tree, not as tabs.
+            guard let url, !url.hasDirectoryPath, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true else { return }
             files.open(url)
             activeTab = .file(url)
         }
@@ -109,11 +110,20 @@ struct ProjectView: View {
 
     /// Closes a tab, asking first when its file has unsaved changes.
     private func close(_ url: URL) {
-        if files.isDirty(url) {
-            closing = url
-        } else {
-            forceClose(url)
-        }
+        close([url])
+    }
+
+    /// Closes tabs; those with unsaved changes wait for one question about all of them.
+    private func close(_ urls: [URL]) {
+        let dirty = urls.filter(files.isDirty)
+        for url in urls where !dirty.contains(url) { forceClose(url) }
+        closing = dirty
+    }
+
+    private var closingTitle: Text {
+        closing.count == 1
+            ? Text("Save changes to \(closing[0].lastPathComponent)?")
+            : Text("Save changes to \(closing.count) files?")
     }
 
     private func forceClose(_ url: URL) {
@@ -199,7 +209,7 @@ private struct TabBar: View {
     /// The task the first tab shows, if one is chosen.
     let task: ProjectTask?
     @Binding var active: ProjectView.Tab
-    let close: (URL) -> Void
+    let close: ([URL]) -> Void
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -213,7 +223,7 @@ private struct TabBar: View {
         .frame(height: 36)
         .background {
             if case .file(let url) = active {
-                Button("Close Tab") { close(url) }
+                Button("Close Tab") { close([url]) }
                     .keyboardShortcut("w")
                     .hidden()
             }
@@ -235,7 +245,7 @@ private struct TabBar: View {
                 .fixedSize(horizontal: true, vertical: false)
             if let closable {
                 Button {
-                    close(closable)
+                    close([closable])
                 } label: {
                     // A dot while the file has unsaved changes, as editors mark them.
                     Image(systemName: files.isDirty(closable) ? "circle.fill" : "xmark")
@@ -259,6 +269,23 @@ private struct TabBar: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { active = tab }
+        .contextMenu {
+            if let closable {
+                let urls = files.urls
+                let index = urls.firstIndex(of: closable) ?? 0
+                Button("Close") { close([closable]) }
+                Button("Close Others") { close(urls.filter { $0 != closable }) }
+                    .disabled(urls.count < 2)
+                Button("Close Tabs to the Right") { close(Array(urls.dropFirst(index + 1))) }
+                    .disabled(index == urls.count - 1)
+                Divider()
+                Button("Close All") { close(urls) }
+                Divider()
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([closable]) }
+            } else if !files.urls.isEmpty {
+                Button("Close All Files") { close(files.urls) }
+            }
+        }
     }
 }
 

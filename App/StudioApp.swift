@@ -78,6 +78,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppIconChoice.apply(AppIconChoice.current())
         }
         #if DEBUG
+        // `-StudioAppearance light|dark` overrides the system appearance, to check both themes.
+        switch UserDefaults.standard.string(forKey: "StudioAppearance") {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: break
+        }
+        // `-StudioOpenSettings YES` opens the Settings window at launch.
+        if UserDefaults.standard.bool(forKey: "StudioOpenSettings") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            }
+        }
         // `-StudioAddProject <folder>` adds a project at launch, so the sidebar and project page can be checked
         // without the folder panel.
         if let folder = UserDefaults.standard.string(forKey: "StudioAddProject") {
