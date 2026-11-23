@@ -3,129 +3,6 @@ import Store
 import StudioArt
 import SwiftUI
 
-/// The project's tasks: the list by status on the left, the chosen task on the right — its history with
-/// the agents, who has it now, and the dialog to give it work or hand it on.
-struct TasksView: View {
-    let workspace: TaskWorkspace
-    @Binding var selection: ProjectTask.ID?
-    @State private var creating = false
-
-    var body: some View {
-        HStack(spacing: 0) {
-            TaskList(workspace: workspace, selection: $selection) { creating = true }
-                .frame(width: 270)
-            Rectangle().fill(StudioColor.hairline).frame(width: 1)
-            if let id = selection, let task = workspace.task(id) {
-                TaskDetail(task: task, workspace: workspace)
-                    .id(task.id)
-            } else {
-                NoTaskChosen(hasTasks: !workspace.tasks.isEmpty) { creating = true }
-            }
-        }
-        .sheet(isPresented: $creating) {
-            NewTaskSheet { title, details in
-                creating = false
-                if let title, let task = workspace.create(title: title, details: details) {
-                    selection = task.id
-                }
-            }
-        }
-        .onChange(of: workspace.tasks) {
-            if let id = selection, workspace.task(id) == nil { selection = nil }
-        }
-    }
-}
-
-// MARK: The list
-
-private struct TaskList: View {
-    let workspace: TaskWorkspace
-    @Binding var selection: ProjectTask.ID?
-    let create: () -> Void
-
-    /// What needs the user first, finished last.
-    private static let order: [TaskStatus] = [.waiting, .review, .running, .queued, .done]
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Tasks")
-                    .font(.headline)
-                Text(verbatim: "\(workspace.tasks.count)")
-                    .font(.callout)
-                    .foregroundStyle(.tertiary)
-                Spacer()
-                Button(action: create) {
-                    Label("New Task", systemImage: "plus")
-                }
-                .buttonStyle(.borderless)
-                .keyboardShortcut("n", modifiers: [.command, .shift])
-                .help("New Task (⇧⌘N)")
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 40)
-            List(selection: $selection) {
-                ForEach(Self.order, id: \.self) { status in
-                    let tasks = workspace.tasks.filter { $0.status == status }
-                    if !tasks.isEmpty {
-                        Section {
-                            ForEach(tasks) { task in
-                                TaskRow(task: task)
-                                    .tag(task.id)
-                                    .contextMenu {
-                                        Menu("Status") {
-                                            ForEach(TaskStatus.allCases, id: \.self) { status in
-                                                Button(status.title) { workspace.setStatus(status, of: task) }
-                                            }
-                                        }
-                                        Divider()
-                                        Button("Delete Task", role: .destructive) { workspace.remove(task) }
-                                    }
-                            }
-                        } header: {
-                            Text(status.title)
-                        }
-                    }
-                }
-            }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
-            if let error = workspace.errorMessage {
-                Text(verbatim: error)
-                    .font(.caption)
-                    .foregroundStyle(StudioColor.failure)
-                    .padding(10)
-            }
-        }
-    }
-}
-
-private struct TaskRow: View {
-    let task: ProjectTask
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            StatusDot(status: task.status)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: task.title)
-                    .lineLimit(2)
-                HStack(spacing: 6) {
-                    if let assignee = task.assignee {
-                        Text(verbatim: "@\(assignee)")
-                    }
-                    if case .mcp(let server, _) = task.source {
-                        Text(verbatim: server)
-                    }
-                    Text(task.updatedAt, format: .relative(presentation: .named))
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 3)
-    }
-}
-
 /// A task's status as a small coloured dot.
 struct StatusDot: View {
     let status: TaskStatus
@@ -165,7 +42,8 @@ extension TaskStatus {
 
 // MARK: One task
 
-private struct TaskDetail: View {
+/// A task: its history with the agents, who has it now, and the dialog to give it work or hand it on.
+struct TaskDetail: View {
     let task: ProjectTask
     let workspace: TaskWorkspace
     @State private var handingOffTo: AgentProfile?
@@ -199,21 +77,20 @@ private struct TaskDetail: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            StatusDot(status: task.status)
-            Text(verbatim: task.title)
-                .font(.headline)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer()
+            // The title is on the tab and atop the history; here, where the task stands and what can be done.
             Menu {
                 ForEach(TaskStatus.allCases, id: \.self) { status in
                     Button(status.title) { workspace.setStatus(status, of: task) }
                 }
             } label: {
-                Text(task.status.title)
+                HStack(spacing: 6) {
+                    StatusDot(status: task.status)
+                    Text(task.status.title)
+                }
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
+            Spacer()
             Menu {
                 ForEach(workspace.agents.filter { $0.id != task.assignee }) { agent in
                     Button {
@@ -231,8 +108,9 @@ private struct TaskDetail: View {
             .help("Hand the task with its history to another agent")
             Button("Edit…") { editing = true }
         }
+        .controlSize(.small)
         .padding(.horizontal, 16)
-        .frame(height: 44)
+        .frame(height: 36)
     }
 }
 
@@ -348,7 +226,8 @@ private struct EventLine<Content: View>: View {
     }
 }
 
-private struct NoTaskChosen: View {
+/// The project page with no task chosen.
+struct NoTaskChosen: View {
     let hasTasks: Bool
     let create: () -> Void
 
@@ -371,7 +250,7 @@ private struct NoTaskChosen: View {
 // MARK: Sheets
 
 /// A new task, or an edited one: its title and what it is about.
-private struct NewTaskSheet: View {
+struct NewTaskSheet: View {
     @State var title = ""
     @State var details = ""
     var isEditing = false

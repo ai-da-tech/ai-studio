@@ -4,18 +4,21 @@ import Store
 import StudioArt
 import SwiftUI
 
-/// A project's page, laid out like Orca: tabs in the middle — its tasks with their dialogs, and the files
-/// opened from the tree — and on the right its files or its setup. The split between them is remembered.
+/// A project's page, laid out like Orca: the task chosen in the sidebar and the files opened from the tree as
+/// tabs in the middle, the project's files or setup on the right. One bar on top carries the tabs and the
+/// project's actions; the files panel can be hidden, and the split is remembered.
 struct ProjectView: View {
     let project: Project
     let projects: ProjectList
     let workspace: TaskWorkspace
+    @Binding var taskID: ProjectTask.ID?
     let edit: () -> Void
+    let newTask: () -> Void
     @State private var panel = Panel.files
     @State private var openFiles: [URL] = []
     @State private var activeTab = Tab.tasks
     @State private var treeSelection: URL?
-    @State private var taskSelection: ProjectTask.ID?
+    @AppStorage("ShowsProjectPanel") private var showsPanel = true
 
     private enum Panel: Hashable { case files, project }
 
@@ -26,44 +29,51 @@ struct ProjectView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(verbatim: project.name)
-                    .font(.title3.weight(.semibold))
+            HStack(spacing: 0) {
+                TabBar(openFiles: openFiles, task: taskID.flatMap(workspace.task), active: $activeTab, close: close)
+                Spacer(minLength: 8)
                 Label { Text(verbatim: project.environment.summary) } icon: { Image(systemName: project.environment.symbol) }
-                    .font(.callout)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
-                    .truncationMode(.middle)
                     .lineLimit(1)
-                Spacer()
-                Button("Edit…", action: edit)
-            }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 12)
-            Rectangle()
-                .fill(StudioColor.hairline)
-                .frame(height: 1)
-            RememberedSplit(storageKey: "ProjectPanelFraction", minLeading: 420, minTrailing: 240) {
-                VStack(spacing: 0) {
-                    TabBar(openFiles: openFiles, active: $activeTab, close: close)
-                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                    ZStack {
-                        TasksView(workspace: workspace, selection: $taskSelection)
-                            .opacity(activeTab == .tasks ? 1 : 0)
-                            .allowsHitTesting(activeTab == .tasks)
-                        if case .file(let url) = activeTab, let root = filesRoot {
-                            FileViewer(url: url, root: root)
-                        }
-                    }
+                    .truncationMode(.middle)
+                    .help(Text(verbatim: project.source.summary))
+                Button(action: edit) {
+                    Image(systemName: "slider.horizontal.3")
                 }
-            } trailing: {
-                sidePanel
+                .buttonStyle(.borderless)
+                .help("Edit Project…")
+                .accessibilityLabel("Edit Project…")
+                .padding(.leading, 12)
+                Button {
+                    withAnimation(.snappy) { showsPanel.toggle() }
+                } label: {
+                    Image(systemName: "sidebar.right")
+                        .foregroundStyle(showsPanel ? StudioColor.accent : .secondary)
+                }
+                .buttonStyle(.borderless)
+                .keyboardShortcut("0", modifiers: [.command, .option])
+                .help("Show or hide the files panel (⌥⌘0)")
+                .accessibilityLabel("Files panel")
+                .padding(.horizontal, 12)
+            }
+            .frame(height: 36)
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            if showsPanel {
+                RememberedSplit(storageKey: "ProjectPanelFraction", minLeading: 420, minTrailing: 240) {
+                    center
+                } trailing: {
+                    sidePanel
+                }
+            } else {
+                center
             }
         }
         #if DEBUG
         // `-StudioOpenFile <path in the project>` opens that file's tab, for screenshots.
         .task(id: project.id) {
             try? await Task.sleep(for: .milliseconds(500))
-            if UserDefaults.standard.bool(forKey: "StudioDemo") { taskSelection = workspace.tasks.first(where: { $0.status == .review })?.id }
+            if UserDefaults.standard.bool(forKey: "StudioDemo") { taskID = workspace.tasks.first(where: { $0.status == .review })?.id }
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = filesRoot {
                 treeSelection = root.appending(path: path)
             }
@@ -73,8 +83,8 @@ struct ProjectView: View {
             openFiles = []
             activeTab = .tasks
             treeSelection = nil
-            taskSelection = nil
         }
+        .onChange(of: taskID) { activeTab = .tasks }
         .onChange(of: treeSelection) { _, url in
             guard let url else { return }
             if !openFiles.contains(url) { openFiles.append(url) }
@@ -91,6 +101,25 @@ struct ProjectView: View {
         if treeSelection == url { treeSelection = nil }
     }
 
+
+    /// The chosen task, or the way to one; and the open file over it.
+    private var center: some View {
+        ZStack {
+            Group {
+                if let id = taskID, let task = workspace.task(id) {
+                    TaskDetail(task: task, workspace: workspace)
+                        .id(task.id)
+                } else {
+                    NoTaskChosen(hasTasks: !workspace.tasks.isEmpty, create: newTask)
+                }
+            }
+            .opacity(activeTab == .tasks ? 1 : 0)
+            .allowsHitTesting(activeTab == .tasks)
+            if case .file(let url) = activeTab, let root = filesRoot {
+                FileViewer(url: url, root: root)
+            }
+        }
+    }
 
     /// The folder on this Mac whose files the panel shows.
     private var filesRoot: URL? {
@@ -143,19 +172,21 @@ struct ProjectView: View {
 /// The chat and the open files, as tabs; ⌘W closes the open file.
 private struct TabBar: View {
     let openFiles: [URL]
+    /// The task the first tab shows, if one is chosen.
+    let task: ProjectTask?
     @Binding var active: ProjectView.Tab
     let close: (URL) -> Void
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
-                tab(.tasks, title: Text("Tasks"), symbol: "checklist", closable: nil)
+                tab(.tasks, title: task.map { Text(verbatim: $0.title) } ?? Text("Tasks"), symbol: "checklist", closable: nil)
                 ForEach(openFiles, id: \.self) { url in
                     tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: FileEntry(url: url, isFolder: false).symbol, closable: url)
                 }
             }
         }
-        .frame(height: 34)
+        .frame(height: 36)
         .background {
             if case .file(let url) = active {
                 Button("Close Tab") { close(url) }
@@ -175,6 +206,9 @@ private struct TabBar: View {
                 .font(.callout)
                 .foregroundStyle(isActive ? .primary : .secondary)
                 .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: 260, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
             if let closable {
                 Button {
                     close(closable)

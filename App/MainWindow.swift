@@ -2,10 +2,10 @@ import Store
 import StudioArt
 import SwiftUI
 
-/// A section of the main window. Projects and their tasks are listed between Inbox and Chats.
-/// Feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
+/// A section of the main window. Projects and their tasks are listed after Inbox.
+/// Chats outside projects, feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case inbox, chats, agents, tools
+    case inbox, agents, tools
 
     var id: Self { self }
 
@@ -15,7 +15,6 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     var title: LocalizedStringKey {
         switch self {
         case .inbox: "Inbox"
-        case .chats: "Chats"
         case .agents: "Agents"
         case .tools: "Tools"
         }
@@ -25,7 +24,6 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     var subtitle: LocalizedStringKey {
         switch self {
         case .inbox: "What waits for you, from every project"
-        case .chats: "Conversations outside projects"
         case .agents: "Model, instructions, tools and limits of each agent"
         case .tools: "Built-in and MCP tools, and what they may do"
         }
@@ -36,24 +34,31 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         switch self {
         case .inbox: "Arrives with projects."
         case .tools: "Arrives with MCP support."
-        case .chats, .agents: "Arrives with the first full interface."
+        case .agents: "Arrives with the first full interface."
         }
     }
 
     var symbol: String {
         switch self {
         case .inbox: "tray"
-        case .chats: "bubble.left.and.bubble.right"
         case .agents: "person.2"
         case .tools: "wrench.and.screwdriver"
         }
     }
 }
 
-/// What the sidebar has selected: a section, or a project.
+/// What the sidebar has selected: a section, a project, or one of its tasks.
 enum SidebarSelection: Hashable {
     case section(SidebarItem)
     case project(Project.ID)
+    case task(Project.ID, ProjectTask.ID)
+
+    var projectID: Project.ID? {
+        switch self {
+        case .section: nil
+        case .project(let id), .task(let id, _): id
+        }
+    }
 }
 
 struct MainWindow: View {
@@ -63,12 +68,20 @@ struct MainWindow: View {
     @State private var showsSidebar = true
     @State private var showsNewProject = false
     @State private var editedProject: Project?
+    @State private var newTaskProject: Project?
 
     var body: some View {
         HStack(spacing: 0) {
             if showsSidebar {
-                Sidebar(selection: $selection, projects: projects, newProject: { showsNewProject = true }, editProject: { editedProject = $0 })
-                    .frame(width: 232)
+                Sidebar(
+                    selection: $selection,
+                    projects: projects,
+                    workspaces: workspaces,
+                    newProject: { showsNewProject = true },
+                    editProject: { editedProject = $0 },
+                    newTask: { newTaskProject = $0 }
+                )
+                    .frame(width: 248)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .padding(8)
                     // The panel floats from the window's top edge and holds the window buttons, as macOS 26 sidebars do.
@@ -116,9 +129,17 @@ struct MainWindow: View {
         .sheet(item: $editedProject) { project in
             ProjectSettingsSheet(project: project, projects: projects) { editedProject = nil }
         }
+        .sheet(item: $newTaskProject) { project in
+            NewTaskSheet { title, details in
+                newTaskProject = nil
+                if let title, let task = workspaces.workspace(for: project).create(title: title, details: details) {
+                    selection = .task(project.id, task.id)
+                }
+            }
+        }
         .onChange(of: projects.projects) {
             // A removed project's page has nothing left to show.
-            if case .project(let id) = selection, projects.project(id) == nil {
+            if let id = selection.projectID, projects.project(id) == nil {
                 selection = .section(.inbox)
             }
         }
@@ -128,19 +149,34 @@ struct MainWindow: View {
         switch selection {
         case .section(let item):
             SectionView(item: item)
-        case .project(let id):
+        case .project(let id), .task(let id, _):
             if let project = projects.project(id) {
-                ProjectView(project: project, projects: projects, workspace: workspaces.workspace(for: project)) { editedProject = project }
+                ProjectView(
+                    project: project,
+                    projects: projects,
+                    workspace: workspaces.workspace(for: project),
+                    taskID: taskSelection(in: project),
+                    edit: { editedProject = project },
+                    newTask: { newTaskProject = project }
+                )
             } else {
                 SectionView(item: .inbox)
             }
         }
     }
 
+    /// The selected task of `project`, as a binding the project page can change.
+    private func taskSelection(in project: Project) -> Binding<ProjectTask.ID?> {
+        Binding(
+            get: { if case .task(_, let task) = selection { task } else { nil } },
+            set: { selection = $0.map { .task(project.id, $0) } ?? .project(project.id) }
+        )
+    }
+
     private var title: Text {
         switch selection {
         case .section(let item): Text(item.title)
-        case .project(let id): Text(verbatim: projects.project(id)?.name ?? "")
+        case .project(let id), .task(let id, _): Text(verbatim: projects.project(id)?.name ?? "")
         }
     }
 }
@@ -149,8 +185,11 @@ struct MainWindow: View {
 private struct Sidebar: View {
     @Binding var selection: SidebarSelection
     let projects: ProjectList
+    let workspaces: TaskWorkspaces
     let newProject: () -> Void
     let editProject: (Project) -> Void
+    let newTask: (Project) -> Void
+    @State private var collapsed: Set<Project.ID> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -172,18 +211,23 @@ private struct Sidebar: View {
                     row(.inbox)
                 }
                 Section {
-                    // Each project opens into its tasks once they exist (docs/ROADMAP.md, stage 3).
+                    // Each project opens into its tasks, as worktrees do in Orca.
                     ForEach(projects.projects) { project in
-                        Label(project.name, systemImage: project.environment.symbol)
-                            .tag(SidebarSelection.project(project.id))
-                            .contextMenu {
-                                Button("Edit Project…") { editProject(project) }
-                                if projects.localFolder(of: project) != nil {
-                                    Button("Show in Finder") { projects.revealInFinder(project) }
+                        DisclosureGroup(isExpanded: expansion(of: project.id)) {
+                            ProjectTaskRows(workspace: workspaces.workspace(for: project)) { newTask(project) }
+                        } label: {
+                            Label(project.name, systemImage: project.environment.symbol)
+                                .contextMenu {
+                                    Button("New Task…") { newTask(project) }
+                                    Button("Edit Project…") { editProject(project) }
+                                    if projects.localFolder(of: project) != nil {
+                                        Button("Show in Finder") { projects.revealInFinder(project) }
+                                    }
+                                    Divider()
+                                    Button("Remove from AI Studio") { projects.remove(project) }
                                 }
-                                Divider()
-                                Button("Remove from AI Studio") { projects.remove(project) }
-                            }
+                        }
+                        .tag(SidebarSelection.project(project.id))
                     }
                     if let error = projects.errorMessage {
                         Text(verbatim: error)
@@ -201,9 +245,6 @@ private struct Sidebar: View {
                     GroupLabel("Projects")
                 }
                 Section {
-                    row(.chats)
-                }
-                Section {
                     ForEach(SidebarItem.setup) { row($0) }
                 } header: {
                     GroupLabel("Setup")
@@ -219,6 +260,55 @@ private struct Sidebar: View {
     private func row(_ item: SidebarItem) -> some View {
         Label(item.title, systemImage: item.symbol)
             .tag(SidebarSelection.section(item))
+    }
+
+    private func expansion(of id: Project.ID) -> Binding<Bool> {
+        Binding(
+            get: { !collapsed.contains(id) },
+            set: { open in if open { collapsed.remove(id) } else { collapsed.insert(id) } }
+        )
+    }
+}
+
+/// A project's tasks under it in the sidebar: what needs the user first, finished ones last and dimmed.
+private struct ProjectTaskRows: View {
+    let workspace: TaskWorkspace
+    let newTask: () -> Void
+
+    private static let order: [TaskStatus] = [.waiting, .review, .running, .queued, .done]
+
+    var body: some View {
+        ForEach(Self.order.flatMap { status in workspace.tasks.filter { $0.status == status } }) { task in
+            HStack(spacing: 8) {
+                StatusDot(status: task.status)
+                Text(verbatim: task.title)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 4)
+                if let assignee = task.assignee, task.status != .done {
+                    Text(verbatim: "@\(assignee)")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .opacity(task.status == .done ? 0.55 : 1)
+            .tag(SidebarSelection.task(workspace.project.id, task.id))
+            .contextMenu {
+                Menu("Status") {
+                    ForEach(TaskStatus.allCases, id: \.self) { status in
+                        Button(status.title) { workspace.setStatus(status, of: task) }
+                    }
+                }
+                Divider()
+                Button("Delete Task", role: .destructive) { workspace.remove(task) }
+            }
+        }
+        Button(action: newTask) {
+            Label("New Task", systemImage: "plus")
+                .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .selectionDisabled()
     }
 }
 

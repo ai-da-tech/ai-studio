@@ -111,16 +111,6 @@
         }
       }
     },
-    "Chats": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Чаты"
-          }
-        }
-      }
-    },
     "Deny": {
       "localizations": {
         "ru": {
@@ -560,16 +550,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Всё, что ждёт вас, из всех проектов"
-          }
-        }
-      }
-    },
-    "Conversations outside projects": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Разговоры вне проектов"
           }
         }
       }
@@ -1894,16 +1874,6 @@
         }
       }
     },
-    "New Task (⇧⌘N)": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Новая задача (⇧⌘N)"
-          }
-        }
-      }
-    },
     "Status": {
       "localizations": {
         "ru": {
@@ -2170,6 +2140,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "База AI Studio не открыта, поэтому задачи не сохраняются."
+          }
+        }
+      }
+    },
+    "New Task…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая задача…"
+          }
+        }
+      }
+    },
+    "Show or hide the files panel (⌥⌘0)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать или скрыть панель файлов (⌥⌘0)"
+          }
+        }
+      }
+    },
+    "Files panel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Панель файлов"
           }
         }
       }
