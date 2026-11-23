@@ -27,7 +27,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 |---|---|
 | Project | A folder or repository and where it runs: instructions (`AGENTS.md`), default agents, MCP tools, memory and one environment. |
 | Task | A unit of work in a project: goal, agents, branch, diff, status (queued → running → waiting for you → review → done). Runs in the project's environment. Opening a task opens its chat and diff. |
-| Environment | Where a project's files live and its commands run, chosen per project: **local** (a folder on this Mac), **SSH** (a folder on a remote machine) or **Docker sandbox** (a container with a private clone). Tools (files, shell, git) go through it. |
+| Environment | Where a project's files live and its commands run, chosen per project: **local** (a folder on this Mac), **SSH** (a folder on a remote machine) or **sandbox** (a container with a private clone: Docker now, Apple Containerization later). Tools (files, shell, git) go through it. |
 | Orchestrator | `@lead`: turns a goal into tasks, assigns agents, runs tasks in parallel and brings to the user only what needs a decision. |
 | Agent | A profile: model, instructions, allowed tools, step and cost limits. Addressed as `@name`. |
 | Session | One conversation or one background run: messages, tool calls, results. |
@@ -88,8 +88,10 @@ One environment per project; files, shell and git tools run through it, so agent
 - **Docker sandbox:** a container with a private clone of the project, not a mount; ideas from herdr-kit, not integrated with it. Shell inside can be allowed for an agent as a whole, since it changes only the copy; changes reach the Mac only through an approved "take changes" step that shows the diff. Image detected from the project (`go.mod` → Go) or set by its Dockerfile. Runs through the `docker` CLI; no Docker SDK dependency.
 - Secrets stay on the Mac (keychain) and are handed in per run; network for the sandbox by an allowlist.
 - Parallel tasks in one project: each on its own git worktree inside the environment.
+- Apple Containerization as a second sandbox backend once it matures: same OCI images, a container per lightweight VM, a native Swift API.
+- **Apple tools over MCP:** containers run Linux, so Xcode, the iOS simulator and devices stay on a Mac. An MCP server on the Mac (this one, or the remote Mac of an SSH project) gives agents in any environment `xcode_build`, `xcode_test`, `simulator_run`, `device_install`, `device_logs` and debugging. It builds the task's current copy in its own worktree on the Mac, with its own DerivedData and a cloned simulator per task. Build scripts run on the Mac, so every call goes through the permission gate. Use an existing Xcode MCP server if one fits; otherwise write ours.
 
-**Done when** the same task runs on a local, an SSH and a Docker project, and sandbox changes come back through "take changes".
+**Done when** the same task runs on a local, an SSH and a Docker project, sandbox changes come back through "take changes", and an agent in a sandbox builds and runs an iOS app on the simulator through the Mac's MCP server.
 
 ## Stage 4 — Calls (1–1.5 weeks)
 
@@ -123,7 +125,7 @@ One environment per project; files, shell and git tools run through it, so agent
 
 ## Not in the first release
 
-Activity watching, long-term memory, Telegram access, on-screen pointer, full computer control, a full code editor (AI Studio shows code and diffs; editing happens in the user's editor). They come after stages 3–5 are part of daily use.
+A macOS VM as a full sandbox for Apple projects. Activity watching, long-term memory, Telegram access, on-screen pointer, full computer control, a full code editor (AI Studio shows code and diffs; editing happens in the user's editor). They come after stages 3–5 are part of daily use.
 
 ## Decisions
 
@@ -132,7 +134,7 @@ Activity watching, long-term memory, Telegram access, on-screen pointer, full co
 | Platform | macOS 26+, Swift 6, SwiftUI — macOS only. Not Rust: the value is in Apple frameworks (SwiftUI, Liquid Glass, App Intents, Foundation Models, Speech, ScreenCaptureKit) that only Swift reaches natively |
 | Vendor independence | No provider or agent tool is required: models are switchable per agent, OpenAI-compatible servers are first-class |
 | Code | View and diff only; a full editor is out of scope |
-| Work model | Projects → tasks → agents, coordinated by `@lead`; each project runs in one environment: local, SSH or Docker sandbox |
+| Work model | Projects → tasks → agents, coordinated by `@lead`; each project runs in one environment: local, SSH or sandbox (Docker; Apple Containerization later). Xcode, simulators and devices: an MCP server on the Mac |
 | License | Apache-2.0 |
 | Dependencies | Few and deliberate: MCP Swift SDK, GRDB |
 | Storage | SQLite |
