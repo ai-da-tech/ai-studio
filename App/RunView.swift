@@ -2,7 +2,7 @@ import AgentKit
 import StudioArt
 import SwiftUI
 
-/// A run as the ask panel shows it: the tool steps as a dense table, then the answer as it streams.
+/// A run as the chat shows it: the tool steps as a dense table, then the answer as it streams.
 struct RunView: View {
     let transcript: RunTranscript
 

@@ -101,26 +101,6 @@
         }
       }
     },
-    "Ask AI Studio (⌃⌥Space)": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Спросить AI Studio (⌃⌥Space)"
-          }
-        }
-      }
-    },
-    "Ask…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Спросить…"
-          }
-        }
-      }
-    },
     "Built-in and MCP tools, and what they may do": {
       "localizations": {
         "ru": {
@@ -614,16 +594,6 @@
         }
       }
     },
-    "No projects yet": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Проектов пока нет"
-          }
-        }
-      }
-    },
     "Close": {
       "localizations": {
         "ru": {
@@ -670,16 +640,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Задачи"
-          }
-        }
-      }
-    },
-    "Tasks and @lead arrive with stage 3.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Задачи и @lead появятся на этапе 3."
           }
         }
       }
@@ -1710,6 +1670,206 @@
           "stringUnit": {
             "state": "translated",
             "value": "Docker Sandboxes (sbx) не установлен на этом Mac."
+          }
+        }
+      }
+    },
+    "Listening…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слушаю…"
+          }
+        }
+      }
+    },
+    "Message %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщение для %@…"
+          }
+        }
+      }
+    },
+    "Stop dictation (Fn)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить диктовку (Fn)"
+          }
+        }
+      }
+    },
+    "Dictate (Fn)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диктовать (Fn)"
+          }
+        }
+      }
+    },
+    "Stop dictation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить диктовку"
+          }
+        }
+      }
+    },
+    "Dictate": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диктовать"
+          }
+        }
+      }
+    },
+    "Stop the agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить агента"
+          }
+        }
+      }
+    },
+    "Send (⌘↩)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить (⌘↩)"
+          }
+        }
+      }
+    },
+    "Send": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить"
+          }
+        }
+      }
+    },
+    "Fn — dictate · ⌘↩ — send": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fn — диктовка · ⌘↩ — отправить"
+          }
+        }
+      }
+    },
+    "Ask the project’s agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросите агентов проекта"
+          }
+        }
+      }
+    },
+    "Type below or press Fn and speak. Agents work in the project and ask before they change anything.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пишите ниже или нажмите Fn и говорите. Агенты работают в проекте и спрашивают, прежде чем что-то менять."
+          }
+        }
+      }
+    },
+    "Allow AI Studio to use the microphone and speech recognition in System Settings → Privacy & Security.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешите AI Studio микрофон и распознавание речи в Системных настройках → Конфиденциальность и безопасность."
+          }
+        }
+      }
+    },
+    "Speech recognition isn’t available for this language right now.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Распознавание речи сейчас недоступно для этого языка."
+          }
+        }
+      }
+    },
+    "Open in its app": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в программе"
+          }
+        }
+      }
+    },
+    "A binary file, %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Двоичный файл, %@."
+          }
+        }
+      }
+    },
+    "Files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы"
+          }
+        }
+      }
+    },
+    "Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект"
+          }
+        }
+      }
+    },
+    "Panel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Панель"
+          }
+        }
+      }
+    },
+    "The files of an SSH project show here once SSH arrives (stage 3.5).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы SSH-проекта появятся здесь вместе с SSH (этап 3.5)."
           }
         }
       }

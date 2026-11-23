@@ -21,6 +21,8 @@
             <key>CFBundleURLSchemes</key><array><string>ai-studio</string></array>
         </dict>
     </array>
+    <key>NSMicrophoneUsageDescription</key><string>AI Studio listens while you dictate to its agents.</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>AI Studio turns what you dictate into text for its agents.</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>

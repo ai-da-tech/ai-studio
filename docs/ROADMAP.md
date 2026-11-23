@@ -8,7 +8,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 ```
  Sensors / triggers                  Surfaces (UI)
- call audio, git, calendar,          ⌃⌥Space panel, main window,
+ call audio, git, calendar,          main window: projects, chat,
  schedule, Focus, Shortcuts          call overlay, menu bar
           │ events                            │ requests
           ▼                                   ▼
@@ -40,7 +40,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 - [x] Repository, Apache-2.0, README
 - [x] Xcode project on synchronized folders (new files need no project edits)
 - [x] `StudioKit` package with `AgentKit`: tool, model and permission protocols, agent loop, tests
-- [x] App shell: Dock app, menu bar item, main window with sections, ⌃⌥Space panel
+- [x] App shell: Dock app, menu bar item, main window with sections (the ⌃⌥Space panel was removed: the project chat replaced it)
 - [x] Build and signing scripts, CI
 - [ ] CI green on GitHub
 
@@ -53,7 +53,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 - [x] Permission UI: allow once, allow for the whole agent (revocable in Settings), or deny; the shell and screenshots ask every time.
 - [x] Built-in tools: files (read, Spotlight search), shell (always asks), clipboard, screenshot with text recognition, open app or link.
 - [ ] `Store` module: sessions in SQLite (GRDB).
-- [x] The ⌃⌥Space panel runs the agent: streamed text, tool steps, approvals. Provider, model and key in Settings (key in the keychain).
+- [x] The agent runs in the chat: streamed text, tool steps, approvals. Provider, model and key in Settings (key in the keychain).
 
 **Done when** the agent reads a file, runs `git log` after approval and answers a question about the code.
 
@@ -67,7 +67,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 ## Stage 3 — Interface v1 (1.5–2 weeks)
 
-- Ask panel and main window as in the mockups. Sidebar: Inbox (everything waiting for the user, across projects) · Projects, each opening into its tasks with their status · Chats (without a project) · Automations / Agents · Tools · Memory. Sections that are not ready stay hidden.
+- Project page laid out like Orca: the chat with the project's agents in the middle (agent picker, dictation toggled by Fn — done), the project's files on the right with a read-only viewer — done, diffs next. Sidebar: Inbox (everything waiting for the user, across projects) · Projects, each opening into its tasks with their status · Chats (without a project) · Automations / Agents · Tools · Memory. Sections that are not ready stay hidden.
 - Projects and tasks: a New Project window — source (a folder on this Mac or a git repository, cloned for local projects), then environment (this Mac, SSH host from `~/.ssh/config`, Docker sandbox), agents and MCP servers (stdio, HTTP or SSE, added by hand or imported from VS Code and the project's configs); projects can be edited later — done, kept in SQLite (`Store`); a project page with tasks by status, its agents and spend; a task page is the chat with the diff. Tasks are created by the user or by `@lead` from one goal.
 - `@lead`, the orchestrator: plans tasks from a goal, picks agents, starts them, collects results, asks the user only for decisions.
 - Agent profiles (`@default`, `@dev`); per-agent provider and model, so one chat can mix a strong coder and a cheap reviewer.
@@ -140,5 +140,5 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 | Storage | SQLite |
 | Bundle ID | `tech.ai-da.studio` |
 | Default icon | Lunar halo with mock moons (variant C) in graphite and white, matching the monochrome interface; flat variant E at 16–32 px, also graphite |
-| Visual style | Neutral dark and light themes after JetBrains New UI, like ai-editor: dark grey or white surfaces, blue accent (#3574F0), amber for what waits for the user, green and red for outcomes only. The brand (ai-da sky, navy, the spark) lives in the app icon and the mark. Rounded wordmark; Liquid Glass sidebar and ask panel. Mark: the halo with the spark inside and two mock moons, one of which circles the ring while an agent thinks |
+| Visual style | Neutral dark and light themes after JetBrains New UI, like ai-editor: dark grey or white surfaces, blue accent (#3574F0), amber for what waits for the user, green and red for outcomes only. The brand (ai-da sky, navy, the spark) lives in the app icon and the mark. Rounded wordmark; Liquid Glass sidebar. Mark: the halo with the spark inside and two mock moons, one of which circles the ring while an agent thinks |
 | Alternate icons | Lunar halo A, B, D; Crown and Eclipse from the first series |

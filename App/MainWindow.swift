@@ -57,8 +57,8 @@ enum SidebarSelection: Hashable {
 }
 
 struct MainWindow: View {
-    let askPanel: AskPanelController
     let projects: ProjectList
+    let chats: ProjectChats
     @State private var selection: SidebarSelection = .section(.inbox)
     @State private var showsSidebar = true
     @State private var showsNewProject = false
@@ -89,30 +89,22 @@ struct MainWindow: View {
                 .keyboardShortcut("s", modifiers: [.control, .command])
                 .help("Show or hide the sidebar (⌃⌘S)")
             }
-            ToolbarSpacer(.flexible)
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    askPanel.show()
-                } label: {
-                    Label {
-                        Text("Ask")
-                    } icon: {
-                        Image(nsImage: StudioGlyph.menuBar)
-                    }
-                }
-                .help("Ask AI Studio (⌃⌥Space)")
-            }
         }
         .frame(minWidth: 760, minHeight: 480)
         .containerBackground(for: .window) { StudioBackdrop() }
         #if DEBUG
         // `-StudioShowNewProject YES` (or `setup`) opens the New Project window at launch, for screenshots.
         .onAppear { if UserDefaults.standard.string(forKey: "StudioShowNewProject") != nil { showsNewProject = true } }
-        // `-StudioEditProject YES` opens the first project's Edit Project window once projects have loaded.
+        // `-StudioEditProject YES` opens the first project's Edit Project window once projects have loaded;
+        // `-StudioSelectProject YES` opens its page.
         .task {
-            guard UserDefaults.standard.bool(forKey: "StudioEditProject") else { return }
+            let defaults = UserDefaults.standard
+            guard defaults.bool(forKey: "StudioEditProject") || defaults.bool(forKey: "StudioSelectProject") else { return }
             try? await Task.sleep(for: .seconds(1))
-            editedProject = projects.projects.first
+            if let first = projects.projects.first {
+                selection = .project(first.id)
+                if defaults.bool(forKey: "StudioEditProject") { editedProject = first }
+            }
         }
         #endif
         .sheet(isPresented: $showsNewProject) {
@@ -138,7 +130,7 @@ struct MainWindow: View {
             SectionView(item: item)
         case .project(let id):
             if let project = projects.project(id) {
-                ProjectView(project: project, projects: projects) { editedProject = project }
+                ProjectView(project: project, projects: projects, session: chats.session(for: project)) { editedProject = project }
             } else {
                 SectionView(item: .inbox)
             }

@@ -2,7 +2,7 @@
 
 An open AI assistant for macOS that works with any model.
 
-AI Studio lives on your Mac — in the Dock, the menu bar and a ⌃⌥Space panel — and does more than chat. Agents use tools and MCP servers, watch what happens (a call starts, new commits land, a calendar event begins) and act on it: hints during a call, a review of fresh code, a summary at the end of the day. You choose the model for each job: Claude, GPT, DeepSeek, a local server, or the model built into macOS.
+AI Studio lives on your Mac — in the Dock and the menu bar — and does more than chat: each project has its own agents, files and environment (this Mac, SSH or a Docker Sandbox), and you talk to them by typing or by voice (Fn). Agents use tools and MCP servers, watch what happens (a call starts, new commits land, a calendar event begins) and act on it: hints during a call, a review of fresh code, a summary at the end of the day. You choose the model for each job: Claude, GPT, DeepSeek, a local server, or the model built into macOS.
 
 > **Status:** early development, stage 0 of the [roadmap](docs/ROADMAP.md). AI Studio grows out of [Siri+](https://github.com/rtmo0/siri-plus), whose call assistant becomes one of AI Studio's agents.
 

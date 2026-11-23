@@ -30,7 +30,7 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         self.maxTokens = maxTokens
     }
 
-    /// The agent behind the ask panel when no other one is named.
+    /// The agent that answers when no other one is named.
     public static let general = AgentProfile(
         id: "default",
         displayName: "AI Studio",

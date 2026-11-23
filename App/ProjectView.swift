@@ -1,20 +1,27 @@
 import AgentKit
+import Environments
 import Store
 import StudioArt
 import SwiftUI
 
-/// A project's page: where its code comes from and where it runs, who works on it, then its tasks.
+/// A project's page, laid out like Orca: the conversation with its agents in the middle; on the right its
+/// files, with the open one below them, or the project's setup.
 struct ProjectView: View {
     let project: Project
     let projects: ProjectList
+    let session: AgentSession
     let edit: () -> Void
+    @State private var panel = Panel.files
+    @State private var openFile: URL?
+
+    private enum Panel: Hashable { case files, project }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(verbatim: project.name)
                     .font(.title3.weight(.semibold))
-                Text(verbatim: project.environment.summary)
+                Label { Text(verbatim: project.environment.summary) } icon: { Image(systemName: project.environment.symbol) }
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .truncationMode(.middle)
@@ -27,36 +34,72 @@ struct ProjectView: View {
             Rectangle()
                 .fill(StudioColor.hairline)
                 .frame(height: 1)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    EnvironmentCard(project: project, projects: projects)
-                    if project.environment.kind == .sandbox {
-                        SandboxPanel(project: project)
+            HSplitView {
+                ChatView(session: session, agents: agents)
+                    .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                sidePanel
+                    .frame(minWidth: 260, idealWidth: openFile == nil ? 300 : 460, maxWidth: 900, maxHeight: .infinity)
+            }
+        }
+        .onChange(of: project.id) { openFile = nil }
+    }
+
+    private var agents: [AgentProfile] {
+        let chosen = AgentProfile.builtIn.filter { project.agentIDs.contains($0.id) }
+        return chosen.isEmpty ? [.general] : chosen
+    }
+
+    /// The folder on this Mac whose files the panel shows.
+    private var filesRoot: URL? {
+        switch project.environment {
+        case .local(let path): URL(filePath: path, directoryHint: .isDirectory)
+        case .sandbox:
+            FileManager.default.fileExists(atPath: ProjectSandbox(project: project).hostFolder.path) ? ProjectSandbox(project: project).hostFolder : nil
+        case .ssh: nil
+        }
+    }
+
+    private var sidePanel: some View {
+        VStack(spacing: 0) {
+            Picker("Panel", selection: $panel) {
+                Text("Files").tag(Panel.files)
+                Text("Project").tag(Panel.project)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(10)
+            switch panel {
+            case .files:
+                if let root = filesRoot {
+                    VSplitView {
+                        FileTree(root: root, selection: $openFile)
+                            .frame(minHeight: 120, maxHeight: .infinity)
+                        if let openFile {
+                            FileViewer(url: openFile) { self.openFile = nil }
+                                .frame(minHeight: 200, idealHeight: 420, maxHeight: .infinity)
+                        }
                     }
-                    HStack(alignment: .top, spacing: 16) {
+                } else {
+                    note("The files of an SSH project show here once SSH arrives (stage 3.5).")
+                        .multilineTextAlignment(.center)
+                        .padding(24)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            case .project:
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        EnvironmentCard(project: project, projects: projects)
+                        if project.environment.kind == .sandbox {
+                            SandboxPanel(project: project)
+                        }
                         ChipGroup(title: "Agents", items: project.agentIDs.map { "@\($0)" }, empty: "No agents")
                         ChipGroup(title: "MCP servers", items: project.mcpServers.map(\.name), empty: "None")
                     }
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Tasks")
-                            .font(.headline)
-                        VStack(spacing: 12) {
-                            HaloMark()
-                                .frame(width: 36, height: 36)
-                                .opacity(0.8)
-                            Text("Tasks and @lead arrive with stage 3.")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 40)
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(StudioColor.hairline, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
-                    }
+                    .padding(12)
                 }
-                .frame(maxWidth: 820, alignment: .leading)
-                .padding(24)
             }
         }
+        .background(.quaternary.opacity(0.15))
     }
 }
 

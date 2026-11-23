@@ -1,0 +1,267 @@
+import AgentKit
+import Store
+import StudioArt
+import SwiftUI
+
+/// A project's conversation with its agents: every question and answer, the approval an agent waits for,
+/// and the composer — type, or press Fn and speak.
+struct ChatView: View {
+    let session: AgentSession
+    let agents: [AgentProfile]
+    @State private var draft = ""
+    /// What was typed before dictation started; the dictated text follows it.
+    @State private var draftBeforeVoice = ""
+    @State private var voice = VoiceInput()
+    @FocusState private var composerFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 22) {
+                        if session.turns.isEmpty {
+                            EmptyChat(agents: agents)
+                        }
+                        ForEach(session.turns) { turn in
+                            TurnView(turn: turn)
+                        }
+                        Color.clear.frame(height: 1).id("end")
+                    }
+                    .frame(maxWidth: 780, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 20)
+                }
+                .onChange(of: session.turns.last?.transcript) { proxy.scrollTo("end", anchor: .bottom) }
+                .onChange(of: session.turns.count) { proxy.scrollTo("end", anchor: .bottom) }
+            }
+            if let approval = session.approval {
+                ApprovalCard(approval: approval, agent: session.agent) { session.resolve($0) }
+                    .frame(maxWidth: 780)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 8)
+            }
+            composer
+                .frame(maxWidth: 780)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 16)
+        }
+        .onAppear {
+            voice.watchFnKey()
+            composerFocused = true
+        }
+        .onDisappear {
+            voice.stop()
+            voice.stopWatchingFnKey()
+        }
+        .onChange(of: voice.isListening) { _, listening in
+            if listening { draftBeforeVoice = draft.isEmpty || draft.hasSuffix(" ") ? draft : draft + " " }
+        }
+        .onChange(of: voice.text) { _, heard in
+            if voice.isListening || !heard.isEmpty { draft = draftBeforeVoice + heard }
+        }
+    }
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .bottom, spacing: 10) {
+                TextField(voice.isListening ? "Listening…" : "Message \(session.agent.id == "default" ? "AI Studio" : "@" + session.agent.id)…", text: $draft, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1...8)
+                    .focused($composerFocused)
+                    .onSubmit(send)
+                    .padding(.vertical, 6)
+                Button {
+                    voice.toggle()
+                } label: {
+                    Image(systemName: voice.isListening ? "mic.fill" : "mic")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(voice.isListening ? StudioColor.failure : .secondary)
+                        .symbolEffect(.pulse, isActive: voice.isListening)
+                        .frame(width: 30, height: 30)
+                }
+                .buttonStyle(.borderless)
+                .help(voice.isListening ? "Stop dictation (Fn)" : "Dictate (Fn)")
+                .accessibilityLabel(voice.isListening ? "Stop dictation" : "Dictate")
+                if session.isRunning {
+                    Button(action: session.stop) {
+                        Image(systemName: "stop.fill")
+                            .frame(width: 30, height: 30)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Stop the agent")
+                    .accessibilityLabel("Stop the agent")
+                } else {
+                    Button(action: send) {
+                        Image(systemName: "arrow.up")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 30, height: 30)
+                            .background(draft.isEmpty ? Color.secondary.opacity(0.4) : StudioColor.accent, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .help("Send (⌘↩)")
+                    .accessibilityLabel("Send")
+                }
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 8)
+            .padding(.vertical, 6)
+            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(voice.isListening ? StudioColor.failure.opacity(0.6) : StudioColor.hairline))
+            HStack(spacing: 12) {
+                Menu {
+                    ForEach(agents) { agent in
+                        Button {
+                            session.agent = agent
+                        } label: {
+                            Text(verbatim: "@\(agent.id)")
+                            Text(AgentsSection.summary(agent.id))
+                        }
+                    }
+                } label: {
+                    Text(verbatim: "@\(session.agent.id)")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(session.isRunning || agents.count < 2)
+                Text(verbatim: ProviderSettings.model(for: ProviderSettings.provider))
+                    .foregroundStyle(.tertiary)
+                Spacer()
+                if let error = voice.errorMessage {
+                    Text(verbatim: error)
+                        .foregroundStyle(StudioColor.waiting)
+                        .lineLimit(2)
+                } else {
+                    Text("Fn — dictate · ⌘↩ — send")
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .font(.caption)
+            .padding(.horizontal, 6)
+        }
+    }
+
+    private func send() {
+        guard !session.isRunning else { return }
+        if voice.isListening { voice.stop() }
+        session.ask(draft)
+        draft = ""
+        draftBeforeVoice = ""
+    }
+}
+
+/// A question, then the agent's steps and answer.
+private struct TurnView: View {
+    let turn: AgentSession.Turn
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: turn.question)
+                .textSelection(.enabled)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.leading, 80)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    HaloMark(isThinking: turn.transcript.isThinking && !turn.transcript.isFinished)
+                        .frame(width: 16, height: 16)
+                    Text(verbatim: "@\(turn.agentID)")
+                        .font(.callout.weight(.semibold))
+                }
+                RunView(transcript: turn.transcript)
+                if turn.transcript.isRefused {
+                    Text("The model declined to continue.")
+                        .foregroundStyle(StudioColor.waiting)
+                }
+                if let error = turn.errorMessage {
+                    Text(verbatim: error)
+                        .font(.callout)
+                        .foregroundStyle(StudioColor.failure)
+                        .textSelection(.enabled)
+                }
+            }
+        }
+    }
+}
+
+/// What the chat shows before the first question.
+private struct EmptyChat: View {
+    let agents: [AgentProfile]
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HaloMark()
+                .frame(width: 44, height: 44)
+            Text("Ask the project’s agents")
+                .font(.title3.weight(.semibold))
+            Text("Type below or press Fn and speak. Agents work in the project and ask before they change anything.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: 420)
+            HStack(spacing: 6) {
+                ForEach(agents) { agent in
+                    Text(verbatim: "@\(agent.id)")
+                        .font(.caption)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3)
+                        .background(.quaternary.opacity(0.5), in: Capsule())
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 80)
+    }
+}
+
+/// The agent asks to run a tool: what it wants to do, and the user's three answers.
+private struct ApprovalCard: View {
+    let approval: AgentSession.Approval
+    let agent: AgentProfile
+    let resolve: (AgentSession.Choice) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "hand.raised")
+                    .foregroundStyle(StudioColor.waiting)
+                Text("Run \(Text(verbatim: approval.spec.name).foregroundStyle(StudioColor.identifier))?")
+                    .font(.callout.weight(.semibold))
+            }
+            if !summary.isEmpty {
+                Text(verbatim: summary)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(4)
+                    .textSelection(.enabled)
+            }
+            HStack(spacing: 8) {
+                Button("Allow once") { resolve(.once) }
+                    .buttonStyle(.borderedProminent)
+                if !approval.spec.alwaysAsks {
+                    Button("Allow for @\(agent.id)") { resolve(.forAgent) }
+                }
+                Spacer()
+                Button("Deny", role: .cancel) { resolve(.deny) }
+            }
+            .controlSize(.small)
+        }
+        .padding(14)
+        .background(StudioColor.waiting.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(StudioColor.waiting.opacity(0.35)))
+    }
+
+    /// The call's arguments as the user should see them: a command or path alone, otherwise the JSON.
+    private var summary: String {
+        let arguments = approval.call.arguments
+        for key in ["command", "target", "path", "text"] {
+            if let value = arguments[key]?.stringValue { return value }
+        }
+        if case .object(let fields) = arguments, fields.isEmpty { return "" }
+        return String(decoding: arguments.json(), as: UTF8.self)
+    }
+}
