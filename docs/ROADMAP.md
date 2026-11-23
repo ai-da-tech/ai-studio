@@ -68,7 +68,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 - Several agents in one chat: every entry knows which agent wrote it (others' replies reach the model marked as theirs); `@name` hands the chat to another agent; a `handoff` tool lets an agent pass it on itself; an `ask_agent` tool delegates a task and returns only the result.
 - Code in chats: read-only view and side-by-side diff with syntax highlighting (tree-sitter, pending a dependency decision); accept, reject, or send back to the agent with a note; "Open in editor" (Zed, VS Code, Xcode, JetBrains) at the right line.
 - Final icon: a lunar halo (see mockups) with all macOS 26 appearances; a flat version for 16–32 px; menu bar glyph; "hide from Dock" option.
-- Icon picker in Settings → Appearance: alternate halo icons applied with `NSApp.applicationIconImage` (Dock while running) and `NSWorkspace.setIcon` (Finder, Dock when closed), reapplied after updates. Alternates are static images, so only the default icon follows dark, clear and tinted modes. Check first that `setIcon` keeps microphone and screen-recording permissions; if not, use a Dock tile plugin.
+- Icon picker in Settings → Appearance: alternate halo icons applied with `NSApp.applicationIconImage` (Dock while running — done, `AppIconChoice`) and `NSWorkspace.setIcon` (Finder, Dock when closed), reapplied after updates. Alternates are static images, so only the default icon follows dark, clear and tinted modes. Check first that `setIcon` keeps microphone and screen-recording permissions; if not, use a Dock tile plugin.
 - English and Russian string catalogs.
 
 **Done when** AI Studio replaces Claude Desktop / ChatGPT for daily use.

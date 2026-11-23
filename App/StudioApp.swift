@@ -1,3 +1,4 @@
+import StudioArt
 import SwiftUI
 
 @main
@@ -57,6 +58,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hotKey: GlobalHotKey?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if AppIconChoice.current() != .standard {
+            AppIconChoice.apply(AppIconChoice.current())
+        }
         hotKey = GlobalHotKey { [askPanel] in askPanel.toggle() }
         #if DEBUG
         // `-StudioShowAskPanel YES` opens the panel at launch over the main window, so a screenshot

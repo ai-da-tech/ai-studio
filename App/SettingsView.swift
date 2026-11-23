@@ -1,13 +1,16 @@
 import AgentKit
 import BuiltinTools
+import StudioArt
 import SwiftUI
 
-/// Settings: which model the default agent talks to, its key, and the tools it may use without asking.
+/// Settings: which model the default agent talks to, its key, the tools it may use without asking,
+/// and the app icon.
 struct SettingsView: View {
     var body: some View {
         TabView {
             Tab("Model", systemImage: "cpu") { ModelSettings() }
             Tab("Permissions", systemImage: "hand.raised") { PermissionSettings() }
+            Tab("Appearance", systemImage: "paintpalette") { AppearanceSettings() }
         }
         .frame(width: 520, height: 340)
     }
@@ -126,5 +129,52 @@ private struct PermissionSettings: View {
 
     private func load() {
         granted = AgentGrants.tools(for: agent.id).sorted()
+    }
+}
+
+/// The app icon picker: the chosen icon shows in the Dock while AI Studio runs.
+private struct AppearanceSettings: View {
+    @AppStorage(AppIconChoice.defaultsKey) private var iconID = HaloIcon.standard.rawValue
+
+    private var selected: HaloIcon { AppIconChoice.resolve(iconID) }
+
+    var body: some View {
+        Form {
+            Section {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 12) {
+                    ForEach(AppIconChoice.options) { icon in
+                        Button {
+                            iconID = icon.rawValue
+                            AppIconChoice.apply(icon)
+                        } label: {
+                            VStack(spacing: 6) {
+                                HaloIconView(icon)
+                                    .frame(width: 56, height: 56)
+                                    .padding(4)
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                            .strokeBorder(Color.accentColor, lineWidth: 2.5)
+                                            .opacity(icon == selected ? 1 : 0)
+                                    }
+                                Text(icon.title)
+                                    .font(.caption)
+                                    .lineLimit(1)
+                                    .foregroundStyle(icon == selected ? .primary : .secondary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(icon.title))
+                        .accessibilityAddTraits(icon == selected ? .isSelected : [])
+                    }
+                }
+                .padding(.vertical, 4)
+            } header: {
+                Text("App Icon")
+            } footer: {
+                Text("The Dock shows the chosen icon while AI Studio is running.")
+            }
+        }
+        .formStyle(.grouped)
     }
 }

@@ -24,6 +24,7 @@ let package = Package(
         .executableTarget(name: "RenderIcons", dependencies: ["StudioArt"]),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
-        .testTarget(name: "BuiltinToolsTests", dependencies: ["BuiltinTools"])
+        .testTarget(name: "BuiltinToolsTests", dependencies: ["BuiltinTools"]),
+        .testTarget(name: "StudioArtTests", dependencies: ["StudioArt"])
     ]
 )

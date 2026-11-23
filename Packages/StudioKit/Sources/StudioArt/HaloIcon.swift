@@ -1,7 +1,12 @@
 import SwiftUI
 
-/// AI Studio's app icons: a graphite lunar halo by default, the others offered in Settings → Appearance.
+/// AI Studio's app icons. The default is from the ai-da family (brand/icon.svg, brand/editor/icon.svg):
+/// the lunar halo on a navy pane over the brand sky. The graphite halos are kept as alternatives.
 public enum HaloIcon: String, CaseIterable, Identifiable, Sendable {
+    case studio
+    case skyHalo
+    case spark
+    case skyFlat
     case mockMoons
     case flat
     case fullMoon
@@ -12,11 +17,17 @@ public enum HaloIcon: String, CaseIterable, Identifiable, Sendable {
 
     public var id: Self { self }
 
-    /// The icon the app ships with. Below 64 px it gives way to `flat`, whose shapes survive small sizes.
-    public static let standard = HaloIcon.mockMoons
+    /// The icon the app ships with.
+    public static let standard = HaloIcon.studio
+    /// The icon for 16–32 px, whose shapes survive small sizes.
+    public static let small = HaloIcon.skyFlat
 
     public var title: LocalizedStringKey {
         switch self {
+        case .studio: "Studio"
+        case .skyHalo: "Sky Halo"
+        case .spark: "Spark"
+        case .skyFlat: "Sky Flat"
         case .mockMoons: "Mock Moons"
         case .flat: "Flat"
         case .fullMoon: "Full Moon"
@@ -74,6 +85,7 @@ private struct Artwork: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             switch icon {
+            case .studio, .skyHalo, .spark, .skyFlat: SkyArtwork(icon: icon, k: u * 168 / 512)
             case .mockMoons: mockMoons
             case .flat: flat
             case .fullMoon: fullMoon
