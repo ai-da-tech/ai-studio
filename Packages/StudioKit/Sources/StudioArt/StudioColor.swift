@@ -1,27 +1,27 @@
 import AppKit
 import SwiftUI
 
-/// Colours of AI Studio's interface beyond the system ones, each with a night and a day value, taken from
-/// the ai-da mark (brand/icon.svg): navy panes and cyan by night, calm neutral surfaces and blue by day.
-/// Colour carries meaning: the accent for what the user acts on, violet for what waits for them,
-/// green and red for outcomes only.
+/// Colours of AI Studio's interface beyond the system ones, each with a night and a day value, after the
+/// JetBrains New UI Dark and Light themes, like ai-editor: neutral greys, a blue accent. The brand lives in
+/// the icon and the mark's spark. Colour carries meaning: blue for what the user acts on, amber for what
+/// waits for them, green and red for outcomes only.
 public enum StudioColor {
-    /// The mark and text drawn in brand ink: white on navy by night, navy on white by day.
-    public static let ink = dynamic(night: 0xEEF2FF, day: 0x141833)
-    /// Links, selection, the caret and the spark beside an agent's answer.
-    public static let accent = dynamic(night: 0x38E1FF, day: 0x1A62DB)
-    /// The spark: the brand's sign for AI.
+    /// The mark and text drawn in ink.
+    public static let ink = dynamic(night: 0xDFE1E5, day: 0x1E1F22)
+    /// Links, selection, the caret.
+    public static let accent = dynamic(night: 0x548AF7, day: 0x3574F0)
+    /// The spark inside the mark: the brand's sign for AI.
     public static let spark = dynamic(night: 0x38E1FF, day: 0x1FB6FF)
-    /// What waits for the user: approvals and questions. The violet of the brand sky.
-    public static let waiting = dynamic(night: 0xD9A6FF, day: 0x7A2CC0)
-    public static let success = dynamic(night: 0x9BEBC0, day: 0x14663A)
-    public static let failure = dynamic(night: 0xFFB0BC, day: 0xA3122E)
+    /// What waits for the user: approvals and questions.
+    public static let waiting = dynamic(night: 0xF2C55C, day: 0xA46704)
+    public static let success = dynamic(night: 0x5FB865, day: 0x208A3C)
+    public static let failure = dynamic(night: 0xF75464, day: 0xDB3B4B)
     /// Tool names, agent handles and other identifiers: ink, a step back from the text.
-    public static let identifier = dynamic(night: 0xC9D2F0, day: 0x2A3256)
+    public static let identifier = dynamic(night: 0xBCBEC4, day: 0x494B57)
     /// Hairlines between rows and around cards.
-    public static let hairline = dynamic(night: 0x26305E, day: 0xE3E8F1)
+    public static let hairline = dynamic(night: 0x393B40, day: 0xEBECF0)
     /// The empty track behind progress bars and the scan line.
-    public static let track = dynamic(night: 0x1C2654, day: 0xE6EAF2)
+    public static let track = dynamic(night: 0x393B40, day: 0xDFE1E5)
 
     private static func dynamic(night: UInt32, day: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in

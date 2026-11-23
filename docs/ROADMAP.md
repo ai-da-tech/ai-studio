@@ -140,5 +140,5 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 | Storage | SQLite |
 | Bundle ID | `tech.ai-da.studio` |
 | Default icon | Lunar halo with mock moons (variant C) in graphite and white, matching the monochrome interface; flat variant E at 16–32 px, also graphite |
-| Visual style | Design v3 from the ai-da mark (brand/icon.svg): by night navy panes with the brand sky glowing at the edges, white text and a cyan accent; by day calm cool-white surfaces with a blue accent. The spark marks AI; violet waits for the user; green and red for outcomes only. Rounded wordmark, capsule buttons, radii 20/14/10. Liquid Glass sidebar and ask panel. Mark: the halo with the spark inside and two mock moons, one of which circles the ring while an agent thinks |
+| Visual style | Neutral dark and light themes after JetBrains New UI, like ai-editor: dark grey or white surfaces, blue accent (#3574F0), amber for what waits for the user, green and red for outcomes only. The brand (ai-da sky, navy, the spark) lives in the app icon and the mark. Rounded wordmark; Liquid Glass sidebar and ask panel. Mark: the halo with the spark inside and two mock moons, one of which circles the ring while an agent thinks |
 | Alternate icons | Lunar halo A, B, D; Crown and Eclipse from the first series |
