@@ -58,7 +58,7 @@ enum SidebarSelection: Hashable {
 
 struct MainWindow: View {
     let projects: ProjectList
-    let chats: ProjectChats
+    let workspaces: TaskWorkspaces
     @State private var selection: SidebarSelection = .section(.inbox)
     @State private var showsSidebar = true
     @State private var showsNewProject = false
@@ -130,7 +130,7 @@ struct MainWindow: View {
             SectionView(item: item)
         case .project(let id):
             if let project = projects.project(id) {
-                ProjectView(project: project, projects: projects, session: chats.session(for: project)) { editedProject = project }
+                ProjectView(project: project, projects: projects, workspace: workspaces.workspace(for: project)) { editedProject = project }
             } else {
                 SectionView(item: .inbox)
             }

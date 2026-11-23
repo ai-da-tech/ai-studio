@@ -1864,16 +1864,6 @@
         }
       }
     },
-    "Chat": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Чат"
-          }
-        }
-      }
-    },
     "Close Tab": {
       "localizations": {
         "ru": {
@@ -1890,6 +1880,296 @@
           "stringUnit": {
             "state": "translated",
             "value": "Закрыть %@"
+          }
+        }
+      }
+    },
+    "New Task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая задача"
+          }
+        }
+      }
+    },
+    "New Task (⇧⌘N)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая задача (⇧⌘N)"
+          }
+        }
+      }
+    },
+    "Status": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Статус"
+          }
+        }
+      }
+    },
+    "Delete Task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить задачу"
+          }
+        }
+      }
+    },
+    "Queued": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В очереди"
+          }
+        }
+      }
+    },
+    "Running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В работе"
+          }
+        }
+      }
+    },
+    "Waiting for You": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждёт вас"
+          }
+        }
+      }
+    },
+    "Review": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На проверке"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово"
+          }
+        }
+      }
+    },
+    "Give to…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отдать…"
+          }
+        }
+      }
+    },
+    "Hand the task with its history to another agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передать задачу с историей другому агенту"
+          }
+        }
+      }
+    },
+    "Give the task to an agent: write to it below, or pick one with “Give to…”.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отдайте задачу агенту: напишите ему ниже или выберите в «Отдать…»."
+          }
+        }
+      }
+    },
+    "Given to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отдана %@"
+          }
+        }
+      }
+    },
+    "Pick a task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите задачу"
+          }
+        }
+      }
+    },
+    "No tasks yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задач пока нет"
+          }
+        }
+      }
+    },
+    "A task goes from agent to agent with everything done on it: @dev writes, @review checks, you accept.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задача переходит от агента к агенту со всем, что по ней сделано: @dev пишет, @review проверяет, вы принимаете."
+          }
+        }
+      }
+    },
+    "Edit Task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить задачу"
+          }
+        }
+      }
+    },
+    "What should be done; agents get it with everything done on it so far": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что нужно сделать; агенты получат это вместе со всем, что уже сделано"
+          }
+        }
+      }
+    },
+    "Title": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название"
+          }
+        }
+      }
+    },
+    "Cancel stops the whole process group": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмена останавливает всю группу процессов"
+          }
+        }
+      }
+    },
+    "Details": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подробности"
+          }
+        }
+      }
+    },
+    "Create Task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать задачу"
+          }
+        }
+      }
+    },
+    "Give “%@” to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отдать «%1$@» %2$@"
+          }
+        }
+      }
+    },
+    "It gets the task with everything done on it so far.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент получит задачу со всем, что по ней уже сделано."
+          }
+        }
+      }
+    },
+    "What to do next": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что делать дальше"
+          }
+        }
+      }
+    },
+    "Check the diff and point at risky lines": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверь diff и укажи рискованные строки"
+          }
+        }
+      }
+    },
+    "Give to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отдать %@"
+          }
+        }
+      }
+    },
+    "Take over this task: look at what was done and carry on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжи эту задачу: посмотри, что уже сделано, и доведи дело."
+          }
+        }
+      }
+    },
+    "AI Studio’s database isn’t open, so tasks can’t be kept.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "База AI Studio не открыта, поэтому задачи не сохраняются."
           }
         }
       }

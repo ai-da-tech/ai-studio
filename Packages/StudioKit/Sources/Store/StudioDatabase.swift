@@ -24,6 +24,7 @@ public final class StudioDatabase: Sendable {
     }
 
     public var projects: ProjectStore { ProjectStore(writer: writer) }
+    public var tasks: TaskStore { TaskStore(writer: writer) }
 
     private static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
@@ -68,6 +69,25 @@ public final class StudioDatabase: Sendable {
                 SET environment = json_object('sandbox', json_object('kit', json_extract(environment, '$.sandbox.image')))
                 WHERE json_extract(environment, '$.sandbox') IS NOT NULL
                 """)
+        }
+        migrator.registerMigration("v5: tasks") { db in
+            try db.create(table: ProjectTask.databaseTableName) { table in
+                table.primaryKey("id", .blob)
+                table.column("projectID", .blob).notNull().indexed().references(Project.databaseTableName, onDelete: .cascade)
+                table.column("title", .text).notNull()
+                table.column("details", .text).notNull().defaults(to: "")
+                table.column("status", .text).notNull()
+                table.column("source", .jsonText).notNull()
+                table.column("assignee", .text)
+                table.column("createdAt", .datetime).notNull()
+                table.column("updatedAt", .datetime).notNull()
+            }
+            try db.create(table: TaskEntry.databaseTableName) { table in
+                table.primaryKey("id", .blob)
+                table.column("taskID", .blob).notNull().indexed().references(ProjectTask.databaseTableName, onDelete: .cascade)
+                table.column("kind", .jsonText).notNull()
+                table.column("at", .datetime).notNull()
+            }
         }
         return migrator
     }

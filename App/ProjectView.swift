@@ -4,22 +4,23 @@ import Store
 import StudioArt
 import SwiftUI
 
-/// A project's page, laid out like Orca: tabs in the middle — the conversation with its agents and the files
+/// A project's page, laid out like Orca: tabs in the middle — its tasks with their dialogs, and the files
 /// opened from the tree — and on the right its files or its setup. The split between them is remembered.
 struct ProjectView: View {
     let project: Project
     let projects: ProjectList
-    let session: AgentSession
+    let workspace: TaskWorkspace
     let edit: () -> Void
     @State private var panel = Panel.files
     @State private var openFiles: [URL] = []
-    @State private var activeTab = Tab.chat
+    @State private var activeTab = Tab.tasks
     @State private var treeSelection: URL?
+    @State private var taskSelection: ProjectTask.ID?
 
     private enum Panel: Hashable { case files, project }
 
     enum Tab: Hashable {
-        case chat
+        case tasks
         case file(URL)
     }
 
@@ -46,9 +47,9 @@ struct ProjectView: View {
                     TabBar(openFiles: openFiles, active: $activeTab, close: close)
                     Rectangle().fill(StudioColor.hairline).frame(height: 1)
                     ZStack {
-                        ChatView(session: session, agents: agents)
-                            .opacity(activeTab == .chat ? 1 : 0)
-                            .allowsHitTesting(activeTab == .chat)
+                        TasksView(workspace: workspace, selection: $taskSelection)
+                            .opacity(activeTab == .tasks ? 1 : 0)
+                            .allowsHitTesting(activeTab == .tasks)
                         if case .file(let url) = activeTab, let root = filesRoot {
                             FileViewer(url: url, root: root)
                         }
@@ -62,6 +63,7 @@ struct ProjectView: View {
         // `-StudioOpenFile <path in the project>` opens that file's tab, for screenshots.
         .task(id: project.id) {
             try? await Task.sleep(for: .milliseconds(500))
+            if UserDefaults.standard.bool(forKey: "StudioDemo") { taskSelection = workspace.tasks.first(where: { $0.status == .review })?.id }
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = filesRoot {
                 treeSelection = root.appending(path: path)
             }
@@ -69,8 +71,9 @@ struct ProjectView: View {
         #endif
         .onChange(of: project.id) {
             openFiles = []
-            activeTab = .chat
+            activeTab = .tasks
             treeSelection = nil
+            taskSelection = nil
         }
         .onChange(of: treeSelection) { _, url in
             guard let url else { return }
@@ -83,15 +86,11 @@ struct ProjectView: View {
         guard let index = openFiles.firstIndex(of: url) else { return }
         openFiles.remove(at: index)
         if activeTab == .file(url) {
-            activeTab = openFiles.isEmpty ? .chat : .file(openFiles[min(index, openFiles.count - 1)])
+            activeTab = openFiles.isEmpty ? .tasks : .file(openFiles[min(index, openFiles.count - 1)])
         }
         if treeSelection == url { treeSelection = nil }
     }
 
-    private var agents: [AgentProfile] {
-        let chosen = AgentProfile.builtIn.filter { project.agentIDs.contains($0.id) }
-        return chosen.isEmpty ? [.general] : chosen
-    }
 
     /// The folder on this Mac whose files the panel shows.
     private var filesRoot: URL? {
@@ -150,7 +149,7 @@ private struct TabBar: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
-                tab(.chat, title: Text("Chat"), symbol: "bubble.left.and.bubble.right", closable: nil)
+                tab(.tasks, title: Text("Tasks"), symbol: "checklist", closable: nil)
                 ForEach(openFiles, id: \.self) { url in
                     tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: FileEntry(url: url, isFolder: false).symbol, closable: url)
                 }

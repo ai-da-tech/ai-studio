@@ -1,0 +1,81 @@
+import Foundation
+import Store
+import Testing
+
+private func project(in database: StudioDatabase) throws -> Project {
+    try database.projects.addLocal(folder: URL(filePath: "/tmp/tasks-\(UUID().uuidString)"))
+}
+
+@Test func tasksAreListedNewestFirstPerProject() throws {
+    let database = try StudioDatabase()
+    let a = try project(in: database)
+    let b = try project(in: database)
+    let first = try database.tasks.add(ProjectTask(projectID: a.id, title: "First", createdAt: .now.addingTimeInterval(-60)))
+    let second = try database.tasks.add(ProjectTask(projectID: a.id, title: "Second"))
+    try database.tasks.add(ProjectTask(projectID: b.id, title: "Elsewhere"))
+    #expect(try database.tasks.tasks(in: a.id).map(\.id) == [second.id, first.id])
+}
+
+@Test func handOffAndStatusAreRecorded() throws {
+    let database = try StudioDatabase()
+    let task = try database.tasks.add(ProjectTask(projectID: try project(in: database).id, title: "Fix cancel"))
+    try database.tasks.handOff(task.id, to: "dev", note: "")
+    try database.tasks.setStatus(.running, of: task.id)
+    try database.tasks.append(TaskEntry(taskID: task.id, kind: .turn(agentID: "dev", prompt: "Fix it", answer: "Done", steps: ["edit_file a.swift"], error: nil)))
+    try database.tasks.setStatus(.running, of: task.id)
+    try database.tasks.handOff(task.id, to: "review", note: "Check the diff")
+    let stored = try #require(try database.tasks.tasks(in: task.projectID).first)
+    #expect(stored.assignee == "review")
+    #expect(stored.status == .running)
+    #expect(try database.tasks.entries(of: task.id).map(\.kind) == [
+        .handOff(from: nil, to: "dev", note: ""),
+        .status(.running),
+        .turn(agentID: "dev", prompt: "Fix it", answer: "Done", steps: ["edit_file a.swift"], error: nil),
+        .handOff(from: "dev", to: "review", note: "Check the diff"),
+    ])
+}
+
+@Test func removingAProjectRemovesItsTasksAndHistory() throws {
+    let database = try StudioDatabase()
+    let owner = try project(in: database)
+    let task = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Gone"))
+    try database.tasks.handOff(task.id, to: "dev", note: "")
+    try database.projects.remove(owner.id)
+    #expect(try database.tasks.tasks(in: owner.id).isEmpty)
+    #expect(try database.tasks.entries(of: task.id).isEmpty)
+}
+
+@Test func theBriefingTellsTheNextAgentWhatHappened() {
+    let task = ProjectTask(projectID: UUID(), title: "Fix cancel", details: "Stop the whole process group.")
+    let entries = [
+        TaskEntry(taskID: task.id, kind: .handOff(from: nil, to: "dev", note: "")),
+        TaskEntry(taskID: task.id, kind: .turn(agentID: "dev", prompt: "Fix it", answer: "Group killed on cancel.", steps: ["edit_file Support.swift", "shell swift test"], error: nil)),
+        TaskEntry(taskID: task.id, kind: .handOff(from: "dev", to: "review", note: "Check the diff")),
+    ]
+    let briefing = task.briefing(projectName: "ai-studio", entries: entries)
+    #expect(briefing.contains("project ai-studio"))
+    #expect(briefing.contains("Task: Fix cancel"))
+    #expect(briefing.contains("Stop the whole process group."))
+    #expect(briefing.contains("@dev was asked: Fix it"))
+    #expect(briefing.contains("It used: edit_file Support.swift; shell swift test"))
+    #expect(briefing.contains("@dev handed the task to @review: Check the diff"))
+    #expect(task.briefing(projectName: "x", entries: []).contains("What has happened") == false)
+}
+
+@Test func aLongHistoryKeepsTheLatestEvents() {
+    let task = ProjectTask(projectID: UUID(), title: "Long")
+    let entries = (1...50).map { TaskEntry(taskID: task.id, kind: .handOff(from: "a", to: "b", note: "note \($0) " + String(repeating: "x", count: 300))) }
+    let briefing = task.briefing(projectName: "p", entries: entries, limit: 2000)
+    #expect(briefing.contains("note 50 "))
+    #expect(!briefing.contains("note 1 "))
+    #expect(briefing.contains("(earlier events left out)"))
+}
+
+@Test func taskChangesArriveForTheProject() async throws {
+    let database = try StudioDatabase()
+    let owner = try project(in: database)
+    var updates = database.tasks.changes(in: owner.id).makeAsyncIterator()
+    #expect(try await updates.next()?.isEmpty == true)
+    try database.tasks.add(ProjectTask(projectID: owner.id, title: "Watched"))
+    #expect(try await updates.next()?.map(\.title) == ["Watched"])
+}

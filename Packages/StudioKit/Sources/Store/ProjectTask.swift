@@ -1,0 +1,133 @@
+import Foundation
+import GRDB
+
+/// A piece of the project's work. Any of the project's agents can take it; when one is done, the task —
+/// with everything that happened on it — passes to the next, as in Orca.
+public struct ProjectTask: Identifiable, Hashable, Sendable, Codable {
+    public var id: UUID
+    public var projectID: UUID
+    public var title: String
+    public var details: String
+    public var status: TaskStatus
+    public var source: TaskSource
+    /// The handle of the agent the task is with, without `@`.
+    public var assignee: String?
+    public var createdAt: Date
+    public var updatedAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        projectID: UUID,
+        title: String,
+        details: String = "",
+        status: TaskStatus = .queued,
+        source: TaskSource = .user,
+        assignee: String? = nil,
+        createdAt: Date = .now
+    ) {
+        self.id = id
+        self.projectID = projectID
+        self.title = title
+        self.details = details
+        self.status = status
+        self.source = source
+        self.assignee = assignee
+        self.createdAt = createdAt
+        self.updatedAt = createdAt
+    }
+}
+
+public enum TaskStatus: String, Hashable, Sendable, Codable, CaseIterable {
+    /// Nobody works on it yet.
+    case queued
+    /// An agent works on it.
+    case running
+    /// An agent waits for the user: an approval or a question.
+    case waiting
+    /// An agent finished; the user or another agent looks at the result.
+    case review
+    case done
+}
+
+/// Where a task came from.
+public enum TaskSource: Hashable, Sendable, Codable {
+    /// The user wrote it.
+    case user
+    /// A task-source MCP server created it, such as from a GitHub issue; `reference` is its id there.
+    case mcp(server: String, reference: String)
+}
+
+/// Something that happened on a task, in order: an agent's turn, a hand-off, a change of status.
+public struct TaskEntry: Identifiable, Hashable, Sendable, Codable {
+    public enum Kind: Hashable, Sendable, Codable {
+        /// An agent was asked `prompt` and answered; `steps` are its tool calls, such as `edit_file App/Main.swift`.
+        case turn(agentID: String, prompt: String, answer: String, steps: [String], error: String?)
+        /// The task passed from one agent to another, with a note for the next.
+        case handOff(from: String?, to: String, note: String)
+        case status(TaskStatus)
+    }
+
+    public var id: UUID
+    public var taskID: UUID
+    public var kind: Kind
+    public var at: Date
+
+    public init(id: UUID = UUID(), taskID: UUID, kind: Kind, at: Date = .now) {
+        self.id = id
+        self.taskID = taskID
+        self.kind = kind
+        self.at = at
+    }
+}
+
+extension ProjectTask: FetchableRecord, PersistableRecord {
+    public static let databaseTableName = "task"
+}
+
+extension TaskEntry: FetchableRecord, PersistableRecord {
+    public static let databaseTableName = "taskEntry"
+}
+
+extension ProjectTask {
+    /// What an agent taking the task needs to know: the task and what happened on it so far, as plain text,
+    /// so it reads the same whatever the model or the tools of the agents before.
+    public func briefing(projectName: String, entries: [TaskEntry], limit: Int = 12_000) -> String {
+        var text = "You are working on a task in the project \(projectName).\nTask: \(title)\n"
+        let details = details.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !details.isEmpty { text += "\n\(details)\n" }
+        var history: [String] = []
+        for entry in entries {
+            switch entry.kind {
+            case .turn(let agent, let prompt, let answer, let steps, let error):
+                var line = "- @\(agent) was asked: \(Self.clip(prompt, 600))"
+                if !steps.isEmpty { line += "\n  It used: \(steps.joined(separator: "; "))" }
+                if !answer.isEmpty { line += "\n  It answered: \(Self.clip(answer, 2000))" }
+                if let error { line += "\n  It failed: \(Self.clip(error, 300))" }
+                history.append(line)
+            case .handOff(let from, let to, let note):
+                let who = from.map { "@\($0) handed the task to @\(to)" } ?? "The task was given to @\(to)"
+                history.append(note.isEmpty ? "- \(who)." : "- \(who): \(Self.clip(note, 600))")
+            case .status(let status):
+                history.append("- The status became \(status.rawValue).")
+            }
+        }
+        if !history.isEmpty {
+            // The latest events matter most; older ones go first when the briefing is too long.
+            var kept: [String] = []
+            var length = 0
+            for line in history.reversed() {
+                if length + line.count > limit { break }
+                kept.insert(line, at: 0)
+                length += line.count
+            }
+            if kept.count < history.count { kept.insert("- (earlier events left out)", at: 0) }
+            text += "\nWhat has happened so far:\n" + kept.joined(separator: "\n") + "\n\nContinue from there."
+        }
+        return text
+    }
+
+    private static func clip(_ text: String, _ limit: Int) -> String {
+        let flat = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return flat.count > limit ? String(flat.prefix(limit)) + "…" : flat
+    }
+}

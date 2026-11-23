@@ -8,7 +8,7 @@ struct StudioApp: App {
 
     var body: some Scene {
         Window("AI Studio", id: "main") {
-            MainWindow(projects: appDelegate.projects, chats: appDelegate.chats)
+            MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces)
         }
         .defaultSize(width: 1240, height: 780)
         .windowResizability(.contentMinSize)
@@ -53,13 +53,22 @@ private struct StatusMenu: View {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let projects: ProjectList
-    let chats = ProjectChats()
+    let workspaces: TaskWorkspaces
 
     override init() {
         do {
-            projects = ProjectList(database: try StudioDatabase(url: StudioDatabase.defaultURL))
+            #if DEBUG
+            // `-StudioDemo YES` works on a database in memory with a sample project and task, for screenshots
+            // that leave the real one alone.
+            let database = UserDefaults.standard.bool(forKey: "StudioDemo") ? try Self.demoDatabase() : try StudioDatabase(url: StudioDatabase.defaultURL)
+            #else
+            let database = try StudioDatabase(url: StudioDatabase.defaultURL)
+            #endif
+            projects = ProjectList(database: database)
+            workspaces = TaskWorkspaces(store: database.tasks)
         } catch {
             projects = ProjectList(database: nil, openError: String(localized: "Can't open AI Studio's database: \(error.localizedDescription)"))
+            workspaces = TaskWorkspaces(store: nil)
         }
         super.init()
     }
@@ -76,4 +85,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #endif
     }
+
+    #if DEBUG
+    private static func demoDatabase() throws -> StudioDatabase {
+        let database = try StudioDatabase()
+        let project = try database.projects.addLocal(folder: URL(filePath: (("~/Sources/ai-da/ai-studio") as NSString).expandingTildeInPath))
+        var configured = project
+        configured.agentIDs = ["default", "lead", "dev", "review"]
+        try database.projects.update(configured)
+        let task = try database.tasks.add(ProjectTask(projectID: project.id, title: "Cancel stops the whole process group", details: "When an agent's task is cancelled, ProcessRunner must stop the command at once and every process it started; output for the model is clipped at 20 KB."))
+        try database.tasks.handOff(task.id, to: "dev", note: "")
+        try database.tasks.setStatus(.running, of: task.id)
+        try database.tasks.append(TaskEntry(taskID: task.id, kind: .turn(agentID: "dev", prompt: "Make cancel stop the whole process group, with tests.", answer: "The command now runs in its own process group: cancelling sends SIGTERM to the group and SIGKILL two seconds later. Output is clipped at 20 KB with a note. Two new tests pass.", steps: ["read_file BuiltinTools/Support.swift", "edit_file BuiltinTools/Support.swift", "edit_file ProcessRunnerTests.swift", "shell swift test"], error: nil)))
+        try database.tasks.handOff(task.id, to: "review", note: "Check the diff, especially the output clipping.")
+        try database.tasks.append(TaskEntry(taskID: task.id, kind: .turn(agentID: "review", prompt: "Check the diff, especially the output clipping.", answer: "Clipping by bytes in Support.swift:74 can cut a UTF-8 character in half; cut at a character boundary instead.", steps: [], error: nil)))
+        try database.tasks.setStatus(.review, of: task.id)
+        try database.tasks.add(ProjectTask(projectID: project.id, title: "Keep sessions in SQLite", details: "Store module: sessions and their turns."))
+        try database.tasks.add(ProjectTask(projectID: project.id, title: "Diff review on the files panel", status: .queued))
+        return database
+    }
+    #endif
 }

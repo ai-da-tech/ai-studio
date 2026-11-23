@@ -3,11 +3,16 @@ import Store
 import StudioArt
 import SwiftUI
 
-/// A project's conversation with its agents: every question and answer, the approval an agent waits for,
-/// and the composer — type, or press Fn and speak.
-struct ChatView: View {
+/// A conversation with agents: what came before (`history`), the turns of this session, the approval an agent
+/// waits for, and the composer — type, or press Fn and speak.
+struct ChatView<History: View>: View {
     let session: AgentSession
     let agents: [AgentProfile]
+    /// Whether answered turns stay in view; off where `history` already shows them once kept.
+    var showsFinishedTurns = true
+    /// Sends what was typed; asks the session's agent when not given.
+    var send: ((String) -> Void)?
+    @ViewBuilder var history: () -> History
     @State private var draft = ""
     /// What was typed before dictation started; the dictated text follows it.
     @State private var draftBeforeVoice = ""
@@ -19,10 +24,11 @@ struct ChatView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 22) {
-                        if session.turns.isEmpty {
+                        if History.self == EmptyView.self, session.turns.isEmpty {
                             EmptyChat(agents: agents)
                         }
-                        ForEach(session.turns) { turn in
+                        history()
+                        ForEach(session.turns.filter { showsFinishedTurns || !$0.transcript.isFinished && $0.errorMessage == nil }) { turn in
                             TurnView(turn: turn)
                         }
                         Color.clear.frame(height: 1).id("end")
@@ -69,7 +75,7 @@ struct ChatView: View {
                     .textFieldStyle(.plain)
                     .lineLimit(1...8)
                     .focused($composerFocused)
-                    .onSubmit(send)
+                    .onSubmit(submit)
                     .padding(.vertical, 6)
                 Button {
                     voice.toggle()
@@ -92,7 +98,7 @@ struct ChatView: View {
                     .help("Stop the agent")
                     .accessibilityLabel("Stop the agent")
                 } else {
-                    Button(action: send) {
+                    Button(action: submit) {
                         Image(systemName: "arrow.up")
                             .font(.body.weight(.semibold))
                             .foregroundStyle(.white)
@@ -144,12 +150,18 @@ struct ChatView: View {
         }
     }
 
-    private func send() {
-        guard !session.isRunning else { return }
+    private func submit() {
+        guard !session.isRunning, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         if voice.isListening { voice.stop() }
-        session.ask(draft)
+        if let send { send(draft) } else { session.ask(draft) }
         draft = ""
         draftBeforeVoice = ""
+    }
+}
+
+extension ChatView where History == EmptyView {
+    init(session: AgentSession, agents: [AgentProfile]) {
+        self.init(session: session, agents: agents, history: { EmptyView() })
     }
 }
 

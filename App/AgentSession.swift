@@ -37,6 +37,11 @@ final class AgentSession {
     let folder: URL?
     /// Who answers the next question.
     var agent: AgentProfile
+    /// What the agent should know before its first question in this conversation, such as a task's history;
+    /// added to its instructions.
+    var briefing: () -> String? = { nil }
+    /// Called when a turn ends — answered, failed or stopped — so it can be kept.
+    var onTurnFinished: (Turn) -> Void = { _ in }
     private(set) var turns: [Turn] = []
     private(set) var isRunning = false
     private(set) var approval: Approval?
@@ -65,6 +70,9 @@ final class AgentSession {
         if let folder {
             profile.systemPrompt += "\n\nThe project is in \(folder.path(percentEncoded: false)). Work there unless asked otherwise."
         }
+        if messages.isEmpty, let briefing = briefing() {
+            profile.systemPrompt += "\n\n" + briefing
+        }
         let runtime = AgentRuntime(
             backend: provider.backend(apiKey: apiKey),
             tools: BuiltinTools.all(),
@@ -87,7 +95,15 @@ final class AgentSession {
                 turns[index].errorMessage = error.localizedDescription
             }
             isRunning = false
+            onTurnFinished(turns[index])
         }
+    }
+
+    /// Forgets the conversation as the model sees it, so the next question starts over from the briefing —
+    /// as when the task passes to another agent. What was shown stays.
+    func startFresh() {
+        stop()
+        messages = []
     }
 
     /// Stops the agent's run; what it said so far stays.
@@ -124,21 +140,5 @@ final class AgentSession {
         return await withCheckedContinuation { continuation in
             approval = Approval(call: call, spec: spec, reply: continuation)
         }
-    }
-}
-
-/// Each project's conversation, kept while AI Studio runs so switching projects doesn't lose it.
-@MainActor
-@Observable
-final class ProjectChats {
-    private var sessions: [Project.ID: AgentSession] = [:]
-
-    func session(for project: Project) -> AgentSession {
-        if let session = sessions[project.id] { return session }
-        let folder: URL? = if case .local(let path) = project.environment { URL(filePath: path) } else { nil }
-        let first = AgentProfile.builtIn.first { project.agentIDs.contains($0.id) } ?? .general
-        let session = AgentSession(agent: first, folder: folder)
-        sessions[project.id] = session
-        return session
     }
 }
