@@ -605,17 +605,6 @@
         }
       }
     },
-    "Crown": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Корона"
-          }
-        }
-      }
-    },
     "Eclipse": {
       "extractionState": "manual",
       "localizations": {

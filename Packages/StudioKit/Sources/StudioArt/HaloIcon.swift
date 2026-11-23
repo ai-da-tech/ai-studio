@@ -12,7 +12,6 @@ public enum HaloIcon: String, CaseIterable, Identifiable, Sendable {
     case fullMoon
     case crescent
     case hills
-    case crown
     case eclipse
 
     public var id: Self { self }
@@ -33,7 +32,6 @@ public enum HaloIcon: String, CaseIterable, Identifiable, Sendable {
         case .fullMoon: "Full Moon"
         case .crescent: "Crescent"
         case .hills: "Over the Hills"
-        case .crown: "Crown"
         case .eclipse: "Eclipse"
         }
     }
@@ -91,7 +89,6 @@ private struct Artwork: View {
             case .fullMoon: fullMoon
             case .crescent: crescent
             case .hills: hills
-            case .crown: crown
             case .eclipse: eclipse
             }
         }
@@ -197,29 +194,6 @@ private struct Artwork: View {
 
     // MARK: First series
 
-    /// A sphere wrapped by a tilted halo that passes behind it.
-    @ViewBuilder private var crown: some View {
-        LinearGradient(colors: [Color(hex: 0x272C68), Color(hex: 0x0B0C1C)], startPoint: .topLeading, endPoint: UnitPoint(x: 0.6, y: 1))
-        stars([(28, 34, 1, 0.6), (144, 30, 1.2, 0.5), (142, 140, 1, 0.5), (24, 138, 0.8, 0.5)])
-        ZStack(alignment: .topLeading) {
-            arc(84, 62, 54, 15, from: 0.5, to: 1, Color(hex: 0xDDE2FF, opacity: 0.55), width: 4)
-            disc(84, 100, 44, Color(hex: 0x7C8CFF, opacity: 0.45)).blur(radius: 6 * u)
-            Circle()
-                .fill(RadialGradient(
-                    stops: [.init(color: .white, location: 0), .init(color: Color(hex: 0xAEB8FF), location: 0.25), .init(color: Color(hex: 0x7C6CF0), location: 0.6), .init(color: Color(hex: 0x241A5C), location: 1)],
-                    center: UnitPoint(x: 0.36, y: 0.32),
-                    startRadius: 0,
-                    endRadius: 58.5 * u
-                ))
-                .frame(width: 78 * u, height: 78 * u)
-                .position(x: 84 * u, y: 100 * u)
-            arc(84, 62, 54, 15, from: 0, to: 0.5, Color(hex: 0xAEB8FF, opacity: 0.7), width: 9).blur(radius: 3 * u)
-            arc(84, 62, 54, 15, from: 0, to: 0.5, Color.white, width: 4.5)
-        }
-        .frame(width: 168 * u, height: 168 * u)
-        .rotationEffect(.degrees(-12), anchor: UnitPoint(x: 0.5, y: 92.0 / 168))
-    }
-
     /// A dark disc with a glowing corona and a diamond-ring bead.
     @ViewBuilder private var eclipse: some View {
         LinearGradient(colors: [Color(hex: 0x14151C), .black], startPoint: .topLeading, endPoint: UnitPoint(x: 0.6, y: 1))
@@ -321,15 +295,6 @@ private struct Artwork: View {
         Circle()
             .stroke(color, lineWidth: width * u)
             .frame(width: 2 * radius * u, height: 2 * radius * u)
-            .position(x: cx * u, y: cy * u)
-    }
-
-    /// Part of an ellipse's outline; trim 0…0.5 is the lower (front) half, 0.5…1 the upper (back) half.
-    private func arc(_ cx: CGFloat, _ cy: CGFloat, _ rx: CGFloat, _ ry: CGFloat, from: CGFloat, to: CGFloat, _ color: Color, width: CGFloat) -> some View {
-        Ellipse()
-            .trim(from: from, to: to)
-            .stroke(color, style: StrokeStyle(lineWidth: width * u, lineCap: .round))
-            .frame(width: 2 * rx * u, height: 2 * ry * u)
             .position(x: cx * u, y: cy * u)
     }
 

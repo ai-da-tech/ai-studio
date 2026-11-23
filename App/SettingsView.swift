@@ -141,7 +141,7 @@ private struct AppearanceSettings: View {
     var body: some View {
         Form {
             Section {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 12) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 12) {
                     ForEach(AppIconChoice.options) { icon in
                         Button {
                             iconID = icon.rawValue
