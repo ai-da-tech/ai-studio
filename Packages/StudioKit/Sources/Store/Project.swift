@@ -11,8 +11,8 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
     public var environment: ProjectEnvironment
     /// Handles of the agents working on the project, without `@`.
     public var agentIDs: [String]
-    /// Names of the MCP servers its agents may use, as their configs name them.
-    public var mcpServers: [String]
+    /// The MCP servers its agents may use.
+    public var mcpServers: [MCPServerConfig]
     public var createdAt: Date
 
     public init(
@@ -21,7 +21,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         source: ProjectSource,
         environment: ProjectEnvironment,
         agentIDs: [String] = ["default"],
-        mcpServers: [String] = [],
+        mcpServers: [MCPServerConfig] = [],
         createdAt: Date = .now
     ) {
         self.id = id

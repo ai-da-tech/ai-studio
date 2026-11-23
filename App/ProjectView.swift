@@ -7,6 +7,7 @@ import SwiftUI
 struct ProjectView: View {
     let project: Project
     let projects: ProjectList
+    let edit: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -18,6 +19,8 @@ struct ProjectView: View {
                     .foregroundStyle(.secondary)
                     .truncationMode(.middle)
                     .lineLimit(1)
+                Spacer()
+                Button("Edit…", action: edit)
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
@@ -29,7 +32,7 @@ struct ProjectView: View {
                     EnvironmentCard(project: project, projects: projects)
                     HStack(alignment: .top, spacing: 16) {
                         ChipGroup(title: "Agents", items: project.agentIDs.map { "@\($0)" }, empty: "No agents")
-                        ChipGroup(title: "MCP servers", items: project.mcpServers, empty: "None")
+                        ChipGroup(title: "MCP servers", items: project.mcpServers.map(\.name), empty: "None")
                     }
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Tasks")

@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a new project can be set up with that already exists on this Mac: SSH hosts and MCP servers.
+/// What a project can be set up with that already exists on this Mac: SSH hosts and configured MCP servers.
 public enum ProjectSetupCatalog {
     /// Hosts named in an SSH config, without wildcard patterns, in file order.
     public static func sshHosts(config: String) -> [String] {
@@ -22,38 +22,34 @@ public enum ProjectSetupCatalog {
         return (try? String(contentsOf: url, encoding: .utf8)).map(sshHosts(config:)) ?? []
     }
 
-    /// Names of the servers in an MCP config's `mcpServers` object, the format of Claude Desktop and `.mcp.json`.
-    public static func mcpServerNames(config: Data) -> [String] {
-        guard let root = try? JSONSerialization.jsonObject(with: config) as? [String: Any],
-              let servers = root["mcpServers"] as? [String: Any]
-        else { return [] }
-        return servers.keys.sorted()
-    }
-
-    /// MCP servers configured for Claude Desktop and, when given, in the project folder's `.mcp.json`.
+    /// MCP servers configured on this Mac — in the project folder's `.mcp.json` and `.vscode/mcp.json` and in
+    /// VS Code's user `mcp.json` — the first config naming a server wins.
     public static func mcpServers(projectFolder: URL? = nil) -> [MCPServerEntry] {
-        var entries: [MCPServerEntry] = []
-        let claude = URL.applicationSupportDirectory.appending(path: "Claude/claude_desktop_config.json")
-        if let data = try? Data(contentsOf: claude) {
-            entries += mcpServerNames(config: data).map { MCPServerEntry(name: $0, origin: .claudeDesktop) }
+        var sources: [(URL, MCPServerEntry.Origin)] = []
+        if let projectFolder {
+            sources.append((projectFolder.appending(path: ".mcp.json"), .project))
+            sources.append((projectFolder.appending(path: ".vscode/mcp.json"), .project))
         }
-        if let projectFolder, let data = try? Data(contentsOf: projectFolder.appending(path: ".mcp.json")) {
-            for name in mcpServerNames(config: data) where !entries.contains(where: { $0.name == name }) {
-                entries.append(MCPServerEntry(name: name, origin: .project))
+        sources.append((URL.applicationSupportDirectory.appending(path: "Code/User/mcp.json"), .vsCode))
+        var entries: [MCPServerEntry] = []
+        for (url, origin) in sources {
+            guard let data = try? Data(contentsOf: url) else { continue }
+            for config in MCPServerConfig.servers(inConfig: data) where !entries.contains(where: { $0.config.name == config.name }) {
+                entries.append(MCPServerEntry(config: config, origin: origin))
             }
         }
         return entries
     }
 }
 
-/// An MCP server found on this Mac, and where its config came from.
+/// An MCP server found in a config on this Mac, and which config it came from.
 public struct MCPServerEntry: Hashable, Sendable, Identifiable {
     public enum Origin: Sendable {
-        case claudeDesktop
         case project
+        case vsCode
     }
 
-    public let name: String
+    public let config: MCPServerConfig
     public let origin: Origin
-    public var id: String { name }
+    public var id: String { config.name }
 }

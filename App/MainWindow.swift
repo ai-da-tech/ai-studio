@@ -62,11 +62,12 @@ struct MainWindow: View {
     @State private var selection: SidebarSelection = .section(.inbox)
     @State private var showsSidebar = true
     @State private var showsNewProject = false
+    @State private var editedProject: Project?
 
     var body: some View {
         HStack(spacing: 0) {
             if showsSidebar {
-                Sidebar(selection: $selection, projects: projects) { showsNewProject = true }
+                Sidebar(selection: $selection, projects: projects, newProject: { showsNewProject = true }, editProject: { editedProject = $0 })
                     .frame(width: 232)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .padding(8)
@@ -107,12 +108,21 @@ struct MainWindow: View {
         #if DEBUG
         // `-StudioShowNewProject YES` (or `setup`) opens the New Project window at launch, for screenshots.
         .onAppear { if UserDefaults.standard.string(forKey: "StudioShowNewProject") != nil { showsNewProject = true } }
+        // `-StudioEditProject YES` opens the first project's Edit Project window once projects have loaded.
+        .task {
+            guard UserDefaults.standard.bool(forKey: "StudioEditProject") else { return }
+            try? await Task.sleep(for: .seconds(1))
+            editedProject = projects.projects.first
+        }
         #endif
         .sheet(isPresented: $showsNewProject) {
             NewProjectSheet(projects: projects) { project in
                 showsNewProject = false
                 if let project { selection = .project(project.id) }
             }
+        }
+        .sheet(item: $editedProject) { project in
+            ProjectSettingsSheet(project: project, projects: projects) { editedProject = nil }
         }
         .onChange(of: projects.projects) {
             // A removed project's page has nothing left to show.
@@ -128,7 +138,7 @@ struct MainWindow: View {
             SectionView(item: item)
         case .project(let id):
             if let project = projects.project(id) {
-                ProjectView(project: project, projects: projects)
+                ProjectView(project: project, projects: projects) { editedProject = project }
             } else {
                 SectionView(item: .inbox)
             }
@@ -148,6 +158,7 @@ private struct Sidebar: View {
     @Binding var selection: SidebarSelection
     let projects: ProjectList
     let newProject: () -> Void
+    let editProject: (Project) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -174,10 +185,11 @@ private struct Sidebar: View {
                         Label(project.name, systemImage: project.environment.symbol)
                             .tag(SidebarSelection.project(project.id))
                             .contextMenu {
+                                Button("Edit Project…") { editProject(project) }
                                 if projects.localFolder(of: project) != nil {
                                     Button("Show in Finder") { projects.revealInFinder(project) }
-                                    Divider()
                                 }
+                                Divider()
                                 Button("Remove from AI Studio") { projects.remove(project) }
                             }
                     }
@@ -185,22 +197,16 @@ private struct Sidebar: View {
                         Text(verbatim: error)
                             .foregroundStyle(StudioColor.failure)
                             .selectionDisabled()
-                    } else if projects.projects.isEmpty {
-                        Text("No projects yet")
+                    }
+                    Button(action: newProject) {
+                        Label("New Project", systemImage: "plus")
                             .foregroundStyle(.secondary)
-                            .selectionDisabled()
                     }
+                    .buttonStyle(.plain)
+                    .selectionDisabled()
+                    .help("A folder on this Mac or a git repository")
                 } header: {
-                    HStack {
-                        GroupLabel("Projects")
-                        Spacer()
-                        Button(action: newProject) {
-                            Image(systemName: "plus")
-                        }
-                        .buttonStyle(.borderless)
-                        .help("New Project: a folder or a git repository")
-                        .accessibilityLabel("Add Project")
-                    }
+                    GroupLabel("Projects")
                 }
                 Section {
                     row(.chats)

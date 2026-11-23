@@ -624,16 +624,6 @@
         }
       }
     },
-    "Add Project": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Добавить проект"
-          }
-        }
-      }
-    },
     "Close": {
       "localizations": {
         "ru": {
@@ -864,52 +854,12 @@
         }
       }
     },
-    "No MCP servers found in Claude Desktop’s config or the project’s .mcp.json.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MCP-серверы не найдены ни в настройках Claude Desktop, ни в .mcp.json проекта."
-          }
-        }
-      }
-    },
-    "From Claude Desktop": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Из Claude Desktop"
-          }
-        }
-      }
-    },
-    "From the project’s .mcp.json": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Из .mcp.json проекта"
-          }
-        }
-      }
-    },
     "MCP servers": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "MCP-серверы"
-          }
-        }
-      }
-    },
-    "Agents use the chosen servers once MCP support arrives (stage 2).": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Агенты начнут пользоваться выбранными серверами, когда появится поддержка MCP (этап 2)."
           }
         }
       }
@@ -1124,16 +1074,6 @@
         }
       }
     },
-    "New Project: a folder or a git repository": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Новый проект: папка или git-репозиторий"
-          }
-        }
-      }
-    },
     "Agents start working here with stage 3.5.": {
       "localizations": {
         "ru": {
@@ -1190,6 +1130,326 @@
           "stringUnit": {
             "state": "translated",
             "value": "git clone не удался."
+          }
+        }
+      }
+    },
+    "Edit Project…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить проект…"
+          }
+        }
+      }
+    },
+    "Edit Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить проект"
+          }
+        }
+      }
+    },
+    "Where it runs, who works on it and which MCP servers they use": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Где работает, кто над ним работает и какие MCP-серверы используют"
+          }
+        }
+      }
+    },
+    "Edit…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить…"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
+          }
+        }
+      }
+    },
+    "Type": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тип"
+          }
+        }
+      }
+    },
+    "Command": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда"
+          }
+        }
+      }
+    },
+    "Environment variables": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переменные окружения"
+          }
+        }
+      }
+    },
+    "URL": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL"
+          }
+        }
+      }
+    },
+    "Headers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заголовки"
+          }
+        }
+      }
+    },
+    "AI Studio starts the program and talks to it over standard input and output.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio запускает программу и общается с ней через стандартный ввод и вывод."
+          }
+        }
+      }
+    },
+    "A remote server over streamable HTTP.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалённый сервер по streamable HTTP."
+          }
+        }
+      }
+    },
+    "A remote server over server-sent events, the older remote transport.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалённый сервер по server-sent events — более старый способ."
+          }
+        }
+      }
+    },
+    "Give the server a name.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дайте серверу имя."
+          }
+        }
+      }
+    },
+    "The project already has a server with this name.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У проекта уже есть сервер с таким именем."
+          }
+        }
+      }
+    },
+    "Enter the command to start.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите команду запуска."
+          }
+        }
+      }
+    },
+    "Enter the server’s URL.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите URL сервера."
+          }
+        }
+      }
+    },
+    "stdio": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stdio"
+          }
+        }
+      }
+    },
+    "HTTP": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP"
+          }
+        }
+      }
+    },
+    "SSE": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSE"
+          }
+        }
+      }
+    },
+    "No MCP servers yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP-серверов пока нет."
+          }
+        }
+      }
+    },
+    "Incomplete": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не заполнен"
+          }
+        }
+      }
+    },
+    "Add a command or a URL": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите команду или URL"
+          }
+        }
+      }
+    },
+    "Remove %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать %@"
+          }
+        }
+      }
+    },
+    "Add Server…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить сервер…"
+          }
+        }
+      }
+    },
+    "Import": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импорт"
+          }
+        }
+      }
+    },
+    "From the project’s config": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из настроек проекта"
+          }
+        }
+      }
+    },
+    "From VS Code": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из VS Code"
+          }
+        }
+      }
+    },
+    "No other servers in VS Code’s mcp.json or the project’s .mcp.json and .vscode/mcp.json": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Других серверов нет ни в mcp.json VS Code, ни в .mcp.json и .vscode/mcp.json проекта"
+          }
+        }
+      }
+    },
+    "Servers from VS Code’s mcp.json and the project’s .mcp.json and .vscode/mcp.json": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Серверы из mcp.json VS Code и из .mcp.json и .vscode/mcp.json проекта"
+          }
+        }
+      }
+    },
+    "Agents use these servers once MCP support arrives (stage 2).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты начнут пользоваться этими серверами, когда появится поддержка MCP (этап 2)."
+          }
+        }
+      }
+    },
+    "A folder on this Mac or a git repository": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка на этом Mac или git-репозиторий"
           }
         }
       }

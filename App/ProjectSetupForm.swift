@@ -1,0 +1,421 @@
+import AgentKit
+import Observation
+import Store
+import StudioArt
+import SwiftUI
+
+/// A project's settings while the New Project or Edit Project window has them: where it runs,
+/// who works on it and which MCP servers they may use.
+@MainActor
+@Observable
+final class ProjectDraft {
+    var name = ""
+    var environment = ProjectEnvironment.Kind.local
+    /// The folder of a local project. Empty for a new project from a repository, which is cloned into `cloneParent`.
+    var localPath = ""
+    var cloneParent = "~/Sources"
+    var sshHost = ""
+    var sshPath = ""
+    var sandboxImage = ""
+    var agentIDs: Set<String> = Set(AgentProfile.builtIn.map(\.id))
+    var mcpServers: [MCPServerConfig] = []
+
+    init() {
+        sshHost = ProjectSetupCatalog.sshHosts().first ?? ""
+    }
+
+    init(_ project: Project) {
+        name = project.name
+        environment = project.environment.kind
+        switch project.environment {
+        case .local(let path): localPath = (path as NSString).abbreviatingWithTildeInPath
+        case .ssh(let host, let path):
+            sshHost = host
+            sshPath = path
+        case .sandbox(let image): sandboxImage = image
+        }
+        if sshHost.isEmpty { sshHost = ProjectSetupCatalog.sshHosts().first ?? "" }
+        agentIDs = Set(project.agentIDs)
+        mcpServers = project.mcpServers
+    }
+
+    /// The environment as chosen, for a local project in `localFolder`.
+    func projectEnvironment(localFolder: URL?, defaultName: String) -> ProjectEnvironment? {
+        switch environment {
+        case .local:
+            return localFolder.map { .local(path: ProjectStore.path(of: $0)) }
+        case .ssh:
+            let host = sshHost.trimmingCharacters(in: .whitespaces)
+            guard !host.isEmpty else { return nil }
+            let path = sshPath.trimmingCharacters(in: .whitespaces)
+            return .ssh(host: host, path: path.isEmpty ? "~/src/\(defaultName)" : path)
+        case .sandbox:
+            return .sandbox(image: sandboxImage.trimmingCharacters(in: .whitespaces))
+        }
+    }
+
+    var chosenAgentIDs: [String] {
+        AgentProfile.builtIn.map(\.id).filter(agentIDs.contains)
+    }
+
+    static func folderURL(_ text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? nil : URL(filePath: (trimmed as NSString).expandingTildeInPath, directoryHint: .isDirectory)
+    }
+}
+
+/// Where the project runs: this Mac, an SSH host or a Docker sandbox, with what each needs.
+struct EnvironmentSection: View {
+    @Bindable var draft: ProjectDraft
+    let projects: ProjectList
+    /// What a local project's folder means here.
+    let localMode: LocalMode
+    let projectName: String
+
+    enum LocalMode {
+        /// A new project from a folder: agents work in it.
+        case existingFolder
+        /// A new project from a repository: cloned into a parent folder.
+        case clone
+        /// An existing project: its folder can be changed.
+        case editFolder
+    }
+
+    private let sshHosts = ProjectSetupCatalog.sshHosts()
+
+    var body: some View {
+        Section("Where it runs") {
+            Picker("Environment", selection: $draft.environment) {
+                Text("This Mac").tag(ProjectEnvironment.Kind.local)
+                Text("SSH").tag(ProjectEnvironment.Kind.ssh)
+                Text("Sandbox").tag(ProjectEnvironment.Kind.sandbox)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            switch draft.environment {
+            case .local: local
+            case .ssh: ssh
+            case .sandbox: sandbox
+            }
+        }
+    }
+
+    @ViewBuilder private var local: some View {
+        switch localMode {
+        case .existingFolder:
+            note("Agents work in the folder itself, and every write and command asks first.")
+        case .clone:
+            FolderField(title: "Clone into", path: $draft.cloneParent, projects: projects)
+            let destination = ((draft.cloneParent as NSString).appendingPathComponent(projectName) as NSString).abbreviatingWithTildeInPath
+            note("Cloned to \(destination). Agents work there, and every write and command asks first.")
+        case .editFolder:
+            FolderField(title: "Folder", path: $draft.localPath, projects: projects)
+            note("Agents work in the folder itself, and every write and command asks first.")
+        }
+    }
+
+    @ViewBuilder private var ssh: some View {
+        if sshHosts.isEmpty {
+            TextField("Host", text: $draft.sshHost, prompt: Text(verbatim: "build-mac"))
+        } else {
+            Picker("Host", selection: $draft.sshHost) {
+                ForEach(Array(Set(sshHosts + [draft.sshHost]).filter { !$0.isEmpty }).sorted(), id: \.self) { Text(verbatim: $0).tag($0) }
+            }
+        }
+        TextField("Folder on the host", text: $draft.sshPath, prompt: Text(verbatim: "~/src/\(projectName)"))
+        note("Files and commands go over SSH with your keys. Works from stage 3.5.")
+    }
+
+    @ViewBuilder private var sandbox: some View {
+        TextField("Image", text: $draft.sandboxImage, prompt: Text("Detected from the project"))
+        if !Self.dockerInstalled {
+            Label("Docker isn’t installed on this Mac.", systemImage: "exclamationmark.triangle")
+                .foregroundStyle(StudioColor.waiting)
+        }
+        note("A Docker container with a private clone: agents may run anything inside, and changes reach the Mac only when you take them. Works from stage 3.5.")
+    }
+
+    private static var dockerInstalled: Bool {
+        ["/opt/homebrew/bin/docker", "/usr/local/bin/docker", "/Applications/Docker.app"].contains { FileManager.default.fileExists(atPath: $0) }
+    }
+}
+
+/// A folder path with a Choose… button.
+struct FolderField: View {
+    let title: LocalizedStringKey
+    @Binding var path: String
+    let projects: ProjectList
+
+    var body: some View {
+        HStack {
+            TextField(title, text: $path, prompt: Text(verbatim: "~/Sources/my-app"))
+            Button("Choose…") {
+                if let folder = projects.chooseFolder(prompt: String(localized: "Choose")) {
+                    path = (ProjectStore.path(of: folder) as NSString).abbreviatingWithTildeInPath
+                }
+            }
+        }
+    }
+}
+
+/// The agents working on the project.
+struct AgentsSection: View {
+    @Bindable var draft: ProjectDraft
+
+    var body: some View {
+        Section("Agents") {
+            ForEach(AgentProfile.builtIn) { agent in
+                Toggle(isOn: Binding(
+                    get: { draft.agentIDs.contains(agent.id) },
+                    set: { isOn in if isOn { draft.agentIDs.insert(agent.id) } else { draft.agentIDs.remove(agent.id) } }
+                )) {
+                    Text(verbatim: "@\(agent.id)").font(.body.monospaced())
+                    Text(Self.summary(agent.id))
+                }
+            }
+        }
+    }
+
+    static func summary(_ id: String) -> LocalizedStringKey {
+        switch id {
+        case "default": "Answers questions and handles small jobs"
+        case "lead": "Turns a goal into tasks and hands them out"
+        case "dev": "Writes code and runs the tests"
+        case "review": "Reviews diffs; cheap, no tools"
+        default: ""
+        }
+    }
+}
+
+/// The project's MCP servers, as VS Code lists them: each over stdio, HTTP or SSE, added by hand or
+/// imported from VS Code's and the project's configs.
+struct MCPSection: View {
+    @Bindable var draft: ProjectDraft
+    let projectFolder: URL?
+    @State private var editing: EditedServer?
+
+    private struct EditedServer: Identifiable {
+        let id = UUID()
+        /// The server's position in the list, or nil for a new one.
+        let index: Int?
+        let config: MCPServerConfig
+    }
+
+    var body: some View {
+        Section {
+            if draft.mcpServers.isEmpty {
+                Text("No MCP servers yet.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(Array(draft.mcpServers.enumerated()), id: \.element.name) { index, server in
+                HStack(spacing: 10) {
+                    Text(server.transport.kind.title)
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(.quaternary.opacity(0.6), in: Capsule())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: server.name)
+                        Text(verbatim: server.transport.summary.isEmpty ? "—" : server.transport.summary)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer()
+                    if !server.isComplete {
+                        Label("Incomplete", systemImage: "exclamationmark.triangle")
+                            .labelStyle(.iconOnly)
+                            .foregroundStyle(StudioColor.waiting)
+                            .help("Add a command or a URL")
+                    }
+                    Button("Edit…") { editing = EditedServer(index: index, config: server) }
+                    Button {
+                        draft.mcpServers.remove(at: index)
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Remove \(server.name)")
+                }
+            }
+            HStack {
+                Button {
+                    editing = EditedServer(index: nil, config: MCPServerConfig(name: "", transport: .stdio(command: "", args: [], env: [:])))
+                } label: {
+                    Label("Add Server…", systemImage: "plus")
+                }
+                let found = ProjectSetupCatalog.mcpServers(projectFolder: projectFolder)
+                    .filter { entry in !draft.mcpServers.contains { $0.name == entry.config.name } }
+                Menu("Import") {
+                    ForEach(found) { entry in
+                        Button {
+                            draft.mcpServers.append(entry.config)
+                        } label: {
+                            Text(verbatim: entry.config.name)
+                            Text(entry.origin == .project ? "From the project’s config" : "From VS Code")
+                        }
+                    }
+                }
+                .fixedSize()
+                .disabled(found.isEmpty)
+                .help(found.isEmpty ? "No other servers in VS Code’s mcp.json or the project’s .mcp.json and .vscode/mcp.json" : "Servers from VS Code’s mcp.json and the project’s .mcp.json and .vscode/mcp.json")
+            }
+        } header: {
+            Text("MCP servers")
+        } footer: {
+            Text("Agents use these servers once MCP support arrives (stage 2).")
+        }
+        .sheet(item: $editing) { edited in
+            MCPServerEditor(config: edited.config, takenNames: Set(draft.mcpServers.map(\.name)).subtracting([edited.config.name])) { saved in
+                if let saved {
+                    if let index = edited.index { draft.mcpServers[index] = saved } else { draft.mcpServers.append(saved) }
+                }
+                editing = nil
+            }
+        }
+    }
+}
+
+/// One MCP server: its name and how to reach it — a command over stdio, or a URL over HTTP or SSE.
+struct MCPServerEditor: View {
+    let takenNames: Set<String>
+    let finish: (MCPServerConfig?) -> Void
+
+    @State private var name: String
+    @State private var kind: MCPTransport.Kind
+    @State private var commandLine: String
+    @State private var environment: String
+    @State private var url: String
+    @State private var headers: String
+
+    init(config: MCPServerConfig, takenNames: Set<String>, finish: @escaping (MCPServerConfig?) -> Void) {
+        self.takenNames = takenNames
+        self.finish = finish
+        _name = State(initialValue: config.name)
+        _kind = State(initialValue: config.transport.kind)
+        switch config.transport {
+        case .stdio(let command, let args, let env):
+            _commandLine = State(initialValue: command.isEmpty && args.isEmpty ? "" : ShellWords.join([command] + args))
+            _environment = State(initialValue: KeyValueLines.format(env, separator: "="))
+            _url = State(initialValue: "")
+            _headers = State(initialValue: "")
+        case .http(let url, let headers), .sse(let url, let headers):
+            _commandLine = State(initialValue: "")
+            _environment = State(initialValue: "")
+            _url = State(initialValue: url)
+            _headers = State(initialValue: KeyValueLines.format(headers, separator: ": "))
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    TextField("Name", text: $name, prompt: Text(verbatim: "github"))
+                    Picker("Type", selection: $kind) {
+                        ForEach(MCPTransport.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
+                switch kind {
+                case .stdio:
+                    Section {
+                        TextField("Command", text: $commandLine, prompt: Text(verbatim: "npx -y @modelcontextprotocol/server-filesystem ~/Sources"))
+                            .font(.body.monospaced())
+                        keyValueEditor("Environment variables", text: $environment, placeholder: "GITHUB_TOKEN=…")
+                    } footer: {
+                        Text("AI Studio starts the program and talks to it over standard input and output.")
+                    }
+                case .http, .sse:
+                    Section {
+                        TextField("URL", text: $url, prompt: Text(verbatim: "https://api.githubcopilot.com/mcp/"))
+                            .font(.body.monospaced())
+                        keyValueEditor("Headers", text: $headers, placeholder: "Authorization: Bearer …")
+                    } footer: {
+                        Text(kind == .http ? "A remote server over streamable HTTP." : "A remote server over server-sent events, the older remote transport.")
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            Divider()
+            HStack {
+                if let problem {
+                    Text(problem)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Cancel", role: .cancel) { finish(nil) }
+                    .keyboardShortcut(.cancelAction)
+                Button("Save") { finish(config) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(problem != nil)
+            }
+            .padding(16)
+        }
+        .frame(width: 520, height: 440)
+    }
+
+    private func keyValueEditor(_ title: LocalizedStringKey, text: Binding<String>, placeholder: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+            TextEditor(text: text)
+                .font(.callout.monospaced())
+                .frame(height: 72)
+                .scrollContentBackground(.hidden)
+                .padding(4)
+                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+                .overlay(alignment: .topLeading) {
+                    if text.wrappedValue.isEmpty {
+                        Text(verbatim: placeholder)
+                            .font(.callout.monospaced())
+                            .foregroundStyle(.tertiary)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .allowsHitTesting(false)
+                    }
+                }
+        }
+    }
+
+    private var config: MCPServerConfig {
+        let trimmedName = name.trimmingCharacters(in: .whitespaces)
+        switch kind {
+        case .stdio:
+            let words = ShellWords.split(commandLine)
+            return MCPServerConfig(name: trimmedName, transport: .stdio(
+                command: words.first ?? "",
+                args: Array(words.dropFirst()),
+                env: KeyValueLines.parse(environment, separator: "=")
+            ))
+        case .http:
+            return MCPServerConfig(name: trimmedName, transport: .http(url: url.trimmingCharacters(in: .whitespaces), headers: KeyValueLines.parse(headers, separator: ":")))
+        case .sse:
+            return MCPServerConfig(name: trimmedName, transport: .sse(url: url.trimmingCharacters(in: .whitespaces), headers: KeyValueLines.parse(headers, separator: ":")))
+        }
+    }
+
+    private var problem: LocalizedStringKey? {
+        if config.name.isEmpty { return "Give the server a name." }
+        if takenNames.contains(config.name) { return "The project already has a server with this name." }
+        if !config.isComplete { return kind == .stdio ? "Enter the command to start." : "Enter the server’s URL." }
+        return nil
+    }
+}
+
+extension MCPTransport.Kind {
+    var title: LocalizedStringKey {
+        switch self {
+        case .stdio: "stdio"
+        case .http: "HTTP"
+        case .sse: "SSE"
+        }
+    }
+}
+
+func note(_ text: LocalizedStringKey) -> some View {
+    Text(text)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+}

@@ -62,6 +62,18 @@ final class ProjectList {
         }
     }
 
+    /// Saves an edited project; returns whether it was saved.
+    func update(_ project: Project) -> Bool {
+        do {
+            try store?.update(project)
+            errorMessage = nil
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     /// Forgets the project; its files stay where they are.
     func remove(_ project: Project) {
         do {

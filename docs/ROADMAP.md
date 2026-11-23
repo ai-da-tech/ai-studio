@@ -61,14 +61,14 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 - `MCPKit` on the official MCP Swift SDK: stdio and Streamable HTTP.
 - Tools screen: add, disable, trust level per tool.
-- Import servers from Claude Desktop's `claude_desktop_config.json`.
+- Servers per project, configured as in VS Code (stdio, HTTP, SSE) and importable from VS Code's `mcp.json` and the project's `.mcp.json` / `.vscode/mcp.json` — configs done, connecting arrives here.
 
 **Done when** the GitHub and filesystem servers work and the agent picks their tools on its own.
 
 ## Stage 3 — Interface v1 (1.5–2 weeks)
 
 - Ask panel and main window as in the mockups. Sidebar: Inbox (everything waiting for the user, across projects) · Projects, each opening into its tasks with their status · Chats (without a project) · Automations / Agents · Tools · Memory. Sections that are not ready stay hidden.
-- Projects and tasks: a New Project window — source (a folder on this Mac or a git repository, cloned for local projects), then environment (this Mac, SSH host from `~/.ssh/config`, Docker sandbox), agents and MCP servers (found in Claude Desktop's config and the project's `.mcp.json`) — done, kept in SQLite (`Store`); a project page with tasks by status, its agents and spend; a task page is the chat with the diff. Tasks are created by the user or by `@lead` from one goal.
+- Projects and tasks: a New Project window — source (a folder on this Mac or a git repository, cloned for local projects), then environment (this Mac, SSH host from `~/.ssh/config`, Docker sandbox), agents and MCP servers (stdio, HTTP or SSE, added by hand or imported from VS Code and the project's configs); projects can be edited later — done, kept in SQLite (`Store`); a project page with tasks by status, its agents and spend; a task page is the chat with the diff. Tasks are created by the user or by `@lead` from one goal.
 - `@lead`, the orchestrator: plans tasks from a goal, picks agents, starts them, collects results, asks the user only for decisions.
 - Agent profiles (`@default`, `@dev`); per-agent provider and model, so one chat can mix a strong coder and a cheap reviewer.
 - Several agents in one chat: every entry knows which agent wrote it (others' replies reach the model marked as theirs); `@name` hands the chat to another agent; a `handoff` tool lets an agent pass it on itself; an `ask_agent` tool delegates a task and returns only the result.

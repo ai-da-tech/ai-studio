@@ -34,6 +34,19 @@ public struct ProjectStore: Sendable {
         folder.standardizedFileURL.path(percentEncoded: false).trimmingSuffix("/")
     }
 
+    /// Saves an edited project: name, environment, agents and MCP servers. Its source stays as it was added.
+    public func update(_ project: Project) throws {
+        try writer.write { db in
+            guard var stored = try Project.fetchOne(db, key: project.id) else { return }
+            let name = project.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty { stored.name = name }
+            stored.environment = project.environment
+            stored.agentIDs = project.agentIDs
+            stored.mcpServers = project.mcpServers
+            try stored.update(db)
+        }
+    }
+
     public func rename(_ id: Project.ID, to name: String) throws {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }

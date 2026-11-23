@@ -47,6 +47,21 @@ public final class StudioDatabase: Sendable {
                 SET source = json_object('folder', json_object('path', json_extract(environment, '$.local.path')))
                 """)
         }
+        migrator.registerMigration("v3: MCP server configs") { db in
+            // Servers were names picked from other apps' configs; they become stdio servers without a command,
+            // which the project editor shows as incomplete.
+            try db.execute(sql: """
+                UPDATE project
+                SET mcpServers = (
+                    SELECT json_group_array(json_object(
+                        'name', value,
+                        'transport', json_object('stdio', json_object('command', '', 'args', json('[]'), 'env', json('{}')))
+                    ))
+                    FROM json_each(project.mcpServers)
+                )
+                WHERE json_array_length(mcpServers) > 0 AND json_type(mcpServers, '$[0]') = 'text'
+                """)
+        }
         return migrator
     }
 }
