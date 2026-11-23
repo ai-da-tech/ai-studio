@@ -4,16 +4,16 @@
 
 ## Состояние
 
-- Проект переехал из `~/Sources/nimb` (бывший Nimb) в монорепо `ai-da`, папка `ai-studio/`, с полной историей (`git subtree`).
+- Проект переехал из `~/Sources/nimb` (бывший Nimb) в отдельный репозиторий `ai-da-tech/ai-studio` с полной историей;
+  локально лежит в `~/Sources/ai-da/ai-studio` (монорепо `ai-da` эту папку игнорирует).
 - Переименовано всё: продукт **AI Studio**, bundle ID `tech.ai-da.studio`, проект `AIStudio.xcodeproj` (схема `AIStudio`),
   пакет `Packages/StudioKit`, модуль иконок `StudioArt`, URL-схема `ai-studio`, сертификат «AI Studio Local Signing».
-- CI перенесён в корень: `.github/workflows/ai-studio.yml` (запускается только на изменения в `ai-studio/`).
+- CI: `.github/workflows/ci.yml`.
 - Тесты ядра проходят, `bash scripts/build.sh` собирает `build/Build/Products/Debug/AIStudio.app`.
-- Работа лежит в ветке `ai-studio` репозитория `ai-da`, в `main` ещё не влита. В `~/Sources/nimb` — ветка `move-to-ai-da`.
+- В `~/Sources/nimb` осталась ветка `move-to-ai-da`.
 
 ## Сделать пользователю (разово)
 
-- [ ] Влить ветку: `cd ~/Sources/ai-da && git checkout main && git merge ai-studio`, затем push.
 - [ ] Старый репозиторий `rtmo0/nimb-ai-mac` пометить как перенесённый или архивировать на GitHub.
 - [ ] `Archive.zip` (исходники Dunlin и Gram) пропал из `ai-da` во время переезда — проверить Корзину.
 - [ ] Новый bundle ID — для macOS это новое приложение:
@@ -35,7 +35,7 @@
 6. **Этап 3 с несколькими агентами** (подробно в ROADMAP):
    - в AgentKit: `Conversation` (у каждой записи есть автор-агент), `Orchestrator` (`@имя`, `handoff`, `ask_agent`), тесты на фейковом бэкенде;
    - провайдер и модель для каждого агента в `AgentProfile`;
-   - окно Chats; просмотр кода и diff с подсветкой; «Открыть в редакторе» → ai-editor (соседняя папка монорепо).
+   - окно Chats; просмотр кода и diff с подсветкой; «Открыть в редакторе» → ai-editor (соседняя папка в `~/Sources/ai-da`).
 
 Позже: клиент ACP (Agent Client Protocol) для внешних агентов — OpenCode, Codex и др.; песочницы (раздел «Later — Sandboxes» в ROADMAP).
 

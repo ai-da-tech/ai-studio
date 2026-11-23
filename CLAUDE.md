@@ -1,6 +1,6 @@
 # AI Studio
 
-An open, model-agnostic AI assistant for macOS, in the `ai-da` monorepo next to `ai-editor`. Current state and next steps: PLAN.md (start here). Plan and architecture: docs/ROADMAP.md — keep its checkboxes current.
+An open, model-agnostic AI assistant for macOS. Own repository (github.com/ai-da-tech/ai-studio), checked out at `ai-da/ai-studio` next to `ai-editor`. Current state and next steps: PLAN.md (start here). Plan and architecture: docs/ROADMAP.md — keep its checkboxes current.
 
 ## Rules
 
