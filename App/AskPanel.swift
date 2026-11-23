@@ -102,7 +102,7 @@ private struct AskView: View {
             ScanBar(isActive: session.isRunning)
             HStack(spacing: 14) {
                 HaloMark(isThinking: session.isRunning && session.transcript.isThinking)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 30, height: 30)
                 TextField("Ask \(session.agent.displayName)…", text: $question)
                     .textFieldStyle(.plain)
                     .font(.title3)
@@ -141,7 +141,6 @@ private struct AskView: View {
                     .onChange(of: session.transcript) { proxy.scrollTo("end", anchor: .bottom) }
                 }
                 if let approval = session.approval {
-                    Divider()
                     ApprovalBar(approval: approval, agent: session.agent) { session.resolve($0) }
                 }
             }
@@ -190,9 +189,11 @@ private struct ApprovalBar: View {
             }
             .controlSize(.small)
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
-        .background(StudioColor.waiting.opacity(0.08))
+        .padding(14)
+        .background(StudioColor.waiting.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(StudioColor.waiting.opacity(0.35)))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
     }
 
     /// The call's arguments as the user should see them: a command or path alone, otherwise the JSON.
@@ -212,24 +213,46 @@ private struct PanelFooter: View {
     let maxSteps: Int
 
     var body: some View {
-        HStack(spacing: 18) {
-            Text("↩ ask")
-            Text("esc close")
+        HStack(spacing: 14) {
+            HStack(spacing: 5) {
+                Keycap("↩")
+                Text("Ask")
+            }
+            HStack(spacing: 5) {
+                Keycap("esc")
+                Text("Close")
+            }
             Spacer()
             if let stepCount {
                 Text("step \(stepCount) of \(maxSteps)")
+                    .monospacedDigit()
             }
         }
-        .font(.caption2.monospaced())
-        .textCase(.uppercase)
-        .kerning(0.5)
+        .font(.caption)
         .foregroundStyle(.secondary)
         .padding(.horizontal, 18)
-        .frame(height: 32)
+        .frame(height: 34)
     }
 }
 
-/// A 2-point line across the top of the panel; while the agent works, a light sweeps along it.
+/// A key as printed on the keyboard.
+private struct Keycap: View {
+    let key: String
+
+    init(_ key: String) {
+        self.key = key
+    }
+
+    var body: some View {
+        Text(verbatim: key)
+            .font(.caption2.weight(.medium))
+            .padding(.horizontal, 5)
+            .frame(minWidth: 18, minHeight: 16)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+    }
+}
+
+/// A 2-point line across the top of the panel; while the agent works, the accent sweeps along it.
 private struct ScanBar: View {
     let isActive: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -240,12 +263,12 @@ private struct ScanBar: View {
                 Rectangle().fill(StudioColor.track)
                 if isActive {
                     if reduceMotion {
-                        Rectangle().fill(StudioColor.ink)
+                        Rectangle().fill(StudioColor.accent)
                     } else {
                         TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                             let phase = (context.date.timeIntervalSinceReferenceDate / 1.8).truncatingRemainder(dividingBy: 1)
                             let width = geometry.size.width * 0.4
-                            LinearGradient(colors: [.clear, StudioColor.ink, .clear], startPoint: .leading, endPoint: .trailing)
+                            LinearGradient(colors: [.clear, StudioColor.accent, .clear], startPoint: .leading, endPoint: .trailing)
                                 .frame(width: width)
                                 .offset(x: -width + phase * (geometry.size.width + width))
                         }
@@ -267,10 +290,10 @@ private struct AgentChip: View {
 
     var body: some View {
         Text(verbatim: model.isEmpty ? "@\(agent.id)" : "@\(agent.id) · \(model)")
-            .font(.caption.monospaced())
+            .font(.caption.weight(.medium))
             .foregroundStyle(StudioColor.identifier)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.quaternary))
+            .background(.quaternary.opacity(0.6), in: Capsule())
     }
 }

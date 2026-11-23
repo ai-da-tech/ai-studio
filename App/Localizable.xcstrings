@@ -394,16 +394,6 @@
         }
       }
     },
-    "esc close": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "esc закрыть"
-          }
-        }
-      }
-    },
     "step %lld of %lld": {
       "localizations": {
         "ru": {
@@ -430,16 +420,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "составляет ответ…"
-          }
-        }
-      }
-    },
-    "↩ ask": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "↩ спросить"
           }
         }
       }
@@ -660,6 +640,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Добавить проект (появится вместе с проектами)"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть"
           }
         }
       }

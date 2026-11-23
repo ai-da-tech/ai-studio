@@ -84,7 +84,11 @@ struct MainWindow: View {
                 Button {
                     askPanel.show()
                 } label: {
-                    Label("Ask", systemImage: "circle.circle")
+                    Label {
+                        Text("Ask")
+                    } icon: {
+                        Image(nsImage: StudioGlyph.menuBar)
+                    }
                 }
                 .help("Ask AI Studio (⌃⌥Space)")
             }
@@ -103,8 +107,8 @@ private struct Sidebar: View {
             Color.clear.frame(height: 44)
             HStack(spacing: 10) {
                 HaloMark().frame(width: 22, height: 22)
-                // Rounded like the letters of the ai-da mark.
-                Text(verbatim: "ai studio")
+                // The product name, rounded like the letters of the ai-da mark.
+                Text(verbatim: "AI Studio")
                     .font(.system(.title3, design: .rounded, weight: .semibold))
                 Spacer()
                 Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
