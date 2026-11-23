@@ -1,3 +1,4 @@
+import Store
 import StudioArt
 import SwiftUI
 
@@ -49,15 +50,22 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     }
 }
 
+/// What the sidebar has selected: a section, or a project.
+enum SidebarSelection: Hashable {
+    case section(SidebarItem)
+    case project(Project.ID)
+}
+
 struct MainWindow: View {
     let askPanel: AskPanelController
-    @State private var selection: SidebarItem = .inbox
+    let projects: ProjectList
+    @State private var selection: SidebarSelection = .section(.inbox)
     @State private var showsSidebar = true
 
     var body: some View {
         HStack(spacing: 0) {
             if showsSidebar {
-                Sidebar(selection: $selection)
+                Sidebar(selection: $selection, projects: projects)
                     .frame(width: 232)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .padding(8)
@@ -65,9 +73,9 @@ struct MainWindow: View {
                     .ignoresSafeArea(.container, edges: .top)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
-            SectionView(item: selection)
+            detail
         }
-        .navigationTitle(selection.title)
+        .navigationTitle(title)
         .toolbar(removing: .title)
         .toolbar {
             ToolbarItem(placement: .navigation) {
@@ -95,12 +103,39 @@ struct MainWindow: View {
         }
         .frame(minWidth: 760, minHeight: 480)
         .containerBackground(for: .window) { StudioBackdrop() }
+        .onChange(of: projects.projects) {
+            // A removed project's page has nothing left to show.
+            if case .project(let id) = selection, projects.project(id) == nil {
+                selection = .section(.inbox)
+            }
+        }
+    }
+
+    @ViewBuilder private var detail: some View {
+        switch selection {
+        case .section(let item):
+            SectionView(item: item)
+        case .project(let id):
+            if let project = projects.project(id) {
+                ProjectView(project: project, projects: projects)
+            } else {
+                SectionView(item: .inbox)
+            }
+        }
+    }
+
+    private var title: Text {
+        switch selection {
+        case .section(let item): Text(item.title)
+        case .project(let id): Text(verbatim: projects.project(id)?.name ?? "")
+        }
     }
 }
 
 /// The floating glass sidebar: room for the window buttons, the wordmark, the sections, projects and what runs now.
 private struct Sidebar: View {
-    @Binding var selection: SidebarItem
+    @Binding var selection: SidebarSelection
+    let projects: ProjectList
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -122,21 +157,38 @@ private struct Sidebar: View {
                     row(.inbox)
                 }
                 Section {
-                    // Stage 3 (docs/ROADMAP.md) lists projects here, each opening into its tasks.
-                    Text("No projects yet")
-                        .foregroundStyle(.secondary)
-                        .selectionDisabled()
+                    // Each project opens into its tasks once they exist (docs/ROADMAP.md, stage 3).
+                    ForEach(projects.projects) { project in
+                        Label(project.name, systemImage: "folder")
+                            .tag(SidebarSelection.project(project.id))
+                            .contextMenu {
+                                Button("Show in Finder") { projects.revealInFinder(project) }
+                                Divider()
+                                Button("Remove from AI Studio") { projects.remove(project) }
+                            }
+                    }
+                    if let error = projects.errorMessage {
+                        Text(verbatim: error)
+                            .foregroundStyle(StudioColor.failure)
+                            .selectionDisabled()
+                    } else if projects.projects.isEmpty {
+                        Text("No projects yet")
+                            .foregroundStyle(.secondary)
+                            .selectionDisabled()
+                    }
                 } header: {
                     HStack {
                         GroupLabel("Projects")
                         Spacer()
                         Button {
+                            if let project = projects.addLocal() {
+                                selection = .project(project.id)
+                            }
                         } label: {
                             Image(systemName: "plus")
                         }
                         .buttonStyle(.borderless)
-                        .disabled(true)
-                        .help("Add Project (arrives with projects)")
+                        .help("Add a folder as a project")
                         .accessibilityLabel("Add Project")
                     }
                 }
@@ -158,7 +210,7 @@ private struct Sidebar: View {
 
     private func row(_ item: SidebarItem) -> some View {
         Label(item.title, systemImage: item.symbol)
-            .tag(item)
+            .tag(SidebarSelection.section(item))
     }
 }
 

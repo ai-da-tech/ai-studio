@@ -2,7 +2,7 @@
 import PackageDescription
 
 // AI Studio's core, kept apart from the app so it builds and tests without it.
-// Modules are added as their roadmap stage starts (docs/ROADMAP.md): MCPKit, Sensors, Store.
+// Modules are added as their roadmap stage starts (docs/ROADMAP.md): MCPKit, Sensors.
 let package = Package(
     name: "StudioKit",
     platforms: [.macOS(.v26)],
@@ -14,17 +14,24 @@ let package = Package(
         .library(name: "BuiltinTools", targets: ["BuiltinTools"]),
         // Drawing only: app icons and other artwork shared by the app and the icon renderer.
         .library(name: "StudioArt", targets: ["StudioArt"]),
+        // What AI Studio keeps between launches, in SQLite: projects, later sessions, the feed and memory.
+        .library(name: "Store", targets: ["Store"]),
         .executable(name: "studio-render-icons", targets: ["RenderIcons"])
+    ],
+    dependencies: [
+        .package(url: "https://github.com/groue/GRDB.swift", from: "7.0.0")
     ],
     targets: [
         .target(name: "AgentKit"),
         .target(name: "Providers", dependencies: ["AgentKit"]),
         .target(name: "BuiltinTools", dependencies: ["AgentKit"]),
         .target(name: "StudioArt"),
+        .target(name: "Store", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
         .executableTarget(name: "RenderIcons", dependencies: ["StudioArt"]),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
         .testTarget(name: "BuiltinToolsTests", dependencies: ["BuiltinTools"]),
-        .testTarget(name: "StudioArtTests", dependencies: ["StudioArt"])
+        .testTarget(name: "StudioArtTests", dependencies: ["StudioArt"]),
+        .testTarget(name: "StoreTests", dependencies: ["Store"])
     ]
 )

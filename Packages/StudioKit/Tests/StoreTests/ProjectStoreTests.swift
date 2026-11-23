@@ -1,0 +1,57 @@
+import Foundation
+import Store
+import Testing
+
+@Test func addedFolderBecomesALocalProjectNamedAfterIt() throws {
+    let projects = try StudioDatabase().projects
+    let project = try projects.addLocal(folder: URL(filePath: "/Users/me/Sources/ai-studio/"))
+    #expect(project.name == "ai-studio")
+    #expect(project.environment == .local(path: "/Users/me/Sources/ai-studio"))
+    #expect(try projects.all() == [project])
+}
+
+@Test func addingTheSameFolderTwiceKeepsOneProject() throws {
+    let projects = try StudioDatabase().projects
+    let first = try projects.addLocal(folder: URL(filePath: "/tmp/one"))
+    let again = try projects.addLocal(folder: URL(filePath: "/tmp/../tmp/one/"))
+    #expect(again.id == first.id)
+    #expect(try projects.all().count == 1)
+}
+
+@Test func projectsAreListedByNameIgnoringCase() throws {
+    let projects = try StudioDatabase().projects
+    for name in ["beta", "Alpha", "gamma"] {
+        try projects.addLocal(folder: URL(filePath: "/tmp/\(name)"))
+    }
+    #expect(try projects.all().map(\.name) == ["Alpha", "beta", "gamma"])
+}
+
+@Test func renameAndRemove() throws {
+    let projects = try StudioDatabase().projects
+    let project = try projects.addLocal(folder: URL(filePath: "/tmp/site"))
+    try projects.rename(project.id, to: "  ai-da.tech ")
+    #expect(try projects.all().first?.name == "ai-da.tech")
+    try projects.rename(project.id, to: "   ")
+    #expect(try projects.all().first?.name == "ai-da.tech")
+    try projects.remove(project.id)
+    #expect(try projects.all().isEmpty)
+}
+
+@Test func projectsSurviveReopeningTheDatabase() throws {
+    let url = URL.temporaryDirectory.appending(path: "studio-\(UUID().uuidString)").appending(path: "studio.sqlite")
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    let added = try StudioDatabase(url: url).projects.addLocal(folder: URL(filePath: "/tmp/kept"))
+    let reopened = try #require(try StudioDatabase(url: url).projects.all().first)
+    #expect(reopened.id == added.id)
+    #expect(reopened.name == added.name)
+    #expect(reopened.environment == added.environment)
+    #expect(abs(reopened.createdAt.timeIntervalSince(added.createdAt)) < 0.01)
+}
+
+@Test func changesDeliverTheCurrentListThenEveryUpdate() async throws {
+    let projects = try StudioDatabase().projects
+    var updates = projects.changes().makeAsyncIterator()
+    #expect(try await updates.next()?.isEmpty == true)
+    try projects.addLocal(folder: URL(filePath: "/tmp/watched"))
+    #expect(try await updates.next()?.map(\.name) == ["watched"])
+}

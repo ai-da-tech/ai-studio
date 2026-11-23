@@ -1,3 +1,4 @@
+import Store
 import StudioArt
 import SwiftUI
 
@@ -7,7 +8,7 @@ struct StudioApp: App {
 
     var body: some Scene {
         Window("AI Studio", id: "main") {
-            MainWindow(askPanel: appDelegate.askPanel)
+            MainWindow(askPanel: appDelegate.askPanel, projects: appDelegate.projects)
         }
         .defaultSize(width: 1100, height: 720)
         .windowResizability(.contentMinSize)
@@ -55,6 +56,16 @@ private struct StatusMenu: View {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let askPanel = AskPanelController()
+    let projects: ProjectList
+
+    override init() {
+        do {
+            projects = ProjectList(database: try StudioDatabase(url: StudioDatabase.defaultURL))
+        } catch {
+            projects = ProjectList(database: nil, openError: String(localized: "Can't open AI Studio's database: \(error.localizedDescription)"))
+        }
+        super.init()
+    }
     private var hotKey: GlobalHotKey?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -63,6 +74,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         hotKey = GlobalHotKey { [askPanel] in askPanel.toggle() }
         #if DEBUG
+        // `-StudioAddProject <folder>` adds a project at launch, so the sidebar and project page can be checked
+        // without the folder panel.
+        if let folder = UserDefaults.standard.string(forKey: "StudioAddProject") {
+            projects.addLocal(folder: URL(filePath: (folder as NSString).expandingTildeInPath))
+        }
         // `-StudioShowAskPanel YES` opens the panel at launch over the main window, so a screenshot
         // shows its glass against AI Studio's own sky rather than whatever else is on screen.
         if UserDefaults.standard.bool(forKey: "StudioShowAskPanel") {

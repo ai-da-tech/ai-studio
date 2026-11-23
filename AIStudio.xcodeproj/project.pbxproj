@@ -11,6 +11,7 @@
 		AA00000000000000000000E0 /* StudioArt in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000E1 /* StudioArt */; };
 		AA00000000000000000000E2 /* Providers in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000E3 /* Providers */; };
 		AA00000000000000000000E4 /* BuiltinTools in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000E5 /* BuiltinTools */; };
+		AA00000000000000000000E6 /* Store in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000E7 /* Store */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -38,6 +39,7 @@
 				AA0000000000000000000010 /* AgentKit in Frameworks */,
 				AA00000000000000000000E0 /* StudioArt in Frameworks */,
 				AA00000000000000000000E4 /* BuiltinTools in Frameworks */,
+				AA00000000000000000000E6 /* Store in Frameworks */,
 				AA00000000000000000000E2 /* Providers in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -85,6 +87,7 @@
 				AA0000000000000000000020 /* AgentKit */,
 				AA00000000000000000000E1 /* StudioArt */,
 				AA00000000000000000000E5 /* BuiltinTools */,
+				AA00000000000000000000E7 /* Store */,
 				AA00000000000000000000E3 /* Providers */,
 			);
 			productName = AIStudio;
@@ -281,6 +284,10 @@
 		AA00000000000000000000E5 /* BuiltinTools */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = BuiltinTools;
+		};
+		AA00000000000000000000E7 /* Store */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Store;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
