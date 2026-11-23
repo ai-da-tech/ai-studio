@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Nimb's app icons: a graphite lunar halo by default, the others offered in Settings → Appearance.
+/// AI Studio's app icons: a graphite lunar halo by default, the others offered in Settings → Appearance.
 public enum HaloIcon: String, CaseIterable, Identifiable, Sendable {
     case mockMoons
     case flat
@@ -88,7 +88,7 @@ private struct Artwork: View {
 
     // MARK: Lunar halos
 
-    /// A crisp 22° halo in graphite and white, as Nimb's monochrome interface: the halo, the moon inside
+    /// A crisp 22° halo in graphite and white, as AI Studio's monochrome interface: the halo, the moon inside
     /// and the two mock moons beside it, with no colour of their own.
     @ViewBuilder private var mockMoons: some View {
         graphite

@@ -3,7 +3,7 @@ import AppKit
 /// The template image for the menu bar: the app icon's lunar halo — a ring, the moon inside and a mock moon on either side.
 /// Same shapes as `HaloMark`.
 @MainActor
-enum NimbGlyph {
+enum StudioGlyph {
     static let menuBar: NSImage = {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { rect in
             let scale = NSAffineTransform()

@@ -4,7 +4,7 @@
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleLocalizations</key><array><string>en</string><string>ru</string></array>
-    <key>CFBundleDisplayName</key><string>Nimb</string>
+    <key>CFBundleDisplayName</key><string>AI Studio</string>
     <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
@@ -18,7 +18,7 @@
     <array>
         <dict>
             <key>CFBundleURLName</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-            <key>CFBundleURLSchemes</key><array><string>nimb</string></array>
+            <key>CFBundleURLSchemes</key><array><string>ai-studio</string></array>
         </dict>
     </array>
     <key>NSHighResolutionCapable</key><true/>

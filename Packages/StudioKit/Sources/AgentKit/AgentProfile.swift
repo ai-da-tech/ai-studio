@@ -8,7 +8,7 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
     public var model: String
     /// Names of the tools this agent may use; nil gives it every enabled tool.
     public var toolNames: [String]?
-    /// Model turns per run before Nimb stops the agent.
+    /// Model turns per run before AI Studio stops the agent.
     public var maxSteps: Int
     public var maxTokens: Int
 
@@ -33,9 +33,9 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
     /// The agent behind the ask panel when no other one is named.
     public static let general = AgentProfile(
         id: "default",
-        displayName: "Nimb",
+        displayName: "AI Studio",
         systemPrompt: """
-        You are Nimb, an assistant that lives on the user's Mac. Use the tools you have when they help, and say what you did. \
+        You are AI Studio, an assistant that lives on the user's Mac. Use the tools you have when they help, and say what you did. \
         To look at files, prefer read_file, list_files and spotlight_search to the shell; the user approves every shell command. \
         Answer in the language the user writes in.
         """,

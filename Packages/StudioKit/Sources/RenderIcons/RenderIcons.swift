@@ -1,9 +1,9 @@
 import AppKit
-import NimbArt
+import StudioArt
 import SwiftUI
 
-/// Renders the app icon set from NimbArt:
-///   swift run --package-path Packages/NimbKit nimb-render-icons App/Assets.xcassets/AppIcon.appiconset [preview.png]
+/// Renders the app icon set from StudioArt:
+///   swift run --package-path Packages/StudioKit studio-render-icons App/Assets.xcassets/AppIcon.appiconset [preview.png]
 /// 16–32 px use the flat icon; larger sizes use the standard one. A preview sheet of every icon is optional.
 @main
 struct RenderIcons {
@@ -13,7 +13,7 @@ struct RenderIcons {
     static func main() throws {
         let arguments = Array(CommandLine.arguments.dropFirst())
         guard let output = arguments.first else {
-            print("Usage: nimb-render-icons <AppIcon.appiconset> [preview.png]")
+            print("Usage: studio-render-icons <AppIcon.appiconset> [preview.png]")
             exit(64)
         }
         let folder = URL(fileURLWithPath: output, isDirectory: true)

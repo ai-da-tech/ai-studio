@@ -23,7 +23,7 @@ final class GlobalHotKey {
             GetApplicationEventTarget(), callback, 1, &eventType,
             Unmanaged.passUnretained(self).toOpaque(), &handler
         )
-        let identifier = EventHotKeyID(signature: OSType(0x4E49_4D42), id: 1) // "NIMB"
+        let identifier = EventHotKeyID(signature: OSType(0x4149_5354), id: 1) // "AIST"
         let registerStatus = RegisterEventHotKey(
             UInt32(keyCode), UInt32(modifiers), identifier, GetApplicationEventTarget(), 0, &hotKey
         )

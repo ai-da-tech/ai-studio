@@ -1,7 +1,7 @@
 import AgentKit
 import Foundation
 
-/// Runs a command in the user's login shell. It can do anything, so Nimb asks before every call.
+/// Runs a command in the user's login shell. It can do anything, so AI Studio asks before every call.
 public struct ShellTool: Tool {
     public let spec = ToolSpec(
         name: "shell",

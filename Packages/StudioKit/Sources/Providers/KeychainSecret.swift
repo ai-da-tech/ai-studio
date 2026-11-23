@@ -18,7 +18,7 @@ public struct KeychainSecret: Sendable {
     public var service: String
     public var account: String
 
-    public init(service: String = "io.github.rtmo0.nimb", account: String) {
+    public init(service: String = "tech.ai-da.studio", account: String) {
         self.service = service
         self.account = account
     }

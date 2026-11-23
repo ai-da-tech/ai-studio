@@ -4,21 +4,21 @@
             "type": "swift",
             "request": "launch",
             "args": [],
-            "cwd": "${workspaceFolder:nimb}/Packages/NimbKit",
-            "name": "Debug nimb-render-icons (Packages/NimbKit)",
-            "target": "nimb-render-icons",
+            "cwd": "${workspaceFolder:ai-studio}/Packages/StudioKit",
+            "name": "Debug studio-render-icons (Packages/StudioKit)",
+            "target": "studio-render-icons",
             "configuration": "debug",
-            "preLaunchTask": "swift: Build Debug nimb-render-icons (Packages/NimbKit)"
+            "preLaunchTask": "swift: Build Debug studio-render-icons (Packages/StudioKit)"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
-            "cwd": "${workspaceFolder:nimb}/Packages/NimbKit",
-            "name": "Release nimb-render-icons (Packages/NimbKit)",
-            "target": "nimb-render-icons",
+            "cwd": "${workspaceFolder:ai-studio}/Packages/StudioKit",
+            "name": "Release studio-render-icons (Packages/StudioKit)",
+            "target": "studio-render-icons",
             "configuration": "release",
-            "preLaunchTask": "swift: Build Release nimb-render-icons (Packages/NimbKit)"
+            "preLaunchTask": "swift: Build Release studio-render-icons (Packages/StudioKit)"
         }
     ]
 }

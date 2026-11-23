@@ -1,6 +1,6 @@
 # Roadmap
 
-Nimb is built so that it is useful as early as possible: after stage 3 it replaces a chat app, after stage 4 it replaces Siri+, after stage 5 it works on its own. Durations are rough, for full-time work.
+AI Studio is built so that it is useful as early as possible: after stage 3 it replaces a chat app, after stage 4 it replaces Siri+, after stage 5 it works on its own. Durations are rough, for full-time work.
 
 Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
@@ -35,7 +35,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 - [x] Repository, Apache-2.0, README
 - [x] Xcode project on synchronized folders (new files need no project edits)
-- [x] `NimbKit` package with `AgentKit`: tool, model and permission protocols, agent loop, tests
+- [x] `StudioKit` package with `AgentKit`: tool, model and permission protocols, agent loop, tests
 - [x] App shell: Dock app, menu bar item, main window with sections, ⌃⌥Space panel
 - [x] Build and signing scripts, CI
 - [ ] CI green on GitHub
@@ -71,7 +71,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 - Icon picker in Settings → Appearance: alternate halo icons applied with `NSApp.applicationIconImage` (Dock while running) and `NSWorkspace.setIcon` (Finder, Dock when closed), reapplied after updates. Alternates are static images, so only the default icon follows dark, clear and tinted modes. Check first that `setIcon` keeps microphone and screen-recording permissions; if not, use a Dock tile plugin.
 - English and Russian string catalogs.
 
-**Done when** Nimb replaces Claude Desktop / ChatGPT for daily use.
+**Done when** AI Studio replaces Claude Desktop / ChatGPT for daily use.
 
 ## Stage 4 — Calls (1–1.5 weeks)
 
@@ -79,7 +79,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 - They become `CallAudioSensor`; hints and summaries are the `@calls` and `@summarizer` agents.
 - Hint overlay as in the mockups; import Siri+ meeting and chat history.
 
-**Done when** Nimb does everything Siri+ 0.6.3 does. Then a last Siri+ release points to Nimb.
+**Done when** AI Studio does everything Siri+ 0.6.3 does. Then a last Siri+ release points to AI Studio.
 
 ## Stage 5 — Automations and the feed (2 weeks)
 
@@ -94,7 +94,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 Ideas taken from herdr-kit (not integrated with it), on Apple Containerization instead of Docker:
 
-- One sandbox per project, named predictably, that keeps running when Nimb closes.
+- One sandbox per project, named predictably, that keeps running when AI Studio closes.
 - A private clone, not a mount: the Mac's working copy is read-only to the agent; changes come back only through an explicit, approved "take changes" step that shows the diff.
 - Secrets stay on the Mac (keychain) and are handed in per run; network by an allowlist per sandbox, everything else through the permission gate.
 - Composable environments detected from the project (`go.mod` → Go).
@@ -104,7 +104,7 @@ Worth it once background runs exist (stage 5).
 
 ## Stage 6 — Apple integration (1–1.5 weeks)
 
-- App Intents: "Hey Siri, ask Nimb", Shortcuts actions (Ask, Run agent, Listen to call).
+- App Intents: "Hey Siri, ask AI Studio", Shortcuts actions (Ask, Run agent, Listen to call).
 - Foundation Models backend for cheap on-device background work.
 - EventKit (Calendar, Reminders) tools; Notes through Shortcuts.
 - Spotlight indexing of meetings and chats; Focus filters.
@@ -117,7 +117,7 @@ Worth it once background runs exist (stage 5).
 
 ## Not in the first release
 
-Activity watching, long-term memory, Telegram access, on-screen pointer, full computer control, a full code editor (Nimb shows code and diffs; editing happens in the user's editor). They come after stages 3–5 are part of daily use.
+Activity watching, long-term memory, Telegram access, on-screen pointer, full computer control, a full code editor (AI Studio shows code and diffs; editing happens in the user's editor). They come after stages 3–5 are part of daily use.
 
 ## Decisions
 
@@ -129,7 +129,7 @@ Activity watching, long-term memory, Telegram access, on-screen pointer, full co
 | License | Apache-2.0 |
 | Dependencies | Few and deliberate: MCP Swift SDK, GRDB |
 | Storage | SQLite |
-| Bundle ID | `io.github.rtmo0.nimb` |
+| Bundle ID | `tech.ai-da.studio` |
 | Default icon | Lunar halo with mock moons (variant C) in graphite and white, matching the monochrome interface; flat variant E at 16–32 px, also graphite |
 | Visual style | "Instruments" (mockup B), monochrome: ink on a neutral near-black or warm off-white surface with a faint grid, hairlines, monospaced labels, graphite system accent; colour only for meaning (warm = waits for you, green/red = outcome); Liquid Glass sidebar and ask panel; the flat halo mark with two mock moons, one of which circles the ring while an agent thinks |
 | Alternate icons | Lunar halo A, B, D; Crown and Eclipse from the first series |

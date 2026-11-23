@@ -1,4 +1,4 @@
-/// How much harm a tool can do, which decides whether Nimb asks before running it.
+/// How much harm a tool can do, which decides whether AI Studio asks before running it.
 public enum ToolRisk: String, Sendable, Codable, Comparable, CaseIterable {
     /// Looks without changing anything: reading files, `git log`, a screenshot.
     case read

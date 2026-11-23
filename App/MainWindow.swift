@@ -1,4 +1,4 @@
-import NimbArt
+import StudioArt
 import SwiftUI
 
 enum SidebarItem: String, CaseIterable, Identifiable {
@@ -6,7 +6,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
-    /// Sections the user works in, then sections that set Nimb up.
+    /// Sections the user works in, then sections that set AI Studio up.
     static let work: [Self] = [.feed, .chats, .meetings, .automations]
     static let setup: [Self] = [.agents, .tools, .memory]
 
@@ -27,11 +27,11 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         switch self {
         case .feed: "What agents did while you were away"
         case .chats: "Conversations with agents"
-        case .meetings: "Calls Nimb listened to"
+        case .meetings: "Calls AI Studio listened to"
         case .automations: "When something happens: which agent, and what it does"
         case .agents: "Model, instructions, tools and limits of each agent"
         case .tools: "Built-in and MCP tools, and what they may do"
-        case .memory: "What Nimb remembers about you"
+        case .memory: "What AI Studio remembers about you"
         }
     }
 
@@ -96,11 +96,11 @@ struct MainWindow: View {
                 } label: {
                     Label("Ask", systemImage: "circle.circle")
                 }
-                .help("Ask Nimb (⌃⌥Space)")
+                .help("Ask AI Studio (⌃⌥Space)")
             }
         }
         .frame(minWidth: 760, minHeight: 480)
-        .containerBackground(for: .window) { NimbBackdrop() }
+        .containerBackground(for: .window) { StudioBackdrop() }
     }
 }
 
@@ -113,7 +113,7 @@ private struct Sidebar: View {
             Color.clear.frame(height: 44)
             HStack(spacing: 10) {
                 HaloMark().frame(width: 20, height: 20)
-                Text(verbatim: "nimb")
+                Text(verbatim: "ai studio")
                     .font(.system(.body, design: .monospaced, weight: .semibold))
                     .kerning(0.5)
                 Spacer()
@@ -183,7 +183,7 @@ private struct SectionView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
             Rectangle()
-                .fill(NimbColor.hairline)
+                .fill(StudioColor.hairline)
                 .frame(height: 1)
             SectionPlaceholder(item: item)
         }
@@ -222,6 +222,6 @@ private struct ActivityCard: View {
         .font(.caption.monospaced())
         .foregroundStyle(.secondary)
         .padding(12)
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(NimbColor.hairline))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(StudioColor.hairline))
     }
 }

@@ -2,7 +2,7 @@ import AgentKit
 import Foundation
 import Providers
 
-/// The model servers Nimb can talk to, and how each is set up.
+/// The model servers AI Studio can talk to, and how each is set up.
 enum ProviderKind: String, CaseIterable, Identifiable {
     case openAI, anthropic, deepSeek, openRouter, ollama, lmStudio
 

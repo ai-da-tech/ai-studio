@@ -101,7 +101,7 @@ private struct PermissionSettings: View {
         Form {
             Section {
                 if granted.isEmpty {
-                    Text("Nothing yet. When Nimb asks before running a tool, “Allow for @\(agent.id)” adds it here.")
+                    Text("Nothing yet. When AI Studio asks before running a tool, “Allow for @\(agent.id)” adds it here.")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(granted, id: \.self) { tool in

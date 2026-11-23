@@ -1,10 +1,10 @@
-# Nimb
+# AI Studio
 
 An open AI assistant for macOS that works with any model.
 
-Nimb lives on your Mac — in the Dock, the menu bar and a ⌃⌥Space panel — and does more than chat. Agents use tools and MCP servers, watch what happens (a call starts, new commits land, a calendar event begins) and act on it: hints during a call, a review of fresh code, a summary at the end of the day. You choose the model for each job: Claude, GPT, DeepSeek, a local server, or the model built into macOS.
+AI Studio lives on your Mac — in the Dock, the menu bar and a ⌃⌥Space panel — and does more than chat. Agents use tools and MCP servers, watch what happens (a call starts, new commits land, a calendar event begins) and act on it: hints during a call, a review of fresh code, a summary at the end of the day. You choose the model for each job: Claude, GPT, DeepSeek, a local server, or the model built into macOS.
 
-> **Status:** early development, stage 0 of the [roadmap](docs/ROADMAP.md). Nimb grows out of [Siri+](https://github.com/rtmo0/siri-plus), whose call assistant becomes one of Nimb's agents.
+> **Status:** early development, stage 0 of the [roadmap](docs/ROADMAP.md). AI Studio grows out of [Siri+](https://github.com/rtmo0/siri-plus), whose call assistant becomes one of AI Studio's agents.
 
 ## Principles
 
@@ -18,12 +18,12 @@ Nimb lives on your Mac — in the Dock, the menu bar and a ⌃⌥Space panel —
 Requires macOS 26 and Xcode 26 or newer.
 
 ```sh
-swift test --package-path Packages/NimbKit   # core tests
+swift test --package-path Packages/StudioKit   # core tests
 bash scripts/build.sh                         # Debug app in build/
-open build/Build/Products/Debug/Nimb.app
+open build/Build/Products/Debug/AIStudio.app
 ```
 
-Or open `Nimb.xcodeproj` and run the **Nimb** scheme.
+Or open `AIStudio.xcodeproj` and run the **AIStudio** scheme.
 
 macOS forgets microphone and screen-recording permissions when an app's signature changes, and ad-hoc signatures change with every build. Run `bash scripts/make-signing-identity.sh` once to create a stable local certificate that `scripts/build.sh` then uses.
 
@@ -32,9 +32,9 @@ macOS forgets microphone and screen-recording permissions when an app's signatur
 ```
 App/                  the macOS app: windows, panels, menu bar
 Config/               Info.plist and entitlements
-Packages/NimbKit/     the core, built and tested without the app
+Packages/StudioKit/     the core, built and tested without the app
   Sources/AgentKit/   agent runtime, tools, permissions, model protocol
-  Sources/NimbArt/    app icons drawn in SwiftUI (bash scripts/render-icons.sh redraws the icon set)
+  Sources/StudioArt/    app icons drawn in SwiftUI (bash scripts/render-icons.sh redraws the icon set)
 docs/                 roadmap and design notes
 scripts/              build, signing
 ```

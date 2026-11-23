@@ -131,12 +131,12 @@
         }
       }
     },
-    "Ask Nimb (⌃⌥Space)": {
+    "Ask AI Studio (⌃⌥Space)": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Спросить Nimb (⌃⌥Space)"
+            "value": "Спросить AI Studio (⌃⌥Space)"
           }
         }
       }
@@ -171,12 +171,12 @@
         }
       }
     },
-    "Calls Nimb listened to": {
+    "Calls AI Studio listened to": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Созвоны, которые слушал Nimb"
+            "value": "Созвоны, которые слушал AI Studio"
           }
         }
       }
@@ -261,7 +261,7 @@
         }
       }
     },
-    "Nimb": {
+    "AI Studio": {
       "shouldTranslate": false
     },
     "No agents running": {
@@ -274,22 +274,22 @@
         }
       }
     },
-    "Nothing yet. When Nimb asks before running a tool, “Allow for @%@” adds it here.": {
+    "Nothing yet. When AI Studio asks before running a tool, “Allow for @%@” adds it here.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пока ничего. Когда Nimb спрашивает перед запуском инструмента, «Разрешить для @%@» добавляет его сюда."
+            "value": "Пока ничего. Когда AI Studio спрашивает перед запуском инструмента, «Разрешить для @%@» добавляет его сюда."
           }
         }
       }
     },
-    "Open Nimb": {
+    "Open AI Studio": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Открыть Nimb"
+            "value": "Открыть AI Studio"
           }
         }
       }
@@ -324,12 +324,12 @@
         }
       }
     },
-    "Quit Nimb": {
+    "Quit AI Studio": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Выйти из Nimb"
+            "value": "Выйти из AI Studio"
           }
         }
       }
@@ -484,12 +484,12 @@
         }
       }
     },
-    "What Nimb remembers about you": {
+    "What AI Studio remembers about you": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Что Nimb помнит о вас"
+            "value": "Что AI Studio помнит о вас"
           }
         }
       }

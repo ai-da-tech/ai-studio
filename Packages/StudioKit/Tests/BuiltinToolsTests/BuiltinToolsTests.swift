@@ -5,7 +5,7 @@ import Testing
 
 /// A fresh folder in the temporary directory, removed by the caller.
 private func scratchFolder() throws -> URL {
-    let url = FileManager.default.temporaryDirectory.appending(path: "nimb-tests-\(UUID().uuidString)")
+    let url = FileManager.default.temporaryDirectory.appending(path: "studio-tests-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
 }

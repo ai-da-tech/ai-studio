@@ -1,9 +1,9 @@
 import AgentKit
 import AppKit
-import NimbArt
+import StudioArt
 import SwiftUI
 
-/// The ⌃⌥Space panel: floats over every app and Space and takes typing without activating Nimb,
+/// The ⌃⌥Space panel: floats over every app and Space and takes typing without activating AI Studio,
 /// so the app the user was in stays in front. It grows when the agent starts working.
 @MainActor
 final class AskPanelController {
@@ -124,12 +124,12 @@ private struct AskView: View {
                             RunView(transcript: session.transcript)
                             if session.transcript.isRefused {
                                 Text("The model declined to continue.")
-                                    .foregroundStyle(NimbColor.warm)
+                                    .foregroundStyle(StudioColor.warm)
                             }
                             if let error = session.errorMessage {
                                 Text(verbatim: error)
                                     .font(.callout.monospaced())
-                                    .foregroundStyle(NimbColor.failure)
+                                    .foregroundStyle(StudioColor.failure)
                                     .textSelection(.enabled)
                             }
                             Color.clear.frame(height: 1).id("end")
@@ -167,8 +167,8 @@ private struct ApprovalBar: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "hand.raised")
-                    .foregroundStyle(NimbColor.warm)
-                Text("Run \(Text(verbatim: approval.spec.name).foregroundStyle(NimbColor.identifier))?")
+                    .foregroundStyle(StudioColor.warm)
+                Text("Run \(Text(verbatim: approval.spec.name).foregroundStyle(StudioColor.identifier))?")
                     .font(.callout.weight(.semibold))
             }
             if !summary.isEmpty {
@@ -192,7 +192,7 @@ private struct ApprovalBar: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
-        .background(NimbColor.warm.opacity(0.08))
+        .background(StudioColor.warm.opacity(0.08))
     }
 
     /// The call's arguments as the user should see them: a command or path alone, otherwise the JSON.
@@ -237,15 +237,15 @@ private struct ScanBar: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Rectangle().fill(NimbColor.track)
+                Rectangle().fill(StudioColor.track)
                 if isActive {
                     if reduceMotion {
-                        Rectangle().fill(NimbColor.ink)
+                        Rectangle().fill(StudioColor.ink)
                     } else {
                         TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                             let phase = (context.date.timeIntervalSinceReferenceDate / 1.8).truncatingRemainder(dividingBy: 1)
                             let width = geometry.size.width * 0.4
-                            LinearGradient(colors: [.clear, NimbColor.ink, .clear], startPoint: .leading, endPoint: .trailing)
+                            LinearGradient(colors: [.clear, StudioColor.ink, .clear], startPoint: .leading, endPoint: .trailing)
                                 .frame(width: width)
                                 .offset(x: -width + phase * (geometry.size.width + width))
                         }
@@ -268,7 +268,7 @@ private struct AgentChip: View {
     var body: some View {
         Text(verbatim: model.isEmpty ? "@\(agent.id)" : "@\(agent.id) · \(model)")
             .font(.caption.monospaced())
-            .foregroundStyle(NimbColor.identifier)
+            .foregroundStyle(StudioColor.identifier)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.quaternary))

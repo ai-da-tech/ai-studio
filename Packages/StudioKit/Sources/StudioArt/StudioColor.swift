@@ -1,10 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// Colours of Nimb's interface beyond the system ones, each with a night and a day value.
+/// Colours of AI Studio's interface beyond the system ones, each with a night and a day value.
 /// The interface is monochrome: ink on a neutral surface. Colour is kept for meaning only,
 /// like signal lamps on an instrument panel: warm for what waits for the user, green and red for outcomes.
-public enum NimbColor {
+public enum StudioColor {
     /// The mark and anything that moves while an agent works: the orbiting moon, the scan line, the caret.
     public static let ink = dynamic(night: 0xE8E8EA, day: 0x18181B)
     /// What waits for the user: approvals and questions.

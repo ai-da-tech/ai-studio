@@ -3,8 +3,8 @@ import AppKit
 import ScreenCaptureKit
 import Vision
 
-/// Takes a screenshot of the main display, leaving Nimb's own windows out, and returns the text on it.
-/// It sees everything on screen, so Nimb asks before every call. The first call also needs
+/// Takes a screenshot of the main display, leaving AI Studio's own windows out, and returns the text on it.
+/// It sees everything on screen, so AI Studio asks before every call. The first call also needs
 /// Screen Recording permission in System Settings.
 public struct ScreenshotTool: Tool {
     public let spec = ToolSpec(

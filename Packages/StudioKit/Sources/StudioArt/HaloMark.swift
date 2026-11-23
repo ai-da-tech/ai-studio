@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Nimb's mark inside the app: the lunar halo of the app icon reduced to ink — a ring, the moon inside
+/// AI Studio's mark inside the app: the lunar halo of the app icon reduced to ink — a ring, the moon inside
 /// and the two mock moons on either side — on the 24-unit grid of the menu bar glyph so the two match.
 ///
 /// While an agent thinks, the right mock moon leaves its place and circles the ring. At rest the mark is still.
@@ -18,10 +18,10 @@ public struct HaloMark: View {
             let u = min(geometry.size.width, geometry.size.height) / 24
             ZStack {
                 Circle()
-                    .stroke(NimbColor.ink, lineWidth: 1.7 * u)
+                    .stroke(StudioColor.ink, lineWidth: 1.7 * u)
                     .frame(width: 17 * u, height: 17 * u)
                 Circle()
-                    .fill(NimbColor.ink)
+                    .fill(StudioColor.ink)
                     .frame(width: 6.4 * u, height: 6.4 * u)
                 moon(u, turn: 0.75)
                 if !isThinking {
@@ -45,7 +45,7 @@ public struct HaloMark: View {
     private func moon(_ u: CGFloat, turn: Double) -> some View {
         let angle = turn * 2 * .pi
         return Circle()
-            .fill(NimbColor.ink)
+            .fill(StudioColor.ink)
             .frame(width: 3.6 * u, height: 3.6 * u)
             .offset(x: 8.5 * u * sin(angle), y: -8.5 * u * cos(angle))
     }

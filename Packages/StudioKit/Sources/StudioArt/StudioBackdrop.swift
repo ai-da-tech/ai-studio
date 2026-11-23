@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The surface behind Nimb's windows: a neutral instrument panel with a faint 32-point grid
+/// The surface behind AI Studio's windows: a neutral instrument panel with a faint 32-point grid
 /// and a soft light in the upper right. Near black at night, warm off-white by day.
-public struct NimbBackdrop: View {
+public struct StudioBackdrop: View {
     @Environment(\.colorScheme) private var colorScheme
 
     public init() {}

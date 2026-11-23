@@ -1,5 +1,5 @@
 import AgentKit
-import NimbArt
+import StudioArt
 import SwiftUI
 
 /// A run as the ask panel shows it: the tool steps as a dense table, then the answer as it streams.
@@ -34,7 +34,7 @@ extension RunView {
         var answer = AttributedString(transcript.text)
         if !transcript.isFinished {
             var caret = AttributedString(" ▍")
-            caret.foregroundColor = NimbColor.ink
+            caret.foregroundColor = StudioColor.ink
             answer += caret
         }
         return answer
@@ -49,7 +49,7 @@ private struct StepRow: View {
             mark
                 .frame(width: 16)
             Text(verbatim: step.tool)
-                .foregroundStyle(NimbColor.identifier)
+                .foregroundStyle(StudioColor.identifier)
                 .frame(width: 104, alignment: .leading)
             Text(verbatim: step.subject)
                 .foregroundStyle(.secondary)
@@ -69,9 +69,9 @@ private struct StepRow: View {
     @ViewBuilder private var mark: some View {
         switch step.state {
         case .running: ProgressView().controlSize(.mini)
-        case .done: Image(systemName: "checkmark").foregroundStyle(NimbColor.success)
-        case .failed: Image(systemName: "xmark").foregroundStyle(NimbColor.failure)
-        case .denied: Image(systemName: "hand.raised").foregroundStyle(NimbColor.warm)
+        case .done: Image(systemName: "checkmark").foregroundStyle(StudioColor.success)
+        case .failed: Image(systemName: "xmark").foregroundStyle(StudioColor.failure)
+        case .denied: Image(systemName: "hand.raised").foregroundStyle(StudioColor.warm)
         }
     }
 }
@@ -83,7 +83,7 @@ private struct ThinkingRow: View {
                 .frame(width: 14, height: 14)
                 .frame(width: 16)
             Text("thinking")
-                .foregroundStyle(NimbColor.identifier)
+                .foregroundStyle(StudioColor.identifier)
                 .frame(width: 104, alignment: .leading)
             Text("writing the answer…")
                 .foregroundStyle(.secondary)
@@ -101,7 +101,7 @@ extension RunTranscript {
         var transcript = RunTranscript()
         let start = Date.now
         let calls = [
-            (ToolCall(id: "1", name: "xcodebuild", arguments: .object(["command": .string("build -scheme Nimb")])), 8.0, false),
+            (ToolCall(id: "1", name: "xcodebuild", arguments: .object(["command": .string("build -scheme AI Studio")])), 8.0, false),
             (ToolCall(id: "2", name: "read_file", arguments: .object(["path": .string("Sources/AgentKit/AgentRuntime.swift")])), 0.1, false),
             (ToolCall(id: "3", name: "git.log", arguments: .object(["command": .string("-n 5 --oneline")])), 0.2, false)
         ]
