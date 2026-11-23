@@ -4,17 +4,24 @@ import Store
 import StudioArt
 import SwiftUI
 
-/// A project's page, laid out like Orca: the conversation with its agents in the middle; on the right its
-/// files, with the open one below them, or the project's setup.
+/// A project's page, laid out like Orca: tabs in the middle — the conversation with its agents and the files
+/// opened from the tree — and on the right its files or its setup. The split between them is remembered.
 struct ProjectView: View {
     let project: Project
     let projects: ProjectList
     let session: AgentSession
     let edit: () -> Void
     @State private var panel = Panel.files
-    @State private var openFile: URL?
+    @State private var openFiles: [URL] = []
+    @State private var activeTab = Tab.chat
+    @State private var treeSelection: URL?
 
     private enum Panel: Hashable { case files, project }
+
+    enum Tab: Hashable {
+        case chat
+        case file(URL)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,14 +41,51 @@ struct ProjectView: View {
             Rectangle()
                 .fill(StudioColor.hairline)
                 .frame(height: 1)
-            HSplitView {
-                ChatView(session: session, agents: agents)
-                    .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+            RememberedSplit(storageKey: "ProjectPanelFraction", minLeading: 420, minTrailing: 240) {
+                VStack(spacing: 0) {
+                    TabBar(openFiles: openFiles, active: $activeTab, close: close)
+                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                    ZStack {
+                        ChatView(session: session, agents: agents)
+                            .opacity(activeTab == .chat ? 1 : 0)
+                            .allowsHitTesting(activeTab == .chat)
+                        if case .file(let url) = activeTab, let root = filesRoot {
+                            FileViewer(url: url, root: root)
+                        }
+                    }
+                }
+            } trailing: {
                 sidePanel
-                    .frame(minWidth: 260, idealWidth: openFile == nil ? 300 : 460, maxWidth: 900, maxHeight: .infinity)
             }
         }
-        .onChange(of: project.id) { openFile = nil }
+        #if DEBUG
+        // `-StudioOpenFile <path in the project>` opens that file's tab, for screenshots.
+        .task(id: project.id) {
+            try? await Task.sleep(for: .milliseconds(500))
+            if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = filesRoot {
+                treeSelection = root.appending(path: path)
+            }
+        }
+        #endif
+        .onChange(of: project.id) {
+            openFiles = []
+            activeTab = .chat
+            treeSelection = nil
+        }
+        .onChange(of: treeSelection) { _, url in
+            guard let url else { return }
+            if !openFiles.contains(url) { openFiles.append(url) }
+            activeTab = .file(url)
+        }
+    }
+
+    private func close(_ url: URL) {
+        guard let index = openFiles.firstIndex(of: url) else { return }
+        openFiles.remove(at: index)
+        if activeTab == .file(url) {
+            activeTab = openFiles.isEmpty ? .chat : .file(openFiles[min(index, openFiles.count - 1)])
+        }
+        if treeSelection == url { treeSelection = nil }
     }
 
     private var agents: [AgentProfile] {
@@ -71,14 +115,7 @@ struct ProjectView: View {
             switch panel {
             case .files:
                 if let root = filesRoot {
-                    VSplitView {
-                        FileTree(root: root, selection: $openFile)
-                            .frame(minHeight: 120, maxHeight: .infinity)
-                        if let openFile {
-                            FileViewer(url: openFile) { self.openFile = nil }
-                                .frame(minHeight: 200, idealHeight: 420, maxHeight: .infinity)
-                        }
-                    }
+                    FileTree(root: root, selection: $treeSelection)
                 } else {
                     note("The files of an SSH project show here once SSH arrives (stage 3.5).")
                         .multilineTextAlignment(.center)
@@ -99,7 +136,124 @@ struct ProjectView: View {
                 }
             }
         }
+        .frame(maxHeight: .infinity)
         .background(.quaternary.opacity(0.15))
+    }
+}
+
+/// The chat and the open files, as tabs; ⌘W closes the open file.
+private struct TabBar: View {
+    let openFiles: [URL]
+    @Binding var active: ProjectView.Tab
+    let close: (URL) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                tab(.chat, title: Text("Chat"), symbol: "bubble.left.and.bubble.right", closable: nil)
+                ForEach(openFiles, id: \.self) { url in
+                    tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: FileEntry(url: url, isFolder: false).symbol, closable: url)
+                }
+            }
+        }
+        .frame(height: 34)
+        .background {
+            if case .file(let url) = active {
+                Button("Close Tab") { close(url) }
+                    .keyboardShortcut("w")
+                    .hidden()
+            }
+        }
+    }
+
+    private func tab(_ tab: ProjectView.Tab, title: Text, symbol: String, closable: URL?) -> some View {
+        let isActive = active == tab
+        return HStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.caption)
+                .foregroundStyle(isActive ? StudioColor.accent : .secondary)
+            title
+                .font(.callout)
+                .foregroundStyle(isActive ? .primary : .secondary)
+                .lineLimit(1)
+            if let closable {
+                Button {
+                    close(closable)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Close \(closable.lastPathComponent)")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            if isActive {
+                Rectangle().fill(StudioColor.accent).frame(height: 2)
+            }
+        }
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(StudioColor.hairline).frame(width: 1)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { active = tab }
+    }
+}
+
+/// Two panes side by side with a draggable divider; the trailing pane's share of the width is remembered.
+struct RememberedSplit<Leading: View, Trailing: View>: View {
+    let minLeading: CGFloat
+    let minTrailing: CGFloat
+    @AppStorage private var fraction: Double
+    @State private var dragStart: Double?
+    private let leading: Leading
+    private let trailing: Trailing
+
+    init(storageKey: String, minLeading: CGFloat, minTrailing: CGFloat, @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
+        _fraction = AppStorage(wrappedValue: 0.5, storageKey)
+        self.minLeading = minLeading
+        self.minTrailing = minTrailing
+        self.leading = leading()
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let trailingWidth = clamped(fraction, width: width) * width
+            HStack(spacing: 0) {
+                leading
+                    .frame(width: max(width - trailingWidth - 1, 0))
+                Rectangle()
+                    .fill(StudioColor.hairline)
+                    .frame(width: 1)
+                    .overlay {
+                        Color.clear
+                            .frame(width: 9)
+                            .contentShape(Rectangle())
+                            .onHover { inside in
+                                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                            }
+                            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                                .onChanged { drag in
+                                    let start = dragStart ?? clamped(fraction, width: width)
+                                    dragStart = start
+                                    fraction = clamped(start - drag.translation.width / width, width: width)
+                                }
+                                .onEnded { _ in dragStart = nil })
+                    }
+                trailing
+                    .frame(width: trailingWidth)
+            }
+        }
+    }
+
+    private func clamped(_ value: Double, width: CGFloat) -> Double {
+        guard width > minLeading + minTrailing else { return 0.5 }
+        return min(max(value, minTrailing / width), 1 - minLeading / width)
     }
 }
 

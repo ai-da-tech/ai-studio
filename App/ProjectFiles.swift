@@ -1,4 +1,5 @@
 import AppKit
+import CodeHighlighting
 import StudioArt
 import SwiftUI
 
@@ -106,31 +107,38 @@ struct FileEntry: Hashable {
     }
 }
 
-/// One file, read-only: text with line numbers, or the image itself.
+/// One file in its tab, read-only: highlighted code with line numbers, or the image itself.
 struct FileViewer: View {
     let url: URL
-    let close: () -> Void
+    /// The project's folder, to show the file's path from it.
+    let root: URL
     @State private var content: Content?
 
     private enum Content {
-        case text(lines: [String], truncated: Bool)
+        case text(String)
         case image(NSImage)
         case binary(size: Int)
         case unreadable(String)
     }
 
-    /// Larger files show only their start, to keep the view quick.
-    private static let lineLimit = 4000
-
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: FileEntry(url: url, isFolder: false).symbol)
+                Text(verbatim: relativePath)
+                    .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
-                Text(verbatim: url.lastPathComponent)
-                    .font(.callout.weight(.semibold))
                     .lineLimit(1)
+                    .truncationMode(.head)
+                    .textSelection(.enabled)
                 Spacer()
+                Button {
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                } label: {
+                    Image(systemName: "folder")
+                }
+                .buttonStyle(.borderless)
+                .help("Show in Finder")
+                .accessibilityLabel("Show in Finder")
                 Button {
                     NSWorkspace.shared.open(url)
                 } label: {
@@ -139,55 +147,41 @@ struct FileViewer: View {
                 .buttonStyle(.borderless)
                 .help("Open in its app")
                 .accessibilityLabel("Open in its app")
-                Button(action: close) {
-                    Image(systemName: "xmark")
-                }
-                .buttonStyle(.borderless)
-                .keyboardShortcut(.cancelAction)
-                .help("Close")
-                .accessibilityLabel("Close")
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .frame(height: 28)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            Group {
-                switch content {
-                case nil:
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                case .text(let lines, let truncated):
-                    ScrollView([.vertical, .horizontal]) {
-                        HStack(alignment: .top, spacing: 12) {
-                            Text(verbatim: (1...max(lines.count, 1)).map(String.init).joined(separator: "\n"))
-                                .foregroundStyle(.tertiary)
-                                .multilineTextAlignment(.trailing)
-                            Text(verbatim: lines.joined(separator: "\n") + (truncated ? "\n…" : ""))
-                                .textSelection(.enabled)
-                                .fixedSize(horizontal: true, vertical: false)
-                        }
-                        .font(.system(size: 12, design: .monospaced))
-                        .lineSpacing(2)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                case .image(let image):
-                    ScrollView([.vertical, .horizontal]) {
-                        Image(nsImage: image)
-                            .padding(12)
-                    }
-                case .binary(let size):
-                    note("A binary file, \(size.formatted(.byteCount(style: .file))).")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                case .unreadable(let message):
-                    Text(verbatim: message)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+            switch content {
+            case nil:
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .text(let text):
+                CodeTextView(text: text, language: SyntaxLanguage(fileExtension: url.pathExtension))
+            case .image(let image):
+                ScrollView([.vertical, .horizontal]) {
+                    Image(nsImage: image).padding(16)
                 }
+            case .binary(let size):
+                note("A binary file, \(size.formatted(.byteCount(style: .file))).")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .unreadable(let message):
+                Text(verbatim: message)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task(id: url) { content = Self.read(url) }
+        .task(id: url) {
+            let url = url
+            content = await Task.detached { Self.read(url) }.value
+        }
     }
 
-    private static func read(_ url: URL) -> Content {
+    private var relativePath: String {
+        let path = url.path(percentEncoded: false)
+        let base = root.path(percentEncoded: false)
+        return path.hasPrefix(base) ? String(path.dropFirst(base.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/")) : path
+    }
+
+    private nonisolated static func read(_ url: URL) -> Content {
         if ["png", "jpg", "jpeg", "gif", "heic", "webp", "icns", "tiff", "bmp"].contains(url.pathExtension.lowercased()),
            let image = NSImage(contentsOf: url) {
             return .image(image)
@@ -195,13 +189,12 @@ struct FileViewer: View {
         do {
             let handle = try FileHandle(forReadingFrom: url)
             defer { try? handle.close() }
-            let data = try handle.read(upToCount: 2_000_000) ?? Data()
+            let data = try handle.read(upToCount: 8_000_000) ?? Data()
             if data.prefix(8000).contains(0) {
                 let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? data.count
                 return .binary(size: size)
             }
-            let lines = String(decoding: data, as: UTF8.self).components(separatedBy: "\n")
-            return .text(lines: Array(lines.prefix(lineLimit)), truncated: lines.count > lineLimit || data.count == 2_000_000)
+            return .text(String(decoding: data, as: UTF8.self))
         } catch {
             return .unreadable(error.localizedDescription)
         }

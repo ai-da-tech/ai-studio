@@ -67,12 +67,12 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 ## Stage 3 — Interface v1 (1.5–2 weeks)
 
-- Project page laid out like Orca: the chat with the project's agents in the middle (agent picker, dictation toggled by Fn — done), the project's files on the right with a read-only viewer — done, diffs next. Sidebar: Inbox (everything waiting for the user, across projects) · Projects, each opening into its tasks with their status · Chats (without a project) · Automations / Agents · Tools · Memory. Sections that are not ready stay hidden.
+- Project page laid out like Orca: the chat with the project's agents in the middle (agent picker, dictation toggled by Fn — done), the project's files on the right; files open as tabs beside the chat in a read-only code view (NSTextView, line numbers, ⌘F) with tree-sitter highlighting in the JetBrains colours for Swift, Go, Rust, TypeScript/JavaScript, JSON and Markdown; the chat/files split is remembered — done, diffs next. Sidebar: Inbox (everything waiting for the user, across projects) · Projects, each opening into its tasks with their status · Chats (without a project) · Automations / Agents · Tools · Memory. Sections that are not ready stay hidden.
 - Projects and tasks: a New Project window — source (a folder on this Mac or a git repository, cloned for local projects), then environment (this Mac, SSH host from `~/.ssh/config`, Docker sandbox), agents and MCP servers (stdio, HTTP or SSE, added by hand or imported from VS Code and the project's configs); projects can be edited later — done, kept in SQLite (`Store`); a project page with tasks by status, its agents and spend; a task page is the chat with the diff. Tasks are created by the user or by `@lead` from one goal.
 - `@lead`, the orchestrator: plans tasks from a goal, picks agents, starts them, collects results, asks the user only for decisions.
 - Agent profiles (`@default`, `@dev`); per-agent provider and model, so one chat can mix a strong coder and a cheap reviewer.
 - Several agents in one chat: every entry knows which agent wrote it (others' replies reach the model marked as theirs); `@name` hands the chat to another agent; a `handoff` tool lets an agent pass it on itself; an `ask_agent` tool delegates a task and returns only the result.
-- Code in chats: read-only view and side-by-side diff with syntax highlighting (tree-sitter, pending a dependency decision); accept, reject, or send back to the agent with a note; "Open in editor" (Zed, VS Code, Xcode, JetBrains) at the right line.
+- Code in chats: read-only view and side-by-side diff with syntax highlighting (tree-sitter); accept, reject, or send back to the agent with a note; "Open in editor" (Zed, VS Code, Xcode, JetBrains) at the right line.
 - Final icon: a lunar halo (see mockups) with all macOS 26 appearances; a flat version for 16–32 px; menu bar glyph; "hide from Dock" option.
 - Icon picker in Settings → Appearance: alternate halo icons applied with `NSApp.applicationIconImage` (Dock while running — done, `AppIconChoice`) and `NSWorkspace.setIcon` (Finder, Dock when closed), reapplied after updates. Alternates are static images, so only the default icon follows dark, clear and tinted modes. Check first that `setIcon` keeps microphone and screen-recording permissions; if not, use a Dock tile plugin.
 - English and Russian string catalogs.
@@ -136,7 +136,7 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 | Code | View and diff only; a full editor is out of scope |
 | Work model | Projects → tasks → agents, coordinated by `@lead`; each project runs in one environment: local, SSH or sandbox (Docker; Apple Containerization later). Xcode, simulators and devices: an MCP server on the Mac |
 | License | Apache-2.0 |
-| Dependencies | Few and deliberate: MCP Swift SDK, GRDB |
+| Dependencies | Few and deliberate: MCP Swift SDK, GRDB, tree-sitter (swift-tree-sitter and grammar packages) for highlighting |
 | Storage | SQLite |
 | Bundle ID | `tech.ai-da.studio` |
 | Default icon | Lunar halo with mock moons (variant C) in graphite and white, matching the monochrome interface; flat variant E at 16–32 px, also graphite |

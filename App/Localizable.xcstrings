@@ -594,16 +594,6 @@
         }
       }
     },
-    "Close": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Закрыть"
-          }
-        }
-      }
-    },
     "Show in Finder": {
       "localizations": {
         "ru": {
@@ -1870,6 +1860,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Файлы SSH-проекта появятся здесь вместе с SSH (этап 3.5)."
+          }
+        }
+      }
+    },
+    "Chat": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чат"
+          }
+        }
+      }
+    },
+    "Close Tab": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть вкладку"
+          }
+        }
+      }
+    },
+    "Close %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть %@"
           }
         }
       }
