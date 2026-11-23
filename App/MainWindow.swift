@@ -20,24 +20,6 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         }
     }
 
-    /// One line under the title saying what the section is for.
-    var subtitle: LocalizedStringKey {
-        switch self {
-        case .inbox: "What waits for you, from every project"
-        case .agents: "Model, instructions, tools and limits of each agent"
-        case .tools: "Built-in and MCP tools, and what they may do"
-        }
-    }
-
-    /// When the section starts working, by docs/ROADMAP.md.
-    var arrives: LocalizedStringKey {
-        switch self {
-        case .inbox: "Arrives with projects."
-        case .tools: "Arrives with MCP support."
-        case .agents: "Arrives with the first full interface."
-        }
-    }
-
     var symbol: String {
         switch self {
         case .inbox: "tray"
@@ -107,7 +89,11 @@ struct MainWindow: View {
         .containerBackground(for: .window) { StudioBackdrop() }
         #if DEBUG
         // `-StudioShowNewProject YES` (or `setup`) opens the New Project window at launch, for screenshots.
-        .onAppear { if UserDefaults.standard.string(forKey: "StudioShowNewProject") != nil { showsNewProject = true } }
+        .onAppear {
+            if UserDefaults.standard.string(forKey: "StudioShowNewProject") != nil { showsNewProject = true }
+            // `-StudioSection inbox|agents|tools` opens that section.
+            if let section = UserDefaults.standard.string(forKey: "StudioSection").flatMap(SidebarItem.init(rawValue:)) { selection = .section(section) }
+        }
         // `-StudioEditProject YES` opens the first project's Edit Project window once projects have loaded;
         // `-StudioSelectProject YES` opens its page.
         .task {
@@ -147,8 +133,12 @@ struct MainWindow: View {
 
     @ViewBuilder private var detail: some View {
         switch selection {
-        case .section(let item):
-            SectionView(item: item)
+        case .section(.inbox):
+            InboxView(projects: projects, workspaces: workspaces) { project, task in selection = .task(project.id, task.id) }
+        case .section(.agents):
+            AgentsPage()
+        case .section(.tools):
+            ToolsPage()
         case .project(let id), .task(let id, _):
             if let project = projects.project(id) {
                 ProjectView(
@@ -160,7 +150,7 @@ struct MainWindow: View {
                     newTask: { newTaskProject = project }
                 )
             } else {
-                SectionView(item: .inbox)
+                InboxView(projects: projects, workspaces: workspaces) { project, task in selection = .task(project.id, task.id) }
             }
         }
     }
@@ -252,7 +242,7 @@ private struct Sidebar: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
-            ActivityCard()
+            ActivityCard(projects: projects, workspaces: workspaces) { selection = .section(.inbox) }
                 .padding(10)
         }
     }
@@ -344,61 +334,44 @@ private struct GroupLabel: View {
     }
 }
 
-/// A section's page: a compact header bar with the title and its purpose, a hairline, then the content.
-private struct SectionView: View {
-    let item: SidebarItem
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(item.title)
-                    .font(.title3.weight(.semibold))
-                Text(item.subtitle)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 12)
-            Rectangle()
-                .fill(StudioColor.hairline)
-                .frame(height: 1)
-            SectionPlaceholder(item: item)
-        }
-    }
-}
-
-/// A section that is not built yet: the mark at rest and when the section arrives.
-private struct SectionPlaceholder: View {
-    let item: SidebarItem
-
-    var body: some View {
-        VStack(spacing: 14) {
-            HaloMark()
-                .frame(width: 48, height: 48)
-                .opacity(0.8)
-            Text(item.arrives)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-/// What runs in the background, at the foot of the sidebar.
+/// What runs now, at the foot of the sidebar: agents at work and tasks waiting for the user, across projects.
 private struct ActivityCard: View {
+    let projects: ProjectList
+    let workspaces: TaskWorkspaces
+    let openInbox: () -> Void
+
+    private var tasks: [ProjectTask] {
+        projects.projects.flatMap { workspaces.workspace(for: $0).tasks }
+    }
+
     var body: some View {
-        // Stage 5 (docs/ROADMAP.md) lists running agents here, each with a step bar, and the day's cost.
-        HStack(spacing: 8) {
-            Circle()
-                .fill(.tertiary)
-                .frame(width: 6, height: 6)
-                .accessibilityHidden(true)
-            Text("No agents running")
-            Spacer()
+        let running = tasks.filter { $0.status == .running }.count
+        let waiting = tasks.filter { $0.status == .waiting }.count
+        Button(action: openInbox) {
+            HStack(spacing: 8) {
+                HaloMark(isThinking: running > 0)
+                    .frame(width: 16, height: 16)
+                    .opacity(running > 0 ? 1 : 0.5)
+                if running == 0 && waiting == 0 {
+                    Text("No agents running")
+                        .foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 1) {
+                        if running > 0 { Text("Running: \(running)") }
+                        if waiting > 0 {
+                            Text("Waiting for you: \(waiting)")
+                                .foregroundStyle(StudioColor.waiting)
+                        }
+                    }
+                }
+                Spacer()
+            }
+            .font(.caption)
+            .padding(12)
+            .contentShape(Rectangle())
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .padding(12)
+        .buttonStyle(.plain)
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(StudioColor.hairline))
+        .help("Open Inbox")
     }
 }

@@ -294,7 +294,7 @@ private struct KeptTurn: View {
                                 HStack(spacing: 4) {
                                     Image(systemName: showsSteps ? "chevron.down" : "chevron.right")
                                         .font(.caption2.weight(.semibold))
-                                    Text("^[\(steps.count) step](inflect: true)")
+                                    Text("Steps: \(steps.count)")
                                 }
                                 .font(.caption)
                                 .foregroundStyle(.secondary)

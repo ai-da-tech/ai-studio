@@ -2443,6 +2443,166 @@
           }
         }
       }
+    },
+    "Nothing waits for you": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего не ждёт вас"
+          }
+        }
+      }
+    },
+    "Tasks show up here when an agent needs an answer or has a result for you to look at.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задачи появляются здесь, когда агенту нужен ответ или у него есть результат, на который стоит посмотреть."
+          }
+        }
+      }
+    },
+    "Every agent uses the model chosen in Settings for now; a provider and model per agent arrive with stage 3.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока все агенты используют модель из настроек; свой провайдер и модель у каждого агента появятся на этапе 3."
+          }
+        }
+      }
+    },
+    "All built-in tools": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все встроенные инструменты"
+          }
+        }
+      }
+    },
+    "Limits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лимиты"
+          }
+        }
+      }
+    },
+    "Steps: %lld · Tokens per answer: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шагов: %1$lld · Токенов на ответ: %2$lld"
+          }
+        }
+      }
+    },
+    "Built-in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенные"
+          }
+        }
+      }
+    },
+    "Lists the goal’s tasks, their status and agents.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показывает задачи цели, их статусы и агентов."
+          }
+        }
+      }
+    },
+    "Adds a task to the goal, and can give it to an agent at once.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавляет задачу к цели и может сразу отдать её агенту."
+          }
+        }
+      }
+    },
+    "Gives a task with its history to another agent, with a note.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передаёт задачу с историей другому агенту, с заметкой."
+          }
+        }
+      }
+    },
+    "Marks a task done, waiting or queued.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмечает задачу готовой, ждущей или откладывает в очередь."
+          }
+        }
+      }
+    },
+    "Reading runs on its own. Writing and reaching outside ask first, until you allow a tool for an agent; the shell and screenshots ask every time. MCP servers’ tools join with stage 2.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтение работает само. Запись и выход наружу сначала спрашивают, пока вы не разрешите инструмент агенту; shell и скриншоты спрашивают каждый раз. Инструменты MCP-серверов добавятся на этапе 2."
+          }
+        }
+      }
+    },
+    "always asks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "всегда спрашивает"
+          }
+        }
+      }
+    },
+    "Running: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В работе: %lld"
+          }
+        }
+      }
+    },
+    "Waiting for you: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждут вас: %lld"
+          }
+        }
+      }
+    },
+    "Open Inbox": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть входящие"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
