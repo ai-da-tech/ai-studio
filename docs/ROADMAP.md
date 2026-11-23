@@ -64,7 +64,9 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 ## Stage 3 — Interface v1 (1.5–2 weeks)
 
 - Ask panel and main window as in the mockups: chats, tools, agents, models.
-- Agent profiles (`@default`, `@dev`); per-agent model choice.
+- Agent profiles (`@default`, `@dev`); per-agent provider and model, so one chat can mix a strong coder and a cheap reviewer.
+- Several agents in one chat: every entry knows which agent wrote it (others' replies reach the model marked as theirs); `@name` hands the chat to another agent; a `handoff` tool lets an agent pass it on itself; an `ask_agent` tool delegates a task and returns only the result.
+- Code in chats: read-only view and side-by-side diff with syntax highlighting (tree-sitter, pending a dependency decision); accept, reject, or send back to the agent with a note; "Open in editor" (Zed, VS Code, Xcode, JetBrains) at the right line.
 - Final icon: a lunar halo (see mockups) with all macOS 26 appearances; a flat version for 16–32 px; menu bar glyph; "hide from Dock" option.
 - Icon picker in Settings → Appearance: alternate halo icons applied with `NSApp.applicationIconImage` (Dock while running) and `NSWorkspace.setIcon` (Finder, Dock when closed), reapplied after updates. Alternates are static images, so only the default icon follows dark, clear and tinted modes. Check first that `setIcon` keeps microphone and screen-recording permissions; if not, use a Dock tile plugin.
 - English and Russian string catalogs.
@@ -88,6 +90,18 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 **Done when** new commits get reviewed on their own and the result lands in the feed.
 
+## Later — Sandboxes
+
+Ideas taken from herdr-kit (not integrated with it), on Apple Containerization instead of Docker:
+
+- One sandbox per project, named predictably, that keeps running when Nimb closes.
+- A private clone, not a mount: the Mac's working copy is read-only to the agent; changes come back only through an explicit, approved "take changes" step that shows the diff.
+- Secrets stay on the Mac (keychain) and are handed in per run; network by an allowlist per sandbox, everything else through the permission gate.
+- Composable environments detected from the project (`go.mod` → Go).
+- Shell inside the sandbox can be allowed for an agent as a whole, since it changes only the copy: long unattended runs, approval only at the exit.
+
+Worth it once background runs exist (stage 5).
+
 ## Stage 6 — Apple integration (1–1.5 weeks)
 
 - App Intents: "Hey Siri, ask Nimb", Shortcuts actions (Ask, Run agent, Listen to call).
@@ -103,13 +117,15 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 ## Not in the first release
 
-Activity watching, long-term memory, Telegram access, on-screen pointer, full computer control. They come after stages 3–5 are part of daily use.
+Activity watching, long-term memory, Telegram access, on-screen pointer, full computer control, a full code editor (Nimb shows code and diffs; editing happens in the user's editor). They come after stages 3–5 are part of daily use.
 
 ## Decisions
 
 | Decision | Choice |
 |---|---|
-| Platform | macOS 26+, Swift 6, SwiftUI — macOS only |
+| Platform | macOS 26+, Swift 6, SwiftUI — macOS only. Not Rust: the value is in Apple frameworks (SwiftUI, Liquid Glass, App Intents, Foundation Models, Speech, ScreenCaptureKit) that only Swift reaches natively |
+| Vendor independence | No provider or agent tool is required: models are switchable per agent, OpenAI-compatible servers are first-class |
+| Code | View and diff only; a full editor is out of scope |
 | License | Apache-2.0 |
 | Dependencies | Few and deliberate: MCP Swift SDK, GRDB |
 | Storage | SQLite |
