@@ -29,12 +29,12 @@ struct RunView: View {
 }
 
 extension RunView {
-    /// The answer with a caret in ink while it still streams.
+    /// The answer with a caret in the accent while it still streams.
     private var answer: AttributedString {
         var answer = AttributedString(transcript.text)
         if !transcript.isFinished {
             var caret = AttributedString(" ▍")
-            caret.foregroundColor = StudioColor.ink
+            caret.foregroundColor = StudioColor.accent
             answer += caret
         }
         return answer
@@ -71,7 +71,7 @@ private struct StepRow: View {
         case .running: ProgressView().controlSize(.mini)
         case .done: Image(systemName: "checkmark").foregroundStyle(StudioColor.success)
         case .failed: Image(systemName: "xmark").foregroundStyle(StudioColor.failure)
-        case .denied: Image(systemName: "hand.raised").foregroundStyle(StudioColor.warm)
+        case .denied: Image(systemName: "hand.raised").foregroundStyle(StudioColor.waiting)
         }
     }
 }

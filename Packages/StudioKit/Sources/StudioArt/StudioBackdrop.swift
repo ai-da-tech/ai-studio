@@ -1,50 +1,35 @@
 import SwiftUI
 
-/// The surface behind AI Studio's windows: a neutral instrument panel with a faint 32-point grid
-/// and a soft light in the upper right. Near black at night, warm off-white by day.
+/// The surface behind AI Studio's windows. By night a navy pane, lighter at the top, with the brand sky
+/// glowing faintly from its corners, as in the app icon. By day a calm cool white with a soft light.
 public struct StudioBackdrop: View {
     @Environment(\.colorScheme) private var colorScheme
 
     public init() {}
 
     public var body: some View {
-        let night = colorScheme == .dark
         GeometryReader { geometry in
-            let size = geometry.size
-            ZStack {
-                Color(hex: night ? 0x0A0A0B : 0xF5F5F3)
-                Grid(color: night ? .white.opacity(0.028) : .black.opacity(0.022))
-                RadialGradient(
-                    colors: [night ? Color.white.opacity(0.05) : Color.white.opacity(0.6), .clear],
-                    center: UnitPoint(x: 0.62, y: 0.2),
-                    startRadius: 0,
-                    endRadius: max(size.width, size.height) * 0.5
-                )
+            let reach = max(geometry.size.width, geometry.size.height)
+            if colorScheme == .dark {
+                ZStack {
+                    LinearGradient(colors: [Color(hex: 0x16204F), Color(hex: 0x0B1234)], startPoint: .top, endPoint: .bottom)
+                    glow(Color(hex: 0x5B5BFF), at: UnitPoint(x: 0, y: 0), reach: reach * 0.45, opacity: 0.22)
+                    glow(Color(hex: 0x38E1FF), at: UnitPoint(x: 1, y: 0.7), reach: reach * 0.4, opacity: 0.12)
+                    glow(Color(hex: 0xC66BFF), at: UnitPoint(x: 1, y: 0), reach: reach * 0.3, opacity: 0.1)
+                }
+            } else {
+                ZStack {
+                    Color(hex: 0xF4F6FB)
+                    glow(Color.white, at: UnitPoint(x: 0.62, y: 0.15), reach: reach * 0.5, opacity: 0.9)
+                    glow(Color(hex: 0x1FB6FF), at: UnitPoint(x: 1, y: 0), reach: reach * 0.35, opacity: 0.06)
+                }
             }
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
     }
-}
 
-private struct Grid: View {
-    let color: Color
-    let spacing: CGFloat = 32
-
-    var body: some View {
-        Canvas { context, size in
-            var path = Path()
-            var x: CGFloat = 0
-            while x <= size.width {
-                path.addRect(CGRect(x: x, y: 0, width: 1, height: size.height))
-                x += spacing
-            }
-            var y: CGFloat = 0
-            while y <= size.height {
-                path.addRect(CGRect(x: 0, y: y, width: size.width, height: 1))
-                y += spacing
-            }
-            context.fill(path, with: .color(color))
-        }
+    private func glow(_ color: Color, at center: UnitPoint, reach: CGFloat, opacity: Double) -> some View {
+        RadialGradient(colors: [color.opacity(opacity), color.opacity(0)], center: center, startRadius: 0, endRadius: reach)
     }
 }

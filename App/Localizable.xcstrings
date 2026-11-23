@@ -61,42 +61,12 @@
         }
       }
     },
-    "Arrives after the first release.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Появится после первого релиза."
-          }
-        }
-      }
-    },
     "Arrives with MCP support.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Появится вместе с поддержкой MCP."
-          }
-        }
-      }
-    },
-    "Arrives with automations.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Появится вместе с автоматизациями."
-          }
-        }
-      }
-    },
-    "Arrives with call support.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Появится вместе с поддержкой созвонов."
           }
         }
       }
@@ -151,32 +121,12 @@
         }
       }
     },
-    "Automations": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Автоматизации"
-          }
-        }
-      }
-    },
     "Built-in and MCP tools, and what they may do": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Встроенные инструменты и MCP и что им разрешено"
-          }
-        }
-      }
-    },
-    "Calls AI Studio listened to": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Созвоны, которые слушал AI Studio"
           }
         }
       }
@@ -191,52 +141,12 @@
         }
       }
     },
-    "Conversations with agents": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Разговоры с агентами"
-          }
-        }
-      }
-    },
     "Deny": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Отказать"
-          }
-        }
-      }
-    },
-    "Feed": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Лента"
-          }
-        }
-      }
-    },
-    "Meetings": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Встречи"
-          }
-        }
-      }
-    },
-    "Memory": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Память"
           }
         }
       }
@@ -484,46 +394,6 @@
         }
       }
     },
-    "What AI Studio remembers about you": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Что AI Studio помнит о вас"
-          }
-        }
-      }
-    },
-    "What agents did while you were away": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Что агенты сделали без вас"
-          }
-        }
-      }
-    },
-    "When something happens: which agent, and what it does": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Когда что-то происходит — какой агент и что делает"
-          }
-        }
-      }
-    },
-    "Work": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Работа"
-          }
-        }
-      }
-    },
     "esc close": {
       "localizations": {
         "ru": {
@@ -710,6 +580,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Выбранный значок виден в Dock, пока AI Studio запущена."
+          }
+        }
+      }
+    },
+    "Inbox": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Входящие"
+          }
+        }
+      }
+    },
+    "What waits for you, from every project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё, что ждёт вас, из всех проектов"
+          }
+        }
+      }
+    },
+    "Conversations outside projects": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разговоры вне проектов"
+          }
+        }
+      }
+    },
+    "Arrives with projects.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Появится вместе с проектами."
+          }
+        }
+      }
+    },
+    "Projects": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проекты"
+          }
+        }
+      }
+    },
+    "No projects yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проектов пока нет"
+          }
+        }
+      }
+    },
+    "Add Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить проект"
+          }
+        }
+      }
+    },
+    "Add Project (arrives with projects)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить проект (появится вместе с проектами)"
           }
         }
       }

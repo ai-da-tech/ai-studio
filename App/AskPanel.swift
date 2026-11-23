@@ -124,7 +124,7 @@ private struct AskView: View {
                             RunView(transcript: session.transcript)
                             if session.transcript.isRefused {
                                 Text("The model declined to continue.")
-                                    .foregroundStyle(StudioColor.warm)
+                                    .foregroundStyle(StudioColor.waiting)
                             }
                             if let error = session.errorMessage {
                                 Text(verbatim: error)
@@ -167,7 +167,7 @@ private struct ApprovalBar: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "hand.raised")
-                    .foregroundStyle(StudioColor.warm)
+                    .foregroundStyle(StudioColor.waiting)
                 Text("Run \(Text(verbatim: approval.spec.name).foregroundStyle(StudioColor.identifier))?")
                     .font(.callout.weight(.semibold))
             }
@@ -192,7 +192,7 @@ private struct ApprovalBar: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
-        .background(StudioColor.warm.opacity(0.08))
+        .background(StudioColor.waiting.opacity(0.08))
     }
 
     /// The call's arguments as the user should see them: a command or path alone, otherwise the JSON.

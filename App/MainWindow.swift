@@ -1,67 +1,57 @@
 import StudioArt
 import SwiftUI
 
+/// A section of the main window. Projects and their tasks are listed between Inbox and Chats.
+/// Feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case feed, chats, meetings, automations, agents, tools, memory
+    case inbox, chats, agents, tools
 
     var id: Self { self }
 
     /// Sections the user works in, then sections that set AI Studio up.
-    static let work: [Self] = [.feed, .chats, .meetings, .automations]
-    static let setup: [Self] = [.agents, .tools, .memory]
+    static let setup: [Self] = [.agents, .tools]
 
     var title: LocalizedStringKey {
         switch self {
-        case .feed: "Feed"
+        case .inbox: "Inbox"
         case .chats: "Chats"
-        case .meetings: "Meetings"
-        case .automations: "Automations"
         case .agents: "Agents"
         case .tools: "Tools"
-        case .memory: "Memory"
         }
     }
 
     /// One line under the title saying what the section is for.
     var subtitle: LocalizedStringKey {
         switch self {
-        case .feed: "What agents did while you were away"
-        case .chats: "Conversations with agents"
-        case .meetings: "Calls AI Studio listened to"
-        case .automations: "When something happens: which agent, and what it does"
+        case .inbox: "What waits for you, from every project"
+        case .chats: "Conversations outside projects"
         case .agents: "Model, instructions, tools and limits of each agent"
         case .tools: "Built-in and MCP tools, and what they may do"
-        case .memory: "What AI Studio remembers about you"
         }
     }
 
     /// When the section starts working, by docs/ROADMAP.md.
     var arrives: LocalizedStringKey {
         switch self {
+        case .inbox: "Arrives with projects."
         case .tools: "Arrives with MCP support."
         case .chats, .agents: "Arrives with the first full interface."
-        case .meetings: "Arrives with call support."
-        case .feed, .automations: "Arrives with automations."
-        case .memory: "Arrives after the first release."
         }
     }
 
     var symbol: String {
         switch self {
-        case .feed: "list.bullet.below.rectangle"
+        case .inbox: "tray"
         case .chats: "bubble.left.and.bubble.right"
-        case .meetings: "mic"
-        case .automations: "bolt"
         case .agents: "person.2"
         case .tools: "wrench.and.screwdriver"
-        case .memory: "lightbulb"
         }
     }
 }
 
 struct MainWindow: View {
     let askPanel: AskPanelController
-    @State private var selection: SidebarItem = .feed
+    @State private var selection: SidebarItem = .inbox
     @State private var showsSidebar = true
 
     var body: some View {
@@ -104,7 +94,7 @@ struct MainWindow: View {
     }
 }
 
-/// The floating glass sidebar: room for the window buttons, the wordmark, the sections and what runs now.
+/// The floating glass sidebar: room for the window buttons, the wordmark, the sections, projects and what runs now.
 private struct Sidebar: View {
     @Binding var selection: SidebarItem
 
@@ -112,22 +102,42 @@ private struct Sidebar: View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 44)
             HStack(spacing: 10) {
-                HaloMark().frame(width: 20, height: 20)
+                HaloMark().frame(width: 22, height: 22)
+                // Rounded like the letters of the ai-da mark.
                 Text(verbatim: "ai studio")
-                    .font(.system(.body, design: .monospaced, weight: .semibold))
-                    .kerning(0.5)
+                    .font(.system(.title3, design: .rounded, weight: .semibold))
                 Spacer()
                 Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                    .font(.caption2.monospaced())
+                    .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 6)
             List(selection: Binding($selection)) {
                 Section {
-                    ForEach(SidebarItem.work) { row($0) }
+                    row(.inbox)
+                }
+                Section {
+                    // Stage 3 (docs/ROADMAP.md) lists projects here, each opening into its tasks.
+                    Text("No projects yet")
+                        .foregroundStyle(.secondary)
+                        .selectionDisabled()
                 } header: {
-                    GroupLabel("Work")
+                    HStack {
+                        GroupLabel("Projects")
+                        Spacer()
+                        Button {
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(true)
+                        .help("Add Project (arrives with projects)")
+                        .accessibilityLabel("Add Project")
+                    }
+                }
+                Section {
+                    row(.chats)
                 }
                 Section {
                     ForEach(SidebarItem.setup) { row($0) }
@@ -148,7 +158,7 @@ private struct Sidebar: View {
     }
 }
 
-/// A sidebar group's name: small monospaced capitals, like a label on an instrument panel.
+/// A sidebar group's name.
 private struct GroupLabel: View {
     let title: LocalizedStringKey
 
@@ -158,10 +168,8 @@ private struct GroupLabel: View {
 
     var body: some View {
         Text(title)
-            .font(.caption2.monospaced())
-            .textCase(.uppercase)
-            .kerning(1)
-            .foregroundStyle(.tertiary)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
     }
 }
 
@@ -171,15 +179,13 @@ private struct SectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(item.title)
                     .font(.title3.weight(.semibold))
-                Text(verbatim: "/")
-                    .foregroundStyle(.tertiary)
                 Text(item.subtitle)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            .font(.callout.monospaced())
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
             Rectangle()
@@ -200,7 +206,7 @@ private struct SectionPlaceholder: View {
                 .frame(width: 48, height: 48)
                 .opacity(0.8)
             Text(item.arrives)
-                .font(.callout.monospaced())
+                .font(.callout)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -212,16 +218,16 @@ private struct ActivityCard: View {
     var body: some View {
         // Stage 5 (docs/ROADMAP.md) lists running agents here, each with a step bar, and the day's cost.
         HStack(spacing: 8) {
-            Rectangle()
+            Circle()
                 .fill(.tertiary)
                 .frame(width: 6, height: 6)
                 .accessibilityHidden(true)
             Text("No agents running")
             Spacer()
         }
-        .font(.caption.monospaced())
+        .font(.caption)
         .foregroundStyle(.secondary)
         .padding(12)
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(StudioColor.hairline))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(StudioColor.hairline))
     }
 }

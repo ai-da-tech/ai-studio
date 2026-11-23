@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// AI Studio's mark inside the app: the lunar halo of the app icon reduced to ink — a ring, the moon inside
+/// AI Studio's mark inside the app: the halo of the app icon — a ring in ink, the brand's spark inside
 /// and the two mock moons on either side — on the 24-unit grid of the menu bar glyph so the two match.
 ///
 /// While an agent thinks, the right mock moon leaves its place and circles the ring. At rest the mark is still.
@@ -18,11 +18,11 @@ public struct HaloMark: View {
             let u = min(geometry.size.width, geometry.size.height) / 24
             ZStack {
                 Circle()
-                    .stroke(StudioColor.ink, lineWidth: 1.7 * u)
+                    .stroke(StudioColor.ink, lineWidth: 2 * u)
                     .frame(width: 17 * u, height: 17 * u)
-                Circle()
-                    .fill(StudioColor.ink)
-                    .frame(width: 6.4 * u, height: 6.4 * u)
+                Spark()
+                    .fill(StudioColor.spark)
+                    .frame(width: 9 * u, height: 9 * u)
                 moon(u, turn: 0.75)
                 if !isThinking {
                     moon(u, turn: 0.25)
