@@ -51,6 +51,7 @@ struct MainWindow: View {
     @State private var showsNewProject = false
     @State private var editedProject: Project?
     @State private var newTaskProject: Project?
+    @State private var showsMCPCatalog = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -91,6 +92,8 @@ struct MainWindow: View {
         // `-StudioShowNewProject YES` (or `setup`) opens the New Project window at launch, for screenshots.
         .onAppear {
             if UserDefaults.standard.string(forKey: "StudioShowNewProject") != nil { showsNewProject = true }
+            // `-StudioShowMCPCatalog YES` opens the MCP server catalog, for screenshots.
+            if UserDefaults.standard.bool(forKey: "StudioShowMCPCatalog") { showsMCPCatalog = true }
             // `-StudioSection inbox|agents|tools` opens that section.
             if let section = UserDefaults.standard.string(forKey: "StudioSection").flatMap(SidebarItem.init(rawValue:)) { selection = .section(section) }
         }
@@ -115,6 +118,9 @@ struct MainWindow: View {
         .sheet(item: $editedProject) { project in
             ProjectSettingsSheet(project: project, projects: projects) { editedProject = nil }
         }
+        #if DEBUG
+        .sheet(isPresented: $showsMCPCatalog) { MCPCatalogSheet(takenNames: []) { _ in showsMCPCatalog = false } }
+        #endif
         .sheet(item: $newTaskProject) { project in
             NewTaskSheet { title, details in
                 newTaskProject = nil

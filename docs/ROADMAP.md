@@ -63,6 +63,9 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 - `MCPKit` on the official MCP Swift SDK: stdio and Streamable HTTP.
 - Tools screen: add, disable, trust level per tool.
 - Servers per project, configured as in VS Code (stdio, HTTP, SSE) and importable from VS Code's `mcp.json` and the project's `.mcp.json` / `.vscode/mcp.json` — configs done, connecting arrives here.
+- A catalog of ready-made servers (`MCPCatalog`): GitHub (hosted), GitLab (`mcp-remote` to `/api/v4/mcp`), Atlassian (our `atlassian-mcp`), Kafka (`mcp-confluent`), MongoDB, PostgreSQL / MySQL / SQL Server (MCP Toolbox), ClickHouse, Redis, S3 (AWS API server) — done.
+- `MCPKit` on the MCP Swift SDK: start stdio servers with the tools' PATH (npx, uv, uvx), connect HTTP/SSE ones, list their tools as AgentKit tools — risk from the tool's annotations (`readOnlyHint` → read, `openWorldHint` → external, else write) — and give each agent the project's servers.
+- Secrets (tokens, passwords in env and headers) move from SQLite to the Keychain.
 
 **Done when** the GitHub and filesystem servers work and the agent picks their tools on its own.
 

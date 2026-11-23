@@ -1,0 +1,199 @@
+import Foundation
+
+/// MCP servers AI Studio offers ready to add: for each, how it runs and what it asks the user for. Commands and
+/// variable names follow each server's own README (read 2026-11-23).
+public struct MCPPreset: Identifiable, Sendable {
+    public enum Category: String, CaseIterable, Sendable {
+        case code, work, streaming, databases, storage
+    }
+
+    /// Something the user fills in when adding the server.
+    public struct Field: Identifiable, Sendable {
+        public enum Kind: Sendable {
+            case text
+            /// A password or token; shown hidden.
+            case secret
+            /// On or off; `value` is used when on.
+            case toggle(value: String)
+        }
+
+        public let id: String
+        public let label: String
+        public let kind: Kind
+        public let placeholder: String
+        public let defaultValue: String
+        public let isRequired: Bool
+
+        public init(_ id: String, _ label: String, kind: Kind = .text, placeholder: String = "", default defaultValue: String = "", required: Bool = false) {
+            self.id = id
+            self.label = label
+            self.kind = kind
+            self.placeholder = placeholder
+            self.defaultValue = defaultValue
+            self.isRequired = required
+        }
+    }
+
+    public let id: String
+    public let name: String
+    public let summary: String
+    public let category: Category
+    /// What must be installed for the server to start, such as Node.js for `npx`.
+    public let needs: String
+    public let docs: URL
+    public let fields: [Field]
+    let build: @Sendable ([String: String]) -> MCPTransport
+
+    /// The server's config with the user's values; empty optional fields are left out.
+    public func server(named name: String, values: [String: String]) -> MCPServerConfig {
+        var filled: [String: String] = [:]
+        for field in fields {
+            let value = (values[field.id] ?? field.defaultValue).trimmingCharacters(in: .whitespacesAndNewlines)
+            switch field.kind {
+            case .toggle(let on): if value == "true" { filled[field.id] = on }
+            case .text, .secret: if !value.isEmpty { filled[field.id] = value }
+            }
+        }
+        return MCPServerConfig(name: name, transport: build(filled))
+    }
+
+    /// The required fields still empty.
+    public func missing(_ values: [String: String]) -> [Field] {
+        fields.filter { field in
+            field.isRequired && (values[field.id] ?? field.defaultValue).trimmingCharacters(in: .whitespaces).isEmpty
+        }
+    }
+}
+
+public enum MCPCatalog {
+    public static let presets: [MCPPreset] = [github, gitlab, atlassian, kafka, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
+
+    /// Environment variables from fields whose ids are the variable names.
+    private static func environment(_ values: [String: String], _ names: [String]) -> [String: String] {
+        names.reduce(into: [:]) { env, name in if let value = values[name] { env[name] = value } }
+    }
+
+    static let github = MCPPreset(
+        id: "github", name: "GitHub", summary: "Repositories, issues, pull requests and Actions, through GitHub’s hosted server.",
+        category: .code, needs: "", docs: URL(string: "https://github.com/github/github-mcp-server")!,
+        fields: [.init("token", "Personal access token", kind: .secret, placeholder: "github_pat_…", required: true)]
+    ) { values in
+        .http(url: "https://api.githubcopilot.com/mcp/", headers: ["Authorization": "Bearer \(values["token"] ?? "")"])
+    }
+
+    static let gitlab = MCPPreset(
+        id: "gitlab", name: "GitLab", summary: "Issues, merge requests and pipelines, through GitLab’s own server; signs in with OAuth in the browser on first start.",
+        category: .code, needs: "Node.js 20+", docs: URL(string: "https://docs.gitlab.com/user/model_context_protocol/mcp_server/")!,
+        fields: [.init("host", "GitLab host", placeholder: "gitlab.com", default: "gitlab.com", required: true)]
+    ) { values in
+        .stdio(command: "npx", args: ["-y", "mcp-remote", "https://\(values["host"] ?? "gitlab.com")/api/v4/mcp"], env: [:])
+    }
+
+    static let atlassian = MCPPreset(
+        id: "atlassian", name: "Atlassian", summary: "Jira and Confluence Cloud, read-only, with atlassian-mcp. Fill in one product or both.",
+        category: .work, needs: "atlassian-mcp", docs: URL(string: "https://github.com/rtmo0/mcp-atlassian")!,
+        fields: [
+            .init("command", "atlassian-mcp binary", placeholder: "~/.cargo/bin/atlassian-mcp", default: "atlassian-mcp", required: true),
+            .init("JIRA_URL", "Jira URL", placeholder: "https://site.atlassian.net"),
+            .init("JIRA_USERNAME", "Jira user", placeholder: "you@example.com"),
+            .init("JIRA_API_TOKEN", "Jira API token", kind: .secret),
+            .init("CONFLUENCE_URL", "Confluence URL", placeholder: "https://site.atlassian.net/wiki"),
+            .init("CONFLUENCE_USERNAME", "Confluence user", placeholder: "you@example.com"),
+            .init("CONFLUENCE_API_TOKEN", "Confluence API token", kind: .secret),
+        ]
+    ) { values in
+        .stdio(
+            command: values["command"] ?? "atlassian-mcp", args: ["stdio"],
+            env: environment(values, ["JIRA_URL", "JIRA_USERNAME", "JIRA_API_TOKEN", "CONFLUENCE_URL", "CONFLUENCE_USERNAME", "CONFLUENCE_API_TOKEN"])
+        )
+    }
+
+    static let kafka = MCPPreset(
+        id: "kafka", name: "Kafka", summary: "Topics, messages and schemas with Confluent’s server, for Confluent Cloud or any Kafka; its YAML config names the brokers (npx @confluentinc/mcp-confluent --init-config writes one).",
+        category: .streaming, needs: "Node.js 22+", docs: URL(string: "https://github.com/confluentinc/mcp-confluent")!,
+        fields: [.init("config", "Config file", placeholder: "~/kafka/mcp-confluent.yaml", required: true)]
+    ) { values in
+        .stdio(command: "npx", args: ["-y", "@confluentinc/mcp-confluent", "--config", values["config"] ?? ""], env: [:])
+    }
+
+    static let mongodb = MCPPreset(
+        id: "mongodb", name: "MongoDB", summary: "Collections, queries and indexes, with MongoDB’s official server.",
+        category: .databases, needs: "Node.js", docs: URL(string: "https://github.com/mongodb-js/mongodb-mcp-server")!,
+        fields: [
+            .init("MDB_MCP_CONNECTION_STRING", "Connection string", kind: .secret, placeholder: "mongodb://user:password@host:27017/db", required: true),
+            .init("MDB_MCP_READ_ONLY", "Read only", kind: .toggle(value: "true"), default: "true"),
+        ]
+    ) { values in
+        .stdio(command: "npx", args: ["-y", "mongodb-mcp-server@latest"], env: environment(values, ["MDB_MCP_CONNECTION_STRING", "MDB_MCP_READ_ONLY"]))
+    }
+
+    /// A database of Google’s MCP Toolbox, with its prebuilt tools for that engine.
+    private static func toolbox(_ id: String, _ name: String, prebuilt: String, prefix: String, port: String) -> MCPPreset {
+        MCPPreset(
+            id: id, name: name, summary: "Schemas and SQL queries with MCP Toolbox for Databases.",
+            category: .databases, needs: "Node.js", docs: URL(string: "https://github.com/googleapis/mcp-toolbox")!,
+            fields: [
+                .init("\(prefix)_HOST", "Host", placeholder: "localhost", default: "localhost", required: true),
+                .init("\(prefix)_PORT", "Port", placeholder: port, default: port, required: true),
+                .init("\(prefix)_DATABASE", "Database", required: true),
+                .init("\(prefix)_USER", "User", required: true),
+                .init("\(prefix)_PASSWORD", "Password", kind: .secret, required: true),
+            ]
+        ) { values in
+            .stdio(
+                command: "npx", args: ["-y", "@toolbox-sdk/server", "--prebuilt=\(prebuilt)", "--stdio"],
+                env: environment(values, ["HOST", "PORT", "DATABASE", "USER", "PASSWORD"].map { "\(prefix)_\($0)" })
+            )
+        }
+    }
+
+    static let postgres = toolbox("postgres", "PostgreSQL", prebuilt: "postgres", prefix: "POSTGRES", port: "5432")
+    static let mysql = toolbox("mysql", "MySQL", prebuilt: "mysql", prefix: "MYSQL", port: "3306")
+    static let sqlServer = toolbox("mssql", "SQL Server", prebuilt: "mssql", prefix: "MSSQL", port: "1433")
+
+    static let clickhouse = MCPPreset(
+        id: "clickhouse", name: "ClickHouse", summary: "Databases, tables and SQL with ClickHouse’s official server; read-only unless writes are allowed.",
+        category: .databases, needs: "uv", docs: URL(string: "https://github.com/ClickHouse/mcp-clickhouse")!,
+        fields: [
+            .init("CLICKHOUSE_HOST", "Host", placeholder: "localhost", required: true),
+            .init("CLICKHOUSE_PORT", "HTTP port", placeholder: "8443 with TLS, 8123 without"),
+            .init("CLICKHOUSE_USER", "User", default: "default", required: true),
+            .init("CLICKHOUSE_PASSWORD", "Password", kind: .secret),
+            .init("CLICKHOUSE_DATABASE", "Database"),
+            .init("CLICKHOUSE_SECURE", "TLS", kind: .toggle(value: "true"), default: "true"),
+            .init("CLICKHOUSE_ALLOW_WRITE_ACCESS", "Allow writes", kind: .toggle(value: "true")),
+        ]
+    ) { values in
+        var env = environment(values, ["CLICKHOUSE_HOST", "CLICKHOUSE_PORT", "CLICKHOUSE_USER", "CLICKHOUSE_PASSWORD", "CLICKHOUSE_DATABASE", "CLICKHOUSE_ALLOW_WRITE_ACCESS"])
+        env["CLICKHOUSE_SECURE"] = values["CLICKHOUSE_SECURE"] ?? "false"
+        return .stdio(command: "uv", args: ["run", "--with", "mcp-clickhouse", "--python", "3.12", "mcp-clickhouse"], env: env)
+    }
+
+    static let redis = MCPPreset(
+        id: "redis", name: "Redis", summary: "Keys, hashes, streams and search with Redis’s official server. For read-only, use a Redis user with read ACLs.",
+        category: .databases, needs: "uv", docs: URL(string: "https://github.com/redis/mcp-redis")!,
+        fields: [
+            .init("REDIS_HOST", "Host", placeholder: "127.0.0.1", default: "127.0.0.1", required: true),
+            .init("REDIS_PORT", "Port", placeholder: "6379", default: "6379"),
+            .init("REDIS_DB", "Database", placeholder: "0"),
+            .init("REDIS_USERNAME", "User", placeholder: "default"),
+            .init("REDIS_PWD", "Password", kind: .secret),
+            .init("REDIS_SSL", "TLS", kind: .toggle(value: "true")),
+        ]
+    ) { values in
+        .stdio(command: "uvx", args: ["--from", "redis-mcp-server@latest", "redis-mcp-server"],
+               env: environment(values, ["REDIS_HOST", "REDIS_PORT", "REDIS_DB", "REDIS_USERNAME", "REDIS_PWD", "REDIS_SSL"]))
+    }
+
+    static let s3 = MCPPreset(
+        id: "s3", name: "S3", summary: "Buckets and objects through AWS’s API server (aws s3 and s3api commands), with an AWS profile.",
+        category: .storage, needs: "uv", docs: URL(string: "https://github.com/awslabs/mcp/tree/main/src/aws-api-mcp-server")!,
+        fields: [
+            .init("AWS_API_MCP_PROFILE_NAME", "AWS profile", placeholder: "default", default: "default"),
+            .init("AWS_REGION", "Region", placeholder: "eu-central-1", default: "us-east-1"),
+            .init("READ_OPERATIONS_ONLY", "Read only", kind: .toggle(value: "true"), default: "true"),
+        ]
+    ) { values in
+        .stdio(command: "uvx", args: ["awslabs.aws-api-mcp-server@latest"], env: environment(values, ["AWS_API_MCP_PROFILE_NAME", "AWS_REGION", "READ_OPERATIONS_ONLY"]))
+    }
+}

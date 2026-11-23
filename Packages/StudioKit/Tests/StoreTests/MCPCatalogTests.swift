@@ -1,0 +1,52 @@
+import Foundation
+import Store
+import Testing
+
+private func preset(_ id: String) throws -> MCPPreset {
+    try #require(MCPCatalog.presets.first { $0.id == id })
+}
+
+@Test func theCatalogCoversTheAskedForSystems() {
+    #expect(Set(MCPCatalog.presets.map(\.id)) == ["github", "gitlab", "atlassian", "kafka", "mongodb", "postgres", "mysql", "mssql", "clickhouse", "redis", "s3"])
+    #expect(Set(MCPCatalog.presets.map(\.id)).count == MCPCatalog.presets.count)
+}
+
+@Test func githubUsesTheHostedServerWithTheToken() throws {
+    let server = try preset("github").server(named: "github", values: ["token": " github_pat_x "])
+    #expect(server.transport == .http(url: "https://api.githubcopilot.com/mcp/", headers: ["Authorization": "Bearer github_pat_x"]))
+}
+
+@Test func databasesRunThroughMCPToolboxWithTheirVariables() throws {
+    let postgres = try preset("postgres")
+    #expect(postgres.missing(["POSTGRES_DATABASE": "app"]).map(\.id) == ["POSTGRES_USER", "POSTGRES_PASSWORD"])
+    let server = postgres.server(named: "db", values: ["POSTGRES_DATABASE": "app", "POSTGRES_USER": "me", "POSTGRES_PASSWORD": "pw"])
+    #expect(server.transport == .stdio(command: "npx", args: ["-y", "@toolbox-sdk/server", "--prebuilt=postgres", "--stdio"], env: [
+        "POSTGRES_HOST": "localhost", "POSTGRES_PORT": "5432", "POSTGRES_DATABASE": "app", "POSTGRES_USER": "me", "POSTGRES_PASSWORD": "pw",
+    ]))
+    if case .stdio(_, let args, _) = try preset("mssql").server(named: "x", values: [:]).transport {
+        #expect(args.contains("--prebuilt=mssql"))
+    }
+}
+
+@Test func togglesSetTheirValueOnlyWhenOn() throws {
+    let mongo = try preset("mongodb")
+    guard case .stdio(_, _, let readOnly) = mongo.server(named: "m", values: ["MDB_MCP_CONNECTION_STRING": "mongodb://h"]).transport,
+          case .stdio(_, _, let writable) = mongo.server(named: "m", values: ["MDB_MCP_CONNECTION_STRING": "mongodb://h", "MDB_MCP_READ_ONLY": "false"]).transport
+    else { Issue.record("MongoDB runs over stdio"); return }
+    #expect(readOnly["MDB_MCP_READ_ONLY"] == "true")
+    #expect(writable["MDB_MCP_READ_ONLY"] == nil)
+}
+
+@Test func atlassianTakesOnlyTheFilledProduct() throws {
+    let server = try preset("atlassian").server(named: "atlassian", values: ["JIRA_URL": "https://x.atlassian.net", "JIRA_USERNAME": "me", "JIRA_API_TOKEN": "t"])
+    #expect(server.transport == .stdio(command: "atlassian-mcp", args: ["stdio"], env: ["JIRA_URL": "https://x.atlassian.net", "JIRA_USERNAME": "me", "JIRA_API_TOKEN": "t"]))
+}
+
+@Test func clickhouseStaysReadOnlyAndSecureByDefault() throws {
+    guard case .stdio(let command, _, let env) = try preset("clickhouse").server(named: "ch", values: ["CLICKHOUSE_HOST": "ch.local"]).transport else {
+        Issue.record("ClickHouse runs over stdio"); return
+    }
+    #expect(command == "uv")
+    #expect(env["CLICKHOUSE_SECURE"] == "true")
+    #expect(env["CLICKHOUSE_ALLOW_WRITE_ACCESS"] == nil)
+}

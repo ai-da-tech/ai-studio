@@ -353,6 +353,7 @@ struct MCPSection: View {
     @Bindable var draft: ProjectDraft
     let projectFolder: URL?
     @State private var editing: EditedServer?
+    @State private var browsingCatalog = false
 
     private struct EditedServer: Identifiable {
         let id = UUID()
@@ -401,6 +402,11 @@ struct MCPSection: View {
             }
             HStack {
                 Button {
+                    browsingCatalog = true
+                } label: {
+                    Label("Add from Catalog…", systemImage: "square.grid.2x2")
+                }
+                Button {
                     editing = EditedServer(index: nil, config: MCPServerConfig(name: "", transport: .stdio(command: "", args: [], env: [:])))
                 } label: {
                     Label("Add Server…", systemImage: "plus")
@@ -425,6 +431,12 @@ struct MCPSection: View {
             Text("MCP servers")
         } footer: {
             Text("Agents use these servers once MCP support arrives (stage 2).")
+        }
+        .sheet(isPresented: $browsingCatalog) {
+            MCPCatalogSheet(takenNames: Set(draft.mcpServers.map(\.name))) { server in
+                browsingCatalog = false
+                if let server { draft.mcpServers.append(server) }
+            }
         }
         .sheet(item: $editing) { edited in
             MCPServerEditor(config: edited.config, takenNames: Set(draft.mcpServers.map(\.name)).subtracting([edited.config.name])) { saved in
