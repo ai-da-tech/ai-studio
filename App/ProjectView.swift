@@ -30,6 +30,9 @@ struct ProjectView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     EnvironmentCard(project: project, projects: projects)
+                    if project.environment.kind == .sandbox {
+                        SandboxPanel(project: project)
+                    }
                     HStack(alignment: .top, spacing: 16) {
                         ChipGroup(title: "Agents", items: project.agentIDs.map { "@\($0)" }, empty: "No agents")
                         ChipGroup(title: "MCP servers", items: project.mcpServers.map(\.name), empty: "None")
@@ -81,7 +84,7 @@ private struct EnvironmentCard: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                     .textSelection(.enabled)
-                if project.environment.kind != .local {
+                if project.environment.kind == .ssh {
                     Text("Agents start working here with stage 3.5.")
                         .font(.caption)
                         .foregroundStyle(StudioColor.waiting)
@@ -131,7 +134,7 @@ extension ProjectEnvironment {
         switch self {
         case .local(let path): (path as NSString).abbreviatingWithTildeInPath
         case .ssh(let host, let path): "\(host):\(path)"
-        case .sandbox(let image): image.isEmpty ? "docker" : "docker · \(image)"
+        case .sandbox(let kit): "sbx · \(kit.isEmpty ? "shell" : kit)"
         }
     }
 
@@ -139,7 +142,7 @@ extension ProjectEnvironment {
         switch self {
         case .local: "This Mac"
         case .ssh: "SSH"
-        case .sandbox: "Sandbox"
+        case .sandbox: "Docker Sandbox"
         }
     }
 

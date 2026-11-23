@@ -1,4 +1,5 @@
 import AgentKit
+import Environments
 import Observation
 import Store
 import StudioArt
@@ -16,7 +17,7 @@ final class ProjectDraft {
     var cloneParent = "~/Sources"
     var sshHost = ""
     var sshPath = ""
-    var sandboxImage = ""
+    var sandboxKit = ""
     var agentIDs: Set<String> = Set(AgentProfile.builtIn.map(\.id))
     var mcpServers: [MCPServerConfig] = []
 
@@ -32,7 +33,7 @@ final class ProjectDraft {
         case .ssh(let host, let path):
             sshHost = host
             sshPath = path
-        case .sandbox(let image): sandboxImage = image
+        case .sandbox(let kit): sandboxKit = kit
         }
         if sshHost.isEmpty { sshHost = ProjectSetupCatalog.sshHosts().first ?? "" }
         agentIDs = Set(project.agentIDs)
@@ -50,7 +51,7 @@ final class ProjectDraft {
             let path = sshPath.trimmingCharacters(in: .whitespaces)
             return .ssh(host: host, path: path.isEmpty ? "~/src/\(defaultName)" : path)
         case .sandbox:
-            return .sandbox(image: sandboxImage.trimmingCharacters(in: .whitespaces))
+            return .sandbox(kit: sandboxKit.trimmingCharacters(in: .whitespaces))
         }
     }
 
@@ -88,7 +89,7 @@ struct EnvironmentSection: View {
             Picker("Environment", selection: $draft.environment) {
                 Text("This Mac").tag(ProjectEnvironment.Kind.local)
                 Text("SSH").tag(ProjectEnvironment.Kind.ssh)
-                Text("Sandbox").tag(ProjectEnvironment.Kind.sandbox)
+                Text("Docker Sandbox").tag(ProjectEnvironment.Kind.sandbox)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -127,16 +128,57 @@ struct EnvironmentSection: View {
     }
 
     @ViewBuilder private var sandbox: some View {
-        TextField("Image", text: $draft.sandboxImage, prompt: Text("Detected from the project"))
-        if !Self.dockerInstalled {
-            Label("Docker isn’t installed on this Mac.", systemImage: "exclamationmark.triangle")
-                .foregroundStyle(StudioColor.waiting)
+        TextField("Kit", text: $draft.sandboxKit, prompt: Text(verbatim: "shell"))
+        SandboxesStatusRow()
+        note("A Docker Sandbox (sbx): a microVM with a private clone of the project, so agents may run anything inside; their commits come back through the sandbox’s git remote. Create it from the project’s page.")
+    }
+}
+
+/// Whether Docker Sandboxes is installed and its daemon runs, with a button to start it.
+struct SandboxesStatusRow: View {
+    @State private var status: DockerSandboxes.Status?
+    @State private var isStarting = false
+    @State private var error: String?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            switch status {
+            case nil:
+                ProgressView().controlSize(.small)
+                Text("Checking Docker Sandboxes…").foregroundStyle(.secondary)
+            case .running:
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(StudioColor.success)
+                Text("Docker Sandboxes is running")
+            case .notInstalled:
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.waiting)
+                Text("Docker Sandboxes (sbx) isn’t installed.")
+                Spacer()
+                Link("How to install", destination: URL(string: "https://docs.docker.com/ai/sandboxes/")!)
+            case .stopped:
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.waiting)
+                Text("The sandboxd daemon isn’t running.")
+                Spacer()
+                if isStarting { ProgressView().controlSize(.small) }
+                Button("Start") { Task { await start() } }
+                    .disabled(isStarting)
+            }
         }
-        note("A Docker container with a private clone: agents may run anything inside, and changes reach the Mac only when you take them. Works from stage 3.5.")
+        .task { status = await DockerSandboxes.status() }
+        if let error {
+            Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure).textSelection(.enabled)
+        }
     }
 
-    private static var dockerInstalled: Bool {
-        ["/opt/homebrew/bin/docker", "/usr/local/bin/docker", "/Applications/Docker.app"].contains { FileManager.default.fileExists(atPath: $0) }
+    private func start() async {
+        isStarting = true
+        defer { isStarting = false }
+        do {
+            try await DockerSandboxes.startDaemon()
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+        status = await DockerSandboxes.status()
     }
 }
 

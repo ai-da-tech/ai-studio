@@ -43,29 +43,33 @@ func resolvePath(_ path: String) -> URL {
 }
 
 /// Cuts text to a size a model can take, saying so.
-func truncated(_ text: String, limit: Int = 100_000) -> String {
+package func truncated(_ text: String, limit: Int = 100_000) -> String {
     guard text.utf8.count > limit else { return text }
     let prefix = String(decoding: Data(text.utf8).prefix(limit), as: UTF8.self)
     return prefix + "\n… [cut at \(limit) bytes]"
 }
 
-struct ProcessOutput: Sendable {
-    let status: Int32
-    let output: String
-    let timedOut: Bool
+package struct ProcessOutput: Sendable {
+    package let status: Int32
+    package let output: String
+    package let timedOut: Bool
 }
 
 /// Runs a program and collects its standard output and error together.
-enum ProcessRunner {
+package enum ProcessRunner {
     /// `Process` is not `Sendable`; this box hands it to the timeout task, which only reads and terminates it.
     private final class ProcessBox: @unchecked Sendable {
         let process = Process()
     }
 
-    static func run(
+    /// Where Homebrew and other package managers put command-line tools; apps started from the Dock don't have it.
+    package static let toolPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+    package static func run(
         _ executable: String,
         _ arguments: [String],
         in directory: URL? = nil,
+        environment: [String: String]? = nil,
         timeout: Duration = .seconds(120),
         limit: Int = 100_000
     ) async throws -> ProcessOutput {
@@ -74,6 +78,9 @@ enum ProcessRunner {
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         if let directory { process.currentDirectoryURL = directory }
+        if let environment {
+            process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+        }
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe

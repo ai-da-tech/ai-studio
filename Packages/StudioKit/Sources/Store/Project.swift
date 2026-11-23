@@ -49,8 +49,9 @@ public enum ProjectEnvironment: Hashable, Sendable, Codable {
     case local(path: String)
     /// A folder on a remote machine, reached by a host from `~/.ssh/config`.
     case ssh(host: String, path: String)
-    /// A Docker container with a private clone of the source. An empty image is detected from the project.
-    case sandbox(image: String)
+    /// A Docker Sandbox (`sbx`): a microVM with a private clone of the source, built from an sbx kit
+    /// (`shell` when empty).
+    case sandbox(kit: String)
 
     public enum Kind: String, CaseIterable, Sendable {
         case local, ssh, sandbox

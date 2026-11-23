@@ -844,16 +844,6 @@
         }
       }
     },
-    "Sandbox": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Песочница"
-          }
-        }
-      }
-    },
     "MCP servers": {
       "localizations": {
         "ru": {
@@ -920,46 +910,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Файлы и команды идут по SSH с вашими ключами. Заработает на этапе 3.5."
-          }
-        }
-      }
-    },
-    "Image": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Образ"
-          }
-        }
-      }
-    },
-    "Detected from the project": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Определяется по проекту"
-          }
-        }
-      }
-    },
-    "Docker isn’t installed on this Mac.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Docker не установлен на этом Mac."
-          }
-        }
-      }
-    },
-    "A Docker container with a private clone: agents may run anything inside, and changes reach the Mac only when you take them. Works from stage 3.5.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Docker-контейнер с приватной копией: внутри агентам можно всё, а на Mac изменения попадают, только когда вы их заберёте. Заработает на этапе 3.5."
           }
         }
       }
@@ -1450,6 +1400,316 @@
           "stringUnit": {
             "state": "translated",
             "value": "Папка на этом Mac или git-репозиторий"
+          }
+        }
+      }
+    },
+    "Docker Sandbox": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Sandbox"
+          }
+        }
+      }
+    },
+    "Kit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кит"
+          }
+        }
+      }
+    },
+    "A Docker Sandbox (sbx): a microVM with a private clone of the project, so agents may run anything inside; their commits come back through the sandbox’s git remote. Create it from the project’s page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Sandbox (sbx): микро-ВМ с приватным клоном проекта — внутри агентам можно всё, а их коммиты возвращаются через git-remote песочницы. Создаётся на странице проекта."
+          }
+        }
+      }
+    },
+    "Checking Docker Sandboxes…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяю Docker Sandboxes…"
+          }
+        }
+      }
+    },
+    "Docker Sandboxes is running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Sandboxes работает"
+          }
+        }
+      }
+    },
+    "Docker Sandboxes (sbx) isn’t installed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Sandboxes (sbx) не установлен."
+          }
+        }
+      }
+    },
+    "How to install": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как установить"
+          }
+        }
+      }
+    },
+    "The sandboxd daemon isn’t running.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Демон sandboxd не запущен."
+          }
+        }
+      }
+    },
+    "Start": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить"
+          }
+        }
+      }
+    },
+    "Remove the sandbox %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить песочницу %@?"
+          }
+        }
+      }
+    },
+    "Remove Sandbox": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить песочницу"
+          }
+        }
+      }
+    },
+    "Removing…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаляю…"
+          }
+        }
+      }
+    },
+    "Commits not fetched from its git remote are lost. The project’s folder on this Mac is not touched.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммиты, не забранные из её git-remote, пропадут. Папка проекта на этом Mac не меняется."
+          }
+        }
+      }
+    },
+    "Start sandboxd": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить sandboxd"
+          }
+        }
+      }
+    },
+    "Starting…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускаю…"
+          }
+        }
+      }
+    },
+    "Create Sandbox": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать песочницу"
+          }
+        }
+      }
+    },
+    "Remove…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить…"
+          }
+        }
+      }
+    },
+    "Stop": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить"
+          }
+        }
+      }
+    },
+    "Stopping…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Останавливаю…"
+          }
+        }
+      }
+    },
+    "Check again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить снова"
+          }
+        }
+      }
+    },
+    "Checking…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяю…"
+          }
+        }
+      }
+    },
+    "Docker Sandboxes (sbx) isn’t installed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Sandboxes (sbx) не установлен"
+          }
+        }
+      }
+    },
+    "The sandboxd daemon isn’t running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Демон sandboxd не запущен"
+          }
+        }
+      }
+    },
+    "The sandbox isn’t created yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песочница ещё не создана"
+          }
+        }
+      }
+    },
+    "The sandbox is running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песочница работает"
+          }
+        }
+      }
+    },
+    "The sandbox is stopped": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песочница остановлена"
+          }
+        }
+      }
+    },
+    "The sandbox is %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песочница: %@"
+          }
+        }
+      }
+    },
+    "Cloning the repository…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клонирую репозиторий…"
+          }
+        }
+      }
+    },
+    "Creating the sandbox…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создаю песочницу…"
+          }
+        }
+      }
+    },
+    "sbx failed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sbx завершился с ошибкой."
+          }
+        }
+      }
+    },
+    "Docker Sandboxes (sbx) isn’t installed on this Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Sandboxes (sbx) не установлен на этом Mac."
           }
         }
       }

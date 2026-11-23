@@ -89,8 +89,8 @@ func notRepositoryAddresses(text: String) {
     let projects = try StudioDatabase().projects
     let source = ProjectSource.repository(url: "https://github.com/ai-da-tech/ai-studio")
     let local = try projects.add(Project(name: "ai-studio", source: source, environment: .local(path: "/tmp/ai-studio")))
-    let sandbox = try projects.add(Project(name: "ai-studio", source: source, environment: .sandbox(image: "")))
-    let again = try projects.add(Project(name: "renamed", source: source, environment: .sandbox(image: "")))
+    let sandbox = try projects.add(Project(name: "ai-studio", source: source, environment: .sandbox(kit: "")))
+    let again = try projects.add(Project(name: "renamed", source: source, environment: .sandbox(kit: "")))
     #expect(local.id != sandbox.id)
     #expect(again.id == sandbox.id)
     #expect(try projects.all().count == 2)
@@ -123,14 +123,14 @@ func notRepositoryAddresses(text: String) {
     var project = try projects.addLocal(folder: URL(filePath: "/tmp/edited"))
     project.name = "Edited"
     project.source = .repository(url: "https://example.com/other")
-    project.environment = .sandbox(image: "swift:6")
+    project.environment = .sandbox(kit: "claude")
     project.agentIDs = ["dev"]
     project.mcpServers = [MCPServerConfig(name: "files", transport: .stdio(command: "npx", args: ["server"], env: [:]))]
     try projects.update(project)
     let stored = try #require(try projects.all().first)
     #expect(stored.name == "Edited")
     #expect(stored.source == .folder(path: "/tmp/edited"))
-    #expect(stored.environment == .sandbox(image: "swift:6"))
+    #expect(stored.environment == .sandbox(kit: "claude"))
     #expect(stored.agentIDs == ["dev"])
     #expect(stored.mcpServers == project.mcpServers)
 }
@@ -158,4 +158,23 @@ func notRepositoryAddresses(text: String) {
         [MCPServerConfig(name: "TalkToFigma", transport: .stdio(command: "", args: [], env: [:]))],
         [],
     ])
+}
+
+@Test func aVersionThreeSandboxKeepsItsImageAsTheKit() throws {
+    let url = URL.temporaryDirectory.appending(path: "studio-\(UUID().uuidString)").appending(path: "studio.sqlite")
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    let old = try DatabaseQueue(path: url.path)
+    try old.write { db in
+        try db.execute(sql: """
+            CREATE TABLE grdb_migrations (identifier TEXT NOT NULL PRIMARY KEY);
+            INSERT INTO grdb_migrations VALUES ('v1: projects'), ('v2: project source, agents and MCP servers'), ('v3: MCP server configs');
+            CREATE TABLE project (id BLOB PRIMARY KEY, name TEXT NOT NULL, environment TEXT NOT NULL, createdAt DATETIME NOT NULL,
+                source TEXT NOT NULL DEFAULT '{}', agentIDs TEXT NOT NULL DEFAULT '["default"]', mcpServers TEXT NOT NULL DEFAULT '[]');
+            INSERT INTO project VALUES (randomblob(16), 't.project', '{"sandbox":{"image":""}}', '2026-11-23 15:00:00.000',
+                '{"folder":{"path":"/tmp/t"}}', '["default"]', '[]');
+            """)
+    }
+    try old.close()
+    #expect(try StudioDatabase(url: url).projects.all().first?.environment == .sandbox(kit: ""))
 }

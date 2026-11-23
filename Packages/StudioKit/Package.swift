@@ -16,6 +16,8 @@ let package = Package(
         .library(name: "StudioArt", targets: ["StudioArt"]),
         // What AI Studio keeps between launches, in SQLite: projects, later sessions, the feed and memory.
         .library(name: "Store", targets: ["Store"]),
+        // Where projects run: Docker Sandboxes now; SSH next (docs/ROADMAP.md, stage 3.5).
+        .library(name: "Environments", targets: ["Environments"]),
         .executable(name: "studio-render-icons", targets: ["RenderIcons"])
     ],
     dependencies: [
@@ -27,11 +29,13 @@ let package = Package(
         .target(name: "BuiltinTools", dependencies: ["AgentKit"]),
         .target(name: "StudioArt"),
         .target(name: "Store", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
+        .target(name: "Environments", dependencies: ["Store", "BuiltinTools"]),
         .executableTarget(name: "RenderIcons", dependencies: ["StudioArt"]),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
         .testTarget(name: "BuiltinToolsTests", dependencies: ["BuiltinTools"]),
         .testTarget(name: "StudioArtTests", dependencies: ["StudioArt"]),
+        .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store"]),
         .testTarget(name: "StoreTests", dependencies: ["Store", .product(name: "GRDB", package: "GRDB.swift")])
     ]
 )

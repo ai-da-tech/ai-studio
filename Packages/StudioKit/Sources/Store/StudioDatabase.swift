@@ -62,6 +62,13 @@ public final class StudioDatabase: Sendable {
                 WHERE json_array_length(mcpServers) > 0 AND json_type(mcpServers, '$[0]') = 'text'
                 """)
         }
+        migrator.registerMigration("v4: sandboxes are Docker Sandboxes kits") { db in
+            try db.execute(sql: """
+                UPDATE project
+                SET environment = json_object('sandbox', json_object('kit', json_extract(environment, '$.sandbox.image')))
+                WHERE json_extract(environment, '$.sandbox') IS NOT NULL
+                """)
+        }
         return migrator
     }
 }
