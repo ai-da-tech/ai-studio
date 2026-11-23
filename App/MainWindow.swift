@@ -220,7 +220,7 @@ private struct Sidebar: View {
                                 .contextMenu {
                                     Button("New Task…") { newTask(project) }
                                     Button("Edit Project…") { editProject(project) }
-                                    if projects.localFolder(of: project) != nil {
+                                    if !project.localFolders.isEmpty {
                                         Button("Show in Finder") { projects.revealInFinder(project) }
                                     }
                                     Divider()

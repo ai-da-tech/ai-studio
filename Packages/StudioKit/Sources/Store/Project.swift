@@ -1,13 +1,13 @@
 import Foundation
 import GRDB
 
-/// A folder or repository AI Studio works on: where its code comes from, where its files live and its
-/// commands run, which agents work on it and which MCP servers they may use.
-/// Tasks and memory hang off a project as their stages arrive (docs/ROADMAP.md).
+/// What AI Studio works on: one or more repositories, the environment where their files live and commands run,
+/// which agents work on it and which MCP servers they may use. Tasks hang off a project (docs/ROADMAP.md).
 public struct Project: Identifiable, Hashable, Sendable, Codable {
     public var id: UUID
     public var name: String
-    public var source: ProjectSource
+    /// The repositories the project spans, the first one being its main one.
+    public var repositories: [ProjectRepository]
     public var environment: ProjectEnvironment
     /// Handles of the agents working on the project, without `@`.
     public var agentIDs: [String]
@@ -18,7 +18,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
     public init(
         id: UUID = UUID(),
         name: String,
-        source: ProjectSource,
+        repositories: [ProjectRepository],
         environment: ProjectEnvironment,
         agentIDs: [String] = ["default"],
         mcpServers: [MCPServerConfig] = [],
@@ -26,15 +26,39 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
     ) {
         self.id = id
         self.name = name
-        self.source = source
+        self.repositories = repositories
         self.environment = environment
         self.agentIDs = agentIDs
         self.mcpServers = mcpServers
         self.createdAt = createdAt
     }
+
+    /// The folders of a project on this Mac, one per repository; empty for SSH and sandbox projects,
+    /// whose files are elsewhere.
+    public var localFolders: [URL] {
+        guard environment == .local else { return [] }
+        return repositories.compactMap { $0.path.isEmpty ? nil : URL(filePath: $0.path, directoryHint: .isDirectory) }
+    }
 }
 
-/// Where a project's code comes from.
+/// One repository of a project: where its code comes from, and where its working copy is in the project's
+/// environment — a folder on this Mac, on the SSH host, or the folder a sandbox is made from.
+public struct ProjectRepository: Identifiable, Hashable, Sendable, Codable {
+    public var id: UUID
+    public var name: String
+    public var source: ProjectSource
+    /// The working copy's path in the environment; empty until it is checked out there.
+    public var path: String
+
+    public init(id: UUID = UUID(), name: String, source: ProjectSource, path: String) {
+        self.id = id
+        self.name = name
+        self.source = source
+        self.path = path
+    }
+}
+
+/// Where a repository's code comes from.
 public enum ProjectSource: Hashable, Sendable, Codable {
     /// A folder on this Mac.
     case folder(path: String)
@@ -42,14 +66,14 @@ public enum ProjectSource: Hashable, Sendable, Codable {
     case repository(url: String)
 }
 
-/// Where a project's files live and its commands run; one per project.
-/// SSH and the sandbox are kept from the start; commands run through them from stage 3.5.
+/// Where a project's files live and its commands run; one per project, shared by its repositories.
+/// SSH commands run through it from stage 3.5.
 public enum ProjectEnvironment: Hashable, Sendable, Codable {
-    /// A folder on this Mac.
-    case local(path: String)
-    /// A folder on a remote machine, reached by a host from `~/.ssh/config`.
-    case ssh(host: String, path: String)
-    /// A Docker Sandbox (`sbx`): a microVM with a private clone of the source, built from an sbx kit
+    /// This Mac.
+    case local
+    /// A remote machine, reached by a host from `~/.ssh/config`.
+    case ssh(host: String)
+    /// A Docker Sandbox (`sbx`): a microVM with private clones of the repositories, built from an sbx kit
     /// (`shell` when empty).
     case sandbox(kit: String)
 
@@ -69,7 +93,7 @@ public enum ProjectEnvironment: Hashable, Sendable, Codable {
 extension Project: FetchableRecord, PersistableRecord {
     public static let databaseTableName = "project"
 
-    /// Source, environment and lists are stored as JSON, so new kinds need no migration.
+    /// Repositories, environment and lists are stored as JSON, so new kinds need no migration.
     public static func databaseJSONEncoder(for column: String) -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys

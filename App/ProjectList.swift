@@ -83,14 +83,10 @@ final class ProjectList {
         }
     }
 
-    /// The project's folder on this Mac, if its files are here.
-    func localFolder(of project: Project) -> URL? {
-        if case .local(let path) = project.environment { URL(filePath: path) } else { nil }
-    }
-
+    /// Shows the project's folders on this Mac in Finder.
     func revealInFinder(_ project: Project) {
-        if let folder = localFolder(of: project) {
-            NSWorkspace.shared.activateFileViewerSelecting([folder])
+        if !project.localFolders.isEmpty {
+            NSWorkspace.shared.activateFileViewerSelecting(project.localFolders)
         }
     }
 }

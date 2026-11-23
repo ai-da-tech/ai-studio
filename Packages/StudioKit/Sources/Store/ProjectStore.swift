@@ -10,11 +10,12 @@ public struct ProjectStore: Sendable {
         try writer.read { db in try Self.byName.fetchAll(db) }
     }
 
-    /// Adds `project`. A project with the same source and environment returns that project unchanged.
+    /// Adds `project`. A project with the same repositories in the same environment returns that project unchanged.
     @discardableResult
     public func add(_ project: Project) throws -> Project {
         try writer.write { db in
-            if let existing = try Project.fetchAll(db).first(where: { $0.source == project.source && $0.environment == project.environment }) {
+            let key = project.repositories.map { [$0.path, "\($0.source)"] }
+            if let existing = try Project.fetchAll(db).first(where: { $0.environment == project.environment && $0.repositories.map { [$0.path, "\($0.source)"] } == key }) {
                 return existing
             }
             // Returned as stored, so it equals what a later read gives (SQLite keeps milliseconds).
@@ -26,7 +27,8 @@ public struct ProjectStore: Sendable {
     @discardableResult
     public func addLocal(folder: URL) throws -> Project {
         let path = Self.path(of: folder)
-        return try add(Project(name: folder.lastPathComponent, source: .folder(path: path), environment: .local(path: path)))
+        let repository = ProjectRepository(name: folder.lastPathComponent, source: .folder(path: path), path: path)
+        return try add(Project(name: folder.lastPathComponent, repositories: [repository], environment: .local))
     }
 
     /// A folder's path as projects store it: standardized, without a trailing slash.
@@ -34,12 +36,13 @@ public struct ProjectStore: Sendable {
         folder.standardizedFileURL.path(percentEncoded: false).trimmingSuffix("/")
     }
 
-    /// Saves an edited project: name, environment, agents and MCP servers. Its source stays as it was added.
+    /// Saves an edited project: name, repositories, environment, agents and MCP servers.
     public func update(_ project: Project) throws {
         try writer.write { db in
             guard var stored = try Project.fetchOne(db, key: project.id) else { return }
             let name = project.name.trimmingCharacters(in: .whitespacesAndNewlines)
             if !name.isEmpty { stored.name = name }
+            stored.repositories = project.repositories
             stored.environment = project.environment
             stored.agentIDs = project.agentIDs
             stored.mcpServers = project.mcpServers

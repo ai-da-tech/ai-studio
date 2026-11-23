@@ -25,10 +25,16 @@ import Testing
 }
 
 @Test func kitDefaultsToShell() {
-    let folder = Project(name: "a", source: .folder(path: "/tmp/a"), environment: .sandbox(kit: ""))
+    let folder = Project(name: "a", repositories: [ProjectRepository(name: "a", source: .folder(path: "/tmp/a"), path: "/tmp/a")], environment: .sandbox(kit: ""))
     #expect(ProjectSandbox(project: folder).kit == "shell")
-    #expect(ProjectSandbox(project: folder).hostFolder.path == "/tmp/a")
-    let repo = Project(name: "b", source: .repository(url: "https://github.com/x/b"), environment: .sandbox(kit: "claude"))
+    #expect(ProjectSandbox(project: folder).hostFolders.map(\.path) == ["/tmp/a"])
+    let repo = Project(name: "b", repositories: [
+        ProjectRepository(name: "b", source: .repository(url: "https://github.com/x/b"), path: ""),
+        ProjectRepository(name: "docs", source: .folder(path: "/tmp/docs"), path: "/tmp/docs"),
+    ], environment: .sandbox(kit: "claude"))
     #expect(ProjectSandbox(project: repo).kit == "claude")
-    #expect(ProjectSandbox(project: repo).hostFolder.path.contains("AI Studio/Checkouts/ai-studio-b-"))
+    let folders = ProjectSandbox(project: repo).hostFolders.map(\.path)
+    #expect(folders.count == 2)
+    #expect(folders[0].contains("AI Studio/Checkouts/ai-studio-b-") && folders[0].hasSuffix("/b"))
+    #expect(folders[1] == "/tmp/docs")
 }

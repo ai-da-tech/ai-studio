@@ -33,8 +33,8 @@ final class AgentSession {
         var errorMessage: String?
     }
 
-    /// The project's folder on this Mac, where the agent works; nil for projects whose files aren't here.
-    let folder: URL?
+    /// The project's repositories on this Mac, where the agent works; empty for projects whose files aren't here.
+    let folders: [URL]
     /// Who answers the next question.
     var agent: AgentProfile
     /// What the agent should know before its first question in this conversation, such as a task's history;
@@ -49,9 +49,9 @@ final class AgentSession {
     private var messages: [ModelMessage] = []
     private var task: Task<Void, Never>?
 
-    init(agent: AgentProfile = .general, folder: URL? = nil) {
+    init(agent: AgentProfile = .general, folders: [URL] = []) {
         self.agent = agent
-        self.folder = folder
+        self.folders = folders
     }
 
     func ask(_ question: String) {
@@ -67,8 +67,11 @@ final class AgentSession {
         }
         var profile = agent
         profile.model = ProviderSettings.model(for: provider)
-        if let folder {
+        if folders.count == 1, let folder = folders.first {
             profile.systemPrompt += "\n\nThe project is in \(folder.path(percentEncoded: false)). Work there unless asked otherwise."
+        } else if !folders.isEmpty {
+            let list = folders.map { "- \($0.lastPathComponent): \($0.path(percentEncoded: false))" }.joined(separator: "\n")
+            profile.systemPrompt += "\n\nThe project spans these repositories; work in them unless asked otherwise:\n\(list)"
         }
         if messages.isEmpty, let briefing = briefing() {
             profile.systemPrompt += "\n\n" + briefing

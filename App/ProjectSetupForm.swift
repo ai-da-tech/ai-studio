@@ -1,22 +1,24 @@
 import AgentKit
+import BuiltinTools
 import Environments
 import Observation
 import Store
 import StudioArt
 import SwiftUI
 
-/// A project's settings while the New Project or Edit Project window has them: where it runs,
-/// who works on it and which MCP servers they may use.
+/// A project's settings while the New Project or Edit Project window has them: its repositories, where it
+/// runs, who works on it and which MCP servers they may use.
 @MainActor
 @Observable
 final class ProjectDraft {
     var name = ""
+    var repositories: [ProjectRepository] = []
     var environment = ProjectEnvironment.Kind.local
-    /// The folder of a local project. Empty for a new project from a repository, which is cloned into `cloneParent`.
-    var localPath = ""
+    /// Where repositories from git URLs are cloned on this Mac, each into a folder named after it.
     var cloneParent = "~/Sources"
     var sshHost = ""
-    var sshPath = ""
+    /// Where repositories go on the SSH host, each into a folder named after it, unless given its own path.
+    var sshBase = "~/src"
     var sandboxKit = ""
     var agentIDs: Set<String> = Set(AgentProfile.builtIn.map(\.id))
     var mcpServers: [MCPServerConfig] = []
@@ -27,12 +29,11 @@ final class ProjectDraft {
 
     init(_ project: Project) {
         name = project.name
+        repositories = project.repositories
         environment = project.environment.kind
         switch project.environment {
-        case .local(let path): localPath = (path as NSString).abbreviatingWithTildeInPath
-        case .ssh(let host, let path):
-            sshHost = host
-            sshPath = path
+        case .local: break
+        case .ssh(let host): sshHost = host
         case .sandbox(let kit): sandboxKit = kit
         }
         if sshHost.isEmpty { sshHost = ProjectSetupCatalog.sshHosts().first ?? "" }
@@ -40,19 +41,60 @@ final class ProjectDraft {
         mcpServers = project.mcpServers
     }
 
-    /// The environment as chosen, for a local project in `localFolder`.
-    func projectEnvironment(localFolder: URL?, defaultName: String) -> ProjectEnvironment? {
+    /// The environment as chosen; nil while SSH has no host.
+    var projectEnvironment: ProjectEnvironment? {
         switch environment {
-        case .local:
-            return localFolder.map { .local(path: ProjectStore.path(of: $0)) }
+        case .local: return .local
         case .ssh:
             let host = sshHost.trimmingCharacters(in: .whitespaces)
-            guard !host.isEmpty else { return nil }
-            let path = sshPath.trimmingCharacters(in: .whitespaces)
-            return .ssh(host: host, path: path.isEmpty ? "~/src/\(defaultName)" : path)
-        case .sandbox:
-            return .sandbox(kit: sandboxKit.trimmingCharacters(in: .whitespaces))
+            return host.isEmpty ? nil : .ssh(host: host)
+        case .sandbox: return .sandbox(kit: sandboxKit.trimmingCharacters(in: .whitespaces))
         }
+    }
+
+    /// The repositories with their working copies in place for the chosen environment: on this Mac, git ones
+    /// without a folder yet are cloned into `cloneParent`; on an SSH host they get a path under `sshBase`.
+    /// Sandbox repositories keep theirs, and the sandbox clones what it needs when created.
+    func checkedOutRepositories(progress: (String) -> Void) async throws -> [ProjectRepository] {
+        var result: [ProjectRepository] = []
+        for var repository in repositories {
+            switch (environment, repository.source) {
+            case (.local, .folder(let path)):
+                repository.path = path
+            case (.local, .repository(let url)) where repository.path.isEmpty || !FileManager.default.fileExists(atPath: repository.path):
+                guard let parent = Self.folderURL(cloneParent) else { throw DraftError.noCloneFolder }
+                let destination = parent.appending(path: repository.name)
+                if FileManager.default.fileExists(atPath: destination.path) {
+                    throw DraftError.exists((ProjectStore.path(of: destination) as NSString).abbreviatingWithTildeInPath)
+                }
+                progress(String(localized: "Cloning \(repository.name)…"))
+                try await GitClone.clone(url, into: destination)
+                repository.path = ProjectStore.path(of: destination)
+            case (.ssh, _) where repository.path.isEmpty || repository.path.hasPrefix("/Users/"):
+                let base = sshBase.trimmingCharacters(in: .whitespaces)
+                repository.path = ((base.isEmpty ? "~/src" : base) as NSString).appendingPathComponent(repository.name)
+            default:
+                break
+            }
+            result.append(repository)
+        }
+        return result
+    }
+
+    enum DraftError: LocalizedError {
+        case noCloneFolder
+        case exists(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .noCloneFolder: String(localized: "Choose where to clone the repositories.")
+            case .exists(let path): String(localized: "\(path) already exists. Choose another folder or rename the repository.")
+            }
+        }
+    }
+
+    var hasGitRepositories: Bool {
+        repositories.contains { if case .repository = $0.source { true } else { false } }
     }
 
     var chosenAgentIDs: [String] {
@@ -65,22 +107,103 @@ final class ProjectDraft {
     }
 }
 
+/// The project's repositories: folders on this Mac and git repositories, the first one being the main one.
+struct RepositoriesSection: View {
+    @Bindable var draft: ProjectDraft
+    let projects: ProjectList
+    @State private var addingGit = false
+    @State private var gitAddress = ""
+
+    var body: some View {
+        Section {
+            if draft.repositories.isEmpty {
+                Text("Add a folder on this Mac or a git repository.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach($draft.repositories) { $repository in
+                HStack(spacing: 10) {
+                    Image(systemName: repository.source.symbol)
+                        .foregroundStyle(StudioColor.accent)
+                        .frame(width: 18)
+                    VStack(alignment: .leading, spacing: 2) {
+                        TextField("Name", text: $repository.name)
+                            .labelsHidden()
+                            .textFieldStyle(.plain)
+                        Text(verbatim: repository.source.summary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer()
+                    if repository.id == draft.repositories.first?.id, draft.repositories.count > 1 {
+                        Text("Main")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                    Button {
+                        draft.repositories.removeAll { $0.id == repository.id }
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Remove \(repository.name)")
+                }
+            }
+            .onMove { draft.repositories.move(fromOffsets: $0, toOffset: $1) }
+            HStack {
+                Button {
+                    if let folder = projects.chooseFolder(prompt: String(localized: "Add")) {
+                        let path = ProjectStore.path(of: folder)
+                        guard !draft.repositories.contains(where: { $0.source == .folder(path: path) }) else { return }
+                        draft.repositories.append(ProjectRepository(name: folder.lastPathComponent, source: .folder(path: path), path: path))
+                    }
+                } label: {
+                    Label("Add Folder…", systemImage: "folder.badge.plus")
+                }
+                Button {
+                    gitAddress = ""
+                    addingGit = true
+                } label: {
+                    Label("Add Git Repository…", systemImage: "plus")
+                }
+                .popover(isPresented: $addingGit, arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Git repository").font(.headline)
+                        TextField("Repository", text: $gitAddress, prompt: Text(verbatim: "ai-da-tech/ai-studio"))
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 320)
+                            .onSubmit(addGit)
+                        note("GitHub’s owner/repo, or any git URL. Cloning uses your git and its credentials.")
+                        HStack {
+                            Spacer()
+                            Button("Add", action: addGit)
+                                .keyboardShortcut(.defaultAction)
+                                .disabled(RepositoryAddress(gitAddress) == nil)
+                        }
+                    }
+                    .padding(14)
+                }
+            }
+        } header: {
+            Text("Repositories")
+        } footer: {
+            Text("Agents work across all of them. Drag to reorder; the first is the main one.")
+        }
+    }
+
+    private func addGit() {
+        guard let address = RepositoryAddress(gitAddress) else { return }
+        addingGit = false
+        guard !draft.repositories.contains(where: { $0.source == .repository(url: address.url) }) else { return }
+        draft.repositories.append(ProjectRepository(name: address.name, source: .repository(url: address.url), path: ""))
+    }
+}
+
 /// Where the project runs: this Mac, an SSH host or a Docker sandbox, with what each needs.
 struct EnvironmentSection: View {
     @Bindable var draft: ProjectDraft
     let projects: ProjectList
-    /// What a local project's folder means here.
-    let localMode: LocalMode
-    let projectName: String
-
-    enum LocalMode {
-        /// A new project from a folder: agents work in it.
-        case existingFolder
-        /// A new project from a repository: cloned into a parent folder.
-        case clone
-        /// An existing project: its folder can be changed.
-        case editFolder
-    }
 
     private let sshHosts = ProjectSetupCatalog.sshHosts()
 
@@ -102,16 +225,11 @@ struct EnvironmentSection: View {
     }
 
     @ViewBuilder private var local: some View {
-        switch localMode {
-        case .existingFolder:
-            note("Agents work in the folder itself, and every write and command asks first.")
-        case .clone:
+        if draft.repositories.contains(where: { if case .repository = $0.source { $0.path.isEmpty } else { false } }) {
             FolderField(title: "Clone into", path: $draft.cloneParent, projects: projects)
-            let destination = ((draft.cloneParent as NSString).appendingPathComponent(projectName) as NSString).abbreviatingWithTildeInPath
-            note("Cloned to \(destination). Agents work there, and every write and command asks first.")
-        case .editFolder:
-            FolderField(title: "Folder", path: $draft.localPath, projects: projects)
-            note("Agents work in the folder itself, and every write and command asks first.")
+            note("Git repositories are cloned there, each into a folder named after it. Agents work in the folders, and every write and command asks first.")
+        } else {
+            note("Agents work in the folders themselves, and every write and command asks first.")
         }
     }
 
@@ -123,14 +241,14 @@ struct EnvironmentSection: View {
                 ForEach(Array(Set(sshHosts + [draft.sshHost]).filter { !$0.isEmpty }).sorted(), id: \.self) { Text(verbatim: $0).tag($0) }
             }
         }
-        TextField("Folder on the host", text: $draft.sshPath, prompt: Text(verbatim: "~/src/\(projectName)"))
-        note("Files and commands go over SSH with your keys. Works from stage 3.5.")
+        TextField("Folder on the host", text: $draft.sshBase, prompt: Text(verbatim: "~/src"))
+        note("Each repository goes into a folder named after it there. Files and commands go over SSH with your keys. Works from stage 3.5.")
     }
 
     @ViewBuilder private var sandbox: some View {
         TextField("Kit", text: $draft.sandboxKit, prompt: Text(verbatim: "shell"))
         SandboxesStatusRow()
-        note("A Docker Sandbox (sbx): a microVM with a private clone of the project, so agents may run anything inside; their commits come back through the sandbox’s git remote. Create it from the project’s page.")
+        note("A Docker Sandbox (sbx): a microVM with private clones of the repositories, so agents may run anything inside; their commits come back through the sandbox’s git remote. Create it from the project’s page.")
     }
 }
 

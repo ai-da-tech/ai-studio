@@ -98,14 +98,16 @@ public struct ProjectSandbox: Sendable {
         return "shell"
     }
 
-    /// The folder on this Mac the sandbox is made from: the project's folder, or where a repository
-    /// project is checked out for it.
-    public var hostFolder: URL {
-        switch project.source {
-        case .folder(let path):
-            URL(filePath: path, directoryHint: .isDirectory)
-        case .repository:
-            URL.applicationSupportDirectory.appending(path: "AI Studio/Checkouts/\(name)", directoryHint: .isDirectory)
+    /// The folders on this Mac the sandbox is made from, one per repository: a repository's own folder, or
+    /// where one from a git URL is checked out for it.
+    public var hostFolders: [URL] {
+        project.repositories.map { repository in
+            switch repository.source {
+            case .folder(let path):
+                URL(filePath: path, directoryHint: .isDirectory)
+            case .repository:
+                URL.applicationSupportDirectory.appending(path: "AI Studio/Checkouts/\(name)/\(repository.name)", directoryHint: .isDirectory)
+            }
         }
     }
 
@@ -129,17 +131,23 @@ public struct ProjectSandbox: Sendable {
         }
     }
 
-    /// Creates the sandbox. A repository project is first cloned on this Mac, so the user's credentials stay here.
+    /// Creates the sandbox. Repositories from git URLs are first cloned on this Mac, so the user's credentials
+    /// stay here. The main repository becomes a private clone inside the sandbox when it is a git repository;
+    /// the others join it as further workspaces.
     public func create(progress: @Sendable (String) -> Void = { _ in }) async throws {
-        let folder = hostFolder
-        if case .repository(let url) = project.source, !FileManager.default.fileExists(atPath: folder.path) {
-            progress(String(localized: "Cloning the repository…"))
-            try await GitClone.clone(url, into: folder)
+        let folders = hostFolders
+        for (repository, folder) in zip(project.repositories, folders) {
+            if case .repository(let url) = repository.source, !FileManager.default.fileExists(atPath: folder.path) {
+                progress(String(localized: "Cloning \(repository.name)…"))
+                try await GitClone.clone(url, into: folder)
+            }
         }
-        let isRepository = FileManager.default.fileExists(atPath: folder.appending(path: ".git").path)
+        guard let main = folders.first else { throw DockerSandboxes.Failure(output: String(localized: "The project has no repository.")) }
+        let isRepository = FileManager.default.fileExists(atPath: main.appending(path: ".git").path)
         progress(String(localized: "Creating the sandbox…"))
         try await DockerSandboxes.checked(
-            ["create", "--name", name, "--no-progress"] + (isRepository ? ["--clone"] : []) + [kit, folder.path(percentEncoded: false)],
+            ["create", "--name", name, "--no-progress"] + (isRepository ? ["--clone"] : []) + [kit]
+                + folders.map { $0.path(percentEncoded: false) },
             timeout: .seconds(1800)
         )
     }

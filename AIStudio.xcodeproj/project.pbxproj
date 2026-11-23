@@ -13,7 +13,7 @@
 		AA00000000000000000000E4 /* BuiltinTools in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000E5 /* BuiltinTools */; };
 		AA00000000000000000000E6 /* Store in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000E7 /* Store */; };
 		AA00000000000000000000E8 /* Environments in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000E9 /* Environments */; };
-		AA00000000000000000000EA /* CodeHighlighting in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000EB /* CodeHighlighting */; };
+		AA00000000000000000000EA /* CodeEditing in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000EB /* CodeEditing */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -43,7 +43,7 @@
 				AA00000000000000000000E4 /* BuiltinTools in Frameworks */,
 				AA00000000000000000000E6 /* Store in Frameworks */,
 				AA00000000000000000000E8 /* Environments in Frameworks */,
-				AA00000000000000000000EA /* CodeHighlighting in Frameworks */,
+				AA00000000000000000000EA /* CodeEditing in Frameworks */,
 				AA00000000000000000000E2 /* Providers in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -93,7 +93,7 @@
 				AA00000000000000000000E5 /* BuiltinTools */,
 				AA00000000000000000000E7 /* Store */,
 				AA00000000000000000000E9 /* Environments */,
-				AA00000000000000000000EB /* CodeHighlighting */,
+				AA00000000000000000000EB /* CodeEditing */,
 				AA00000000000000000000E3 /* Providers */,
 			);
 			productName = AIStudio;
@@ -299,9 +299,9 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = Environments;
 		};
-		AA00000000000000000000EB /* CodeHighlighting */ = {
+		AA00000000000000000000EB /* CodeEditing */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = CodeHighlighting;
+			productName = CodeEditing;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

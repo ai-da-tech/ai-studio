@@ -76,8 +76,11 @@ func notRepositoryAddresses(text: String) {
     let projects = try StudioDatabase().projects
     let added = try projects.add(Project(
         name: "ai-studio",
-        source: .repository(url: "https://github.com/ai-da-tech/ai-studio"),
-        environment: .ssh(host: "build-mac", path: "~/src/ai-studio"),
+        repositories: [
+            ProjectRepository(name: "ai-studio", source: .repository(url: "https://github.com/ai-da-tech/ai-studio"), path: "~/src/ai-studio"),
+            ProjectRepository(name: "ai-editor", source: .repository(url: "https://github.com/ai-da-tech/ai-editor"), path: "~/src/ai-editor"),
+        ],
+        environment: .ssh(host: "build-mac"),
         agentIDs: ["dev", "review"],
         mcpServers: [MCPServerConfig(name: "github", transport: .http(url: "https://api.githubcopilot.com/mcp/", headers: [:]))]
     ))
@@ -87,10 +90,10 @@ func notRepositoryAddresses(text: String) {
 
 @Test func theSameSourceInAnotherEnvironmentIsAnotherProject() throws {
     let projects = try StudioDatabase().projects
-    let source = ProjectSource.repository(url: "https://github.com/ai-da-tech/ai-studio")
-    let local = try projects.add(Project(name: "ai-studio", source: source, environment: .local(path: "/tmp/ai-studio")))
-    let sandbox = try projects.add(Project(name: "ai-studio", source: source, environment: .sandbox(kit: "")))
-    let again = try projects.add(Project(name: "renamed", source: source, environment: .sandbox(kit: "")))
+    let repositories = [ProjectRepository(name: "ai-studio", source: .repository(url: "https://github.com/ai-da-tech/ai-studio"), path: "/tmp/ai-studio")]
+    let local = try projects.add(Project(name: "ai-studio", repositories: repositories, environment: .local))
+    let sandbox = try projects.add(Project(name: "ai-studio", repositories: repositories, environment: .sandbox(kit: "")))
+    let again = try projects.add(Project(name: "renamed", repositories: repositories.map { var copy = $0; copy.id = UUID(); return copy }, environment: .sandbox(kit: "")))
     #expect(local.id != sandbox.id)
     #expect(again.id == sandbox.id)
     #expect(try projects.all().count == 2)
@@ -112,8 +115,10 @@ func notRepositoryAddresses(text: String) {
     }
     try old.close()
     let project = try #require(try StudioDatabase(url: url).projects.all().first)
-    #expect(project.source == .folder(path: "/tmp/kept"))
-    #expect(project.environment == .local(path: "/tmp/kept"))
+    #expect(project.repositories.map(\.source) == [.folder(path: "/tmp/kept")])
+    #expect(project.repositories.map(\.path) == ["/tmp/kept"])
+    #expect(project.repositories.first?.name == "kept")
+    #expect(project.environment == .local)
     #expect(project.agentIDs == ["default"])
     #expect(project.mcpServers.isEmpty)
 }
@@ -122,14 +127,14 @@ func notRepositoryAddresses(text: String) {
     let projects = try StudioDatabase().projects
     var project = try projects.addLocal(folder: URL(filePath: "/tmp/edited"))
     project.name = "Edited"
-    project.source = .repository(url: "https://example.com/other")
+    project.repositories.append(ProjectRepository(name: "other", source: .repository(url: "https://example.com/other"), path: ""))
     project.environment = .sandbox(kit: "claude")
     project.agentIDs = ["dev"]
     project.mcpServers = [MCPServerConfig(name: "files", transport: .stdio(command: "npx", args: ["server"], env: [:]))]
     try projects.update(project)
     let stored = try #require(try projects.all().first)
     #expect(stored.name == "Edited")
-    #expect(stored.source == .folder(path: "/tmp/edited"))
+    #expect(stored.repositories.map(\.name) == ["edited", "other"])
     #expect(stored.environment == .sandbox(kit: "claude"))
     #expect(stored.agentIDs == ["dev"])
     #expect(stored.mcpServers == project.mcpServers)
@@ -177,4 +182,38 @@ func notRepositoryAddresses(text: String) {
     }
     try old.close()
     #expect(try StudioDatabase(url: url).projects.all().first?.environment == .sandbox(kit: ""))
+}
+
+@Test func aVersionFiveProjectBecomesOneRepository() throws {
+    let url = URL.temporaryDirectory.appending(path: "studio-\(UUID().uuidString)").appending(path: "studio.sqlite")
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    let old = try DatabaseQueue(path: url.path)
+    try old.write { db in
+        try db.execute(sql: """
+            CREATE TABLE grdb_migrations (identifier TEXT NOT NULL PRIMARY KEY);
+            INSERT INTO grdb_migrations VALUES ('v1: projects'), ('v2: project source, agents and MCP servers'),
+                ('v3: MCP server configs'), ('v4: sandboxes are Docker Sandboxes kits'), ('v5: tasks');
+            CREATE TABLE project (id BLOB PRIMARY KEY, name TEXT NOT NULL, environment TEXT NOT NULL, createdAt DATETIME NOT NULL,
+                source TEXT NOT NULL DEFAULT '{}', agentIDs TEXT NOT NULL DEFAULT '["default"]', mcpServers TEXT NOT NULL DEFAULT '[]');
+            CREATE TABLE task (id BLOB PRIMARY KEY, projectID BLOB NOT NULL REFERENCES project(id) ON DELETE CASCADE, title TEXT NOT NULL,
+                details TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, source TEXT NOT NULL, assignee TEXT, createdAt DATETIME NOT NULL, updatedAt DATETIME NOT NULL);
+            CREATE TABLE taskEntry (id BLOB PRIMARY KEY, taskID BLOB NOT NULL REFERENCES task(id) ON DELETE CASCADE, kind TEXT NOT NULL, at DATETIME NOT NULL);
+            INSERT INTO project VALUES (randomblob(16), 'local', '{"local":{"path":"/tmp/local"}}', '2026-11-23 15:00:00.000',
+                '{"folder":{"path":"/tmp/local"}}', '["default"]', '[]');
+            INSERT INTO project VALUES (randomblob(16), 'remote', '{"ssh":{"host":"build-mac","path":"~/src/remote"}}', '2026-11-23 15:00:00.000',
+                '{"repository":{"url":"https://github.com/x/remote"}}', '["default"]', '[]');
+            """)
+    }
+    try old.close()
+    let projects = try StudioDatabase(url: url).projects.all()
+    let local = try #require(projects.first { $0.name == "local" })
+    #expect(local.environment == .local)
+    #expect(local.repositories.map(\.name) == ["local"])
+    #expect(local.repositories.map(\.source) == [.folder(path: "/tmp/local")])
+    #expect(local.repositories.map(\.path) == ["/tmp/local"])
+    let remote = try #require(projects.first { $0.name == "remote" })
+    #expect(remote.environment == .ssh(host: "build-mac"))
+    #expect(remote.repositories.map(\.source) == [.repository(url: "https://github.com/x/remote")])
+    #expect(remote.repositories.map(\.path) == ["~/src/remote"])
 }

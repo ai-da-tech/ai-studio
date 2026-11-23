@@ -634,16 +634,6 @@
         }
       }
     },
-    "Step 1 of 2 · Where the code comes from": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Шаг 1 из 2 · Откуда код"
-          }
-        }
-      }
-    },
     "Step 2 of 2 · Where it runs and who works on it": {
       "localizations": {
         "ru": {
@@ -654,42 +644,12 @@
         }
       }
     },
-    "Source": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Источник"
-          }
-        }
-      }
-    },
-    "Folder on this Mac": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Папка на этом Mac"
-          }
-        }
-      }
-    },
     "Git repository": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Git-репозиторий"
-          }
-        }
-      }
-    },
-    "Folder": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Папка"
           }
         }
       }
@@ -794,26 +754,6 @@
         }
       }
     },
-    "Cloned to %@. Agents work there, and every write and command asks first.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Клон будет в %@. Агенты работают там, а каждая запись и команда — с вашего разрешения."
-          }
-        }
-      }
-    },
-    "Agents work in the folder itself, and every write and command asks first.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Агенты работают прямо в этой папке, а каждая запись и команда — с вашего разрешения."
-          }
-        }
-      }
-    },
     "Host": {
       "localizations": {
         "ru": {
@@ -830,26 +770,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Папка на хосте"
-          }
-        }
-      }
-    },
-    "Files and commands go over SSH with your keys. Works from stage 3.5.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Файлы и команды идут по SSH с вашими ключами. Заработает на этапе 3.5."
-          }
-        }
-      }
-    },
-    "Cloning…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Клонирую…"
           }
         }
       }
@@ -1030,16 +950,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Изменить проект"
-          }
-        }
-      }
-    },
-    "Where it runs, who works on it and which MCP servers they use": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Где работает, кто над ним работает и какие MCP-серверы используют"
           }
         }
       }
@@ -1354,16 +1264,6 @@
         }
       }
     },
-    "A Docker Sandbox (sbx): a microVM with a private clone of the project, so agents may run anything inside; their commits come back through the sandbox’s git remote. Create it from the project’s page.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Docker Sandbox (sbx): микро-ВМ с приватным клоном проекта — внутри агентам можно всё, а их коммиты возвращаются через git-remote песочницы. Создаётся на странице проекта."
-          }
-        }
-      }
-    },
     "Checking Docker Sandboxes…": {
       "localizations": {
         "ru": {
@@ -1600,16 +1500,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Песочница: %@"
-          }
-        }
-      }
-    },
-    "Cloning the repository…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Клонирую репозиторий…"
           }
         }
       }
@@ -2170,6 +2060,236 @@
           "stringUnit": {
             "state": "translated",
             "value": "Панель файлов"
+          }
+        }
+      }
+    },
+    "Save changes to %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить изменения в %@?"
+          }
+        }
+      }
+    },
+    "Don’t Save": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не сохранять"
+          }
+        }
+      }
+    },
+    "Your changes are lost if you don’t save them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если не сохранить, изменения пропадут."
+          }
+        }
+      }
+    },
+    "The image can’t be read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать изображение."
+          }
+        }
+      }
+    },
+    "Step 1 of 2 · Its repositories": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаг 1 из 2 · Репозитории"
+          }
+        }
+      }
+    },
+    "Named after the main repository unless you name it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если не задать название, проект назовётся по главному репозиторию."
+          }
+        }
+      }
+    },
+    "Add a folder on this Mac or a git repository.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте папку на этом Mac или git-репозиторий."
+          }
+        }
+      }
+    },
+    "Main": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Главный"
+          }
+        }
+      }
+    },
+    "Add": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить"
+          }
+        }
+      }
+    },
+    "Add Folder…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить папку…"
+          }
+        }
+      }
+    },
+    "Add Git Repository…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить git-репозиторий…"
+          }
+        }
+      }
+    },
+    "Repositories": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозитории"
+          }
+        }
+      }
+    },
+    "Agents work across all of them. Drag to reorder; the first is the main one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты работают во всех. Порядок меняется перетаскиванием; первый — главный."
+          }
+        }
+      }
+    },
+    "Git repositories are cloned there, each into a folder named after it. Agents work in the folders, and every write and command asks first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git-репозитории клонируются туда, каждый в папку со своим именем. Агенты работают в этих папках, а каждая запись и команда — с вашего разрешения."
+          }
+        }
+      }
+    },
+    "Agents work in the folders themselves, and every write and command asks first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты работают прямо в этих папках, а каждая запись и команда — с вашего разрешения."
+          }
+        }
+      }
+    },
+    "Each repository goes into a folder named after it there. Files and commands go over SSH with your keys. Works from stage 3.5.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый репозиторий кладётся туда в папку со своим именем. Файлы и команды идут по SSH с вашими ключами. Заработает на этапе 3.5."
+          }
+        }
+      }
+    },
+    "A Docker Sandbox (sbx): a microVM with private clones of the repositories, so agents may run anything inside; their commits come back through the sandbox’s git remote. Create it from the project’s page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Sandbox (sbx): микро-ВМ с приватными клонами репозиториев — внутри агентам можно всё, а их коммиты возвращаются через git-remote песочницы. Создаётся на странице проекта."
+          }
+        }
+      }
+    },
+    "Cloning %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клонирую %@…"
+          }
+        }
+      }
+    },
+    "Choose where to clone the repositories.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите, куда клонировать репозитории."
+          }
+        }
+      }
+    },
+    "%@ already exists. Choose another folder or rename the repository.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ уже существует. Выберите другую папку или переименуйте репозиторий."
+          }
+        }
+      }
+    },
+    "Its repositories, where it runs, who works on it and which MCP servers they use": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозитории, где работает, кто над ним работает и какие MCP-серверы используют"
+          }
+        }
+      }
+    },
+    "Saving…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохраняю…"
+          }
+        }
+      }
+    },
+    "The project has no repository.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У проекта нет ни одного репозитория."
           }
         }
       }

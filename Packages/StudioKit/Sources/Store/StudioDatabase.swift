@@ -89,6 +89,24 @@ public final class StudioDatabase: Sendable {
                 table.column("at", .datetime).notNull()
             }
         }
+        migrator.registerMigration("v6: projects span repositories") { db in
+            try db.alter(table: Project.databaseTableName) { table in
+                table.add(column: "repositories", .jsonText).notNull().defaults(to: "[]")
+            }
+            // The project's one source becomes its one repository, at the path its environment held.
+            try db.execute(sql: """
+                UPDATE project SET repositories = json_array(json_object(
+                    'id', (SELECT upper(substr(h, 1, 8) || '-' || substr(h, 9, 4) || '-' || substr(h, 13, 4) || '-' || substr(h, 17, 4) || '-' || substr(h, 21, 12))
+                           FROM (SELECT hex(randomblob(16)) AS h)),
+                    'name', name,
+                    'source', json(source),
+                    'path', coalesce(json_extract(environment, '$.local.path'), json_extract(environment, '$.ssh.path'), json_extract(source, '$.folder.path'), '')
+                ));
+                UPDATE project SET environment = json_object('local', json_object()) WHERE json_extract(environment, '$.local') IS NOT NULL;
+                UPDATE project SET environment = json_object('ssh', json_object('host', json_extract(environment, '$.ssh.host')))
+                    WHERE json_extract(environment, '$.ssh') IS NOT NULL;
+                """)
+        }
         return migrator
     }
 }

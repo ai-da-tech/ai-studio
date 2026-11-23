@@ -6,8 +6,10 @@ import Testing
     let projects = try StudioDatabase().projects
     let project = try projects.addLocal(folder: URL(filePath: "/Users/me/Sources/ai-studio/"))
     #expect(project.name == "ai-studio")
-    #expect(project.source == .folder(path: "/Users/me/Sources/ai-studio"))
-    #expect(project.environment == .local(path: "/Users/me/Sources/ai-studio"))
+    #expect(project.repositories.map(\.source) == [.folder(path: "/Users/me/Sources/ai-studio")])
+    #expect(project.repositories.map(\.path) == ["/Users/me/Sources/ai-studio"])
+    #expect(project.environment == .local)
+    #expect(project.localFolders.map(\.path) == ["/Users/me/Sources/ai-studio"])
     #expect(try projects.all() == [project])
 }
 

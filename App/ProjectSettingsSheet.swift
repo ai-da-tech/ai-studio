@@ -2,13 +2,14 @@ import Store
 import StudioArt
 import SwiftUI
 
-/// The Edit Project window: the project's name, where it runs, its agents and MCP servers.
-/// Where its code came from stays as it was added.
+/// The Edit Project window: the project's name and repositories, where it runs, its agents and MCP servers.
 struct ProjectSettingsSheet: View {
     let project: Project
     let projects: ProjectList
     let finish: () -> Void
     @State private var draft: ProjectDraft
+    @State private var progress: String?
+    @State private var errorMessage: String?
 
     init(project: Project, projects: ProjectList, finish: @escaping () -> Void) {
         self.project = project
@@ -19,63 +20,63 @@ struct ProjectSettingsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SheetHeader(title: "Edit Project", subtitle: "Where it runs, who works on it and which MCP servers they use")
+            SheetHeader(title: "Edit Project", subtitle: "Its repositories, where it runs, who works on it and which MCP servers they use")
             Divider()
             Form {
                 Section {
                     TextField("Name", text: $draft.name)
-                    LabeledContent("Source") {
-                        Text(verbatim: project.source.summary)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                    }
                 }
-                EnvironmentSection(draft: draft, projects: projects, localMode: .editFolder, projectName: project.name)
+                RepositoriesSection(draft: draft, projects: projects)
+                EnvironmentSection(draft: draft, projects: projects)
                 AgentsSection(draft: draft)
-                MCPSection(draft: draft, projectFolder: projects.localFolder(of: project))
+                MCPSection(draft: draft, projectFolder: project.localFolders.first)
             }
             .formStyle(.grouped)
             Divider()
             HStack {
-                if let errorMessage = projects.errorMessage {
-                    Text(verbatim: errorMessage)
+                if let message = errorMessage ?? projects.errorMessage {
+                    Text(verbatim: message)
                         .font(.caption)
                         .foregroundStyle(StudioColor.failure)
+                        .lineLimit(3)
                 }
                 Spacer()
+                if let progress {
+                    ProgressView().controlSize(.small)
+                    Text(verbatim: progress).foregroundStyle(.secondary)
+                }
                 Button("Cancel", role: .cancel, action: finish)
                     .keyboardShortcut(.cancelAction)
-                Button("Save") {
-                    if save() { finish() }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canSave)
+                Button("Save") { Task { await save() } }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canSave)
             }
             .padding(16)
         }
-        .frame(width: 580, height: 640)
-    }
-
-    private var localFolder: URL? {
-        ProjectDraft.folderURL(draft.localPath)
+        .frame(width: 600, height: 700)
+        .disabled(progress != nil)
     }
 
     private var canSave: Bool {
-        guard !draft.name.trimmingCharacters(in: .whitespaces).isEmpty, !draft.agentIDs.isEmpty else { return false }
-        if draft.environment == .local {
-            var isFolder: ObjCBool = false
-            return localFolder.map { FileManager.default.fileExists(atPath: $0.path, isDirectory: &isFolder) && isFolder.boolValue } ?? false
-        }
-        return draft.projectEnvironment(localFolder: nil, defaultName: project.name) != nil
+        !draft.name.trimmingCharacters(in: .whitespaces).isEmpty && !draft.repositories.isEmpty
+            && !draft.agentIDs.isEmpty && draft.projectEnvironment != nil
     }
 
-    private func save() -> Bool {
-        guard let environment = draft.projectEnvironment(localFolder: localFolder, defaultName: project.name) else { return false }
-        var edited = project
-        edited.name = draft.name
-        edited.environment = environment
-        edited.agentIDs = draft.chosenAgentIDs
-        edited.mcpServers = draft.mcpServers
-        return projects.update(edited)
+    private func save() async {
+        guard let environment = draft.projectEnvironment else { return }
+        errorMessage = nil
+        progress = String(localized: "Saving…")
+        defer { progress = nil }
+        do {
+            var edited = project
+            edited.name = draft.name
+            edited.repositories = try await draft.checkedOutRepositories { progress = $0 }
+            edited.environment = environment
+            edited.agentIDs = draft.chosenAgentIDs
+            edited.mcpServers = draft.mcpServers
+            if projects.update(edited) { finish() }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }

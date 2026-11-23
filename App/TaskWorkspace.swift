@@ -81,9 +81,8 @@ final class TaskWorkspace {
     /// The task's conversation with its agents, made the first time it is asked for.
     func session(for task: ProjectTask) -> AgentSession {
         if let session = sessions[task.id] { return session }
-        let folder: URL? = if case .local(let path) = project.environment { URL(filePath: path) } else { nil }
         let agent = agents.first { $0.id == task.assignee } ?? agents.first(where: { $0.id == "dev" }) ?? agents[0]
-        let session = AgentSession(agent: agent, folder: folder)
+        let session = AgentSession(agent: agent, folders: project.localFolders)
         let taskID = task.id
         session.briefing = { [weak self] in
             guard let self, let task = self.task(taskID) else { return nil }

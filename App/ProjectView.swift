@@ -15,7 +15,9 @@ struct ProjectView: View {
     let edit: () -> Void
     let newTask: () -> Void
     @State private var panel = Panel.files
-    @State private var openFiles: [URL] = []
+    @State private var files = OpenFiles()
+    /// The tab waiting for the user to say what to do with its unsaved changes.
+    @State private var closing: URL?
     @State private var activeTab = Tab.tasks
     @State private var treeSelection: URL?
     @AppStorage("ShowsProjectPanel") private var showsPanel = true
@@ -30,14 +32,14 @@ struct ProjectView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                TabBar(openFiles: openFiles, task: taskID.flatMap(workspace.task), active: $activeTab, close: close)
+                TabBar(files: files, task: taskID.flatMap(workspace.task), active: $activeTab, close: close)
                 Spacer(minLength: 8)
                 Label { Text(verbatim: project.environment.summary) } icon: { Image(systemName: project.environment.symbol) }
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .help(Text(verbatim: project.source.summary))
+                    .help(Text(verbatim: project.repositories.map(\.name).joined(separator: ", ")))
                 Button(action: edit) {
                     Image(systemName: "slider.horizontal.3")
                 }
@@ -59,6 +61,19 @@ struct ProjectView: View {
             }
             .frame(height: 36)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                .confirmationDialog("Save changes to \(closing?.lastPathComponent ?? "")?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } })) {
+                    Button("Save") {
+                        if let url = closing, files.buffer(url)?.save() == true { forceClose(url) }
+                        closing = nil
+                    }
+                    Button("Don’t Save", role: .destructive) {
+                        if let url = closing { forceClose(url) }
+                        closing = nil
+                    }
+                    Button("Cancel", role: .cancel) { closing = nil }
+                } message: {
+                    Text("Your changes are lost if you don’t save them.")
+                }
             if showsPanel {
                 RememberedSplit(storageKey: "ProjectPanelFraction", minLeading: 420, minTrailing: 240) {
                     center
@@ -74,29 +89,38 @@ struct ProjectView: View {
         .task(id: project.id) {
             try? await Task.sleep(for: .milliseconds(500))
             if UserDefaults.standard.bool(forKey: "StudioDemo") { taskID = workspace.tasks.first(where: { $0.status == .review })?.id }
-            if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = filesRoot {
+            if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = fileRoots.first {
                 treeSelection = root.appending(path: path)
             }
         }
         #endif
         .onChange(of: project.id) {
-            openFiles = []
+            files.closeAll()
             activeTab = .tasks
             treeSelection = nil
         }
         .onChange(of: taskID) { activeTab = .tasks }
         .onChange(of: treeSelection) { _, url in
             guard let url else { return }
-            if !openFiles.contains(url) { openFiles.append(url) }
+            files.open(url)
             activeTab = .file(url)
         }
     }
 
+    /// Closes a tab, asking first when its file has unsaved changes.
     private func close(_ url: URL) {
-        guard let index = openFiles.firstIndex(of: url) else { return }
-        openFiles.remove(at: index)
+        if files.isDirty(url) {
+            closing = url
+        } else {
+            forceClose(url)
+        }
+    }
+
+    private func forceClose(_ url: URL) {
+        guard let index = files.urls.firstIndex(of: url) else { return }
+        files.close(url)
         if activeTab == .file(url) {
-            activeTab = openFiles.isEmpty ? .tasks : .file(openFiles[min(index, openFiles.count - 1)])
+            activeTab = files.urls.isEmpty ? .tasks : .file(files.urls[min(index, files.urls.count - 1)])
         }
         if treeSelection == url { treeSelection = nil }
     }
@@ -115,19 +139,19 @@ struct ProjectView: View {
             }
             .opacity(activeTab == .tasks ? 1 : 0)
             .allowsHitTesting(activeTab == .tasks)
-            if case .file(let url) = activeTab, let root = filesRoot {
-                FileViewer(url: url, root: root)
+            if case .file(let url) = activeTab {
+                FileViewer(url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files)
             }
         }
     }
 
-    /// The folder on this Mac whose files the panel shows.
-    private var filesRoot: URL? {
+    /// The folders on this Mac whose files the panel shows, one per repository: the working copies, or for a
+    /// sandbox project the folders it is made from.
+    private var fileRoots: [URL] {
         switch project.environment {
-        case .local(let path): URL(filePath: path, directoryHint: .isDirectory)
-        case .sandbox:
-            FileManager.default.fileExists(atPath: ProjectSandbox(project: project).hostFolder.path) ? ProjectSandbox(project: project).hostFolder : nil
-        case .ssh: nil
+        case .local: project.localFolders
+        case .sandbox: ProjectSandbox(project: project).hostFolders.filter { FileManager.default.fileExists(atPath: $0.path) }
+        case .ssh: []
         }
     }
 
@@ -142,8 +166,8 @@ struct ProjectView: View {
             .padding(10)
             switch panel {
             case .files:
-                if let root = filesRoot {
-                    FileTree(root: root, selection: $treeSelection)
+                if !fileRoots.isEmpty {
+                    FileTree(roots: fileRoots, selection: $treeSelection)
                 } else {
                     note("The files of an SSH project show here once SSH arrives (stage 3.5).")
                         .multilineTextAlignment(.center)
@@ -171,7 +195,7 @@ struct ProjectView: View {
 
 /// The chat and the open files, as tabs; ⌘W closes the open file.
 private struct TabBar: View {
-    let openFiles: [URL]
+    let files: OpenFiles
     /// The task the first tab shows, if one is chosen.
     let task: ProjectTask?
     @Binding var active: ProjectView.Tab
@@ -181,7 +205,7 @@ private struct TabBar: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
                 tab(.tasks, title: task.map { Text(verbatim: $0.title) } ?? Text("Tasks"), symbol: "checklist", closable: nil)
-                ForEach(openFiles, id: \.self) { url in
+                ForEach(files.urls, id: \.self) { url in
                     tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: FileEntry(url: url, isFolder: false).symbol, closable: url)
                 }
             }
@@ -213,9 +237,11 @@ private struct TabBar: View {
                 Button {
                     close(closable)
                 } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                    // A dot while the file has unsaved changes, as editors mark them.
+                    Image(systemName: files.isDirty(closable) ? "circle.fill" : "xmark")
+                        .font(.system(size: files.isDirty(closable) ? 7 : 9, weight: .semibold))
+                        .foregroundStyle(files.isDirty(closable) ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
+                        .frame(width: 12, height: 12)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Close \(closable.lastPathComponent)")
@@ -305,15 +331,20 @@ private struct EnvironmentCard: View {
                 Text(project.environment.kindTitle)
                     .font(.body.weight(.semibold))
                 Text(verbatim: project.environment.summary)
-                    .font(.callout.monospaced())
+                    .font(.callout)
                     .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .truncationMode(.middle)
-                    .lineLimit(1)
-                Text(verbatim: project.source.summary)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .textSelection(.enabled)
+                ForEach(project.repositories) { repository in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Label(repository.name, systemImage: repository.source.symbol)
+                            .font(.callout.weight(.medium))
+                        Text(verbatim: repository.path.isEmpty ? repository.source.summary : (repository.path as NSString).abbreviatingWithTildeInPath)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .truncationMode(.middle)
+                            .lineLimit(1)
+                    }
+                }
                 if project.environment.kind == .ssh {
                     Text("Agents start working here with stage 3.5.")
                         .font(.caption)
@@ -321,7 +352,7 @@ private struct EnvironmentCard: View {
                 }
             }
             Spacer()
-            if projects.localFolder(of: project) != nil {
+            if !project.localFolders.isEmpty {
                 Button("Show in Finder") { projects.revealInFinder(project) }
             }
         }
@@ -359,11 +390,11 @@ private struct ChipGroup: View {
 }
 
 extension ProjectEnvironment {
-    /// Where the files are, in one line, with the home folder shortened to `~`.
+    /// Where the project runs, in one line.
     var summary: String {
         switch self {
-        case .local(let path): (path as NSString).abbreviatingWithTildeInPath
-        case .ssh(let host, let path): "\(host):\(path)"
+        case .local: String(localized: "This Mac")
+        case .ssh(let host): "ssh · \(host)"
         case .sandbox(let kit): "sbx · \(kit.isEmpty ? "shell" : kit)"
         }
     }
@@ -378,7 +409,7 @@ extension ProjectEnvironment {
 
     var symbol: String {
         switch self {
-        case .local: "folder"
+        case .local: "laptopcomputer"
         case .ssh: "server.rack"
         case .sandbox: "shippingbox"
         }
@@ -386,6 +417,13 @@ extension ProjectEnvironment {
 }
 
 extension ProjectSource {
+    var symbol: String {
+        switch self {
+        case .folder: "folder"
+        case .repository: "arrow.triangle.branch"
+        }
+    }
+
     var summary: String {
         switch self {
         case .folder(let path): String(localized: "From the folder \((path as NSString).abbreviatingWithTildeInPath)")
