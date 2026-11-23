@@ -26,7 +26,8 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 | Concept | Meaning |
 |---|---|
 | Project | A folder or repository and where it runs: instructions (`AGENTS.md`), default agents, MCP tools, memory and one environment. |
-| Task | A unit of work in a project: goal, agents, branch, diff, status (queued → running → waiting for you → review → done). Runs in the project's environment. Opening a task opens its chat and diff. |
+| Task | A unit of work in a project: title, description, status (queued → running → waiting for you → review → done), and its context — the conversation, notes, files touched, diff and which agent did what. Any task can be given to any of the project's agents; when one is done, the task with its whole context passes to the next (`@dev` → `@review` → back), as in Orca. Created by the user or by a task-source MCP server. Runs in the project's environment. |
+| Task source | An MCP server that creates and updates tasks on its own — from GitHub issues, Linear, Jira, failing CI, review comments… AI Studio ships a set of them; a project turns on the ones it wants. |
 | Environment | Where a project's files live and its commands run, chosen per project: **local** (a folder on this Mac), **SSH** (a folder on a remote machine) or **sandbox** (a container with a private clone: Docker now, Apple Containerization later). Tools (files, shell, git) go through it. |
 | Orchestrator | `@lead`: turns a goal into tasks, assigns agents, runs tasks in parallel and brings to the user only what needs a decision. |
 | Agent | A profile: model, instructions, allowed tools, step and cost limits. Addressed as `@name`. |
@@ -65,10 +66,21 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 **Done when** the GitHub and filesystem servers work and the agent picks their tools on its own.
 
+## The working model
+
+This is how AI Studio is used, and every screen serves it:
+
+1. **Project** — a folder or repository with its settings: environment (this Mac, SSH, Docker Sandbox), agents, MCP servers.
+2. **Tasks** — the project's list of work. The user writes them, or task-source MCP servers create them (an issue was opened, CI failed).
+3. **Dialog** — pick any task and give it to an agent; the agent works in the task's conversation, asking before risky steps.
+4. **Hand-off** — when the agent is done, its context (conversation, notes, diff) passes with the task to another agent, and so on: `@dev` writes, `@review` checks, `@dev` fixes, the user accepts. As in Orca.
+5. **`@lead`** can do the picking and handing off itself; the user steps in only for decisions.
+
 ## Stage 3 — Interface v1 (1.5–2 weeks)
 
 - Project page laid out like Orca: the chat with the project's agents in the middle (agent picker, dictation toggled by Fn — done), the project's files on the right; files open as tabs beside the chat in a read-only code view (NSTextView, line numbers, ⌘F) with tree-sitter highlighting in the JetBrains colours for Swift, Go, Rust, TypeScript/JavaScript, JSON and Markdown; the chat/files split is remembered — done, diffs next. Sidebar: Inbox (everything waiting for the user, across projects) · Projects, each opening into its tasks with their status · Chats (without a project) · Automations / Agents · Tools · Memory. Sections that are not ready stay hidden.
-- Projects and tasks: a New Project window — source (a folder on this Mac or a git repository, cloned for local projects), then environment (this Mac, SSH host from `~/.ssh/config`, Docker sandbox), agents and MCP servers (stdio, HTTP or SSE, added by hand or imported from VS Code and the project's configs); projects can be edited later — done, kept in SQLite (`Store`); a project page with tasks by status, its agents and spend; a task page is the chat with the diff. Tasks are created by the user or by `@lead` from one goal.
+- Projects and tasks: a New Project window — source (a folder on this Mac or a git repository, cloned for local projects), then environment (this Mac, SSH host from `~/.ssh/config`, Docker sandbox), agents and MCP servers (stdio, HTTP or SSE, added by hand or imported from VS Code and the project's configs); projects can be edited later — done, kept in SQLite (`Store`); a project page with tasks by status, its agents and spend; a task page is the chat with the diff. Tasks are created by the user, by `@lead` from one goal, or by task-source MCP servers.
+- Tasks in `Store` (title, description, status, source, context); give a task to an agent from the dialog; hand it to another agent with its context; the task's history shows who did what.
 - `@lead`, the orchestrator: plans tasks from a goal, picks agents, starts them, collects results, asks the user only for decisions.
 - Agent profiles (`@default`, `@dev`); per-agent provider and model, so one chat can mix a strong coder and a cheap reviewer.
 - Several agents in one chat: every entry knows which agent wrote it (others' replies reach the model marked as theirs); `@name` hands the chat to another agent; a `handoff` tool lets an agent pass it on itself; an `ask_agent` tool delegates a task and returns only the result.
@@ -78,6 +90,13 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 - English and Russian string catalogs.
 
 **Done when** AI Studio replaces Claude Desktop / ChatGPT for daily use.
+
+## Stage 3.2 — Task sources (1 week)
+
+- AI Studio's own set of task-source MCP servers: GitHub issues and pull-request reviews, Linear, Jira, failing CI. Each exposes tools to list, create and update tasks; AI Studio polls or subscribes and keeps the project's task list in step.
+- A project turns sources on in its settings, with filters (labels, assignee) and whether new tasks go straight to an agent or wait for the user.
+
+**Done when** a new GitHub issue with a chosen label shows up as a task in its project and can be handed to `@dev` in one click.
 
 ## Stage 3.5 — Project environments (2 weeks)
 
