@@ -25,9 +25,9 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 | Concept | Meaning |
 |---|---|
-| Project | A folder or repository: instructions (`AGENTS.md`), default agents, MCP tools, memory and the environment its sandboxes are built from. |
-| Task | A unit of work in a project: goal, agents, its own sandbox and branch, diff, status (queued → running → waiting for you → review → done). Opening a task opens its chat and diff. |
-| Sandbox | An Apple Containerization container with a private clone of the project, one per task, so tasks run side by side. Changes reach the Mac only through an approved "take changes" step. |
+| Project | A folder or repository and where it runs: instructions (`AGENTS.md`), default agents, MCP tools, memory and one environment. |
+| Task | A unit of work in a project: goal, agents, branch, diff, status (queued → running → waiting for you → review → done). Runs in the project's environment. Opening a task opens its chat and diff. |
+| Environment | Where a project's files live and its commands run, chosen per project: **local** (a folder on this Mac), **SSH** (a folder on a remote machine) or **Docker sandbox** (a container with a private clone). Tools (files, shell, git) go through it. |
 | Orchestrator | `@lead`: turns a goal into tasks, assigns agents, runs tasks in parallel and brings to the user only what needs a decision. |
 | Agent | A profile: model, instructions, allowed tools, step and cost limits. Addressed as `@name`. |
 | Session | One conversation or one background run: messages, tool calls, results. |
@@ -79,17 +79,17 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 **Done when** AI Studio replaces Claude Desktop / ChatGPT for daily use.
 
-## Stage 3.5 — Sandboxes (1.5–2 weeks)
+## Stage 3.5 — Project environments (2 weeks)
 
-Ideas taken from herdr-kit (not integrated with it), on Apple Containerization instead of Docker:
+One environment per project; files, shell and git tools run through it, so agents work the same way everywhere.
 
-- One sandbox per task, built from the project's environment and named predictably; it keeps running when AI Studio closes, so tasks run in parallel without touching each other.
-- A private clone, not a mount: the Mac's working copy is read-only to the agent; changes come back only through an explicit, approved "take changes" step that shows the diff.
-- Secrets stay on the Mac (keychain) and are handed in per run; network by an allowlist per sandbox, everything else through the permission gate.
-- Composable environments detected from the project (`go.mod` → Go).
-- Shell inside the sandbox can be allowed for an agent as a whole, since it changes only the copy: long unattended runs, approval only at the exit.
+- **Local:** the folder on this Mac, as today. Writes and shell go through the permission gate.
+- **SSH:** a folder on a remote machine (host from `~/.ssh/config`, keys stay in the SSH agent). Files and commands run over one kept-alive connection; long runs survive AI Studio closing.
+- **Docker sandbox:** a container with a private clone of the project, not a mount; ideas from herdr-kit, not integrated with it. Shell inside can be allowed for an agent as a whole, since it changes only the copy; changes reach the Mac only through an approved "take changes" step that shows the diff. Image detected from the project (`go.mod` → Go) or set by its Dockerfile. Runs through the `docker` CLI; no Docker SDK dependency.
+- Secrets stay on the Mac (keychain) and are handed in per run; network for the sandbox by an allowlist.
+- Parallel tasks in one project: each on its own git worktree inside the environment.
 
-**Done when** two tasks of one project run at the same time in their own sandboxes and their changes come back through "take changes".
+**Done when** the same task runs on a local, an SSH and a Docker project, and sandbox changes come back through "take changes".
 
 ## Stage 4 — Calls (1–1.5 weeks)
 
@@ -132,7 +132,7 @@ Activity watching, long-term memory, Telegram access, on-screen pointer, full co
 | Platform | macOS 26+, Swift 6, SwiftUI — macOS only. Not Rust: the value is in Apple frameworks (SwiftUI, Liquid Glass, App Intents, Foundation Models, Speech, ScreenCaptureKit) that only Swift reaches natively |
 | Vendor independence | No provider or agent tool is required: models are switchable per agent, OpenAI-compatible servers are first-class |
 | Code | View and diff only; a full editor is out of scope |
-| Work model | Projects → tasks → agents, coordinated by `@lead`; every task runs in its own sandbox (Apple Containerization), changes return only through "take changes" |
+| Work model | Projects → tasks → agents, coordinated by `@lead`; each project runs in one environment: local, SSH or Docker sandbox |
 | License | Apache-2.0 |
 | Dependencies | Few and deliberate: MCP Swift SDK, GRDB |
 | Storage | SQLite |
