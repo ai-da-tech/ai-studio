@@ -79,3 +79,14 @@ private func project(in database: StudioDatabase) throws -> Project {
     try database.tasks.add(ProjectTask(projectID: owner.id, title: "Watched"))
     #expect(try await updates.next()?.map(\.title) == ["Watched"])
 }
+
+@Test func aGoalKeepsItsSubtasksInOrderAndLetsThemOutlive() throws {
+    let database = try StudioDatabase()
+    let owner = try project(in: database)
+    let goal = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Ship task sources"))
+    let first = try database.tasks.add(ProjectTask(projectID: owner.id, title: "GitHub source", parentID: goal.id, createdAt: .now.addingTimeInterval(-10)))
+    let second = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Settings UI", parentID: goal.id))
+    #expect(try database.tasks.subtasks(of: goal.id).map(\.id) == [first.id, second.id])
+    try database.tasks.remove(goal.id)
+    #expect(try database.tasks.task(first.id)?.parentID == nil)
+}

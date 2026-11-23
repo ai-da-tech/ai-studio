@@ -60,6 +60,15 @@ public struct TaskStore: Sendable {
         try writer.read { db in try Self.entries(of: id).fetchAll(db) }
     }
 
+    /// The tasks a goal was split into, oldest first.
+    public func subtasks(of id: ProjectTask.ID) throws -> [ProjectTask] {
+        try writer.read { db in try ProjectTask.filter(Column("parentID") == id).order(Column("createdAt")).fetchAll(db) }
+    }
+
+    public func task(_ id: ProjectTask.ID) throws -> ProjectTask? {
+        try writer.read { db in try ProjectTask.fetchOne(db, key: id) }
+    }
+
     /// Removes the task and its history.
     public func remove(_ id: ProjectTask.ID) throws {
         _ = try writer.write { db in try ProjectTask.deleteOne(db, key: id) }

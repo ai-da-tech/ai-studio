@@ -18,6 +18,8 @@ let package = Package(
         .library(name: "Store", targets: ["Store"]),
         // Where projects run: Docker Sandboxes now; SSH next (docs/ROADMAP.md, stage 3.5).
         .library(name: "Environments", targets: ["Environments"]),
+        // @lead: the tools it runs a goal's tasks with.
+        .library(name: "Orchestration", targets: ["Orchestration"]),
         // The code editor for the project's files: CodeEdit's source editor, in AI Studio's colours.
         .library(name: "CodeEditing", targets: ["CodeEditing"]),
         .executable(name: "studio-render-icons", targets: ["RenderIcons"])
@@ -34,12 +36,14 @@ let package = Package(
         .target(name: "StudioArt"),
         .target(name: "Store", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
         .target(name: "Environments", dependencies: ["Store", "BuiltinTools"]),
+        .target(name: "Orchestration", dependencies: ["AgentKit", "Store"]),
         .target(name: "CodeEditing", dependencies: [.product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),
         .executableTarget(name: "RenderIcons", dependencies: ["StudioArt"]),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
         .testTarget(name: "BuiltinToolsTests", dependencies: ["BuiltinTools"]),
         .testTarget(name: "StudioArtTests", dependencies: ["StudioArt"]),
+        .testTarget(name: "OrchestrationTests", dependencies: ["Orchestration", "AgentKit", "Store"]),
         .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store"]),
         .testTarget(name: "StoreTests", dependencies: ["Store", .product(name: "GRDB", package: "GRDB.swift")])
     ]

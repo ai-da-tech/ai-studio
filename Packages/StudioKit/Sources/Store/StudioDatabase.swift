@@ -107,6 +107,11 @@ public final class StudioDatabase: Sendable {
                     WHERE json_extract(environment, '$.ssh') IS NOT NULL;
                 """)
         }
+        migrator.registerMigration("v7: tasks belong to goals") { db in
+            try db.alter(table: ProjectTask.databaseTableName) { table in
+                table.add(column: "parentID", .blob).indexed().references(ProjectTask.databaseTableName, onDelete: .setNull)
+            }
+        }
         return migrator
     }
 }

@@ -1,6 +1,7 @@
 import AgentKit
 import Foundation
 import Observation
+import Orchestration
 import Store
 
 /// A project's tasks while its page is open: the list and each opened task's history, kept in step with the
@@ -17,6 +18,12 @@ final class TaskWorkspace {
     private let store: TaskStore?
     private var sessions: [ProjectTask.ID: AgentSession] = [:]
     private var watched: Set<ProjectTask.ID> = []
+    /// Reports for `@lead` that wait while it is busy, by goal.
+    private var pendingReports: [ProjectTask.ID: [String]] = [:]
+    /// How many reports each goal has sent `@lead`, to stop a loop that never ends.
+    private var reportCounts: [ProjectTask.ID: Int] = [:]
+    /// Reports per goal before `@lead` stops and asks the user to look.
+    static let reportLimit = 20
 
     init(project: Project, store: TaskStore?) {
         self.project = project
@@ -89,6 +96,9 @@ final class TaskWorkspace {
             return task.briefing(projectName: self.project.name, entries: self.entries[taskID] ?? [])
         }
         session.onTurnFinished = { [weak self] turn in self?.keep(turn, of: taskID) }
+        session.extraTools = { [weak self] agent in
+            agent.id == "lead" ? self?.leadTools(for: taskID) ?? [] : []
+        }
         sessions[task.id] = session
         watchEntries(of: task.id)
         return session
@@ -107,6 +117,7 @@ final class TaskWorkspace {
 
     /// Hands the task with its history to `agent` and sets it to work, with the note as its first instruction.
     func handOff(_ task: ProjectTask, to agent: AgentProfile, note: String) {
+        if agent.id == "lead" { resetReports(of: task) }
         let session = session(for: task)
         perform { try $0.handOff(task.id, to: agent.id, note: note) }
         session.agent = agent
@@ -126,9 +137,68 @@ final class TaskWorkspace {
     private func keep(_ turn: AgentSession.Turn, of taskID: ProjectTask.ID) {
         let steps = turn.transcript.steps.map { $0.subject.isEmpty ? $0.tool : "\($0.tool) \($0.subject)" }
         perform { try $0.append(TaskEntry(taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.question, answer: turn.transcript.text, steps: steps, error: turn.errorMessage))) }
-        if let task = task(taskID), task.status == .running || task.status == .waiting {
+        guard let task = perform({ try $0.task(taskID) }) ?? nil else { return }
+        if task.status == .running || task.status == .waiting {
             setStatus(turn.errorMessage == nil ? .review : .waiting, of: task)
         }
+        if turn.agentID == "lead" {
+            // A goal stays at work while the tasks @lead gave out are.
+            if turn.errorMessage == nil, (perform({ try $0.subtasks(of: taskID) }) ?? []).contains(where: { $0.status == .running || $0.status == .waiting }) {
+                setStatus(.running, of: task)
+            }
+            deliverReports(to: taskID)
+        } else if let parentID = task.parentID, let goal = perform({ try $0.task(parentID) }) ?? nil, goal.assignee == "lead" {
+            report(task.report(agent: turn.agentID, answer: turn.transcript.text, error: turn.errorMessage), to: goal)
+        }
+    }
+
+    // MARK: @lead
+
+    /// `@lead`'s task tools for a goal; giving work starts that agent's session on the task.
+    private func leadTools(for goalID: ProjectTask.ID) -> [any Tool] {
+        guard let store, let goal = perform({ try $0.task(goalID) }) ?? nil else { return [] }
+        return LeadTools(goal: goal, agents: agents.map(\.id), store: store) { [weak self] taskID, agent, note in
+            await self?.dispatch(taskID, to: agent, note: note)
+        }.all
+    }
+
+    private func dispatch(_ taskID: ProjectTask.ID, to agentID: String, note: String) -> String? {
+        guard let task = perform({ try $0.task(taskID) }) ?? nil else { return String(localized: "The task is gone.") }
+        guard let agent = agents.first(where: { $0.id == agentID }) else { return "No agent @\(agentID) on this project." }
+        if sessions[taskID]?.isRunning == true { return "@\(task.assignee ?? agentID) is still working on this task; wait for its report." }
+        watchEntries(of: taskID)
+        handOff(task, to: agent, note: note)
+        return nil
+    }
+
+    /// Sends `@lead` a report on one of its goal's tasks — now if it is free, after its turn if not.
+    private func report(_ text: String, to goal: ProjectTask) {
+        let count = (reportCounts[goal.id] ?? 0) + 1
+        reportCounts[goal.id] = count
+        guard count <= Self.reportLimit else {
+            if count == Self.reportLimit + 1 {
+                perform { try $0.append(TaskEntry(taskID: goal.id, kind: .handOff(from: "lead", to: "you", note: String(localized: "@lead stopped after \(Self.reportLimit) reports; look at the goal and give it back to @lead to go on.")))) }
+                setStatus(.waiting, of: goal)
+            }
+            return
+        }
+        pendingReports[goal.id, default: []].append(text)
+        deliverReports(to: goal.id)
+    }
+
+    private func deliverReports(to goalID: ProjectTask.ID) {
+        guard var queue = pendingReports[goalID], !queue.isEmpty, let goal = perform({ try $0.task(goalID) }) ?? nil else { return }
+        let session = session(for: goal)
+        guard !session.isRunning, session.approval == nil else { return }
+        let next = queue.removeFirst()
+        pendingReports[goalID] = queue
+        if let lead = agents.first(where: { $0.id == "lead" }) { session.agent = lead }
+        ask(next, about: goal)
+    }
+
+    /// Gives `@lead` a fresh count of reports when the user hands the goal back to it.
+    func resetReports(of goal: ProjectTask) {
+        reportCounts[goal.id] = 0
     }
 
     @discardableResult

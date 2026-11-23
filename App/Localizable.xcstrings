@@ -2293,6 +2293,26 @@
           }
         }
       }
+    },
+    "@lead stopped after %lld reports; look at the goal and give it back to @lead to go on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@lead остановился после %lld отчётов: посмотрите на цель и отдайте её @lead снова, чтобы продолжить."
+          }
+        }
+      }
+    },
+    "The task is gone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задачи больше нет."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -1,0 +1,174 @@
+import AgentKit
+import Foundation
+import Store
+
+/// The tools `@lead` runs a goal with: it reads the goal's tasks, splits the goal into new ones, gives tasks to
+/// the project's agents with a note, and closes them. Giving work starts the agent; its result comes back to
+/// `@lead` as a report (see the app's task workspace).
+public struct LeadTools: Sendable {
+    /// Starts `agent` on a task with `note` as its instruction; returns an error to show the model, or nil.
+    public typealias Dispatch = @Sendable (_ task: ProjectTask.ID, _ agent: String, _ note: String) async -> String?
+
+    let goal: ProjectTask
+    let agents: [String]
+    let store: TaskStore
+    let dispatch: Dispatch
+
+    /// - Parameters:
+    ///   - goal: The task `@lead` was given; the tasks it creates belong to it.
+    ///   - agents: Handles `@lead` may give work to.
+    public init(goal: ProjectTask, agents: [String], store: TaskStore, dispatch: @escaping Dispatch) {
+        self.goal = goal
+        self.agents = agents.filter { $0 != "lead" }
+        self.store = store
+        self.dispatch = dispatch
+    }
+
+    public var all: [any Tool] {
+        [ListTasks(lead: self), CreateTask(lead: self), HandOff(lead: self), SetStatus(lead: self)]
+    }
+
+    /// The 8 characters of a task's id the model refers to it by.
+    public static func shortID(_ id: UUID) -> String {
+        String(id.uuidString.lowercased().prefix(8))
+    }
+
+    /// The goal's task named by `reference`: its short or full id, or its exact title.
+    func task(_ reference: String) throws -> ProjectTask {
+        let reference = reference.trimmingCharacters(in: .whitespaces).lowercased()
+        let tasks = try store.subtasks(of: goal.id)
+        if let task = tasks.first(where: { Self.shortID($0.id) == reference || $0.id.uuidString.lowercased() == reference || $0.title.lowercased() == reference }) {
+            return task
+        }
+        throw LeadFailure("No task \(reference) in this goal. Call list_tasks to see them.")
+    }
+
+    func checkAgent(_ agent: String) throws -> String {
+        let handle = agent.trimmingCharacters(in: CharacterSet(charactersIn: "@ "))
+        guard agents.contains(handle) else {
+            throw LeadFailure("No agent @\(handle) on this project. Agents: \(agents.map { "@" + $0 }.joined(separator: ", ")).")
+        }
+        return handle
+    }
+
+    /// A task in one line, as list_tasks shows it.
+    static func line(_ task: ProjectTask) -> String {
+        "\(shortID(task.id)) [\(task.status.rawValue)] \(task.title)" + (task.assignee.map { " — @\($0)" } ?? "")
+    }
+}
+
+struct LeadFailure: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
+
+private func object(_ properties: [(String, String, String)], required: [String]) -> JSONValue {
+    var fields: [String: JSONValue] = [:]
+    for (name, type, description) in properties {
+        fields[name] = .object(["type": .string(type), "description": .string(description)])
+    }
+    return .object(["type": .string("object"), "properties": .object(fields), "required": .array(required.map { .string($0) })])
+}
+
+private struct ListTasks: Tool {
+    let lead: LeadTools
+    let spec = ToolSpec(
+        name: "list_tasks",
+        description: "List the tasks of this goal: id, status, title and the agent each is with.",
+        inputSchema: object([], required: []),
+        risk: .read
+    )
+
+    func call(_ arguments: JSONValue) async throws -> ToolResult {
+        let tasks = try lead.store.subtasks(of: lead.goal.id)
+        guard !tasks.isEmpty else { return ToolResult("The goal has no tasks yet. Create them with create_task.") }
+        return ToolResult(tasks.map(LeadTools.line).joined(separator: "\n"))
+    }
+}
+
+private struct CreateTask: Tool {
+    let lead: LeadTools
+    var spec: ToolSpec {
+        ToolSpec(
+            name: "create_task",
+            description: "Add a task to this goal. Give it to an agent at once by naming one (\(lead.agents.map { "@" + $0 }.joined(separator: ", "))); its details become the agent's instructions.",
+            inputSchema: object([
+                ("title", "string", "What should be done, in a few words."),
+                ("details", "string", "What the agent needs to know: the change, where, how to check it."),
+                ("agent", "string", "The agent to start on it now, such as dev. Leave out to keep it queued."),
+            ], required: ["title"]),
+            risk: .write
+        )
+    }
+
+    func call(_ arguments: JSONValue) async throws -> ToolResult {
+        guard let title = arguments["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else {
+            throw LeadFailure("Missing argument: title.")
+        }
+        let details = arguments["details"]?.stringValue ?? ""
+        let agent = try arguments["agent"]?.stringValue.map(lead.checkAgent)
+        let task = try lead.store.add(ProjectTask(projectID: lead.goal.projectID, title: title, details: details, parentID: lead.goal.id))
+        guard let agent else { return ToolResult("Created \(LeadTools.line(task)).") }
+        if let error = await lead.dispatch(task.id, agent, details) { return ToolResult(error, isError: true) }
+        return ToolResult("Created \(LeadTools.shortID(task.id)) and gave it to @\(agent). Its result comes back to you when it is done.")
+    }
+}
+
+private struct HandOff: Tool {
+    let lead: LeadTools
+    var spec: ToolSpec {
+        ToolSpec(
+            name: "hand_off",
+            description: "Give a task of this goal, with everything done on it, to an agent (\(lead.agents.map { "@" + $0 }.joined(separator: ", "))) with a note on what to do next — such as to @review after @dev, or back to @dev with what to fix.",
+            inputSchema: object([
+                ("task", "string", "The task's id from list_tasks."),
+                ("agent", "string", "The agent to give it to, such as review."),
+                ("note", "string", "What the agent should do next."),
+            ], required: ["task", "agent", "note"]),
+            risk: .write
+        )
+    }
+
+    func call(_ arguments: JSONValue) async throws -> ToolResult {
+        let task = try lead.task(arguments["task"]?.stringValue ?? "")
+        let agent = try lead.checkAgent(arguments["agent"]?.stringValue ?? "")
+        let note = arguments["note"]?.stringValue ?? ""
+        if let error = await lead.dispatch(task.id, agent, note) { return ToolResult(error, isError: true) }
+        return ToolResult("Gave \(LeadTools.shortID(task.id)) to @\(agent). Its result comes back to you when it is done.")
+    }
+}
+
+private struct SetStatus: Tool {
+    let lead: LeadTools
+    let spec = ToolSpec(
+        name: "set_status",
+        description: "Set a task's status: done when it is finished and checked, waiting when the user must decide, queued to put it aside.",
+        inputSchema: object([
+            ("task", "string", "The task's id from list_tasks."),
+            ("status", "string", "One of: queued, waiting, review, done."),
+        ], required: ["task", "status"]),
+        risk: .write
+    )
+
+    func call(_ arguments: JSONValue) async throws -> ToolResult {
+        let task = try lead.task(arguments["task"]?.stringValue ?? "")
+        guard let status = (arguments["status"]?.stringValue).flatMap(TaskStatus.init(rawValue:)), status != .running else {
+            throw LeadFailure("The status must be one of: queued, waiting, review, done.")
+        }
+        try lead.store.setStatus(status, of: task.id)
+        return ToolResult("\(LeadTools.shortID(task.id)) is now \(status.rawValue).")
+    }
+}
+
+extension ProjectTask {
+    /// What `@lead` is told when an agent finishes one of the goal's tasks.
+    public func report(agent: String, answer: String, error: String?) -> String {
+        var text = "Report: @\(agent) finished task \(LeadTools.shortID(id)) “\(title)”."
+        if let error { text += "\nIt failed: \(error)" }
+        let answer = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !answer.isEmpty { text += "\nIts answer:\n\(answer.count > 3000 ? String(answer.prefix(3000)) + "…" : answer)" }
+        text += "\nDecide what comes next: hand it on, mark it done, start the next task, or tell the user what you need."
+        return text
+    }
+}

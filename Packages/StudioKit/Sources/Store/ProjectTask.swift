@@ -12,6 +12,8 @@ public struct ProjectTask: Identifiable, Hashable, Sendable, Codable {
     public var source: TaskSource
     /// The handle of the agent the task is with, without `@`.
     public var assignee: String?
+    /// The goal this task is part of, when `@lead` split one into tasks.
+    public var parentID: UUID?
     public var createdAt: Date
     public var updatedAt: Date
 
@@ -23,6 +25,7 @@ public struct ProjectTask: Identifiable, Hashable, Sendable, Codable {
         status: TaskStatus = .queued,
         source: TaskSource = .user,
         assignee: String? = nil,
+        parentID: UUID? = nil,
         createdAt: Date = .now
     ) {
         self.id = id
@@ -32,6 +35,7 @@ public struct ProjectTask: Identifiable, Hashable, Sendable, Codable {
         self.status = status
         self.source = source
         self.assignee = assignee
+        self.parentID = parentID
         self.createdAt = createdAt
         self.updatedAt = createdAt
     }

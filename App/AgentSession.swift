@@ -40,6 +40,8 @@ final class AgentSession {
     /// What the agent should know before its first question in this conversation, such as a task's history;
     /// added to its instructions.
     var briefing: () -> String? = { nil }
+    /// Tools an agent gets besides the built-in ones, such as `@lead`'s task tools.
+    var extraTools: (AgentProfile) -> [any Tool] = { _ in [] }
     /// Called when a turn ends — answered, failed or stopped — so it can be kept.
     var onTurnFinished: (Turn) -> Void = { _ in }
     private(set) var turns: [Turn] = []
@@ -78,7 +80,7 @@ final class AgentSession {
         }
         let runtime = AgentRuntime(
             backend: provider.backend(apiKey: apiKey),
-            tools: BuiltinTools.all(),
+            tools: BuiltinTools.all() + extraTools(agent),
             gate: RiskPolicy { [weak self] call, spec in
                 await self?.decide(call, spec: spec) ?? .deny
             }

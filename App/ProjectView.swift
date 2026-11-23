@@ -88,7 +88,7 @@ struct ProjectView: View {
         // `-StudioOpenFile <path in the project>` opens that file's tab, for screenshots.
         .task(id: project.id) {
             try? await Task.sleep(for: .milliseconds(500))
-            if UserDefaults.standard.bool(forKey: "StudioDemo") { taskID = workspace.tasks.first(where: { $0.status == .review })?.id }
+            if UserDefaults.standard.bool(forKey: "StudioDemo") { taskID = workspace.tasks.first(where: { $0.assignee == "lead" })?.id }
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = fileRoots.first {
                 treeSelection = root.appending(path: path)
             }

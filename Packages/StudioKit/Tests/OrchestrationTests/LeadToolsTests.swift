@@ -1,0 +1,65 @@
+import AgentKit
+import Foundation
+import Orchestration
+import Store
+import Testing
+
+private actor Dispatches {
+    var calls: [(ProjectTask.ID, String, String)] = []
+    func add(_ call: (ProjectTask.ID, String, String)) { calls.append(call) }
+}
+
+private func setUp() throws -> (TaskStore, ProjectTask, Dispatches, [String: any Tool]) {
+    let database = try StudioDatabase()
+    let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/lead-\(UUID().uuidString)"))
+    let goal = try database.tasks.add(ProjectTask(projectID: project.id, title: "Ship task sources", assignee: "lead"))
+    let dispatches = Dispatches()
+    let tools = LeadTools(goal: goal, agents: ["default", "lead", "dev", "review"], store: database.tasks) { task, agent, note in
+        await dispatches.add((task, agent, note))
+        return nil
+    }
+    return (database.tasks, goal, dispatches, Dictionary(uniqueKeysWithValues: tools.all.map { ($0.spec.name, $0) }))
+}
+
+@Test func leadSplitsAGoalAndStartsAgents() async throws {
+    let (store, goal, dispatches, tools) = try setUp()
+    #expect(tools["create_task"]?.spec.risk == .write)
+    #expect(tools["list_tasks"]?.spec.risk == .read)
+    _ = try await tools["create_task"]!.call(.object(["title": .string("GitHub source"), "details": .string("List issues with a label"), "agent": .string("@dev")]))
+    _ = try await tools["create_task"]!.call(.object(["title": .string("Settings UI")]))
+    let tasks = try store.subtasks(of: goal.id)
+    #expect(tasks.map(\.title) == ["GitHub source", "Settings UI"])
+    #expect(tasks.allSatisfy { $0.parentID == goal.id })
+    let calls = await dispatches.calls
+    #expect(calls.count == 1)
+    #expect(calls.first?.0 == tasks[0].id)
+    #expect(calls.first?.1 == "dev")
+    #expect(calls.first?.2 == "List issues with a label")
+    let listed = try await tools["list_tasks"]!.call(.object([:])).content
+    #expect(listed.contains("Settings UI"))
+}
+
+@Test func leadHandsOffAndClosesTasksByShortID() async throws {
+    let (store, goal, dispatches, tools) = try setUp()
+    _ = try await tools["create_task"]!.call(.object(["title": .string("GitHub source")]))
+    let task = try #require(try store.subtasks(of: goal.id).first)
+    let id = LeadTools.shortID(task.id)
+    _ = try await tools["hand_off"]!.call(.object(["task": .string(id), "agent": .string("review"), "note": .string("Check it")]))
+    #expect(await dispatches.calls.last?.1 == "review")
+    _ = try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done")]))
+    #expect(try store.task(task.id)?.status == .done)
+}
+
+@Test func leadIsToldWhatItCannotDo() async throws {
+    let (_, _, _, tools) = try setUp()
+    await #expect(throws: (any Error).self) { try await tools["hand_off"]!.call(.object(["task": .string("nope"), "agent": .string("dev"), "note": .string("")])) }
+    await #expect(throws: (any Error).self) { try await tools["create_task"]!.call(.object(["title": .string("X"), "agent": .string("lead")])) }
+    await #expect(throws: (any Error).self) { try await tools["create_task"]!.call(.object(["title": .string("X"), "agent": .string("ghost")])) }
+}
+
+@Test func reportsSayWhoFinishedWhat() {
+    let task = ProjectTask(projectID: UUID(), title: "GitHub source")
+    let report = task.report(agent: "dev", answer: "Done, tests pass.", error: nil)
+    #expect(report.contains("@dev finished task \(LeadTools.shortID(task.id))"))
+    #expect(report.contains("Done, tests pass."))
+}

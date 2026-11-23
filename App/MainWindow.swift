@@ -277,8 +277,23 @@ private struct ProjectTaskRows: View {
 
     private static let order: [TaskStatus] = [.waiting, .review, .running, .queued, .done]
 
+    /// Goals and lone tasks by status, each goal followed by the tasks `@lead` split it into.
+    private var rows: [(task: ProjectTask, isSubtask: Bool)] {
+        let ids = Set(workspace.tasks.map(\.id))
+        let top = workspace.tasks.filter { $0.parentID.map { !ids.contains($0) } ?? true }
+        var result: [(task: ProjectTask, isSubtask: Bool)] = []
+        for task in Self.order.flatMap({ status in top.filter { $0.status == status } }) {
+            result.append((task, false))
+            for child in workspace.tasks.filter({ $0.parentID == task.id }).sorted(by: { $0.createdAt < $1.createdAt }) {
+                result.append((child, true))
+            }
+        }
+        return result
+    }
+
     var body: some View {
-        ForEach(Self.order.flatMap { status in workspace.tasks.filter { $0.status == status } }) { task in
+        ForEach(rows, id: \.task.id) { row in
+            let task = row.task
             HStack(spacing: 8) {
                 StatusDot(status: task.status)
                 Text(verbatim: task.title)
@@ -291,6 +306,7 @@ private struct ProjectTaskRows: View {
                         .foregroundStyle(.tertiary)
                 }
             }
+            .padding(.leading, row.isSubtask ? 14 : 0)
             .opacity(task.status == .done ? 0.55 : 1)
             .tag(SidebarSelection.task(workspace.project.id, task.id))
             .contextMenu {
