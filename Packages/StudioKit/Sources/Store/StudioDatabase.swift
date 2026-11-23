@@ -35,6 +35,18 @@ public final class StudioDatabase: Sendable {
                 table.column("createdAt", .datetime).notNull()
             }
         }
+        migrator.registerMigration("v2: project source, agents and MCP servers") { db in
+            try db.alter(table: Project.databaseTableName) { table in
+                table.add(column: "source", .jsonText).notNull().defaults(to: "{}")
+                table.add(column: "agentIDs", .jsonText).notNull().defaults(to: #"["default"]"#)
+                table.add(column: "mcpServers", .jsonText).notNull().defaults(to: "[]")
+            }
+            // Every project so far was a local folder: that folder is also its source.
+            try db.execute(sql: """
+                UPDATE project
+                SET source = json_object('folder', json_object('path', json_extract(environment, '$.local.path')))
+                """)
+        }
         return migrator
     }
 }

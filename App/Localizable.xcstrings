@@ -664,26 +664,6 @@
         }
       }
     },
-    "Add a folder as a project": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Добавить папку как проект"
-          }
-        }
-      }
-    },
-    "Choose the project's folder. AI Studio reads and changes files only in it.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Выберите папку проекта. AI Studio читает и меняет файлы только в ней."
-          }
-        }
-      }
-    },
     "Can't open AI Studio's database: %@": {
       "localizations": {
         "ru": {
@@ -720,6 +700,496 @@
           "stringUnit": {
             "state": "translated",
             "value": "Этот Mac"
+          }
+        }
+      }
+    },
+    "New Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый проект"
+          }
+        }
+      }
+    },
+    "Step 1 of 2 · Where the code comes from": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаг 1 из 2 · Откуда код"
+          }
+        }
+      }
+    },
+    "Step 2 of 2 · Where it runs and who works on it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаг 2 из 2 · Где работает и кто над ним работает"
+          }
+        }
+      }
+    },
+    "Source": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источник"
+          }
+        }
+      }
+    },
+    "Folder on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка на этом Mac"
+          }
+        }
+      }
+    },
+    "Git repository": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git-репозиторий"
+          }
+        }
+      }
+    },
+    "Folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка"
+          }
+        }
+      }
+    },
+    "Choose…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать…"
+          }
+        }
+      }
+    },
+    "Choose": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать"
+          }
+        }
+      }
+    },
+    "Repository": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозиторий"
+          }
+        }
+      }
+    },
+    "GitHub’s owner/repo, or any git URL. Cloning uses your git and its credentials.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "owner/repo с GitHub или любой git-адрес. Клонирование идёт через ваш git и его доступы."
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название"
+          }
+        }
+      }
+    },
+    "Where it runs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Где работает"
+          }
+        }
+      }
+    },
+    "Environment": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Окружение"
+          }
+        }
+      }
+    },
+    "SSH": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH"
+          }
+        }
+      }
+    },
+    "Sandbox": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песочница"
+          }
+        }
+      }
+    },
+    "No MCP servers found in Claude Desktop’s config or the project’s .mcp.json.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP-серверы не найдены ни в настройках Claude Desktop, ни в .mcp.json проекта."
+          }
+        }
+      }
+    },
+    "From Claude Desktop": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из Claude Desktop"
+          }
+        }
+      }
+    },
+    "From the project’s .mcp.json": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из .mcp.json проекта"
+          }
+        }
+      }
+    },
+    "MCP servers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP-серверы"
+          }
+        }
+      }
+    },
+    "Agents use the chosen servers once MCP support arrives (stage 2).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты начнут пользоваться выбранными серверами, когда появится поддержка MCP (этап 2)."
+          }
+        }
+      }
+    },
+    "Clone into": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клонировать в"
+          }
+        }
+      }
+    },
+    "Cloned to %@. Agents work there, and every write and command asks first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клон будет в %@. Агенты работают там, а каждая запись и команда — с вашего разрешения."
+          }
+        }
+      }
+    },
+    "Agents work in the folder itself, and every write and command asks first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты работают прямо в этой папке, а каждая запись и команда — с вашего разрешения."
+          }
+        }
+      }
+    },
+    "Host": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хост"
+          }
+        }
+      }
+    },
+    "Folder on the host": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка на хосте"
+          }
+        }
+      }
+    },
+    "Files and commands go over SSH with your keys. Works from stage 3.5.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы и команды идут по SSH с вашими ключами. Заработает на этапе 3.5."
+          }
+        }
+      }
+    },
+    "Image": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Образ"
+          }
+        }
+      }
+    },
+    "Detected from the project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Определяется по проекту"
+          }
+        }
+      }
+    },
+    "Docker isn’t installed on this Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker не установлен на этом Mac."
+          }
+        }
+      }
+    },
+    "A Docker container with a private clone: agents may run anything inside, and changes reach the Mac only when you take them. Works from stage 3.5.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker-контейнер с приватной копией: внутри агентам можно всё, а на Mac изменения попадают, только когда вы их заберёте. Заработает на этапе 3.5."
+          }
+        }
+      }
+    },
+    "Cloning…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клонирую…"
+          }
+        }
+      }
+    },
+    "Creating…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создаю…"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
+          }
+        }
+      }
+    },
+    "Next": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Далее"
+          }
+        }
+      }
+    },
+    "Back": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назад"
+          }
+        }
+      }
+    },
+    "Create Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать проект"
+          }
+        }
+      }
+    },
+    "Answers questions and handles small jobs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отвечает на вопросы и делает мелкие задачи"
+          }
+        }
+      }
+    },
+    "Turns a goal into tasks and hands them out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разбивает цель на задачи и раздаёт их"
+          }
+        }
+      }
+    },
+    "Writes code and runs the tests": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пишет код и запускает тесты"
+          }
+        }
+      }
+    },
+    "Reviews diffs; cheap, no tools": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяет diff; дёшево, без инструментов"
+          }
+        }
+      }
+    },
+    "%@ already exists. Choose another folder or name.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ уже существует. Выберите другую папку или название."
+          }
+        }
+      }
+    },
+    "New Project: a folder or a git repository": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый проект: папка или git-репозиторий"
+          }
+        }
+      }
+    },
+    "Agents start working here with stage 3.5.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты начнут работать здесь на этапе 3.5."
+          }
+        }
+      }
+    },
+    "No agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет агентов"
+          }
+        }
+      }
+    },
+    "None": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет"
+          }
+        }
+      }
+    },
+    "From the folder %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из папки %@"
+          }
+        }
+      }
+    },
+    "From %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из %@"
+          }
+        }
+      }
+    },
+    "git clone failed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git clone не удался."
           }
         }
       }

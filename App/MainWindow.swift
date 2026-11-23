@@ -61,11 +61,12 @@ struct MainWindow: View {
     let projects: ProjectList
     @State private var selection: SidebarSelection = .section(.inbox)
     @State private var showsSidebar = true
+    @State private var showsNewProject = false
 
     var body: some View {
         HStack(spacing: 0) {
             if showsSidebar {
-                Sidebar(selection: $selection, projects: projects)
+                Sidebar(selection: $selection, projects: projects) { showsNewProject = true }
                     .frame(width: 232)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .padding(8)
@@ -103,6 +104,16 @@ struct MainWindow: View {
         }
         .frame(minWidth: 760, minHeight: 480)
         .containerBackground(for: .window) { StudioBackdrop() }
+        #if DEBUG
+        // `-StudioShowNewProject YES` (or `setup`) opens the New Project window at launch, for screenshots.
+        .onAppear { if UserDefaults.standard.string(forKey: "StudioShowNewProject") != nil { showsNewProject = true } }
+        #endif
+        .sheet(isPresented: $showsNewProject) {
+            NewProjectSheet(projects: projects) { project in
+                showsNewProject = false
+                if let project { selection = .project(project.id) }
+            }
+        }
         .onChange(of: projects.projects) {
             // A removed project's page has nothing left to show.
             if case .project(let id) = selection, projects.project(id) == nil {
@@ -136,6 +147,7 @@ struct MainWindow: View {
 private struct Sidebar: View {
     @Binding var selection: SidebarSelection
     let projects: ProjectList
+    let newProject: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -159,11 +171,13 @@ private struct Sidebar: View {
                 Section {
                     // Each project opens into its tasks once they exist (docs/ROADMAP.md, stage 3).
                     ForEach(projects.projects) { project in
-                        Label(project.name, systemImage: "folder")
+                        Label(project.name, systemImage: project.environment.symbol)
                             .tag(SidebarSelection.project(project.id))
                             .contextMenu {
-                                Button("Show in Finder") { projects.revealInFinder(project) }
-                                Divider()
+                                if projects.localFolder(of: project) != nil {
+                                    Button("Show in Finder") { projects.revealInFinder(project) }
+                                    Divider()
+                                }
                                 Button("Remove from AI Studio") { projects.remove(project) }
                             }
                     }
@@ -180,15 +194,11 @@ private struct Sidebar: View {
                     HStack {
                         GroupLabel("Projects")
                         Spacer()
-                        Button {
-                            if let project = projects.addLocal() {
-                                selection = .project(project.id)
-                            }
-                        } label: {
+                        Button(action: newProject) {
                             Image(systemName: "plus")
                         }
                         .buttonStyle(.borderless)
-                        .help("Add a folder as a project")
+                        .help("New Project: a folder or a git repository")
                         .accessibilityLabel("Add Project")
                     }
                 }

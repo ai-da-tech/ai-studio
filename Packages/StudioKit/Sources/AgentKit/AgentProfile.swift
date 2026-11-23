@@ -42,4 +42,47 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         model: "",
         maxTokens: 16000
     )
+
+    /// Writes code in the project and runs its tests, then hands the diff to @review.
+    public static let dev = AgentProfile(
+        id: "dev",
+        displayName: "Developer",
+        systemPrompt: """
+        You are @dev, a software engineer working in the project's folder. Make the change asked for, run the \
+        project's tests, and say what you changed and why. Keep changes small and in the project's style.
+        """,
+        model: "",
+        maxSteps: 40,
+        maxTokens: 16000
+    )
+
+    /// Reviews a diff: finds bugs and risks, points at the line, does not rewrite the code.
+    public static let review = AgentProfile(
+        id: "review",
+        displayName: "Reviewer",
+        systemPrompt: """
+        You are @review. Read the diff you are given and find bugs, risks and missing tests. For each, name the \
+        file and line and say why it matters. Do not rewrite the code.
+        """,
+        model: "",
+        toolNames: [],
+        maxSteps: 1,
+        maxTokens: 8000
+    )
+
+    /// Turns a goal into tasks, gives them to agents and asks the user only for decisions.
+    public static let lead = AgentProfile(
+        id: "lead",
+        displayName: "Lead",
+        systemPrompt: """
+        You are @lead, the orchestrator of the project's agents. Split the user's goal into small tasks, give each \
+        to the right agent, follow them, and bring the user only what needs their decision.
+        """,
+        model: "",
+        maxSteps: 20,
+        maxTokens: 16000
+    )
+
+    /// The agents AI Studio comes with.
+    public static let builtIn: [AgentProfile] = [.general, .lead, .dev, .review]
 }
