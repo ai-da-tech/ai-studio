@@ -17,6 +17,11 @@ struct ProjectView: View {
     let newTask: () -> Void
     @State private var panel = Panel.files
     @State private var files = OpenFiles()
+    /// The repositories' folders on the project's host, as the file panel shows them.
+    @State private var fileRoots: [URL] = []
+    /// Why the host's files can't be shown, such as an SSH host that doesn't answer.
+    @State private var rootsError: String?
+    @State private var loadingRoots = false
     /// Tabs waiting for the user to say what to do with their unsaved changes.
     @State private var closing: [URL] = []
     @State private var activeTab = Tab.tasks
@@ -64,8 +69,14 @@ struct ProjectView: View {
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 .confirmationDialog(closingTitle, isPresented: Binding(get: { !closing.isEmpty }, set: { if !$0 { closing = [] } })) {
                     Button(closing.count > 1 ? "Save All" : "Save") {
-                        for url in closing where files.buffer(url)?.save() != false { forceClose(url) }
+                        let saving = closing
                         closing = []
+                        Task {
+                            for url in saving {
+                                if let buffer = files.buffer(url), await buffer.save() == false { continue }
+                                forceClose(url)
+                            }
+                        }
                     }
                     Button("Don’t Save", role: .destructive) {
                         for url in closing { forceClose(url) }
@@ -102,6 +113,7 @@ struct ProjectView: View {
         }
         .onChange(of: taskID) { activeTab = .tasks }
         .task(id: project.id) { workspace.mcp.connectIfNeeded() }
+        .task(id: project) { await loadRoots() }
         .onChange(of: treeSelection) { _, url in
             // Folders open in the tree, not as tabs.
             guard let url, !url.hasDirectoryPath, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true else { return }
@@ -157,13 +169,30 @@ struct ProjectView: View {
         }
     }
 
-    /// The folders on this Mac whose files the panel shows, one per repository: the working copies, or for a
-    /// sandbox project the folders it is made from.
-    private var fileRoots: [URL] {
-        switch project.environment {
-        case .local: project.localFolders
-        case .sandbox: ProjectSandbox(project: project).hostFolders.filter { FileManager.default.fileExists(atPath: $0.path) }
-        case .ssh: []
+    /// Finds the repositories' folders on the project's host — `~` as the host's home — and checks that the
+    /// host answers, so the panel can say why when it doesn't.
+    private func loadRoots() async {
+        let host = ProjectHosts.host(for: project)
+        files.host = host
+        var folders = ProjectHosts.folders(of: project)
+        guard !folders.isEmpty else {
+            fileRoots = []
+            rootsError = nil
+            return
+        }
+        loadingRoots = true
+        defer { loadingRoots = false }
+        do {
+            if folders.contains(where: { $0.hasPrefix("~") }) {
+                let home = try await host.run("printf %s \"$HOME\"", in: "/", timeout: .seconds(30)).output
+                folders = folders.map { $0.hasPrefix("~") ? home + $0.dropFirst() : $0 }
+            }
+            _ = try await host.list(folders[0])
+            fileRoots = folders.map { URL(filePath: $0, directoryHint: .isDirectory) }
+            rootsError = nil
+        } catch {
+            fileRoots = []
+            rootsError = error.localizedDescription
         }
     }
 
@@ -179,12 +208,32 @@ struct ProjectView: View {
             switch panel {
             case .files:
                 if !fileRoots.isEmpty {
-                    FileTree(roots: fileRoots, selection: $treeSelection)
-                } else {
-                    note("The files of an SSH project show here once SSH arrives (stage 3.5).")
-                        .multilineTextAlignment(.center)
-                        .padding(24)
+                    FileTree(roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: $treeSelection)
+                } else if loadingRoots {
+                    ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    VStack(spacing: 10) {
+                        Image(systemName: project.environment.symbol)
+                            .font(.title)
+                            .foregroundStyle(.tertiary)
+                        if let rootsError {
+                            Text("The project’s files can’t be reached.")
+                                .font(.callout.weight(.medium))
+                            Text(verbatim: rootsError)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(StudioColor.failure)
+                                .lineLimit(6)
+                                .textSelection(.enabled)
+                            Button("Try Again") { Task { await loadRoots() } }
+                                .controlSize(.small)
+                        } else {
+                            note("The project has no repositories yet.")
+                        }
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             case .project:
                 ScrollView {

@@ -1,4 +1,6 @@
 import AgentKit
+import BuiltinTools
+import Environments
 import Foundation
 import Observation
 import Orchestration
@@ -95,7 +97,9 @@ final class TaskWorkspace {
     func session(for task: ProjectTask) -> AgentSession {
         if let session = sessions[task.id] { return session }
         let agent = agents.first { $0.id == task.assignee } ?? agents.first(where: { $0.id == "dev" }) ?? agents[0]
-        let session = AgentSession(agent: agent, folders: project.localFolders)
+        let session = AgentSession(agent: agent)
+        session.baseTools = { [weak self] in self?.hostTools() ?? BuiltinTools.all() }
+        session.workplace = { [weak self] in self?.workplaceText() }
         let taskID = task.id
         session.briefing = { [weak self] in
             guard let self, let task = self.task(taskID) else { return nil }
@@ -158,6 +162,35 @@ final class TaskWorkspace {
         } else if let parentID = task.parentID, let goal = perform({ try $0.task(parentID) }) ?? nil, goal.assignee == "lead" {
             report(task.report(agent: turn.agentID, answer: turn.transcript.text, error: turn.errorMessage), to: goal)
         }
+    }
+
+    // MARK: Where the project runs
+
+    /// The built-in tools that don't touch the project's files, and the file and shell tools of its host.
+    private func hostTools() -> [any AgentKit.Tool] {
+        let place: HostTools.Place = switch project.environment {
+        case .local: .local
+        case .ssh: .ssh
+        case .sandbox: .sandbox
+        }
+        let host = HostTools(host: ProjectHosts.host(for: project), place: place, folders: ProjectHosts.folders(of: project))
+        return BuiltinTools.all().filter { !HostTools.names.contains($0.spec.name) } + host.all
+    }
+
+    /// Where the project is, for the agent's instructions.
+    private func workplaceText() -> String? {
+        let folders = ProjectHosts.folders(of: project)
+        guard !folders.isEmpty else { return nil }
+        let place = switch project.environment {
+        case .local: "on this Mac"
+        case .ssh(let host): "on the SSH host \(host); your file and shell tools work there"
+        case .sandbox: "in a Docker Sandbox; your file and shell tools work inside it, and only its copy changes"
+        }
+        if folders.count == 1 {
+            return "The project is \(place), in \(folders[0]). Work there unless asked otherwise."
+        }
+        let list = folders.map { "- \(($0 as NSString).lastPathComponent): \($0)" }.joined(separator: "\n")
+        return "The project is \(place) and spans these repositories; the first is the main one, where relative paths start:\n\(list)"
     }
 
     // MARK: @lead

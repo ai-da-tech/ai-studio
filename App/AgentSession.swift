@@ -33,8 +33,10 @@ final class AgentSession {
         var errorMessage: String?
     }
 
-    /// The project's repositories on this Mac, where the agent works; empty for projects whose files aren't here.
-    let folders: [URL]
+    /// Where the project is and how to work there, for the agent's instructions; nil outside projects.
+    var workplace: () -> String? = { nil }
+    /// The agent's tools before any of its own: the built-in ones, or those of the project's host.
+    var baseTools: () -> [any Tool] = { BuiltinTools.all() }
     /// Who answers the next question.
     var agent: AgentProfile
     /// What the agent should know before its first question in this conversation, such as a task's history;
@@ -51,9 +53,8 @@ final class AgentSession {
     private var messages: [ModelMessage] = []
     private var task: Task<Void, Never>?
 
-    init(agent: AgentProfile = .general, folders: [URL] = []) {
+    init(agent: AgentProfile = .general) {
         self.agent = agent
-        self.folders = folders
     }
 
     func ask(_ question: String) {
@@ -69,18 +70,15 @@ final class AgentSession {
         }
         var profile = agent
         profile.model = ProviderSettings.model(for: provider)
-        if folders.count == 1, let folder = folders.first {
-            profile.systemPrompt += "\n\nThe project is in \(folder.path(percentEncoded: false)). Work there unless asked otherwise."
-        } else if !folders.isEmpty {
-            let list = folders.map { "- \($0.lastPathComponent): \($0.path(percentEncoded: false))" }.joined(separator: "\n")
-            profile.systemPrompt += "\n\nThe project spans these repositories; work in them unless asked otherwise:\n\(list)"
+        if let workplace = workplace() {
+            profile.systemPrompt += "\n\n" + workplace
         }
         if messages.isEmpty, let briefing = briefing() {
             profile.systemPrompt += "\n\n" + briefing
         }
         let runtime = AgentRuntime(
             backend: provider.backend(apiKey: apiKey),
-            tools: BuiltinTools.all() + extraTools(agent),
+            tools: baseTools() + extraTools(agent),
             gate: RiskPolicy { [weak self] call, spec in
                 await self?.decide(call, spec: spec) ?? .deny
             }

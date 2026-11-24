@@ -115,6 +115,17 @@ One environment per project; files, shell and git tools run through it, so agent
 
 **Done when** the same task runs on a local, an SSH and a Docker project, sandbox changes come back through "take changes", and an agent in a sandbox builds and runs an iOS app on the simulator through the Mac's MCP server.
 
+- **Hosts** (`ProjectHost`): this Mac, an SSH host (the user's `ssh` with keys only, one shared ControlMaster connection) and a Docker Sandbox (`sbx exec`). Agents' `read_file`, `list_files`, `write_file`, `edit_file` and `shell` work on the project's host under the same names; the shell asks every time locally and over SSH, and may be allowed for an agent in a sandbox. The file tree and the editor read and save through the host — done. To check on a real SSH host and sandbox: the sandbox's workspace paths are assumed to be the Mac's.
+
+## Stage 3.7 — Run and debug (2–3 weeks)
+
+- Run configurations: VS Code's `tasks.json` and `launch.json`, Makefile targets, `package.json` scripts, `cargo`/`go`/`dotnet`/`flutter` defaults; output in a run panel, on the project's host.
+- Debugging over the Debug Adapter Protocol: breakpoints in the editor's gutter, threads, call stack, variables, watch, debug console, stepping. Adapters: `lldb-dap` (C, C++, Rust, Swift), Delve (Go), debugpy (Python), vscode-js-debug (TypeScript, JavaScript), netcoredbg (C#), `flutter debug_adapter` (Dart/Flutter).
+- Remote debugging: the adapter runs on the SSH host or in the sandbox and speaks DAP over the same channel as the tools; `attach` to a running process or a port.
+- Agents can run configurations and read their output, and set or read breakpoints through tools.
+
+**Done when** a Go service on an SSH host and a Rust binary in a sandbox stop at a breakpoint set in AI Studio.
+
 ## Stage 4 — Calls (1–1.5 weeks)
 
 - Port from Siri+: call audio capture, microphone, on-device speech recognition, glossaries, recording, call detection, materials.

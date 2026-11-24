@@ -1,5 +1,6 @@
 import AppKit
 import CodeEditing
+import Environments
 import Observation
 import StudioArt
 import SwiftUI
@@ -8,6 +9,9 @@ import SwiftUI
 /// several repositories shows each as a folder at the top, open from the start.
 struct FileTree: View {
     let roots: [URL]
+    /// Where the files are: this Mac, an SSH host or a sandbox.
+    let host: any ProjectHost
+    let isLocal: Bool
     @Binding var selection: URL?
     @State private var expanded: Set<URL> = []
     @State private var children: [URL: [FileEntry]] = [:]
@@ -39,7 +43,9 @@ struct FileTree: View {
                 .onTapGesture { open(row.entry) }
                 .tag(row.entry.url)
                 .contextMenu {
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([row.entry.url]) }
+                    if isLocal {
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([row.entry.url]) }
+                    }
                 }
             }
         }
@@ -90,12 +96,19 @@ struct FileTree: View {
         }
     }
 
+    /// Reads a folder through the host; its entries come back folders first, folder names ending in `/`.
     private func load(_ folder: URL) {
-        let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? []
-        children[folder] = urls
-            .filter { !Self.skipped.contains($0.lastPathComponent) }
-            .map { FileEntry(url: $0, isFolder: (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false) }
-            .sorted { ($0.isFolder ? 0 : 1, $0.url.lastPathComponent.lowercased()) < ($1.isFolder ? 0 : 1, $1.url.lastPathComponent.lowercased()) }
+        let host = host
+        let path = folder.path(percentEncoded: false)
+        Task {
+            let names = (try? await host.list(path)) ?? []
+            children[folder] = names.compactMap { name in
+                let isFolder = name.hasSuffix("/")
+                let plain = isFolder ? String(name.dropLast()) : name
+                guard !Self.skipped.contains(plain) else { return nil }
+                return FileEntry(url: folder.appending(path: plain, directoryHint: isFolder ? .isDirectory : .notDirectory), isFolder: isFolder)
+            }
+        }
     }
 }
 
@@ -130,14 +143,17 @@ final class OpenFiles {
 
     private(set) var urls: [URL] = []
     private(set) var contents: [URL: Content] = [:]
+    /// Where the files are read from and saved to; set to the project's host when its page opens.
+    var host: any ProjectHost = LocalHost()
 
     func open(_ url: URL) {
         if !urls.contains(url) { urls.append(url) }
         guard contents[url] == nil else { return }
+        let host = host
         Task {
-            let read = await Task.detached { Self.read(url) }.value
+            let read = await Self.read(url, from: host)
             contents[url] = switch read {
-            case .text(let text): .text(FileBuffer(url: url, text: text))
+            case .text(let text): .text(FileBuffer(url: url, text: text, host: host))
             case .image(let data): NSImage(data: data).map { .image($0) } ?? .unreadable(String(localized: "The image can’t be read."))
             case .binary(let size): .binary(size: size)
             case .unreadable(let message): .unreadable(message)
@@ -170,19 +186,14 @@ final class OpenFiles {
         case unreadable(String)
     }
 
-    private nonisolated static func read(_ url: URL) -> Read {
-        if ["png", "jpg", "jpeg", "gif", "heic", "webp", "icns", "tiff", "bmp"].contains(url.pathExtension.lowercased()),
-           let data = try? Data(contentsOf: url) {
-            return .image(data)
-        }
+    private nonisolated static func read(_ url: URL, from host: any ProjectHost) async -> Read {
         do {
-            let handle = try FileHandle(forReadingFrom: url)
-            defer { try? handle.close() }
-            let data = try handle.read(upToCount: 8_000_000) ?? Data()
-            if data.prefix(8000).contains(0) {
-                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? data.count
-                return .binary(size: size)
+            let data = try await host.read(url.path(percentEncoded: false))
+            if ["png", "jpg", "jpeg", "gif", "heic", "webp", "icns", "tiff", "bmp"].contains(url.pathExtension.lowercased()) {
+                return .image(data)
             }
+            if data.prefix(8000).contains(0) { return .binary(size: data.count) }
+            guard data.count <= 8_000_000 else { return .unreadable(String(localized: "The file is too large to open here (\(data.count.formatted(.byteCount(style: .file))))."))}
             return .text(String(decoding: data, as: UTF8.self))
         } catch {
             return .unreadable(error.localizedDescription)
@@ -198,21 +209,24 @@ final class FileBuffer {
     var text: String
     private(set) var savedText: String
     private(set) var errorMessage: String?
+    private let host: any ProjectHost
 
-    init(url: URL, text: String) {
+    init(url: URL, text: String, host: any ProjectHost) {
         self.url = url
         self.text = text
         self.savedText = text
+        self.host = host
     }
 
     var isDirty: Bool { text != savedText }
 
-    /// Writes the editor's text to disk; returns whether it was saved.
+    /// Writes the editor's text through the project's host; returns whether it was saved.
     @discardableResult
-    func save() -> Bool {
+    func save() async -> Bool {
+        let saving = text
         do {
-            try Data(text.utf8).write(to: url, options: .atomic)
-            savedText = text
+            try await host.write(Data(saving.utf8), to: url.path(percentEncoded: false))
+            savedText = saving
             errorMessage = nil
             return true
         } catch {
@@ -246,11 +260,12 @@ struct FileViewer: View {
                 }
                 Spacer()
                 if let buffer = files.buffer(url) {
-                    Button("Save") { buffer.save() }
+                    Button("Save") { Task { await buffer.save() } }
                         .controlSize(.small)
                         .keyboardShortcut("s")
                         .disabled(!buffer.isDirty)
                 }
+                if files.host is LocalHost {
                 Button {
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 } label: {
@@ -267,6 +282,7 @@ struct FileViewer: View {
                 .buttonStyle(.borderless)
                 .help("Open in its app")
                 .accessibilityLabel("Open in its app")
+                }
             }
             .padding(.horizontal, 12)
             .frame(height: 28)
