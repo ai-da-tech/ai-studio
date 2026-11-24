@@ -182,3 +182,153 @@ import Testing
         #expect(try DebugAdapters.start(for: configuration, onMac: true) == .server(command: "dlv dap --listen=127.0.0.1:0"))
     }
 }
+
+/// t.project's way, over SSH: a Go service in a container on `DOCKER_SSH_LIVE_HOST` runs under headless dlv
+/// (`dlv exec --headless --accept-multiclient --continue`), its port published on the host's 127.0.0.1; AI Studio
+/// attaches with `mode: remote` and `substitutePath`, stops at a breakpoint set on the host's copy of the
+/// source, and leaves the service running when it disconnects.
+@Suite(.serialized) struct LiveContainerAttachTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DOCKER_SSH_LIVE_HOST"] != nil), .timeLimit(.minutes(10)))
+    func attachesToAServiceInAContainer() async throws {
+        let host = SSHHost(host: ProcessInfo.processInfo.environment["DOCKER_SSH_LIVE_HOST"]!)
+        let tag = "ais-dap-\(UUID().uuidString.prefix(8).lowercased())"
+        let folder = "/tmp/\(tag)"
+        let files: [String: String] = [
+            "go.mod": "module example.com/svc\n\ngo 1.22\n",
+            "main.go": """
+            package main
+
+            import (
+            \t"fmt"
+            \t"time"
+            )
+
+            func work(tick int) int {
+            \tdoubled := tick * 2
+            \treturn doubled
+            }
+
+            func main() {
+            \tfor tick := 0; ; tick++ {
+            \t\tfmt.Println("tick", work(tick))
+            \t\ttime.Sleep(200 * time.Millisecond)
+            \t}
+            }
+            """,
+            "Dockerfile": """
+            FROM golang:1.26-alpine
+            RUN go install github.com/go-delve/delve/cmd/dlv@v1.27.2
+            WORKDIR /app/src/svc
+            COPY . .
+            RUN go build -gcflags='all=-N -l' -o /app/bin/svc .
+            CMD ["/go/bin/dlv", "exec", "/app/bin/svc", "--headless", "--listen=:40000", "--accept-multiclient", "--continue", "--only-same-user=false"]
+            """,
+        ]
+        for (name, text) in files { try await host.write(Data(text.utf8), to: "\(folder)/\(name)") }
+        let up = try await host.run(
+            "docker build -q -t \(tag) . && docker run -d --name \(tag) -p 127.0.0.1:40077:40000 --cap-add SYS_PTRACE --security-opt seccomp=unconfined \(tag) && sleep 3",
+            in: folder, timeout: .seconds(480)
+        )
+        #expect(up.status == 0, "\(up.output)")
+        defer {
+            Task { _ = try? await host.run("docker rm -f \(tag); docker rmi -f \(tag); rm -rf \(folder)", in: "/tmp", timeout: .seconds(120)) }
+        }
+        let launch = """
+        {"configurations": [{
+          "name": "Debug: svc", "type": "go", "debugAdapter": "dlv-dap", "request": "attach", "mode": "remote",
+          "host": "127.0.0.1", "port": 40077,
+          "substitutePath": [{ "from": "${workspaceFolder}", "to": "/app/src/svc" }]
+        }]}
+        """
+        let configuration = try #require(LaunchConfigurations.parse(launch, workspace: folder).configurations.first)
+        let session = try await DebugSession.start(configuration, on: host, onMac: false, breakpoints: ["\(folder)/main.go": [9]])
+        var thread: Int?
+        for await event in session.events {
+            if event.name == "stopped" { thread = event.body["threadId"]?.numberValue.map(Int.init); break }
+            if event.name == "terminated" { break }
+        }
+        let stopped = try #require(thread)
+        let top = try #require(try await session.stackTrace(thread: stopped).first)
+        #expect(top.path == "\(folder)/main.go")
+        #expect(top.line == 9)
+        let locals = try await session.variables(try #require(try await session.scopes(frame: top.id).first).reference)
+        #expect(locals.contains { $0.name == "tick" })
+        _ = try await session.setBreakpoints("\(folder)/main.go", lines: [])
+        try await session.step(.continue, thread: stopped)
+        await session.stop()
+        // Attached, not launched: the service keeps running after the debugger leaves.
+        try await Task.sleep(for: .seconds(1))
+        let running = try await host.run("docker inspect -f '{{.State.Running}}' \(tag)", in: "/tmp", timeout: .seconds(30))
+        #expect(running.output.trimmingCharacters(in: .whitespacesAndNewlines) == "true")
+        _ = try await host.run("docker rm -f \(tag); docker rmi -f \(tag); rm -rf \(folder)", in: "/tmp", timeout: .seconds(120))
+    }
+}
+
+/// In a Docker Sandbox named by `SANDBOX_LIVE_NAME` with debugpy, its workspace at `SANDBOX_LIVE_FOLDER`: the
+/// adapter runs inside through `sbx exec -i`, and a Python program stops at a breakpoint.
+@Suite(.serialized) struct LiveSandboxDebugTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SANDBOX_LIVE_NAME"] != nil), .timeLimit(.minutes(3)))
+    func pythonStopsInTheSandbox() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        let host = SandboxHost(name: environment["SANDBOX_LIVE_NAME"]!)
+        let folder = environment["SANDBOX_LIVE_FOLDER"]!
+        let file = "\(folder)/ais_debug_check.py"
+        try await host.write(Data("def total(prices):\n    result = sum(prices)\n    return result\n\nprint('total', total([3, 4]))\n".utf8), to: file)
+        let configuration = DebugConfiguration(
+            name: "Python", type: "python", request: "launch",
+            arguments: .object(["program": .string(file), "cwd": .string(folder), "console": .string("internalConsole")]), workspace: folder
+        )
+        let session = try await DebugSession.start(configuration, on: host, onMac: false, breakpoints: [file: [3]])
+        var thread: Int?
+        var output = ""
+        for await event in session.events {
+            if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+            if event.name == "stopped" { thread = event.body["threadId"]?.numberValue.map(Int.init); break }
+            if event.name == "terminated" { break }
+        }
+        let stopped = try #require(thread, "never stopped: \(output)")
+        let top = try #require(try await session.stackTrace(thread: stopped).first)
+        #expect(top.line == 3)
+        let locals = try await session.variables(try #require(try await session.scopes(frame: top.id).first).reference)
+        #expect(locals.contains { $0.name == "result" && $0.value == "7" })
+        #expect(try await session.evaluate("result * 2", frame: top.id) == "14")
+        try await session.step(.continue, thread: stopped)
+        for await event in session.events {
+            if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+            if event.name == "terminated" { break }
+        }
+        #expect(output.contains("total 7"))
+        await session.stop()
+        _ = try await host.run("rm -f \(file)", in: folder, timeout: .seconds(30))
+    }
+
+    /// Attaching to a program that waits under debugpy on a port inside the sandbox, through the relay there —
+    /// as t.project's compat service is joined.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SANDBOX_LIVE_NAME"] != nil), .timeLimit(.minutes(3)))
+    func pythonAttachesThroughTheRelay() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        let host = SandboxHost(name: environment["SANDBOX_LIVE_NAME"]!)
+        let folder = environment["SANDBOX_LIVE_FOLDER"]!
+        let file = "\(folder)/ais_attach_check.py"
+        try await host.write(Data("import time\n\nfor tick in range(600):\n    value = tick * 3\n    time.sleep(0.1)\n".utf8), to: file)
+        let program = host.start("python3 -m debugpy --listen 127.0.0.1:5679 --wait-for-client \(file)", in: folder)
+        defer { program.stop() }
+        try await Task.sleep(for: .seconds(2))
+        let configuration = DebugConfiguration(
+            name: "Attach", type: "python", request: "attach",
+            arguments: .object(["connect": .object(["host": .string("127.0.0.1"), "port": .number(5679)])]), workspace: folder
+        )
+        let session = try await DebugSession.start(configuration, on: host, onMac: false, breakpoints: [file: [5]])
+        var thread: Int?
+        for await event in session.events {
+            if event.name == "stopped" { thread = event.body["threadId"]?.numberValue.map(Int.init); break }
+            if event.name == "terminated" { break }
+        }
+        let stopped = try #require(thread)
+        let top = try #require(try await session.stackTrace(thread: stopped).first)
+        #expect(top.line == 5)
+        #expect(try await session.evaluate("value == tick * 3", frame: top.id) == "True")
+        await session.stop()
+        _ = try await host.run("pkill -f ais_attach_check.py; rm -f \(file)", in: folder, timeout: .seconds(30))
+    }
+}

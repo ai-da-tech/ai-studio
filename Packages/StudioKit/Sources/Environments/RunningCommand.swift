@@ -23,7 +23,14 @@ public final class RunningCommand: Sendable {
     private let continuation: AsyncStream<RunEvent>.Continuation
 
     /// Starts `executable` at once; its output and end come through `events`.
-    init(executable: String, arguments: [String], directory: URL? = nil, environment: [String: String]? = nil) {
+    /// Ends the command where the local process can't reach it, as inside a sandbox.
+    private let remoteStop: (@Sendable () async -> Void)?
+
+    init(
+        executable: String, arguments: [String], directory: URL? = nil, environment: [String: String]? = nil,
+        remoteStop: (@Sendable () async -> Void)? = nil
+    ) {
+        self.remoteStop = remoteStop
         let (events, continuation) = AsyncStream.makeStream(of: RunEvent.self, bufferingPolicy: .unbounded)
         self.events = events
         self.continuation = continuation
@@ -62,6 +69,7 @@ public final class RunningCommand: Sendable {
 
     /// A command that couldn't start, for a host that can't run one.
     init(failure: String) {
+        remoteStop = nil
         let (events, continuation) = AsyncStream.makeStream(of: RunEvent.self)
         continuation.yield(.failed(failure))
         continuation.finish()
@@ -77,6 +85,7 @@ public final class RunningCommand: Sendable {
     public func stop() {
         let process = box.process
         guard process.isRunning else { return }
+        if let remoteStop { Task { await remoteStop() } }
         let pid = process.processIdentifier
         // `Process` starts the child in a process group of its own.
         if getpgid(pid) == pid { kill(-pid, SIGTERM) } else { process.terminate() }
@@ -140,10 +149,18 @@ extension SandboxHost {
         guard let executable = DockerSandboxes.executable else {
             return RunningCommand(failure: String(localized: "Docker Sandboxes (sbx) isn’t installed on this Mac."))
         }
+        // Ending `sbx exec` leaves the command running inside, so it notes its process, the leader of its
+        // group, and Stop signals that group through a second exec.
+        let pidFile = "/tmp/ais-run-\(UUID().uuidString.prefix(12)).pid"
+        let name = name
         return RunningCommand(
             executable: executable,
-            arguments: ["--no-input", "exec", "-t", name, "sh", "-lc", Shell.toolPath + "cd \(Shell.quote(folder)) && \(script)"],
-            environment: ["PATH": ProcessRunner.toolPath]
+            arguments: ["--no-input", "exec", "-t", name, "sh", "-lc", Shell.toolPath + "echo $$ > \(pidFile) && cd \(Shell.quote(folder)) && \(script)"],
+            environment: ["PATH": ProcessRunner.toolPath],
+            remoteStop: {
+                let kill = "p=$(cat \(pidFile) 2>/dev/null) && { kill -TERM -- -$p 2>/dev/null || kill -TERM $p; sleep 2; kill -KILL -- -$p 2>/dev/null; }; rm -f \(pidFile)"
+                _ = try? await DockerSandboxes.run(["exec", name, "sh", "-c", kill], timeout: .seconds(30))
+            }
         )
     }
 }

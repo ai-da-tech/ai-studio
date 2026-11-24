@@ -170,3 +170,19 @@ import Testing
         #expect(EntryPoints.find(fileName: "a.c", text: "#include <stdio.h>\nint main(void) { return 0; }\n").map(\.line) == [2])
     }
 }
+
+/// In the sandbox named by `SANDBOX_LIVE_NAME`: stopping a run ends the command inside.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SANDBOX_LIVE_NAME"] != nil), .timeLimit(.minutes(2)))
+func stopInTheSandbox() async throws {
+    let host = SandboxHost(name: ProcessInfo.processInfo.environment["SANDBOX_LIVE_NAME"]!)
+    let marker = "ais-\(UUID().uuidString.prefix(8))"
+    let command = host.start("echo started; sleep 120 # \(marker)", in: "/tmp")
+    var text = ""
+    for await event in command.events {
+        if case .output(let chunk) = event { text += chunk; if text.contains("started") { command.stop() } }
+    }
+    try await Task.sleep(for: .seconds(2))
+    let left = try await host.run("pgrep -f '\(marker)' | grep -v $$ || true", in: "/tmp", timeout: .seconds(30))
+    let stillRunning = left.output.contains { $0.isNumber }
+    #expect(!stillRunning, "still running: \(left.output)")
+}
