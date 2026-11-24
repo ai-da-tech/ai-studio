@@ -93,8 +93,8 @@ enum VSCodeTasks {
 }
 
 /// VS Code's `${…}` variables that make sense outside the editor.
-enum Variables {
-    static func expand(_ text: String, workspace: String) -> String {
+package enum Variables {
+    package static func expand(_ text: String, workspace: String) -> String {
         guard text.contains("${") else { return text }
         var result = text
             .replacingOccurrences(of: "${workspaceFolder}", with: workspace)
@@ -111,8 +111,8 @@ enum Variables {
 }
 
 /// JSON with comments and trailing commas, as VS Code writes it, made plain JSON.
-enum JSONC {
-    static func plain(_ text: String) -> String {
+package enum JSONC {
+    package static func plain(_ text: String) -> String {
         withoutTrailingCommas(withoutComments(text))
     }
 

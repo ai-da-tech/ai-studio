@@ -14,6 +14,10 @@ public protocol ProjectHost: Sendable {
     func list(_ folder: String) async throws -> [String]
     /// Starts a shell script in `folder` and streams its output while it runs, such as a server or a build.
     func start(_ script: String, in folder: String) -> RunningCommand
+    /// How to start `command` in `folder` with its standard input and output for a protocol.
+    func launch(_ command: String, in folder: String) -> ProcessLaunch
+    /// How to reach `address:port` as the host sees it; nil when this Mac can connect to it directly.
+    func tunnel(to address: String, port: Int) -> ProcessLaunch?
 }
 
 public struct CommandOutput: Sendable, Equatable {
@@ -65,6 +69,10 @@ enum Shell {
 
     /// Lists a folder: one entry per line, hidden ones included, folders marked with a trailing `/` —
     /// `ls -1Ap`, which macOS and Linux agree on.
+    /// Puts per-user tool folders first on a remote PATH: Go's, Cargo's, pip's and .NET's, which login shells
+    /// often leave out.
+    static let toolPath = #"export PATH="$HOME/go/bin:$HOME/.go/bin:$HOME/.cargo/bin:$HOME/.local/bin:$HOME/.dotnet/tools:$HOME/.pub-cache/bin:$PATH"; "#
+
     static func listing(_ folder: String) -> String {
         "cd \(quote(folder)) && ls -1Ap"
     }
@@ -165,7 +173,7 @@ public struct SSHHost: ProjectHost {
 
     /// The arguments for running `command` on the host in a login shell.
     func arguments(for command: String) -> [String] {
-        options + [host, "--", "sh -lc " + Shell.quote(command)]
+        options + [host, "--", "sh -lc " + Shell.quote(Shell.toolPath + command)]
     }
 
     private func ssh(_ command: String, timeout: Duration, limit: Int = 100_000) async throws -> ProcessOutput {
@@ -233,7 +241,7 @@ public struct SandboxHost: ProjectHost {
     }
 
     func arguments(for command: String) -> [String] {
-        ["exec", name, "sh", "-lc", command]
+        ["exec", name, "sh", "-lc", Shell.toolPath + command]
     }
 
     public func run(_ command: String, in folder: String, timeout: Duration) async throws -> CommandOutput {

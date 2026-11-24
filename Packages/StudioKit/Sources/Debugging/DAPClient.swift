@@ -1,0 +1,143 @@
+import AgentKit
+import Foundation
+
+/// Something the adapter announced: a stop, output, the end of the program.
+public struct DAPEvent: Sendable, Equatable {
+    public let name: String
+    public let body: JSONValue
+}
+
+/// The client side of the Debug Adapter Protocol over a channel: numbered requests matched to their responses,
+/// events as a stream, and the adapter's own requests answered by `reverse`.
+public actor DAPClient {
+    public nonisolated let events: AsyncStream<DAPEvent>
+    private let eventSink: AsyncStream<DAPEvent>.Continuation
+    private let channel: any DAPChannel
+    private var framer = DAPFramer()
+    private var seq = 0
+    private var arrived: [Int: Result<JSONValue, any Error>] = [:]
+    private var waiting: [Int: CheckedContinuation<JSONValue, any Error>] = [:]
+    private var ended = false
+    /// Answers a request from the adapter, such as `runInTerminal`; nil declines it.
+    private let reverse: @Sendable (String, JSONValue) async -> JSONValue?
+
+    public init(channel: any DAPChannel, reverse: @escaping @Sendable (String, JSONValue) async -> JSONValue? = { _, _ in nil }) {
+        self.channel = channel
+        self.reverse = reverse
+        (events, eventSink) = AsyncStream.makeStream(of: DAPEvent.self)
+        Task { await self.read() }
+    }
+
+    private func read() async {
+        for await chunk in channel.incoming {
+            for message in framer.append(chunk) { await handle(message) }
+        }
+        ended = true
+        for (_, continuation) in waiting { continuation.resume(throwing: DAPError("The debug adapter ended.")) }
+        waiting = [:]
+        eventSink.finish()
+    }
+
+    /// Sends a request and waits for its response's body.
+    @discardableResult
+    public func request(_ command: String, _ arguments: JSONValue = .object([:])) async throws -> JSONValue {
+        let number = try send(command, arguments)
+        return try await response(to: number)
+    }
+
+    /// Sends a request without waiting; `response(to:)` waits later. Some adapters answer `launch` only after
+    /// the configuration is done.
+    public func send(_ command: String, _ arguments: JSONValue = .object([:])) throws -> Int {
+        guard !ended else { throw DAPError("The debug adapter ended.") }
+        seq += 1
+        try write(["seq": .number(Double(seq)), "type": .string("request"), "command": .string(command), "arguments": arguments])
+        return seq
+    }
+
+    public func response(to number: Int) async throws -> JSONValue {
+        if let result = arrived.removeValue(forKey: number) { return try result.get() }
+        guard !ended else { throw DAPError("The debug adapter ended.") }
+        return try await withCheckedThrowingContinuation { waiting[number] = $0 }
+    }
+
+    public nonisolated func close() {
+        channel.close()
+    }
+
+    private func write(_ message: [String: JSONValue]) throws {
+        let body = try JSONEncoder().encode(JSONValue.object(message))
+        try channel.send(Data("Content-Length: \(body.count)\r\n\r\n".utf8) + body)
+    }
+
+    private func handle(_ message: JSONValue) async {
+        switch message["type"]?.stringValue {
+        case "response":
+            guard let number = message["request_seq"]?.numberValue.map(Int.init) else { return }
+            let result: Result<JSONValue, any Error> = message["success"] == .bool(true)
+                ? .success(message["body"] ?? .null)
+                : .failure(DAPError(Self.errorText(message)))
+            if let continuation = waiting.removeValue(forKey: number) {
+                continuation.resume(with: result)
+            } else {
+                arrived[number] = result
+            }
+        case "event":
+            eventSink.yield(DAPEvent(name: message["event"]?.stringValue ?? "", body: message["body"] ?? .null))
+        case "request":
+            let command = message["command"]?.stringValue ?? ""
+            let answer = await reverse(command, message["arguments"] ?? .null)
+            seq += 1
+            var response: [String: JSONValue] = [
+                "seq": .number(Double(seq)), "type": .string("response"), "request_seq": message["seq"] ?? .null,
+                "command": .string(command), "success": .bool(answer != nil),
+            ]
+            if let answer { response["body"] = answer } else { response["message"] = .string("Not supported by AI Studio.") }
+            try? write(response)
+        default:
+            break
+        }
+    }
+
+    /// The adapter's message for a failed request, with its `{name}` placeholders filled from `variables`.
+    static func errorText(_ message: JSONValue) -> String {
+        if let error = message["body"]?["error"], var format = error["format"]?.stringValue {
+            for (key, value) in error["variables"]?.objectValue ?? [:] {
+                format = format.replacingOccurrences(of: "{\(key)}", with: value.stringValue ?? "")
+            }
+            return format
+        }
+        return message["message"]?.stringValue ?? "The request failed."
+    }
+}
+
+/// Splits the adapter's bytes into messages: `Content-Length: n` headers, a blank line, n bytes of JSON.
+/// Anything before a header, such as a line a login shell printed, is skipped.
+struct DAPFramer {
+    private var buffer = Data()
+
+    mutating func append(_ data: Data) -> [JSONValue] {
+        buffer.append(data)
+        var messages: [JSONValue] = []
+        let separator = Data("\r\n\r\n".utf8)
+        let marker = Data("Content-Length:".utf8)
+        while true {
+            guard let start = buffer.range(of: marker) else {
+                // Keep a tail that could be the start of a header.
+                if buffer.count > marker.count { buffer = Data(buffer.suffix(marker.count)) }
+                break
+            }
+            guard let end = buffer.range(of: separator, in: start.lowerBound..<buffer.endIndex) else { break }
+            let header = String(decoding: buffer[start.upperBound..<end.lowerBound], as: UTF8.self)
+            let digits = header.prefix { $0 != "\r" }.trimmingCharacters(in: .whitespaces)
+            guard let length = Int(digits) else {
+                buffer = Data(buffer[end.upperBound...])
+                continue
+            }
+            guard buffer.distance(from: end.upperBound, to: buffer.endIndex) >= length else { break }
+            let bodyEnd = buffer.index(end.upperBound, offsetBy: length)
+            if let message = try? JSONValue(json: Data(buffer[end.upperBound..<bodyEnd])) { messages.append(message) }
+            buffer = Data(buffer[bodyEnd...])
+        }
+        return messages
+    }
+}

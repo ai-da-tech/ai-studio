@@ -142,8 +142,86 @@ extension SandboxHost {
         }
         return RunningCommand(
             executable: executable,
-            arguments: ["--no-input", "exec", "-t", name, "sh", "-lc", "cd \(Shell.quote(folder)) && \(script)"],
+            arguments: ["--no-input", "exec", "-t", name, "sh", "-lc", Shell.toolPath + "cd \(Shell.quote(folder)) && \(script)"],
             environment: ["PATH": ProcessRunner.toolPath]
         )
+    }
+}
+
+/// A program to start with its standard input and output to itself, for one that speaks a protocol over them,
+/// such as a debug adapter; or a tunnel to a port on the host.
+public struct ProcessLaunch: Sendable, Equatable {
+    public let executable: String
+    public let arguments: [String]
+    public let environment: [String: String]
+    public let directory: String?
+
+    public init(executable: String, arguments: [String], environment: [String: String] = [:], directory: String? = nil) {
+        self.executable = executable
+        self.arguments = arguments
+        self.environment = environment
+        self.directory = directory
+    }
+}
+
+extension LocalHost {
+    /// A login shell, for the user's PATH; the protocol's reader skips anything a profile prints first.
+    public func launch(_ command: String, in folder: String) -> ProcessLaunch {
+        ProcessLaunch(executable: "/bin/zsh", arguments: ["-l", "-c", "exec " + command], environment: ["PATH": ProcessRunner.toolPath], directory: folder)
+    }
+
+    /// A port on this Mac is reached directly.
+    public func tunnel(to address: String, port: Int) -> ProcessLaunch? { nil }
+}
+
+extension SSHHost {
+    public func launch(_ command: String, in folder: String) -> ProcessLaunch {
+        // `-T`: no terminal, so the bytes pass unchanged; the program ends when its input closes.
+        ProcessLaunch(executable: "/usr/bin/ssh", arguments: ["-T"] + arguments(for: "cd \(Shell.quote(folder)) && exec \(command)"), environment: environment)
+    }
+
+    /// A relay run on the host connects to `address:port`, so `127.0.0.1` is the host itself. Not `ssh -W`:
+    /// servers often turn TCP forwarding off.
+    public func tunnel(to address: String, port: Int) -> ProcessLaunch? {
+        launch(Relay.command(address: address, port: port), in: ".")
+    }
+}
+
+extension SandboxHost {
+    public func launch(_ command: String, in folder: String) -> ProcessLaunch {
+        ProcessLaunch(
+            executable: DockerSandboxes.executable ?? "sbx",
+            arguments: ["--no-input", "exec", "-i", name, "sh", "-lc", Shell.toolPath + "cd \(Shell.quote(folder)) && exec \(command)"],
+            environment: ["PATH": ProcessRunner.toolPath]
+        )
+    }
+
+    /// Through a relay inside the sandbox.
+    public func tunnel(to address: String, port: Int) -> ProcessLaunch? {
+        launch(Relay.command(address: address, port: port), in: "/")
+    }
+}
+
+/// A TCP relay over standard input and output, for the remote end of a tunnel: Python where there is one
+/// (it ends when either side closes), else `nc`.
+enum Relay {
+    static let python = """
+    import os, socket, sys, threading
+    s = socket.create_connection((sys.argv[1], int(sys.argv[2])))
+    def back():
+        while True:
+            d = s.recv(65536)
+            if not d: os._exit(0)
+            os.write(1, d)
+    threading.Thread(target=back, daemon=True).start()
+    while True:
+        d = os.read(0, 65536)
+        if not d: os._exit(0)
+        s.sendall(d)
+    """
+
+    static func command(address: String, port: Int) -> String {
+        let python = "python3 -c \(Shell.quote(python)) \(Shell.quote(address)) \(port)"
+        return "sh -c \(Shell.quote("if command -v python3 >/dev/null 2>&1; then exec \(python); else exec nc \(Shell.quote(address)) \(port); fi"))"
     }
 }

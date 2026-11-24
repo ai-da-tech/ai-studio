@@ -62,11 +62,11 @@ private func tools(at root: URL) -> [String: any AgentKit.Tool] {
     let socket = arguments.first { $0.hasPrefix("ControlPath=") }!.dropFirst("ControlPath=".count)
     let expanded = socket.replacingOccurrences(of: "~", with: NSHomeDirectory()).replacingOccurrences(of: "%C", with: String(repeating: "x", count: 40))
     #expect(expanded.utf8.count + 17 < 104)
-    #expect(Array(arguments.suffix(3)) == ["build-mac", "--", "sh -lc 'cd '\\''/a b'\\'' && make test'"])
+    #expect(Array(arguments.suffix(3)) == ["build-mac", "--", "sh -lc " + Shell.quote(Shell.toolPath + "cd '/a b' && make test")])
 }
 
 @Test func sandboxCommandsGoThroughSbxExec() {
-    #expect(SandboxHost(name: "ai-studio-x").arguments(for: "ls") == ["exec", "ai-studio-x", "sh", "-lc", "ls"])
+    #expect(SandboxHost(name: "ai-studio-x").arguments(for: "ls") == ["exec", "ai-studio-x", "sh", "-lc", Shell.toolPath + "ls"])
 }
 
 @Test func listingsPutFoldersFirst() {

@@ -1,0 +1,86 @@
+import AgentKit
+import Foundation
+import Running
+
+/// A debug configuration from `.vscode/launch.json`: what to debug and how, as the adapter takes it.
+public struct DebugConfiguration: Identifiable, Hashable, Sendable {
+    public let name: String
+    /// VS Code's adapter type: `go`, `python`/`debugpy`, `lldb`/`lldb-dap`/`codelldb`, `dart`, `coreclr`, `node`…
+    public let type: String
+    /// `launch` starts the program; `attach` joins one that runs.
+    public let request: String
+    /// The whole configuration with variables filled in; it goes to the adapter as the request's arguments.
+    public let arguments: JSONValue
+    /// A task of `tasks.json` to run first, by its label.
+    public let preLaunchTask: String?
+    /// The repository's folder on the host.
+    public let workspace: String
+
+    public var id: String { name }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(name)
+        hasher.combine(type)
+    }
+
+    public init(name: String, type: String, request: String, arguments: JSONValue, preLaunchTask: String? = nil, workspace: String) {
+        self.name = name
+        self.type = type
+        self.request = request
+        self.arguments = arguments
+        self.preLaunchTask = preLaunchTask
+        self.workspace = workspace
+    }
+
+    /// Where the program and adapter work: the configuration's `cwd`, or the repository.
+    public var folder: String {
+        arguments["cwd"]?.stringValue ?? workspace
+    }
+}
+
+/// Several configurations started together, such as every backend service.
+public struct DebugCompound: Identifiable, Hashable, Sendable {
+    public let name: String
+    public let configurations: [String]
+    public let preLaunchTask: String?
+    public var id: String { name }
+}
+
+public enum LaunchConfigurations {
+    public static func parse(_ text: String, workspace: String) -> (configurations: [DebugConfiguration], compounds: [DebugCompound]) {
+        guard let data = JSONC.plain(text).data(using: .utf8), let root = try? JSONValue(json: data) else { return ([], []) }
+        let configurations: [DebugConfiguration] = (root["configurations"]?.arrayValue ?? []).compactMap { item in
+            var item = expand(item, workspace: workspace)
+            // macOS overrides, as VS Code applies them.
+            if case .object(var fields) = item, let osx = fields["osx"]?.objectValue {
+                for (key, value) in osx { fields[key] = value }
+                fields["osx"] = nil
+                item = .object(fields)
+            }
+            guard let name = item["name"]?.stringValue, let type = item["type"]?.stringValue else { return nil }
+            return DebugConfiguration(
+                name: name, type: type, request: item["request"]?.stringValue ?? "launch",
+                arguments: item, preLaunchTask: item["preLaunchTask"]?.stringValue, workspace: workspace
+            )
+        }
+        let compounds: [DebugCompound] = (root["compounds"]?.arrayValue ?? []).compactMap { item in
+            guard let name = item["name"]?.stringValue else { return nil }
+            return DebugCompound(
+                name: name,
+                configurations: (item["configurations"]?.arrayValue ?? []).compactMap { $0.stringValue ?? $0["name"]?.stringValue },
+                preLaunchTask: item["preLaunchTask"]?.stringValue
+            )
+        }
+        return (configurations, compounds)
+    }
+
+    /// Every string in the configuration with `${workspaceFolder}` and the like filled in.
+    static func expand(_ value: JSONValue, workspace: String) -> JSONValue {
+        switch value {
+        case .string(let text): .string(Variables.expand(text, workspace: workspace))
+        case .array(let items): .array(items.map { expand($0, workspace: workspace) })
+        case .object(let fields): .object(fields.mapValues { expand($0, workspace: workspace) })
+        default: value
+        }
+    }
+}

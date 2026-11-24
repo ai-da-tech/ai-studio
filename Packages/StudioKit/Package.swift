@@ -28,6 +28,8 @@ let package = Package(
         .library(name: "CodeEditing", targets: ["CodeEditing"]),
         // Running a project's tasks on its host: VS Code tasks, Makefile targets, package scripts, language commands.
         .library(name: "Running", targets: ["Running"]),
+        // Debugging over the Debug Adapter Protocol: launch.json, adapters on the project's host, sessions.
+        .library(name: "Debugging", targets: ["Debugging"]),
         .executable(name: "studio-render-icons", targets: ["RenderIcons"])
     ],
     dependencies: [
@@ -48,6 +50,7 @@ let package = Package(
         .target(name: "MCPKit", dependencies: ["AgentKit", "Store", .product(name: "MCP", package: "swift-sdk")]),
         .target(name: "CodeEditing", dependencies: [.product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),
         .target(name: "Running", dependencies: ["Environments"]),
+        .target(name: "Debugging", dependencies: ["AgentKit", "Environments", "Running"]),
         .executableTarget(name: "RenderIcons", dependencies: ["StudioArt"]),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
@@ -57,6 +60,7 @@ let package = Package(
         .testTarget(name: "MCPKitTests", dependencies: ["MCPKit", "AgentKit", "Store", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "OrchestrationTests", dependencies: ["Orchestration", "AgentKit", "Store"]),
         .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store", "AgentKit", "Secrets"]),
+        .testTarget(name: "DebuggingTests", dependencies: ["Debugging", "Environments", "AgentKit"]),
         .testTarget(name: "RunningTests", dependencies: ["Running", "Environments"]),
         .testTarget(name: "StoreTests", dependencies: ["Store", .product(name: "GRDB", package: "GRDB.swift")])
     ]

@@ -63,7 +63,12 @@ package enum ProcessRunner {
     }
 
     /// Where Homebrew and other package managers put command-line tools; apps started from the Dock don't have it.
-    package static let toolPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    /// Language tools installed per user come first: Go's, Cargo's, pip's and .NET's folders in the home folder.
+    package static let toolPath: String = {
+        let home = NSHomeDirectory()
+        let personal = ["go/bin", ".go/bin", ".cargo/bin", ".local/bin", ".dotnet/tools", ".pub-cache/bin"].map { "\(home)/\($0)" }
+        return (personal + ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]).joined(separator: ":")
+    }()
 
     package static func run(
         _ executable: String,
