@@ -21,7 +21,7 @@ public struct CodeEditorView: View {
     public var body: some View {
         SourceEditor(
             $text,
-            language: CodeLanguage.detectLanguageFrom(url: url),
+            language: EditorLanguages.detect(url: url, text: text),
             configuration: SourceEditorConfiguration(
                 appearance: .init(
                     theme: colorScheme == .dark ? JetBrainsTheme.dark : JetBrainsTheme.light,

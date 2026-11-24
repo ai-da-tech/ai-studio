@@ -50,6 +50,7 @@ let package = Package(
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
         .testTarget(name: "BuiltinToolsTests", dependencies: ["BuiltinTools"]),
         .testTarget(name: "StudioArtTests", dependencies: ["StudioArt"]),
+        .testTarget(name: "CodeEditingTests", dependencies: ["CodeEditing", .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),
         .testTarget(name: "MCPKitTests", dependencies: ["MCPKit", "AgentKit", "Store", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "OrchestrationTests", dependencies: ["Orchestration", "AgentKit", "Store"]),
         .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store"]),

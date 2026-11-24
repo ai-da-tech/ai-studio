@@ -1,0 +1,30 @@
+import CodeEditLanguages
+import CodeEditing
+import Foundation
+import Testing
+
+/// The tree-sitter grammar a file gets; JSX and TSX share JavaScript's and TypeScript's.
+private func language(_ path: String, _ text: String = "") -> String {
+    EditorLanguages.detect(url: URL(filePath: "/repo/" + path), text: text).tsName
+}
+
+@Test(arguments: [
+    ("main.go", "go"), ("go.mod", "go-mod"),
+    ("engine.cpp", "cpp"), ("engine.cxx", "cpp"), ("engine.hpp", "cpp"), ("engine.hh", "cpp"), ("util.c", "c"),
+    ("lib.rs", "rust"), ("Cargo.toml", "toml"),
+    ("app.ts", "typescript"), ("App.tsx", "typescript"), ("index.js", "javascript"), ("server.mjs", "javascript"), ("View.jsx", "javascript"),
+    ("main.py", "python"), ("stubs.pyi", "python"),
+    ("Program.cs", "c-sharp"), ("script.csx", "c-sharp"),
+    ("main.dart", "dart"), ("pubspec.yaml", "yaml"), ("app_en.arb", "json"),
+    ("docker-compose.yml", "yaml"), ("ci.yaml", "yaml"),
+    ("Dockerfile", "dockerfile"), ("Dockerfile.dev", "dockerfile"), ("api.dockerfile", "dockerfile"), ("Containerfile", "dockerfile"),
+    ("Makefile", "bash"), ("GNUmakefile", "bash"), ("rules.mk", "bash"),
+    ("build.sh", "bash"), (".env.local", "bash"), ("tsconfig.jsonc", "json"),
+])
+func filesGetTheirLanguage(path: String, expected: String) {
+    #expect(language(path) == expected)
+}
+
+@Test func aShebangNamesTheLanguageOfAFileWithoutExtension() {
+    #expect(language("bin/tool", "#!/usr/bin/env python3\nprint('hi')\n") == "python")
+}
