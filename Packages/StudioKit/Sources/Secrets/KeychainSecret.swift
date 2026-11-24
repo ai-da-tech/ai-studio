@@ -64,3 +64,34 @@ public struct KeychainSecret: Sendable {
         }
     }
 }
+
+/// Where secrets are kept by name: the login keychain in the app, memory in tests.
+public protocol SecretVault: Sendable {
+    func read(_ account: String) throws -> String?
+    func save(_ value: String, as account: String) throws
+    func delete(_ account: String) throws
+}
+
+/// Secrets as generic passwords of AI Studio's keychain service.
+public struct KeychainVault: SecretVault {
+    public init() {}
+
+    public func read(_ account: String) throws -> String? { try KeychainSecret(account: account).read() }
+    public func save(_ value: String, as account: String) throws { try KeychainSecret(account: account).save(value) }
+    public func delete(_ account: String) throws { try KeychainSecret(account: account).delete() }
+}
+
+/// Secrets in memory: for tests, previews and databases that live in memory.
+public final class MemoryVault: SecretVault, @unchecked Sendable {
+    private var secrets: [String: String] = [:]
+    private let lock = NSLock()
+
+    public init() {}
+
+    public func read(_ account: String) throws -> String? { lock.withLock { secrets[account] } }
+    public func save(_ value: String, as account: String) throws { lock.withLock { secrets[account] = value } }
+    public func delete(_ account: String) throws { _ = lock.withLock { secrets.removeValue(forKey: account) } }
+
+    /// Every account held, for tests.
+    public var accounts: Set<String> { lock.withLock { Set(secrets.keys) } }
+}

@@ -2,6 +2,7 @@ import AgentKit
 import Foundation
 import MCPKit
 import Observation
+import Secrets
 import Store
 
 /// A project's MCP servers while AI Studio runs: their status for the page and their tools for the agents.
@@ -16,10 +17,13 @@ final class ProjectMCP {
     private var servers: [MCPServerConfig]
     private var workingDirectory: URL?
     private var connecting: Task<Void, Never>?
+    /// Where the servers' secrets are; their configs hold references to them.
+    private let vault: any SecretVault
 
-    init(servers: [MCPServerConfig], workingDirectory: URL?) {
+    init(servers: [MCPServerConfig], workingDirectory: URL?, vault: any SecretVault) {
         self.servers = servers
         self.workingDirectory = workingDirectory
+        self.vault = vault
     }
 
     /// Connects the servers the first time the project is opened.
@@ -32,10 +36,20 @@ final class ProjectMCP {
     func reconnect() {
         connecting?.cancel()
         let old = hub
-        let hub = MCPHub(servers: servers, workingDirectory: workingDirectory)
+        // Secrets fill in only here, in memory; a server whose secret is missing shows why instead of starting.
+        var ready: [MCPServerConfig] = []
+        var missing: [String: MCPHub.Status] = [:]
+        for server in servers {
+            do {
+                ready.append(try MCPSecrets.resolve(server, from: vault))
+            } catch {
+                missing[server.name] = .failed(error.localizedDescription)
+            }
+        }
+        let hub = MCPHub(servers: ready, workingDirectory: workingDirectory)
         self.hub = hub
         tools = []
-        statuses = Dictionary(uniqueKeysWithValues: servers.map { ($0.name, MCPHub.Status.connecting) })
+        statuses = Dictionary(uniqueKeysWithValues: ready.map { ($0.name, MCPHub.Status.connecting) }).merging(missing) { $1 }
         // Statuses arrive from the hub's tasks; they land here only while this hub is still the current one.
         let report: @Sendable (String, MCPHub.Status) -> Void = { [weak self] name, status in
             Task { @MainActor in self?.apply(status, to: name, from: hub) }

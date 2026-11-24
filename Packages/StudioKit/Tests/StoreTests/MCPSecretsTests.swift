@@ -1,0 +1,80 @@
+import Foundation
+import GRDB
+import Secrets
+import Store
+import Testing
+
+private let postgres = MCPServerConfig(name: "db", transport: .stdio(command: "npx", args: [], env: [
+    "POSTGRES_HOST": "localhost", "POSTGRES_USER": "me", "POSTGRES_PASSWORD": "s3cret",
+]))
+private let github = MCPServerConfig(name: "github", transport: .http(url: "https://api.githubcopilot.com/mcp/", headers: ["Authorization": "Bearer ghp_x"]))
+
+@Test func secretNamesAreRecognised() {
+    for name in ["JIRA_API_TOKEN", "POSTGRES_PASSWORD", "REDIS_PWD", "MDB_MCP_CONNECTION_STRING", "Authorization", "AWS_SECRET_ACCESS_KEY", "client_secret"] {
+        #expect(MCPSecrets.isSecret(name: name), "\(name)")
+    }
+    for name in ["POSTGRES_HOST", "JIRA_URL", "REDIS_PORT", "X-Gitlab-Enabled-Mcp-Server-Toolsets"] {
+        #expect(!MCPSecrets.isSecret(name: name), "\(name)")
+    }
+}
+
+@Test func secretsLeaveTheDatabaseAndComeBackForTheServer() throws {
+    let vault = MemoryVault()
+    let database = try StudioDatabase(vault: vault)
+    var project = Project(name: "p", repositories: [], environment: .local)
+    project.mcpServers = [postgres, github]
+    let stored = try database.projects.add(project)
+    guard case .stdio(_, _, let env) = stored.mcpServers[0].transport, case .http(_, let headers) = stored.mcpServers[1].transport else {
+        Issue.record("transports changed kind"); return
+    }
+    #expect(env["POSTGRES_HOST"] == "localhost")
+    #expect(env["POSTGRES_PASSWORD"].map(MCPSecrets.isReference) == true)
+    #expect(headers["Authorization"].map(MCPSecrets.isReference) == true)
+    #expect(vault.accounts.count == 2)
+    #expect(try MCPSecrets.resolve(stored.mcpServers[0], from: vault) == postgres)
+    #expect(try MCPSecrets.resolve(stored.mcpServers[1], from: vault) == github)
+}
+
+@Test func removedServersAndProjectsTakeTheirSecretsAlong() throws {
+    let vault = MemoryVault()
+    let database = try StudioDatabase(vault: vault)
+    var project = Project(name: "p", repositories: [], environment: .local)
+    project.mcpServers = [postgres, github]
+    var stored = try database.projects.add(project)
+    stored.mcpServers = [stored.mcpServers[1]]
+    try database.projects.update(stored)
+    #expect(vault.accounts.count == 1)
+    #expect(vault.accounts.first?.contains(".github.header.Authorization") == true)
+    try database.projects.remove(stored.id)
+    #expect(vault.accounts.isEmpty)
+}
+
+@Test func anEditedSecretReplacesTheOldOne() throws {
+    let vault = MemoryVault()
+    let database = try StudioDatabase(vault: vault)
+    var project = Project(name: "p", repositories: [], environment: .local)
+    project.mcpServers = [github]
+    var stored = try database.projects.add(project)
+    stored.mcpServers = [MCPServerConfig(name: "github", transport: .http(url: "https://api.githubcopilot.com/mcp/", headers: ["Authorization": "Bearer new"]))]
+    try database.projects.update(stored)
+    let saved = try #require(try database.projects.all().first?.mcpServers.first)
+    #expect(try MCPSecrets.resolve(saved, from: vault).transport == .http(url: "https://api.githubcopilot.com/mcp/", headers: ["Authorization": "Bearer new"]))
+    #expect(vault.accounts.count == 1)
+}
+
+@Test func secretsSavedBeforeTheVaultMoveOnce() throws {
+    let vault = MemoryVault()
+    let database = try StudioDatabase(vault: vault)
+    let project = try database.projects.add(Project(name: "old", repositories: [], environment: .local))
+    // A project saved before secrets went to the keychain: its password is in the database.
+    try database.projects.updateWithoutVault(project, servers: [postgres])
+    #expect(try database.projects.moveSecretsToVault() == 1)
+    #expect(try database.projects.moveSecretsToVault() == 0)
+    let server = try #require(try database.projects.all().first?.mcpServers.first)
+    #expect(try MCPSecrets.resolve(server, from: vault) == postgres)
+}
+
+@Test func aMissingSecretSaysWhichOne() {
+    let server = MCPServerConfig(name: "db", transport: .stdio(command: "x", args: [], env: ["POSTGRES_PASSWORD": "keychain:mcp.gone"]))
+    #expect(throws: MCPSecrets.MissingSecret.self) { try MCPSecrets.resolve(server, from: MemoryVault()) }
+}

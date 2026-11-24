@@ -1,0 +1,77 @@
+import Foundation
+import Secrets
+
+/// Keeps MCP servers' tokens, passwords and connection strings out of the database: on save they go to the
+/// keychain and the server's config keeps a reference; right before a server starts, the references are filled
+/// back in, in memory only.
+public enum MCPSecrets {
+    static let prefix = "keychain:"
+
+    /// Whether a variable or header by this name holds a secret: a token, password, key, credential or a
+    /// connection string (which carries the password).
+    public static func isSecret(name: String) -> Bool {
+        let name = name.uppercased()
+        return ["TOKEN", "SECRET", "PASSWORD", "PWD", "KEY", "AUTH", "CONNECTION_STRING", "CREDENTIAL"].contains { name.contains($0) }
+    }
+
+    public static func isReference(_ value: String) -> Bool {
+        value.hasPrefix(prefix)
+    }
+
+    /// The server with each secret value saved in `vault` under the project and the server, and replaced by
+    /// a reference to it. Values already references stay as they are.
+    public static func store(_ server: MCPServerConfig, of projectID: UUID, in vault: any SecretVault) throws -> MCPServerConfig {
+        func keep(_ values: [String: String], kind: String) throws -> [String: String] {
+            var kept = values
+            for (name, value) in values where isSecret(name: name) && !isReference(value) && !value.isEmpty {
+                let account = "mcp.\(projectID.uuidString.lowercased()).\(server.name).\(kind).\(name)"
+                try vault.save(value, as: account)
+                kept[name] = prefix + account
+            }
+            return kept
+        }
+        var server = server
+        switch server.transport {
+        case .stdio(let command, let args, let env):
+            server.transport = .stdio(command: command, args: args, env: try keep(env, kind: "env"))
+        case .http(let url, let headers):
+            server.transport = .http(url: url, headers: try keep(headers, kind: "header"))
+        case .sse(let url, let headers):
+            server.transport = .sse(url: url, headers: try keep(headers, kind: "header"))
+        }
+        return server
+    }
+
+    /// The server as it starts: references replaced by the secrets they name. A missing secret fails, naming it.
+    public static func resolve(_ server: MCPServerConfig, from vault: any SecretVault) throws -> MCPServerConfig {
+        func fill(_ values: [String: String]) throws -> [String: String] {
+            try values.mapValues { value in
+                guard isReference(value) else { return value }
+                let account = String(value.dropFirst(prefix.count))
+                guard let secret = try vault.read(account) else { throw MissingSecret(account: account) }
+                return secret
+            }
+        }
+        var server = server
+        switch server.transport {
+        case .stdio(let command, let args, let env): server.transport = .stdio(command: command, args: args, env: try fill(env))
+        case .http(let url, let headers): server.transport = .http(url: url, headers: try fill(headers))
+        case .sse(let url, let headers): server.transport = .sse(url: url, headers: try fill(headers))
+        }
+        return server
+    }
+
+    /// The keychain accounts a server's references name.
+    static func accounts(of server: MCPServerConfig) -> Set<String> {
+        let values: [String] = switch server.transport {
+        case .stdio(_, _, let env): Array(env.values)
+        case .http(_, let headers), .sse(_, let headers): Array(headers.values)
+        }
+        return Set(values.filter(isReference).map { String($0.dropFirst(prefix.count)) })
+    }
+
+    public struct MissingSecret: LocalizedError {
+        public let account: String
+        public var errorDescription: String? { "The keychain has no secret \(account); enter it again in Edit Project." }
+    }
+}

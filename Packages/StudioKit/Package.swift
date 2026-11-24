@@ -16,6 +16,8 @@ let package = Package(
         .library(name: "StudioArt", targets: ["StudioArt"]),
         // What AI Studio keeps between launches, in SQLite: projects, later sessions, the feed and memory.
         .library(name: "Store", targets: ["Store"]),
+        // The login keychain, for API keys and MCP servers' tokens and passwords.
+        .library(name: "Secrets", targets: ["Secrets"]),
         // Where projects run: Docker Sandboxes now; SSH next (docs/ROADMAP.md, stage 3.5).
         .library(name: "Environments", targets: ["Environments"]),
         // MCP servers: connecting a project's servers and giving their tools to agents.
@@ -34,10 +36,11 @@ let package = Package(
     ],
     targets: [
         .target(name: "AgentKit"),
-        .target(name: "Providers", dependencies: ["AgentKit"]),
+        .target(name: "Secrets"),
+        .target(name: "Providers", dependencies: ["AgentKit", "Secrets"]),
         .target(name: "BuiltinTools", dependencies: ["AgentKit"]),
         .target(name: "StudioArt"),
-        .target(name: "Store", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
+        .target(name: "Store", dependencies: ["Secrets", .product(name: "GRDB", package: "GRDB.swift")]),
         .target(name: "Environments", dependencies: ["Store", "BuiltinTools"]),
         .target(name: "Orchestration", dependencies: ["AgentKit", "Store"]),
         .target(name: "MCPKit", dependencies: ["AgentKit", "Store", .product(name: "MCP", package: "swift-sdk")]),

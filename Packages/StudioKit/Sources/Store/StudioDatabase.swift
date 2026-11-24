@@ -1,19 +1,24 @@
 import Foundation
 import GRDB
+import Secrets
 
 /// AI Studio's SQLite database: opened once per launch, migrated on open.
 public final class StudioDatabase: Sendable {
     let writer: any DatabaseWriter
+    /// Where MCP servers' secrets go instead of the database.
+    public let vault: any SecretVault
 
-    /// Opens (or creates) the database at `url`, creating its folder.
-    public init(url: URL) throws {
+    /// Opens (or creates) the database at `url`, creating its folder; secrets go to `vault`.
+    public init(url: URL, vault: any SecretVault = KeychainVault()) throws {
+        self.vault = vault
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         writer = try DatabasePool(path: url.path)
         try Self.migrator.migrate(writer)
     }
 
-    /// A database that lives only in memory, for tests and previews.
-    public init() throws {
+    /// A database that lives only in memory, for tests and previews, with its secrets in `vault`.
+    public init(vault: any SecretVault = MemoryVault()) throws {
+        self.vault = vault
         writer = try DatabaseQueue()
         try Self.migrator.migrate(writer)
     }
@@ -23,7 +28,7 @@ public final class StudioDatabase: Sendable {
         URL.applicationSupportDirectory.appending(path: "AI Studio", directoryHint: .isDirectory).appending(path: "studio.sqlite")
     }
 
-    public var projects: ProjectStore { ProjectStore(writer: writer) }
+    public var projects: ProjectStore { ProjectStore(writer: writer, vault: vault) }
     public var tasks: TaskStore { TaskStore(writer: writer) }
 
     private static var migrator: DatabaseMigrator {

@@ -51,7 +51,7 @@ struct MCPCatalogSheet: View {
                             fieldView(field)
                         }
                     } footer: {
-                        Text("Passwords and tokens are kept with the project; agents reach the server once MCP support arrives.")
+                        Text("Passwords and tokens go to the keychain; the project keeps only a reference to them.")
                     }
                 }
                 .formStyle(.grouped)

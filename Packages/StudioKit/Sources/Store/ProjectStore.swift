@@ -1,9 +1,12 @@
 import Foundation
 import GRDB
+import Secrets
 
 /// Adds, lists and removes projects. Removing a project forgets it; its files stay where they are.
+/// MCP servers' secrets are kept in the vault, not the database (see `MCPSecrets`).
 public struct ProjectStore: Sendable {
     let writer: any DatabaseWriter
+    let vault: any SecretVault
 
     /// All projects, by name.
     public func all() throws -> [Project] {
@@ -18,6 +21,8 @@ public struct ProjectStore: Sendable {
             if let existing = try Project.fetchAll(db).first(where: { $0.environment == project.environment && $0.repositories.map { [$0.path, "\($0.source)"] } == key }) {
                 return existing
             }
+            var project = project
+            project.mcpServers = try project.mcpServers.map { try MCPSecrets.store($0, of: project.id, in: vault) }
             // Returned as stored, so it equals what a later read gives (SQLite keeps milliseconds).
             return try project.insertAndFetch(db)
         }
@@ -45,8 +50,44 @@ public struct ProjectStore: Sendable {
             stored.repositories = project.repositories
             stored.environment = project.environment
             stored.agentIDs = project.agentIDs
-            stored.mcpServers = project.mcpServers
+            let servers = try project.mcpServers.map { try MCPSecrets.store($0, of: project.id, in: vault) }
+            forget(secretsOf: stored.mcpServers, keptBy: servers)
+            stored.mcpServers = servers
             try stored.update(db)
+        }
+    }
+
+    /// Moves secrets that projects still hold in the database into the vault — those saved before secrets
+    /// went to the keychain. Returns how many projects changed.
+    @discardableResult
+    public func moveSecretsToVault() throws -> Int {
+        try writer.write { db in
+            var moved = 0
+            for var project in try Project.fetchAll(db) {
+                let servers = try project.mcpServers.map { try MCPSecrets.store($0, of: project.id, in: vault) }
+                guard servers != project.mcpServers else { continue }
+                project.mcpServers = servers
+                try project.update(db)
+                moved += 1
+            }
+            return moved
+        }
+    }
+
+    /// Saves servers as they are, secrets and all, as projects were saved before the vault: for tests of the move.
+    package func updateWithoutVault(_ project: Project, servers: [MCPServerConfig]) throws {
+        try writer.write { db in
+            var project = project
+            project.mcpServers = servers
+            try project.update(db)
+        }
+    }
+
+    /// Deletes the vault's secrets the old servers referred to and the new ones don't.
+    private func forget(secretsOf old: [MCPServerConfig], keptBy new: [MCPServerConfig]) {
+        let kept = new.reduce(into: Set<String>()) { $0.formUnion(MCPSecrets.accounts(of: $1)) }
+        for account in old.reduce(into: Set<String>(), { $0.formUnion(MCPSecrets.accounts(of: $1)) }).subtracting(kept) {
+            try? vault.delete(account)
         }
     }
 
@@ -60,8 +101,12 @@ public struct ProjectStore: Sendable {
         }
     }
 
+    /// Forgets the project and deletes its secrets from the vault.
     public func remove(_ id: Project.ID) throws {
-        _ = try writer.write { db in try Project.deleteOne(db, key: id) }
+        try writer.write { db in
+            if let project = try Project.fetchOne(db, key: id) { forget(secretsOf: project.mcpServers, keptBy: []) }
+            _ = try Project.deleteOne(db, key: id)
+        }
     }
 
     /// The projects now and after every change, by name.

@@ -461,22 +461,46 @@ struct MCPServerEditor: View {
     @State private var url: String
     @State private var headers: String
 
+    /// The keychain references the server held, by variable or header name: a masked value left as it is keeps its.
+    private let references: [String: String]
+
+    /// How a secret kept in the keychain shows in the editor.
+    static let maskedSecret = "•••• (in Keychain)"
+
+    static func masked(_ value: String) -> String {
+        MCPSecrets.isReference(value) ? maskedSecret : value
+    }
+
+    /// The edited values with masked secrets turned back into their references.
+    private func unmasked(_ values: [String: String]) -> [String: String] {
+        var result = values
+        for (name, value) in values where value == Self.maskedSecret {
+            result[name] = references[name]
+        }
+        return result
+    }
+
     init(config: MCPServerConfig, takenNames: Set<String>, finish: @escaping (MCPServerConfig?) -> Void) {
         self.takenNames = takenNames
         self.finish = finish
+        let values: [String: String] = switch config.transport {
+        case .stdio(_, _, let env): env
+        case .http(_, let headers), .sse(_, let headers): headers
+        }
+        references = values.filter { MCPSecrets.isReference($0.value) }
         _name = State(initialValue: config.name)
         _kind = State(initialValue: config.transport.kind)
         switch config.transport {
         case .stdio(let command, let args, let env):
             _commandLine = State(initialValue: command.isEmpty && args.isEmpty ? "" : ShellWords.join([command] + args))
-            _environment = State(initialValue: KeyValueLines.format(env, separator: "="))
+            _environment = State(initialValue: KeyValueLines.format(env.mapValues(Self.masked), separator: "="))
             _url = State(initialValue: "")
             _headers = State(initialValue: "")
         case .http(let url, let headers), .sse(let url, let headers):
             _commandLine = State(initialValue: "")
             _environment = State(initialValue: "")
             _url = State(initialValue: url)
-            _headers = State(initialValue: KeyValueLines.format(headers, separator: ": "))
+            _headers = State(initialValue: KeyValueLines.format(headers.mapValues(Self.masked), separator: ": "))
         }
     }
 
@@ -559,12 +583,12 @@ struct MCPServerEditor: View {
             return MCPServerConfig(name: trimmedName, transport: .stdio(
                 command: words.first ?? "",
                 args: Array(words.dropFirst()),
-                env: KeyValueLines.parse(environment, separator: "=")
+                env: unmasked(KeyValueLines.parse(environment, separator: "="))
             ))
         case .http:
-            return MCPServerConfig(name: trimmedName, transport: .http(url: url.trimmingCharacters(in: .whitespaces), headers: KeyValueLines.parse(headers, separator: ":")))
+            return MCPServerConfig(name: trimmedName, transport: .http(url: url.trimmingCharacters(in: .whitespaces), headers: unmasked(KeyValueLines.parse(headers, separator: ":"))))
         case .sse:
-            return MCPServerConfig(name: trimmedName, transport: .sse(url: url.trimmingCharacters(in: .whitespaces), headers: KeyValueLines.parse(headers, separator: ":")))
+            return MCPServerConfig(name: trimmedName, transport: .sse(url: url.trimmingCharacters(in: .whitespaces), headers: unmasked(KeyValueLines.parse(headers, separator: ":"))))
         }
     }
 

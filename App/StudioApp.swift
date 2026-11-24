@@ -1,3 +1,4 @@
+import Secrets
 import Store
 import StudioArt
 import SwiftUI
@@ -65,10 +66,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let database = try StudioDatabase(url: StudioDatabase.defaultURL)
             #endif
             projects = ProjectList(database: database)
-            workspaces = TaskWorkspaces(store: database.tasks)
+            workspaces = TaskWorkspaces(store: database.tasks, vault: database.vault)
+            // Secrets saved before they went to the keychain move there once.
+            _ = try? database.projects.moveSecretsToVault()
         } catch {
             projects = ProjectList(database: nil, openError: String(localized: "Can't open AI Studio's database: \(error.localizedDescription)"))
-            workspaces = TaskWorkspaces(store: nil)
+            workspaces = TaskWorkspaces(store: nil, vault: KeychainVault())
         }
         super.init()
     }

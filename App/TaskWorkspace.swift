@@ -2,6 +2,7 @@ import AgentKit
 import Foundation
 import Observation
 import Orchestration
+import Secrets
 import Store
 
 /// A project's tasks while its page is open: the list and each opened task's history, kept in step with the
@@ -29,10 +30,10 @@ final class TaskWorkspace {
     /// Reports per goal before `@lead` stops and asks the user to look.
     static let reportLimit = 20
 
-    init(project: Project, store: TaskStore?) {
+    init(project: Project, store: TaskStore?, vault: any SecretVault) {
         self.project = project
         self.store = store
-        self.mcp = ProjectMCP(servers: project.mcpServers, workingDirectory: project.localFolders.first)
+        self.mcp = ProjectMCP(servers: project.mcpServers, workingDirectory: project.localFolders.first, vault: vault)
         guard let store else { return }
         Task { [weak self, projectID = project.id] in
             do {
@@ -232,8 +233,11 @@ final class TaskWorkspaces {
     private let store: TaskStore?
     private var workspaces: [Project.ID: TaskWorkspace] = [:]
 
-    init(store: TaskStore?) {
+    private let vault: any SecretVault
+
+    init(store: TaskStore?, vault: any SecretVault) {
         self.store = store
+        self.vault = vault
     }
 
     func workspace(for project: Project) -> TaskWorkspace {
@@ -241,7 +245,7 @@ final class TaskWorkspaces {
             if workspace.project != project { workspace.project = project }
             return workspace
         }
-        let workspace = TaskWorkspace(project: project, store: store)
+        let workspace = TaskWorkspace(project: project, store: store, vault: vault)
         workspaces[project.id] = workspace
         return workspace
     }

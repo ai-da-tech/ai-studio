@@ -2654,16 +2654,6 @@
         }
       }
     },
-    "Passwords and tokens are kept with the project; agents reach the server once MCP support arrives.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Пароли и токены хранятся вместе с проектом; агенты подключатся к серверу, когда появится поддержка MCP."
-          }
-        }
-      }
-    },
     "Add Server": {
       "localizations": {
         "ru": {
@@ -2790,6 +2780,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не запущен"
+          }
+        }
+      }
+    },
+    "Passwords and tokens go to the keychain; the project keeps only a reference to them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароли и токены сохраняются в Связке ключей; в проекте остаётся только ссылка на них."
           }
         }
       }
