@@ -11,6 +11,8 @@ public protocol ProjectHost: Sendable {
     func write(_ data: Data, to path: String) async throws
     /// A folder's entries, folders first; names of folders end in `/`.
     func list(_ folder: String) async throws -> [String]
+    /// Starts a shell script in `folder` and streams its output while it runs, such as a server or a build.
+    func start(_ script: String, in folder: String) -> RunningCommand
 }
 
 public struct CommandOutput: Sendable, Equatable {

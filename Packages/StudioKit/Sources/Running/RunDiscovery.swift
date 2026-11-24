@@ -1,0 +1,105 @@
+import Environments
+import Foundation
+
+/// Finds what a project can run by reading its files on the host: `.vscode/tasks.json`, Makefiles, package
+/// scripts, and the usual commands of the languages whose project files it has.
+public enum RunDiscovery {
+    /// File names that say what can run where they are.
+    static let markers = ["Makefile", "makefile", "GNUmakefile", "package.json", "go.mod", "Cargo.toml", "pubspec.yaml", "Package.swift", "pyproject.toml", "*.csproj"]
+    /// Folders not searched: dependencies and build output.
+    static let skipped = ["node_modules", ".git", "build", ".build", ".dart_tool", "Pods", "vendor", "target", "dist", "DerivedData", ".venv", "venv", "__pycache__"]
+
+    /// Every configuration in the repositories' folders, the main repository's first; at most four folders deep.
+    public static func discover(on host: any ProjectHost, folders: [String]) async -> [RunConfiguration] {
+        var all: [RunConfiguration] = []
+        for folder in folders {
+            guard let found = try? await host.run(findCommand, in: folder, timeout: .seconds(60)), found.status == 0 || !found.output.isEmpty else { continue }
+            let paths = found.output.split(separator: "\n").map { String($0.trimmingCharacters(in: .whitespaces)) }
+                .filter { $0.hasPrefix("./") }
+                .map { String($0.dropFirst(2)) }
+                .sorted { ($0.split(separator: "/").count, $0) < ($1.split(separator: "/").count, $1) }
+            for path in paths {
+                let file = (path as NSString).lastPathComponent
+                let place = (path as NSString).deletingLastPathComponent
+                let full = place.isEmpty ? folder : (folder as NSString).appendingPathComponent(place)
+                let needsText = path == ".vscode/tasks.json" || ["Makefile", "makefile", "GNUmakefile", "package.json", "pubspec.yaml"].contains(file)
+                let text = needsText ? (try? await host.read((folder as NSString).appendingPathComponent(path))).map { String(decoding: $0, as: UTF8.self) } : nil
+                let siblings = Set(paths.filter { ($0 as NSString).deletingLastPathComponent == place }.map { ($0 as NSString).lastPathComponent })
+                all += configurations(file: file, place: place, folder: full, workspace: folder, text: text, siblings: siblings)
+            }
+        }
+        return all
+    }
+
+    /// `find` for the marker files, pruning dependency and build folders; it prints `./path` per file.
+    static var findCommand: String {
+        let prune = skipped.map { "-name \(RunConfiguration.quote($0))" }.joined(separator: " -o ")
+        let names = (markers + ["yarn.lock", "pnpm-lock.yaml", "bun.lockb"]).map { "-name \(RunConfiguration.quote($0))" }.joined(separator: " -o ")
+        return "find . -maxdepth 4 \\( \(prune) \\) -prune -o \\( \(names) -o -path ./.vscode/tasks.json \\) -type f -print"
+    }
+
+    /// What one found file offers. `folder` is its folder on the host, `workspace` the repository's.
+    static func configurations(file: String, place: String, folder: String, workspace: String, text: String?, siblings: Set<String>) -> [RunConfiguration] {
+        func make(_ name: String, _ source: RunConfiguration.Source, _ command: String) -> RunConfiguration {
+            RunConfiguration(name: name, source: source, place: place, steps: [.init(command: command, folder: folder)])
+        }
+        switch file {
+        case "tasks.json" where place == ".vscode":
+            return text.map { VSCodeTasks.parse($0, workspace: workspace) } ?? []
+        case "Makefile", "makefile", "GNUmakefile":
+            let program = file == "GNUmakefile" ? "make -f GNUmakefile" : "make"
+            return (text.map(Makefile.targets) ?? []).map { make("make \($0)", .make, "\(program) \($0)") }
+        case "package.json":
+            let runner = siblings.contains("pnpm-lock.yaml") ? "pnpm" : siblings.contains("yarn.lock") ? "yarn" : siblings.contains("bun.lockb") ? "bun" : "npm"
+            return (text.map(PackageScripts.names) ?? []).map { make("\(runner) run \($0)", .npm, "\(runner) run \($0)") }
+        case "go.mod":
+            return [make("go run .", .go, "go run ."), make("go test ./...", .go, "go test ./..."), make("go build ./...", .go, "go build ./...")]
+        case "Cargo.toml":
+            return [make("cargo run", .cargo, "cargo run"), make("cargo test", .cargo, "cargo test"), make("cargo build", .cargo, "cargo build")]
+        case "pubspec.yaml":
+            let flutter = text?.contains("sdk: flutter") ?? false
+            return flutter
+                ? [make("flutter run", .flutter, "flutter run"), make("flutter test", .flutter, "flutter test"), make("flutter pub get", .flutter, "flutter pub get")]
+                : [make("dart run", .dart, "dart run"), make("dart test", .dart, "dart test"), make("dart pub get", .dart, "dart pub get")]
+        case "Package.swift":
+            return [make("swift build", .swift, "swift build"), make("swift test", .swift, "swift test")]
+        case "pyproject.toml":
+            return [make("pytest", .python, "python3 -m pytest")]
+        case let name where name.hasSuffix(".csproj"):
+            return [make("dotnet run (\(name))", .dotnet, "dotnet run --project \(RunConfiguration.quote(name))"), make("dotnet test (\(name))", .dotnet, "dotnet test \(RunConfiguration.quote(name))")]
+        default:
+            return []
+        }
+    }
+}
+
+/// A Makefile's own targets: those defined at the start of a line, without patterns, variables or special ones.
+enum Makefile {
+    static func targets(_ text: String) -> [String] {
+        var found: [String] = []
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            guard let first = line.first, first.isLetter || first.isNumber || first == "_" else { continue }
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let after = line[line.index(after: colon)...]
+            // `NAME := value` and `NAME ::= value` are variables; `a:b` paths in commands start with a tab.
+            if after.hasPrefix("=") || after.hasPrefix(":=") { continue }
+            let head = line[..<colon]
+            if head.contains("=") || head.contains("%") || head.contains("$") { continue }
+            for name in head.split(separator: " ").map(String.init) where !name.isEmpty && !found.contains(name) {
+                found.append(name)
+            }
+        }
+        return found
+    }
+}
+
+/// The `scripts` of a `package.json`, in the file's order.
+enum PackageScripts {
+    static func names(_ text: String) -> [String] {
+        guard let data = text.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let scripts = object["scripts"] as? [String: Any] else { return [] }
+        // JSONSerialization forgets the order; find each name's place in the text.
+        return scripts.keys.sorted { (text.range(of: "\"\($0)\"")?.lowerBound ?? text.endIndex) < (text.range(of: "\"\($1)\"")?.lowerBound ?? text.endIndex) }
+    }
+}

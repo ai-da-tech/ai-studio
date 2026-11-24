@@ -2793,6 +2793,116 @@
           }
         }
       }
+    },
+    "Run": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить"
+          }
+        }
+      }
+    },
+    "Run (⌘R)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить (⌘R)"
+          }
+        }
+      }
+    },
+    "Stop (⌘.)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить (⌘.)"
+          }
+        }
+      }
+    },
+    "Choose what to run": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать, что запускать"
+          }
+        }
+      }
+    },
+    "Looking for configurations…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищу конфигурации…"
+          }
+        }
+      }
+    },
+    "Nothing to run was found": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускать нечего"
+          }
+        }
+      }
+    },
+    "Clear the output": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить вывод"
+          }
+        }
+      }
+    },
+    "Run again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить снова"
+          }
+        }
+      }
+    },
+    "Hide the run panel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть панель запуска"
+          }
+        }
+      }
+    },
+    "Stop and close": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить и закрыть"
+          }
+        }
+      }
+    },
+    "Choose what to run in the bar above.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите, что запустить, на панели сверху."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

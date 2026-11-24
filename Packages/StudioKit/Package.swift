@@ -18,7 +18,7 @@ let package = Package(
         .library(name: "Store", targets: ["Store"]),
         // The login keychain, for API keys and MCP servers' tokens and passwords.
         .library(name: "Secrets", targets: ["Secrets"]),
-        // Where projects run: Docker Sandboxes now; SSH next (docs/ROADMAP.md, stage 3.5).
+        // Where projects run: this Mac, SSH hosts and Docker Sandboxes.
         .library(name: "Environments", targets: ["Environments"]),
         // MCP servers: connecting a project's servers and giving their tools to agents.
         .library(name: "MCPKit", targets: ["MCPKit"]),
@@ -26,6 +26,8 @@ let package = Package(
         .library(name: "Orchestration", targets: ["Orchestration"]),
         // The code editor for the project's files: CodeEdit's source editor, in AI Studio's colours.
         .library(name: "CodeEditing", targets: ["CodeEditing"]),
+        // Running a project's tasks on its host: VS Code tasks, Makefile targets, package scripts, language commands.
+        .library(name: "Running", targets: ["Running"]),
         .executable(name: "studio-render-icons", targets: ["RenderIcons"])
     ],
     dependencies: [
@@ -45,6 +47,7 @@ let package = Package(
         .target(name: "Orchestration", dependencies: ["AgentKit", "Store"]),
         .target(name: "MCPKit", dependencies: ["AgentKit", "Store", .product(name: "MCP", package: "swift-sdk")]),
         .target(name: "CodeEditing", dependencies: [.product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),
+        .target(name: "Running", dependencies: ["Environments"]),
         .executableTarget(name: "RenderIcons", dependencies: ["StudioArt"]),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
@@ -54,6 +57,7 @@ let package = Package(
         .testTarget(name: "MCPKitTests", dependencies: ["MCPKit", "AgentKit", "Store", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "OrchestrationTests", dependencies: ["Orchestration", "AgentKit", "Store"]),
         .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store", "AgentKit"]),
+        .testTarget(name: "RunningTests", dependencies: ["Running", "Environments"]),
         .testTarget(name: "StoreTests", dependencies: ["Store", .product(name: "GRDB", package: "GRDB.swift")])
     ]
 )

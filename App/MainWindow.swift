@@ -103,7 +103,8 @@ struct MainWindow: View {
             let defaults = UserDefaults.standard
             guard defaults.bool(forKey: "StudioEditProject") || defaults.bool(forKey: "StudioSelectProject") else { return }
             try? await Task.sleep(for: .seconds(1))
-            let wanted = defaults.string(forKey: "StudioDemoSSH") != nil ? projects.projects.first { $0.environment.kind == .ssh } : nil
+            let wanted = defaults.string(forKey: "StudioDemoSSH") != nil ? projects.projects.first { $0.environment.kind == .ssh }
+                : defaults.string(forKey: "StudioAddProject") != nil ? projects.projects.last : nil
             if let first = wanted ?? projects.projects.first {
                 selection = .project(first.id)
                 if defaults.bool(forKey: "StudioEditProject") { editedProject = first }

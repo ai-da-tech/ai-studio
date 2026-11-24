@@ -126,6 +126,8 @@ One environment per project; files, shell and git tools run through it, so agent
 
 **Done when** a Go service on an SSH host and a Rust binary in a sandbox stop at a breakpoint set in AI Studio.
 
+- **Run configurations** (`Running`): found on the project's host in `.vscode/tasks.json` (shell and process tasks, `cwd`, `env`, `dependsOn`, `osx` overrides, `${workspaceFolder}` and `${env:…}`), Makefile targets, `package.json` scripts (npm, pnpm, yarn or bun by lock file), and the usual `go`/`cargo`/`flutter`/`dart`/`dotnet`/`swift`/`pytest` commands next to their project files, four folders deep. Run from the top bar (⌘R, ⌘. to stop); output streams into a bottom panel with a tab per run. Stopping ends what the command started: its process group on this Mac, a hang-up of its terminal over SSH (`ssh -tt`) and in a sandbox (`sbx exec -t`) — done; checked on t.project and over SSH, the sandbox stop still to check live. Next: `launch.json` and DAP.
+
 ## Stage 4 — Calls (1–1.5 weeks)
 
 - Port from Siri+: call audio capture, microphone, on-device speech recognition, glossaries, recording, call detection, materials.

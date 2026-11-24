@@ -27,6 +27,7 @@ struct ProjectView: View {
     @State private var activeTab = Tab.tasks
     @State private var treeSelection: URL?
     @AppStorage("ShowsProjectPanel") private var showsPanel = true
+    @AppStorage("RunPanelHeight") private var runPanelHeight = 220.0
 
     private enum Panel: Hashable { case files, project }
 
@@ -40,6 +41,8 @@ struct ProjectView: View {
             HStack(spacing: 0) {
                 TabBar(files: files, task: taskID.flatMap(workspace.task), active: $activeTab, close: close)
                 Spacer(minLength: 8)
+                RunControls(runs: workspace.runs)
+                    .padding(.trailing, 14)
                 Label { Text(verbatim: project.environment.summary) } icon: { Image(systemName: project.environment.symbol) }
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -88,12 +91,12 @@ struct ProjectView: View {
                 }
             if showsPanel {
                 RememberedSplit(storageKey: "ProjectPanelFraction", minLeading: 420, minTrailing: 240) {
-                    center
+                    centerWithRuns
                 } trailing: {
                     sidePanel
                 }
             } else {
-                center
+                centerWithRuns
             }
         }
         #if DEBUG
@@ -150,6 +153,19 @@ struct ProjectView: View {
     }
 
 
+    /// The center with the run panel under it when it is shown.
+    private var centerWithRuns: some View {
+        VStack(spacing: 0) {
+            center
+            if workspace.runs.showsPanel {
+                BottomPanelHandle(height: $runPanelHeight)
+                RunPanel(runs: workspace.runs)
+                    .frame(height: runPanelHeight)
+                    .transition(.move(edge: .bottom))
+            }
+        }
+    }
+
     /// The chosen task, or the way to one; and the open file over it.
     private var center: some View {
         ZStack {
@@ -190,6 +206,13 @@ struct ProjectView: View {
             _ = try await host.list(folders[0])
             fileRoots = folders.map { URL(filePath: $0, directoryHint: .isDirectory) }
             rootsError = nil
+            await workspace.runs.reload(host: host, folders: folders)
+            #if DEBUG
+            // `-StudioRun <name>` runs that configuration once found, for screenshots.
+            if let name = UserDefaults.standard.string(forKey: "StudioRun"), let configuration = workspace.runs.configurations.first(where: { $0.name == name }) {
+                workspace.runs.run(configuration)
+            }
+            #endif
         } catch {
             fileRoots = []
             rootsError = error.localizedDescription
@@ -337,6 +360,33 @@ private struct TabBar: View {
                 Button("Close All Files") { close(files.urls) }
             }
         }
+    }
+}
+
+/// The line over a bottom panel, dragged to change the panel's height.
+struct BottomPanelHandle: View {
+    @Binding var height: Double
+    @State private var dragStart: Double?
+
+    var body: some View {
+        Rectangle()
+            .fill(StudioColor.hairline)
+            .frame(height: 1)
+            .overlay {
+                Color.clear
+                    .frame(height: 9)
+                    .contentShape(Rectangle())
+                    .onHover { inside in
+                        if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+                    }
+                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                        .onChanged { drag in
+                            let start = dragStart ?? height
+                            dragStart = start
+                            height = min(max(start - drag.translation.height, 90), 700)
+                        }
+                        .onEnded { _ in dragStart = nil })
+            }
     }
 }
 

@@ -1,0 +1,240 @@
+import AppKit
+import Running
+import StudioArt
+import SwiftUI
+
+/// The top bar's run controls: the configuration to run, Run and Stop.
+struct RunControls: View {
+    let runs: ProjectRuns
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Menu {
+                if runs.configurations.isEmpty {
+                    Text(runs.isLoading ? "Looking for configurations…" : "Nothing to run was found")
+                }
+                ForEach(groups, id: \.title) { group in
+                    Section(group.title) {
+                        ForEach(group.items) { configuration in
+                            Button {
+                                runs.run(configuration)
+                            } label: {
+                                Text(verbatim: configuration.name)
+                                Text(verbatim: configuration.command)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    if runs.isLoading {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Image(systemName: symbol(runs.chosen?.source))
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(verbatim: runs.chosen?.title ?? String(localized: "Run"))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: 180, alignment: .leading)
+                }
+                .font(.caption)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Choose what to run")
+            Button {
+                if let chosen = runs.chosen { runs.run(chosen) }
+            } label: {
+                Image(systemName: runs.chosen.flatMap(runs.session(for:))?.state == .running ? "arrow.clockwise" : "play.fill")
+                    .foregroundStyle(runs.chosen == nil ? Color.secondary : StudioColor.success)
+            }
+            .buttonStyle(.borderless)
+            .disabled(runs.chosen == nil)
+            .keyboardShortcut("r")
+            .help("Run (⌘R)")
+            .accessibilityLabel("Run")
+            .padding(.leading, 6)
+            Button {
+                if let chosen = runs.chosen { runs.session(for: chosen)?.stop() }
+            } label: {
+                Image(systemName: "stop.fill")
+                    .foregroundStyle(isChosenRunning ? StudioColor.failure : Color.secondary)
+            }
+            .buttonStyle(.borderless)
+            .disabled(!isChosenRunning)
+            .keyboardShortcut(".")
+            .help("Stop (⌘.)")
+            .accessibilityLabel("Stop")
+            .padding(.leading, 6)
+        }
+    }
+
+    private var isChosenRunning: Bool {
+        runs.chosen.flatMap(runs.session(for:))?.state == .running
+    }
+
+    private struct Group {
+        let title: String
+        let items: [RunConfiguration]
+    }
+
+    /// Configurations by where they come from: each file's folder, VS Code's tasks first.
+    private var groups: [Group] {
+        var order: [String] = []
+        var items: [String: [RunConfiguration]] = [:]
+        for configuration in runs.configurations {
+            let title = configuration.place.isEmpty || configuration.source == .vscode
+                ? configuration.source.title
+                : "\(configuration.source.title) · \(configuration.place)"
+            if items[title] == nil { order.append(title) }
+            items[title, default: []].append(configuration)
+        }
+        return order.map { Group(title: $0, items: items[$0] ?? []) }
+    }
+}
+
+func symbol(_ source: RunConfiguration.Source?) -> String {
+    switch source {
+    case .vscode: "curlybraces.square"
+    case .make: "hammer"
+    case .npm: "shippingbox"
+    case .go, .cargo, .dotnet, .swift, .python, .dart, .flutter: "chevron.left.forwardslash.chevron.right"
+    case nil: "play"
+    }
+}
+
+/// The runs' output under the open task or file: a tab per run, its output as a terminal would show it.
+struct RunPanel: View {
+    let runs: ProjectRuns
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 0) {
+                        ForEach(runs.sessions) { session in
+                            tab(session)
+                        }
+                    }
+                }
+                .scrollIndicators(.never)
+                Spacer(minLength: 8)
+                if let session = runs.shownSession {
+                    Button { session.clear() } label: { Image(systemName: "trash") }
+                        .help("Clear the output")
+                        .accessibilityLabel("Clear the output")
+                    Button { runs.run(session.configuration) } label: { Image(systemName: "arrow.clockwise") }
+                        .help("Run again")
+                        .accessibilityLabel("Run again")
+                        .padding(.leading, 10)
+                    Button { session.stop() } label: { Image(systemName: "stop.fill") }
+                        .disabled(session.state != .running)
+                        .help("Stop")
+                        .accessibilityLabel("Stop")
+                        .padding(.leading, 10)
+                }
+                Button {
+                    withAnimation(.snappy) { runs.showsPanel = false }
+                } label: {
+                    Image(systemName: "chevron.down")
+                }
+                .help("Hide the run panel")
+                .accessibilityLabel("Hide the run panel")
+                .padding(.horizontal, 12)
+            }
+            .buttonStyle(.borderless)
+            .frame(height: 30)
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            if let session = runs.shownSession {
+                RunOutput(session: session)
+            } else {
+                note("Choose what to run in the bar above.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(.quaternary.opacity(0.15))
+    }
+
+    private func tab(_ session: RunSession) -> some View {
+        let shown = runs.shownSession?.id == session.id
+        return HStack(spacing: 6) {
+            Circle()
+                .fill(color(session.state))
+                .frame(width: 7, height: 7)
+            Text(verbatim: session.configuration.title)
+                .font(.caption)
+                .lineLimit(1)
+            Button { runs.close(session) } label: {
+                Image(systemName: "xmark").font(.caption2)
+            }
+            .buttonStyle(.borderless)
+            .help(session.state == .running ? "Stop and close" : "Close")
+            .accessibilityLabel("Close")
+        }
+        .padding(.horizontal, 10)
+        .frame(maxHeight: .infinity)
+        .background(shown ? AnyShapeStyle(.quaternary.opacity(0.5)) : AnyShapeStyle(.clear))
+        .overlay(alignment: .bottom) {
+            if shown { Rectangle().fill(StudioColor.accent).frame(height: 2) }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { runs.shownSessionID = session.id }
+        .help(Text(verbatim: session.configuration.command))
+    }
+
+    private func color(_ state: RunSession.State) -> Color {
+        switch state {
+        case .running: StudioColor.success
+        case .exited(0): .secondary
+        case .exited, .failed: StudioColor.failure
+        case .stopped: .secondary
+        }
+    }
+}
+
+/// A run's output in a text view that keeps to the end while it grows, unless the user scrolled up.
+private struct RunOutput: NSViewRepresentable {
+    let session: RunSession
+
+    final class Coordinator {
+        var sessionID: UUID?
+        var resets = -1
+        var shown = 0
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        let text = scroll.documentView as! NSTextView
+        text.isEditable = false
+        text.isSelectable = true
+        text.drawsBackground = false
+        text.isRichText = false
+        text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        text.textColor = .labelColor
+        text.textContainerInset = NSSize(width: 8, height: 6)
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let text = scroll.documentView as? NSTextView, let storage = text.textStorage else { return }
+        let coordinator = context.coordinator
+        let output = session.output
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular), .foregroundColor: NSColor.labelColor]
+        let atEnd = scroll.documentVisibleRect.maxY >= text.bounds.height - 24
+        if coordinator.sessionID != session.id || coordinator.resets != session.resets || output.utf8.count < coordinator.shown {
+            storage.setAttributedString(NSAttributedString(string: output, attributes: attributes))
+            coordinator.sessionID = session.id
+            coordinator.resets = session.resets
+        } else if output.utf8.count > coordinator.shown {
+            let start = output.utf8.index(output.utf8.startIndex, offsetBy: coordinator.shown)
+            storage.append(NSAttributedString(string: String(output[start...]), attributes: attributes))
+        }
+        coordinator.shown = output.utf8.count
+        if atEnd { text.scrollToEndOfDocument(nil) }
+    }
+}

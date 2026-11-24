@@ -1,0 +1,151 @@
+@testable import Environments
+import Foundation
+@testable import Running
+import Testing
+
+@Suite struct VSCodeTasksTests {
+    let tasks = """
+    {
+      "version": "2.0.0",
+      "tasks": [
+        {
+          // A comment, and a trailing comma below.
+          "label": "Debug: backend up",
+          "type": "shell",
+          "command": "docker compose -p dbg up -d && docker compose rm -sf openvpn",
+          "options": { "cwd": "${workspaceFolder}/apps/backend", "env": { "HTTP_PORT": "8080", } },
+          "problemMatcher": [],
+        },
+        {
+          "label": "down",
+          "type": "shell",
+          "command": "docker",
+          "args": ["compose", "-p", "it's", "down"],
+          "options": { "cwd": "${workspaceFolder}/apps/backend" }
+        },
+        /* block comment */
+        { "label": "all", "dependsOn": ["down", "Debug: backend up"] },
+        { "label": "lint", "type": "npm", "script": "lint" },
+        { "label": "url", "type": "process", "command": "echo", "args": ["http://a/b // not a comment"] }
+      ]
+    }
+    """
+
+    @Test func readsShellTasksWithFoldersAndVariables() throws {
+        let found = VSCodeTasks.parse(tasks, workspace: "/w")
+        #expect(found.map(\.name) == ["Debug: backend up", "down", "all", "url"])
+        let up = try #require(found.first)
+        #expect(up.steps == [.init(command: "docker compose -p dbg up -d && docker compose rm -sf openvpn", folder: "/w/apps/backend", environment: ["HTTP_PORT": "8080"])])
+        #expect(up.script == "cd '/w/apps/backend' && export HTTP_PORT='8080' && docker compose -p dbg up -d && docker compose rm -sf openvpn")
+        #expect(found[1].command == "docker compose -p 'it'\\''s' down")
+        #expect(found[3].command == "echo 'http://a/b // not a comment'")
+    }
+
+    @Test func dependenciesRunFirst() throws {
+        let all = try #require(VSCodeTasks.parse(tasks, workspace: "/w").first { $0.name == "all" })
+        #expect(all.steps.map(\.command).count == 2)
+        #expect(all.steps[0].command.hasPrefix("docker compose -p"))
+        #expect(all.script.hasPrefix("(cd '/w/apps/backend' && docker compose"))
+    }
+
+    @Test func variables() {
+        #expect(Variables.expand("${workspaceFolderBasename}:${env:HOME}/x", workspace: "/a/proj") == "proj:${HOME}/x")
+    }
+}
+
+@Suite struct DiscoveryTests {
+    @Test func makefileTargets() {
+        let text = """
+        APP_NAME=chat
+        PROTO_DIR := proto/v1
+        .PHONY: all proto
+        all: proto
+
+        proto:
+        \tprotoc -I a:b
+        proto-dart: proto
+        %.o: %.c
+        $(OUT): x
+        build test: deps
+        """
+        #expect(Makefile.targets(text) == ["all", "proto", "proto-dart", "build", "test"])
+    }
+
+    @Test func packageScriptsKeepTheirOrder() {
+        #expect(PackageScripts.names(#"{"scripts": {"dev": "vite", "build": "vite build", "test": "vitest"}}"#) == ["dev", "build", "test"])
+    }
+
+    @Test func languageCommands() {
+        let flutter = RunDiscovery.configurations(file: "pubspec.yaml", place: "apps/frontend", folder: "/w/apps/frontend", workspace: "/w", text: "dependencies:\n  flutter:\n    sdk: flutter\n", siblings: [])
+        #expect(flutter.first?.script == "cd '/w/apps/frontend' && flutter run")
+        let pnpm = RunDiscovery.configurations(file: "package.json", place: "", folder: "/w", workspace: "/w", text: #"{"scripts":{"dev":"x"}}"#, siblings: ["package.json", "pnpm-lock.yaml"])
+        #expect(pnpm.map(\.command) == ["pnpm run dev"])
+        #expect(RunDiscovery.configurations(file: "go.mod", place: "svc", folder: "/w/svc", workspace: "/w", text: nil, siblings: []).first?.command == "go run .")
+    }
+
+    /// Discovery on this Mac, over a folder made for the test.
+    @Test func findsFilesOnTheHost() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "run-discovery-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder.appending(path: "svc/node_modules/x"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: folder.appending(path: ".vscode"), withIntermediateDirectories: true)
+        try "build:\n\techo hi\n".write(to: folder.appending(path: "Makefile"), atomically: true, encoding: .utf8)
+        try "module x\n".write(to: folder.appending(path: "svc/go.mod"), atomically: true, encoding: .utf8)
+        try "{}".write(to: folder.appending(path: "svc/node_modules/x/package.json"), atomically: true, encoding: .utf8)
+        try #"{"tasks":[{"label":"hello","type":"shell","command":"echo hello"}]}"#.write(to: folder.appending(path: ".vscode/tasks.json"), atomically: true, encoding: .utf8)
+        let found = await RunDiscovery.discover(on: LocalHost(), folders: [folder.path(percentEncoded: false)])
+        #expect(found.map(\.name) == ["make build", "hello", "go run .", "go test ./...", "go build ./..."])
+    }
+}
+
+@Suite struct RunningCommandTests {
+    @Test func streamsOutputAndStatus() async {
+        let command = LocalHost().start("echo один; echo two >&2; exit 3", in: "/tmp")
+        var text = ""
+        var status: Int32?
+        for await event in command.events {
+            switch event {
+            case .output(let chunk): text += chunk
+            case .exited(let code): status = code
+            case .failed: break
+            }
+        }
+        #expect(text.contains("один") && text.contains("two"))
+        #expect(status == 3)
+    }
+
+    @Test func stopEndsWhatTheCommandStarted() async throws {
+        let marker = "ais-stop-\(UUID().uuidString.prefix(8))"
+        let command = LocalHost().start("sh -c 'sleep 30; echo \(marker)' & wait", in: "/tmp")
+        try await Task.sleep(for: .milliseconds(500))
+        command.stop()
+        var text = ""
+        for await event in command.events { if case .output(let chunk) = event { text += chunk } }
+        let left = try await LocalHost().run("pgrep -f 'sleep 30; echo \(marker)' || true", in: "/tmp", timeout: .seconds(10))
+        #expect(left.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        #expect(!text.contains(marker))
+    }
+
+    @Test func decoderWaitsForSplitCharacters() {
+        var decoder = OutputDecoder()
+        let bytes = Data("ж\r\n".utf8)
+        #expect(decoder.decode(bytes.prefix(1)) == nil)
+        #expect(decoder.decode(bytes.dropFirst(1)) == "ж\n")
+    }
+
+    /// Over SSH, when `SSH_LIVE_HOST` names a host: stopping hangs the remote command up.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SSH_LIVE_HOST"] != nil))
+    func stopOverSSH() async throws {
+        let host = SSHHost(host: ProcessInfo.processInfo.environment["SSH_LIVE_HOST"]!)
+        let marker = "ais-\(UUID().uuidString.prefix(8))"
+        let command = host.start("echo started; sleep 120 # \(marker)", in: "/tmp")
+        var text = ""
+        for await event in command.events {
+            if case .output(let chunk) = event { text += chunk; if text.contains("started") { command.stop() } }
+        }
+        try await Task.sleep(for: .seconds(1))
+        let left = try await host.run("pgrep -f '\(marker)' | grep -v $$ || true", in: "/tmp", timeout: .seconds(20))
+        let stillRunning = left.output.contains { $0.isNumber }
+        #expect(!stillRunning, "still running: \(left.output)")
+    }
+}

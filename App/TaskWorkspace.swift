@@ -19,6 +19,8 @@ final class TaskWorkspace {
     }
     /// The project's MCP servers and their tools.
     let mcp: ProjectMCP
+    /// What the project can run, and its runs.
+    let runs: ProjectRuns
     private(set) var tasks: [ProjectTask] = []
     private(set) var entries: [ProjectTask.ID: [TaskEntry]] = [:]
     private(set) var errorMessage: String?
@@ -36,6 +38,7 @@ final class TaskWorkspace {
         self.project = project
         self.store = store
         self.mcp = ProjectMCP(servers: project.mcpServers, workingDirectory: project.localFolders.first, vault: vault)
+        self.runs = ProjectRuns(projectID: project.id)
         guard let store else { return }
         Task { [weak self, projectID = project.id] in
             do {
