@@ -1,5 +1,6 @@
 @testable import Environments
 import Foundation
+import AgentKit
 @testable import Running
 import Testing
 
@@ -185,4 +186,61 @@ func stopInTheSandbox() async throws {
     let left = try await host.run("pgrep -f '\(marker)' | grep -v $$ || true", in: "/tmp", timeout: .seconds(30))
     let stillRunning = left.output.contains { $0.isNumber }
     #expect(!stillRunning, "still running: \(left.output)")
+}
+
+/// A run panel in memory: runs finish when told.
+actor FakeRuns: RunController {
+    var statuses: [String: RunStatus] = [:]
+    var finishWith: RunStatus.State = .exited(0)
+
+    func configurations() async -> [RunConfiguration] {
+        [RunConfiguration(name: "make test", source: .make, steps: [.init(command: "make test", folder: "/w")])]
+    }
+
+    func start(_ name: String) async throws {
+        guard name == "make test" else { throw RunToolError("No configuration “\(name)”.") }
+        statuses[name] = RunStatus(state: .running, output: "running tests\n")
+        let end = finishWith
+        Task { try? await Task.sleep(for: .milliseconds(400)); self.finish(name, end) }
+    }
+
+    func finish(_ name: String, _ state: RunStatus.State) {
+        statuses[name] = RunStatus(state: state, output: "running tests\nok\n")
+    }
+
+    func status(_ name: String) async -> RunStatus? { statuses[name] }
+    func stop(_ name: String) async { statuses[name] = RunStatus(state: .stopped, output: statuses[name]?.output ?? "") }
+    func setFinish(_ state: RunStatus.State) { finishWith = state }
+}
+
+@Suite struct RunToolsTests {
+    func tool(_ name: String, _ tools: RunTools) -> any AgentKit.Tool {
+        tools.all.first { $0.spec.name == name }!
+    }
+
+    @Test func runWaitsForTheEndAndReportsIt() async throws {
+        let runs = FakeRuns()
+        let tools = RunTools(controller: runs, isSandbox: false)
+        #expect(try await tool("list_run_configurations", tools).call(.object([:])).content.contains("make test\tmake test"))
+        let result = try await tool("run_configuration", tools).call(.object(["name": .string("make test")]))
+        #expect(result.content.hasPrefix("Exited with status 0."))
+        #expect(!result.isError)
+        await runs.setFinish(.exited(2))
+        #expect(try await tool("run_configuration", tools).call(.object(["name": .string("make test")])).isError)
+    }
+
+    @Test func aServerKeepsRunning() async throws {
+        let runs = FakeRuns()
+        await runs.setFinish(.running)
+        let tools = RunTools(controller: runs, isSandbox: true)
+        let result = try await tool("run_configuration", tools).call(.object(["name": .string("make test"), "wait_seconds": .number(1)]))
+        #expect(result.content.hasPrefix("Still running."))
+        #expect(try await tool("stop_run", tools).call(.object(["name": .string("make test")])).content == "Stopped “make test”.")
+        #expect(try await tool("read_run_output", tools).call(.object(["name": .string("make test")])).content.hasPrefix("Stopped."))
+    }
+
+    @Test func risk() {
+        #expect(RunTools(controller: FakeRuns(), isSandbox: false).all.first { $0.spec.name == "run_configuration" }?.spec.alwaysAsks == true)
+        #expect(RunTools(controller: FakeRuns(), isSandbox: true).all.first { $0.spec.name == "run_configuration" }?.spec.risk == .write)
+    }
 }

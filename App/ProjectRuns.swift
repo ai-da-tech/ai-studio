@@ -37,6 +37,11 @@ final class ProjectRuns {
         sessions.first { $0.id == shownSessionID } ?? sessions.last
     }
 
+    /// A configuration by the name the menu and agents use (with its folder), or by its own short name.
+    func configuration(named name: String) -> RunConfiguration? {
+        configurations.first { $0.title == name } ?? configurations.first { $0.name == name }
+    }
+
     func session(for configuration: RunConfiguration) -> RunSession? {
         sessions.last { $0.configuration.id == configuration.id }
     }
@@ -151,5 +156,43 @@ final class RunSession: Identifiable {
         var result = text.replacing(/\x1B\[[0-?]*[ -\/]*[@-~]/, with: "")
         result = result.replacing(/\x1B\][^\x07\x1B]*(\x07|\x1B\\)/, with: "")
         return result.replacingOccurrences(of: "\r", with: "\n")
+    }
+}
+
+/// The run panel as agents' run tools see it.
+struct AgentRunController: RunController {
+    let runs: ProjectRuns
+
+    func configurations() async -> [RunConfiguration] {
+        await runs.configurations
+    }
+
+    func start(_ name: String) async throws {
+        try await MainActor.run {
+            guard let configuration = runs.configuration(named: name) else {
+                throw HostFailure("There is no run configuration “\(name)”; list_run_configurations gives their names.")
+            }
+            runs.run(configuration)
+        }
+    }
+
+    func status(_ name: String) async -> RunStatus? {
+        await MainActor.run {
+            guard let configuration = runs.configuration(named: name), let session = runs.session(for: configuration) else { return nil }
+            let state: RunStatus.State = switch session.state {
+            case .running: .running
+            case .exited(let code): .exited(code)
+            case .stopped: .stopped
+            case .failed(let message): .failed(message)
+            }
+            return RunStatus(state: state, output: session.output)
+        }
+    }
+
+    func stop(_ name: String) async {
+        await MainActor.run {
+            guard let configuration = runs.configuration(named: name) else { return }
+            runs.session(for: configuration)?.stop()
+        }
     }
 }

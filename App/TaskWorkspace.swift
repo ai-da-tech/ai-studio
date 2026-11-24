@@ -5,6 +5,7 @@ import Foundation
 import Observation
 import Orchestration
 import Secrets
+import Running
 import Store
 
 /// A project's tasks while its page is open: the list and each opened task's history, kept in step with the
@@ -180,7 +181,8 @@ final class TaskWorkspace {
         case .sandbox: .sandbox
         }
         let host = HostTools(host: ProjectHosts.host(for: project), place: place, folders: ProjectHosts.folders(of: project))
-        return BuiltinTools.all().filter { !HostTools.names.contains($0.spec.name) } + host.all
+        let runTools = RunTools(controller: AgentRunController(runs: runs), isSandbox: place == .sandbox)
+        return BuiltinTools.all().filter { !HostTools.names.contains($0.spec.name) } + host.all + runTools.all
     }
 
     /// Where the project is, for the agent's instructions.

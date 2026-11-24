@@ -49,7 +49,7 @@ let package = Package(
         .target(name: "Orchestration", dependencies: ["AgentKit", "Store"]),
         .target(name: "MCPKit", dependencies: ["AgentKit", "Store", .product(name: "MCP", package: "swift-sdk")]),
         .target(name: "CodeEditing", dependencies: [.product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),
-        .target(name: "Running", dependencies: ["Environments"]),
+        .target(name: "Running", dependencies: ["AgentKit", "Environments"]),
         .target(name: "Debugging", dependencies: ["AgentKit", "Environments", "Running"]),
         .executableTarget(name: "RenderIcons", dependencies: ["StudioArt"]),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
@@ -61,7 +61,7 @@ let package = Package(
         .testTarget(name: "OrchestrationTests", dependencies: ["Orchestration", "AgentKit", "Store"]),
         .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store", "AgentKit", "Secrets"]),
         .testTarget(name: "DebuggingTests", dependencies: ["Debugging", "Environments", "AgentKit", "Running"]),
-        .testTarget(name: "RunningTests", dependencies: ["Running", "Environments"]),
+        .testTarget(name: "RunningTests", dependencies: ["Running", "Environments", "AgentKit"]),
         .testTarget(name: "StoreTests", dependencies: ["Store", .product(name: "GRDB", package: "GRDB.swift")])
     ]
 )
