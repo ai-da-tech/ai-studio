@@ -2,7 +2,7 @@
 import PackageDescription
 
 // AI Studio's core, kept apart from the app so it builds and tests without it.
-// Modules are added as their roadmap stage starts (docs/ROADMAP.md): MCPKit, Sensors.
+// Modules are added as their roadmap stage starts (docs/ROADMAP.md): Sensors.
 let package = Package(
     name: "StudioKit",
     platforms: [.macOS(.v26)],
@@ -18,6 +18,8 @@ let package = Package(
         .library(name: "Store", targets: ["Store"]),
         // Where projects run: Docker Sandboxes now; SSH next (docs/ROADMAP.md, stage 3.5).
         .library(name: "Environments", targets: ["Environments"]),
+        // MCP servers: connecting a project's servers and giving their tools to agents.
+        .library(name: "MCPKit", targets: ["MCPKit"]),
         // @lead: the tools it runs a goal's tasks with.
         .library(name: "Orchestration", targets: ["Orchestration"]),
         // The code editor for the project's files: CodeEdit's source editor, in AI Studio's colours.
@@ -26,6 +28,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift", from: "7.0.0"),
+        .package(url: "https://github.com/modelcontextprotocol/swift-sdk", from: "0.12.1"),
         // A source editor on tree-sitter, with its languages: highlighting, folding, minimap, find and replace.
         .package(url: "https://github.com/CodeEditApp/CodeEditSourceEditor", from: "0.15.2")
     ],
@@ -37,12 +40,14 @@ let package = Package(
         .target(name: "Store", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
         .target(name: "Environments", dependencies: ["Store", "BuiltinTools"]),
         .target(name: "Orchestration", dependencies: ["AgentKit", "Store"]),
+        .target(name: "MCPKit", dependencies: ["AgentKit", "Store", .product(name: "MCP", package: "swift-sdk")]),
         .target(name: "CodeEditing", dependencies: [.product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),
         .executableTarget(name: "RenderIcons", dependencies: ["StudioArt"]),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
         .testTarget(name: "BuiltinToolsTests", dependencies: ["BuiltinTools"]),
         .testTarget(name: "StudioArtTests", dependencies: ["StudioArt"]),
+        .testTarget(name: "MCPKitTests", dependencies: ["MCPKit", "AgentKit", "Store", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "OrchestrationTests", dependencies: ["Orchestration", "AgentKit", "Store"]),
         .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store"]),
         .testTarget(name: "StoreTests", dependencies: ["Store", .product(name: "GRDB", package: "GRDB.swift")])

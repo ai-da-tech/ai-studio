@@ -1,0 +1,73 @@
+import AgentKit
+import Foundation
+import MCP
+import Store
+
+/// A project's MCP servers: connects them side by side, keeps each one's status and gives agents their tools.
+public actor MCPHub {
+    public enum Status: Sendable, Equatable {
+        case connecting
+        case connected(tools: Int)
+        case failed(String)
+    }
+
+    private let servers: [MCPServerConfig]
+    private let workingDirectory: URL?
+    private var connections: [String: MCPConnection] = [:]
+
+    public init(servers: [MCPServerConfig], workingDirectory: URL?) {
+        self.servers = servers.filter(\.isComplete)
+        self.workingDirectory = workingDirectory
+    }
+
+    /// Connects every server and returns all their tools; `report` hears each server's status as it changes.
+    /// A server that fails leaves the others working.
+    public func connect(report: @escaping @Sendable (String, Status) -> Void) async -> [any AgentKit.Tool] {
+        let workingDirectory = workingDirectory
+        let found = await withTaskGroup(of: (String, MCPConnection?, [MCP.Tool]).self) { group in
+            for server in servers {
+                group.addTask {
+                    report(server.name, .connecting)
+                    let connection = MCPConnection(config: server, workingDirectory: workingDirectory)
+                    do {
+                        try await connection.connect()
+                        let tools = try await connection.tools()
+                        report(server.name, .connected(tools: tools.count))
+                        return (server.name, connection, tools)
+                    } catch {
+                        await connection.stop()
+                        report(server.name, .failed(error.localizedDescription))
+                        return (server.name, nil, [])
+                    }
+                }
+            }
+            var found: [(String, MCPConnection?, [MCP.Tool])] = []
+            for await result in group { found.append(result) }
+            return found
+        }
+        var tools: [any AgentKit.Tool] = []
+        var taken = Set<String>()
+        for (server, connection, infos) in found.sorted(by: { $0.0 < $1.0 }) {
+            guard let connection else { continue }
+            connections[server] = connection
+            for info in infos {
+                var name = MCPTool.name(server: server, tool: info.name)
+                // Two tools that clean up to the same name: number the later one.
+                var copy = 2
+                while taken.contains(name) {
+                    name = String(MCPTool.name(server: server, tool: info.name).prefix(60)) + "_\(copy)"
+                    copy += 1
+                }
+                taken.insert(name)
+                tools.append(MCPTool(info, server: server, name: name, connection: connection))
+            }
+        }
+        return tools
+    }
+
+    /// Stops every server AI Studio started.
+    public func stop() async {
+        for connection in connections.values { await connection.stop() }
+        connections = [:]
+    }
+}

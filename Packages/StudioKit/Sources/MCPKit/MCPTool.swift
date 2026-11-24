@@ -1,0 +1,68 @@
+import AgentKit
+import Foundation
+import MCP
+
+/// An MCP server's tool as an agent tool: named after its server, with a risk from the tool's annotations.
+public struct MCPTool: AgentKit.Tool {
+    public let spec: ToolSpec
+    let toolName: String
+    let connection: MCPConnection
+
+    init(_ tool: MCP.Tool, server: String, name: String, connection: MCPConnection) {
+        self.toolName = tool.name
+        self.connection = connection
+        let about = [tool.title, tool.description].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
+        spec = ToolSpec(
+            name: name,
+            description: "[\(server)] " + (about.isEmpty ? tool.name : about),
+            inputSchema: (try? MCPValues.json(from: tool.inputSchema)) ?? .object(["type": .string("object")]),
+            risk: Self.risk(of: tool.annotations)
+        )
+    }
+
+    public func call(_ arguments: JSONValue) async throws -> ToolResult {
+        try await connection.call(toolName, arguments: arguments)
+    }
+
+    /// The risk a tool's annotations claim, read as MCP defines their defaults: a tool changes things unless
+    /// it says it only reads, and reaches the outside world unless it says it doesn't.
+    static func risk(of annotations: MCP.Tool.Annotations) -> ToolRisk {
+        if annotations.readOnlyHint == true { return .read }
+        if annotations.openWorldHint == false { return .write }
+        return .external
+    }
+
+    /// `server_tool`, kept to what model APIs accept in a tool name: letters, digits, `_` and `-`, at most 64.
+    static func name(server: String, tool: String) -> String {
+        let clean = { (text: String) in
+            String(text.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") ? $0 : "_" })
+        }
+        return String((clean(server) + "_" + clean(tool)).prefix(64))
+    }
+}
+
+/// Moves JSON between AgentKit's values and MCP's, and turns a tool's content into text for the model.
+enum MCPValues {
+    static func mcp(from json: JSONValue) throws -> Value {
+        try JSONDecoder().decode(Value.self, from: JSONEncoder().encode(json))
+    }
+
+    static func json(from value: Value) throws -> JSONValue {
+        try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))
+    }
+
+    /// Text parts as they are; images, audio and links as a short note, since the model gets text here.
+    static func text(of content: [MCP.Tool.Content], limit: Int = 50_000) -> String {
+        let parts = content.map { part -> String in
+            switch part {
+            case .text(let text, _, _): text
+            case .image(let data, let mimeType, _, _): "[image, \(mimeType), \(data.count * 3 / 4) bytes]"
+            case .audio(let data, let mimeType, _, _): "[audio, \(mimeType), \(data.count * 3 / 4) bytes]"
+            case .resource(let resource, _, _): resource.text ?? "[resource \(resource.uri)]"
+            case .resourceLink(let uri, let name, _, _, _, _): "[\(name): \(uri)]"
+            }
+        }
+        let text = parts.joined(separator: "\n")
+        return text.count > limit ? String(text.prefix(limit)) + "\n[cut]" : text
+    }
+}

@@ -11,7 +11,11 @@ import Store
 @Observable
 final class TaskWorkspace {
     /// Kept current when the project is edited.
-    var project: Project
+    var project: Project {
+        didSet { mcp.update(servers: project.mcpServers, workingDirectory: project.localFolders.first) }
+    }
+    /// The project's MCP servers and their tools.
+    let mcp: ProjectMCP
     private(set) var tasks: [ProjectTask] = []
     private(set) var entries: [ProjectTask.ID: [TaskEntry]] = [:]
     private(set) var errorMessage: String?
@@ -28,6 +32,7 @@ final class TaskWorkspace {
     init(project: Project, store: TaskStore?) {
         self.project = project
         self.store = store
+        self.mcp = ProjectMCP(servers: project.mcpServers, workingDirectory: project.localFolders.first)
         guard let store else { return }
         Task { [weak self, projectID = project.id] in
             do {
@@ -97,7 +102,9 @@ final class TaskWorkspace {
         }
         session.onTurnFinished = { [weak self] turn in self?.keep(turn, of: taskID) }
         session.extraTools = { [weak self] agent in
-            agent.id == "lead" ? self?.leadTools(for: taskID) ?? [] : []
+            guard let self else { return [] }
+            // @lead runs the goal with its task tools; the others get the project's MCP servers.
+            return agent.id == "lead" ? self.leadTools(for: taskID) : self.mcp.tools
         }
         sessions[task.id] = session
         watchEntries(of: task.id)

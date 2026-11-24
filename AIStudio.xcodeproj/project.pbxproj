@@ -15,6 +15,7 @@
 		AA00000000000000000000E8 /* Environments in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000E9 /* Environments */; };
 		AA00000000000000000000EA /* CodeEditing in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000EB /* CodeEditing */; };
 		AA00000000000000000000EC /* Orchestration in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000ED /* Orchestration */; };
+		AA00000000000000000000EE /* MCPKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000EF /* MCPKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -46,6 +47,7 @@
 				AA00000000000000000000E8 /* Environments in Frameworks */,
 				AA00000000000000000000EA /* CodeEditing in Frameworks */,
 				AA00000000000000000000EC /* Orchestration in Frameworks */,
+				AA00000000000000000000EE /* MCPKit in Frameworks */,
 				AA00000000000000000000E2 /* Providers in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -97,6 +99,7 @@
 				AA00000000000000000000E9 /* Environments */,
 				AA00000000000000000000EB /* CodeEditing */,
 				AA00000000000000000000ED /* Orchestration */,
+				AA00000000000000000000EF /* MCPKit */,
 				AA00000000000000000000E3 /* Providers */,
 			);
 			productName = AIStudio;
@@ -309,6 +312,10 @@
 		AA00000000000000000000ED /* Orchestration */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Orchestration;
+		};
+		AA00000000000000000000EF /* MCPKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MCPKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -1,5 +1,6 @@
 import AgentKit
 import Environments
+import MCPKit
 import Store
 import StudioArt
 import SwiftUI
@@ -100,6 +101,7 @@ struct ProjectView: View {
             treeSelection = nil
         }
         .onChange(of: taskID) { activeTab = .tasks }
+        .task(id: project.id) { workspace.mcp.connectIfNeeded() }
         .onChange(of: treeSelection) { _, url in
             // Folders open in the tree, not as tabs.
             guard let url, !url.hasDirectoryPath, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true else { return }
@@ -192,7 +194,7 @@ struct ProjectView: View {
                             SandboxPanel(project: project)
                         }
                         ChipGroup(title: "Agents", items: project.agentIDs.map { "@\($0)" }, empty: "No agents")
-                        ChipGroup(title: "MCP servers", items: project.mcpServers.map(\.name), empty: "None")
+                        MCPStatusList(servers: project.mcpServers, mcp: workspace.mcp)
                     }
                     .padding(12)
                 }
@@ -455,6 +457,70 @@ extension ProjectSource {
         switch self {
         case .folder(let path): String(localized: "From the folder \((path as NSString).abbreviatingWithTildeInPath)")
         case .repository(let url): String(localized: "From \(url)")
+        }
+    }
+}
+
+/// The project's MCP servers and how each is doing: connecting, its tool count, or why it failed.
+private struct MCPStatusList: View {
+    let servers: [MCPServerConfig]
+    let mcp: ProjectMCP
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("MCP servers")
+                    .font(.headline)
+                Spacer()
+                if !servers.isEmpty {
+                    Button("Reconnect") { mcp.reconnect() }
+                        .controlSize(.small)
+                }
+            }
+            if servers.isEmpty {
+                Text("None. Add servers in Edit Project…")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(servers) { server in
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        statusMark(mcp.statuses[server.name])
+                        Text(verbatim: server.name)
+                            .font(.callout.weight(.medium))
+                        Spacer()
+                        Text(statusText(mcp.statuses[server.name], complete: server.isComplete))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if case .failed(let reason)? = mcp.statuses[server.name] {
+                        Text(verbatim: reason)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(StudioColor.failure)
+                            .lineLimit(6)
+                            .textSelection(.enabled)
+                    }
+                }
+                .padding(10)
+                .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+        }
+    }
+
+    @ViewBuilder private func statusMark(_ status: MCPHub.Status?) -> some View {
+        switch status {
+        case .connecting?: ProgressView().controlSize(.mini)
+        case .connected?: Circle().fill(StudioColor.success).frame(width: 8, height: 8)
+        case .failed?: Circle().fill(StudioColor.failure).frame(width: 8, height: 8)
+        case nil: Circle().strokeBorder(.secondary, lineWidth: 1).frame(width: 8, height: 8)
+        }
+    }
+
+    private func statusText(_ status: MCPHub.Status?, complete: Bool) -> LocalizedStringKey {
+        switch status {
+        case .connecting?: "Connecting…"
+        case .connected(let tools)?: "Tools: \(tools)"
+        case .failed?: "Didn’t start"
+        case nil: complete ? "Not started" : "Incomplete"
         }
     }
 }
