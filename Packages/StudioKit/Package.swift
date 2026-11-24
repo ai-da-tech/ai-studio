@@ -30,6 +30,8 @@ let package = Package(
         .library(name: "Running", targets: ["Running"]),
         // Debugging over the Debug Adapter Protocol: launch.json, adapters on the project's host, sessions.
         .library(name: "Debugging", targets: ["Debugging"]),
+        // External coding agents over the Agent Client Protocol: the registry's catalog, installing, sessions.
+        .library(name: "AgentClients", targets: ["AgentClients"]),
         .executable(name: "studio-render-icons", targets: ["RenderIcons"])
     ],
     dependencies: [
@@ -51,6 +53,7 @@ let package = Package(
         .target(name: "CodeEditing", dependencies: [.product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),
         .target(name: "Running", dependencies: ["AgentKit", "Environments"]),
         .target(name: "Debugging", dependencies: ["AgentKit", "Environments", "Running"]),
+        .target(name: "AgentClients", dependencies: ["AgentKit", "Environments"]),
         .executableTarget(name: "RenderIcons", dependencies: ["StudioArt"]),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
@@ -60,6 +63,7 @@ let package = Package(
         .testTarget(name: "MCPKitTests", dependencies: ["MCPKit", "AgentKit", "Store", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "OrchestrationTests", dependencies: ["Orchestration", "AgentKit", "Store"]),
         .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store", "AgentKit", "Secrets"]),
+        .testTarget(name: "AgentClientsTests", dependencies: ["AgentClients", "Environments", "AgentKit"], exclude: ["fake_acp_agent.py"]),
         .testTarget(name: "DebuggingTests", dependencies: ["Debugging", "Environments", "AgentKit", "Running"]),
         .testTarget(name: "RunningTests", dependencies: ["Running", "Environments", "AgentKit"]),
         .testTarget(name: "StoreTests", dependencies: ["Store", .product(name: "GRDB", package: "GRDB.swift")])

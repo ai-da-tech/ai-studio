@@ -1,0 +1,63 @@
+# An ACP agent for tests: on a prompt it streams a message, reads a file, asks permission, runs a command in a
+# terminal, writes a file and reports what it saw. JSON-RPC 2.0, one message per line.
+import json, sys
+
+next_id = 1000
+
+def send(message):
+    sys.stdout.write(json.dumps(message) + "\n")
+    sys.stdout.flush()
+
+def call(method, params):
+    global next_id
+    next_id += 1
+    send({"jsonrpc": "2.0", "id": next_id, "method": method, "params": params})
+    for line in sys.stdin:
+        message = json.loads(line)
+        if message.get("id") == next_id and "method" not in message:
+            return message.get("result"), message.get("error")
+    sys.exit(0)
+
+def update(session, **fields):
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": session, "update": fields}})
+
+print("a login shell's greeting")
+sys.stdout.flush()
+cwd = None
+for line in sys.stdin:
+    message = json.loads(line)
+    method, params, ident = message.get("method"), message.get("params", {}), message.get("id")
+    if method == "initialize":
+        send({"jsonrpc": "2.0", "id": ident, "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": False},
+              "agentInfo": {"name": "fake", "title": "Fake Agent", "version": "1.0"},
+              "authMethods": [{"id": "api-key", "name": "API key", "description": "FAKE_API_KEY"}]}})
+    elif method == "authenticate":
+        send({"jsonrpc": "2.0", "id": ident, "result": {}})
+    elif method == "session/new":
+        cwd = params["cwd"]
+        send({"jsonrpc": "2.0", "id": ident, "result": {"sessionId": "sess_1"}})
+    elif method == "session/prompt":
+        session = params["sessionId"]
+        text = params["prompt"][0]["text"]
+        update(session, sessionUpdate="agent_thought_chunk", content={"type": "text", "text": "thinking"})
+        update(session, sessionUpdate="plan", entries=[{"content": "read", "priority": "high", "status": "in_progress"}])
+        update(session, sessionUpdate="tool_call", toolCallId="t1", title="Read notes.txt", kind="read", status="in_progress")
+        read, _ = call("fs/read_text_file", {"sessionId": session, "path": cwd + "/notes.txt", "line": 2, "limit": 1})
+        update(session, sessionUpdate="tool_call_update", toolCallId="t1", status="completed")
+        permission, _ = call("session/request_permission", {"sessionId": session,
+            "toolCall": {"toolCallId": "t2", "title": "Run echo", "kind": "execute", "rawInput": {"command": "echo hi"}},
+            "options": [{"optionId": "yes", "name": "Allow", "kind": "allow_once"}, {"optionId": "no", "name": "Reject", "kind": "reject_once"}]})
+        chosen = permission["outcome"].get("optionId")
+        ran = ""
+        if chosen == "yes":
+            terminal, _ = call("terminal/create", {"sessionId": session, "command": "echo", "args": ["from terminal"], "cwd": cwd})
+            exit_status, _ = call("terminal/wait_for_exit", {"sessionId": session, "terminalId": terminal["terminalId"]})
+            output, _ = call("terminal/output", {"sessionId": session, "terminalId": terminal["terminalId"]})
+            call("terminal/release", {"sessionId": session, "terminalId": terminal["terminalId"]})
+            ran = output["output"].strip() + " / " + str(exit_status["exitCode"])
+        call("fs/write_text_file", {"sessionId": session, "path": cwd + "/answer.txt", "content": "answered: " + text})
+        update(session, sessionUpdate="agent_message_chunk", content={"type": "text", "text": "line2=" + read["content"] + "; "})
+        update(session, sessionUpdate="agent_message_chunk", content={"type": "text", "text": "permission=" + str(chosen) + "; ran=" + ran})
+        send({"jsonrpc": "2.0", "id": ident, "result": {"stopReason": "end_turn"}})
+    elif method is not None and ident is not None:
+        send({"jsonrpc": "2.0", "id": ident, "error": {"code": -32601, "message": "unknown"}})

@@ -1,0 +1,321 @@
+import AgentKit
+import Environments
+import Foundation
+
+/// What an external agent reports while it works on a prompt.
+public enum AgentUpdate: Sendable, Equatable {
+    case message(String)
+    case thought(String)
+    /// A tool call started or changed: its id, title, kind (`read`, `edit`, `execute`…) and status.
+    case tool(id: String, title: String?, kind: String?, status: String?)
+    /// The agent's plan, as a whole: each entry with its status.
+    case plan([String])
+    /// The turn ended: `end_turn`, `max_tokens`, `refusal`, `cancelled`…
+    case finished(String)
+}
+
+/// A way the agent offers to log in, from its `initialize` answer.
+public struct AgentAuthMethod: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let name: String
+    public let description: String?
+    /// `agent`: the agent does it on `authenticate`; `terminal`: run the agent with `args` in a terminal.
+    public let type: String
+    public let args: [String]
+}
+
+/// What the user is asked when the agent wants to do something, and the options it gives.
+public struct AgentPermissionRequest: Sendable, Equatable {
+    public struct Option: Sendable, Equatable {
+        public let id: String
+        public let name: String
+        /// `allow_once`, `allow_always`, `reject_once`, `reject_always`.
+        public let kind: String
+    }
+
+    public let title: String
+    public let kind: String?
+    public let detail: String
+    public let options: [Option]
+}
+
+/// An external coding agent — Claude, Codex, Gemini CLI, OpenCode… — over the Agent Client Protocol (v1), on
+/// the project's host. Its file reads and writes and its terminals go through the host, so it works the same on
+/// this Mac, over SSH and in a sandbox; what it may do is asked through `permission`.
+public actor ExternalAgentSession {
+    public let name: String
+    public private(set) var authMethods: [AgentAuthMethod] = []
+    public private(set) var agentInfo: String?
+    private let connection: ACPConnection
+    private let host: any ProjectHost
+    private let folder: String
+    private var sessionID: String?
+    private var updates: AsyncStream<AgentUpdate>.Continuation?
+    private var terminals: [String: Terminal] = [:]
+    private let permission: @Sendable (AgentPermissionRequest) async -> String?
+
+    /// A command the agent runs in a "terminal", with what it printed so far and how it ended.
+    private struct Terminal {
+        let command: RunningCommand
+        let limit: Int
+        var output = ""
+        var truncated = false
+        var exit: Int32?
+        var waiters: [CheckedContinuation<Int32, Never>] = []
+    }
+
+    /// Starts the agent with `launch` and connects; `folder` is where it works, on `host`. `permission` answers
+    /// the agent's requests to act with an option id, or nil to refuse.
+    public init(
+        name: String, launch: ProcessLaunch, host: any ProjectHost, folder: String,
+        permission: @escaping @Sendable (AgentPermissionRequest) async -> String?
+    ) throws {
+        self.name = name
+        self.host = host
+        self.folder = folder
+        self.permission = permission
+        connection = ACPConnection(channel: try ProcessChannel(launch))
+    }
+
+    /// `initialize`: says what this client can do and learns how the agent logs in.
+    public func connect() async throws {
+        await connection.setHandler { [weak self] method, params in
+            guard let self else { throw ACPConnection.RemoteError(code: -32603, message: "Gone.") }
+            return try await self.answer(method, params)
+        }
+        Task { [connection] in
+            for await notification in connection.notifications where notification.method == "session/update" {
+                self.received(notification.params["update"] ?? .null)
+            }
+            self.finishUpdates("ended")
+        }
+        let result = try await connection.request("initialize", .object([
+            "protocolVersion": .number(1),
+            "clientCapabilities": .object([
+                "fs": .object(["readTextFile": .bool(true), "writeTextFile": .bool(true)]),
+                "terminal": .bool(true),
+            ]),
+            "clientInfo": .object(["name": .string("ai-studio"), "title": .string("AI Studio"), "version": .string("0.1")]),
+        ]))
+        if let info = result["agentInfo"] {
+            agentInfo = [info["title"]?.stringValue ?? info["name"]?.stringValue, info["version"]?.stringValue].compactMap { $0 }.joined(separator: " ")
+        }
+        authMethods = (result["authMethods"]?.arrayValue ?? []).compactMap { item in
+            guard let id = item["id"]?.stringValue else { return nil }
+            return AgentAuthMethod(
+                id: id, name: item["name"]?.stringValue ?? id, description: item["description"]?.stringValue,
+                type: item["type"]?.stringValue ?? "agent", args: item["args"]?.arrayValue?.compactMap(\.stringValue) ?? []
+            )
+        }
+    }
+
+    /// Logs in with one of the agent's own methods (not a terminal one).
+    public func authenticate(_ methodID: String) async throws {
+        _ = try await connection.request("authenticate", .object(["methodId": .string(methodID)]))
+    }
+
+    /// `session/new` in the working folder, with MCP servers for the agent (stdio ones: absolute command).
+    public func startSession(mcpServers: JSONValue = .array([])) async throws {
+        let result = try await connection.request("session/new", .object(["cwd": .string(folder), "mcpServers": mcpServers]))
+        guard let id = result["sessionId"]?.stringValue else { throw ACPConnection.RemoteError(code: -32603, message: "The agent gave no session.") }
+        sessionID = id
+    }
+
+    /// Sends a prompt; the updates stream ends with `.finished` when the turn ends.
+    public func prompt(_ text: String) throws -> AsyncStream<AgentUpdate> {
+        guard let sessionID else { throw ACPConnection.RemoteError(code: -32603, message: "No session yet.") }
+        let (stream, continuation) = AsyncStream.makeStream(of: AgentUpdate.self)
+        updates?.finish()
+        updates = continuation
+        Task {
+            do {
+                let result = try await connection.request("session/prompt", .object([
+                    "sessionId": .string(sessionID),
+                    "prompt": .array([.object(["type": .string("text"), "text": .string(text)])]),
+                ]))
+                finishUpdates(result["stopReason"]?.stringValue ?? "end_turn")
+            } catch {
+                updates?.yield(.message("\n\(error.localizedDescription)"))
+                finishUpdates("error")
+            }
+        }
+        return stream
+    }
+
+    public func cancel() async throws {
+        guard let sessionID else { return }
+        try await connection.notify("session/cancel", .object(["sessionId": .string(sessionID)]))
+    }
+
+    public func close() {
+        for terminal in terminals.values { terminal.command.stop() }
+        terminals = [:]
+        connection.close()
+    }
+
+    private func finishUpdates(_ reason: String) {
+        updates?.yield(.finished(reason))
+        updates?.finish()
+        updates = nil
+    }
+
+    // MARK: What the agent says
+
+    private func received(_ update: JSONValue) {
+        guard let updates else { return }
+        switch update["sessionUpdate"]?.stringValue {
+        case "agent_message_chunk":
+            if let text = update["content"]?["text"]?.stringValue { updates.yield(.message(text)) }
+        case "agent_thought_chunk":
+            if let text = update["content"]?["text"]?.stringValue { updates.yield(.thought(text)) }
+        case "tool_call", "tool_call_update":
+            guard let id = update["toolCallId"]?.stringValue else { return }
+            updates.yield(.tool(id: id, title: update["title"]?.stringValue, kind: update["kind"]?.stringValue, status: update["status"]?.stringValue))
+        case "plan":
+            let entries = (update["entries"]?.arrayValue ?? []).map { entry in
+                "[\(entry["status"]?.stringValue ?? "pending")] \(entry["content"]?.stringValue ?? "")"
+            }
+            updates.yield(.plan(entries))
+        default:
+            break
+        }
+    }
+
+    // MARK: What the agent asks of the client
+
+    private func answer(_ method: String, _ params: JSONValue) async throws -> JSONValue {
+        switch method {
+        case "session/request_permission":
+            return try await askPermission(params)
+        case "fs/read_text_file":
+            let path = try absolute(params["path"]?.stringValue)
+            let text = String(decoding: try await host.read(path), as: UTF8.self)
+            let line = params["line"]?.numberValue.map(Int.init)
+            let limit = params["limit"]?.numberValue.map(Int.init)
+            guard line != nil || limit != nil else { return .object(["content": .string(text)]) }
+            let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+            let start = max((line ?? 1) - 1, 0)
+            let end = limit.map { min(start + $0, lines.count) } ?? lines.count
+            return .object(["content": .string(start < end ? lines[start..<end].joined(separator: "\n") : "")])
+        case "fs/write_text_file":
+            let path = try absolute(params["path"]?.stringValue)
+            try await host.write(Data((params["content"]?.stringValue ?? "").utf8), to: path)
+            return .object([:])
+        case "terminal/create":
+            return try createTerminal(params)
+        case "terminal/output":
+            let terminal = try terminal(params)
+            var result: [String: JSONValue] = ["output": .string(terminal.output), "truncated": .bool(terminal.truncated)]
+            if let exit = terminal.exit { result["exitStatus"] = .object(["exitCode": .number(Double(exit)), "signal": .null]) }
+            return .object(result)
+        case "terminal/wait_for_exit":
+            let id = params["terminalId"]?.stringValue ?? ""
+            let terminal = try terminal(params)
+            let code: Int32
+            if let exit = terminal.exit {
+                code = exit
+            } else {
+                code = await withCheckedContinuation { terminals[id]?.waiters.append($0) }
+            }
+            return .object(["exitCode": .number(Double(code)), "signal": .null])
+        case "terminal/kill":
+            try terminal(params).command.stop()
+            return .object([:])
+        case "terminal/release":
+            let id = params["terminalId"]?.stringValue ?? ""
+            terminals.removeValue(forKey: id)?.command.stop()
+            return .object([:])
+        default:
+            throw ACPConnection.RemoteError(code: -32601, message: "Method not found: \(method)")
+        }
+    }
+
+    private func askPermission(_ params: JSONValue) async throws -> JSONValue {
+        let call = params["toolCall"] ?? .null
+        var detail: [String] = []
+        if let input = call["rawInput"], input != .null, let data = try? JSONEncoder().encode(input) {
+            detail.append(String(decoding: data, as: UTF8.self))
+        }
+        for item in call["content"]?.arrayValue ?? [] where item["type"]?.stringValue == "diff" {
+            detail.append("diff \(item["path"]?.stringValue ?? "")")
+        }
+        let request = AgentPermissionRequest(
+            title: call["title"]?.stringValue ?? "The agent wants to act",
+            kind: call["kind"]?.stringValue,
+            detail: detail.joined(separator: "\n"),
+            options: (params["options"]?.arrayValue ?? []).compactMap { option in
+                guard let id = option["optionId"]?.stringValue else { return nil }
+                return .init(id: id, name: option["name"]?.stringValue ?? id, kind: option["kind"]?.stringValue ?? "allow_once")
+            }
+        )
+        guard let chosen = await permission(request) else {
+            // Refusing: the agent's own reject option if it gave one, otherwise the request is cancelled.
+            if let reject = request.options.first(where: { $0.kind == "reject_once" }) {
+                return .object(["outcome": .object(["outcome": .string("selected"), "optionId": .string(reject.id)])])
+            }
+            return .object(["outcome": .object(["outcome": .string("cancelled")])])
+        }
+        return .object(["outcome": .object(["outcome": .string("selected"), "optionId": .string(chosen)])])
+    }
+
+    private func createTerminal(_ params: JSONValue) throws -> JSONValue {
+        let command = params["command"]?.stringValue ?? ""
+        let args = params["args"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        var line = ([command] + args).map { word in
+            word.allSatisfy { $0.isLetter || $0.isNumber || "-_./=:,@%+".contains($0) } ? word : "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        }.joined(separator: " ")
+        // An agent often passes a whole command line as `command` with no args; the shell takes it as is.
+        if args.isEmpty { line = command }
+        var exports = ""
+        for item in params["env"]?.arrayValue ?? [] {
+            guard let name = item["name"]?.stringValue, let value = item["value"]?.stringValue,
+                  name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }) else { continue }
+            exports += "export \(name)='\(value.replacingOccurrences(of: "'", with: "'\\''"))'; "
+        }
+        let cwd = params["cwd"]?.stringValue ?? folder
+        let running = host.start(exports + line, in: cwd)
+        let id = "term-\(UUID().uuidString.prefix(8))"
+        terminals[id] = Terminal(command: running, limit: params["outputByteLimit"]?.numberValue.map(Int.init) ?? 1_000_000)
+        Task {
+            for await event in running.events {
+                switch event {
+                case .output(let text): self.terminalPrinted(id, text)
+                case .exited(let code): self.terminalExited(id, code)
+                case .failed(let message): self.terminalPrinted(id, message); self.terminalExited(id, 127)
+                }
+            }
+        }
+        return .object(["terminalId": .string(id)])
+    }
+
+    private func terminalPrinted(_ id: String, _ text: String) {
+        guard var terminal = terminals[id] else { return }
+        terminal.output += text
+        if terminal.output.utf8.count > terminal.limit {
+            terminal.output = String(terminal.output.suffix(terminal.limit / 2))
+            terminal.truncated = true
+        }
+        terminals[id] = terminal
+    }
+
+    private func terminalExited(_ id: String, _ code: Int32) {
+        guard var terminal = terminals[id] else { return }
+        terminal.exit = code
+        let waiters = terminal.waiters
+        terminal.waiters = []
+        terminals[id] = terminal
+        waiters.forEach { $0.resume(returning: code) }
+    }
+
+    private func terminal(_ params: JSONValue) throws -> Terminal {
+        guard let id = params["terminalId"]?.stringValue, let terminal = terminals[id] else {
+            throw ACPConnection.RemoteError(code: -32002, message: "No such terminal.")
+        }
+        return terminal
+    }
+
+    private func absolute(_ path: String?) throws -> String {
+        guard let path, !path.isEmpty else { throw ACPConnection.RemoteError(code: -32602, message: "No path.") }
+        return path.hasPrefix("/") ? path : (folder as NSString).appendingPathComponent(path)
+    }
+}
