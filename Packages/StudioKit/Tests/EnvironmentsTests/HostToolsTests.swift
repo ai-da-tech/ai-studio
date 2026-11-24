@@ -58,6 +58,10 @@ private func tools(at root: URL) -> [String: any AgentKit.Tool] {
     let arguments = SSHHost(host: "build-mac").arguments(for: "cd '/a b' && make test")
     #expect(arguments.contains("BatchMode=yes"))
     #expect(arguments.contains("ControlMaster=auto"))
+    // A Unix socket's path may hold 104 bytes; ssh adds a dot and 16 characters to it while connecting.
+    let socket = arguments.first { $0.hasPrefix("ControlPath=") }!.dropFirst("ControlPath=".count)
+    let expanded = socket.replacingOccurrences(of: "~", with: NSHomeDirectory()).replacingOccurrences(of: "%C", with: String(repeating: "x", count: 40))
+    #expect(expanded.utf8.count + 17 < 104)
     #expect(Array(arguments.suffix(3)) == ["build-mac", "--", "sh -lc 'cd '\\''/a b'\\'' && make test'"])
 }
 
@@ -75,4 +79,46 @@ private func tools(at root: URL) -> [String: any AgentKit.Tool] {
     try "x".write(to: root.appending(path: ".hidden"), atomically: true, encoding: .utf8)
     let output = try await LocalHost().run(Shell.listing(root.path(percentEncoded: false)), in: "/", timeout: .seconds(10)).output
     #expect(Shell.parseListing(output) == ["src/", ".hidden"])
+}
+
+/// A real Docker Sandbox, when `SANDBOX_LIVE_NAME` names it and `SANDBOX_LIVE_FOLDER` its workspace; skipped
+/// otherwise. Writes only under /tmp inside the sandbox.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SANDBOX_LIVE_NAME"] != nil))
+func aRealSandboxRunsListsReadsAndWrites() async throws {
+    let environment = ProcessInfo.processInfo.environment
+    let host = SandboxHost(name: try #require(environment["SANDBOX_LIVE_NAME"]))
+    let folder = try #require(environment["SANDBOX_LIVE_FOLDER"])
+    let entries = try await host.list(folder)
+    #expect(!entries.isEmpty)
+    let run = try await host.run("git log --oneline -1 && pwd", in: folder, timeout: .seconds(60))
+    #expect(run.status == 0)
+    #expect(run.output.contains(folder))
+    let text = "written by AI Studio's test — ünïcødé\nline 2\n"
+    try await host.write(Data(text.utf8), to: "/tmp/ai-studio-check/note.txt")
+    #expect(String(decoding: try await host.read("/tmp/ai-studio-check/note.txt"), as: UTF8.self) == text)
+    let tools = Dictionary(uniqueKeysWithValues: HostTools(host: host, place: .sandbox, folders: [folder]).all.map { ($0.spec.name, $0) })
+    _ = try await tools["edit_file"]!.call(.object(["path": .string("/tmp/ai-studio-check/note.txt"), "old_text": .string("line 2"), "new_text": .string("line two")]))
+    #expect(String(decoding: try await host.read("/tmp/ai-studio-check/note.txt"), as: UTF8.self).contains("line two"))
+    print("sandbox entries: \(entries.prefix(6)); last commit: \(run.output.split(separator: "\n").first ?? "")")
+}
+
+/// A real SSH host, when `SSH_LIVE_HOST` names it (`user@host` works); skipped otherwise. Writes only under
+/// /tmp/ai-studio-check on the host and removes it.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SSH_LIVE_HOST"] != nil))
+func aRealSSHHostRunsListsReadsAndWrites() async throws {
+    let host = SSHHost(host: try #require(ProcessInfo.processInfo.environment["SSH_LIVE_HOST"]))
+    let home = try await host.run("printf %s \"$HOME\"", in: "/", timeout: .seconds(30)).output
+    #expect(home.hasPrefix("/"))
+    let entries = try await host.list(home)
+    #expect(!entries.isEmpty)
+    let text = "written by AI Studio's test — ünïcødé\nline 2\n"
+    try await host.write(Data(text.utf8), to: "/tmp/ai-studio-check/note.txt")
+    #expect(String(decoding: try await host.read("/tmp/ai-studio-check/note.txt"), as: UTF8.self) == text)
+    let tools = Dictionary(uniqueKeysWithValues: HostTools(host: host, place: .ssh, folders: ["/tmp/ai-studio-check"]).all.map { ($0.spec.name, $0) })
+    _ = try await tools["edit_file"]!.call(.object(["path": .string("note.txt"), "old_text": .string("line 2"), "new_text": .string("line two")]))
+    #expect(try await tools["read_file"]!.call(.object(["path": .string("note.txt")])).content.contains("2\tline two"))
+    #expect(try await tools["list_files"]!.call(.object([:])).content == "note.txt")
+    let cleanup = try await host.run("rm -rf /tmp/ai-studio-check", in: "/tmp", timeout: .seconds(30))
+    #expect(cleanup.status == 0)
+    print("ssh home: \(home); entries: \(entries.prefix(5))")
 }

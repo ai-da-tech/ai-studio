@@ -129,6 +129,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try database.tasks.setStatus(.review, of: settings.id)
         try database.tasks.append(TaskEntry(taskID: goal.id, kind: .turn(agentID: "lead", prompt: "Plan it and see it through.", answer: "Split the goal into two tasks: the GitHub issues server for @dev, and the settings, now with @review.", steps: ["list_files Packages/StudioKit/Sources", "create_task GitHub issues MCP server", "create_task Task source settings"], error: nil)))
         try database.tasks.add(ProjectTask(projectID: project.id, title: "Keep sessions in SQLite", details: "Store module: sessions and their turns."))
+        // `-StudioDemoSSH user@host` adds a project on that SSH host, its home folder as the repository.
+        if let host = UserDefaults.standard.string(forKey: "StudioDemoSSH") {
+            try database.projects.add(Project(
+                name: "remote-home", repositories: [ProjectRepository(name: "home", source: .folder(path: "~"), path: "~")],
+                environment: .ssh(host: host), agentIDs: ["default", "dev"]
+            ))
+        }
         try database.tasks.add(ProjectTask(projectID: project.id, title: "Diff review on the files panel", status: .queued))
         return database
     }

@@ -116,7 +116,9 @@ public struct SSHHost: ProjectHost {
 
     /// `ssh`'s options: no prompts, a shared connection kept for ten minutes.
     var options: [String] {
-        let socket = URL.temporaryDirectory.appending(path: "ai-studio-ssh-%C").path(percentEncoded: false)
+        // A short path: a Unix socket's may not exceed 104 bytes, and macOS's temporary folder alone is half that.
+        // `ssh` expands the `~` and makes `%C` a hash of the connection.
+        let socket = "~/.ssh/ais-%C"
         return [
             "-o", "BatchMode=yes",
             "-o", "ConnectTimeout=15",
