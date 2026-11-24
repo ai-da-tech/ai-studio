@@ -149,3 +149,24 @@ import Testing
         #expect(!stillRunning, "still running: \(left.output)")
     }
 }
+
+@Suite struct EntryPointTests {
+    @Test func goMainTestsAndBenchmarks() {
+        let main = EntryPoints.find(fileName: "main.go", text: "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(1)\n}\n")
+        #expect(main == [EntryPoint(line: 5, kind: .main, name: "main", language: .go)])
+        let library = EntryPoints.find(fileName: "lib.go", text: "package lib\n\nfunc main() {}\n")
+        #expect(library.isEmpty)
+        let tests = EntryPoints.find(fileName: "x_test.go", text: "package x\n\nfunc TestParse(t *testing.T) {}\nfunc helper(t *testing.T) {}\nfunc BenchmarkParse(b *testing.B) {}\n")
+        #expect(tests.map(\.name) == ["TestParse", "BenchmarkParse"])
+        #expect(tests[0].runConfiguration(folder: "/w/x", file: "x_test.go")?.script == "cd '/w/x' && go test -run '^TestParse$' -v .")
+        #expect(tests[1].profileConfiguration(folder: "/w/x", file: "x_test.go")?.command.contains("go tool pprof -top") == true)
+        #expect(main[0].profileConfiguration(folder: "/w", file: "main.go") == nil)
+    }
+
+    @Test func otherLanguages() {
+        #expect(EntryPoints.find(fileName: "app.py", text: "def f(): pass\n\nif __name__ == \"__main__\":\n    f()\n").map(\.line) == [3])
+        let rust = EntryPoints.find(fileName: "lib.rs", text: "fn main() {}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn adds() {}\n}\n")
+        #expect(rust.map(\.name) == ["main", "adds"])
+        #expect(EntryPoints.find(fileName: "a.c", text: "#include <stdio.h>\nint main(void) { return 0; }\n").map(\.line) == [2])
+    }
+}

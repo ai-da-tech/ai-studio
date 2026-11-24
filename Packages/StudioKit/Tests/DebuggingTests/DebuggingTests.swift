@@ -1,5 +1,6 @@
 import AgentKit
 @testable import Debugging
+import Running
 import Environments
 import Foundation
 import Testing
@@ -50,6 +51,14 @@ import Testing
         #expect(try DebugAdapters.start(for: configurations[3], onMac: false) == .stdio(command: "lldb-dap"))
         #expect(throws: DAPError.self) { try DebugAdapters.start(for: configurations[4], onMac: true) }
         #expect(DebugAdapters.requestArguments(configurations[3])["env"] == .array([.string("A=1")]))
+    }
+
+    @Test func goProgramInsideTheFolderGoesRelative() {
+        let whole = DebugConfiguration(name: "a", type: "go", request: "launch", arguments: .object(["program": .string("/tmp/x/")]), workspace: "/tmp/x")
+        #expect(DebugAdapters.requestArguments(whole)["program"] == .string("."))
+        let command = DebugConfiguration(name: "b", type: "go", request: "launch", arguments: .object(["program": .string("/tmp/x/cmd/server")]), workspace: "/tmp/x")
+        #expect(DebugAdapters.requestArguments(command)["program"] == .string("./cmd/server"))
+        #expect(DebugAdapters.requestArguments(command)["mode"] == .string("debug"))
     }
 
     @Test func dlvListeningPort() {
@@ -110,9 +119,9 @@ import Testing
     func goStopsAtABreakpoint() async throws {
         let folder = try Self.goProgram()
         defer { try? FileManager.default.removeItem(at: folder) }
-        // The real path: Go tells /var and /private/var apart.
-        let path = String(cString: realpath(folder.path(percentEncoded: false), nil))
-        let file = path + "/main.go"
+        let path = folder.path(percentEncoded: false)
+        // Breakpoints go by the path dlv reports, the real one (/private/var for /var).
+        let file = String(cString: realpath(path, nil)) + "/main.go"
         try await Self.stopsAtLine8(DebugConfiguration(name: "Go", type: "go", request: "launch", arguments: .object(["program": .string(path)]), workspace: path), host: LocalHost(), file: file)
     }
 
@@ -161,5 +170,15 @@ import Testing
         #expect(ended)
         #expect(output.contains("hello 3"))
         await session.stop()
+    }
+}
+
+@Suite struct EntryDebugTests {
+    @Test func goTestEntry() throws {
+        let entry = EntryPoint(line: 3, kind: .test, name: "TestParse", language: .go)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: "/w/x", file: "x_test.go"))
+        #expect(configuration.arguments["mode"] == .string("test"))
+        #expect(configuration.arguments["args"]?.arrayValue?.count == 3)
+        #expect(try DebugAdapters.start(for: configuration, onMac: true) == .server(command: "dlv dap --listen=127.0.0.1:0"))
     }
 }

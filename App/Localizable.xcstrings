@@ -3013,6 +3013,306 @@
           }
         }
       }
+    },
+    "Compounds": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Составные"
+          }
+        }
+      }
+    },
+    "Remove All Breakpoints": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать все точки останова"
+          }
+        }
+      }
+    },
+    "Choose what to debug": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать, что отлаживать"
+          }
+        }
+      }
+    },
+    "Debug (⇧⌘D)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отладка (⇧⌘D)"
+          }
+        }
+      }
+    },
+    "Debug": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отладка"
+          }
+        }
+      }
+    },
+    "Resume (F9)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжить (F9)"
+          }
+        }
+      }
+    },
+    "Pause": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пауза"
+          }
+        }
+      }
+    },
+    "Step Over (F8)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаг с обходом (F8)"
+          }
+        }
+      }
+    },
+    "Step Into (F7)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаг с заходом (F7)"
+          }
+        }
+      }
+    },
+    "Step Out (⇧F8)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаг с выходом (⇧F8)"
+          }
+        }
+      }
+    },
+    "Stop (⌘F2)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить (⌘F2)"
+          }
+        }
+      }
+    },
+    "Paused": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пауза"
+          }
+        }
+      }
+    },
+    "Paused: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пауза: %@"
+          }
+        }
+      }
+    },
+    "Ended": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершено"
+          }
+        }
+      }
+    },
+    "Failed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка"
+          }
+        }
+      }
+    },
+    "Threads": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Потоки"
+          }
+        }
+      }
+    },
+    "Call Stack": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стек вызовов"
+          }
+        }
+      }
+    },
+    "Running — the stack shows when it pauses.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает — стек появится на паузе."
+          }
+        }
+      }
+    },
+    "No stack.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стека нет."
+          }
+        }
+      }
+    },
+    "No variables.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переменных нет."
+          }
+        }
+      }
+    },
+    "Variables show when the program pauses.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переменные появятся, когда программа встанет на паузу."
+          }
+        }
+      }
+    },
+    "Evaluate an expression": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вычислить выражение"
+          }
+        }
+      }
+    },
+    "Choose a configuration next to the ladybug in the bar above. Click a line number to set a breakpoint.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите конфигурацию рядом с жуком на панели сверху. Щелчок по номеру строки ставит точку останова."
+          }
+        }
+      }
+    },
+    "Debug configurations come from .vscode/launch.json. Click a line number to set a breakpoint.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конфигурации отладки берутся из .vscode/launch.json. Щелчок по номеру строки ставит точку останова."
+          }
+        }
+      }
+    },
+    "Starting “%@”…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускаю «%@»…"
+          }
+        }
+      }
+    },
+    "The program exited with status %lld.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Программа завершилась со статусом %lld."
+          }
+        }
+      }
+    },
+    "The task “%@” to run first isn’t in tasks.json.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задачи «%@», которую нужно выполнить сначала, нет в tasks.json."
+          }
+        }
+      }
+    },
+    "Run ‘%@’": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить «%@»"
+          }
+        }
+      }
+    },
+    "Debug ‘%@’": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отладить «%@»"
+          }
+        }
+      }
+    },
+    "Profile ‘%@’": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профилировать «%@»"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

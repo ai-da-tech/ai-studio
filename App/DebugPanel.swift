@@ -1,0 +1,317 @@
+import AppKit
+import Debugging
+import StudioArt
+import SwiftUI
+
+/// The top bar's debug controls: the `launch.json` configuration or compound to debug, and Debug.
+struct DebugControls: View {
+    let debugger: ProjectDebugger
+    let runs: ProjectRuns
+
+    var body: some View {
+        if debugger.hasConfigurations {
+            HStack(spacing: 2) {
+                Menu {
+                    if !debugger.compounds.isEmpty {
+                        Section("Compounds") {
+                            ForEach(debugger.compounds) { compound in
+                                Button { start(compound.name) } label: {
+                                    Text(verbatim: compound.name)
+                                    Text(verbatim: compound.configurations.joined(separator: ", "))
+                                }
+                            }
+                        }
+                    }
+                    Section("launch.json") {
+                        ForEach(debugger.configurations) { configuration in
+                            Button { start(configuration.name) } label: {
+                                Text(verbatim: configuration.name)
+                                Text(verbatim: "\(configuration.type) · \(configuration.request)")
+                            }
+                        }
+                    }
+                    if !debugger.breakpoints.isEmpty {
+                        Divider()
+                        Button("Remove All Breakpoints") { debugger.clearBreakpoints() }
+                    }
+                } label: {
+                    Text(verbatim: debugger.chosen ?? "")
+                        .font(.caption)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: 160, alignment: .leading)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Choose what to debug")
+                Button {
+                    if let chosen = debugger.chosen { start(chosen) }
+                } label: {
+                    Image(systemName: "ladybug.fill")
+                        .foregroundStyle(debugger.isActive ? StudioColor.waiting : StudioColor.success)
+                }
+                .buttonStyle(.borderless)
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+                .help("Debug (⇧⌘D)")
+                .accessibilityLabel("Debug")
+                .padding(.leading, 6)
+            }
+        }
+    }
+
+    private func start(_ name: String) {
+        runs.panelTab = .debug
+        runs.showsPanel = true
+        debugger.start(name, runs: runs)
+    }
+}
+
+/// A debug session: stepping controls, the stack, the variables and the console.
+struct DebugPanel: View {
+    let debugger: ProjectDebugger
+
+    var body: some View {
+        if let run = debugger.shownSession {
+            VStack(spacing: 0) {
+                DebugToolbar(debugger: debugger, run: run)
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                HStack(spacing: 0) {
+                    FramesList(run: run)
+                        .frame(width: 250)
+                    Rectangle().fill(StudioColor.hairline).frame(width: 1)
+                    VariablesList(run: run)
+                        .frame(minWidth: 220)
+                    Rectangle().fill(StudioColor.hairline).frame(width: 1)
+                    DebugConsole(run: run)
+                        .frame(minWidth: 240)
+                }
+            }
+        } else {
+            VStack(spacing: 8) {
+                Image(systemName: "ladybug").font(.title2).foregroundStyle(.tertiary)
+                note(debugger.hasConfigurations
+                     ? "Choose a configuration next to the ladybug in the bar above. Click a line number to set a breakpoint."
+                     : "Debug configurations come from .vscode/launch.json. Click a line number to set a breakpoint.")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+private struct DebugToolbar: View {
+    let debugger: ProjectDebugger
+    let run: DebugRun
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ForEach(debugger.sessions) { session in
+                HStack(spacing: 6) {
+                    Circle().fill(color(session.state)).frame(width: 7, height: 7)
+                    Text(verbatim: session.name).font(.caption).lineLimit(1)
+                    Button { debugger.close(session) } label: { Image(systemName: "xmark").font(.caption2) }
+                        .help("Stop and close")
+                        .accessibilityLabel("Close")
+                }
+                .padding(.vertical, 4)
+                .padding(.horizontal, 8)
+                .background(session.id == run.id ? AnyShapeStyle(.quaternary.opacity(0.6)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 5))
+                .contentShape(Rectangle())
+                .onTapGesture { debugger.show(session) }
+            }
+            Spacer(minLength: 8)
+            Text(verbatim: stateText).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Group {
+                if run.isStopped {
+                    control("play.fill", "Resume (F9)", key: KeyEquivalent(Character(UnicodeScalar(NSF9FunctionKey)!)), modifiers: []) { run.step(.continue) }
+                } else {
+                    control("pause.fill", "Pause", key: nil) { run.step(.pause) }
+                        .disabled(run.state != .running)
+                }
+                control("arrow.turn.down.right", "Step Over (F8)", key: KeyEquivalent(Character(UnicodeScalar(NSF8FunctionKey)!)), modifiers: []) { run.step(.next) }
+                    .disabled(!run.isStopped)
+                control("arrow.down.to.line", "Step Into (F7)", key: KeyEquivalent(Character(UnicodeScalar(NSF7FunctionKey)!)), modifiers: []) { run.step(.stepIn) }
+                    .disabled(!run.isStopped)
+                control("arrow.up.to.line", "Step Out (⇧F8)", key: KeyEquivalent(Character(UnicodeScalar(NSF8FunctionKey)!)), modifiers: [.shift]) { run.step(.stepOut) }
+                    .disabled(!run.isStopped)
+                control("stop.fill", "Stop (⌘F2)", key: KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!)), modifiers: [.command]) { run.stop() }
+                    .disabled(!run.isLive)
+                    .foregroundStyle(run.isLive ? StudioColor.failure : Color.secondary)
+            }
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+    }
+
+    private var stateText: String {
+        switch run.state {
+        case .starting: String(localized: "Starting…")
+        case .running: String(localized: "Running")
+        case .stopped(let reason): reason.isEmpty ? String(localized: "Paused") : String(localized: "Paused: \(reason)")
+        case .ended: String(localized: "Ended")
+        case .failed: String(localized: "Failed")
+        }
+    }
+
+    private func control(_ symbol: String, _ help: LocalizedStringKey, key: KeyEquivalent?, modifiers: EventModifiers = [], action: @escaping () -> Void) -> some View {
+        let button = Button(action: action) { Image(systemName: symbol) }
+            .help(help)
+            .accessibilityLabel(help)
+        return Group {
+            if let key { button.keyboardShortcut(key, modifiers: modifiers) } else { button }
+        }
+    }
+
+    private func color(_ state: DebugRun.State) -> Color {
+        switch state {
+        case .starting, .running: StudioColor.success
+        case .stopped: StudioColor.waiting
+        case .ended: .secondary
+        case .failed: StudioColor.failure
+        }
+    }
+}
+
+private struct FramesList: View {
+    let run: DebugRun
+
+    var body: some View {
+        List {
+            if run.threads.count > 1 {
+                Section("Threads") {
+                    ForEach(run.threads) { thread in
+                        Text(verbatim: thread.name.isEmpty ? "#\(thread.id)" : thread.name)
+                            .font(.caption)
+                            .foregroundStyle(thread.id == run.stoppedThread ? StudioColor.accent : .primary)
+                            .contentShape(Rectangle())
+                            .onTapGesture { Task { await run.select(thread: thread.id) } }
+                    }
+                }
+            }
+            Section("Call Stack") {
+                if run.frames.isEmpty {
+                    Text(run.isLive ? "Running — the stack shows when it pauses." : "No stack.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(run.frames) { frame in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: frame.name)
+                            .font(.caption.monospaced())
+                            .lineLimit(1)
+                        if let path = frame.path {
+                            Text(verbatim: "\((path as NSString).lastPathComponent):\(frame.line)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .opacity(frame.path == nil ? 0.55 : 1)
+                    .padding(.vertical, 1)
+                    .listRowBackground(frame.id == run.selectedFrame?.id ? StudioColor.accent.opacity(0.18) : Color.clear)
+                    .contentShape(Rectangle())
+                    .onTapGesture { Task { await run.select(frame) } }
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+    }
+}
+
+private struct VariablesList: View {
+    let run: DebugRun
+
+    var body: some View {
+        List {
+            if run.scopes.isEmpty {
+                Text(run.isStopped ? "No variables." : "Variables show when the program pauses.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(run.scopes) { scope in
+                VariableRow(node: scope, isScope: true)
+            }
+        }
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+    }
+}
+
+private struct VariableRow: View {
+    let node: VariableNode
+    var isScope = false
+
+    var body: some View {
+        if node.hasChildren {
+            DisclosureGroup(isExpanded: Binding(get: { node.isExpanded }, set: { open in
+                node.isExpanded = open
+                if open { Task { await node.load() } }
+            })) {
+                if let children = node.children {
+                    ForEach(children) { VariableRow(node: $0) }
+                } else {
+                    ProgressView().controlSize(.mini)
+                }
+            } label: {
+                label
+            }
+        } else {
+            label
+        }
+    }
+
+    private var label: some View {
+        HStack(spacing: 6) {
+            Text(verbatim: node.name)
+                .font(isScope ? .caption.weight(.semibold) : .caption.monospaced())
+                .foregroundStyle(isScope ? .secondary : StudioColor.accent)
+            if !node.value.isEmpty {
+                Text(verbatim: "= " + node.value)
+                    .font(.caption.monospaced())
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .textSelection(.enabled)
+            }
+            if let type = node.type, !type.isEmpty {
+                Spacer(minLength: 4)
+                Text(verbatim: type)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+        }
+        .help(Text(verbatim: node.value))
+    }
+}
+
+private struct DebugConsole: View {
+    let run: DebugRun
+    @State private var expression = ""
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    Text(verbatim: run.console)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                    Color.clear.frame(height: 1).id("end")
+                }
+                .onChange(of: run.console) { proxy.scrollTo("end", anchor: .bottom) }
+            }
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            TextField("Evaluate an expression", text: $expression)
+                .textFieldStyle(.plain)
+                .font(.caption.monospaced())
+                .padding(.horizontal, 8)
+                .frame(height: 26)
+                .disabled(!run.isStopped)
+                .onSubmit {
+                    run.evaluate(expression)
+                    expression = ""
+                }
+        }
+    }
+}

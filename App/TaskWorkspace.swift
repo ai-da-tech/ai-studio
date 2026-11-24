@@ -21,6 +21,8 @@ final class TaskWorkspace {
     let mcp: ProjectMCP
     /// What the project can run, and its runs.
     let runs: ProjectRuns
+    /// Its launch.json configurations, breakpoints and debug sessions.
+    let debugger: ProjectDebugger
     private(set) var tasks: [ProjectTask] = []
     private(set) var entries: [ProjectTask.ID: [TaskEntry]] = [:]
     private(set) var errorMessage: String?
@@ -39,6 +41,7 @@ final class TaskWorkspace {
         self.store = store
         self.mcp = ProjectMCP(servers: project.mcpServers, workingDirectory: project.localFolders.first, vault: vault)
         self.runs = ProjectRuns(projectID: project.id)
+        self.debugger = ProjectDebugger(projectID: project.id)
         guard let store else { return }
         Task { [weak self, projectID = project.id] in
             do {

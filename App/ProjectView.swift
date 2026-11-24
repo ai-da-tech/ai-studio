@@ -1,5 +1,9 @@
 import AgentKit
+import AppKit
+import CodeEditing
+import Debugging
 import Environments
+import Running
 import MCPKit
 import Store
 import StudioArt
@@ -42,6 +46,8 @@ struct ProjectView: View {
                 TabBar(files: files, task: taskID.flatMap(workspace.task), active: $activeTab, close: close)
                 Spacer(minLength: 8)
                 RunControls(runs: workspace.runs)
+                    .padding(.trailing, 10)
+                DebugControls(debugger: workspace.debugger, runs: workspace.runs)
                     .padding(.trailing, 14)
                 Label { Text(verbatim: project.environment.summary) } icon: { Image(systemName: project.environment.symbol) }
                     .font(.caption)
@@ -115,7 +121,14 @@ struct ProjectView: View {
             treeSelection = nil
         }
         .onChange(of: taskID) { activeTab = .tasks }
-        .task(id: project.id) { workspace.mcp.connectIfNeeded() }
+        .task(id: project.id) {
+            workspace.mcp.connectIfNeeded()
+            workspace.debugger.reveal = { path, _ in
+                let url = URL(filePath: path)
+                files.open(url)
+                activeTab = .file(url)
+            }
+        }
         .task(id: project) { await loadRoots() }
         .onChange(of: treeSelection) { _, url in
             // Folders open in the tree, not as tabs.
@@ -159,7 +172,7 @@ struct ProjectView: View {
             center
             if workspace.runs.showsPanel {
                 BottomPanelHandle(height: $runPanelHeight)
-                RunPanel(runs: workspace.runs)
+                RunPanel(runs: workspace.runs, debugger: workspace.debugger)
                     .frame(height: runPanelHeight)
                     .transition(.move(edge: .bottom))
             }
@@ -180,9 +193,39 @@ struct ProjectView: View {
             .opacity(activeTab == .tasks ? 1 : 0)
             .allowsHitTesting(activeTab == .tasks)
             if case .file(let url) = activeTab {
-                FileViewer(url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files)
+                FileViewer(url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url))
             }
         }
+    }
+
+    /// The editor's marks for a file, with Run, Debug and Profile for the entry points it shows.
+    private func marks(for url: URL) -> DebugMarks {
+        let path = url.path(percentEncoded: false)
+        let marks = workspace.debugger.marks(for: path)
+        let runs = workspace.runs
+        let debugger = workspace.debugger
+        marks.entryMenu = { line in
+            let text = files.buffer(url)?.text ?? ""
+            let file = url.lastPathComponent
+            guard let entry = EntryPoints.find(fileName: file, text: text).first(where: { $0.line == line }) else { return nil }
+            let folder = url.deletingLastPathComponent().path(percentEncoded: false)
+            let menu = NSMenu()
+            if let run = entry.runConfiguration(folder: folder, file: file) {
+                menu.addItem(ActionMenuItem(String(localized: "Run ‘\(entry.title)’"), symbol: "play.fill") { runs.run(run) })
+            }
+            if let debug = DebugConfiguration.entry(entry, folder: folder, file: file) {
+                menu.addItem(ActionMenuItem(String(localized: "Debug ‘\(entry.title)’"), symbol: "ladybug.fill") {
+                    runs.panelTab = .debug
+                    runs.showsPanel = true
+                    debugger.debug(debug)
+                })
+            }
+            if let profile = entry.profileConfiguration(folder: folder, file: file) {
+                menu.addItem(ActionMenuItem(String(localized: "Profile ‘\(entry.title)’"), symbol: "speedometer") { runs.run(profile) })
+            }
+            return menu.items.isEmpty ? nil : menu
+        }
+        return marks
     }
 
     /// Finds the repositories' folders on the project's host — `~` as the host's home — and checks that the
@@ -207,10 +250,22 @@ struct ProjectView: View {
             fileRoots = folders.map { URL(filePath: $0, directoryHint: .isDirectory) }
             rootsError = nil
             await workspace.runs.reload(host: host, folders: folders)
+            await workspace.debugger.reload(host: host, folders: folders)
             #if DEBUG
             // `-StudioRun <name>` runs that configuration once found, for screenshots.
             if let name = UserDefaults.standard.string(forKey: "StudioRun"), let configuration = workspace.runs.configurations.first(where: { $0.name == name }) {
                 workspace.runs.run(configuration)
+            }
+            // `-StudioBreakpoint <file in the repository>:<line>` sets a breakpoint; `-StudioDebug <name>` starts
+            // that debug configuration.
+            if let mark = UserDefaults.standard.string(forKey: "StudioBreakpoint"), let colon = mark.lastIndex(of: ":"), let line = Int(mark[mark.index(after: colon)...]) {
+                let path = (folders[0] as NSString).appendingPathComponent(String(mark[..<colon]))
+                if workspace.debugger.breakpoints[path]?.contains(line) != true { workspace.debugger.toggleBreakpoint(path, line: line) }
+            }
+            if let name = UserDefaults.standard.string(forKey: "StudioDebug") {
+                workspace.runs.panelTab = .debug
+                workspace.runs.showsPanel = true
+                workspace.debugger.start(name, runs: workspace.runs)
             }
             #endif
         } catch {
@@ -622,4 +677,21 @@ private struct MCPStatusList: View {
         case nil: complete ? "Not started" : "Incomplete"
         }
     }
+}
+
+/// A menu item that runs a closure.
+final class ActionMenuItem: NSMenuItem {
+    private let handler: () -> Void
+
+    init(_ title: String, symbol: String? = nil, handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(runHandler), keyEquivalent: "")
+        target = self
+        if let symbol { image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) { fatalError() }
+
+    @objc private func runHandler() { handler() }
 }

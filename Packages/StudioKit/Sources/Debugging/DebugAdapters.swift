@@ -64,6 +64,16 @@ public enum DebugAdapters {
             if configuration.request == "launch" {
                 if fields["mode"] == nil || fields["mode"]?.stringValue == "auto" { fields["mode"] = .string("debug") }
                 if fields["program"] == nil { fields["program"] = .string(configuration.folder) }
+                // dlv runs in the folder; a program inside it goes relative, so a folder reached through a
+                // symbolic link (/tmp is /private/tmp) isn't taken for another one, "outside main module".
+                if let program = fields["program"]?.stringValue {
+                    let folder = configuration.folder.hasSuffix("/") ? String(configuration.folder.dropLast()) : configuration.folder
+                    if program == folder || program == folder + "/" {
+                        fields["program"] = .string(".")
+                    } else if program.hasPrefix(folder + "/") {
+                        fields["program"] = .string("./" + program.dropFirst(folder.count + 1))
+                    }
+                }
             }
         case "lldb", "codelldb", "cppdbg", "swift":
             // lldb-dap takes `env` as "NAME=value" strings.

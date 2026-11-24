@@ -15,6 +15,7 @@
 		AA00000000000000000000E8 /* Environments in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000E9 /* Environments */; };
 		AA00000000000000000000EA /* CodeEditing in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000EB /* CodeEditing */; };
 		AA00000000000000000000F0 /* Running in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000F1 /* Running */; };
+		AA00000000000000000000F2 /* Debugging in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000F3 /* Debugging */; };
 		AA00000000000000000000EC /* Orchestration in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000ED /* Orchestration */; };
 		AA00000000000000000000EE /* MCPKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000EF /* MCPKit */; };
 /* End PBXBuildFile section */
@@ -48,6 +49,7 @@
 				AA00000000000000000000E8 /* Environments in Frameworks */,
 				AA00000000000000000000EA /* CodeEditing in Frameworks */,
 				AA00000000000000000000F0 /* Running in Frameworks */,
+				AA00000000000000000000F2 /* Debugging in Frameworks */,
 				AA00000000000000000000EC /* Orchestration in Frameworks */,
 				AA00000000000000000000EE /* MCPKit in Frameworks */,
 				AA00000000000000000000E2 /* Providers in Frameworks */,
@@ -101,6 +103,7 @@
 				AA00000000000000000000E9 /* Environments */,
 				AA00000000000000000000EB /* CodeEditing */,
 				AA00000000000000000000F1 /* Running */,
+				AA00000000000000000000F3 /* Debugging */,
 				AA00000000000000000000ED /* Orchestration */,
 				AA00000000000000000000EF /* MCPKit */,
 				AA00000000000000000000E3 /* Providers */,
@@ -315,6 +318,10 @@
 		AA00000000000000000000F1 /* Running */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Running;
+		};
+		AA00000000000000000000F3 /* Debugging */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Debugging;
 		};
 		AA00000000000000000000ED /* Orchestration */ = {
 			isa = XCSwiftPackageProductDependency;

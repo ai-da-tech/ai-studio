@@ -107,10 +107,23 @@ func symbol(_ source: RunConfiguration.Source?) -> String {
 /// The runs' output under the open task or file: a tab per run, its output as a terminal would show it.
 struct RunPanel: View {
     let runs: ProjectRuns
+    let debugger: ProjectDebugger
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
+                Picker("Panel", selection: Binding(get: { runs.panelTab }, set: { runs.panelTab = $0 })) {
+                    Text("Run").tag(ProjectRuns.PanelTab.run)
+                    Text("Debug").tag(ProjectRuns.PanelTab.debug)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .fixedSize()
+                .padding(.horizontal, 8)
+                if runs.panelTab == .debug {
+                    Spacer()
+                } else {
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
                         ForEach(runs.sessions) { session in
@@ -120,7 +133,8 @@ struct RunPanel: View {
                 }
                 .scrollIndicators(.never)
                 Spacer(minLength: 8)
-                if let session = runs.shownSession {
+                }
+                if runs.panelTab == .run, let session = runs.shownSession {
                     Button { session.clear() } label: { Image(systemName: "trash") }
                         .help("Clear the output")
                         .accessibilityLabel("Clear the output")
@@ -146,7 +160,9 @@ struct RunPanel: View {
             .buttonStyle(.borderless)
             .frame(height: 30)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            if let session = runs.shownSession {
+            if runs.panelTab == .debug {
+                DebugPanel(debugger: debugger)
+            } else if let session = runs.shownSession {
                 RunOutput(session: session)
             } else {
                 note("Choose what to run in the bar above.")

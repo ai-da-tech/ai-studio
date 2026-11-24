@@ -13,6 +13,9 @@ final class ProjectRuns {
     private(set) var sessions: [RunSession] = []
     var shownSessionID: RunSession.ID?
     var showsPanel = false
+    /// What the bottom panel shows: runs or the debugger.
+    enum PanelTab: Hashable { case run, debug }
+    var panelTab = PanelTab.run
     /// The configuration the Run button runs, remembered per project.
     var chosenID: String? {
         didSet { UserDefaults.standard.set(chosenID, forKey: "ChosenRun.\(projectKey)") }
@@ -56,6 +59,7 @@ final class ProjectRuns {
         }()
         shownSessionID = session.id
         showsPanel = true
+        panelTab = .run
         session.start(on: host)
     }
 

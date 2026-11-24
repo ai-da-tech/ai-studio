@@ -1,0 +1,135 @@
+import Foundation
+
+/// A place in a source file that can be run by itself: a program's `main`, a test or a benchmark. The editor
+/// marks it in the gutter with Run, Debug and Profile.
+public struct EntryPoint: Hashable, Sendable {
+    public enum Kind: Hashable, Sendable {
+        case main, test, benchmark
+    }
+
+    public enum Language: Hashable, Sendable {
+        case go, python, rust, c
+    }
+
+    /// One-based.
+    public let line: Int
+    public let kind: Kind
+    /// The function's name: `TestParse`, `main`…
+    public let name: String
+    public let language: Language
+
+    public init(line: Int, kind: Kind, name: String, language: Language) {
+        self.line = line
+        self.kind = kind
+        self.name = name
+        self.language = language
+    }
+}
+
+public enum EntryPoints {
+    /// The entry points of a file, by its name and text.
+    public static func find(fileName: String, text: String) -> [EntryPoint] {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        switch (fileName as NSString).pathExtension.lowercased() {
+        case "go": return go(lines, isTestFile: fileName.hasSuffix("_test.go"))
+        case "py": return python(lines)
+        case "rs": return rust(lines)
+        case "c", "cc", "cpp", "cxx", "m", "mm": return c(lines)
+        default: return []
+        }
+    }
+
+    private static func go(_ lines: [String], isTestFile: Bool) -> [EntryPoint] {
+        let isMain = lines.contains { $0.trimmingCharacters(in: .whitespaces) == "package main" }
+        var found: [EntryPoint] = []
+        for (index, line) in lines.enumerated() {
+            if isMain, line.hasPrefix("func main()") {
+                found.append(EntryPoint(line: index + 1, kind: .main, name: "main", language: .go))
+            } else if isTestFile, let match = line.firstMatch(of: /^func (Test\w*)\(\s*\w+\s+\*testing\.T\s*\)/) {
+                found.append(EntryPoint(line: index + 1, kind: .test, name: String(match.1), language: .go))
+            } else if isTestFile, let match = line.firstMatch(of: /^func (Benchmark\w*)\(\s*\w+\s+\*testing\.B\s*\)/) {
+                found.append(EntryPoint(line: index + 1, kind: .benchmark, name: String(match.1), language: .go))
+            }
+        }
+        return found
+    }
+
+    private static func python(_ lines: [String]) -> [EntryPoint] {
+        lines.enumerated().compactMap { index, line in
+            line.firstMatch(of: /^if\s+__name__\s*==\s*["']__main__["']\s*:/) != nil
+                ? EntryPoint(line: index + 1, kind: .main, name: "__main__", language: .python) : nil
+        }
+    }
+
+    private static func rust(_ lines: [String]) -> [EntryPoint] {
+        var found: [EntryPoint] = []
+        var testAttribute = false
+        for (index, line) in lines.enumerated() {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("#[test]") || trimmed.hasPrefix("#[tokio::test") { testAttribute = true; continue }
+            if line.hasPrefix("fn main()") {
+                found.append(EntryPoint(line: index + 1, kind: .main, name: "main", language: .rust))
+            } else if testAttribute, let match = trimmed.firstMatch(of: /^(?:pub\s+)?(?:async\s+)?fn (\w+)/) {
+                found.append(EntryPoint(line: index + 1, kind: .test, name: String(match.1), language: .rust))
+            }
+            if !trimmed.hasPrefix("#") && !trimmed.isEmpty { testAttribute = false }
+        }
+        return found
+    }
+
+    private static func c(_ lines: [String]) -> [EntryPoint] {
+        lines.enumerated().compactMap { index, line in
+            line.firstMatch(of: /^(?:int|void)\s+main\s*\(/) != nil
+                ? EntryPoint(line: index + 1, kind: .main, name: "main", language: .c) : nil
+        }
+    }
+}
+
+extension EntryPoint {
+    /// Runs it from `folder`, the file's folder on the host; `file` is the file's name there.
+    public func runConfiguration(folder: String, file: String) -> RunConfiguration? {
+        let command: String? = switch (language, kind) {
+        case (.go, .main): "go run ."
+        case (.go, .test): "go test -run \(RunConfiguration.quote("^\(name)$")) -v ."
+        case (.go, .benchmark): "go test -run '^$' -bench \(RunConfiguration.quote("^\(name)$")) -benchmem ."
+        case (.python, _): "python3 \(RunConfiguration.quote(file))"
+        case (.rust, .main): "cargo run"
+        case (.rust, _): "cargo test \(RunConfiguration.quote(name)) -- --exact --nocapture"
+        case (.c, _): "cc -g -O0 \(RunConfiguration.quote(file)) -o \"${TMPDIR:-/tmp}/ais-main\" && \"${TMPDIR:-/tmp}/ais-main\""
+        }
+        return command.map { RunConfiguration(name: title, source: source, place: "", steps: [.init(command: $0, folder: folder)]) }
+    }
+
+    /// Runs it with a CPU profiler and prints where the time went; nil where there is no usual way.
+    public func profileConfiguration(folder: String, file: String) -> RunConfiguration? {
+        let profile = "\"${TMPDIR:-/tmp}/ais-cpu.prof\""
+        let binary = "\"${TMPDIR:-/tmp}/ais-test.bin\""
+        let command: String? = switch (language, kind) {
+        case (.go, .test):
+            "go test -run \(RunConfiguration.quote("^\(name)$")) -cpuprofile \(profile) -o \(binary) . && go tool pprof -top -nodecount=30 \(binary) \(profile)"
+        case (.go, .benchmark):
+            "go test -run '^$' -bench \(RunConfiguration.quote("^\(name)$")) -benchmem -cpuprofile \(profile) -o \(binary) . && go tool pprof -top -nodecount=30 \(binary) \(profile)"
+        case (.python, .main):
+            "python3 -m cProfile -s cumulative \(RunConfiguration.quote(file)) | head -80"
+        default:
+            nil
+        }
+        return command.map { RunConfiguration(name: "Profile " + title, source: source, place: "", steps: [.init(command: $0, folder: folder)]) }
+    }
+
+    public var title: String {
+        switch kind {
+        case .main: language == .python ? "__main__" : "main"
+        case .test, .benchmark: name
+        }
+    }
+
+    private var source: RunConfiguration.Source {
+        switch language {
+        case .go: .go
+        case .python: .python
+        case .rust: .cargo
+        case .c: .make
+        }
+    }
+}

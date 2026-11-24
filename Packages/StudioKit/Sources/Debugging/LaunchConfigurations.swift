@@ -84,3 +84,29 @@ public enum LaunchConfigurations {
         }
     }
 }
+
+extension DebugConfiguration {
+    /// A configuration for debugging an entry point the editor found, as VS Code's language extensions make
+    /// one; nil where AI Studio has no way yet.
+    public static func entry(_ entry: EntryPoint, folder: String, file: String) -> DebugConfiguration? {
+        let fields: [String: JSONValue]
+        switch (entry.language, entry.kind) {
+        case (.go, .main):
+            fields = ["type": .string("go"), "request": .string("launch"), "mode": .string("debug"), "program": .string(folder)]
+        case (.go, .test):
+            fields = ["type": .string("go"), "request": .string("launch"), "mode": .string("test"), "program": .string(folder),
+                      "args": .array([.string("-test.run"), .string("^\(entry.name)$"), .string("-test.v")])]
+        case (.go, .benchmark):
+            fields = ["type": .string("go"), "request": .string("launch"), "mode": .string("test"), "program": .string(folder),
+                      "args": .array([.string("-test.run"), .string("^$"), .string("-test.bench"), .string("^\(entry.name)$")])]
+        case (.python, _):
+            fields = ["type": .string("python"), "request": .string("launch"), "program": .string((folder as NSString).appendingPathComponent(file)), "cwd": .string(folder)]
+        default:
+            return nil
+        }
+        var all = fields
+        let name = "Debug " + entry.title
+        all["name"] = .string(name)
+        return DebugConfiguration(name: name, type: fields["type"]?.stringValue ?? "", request: "launch", arguments: .object(all), workspace: folder)
+    }
+}

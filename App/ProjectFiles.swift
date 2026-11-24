@@ -2,6 +2,7 @@ import AppKit
 import CodeEditing
 import Environments
 import Observation
+import Running
 import StudioArt
 import SwiftUI
 
@@ -242,6 +243,8 @@ struct FileViewer: View {
     /// The project's folder, to show the file's path from it.
     let root: URL
     let files: OpenFiles
+    /// Breakpoints and the debugger's stop in this file.
+    var marks: DebugMarks?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -291,7 +294,12 @@ struct FileViewer: View {
             case nil:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .text(let buffer)?:
-                CodeEditorView(text: Binding(get: { buffer.text }, set: { buffer.text = $0 }), url: url)
+                CodeEditorView(text: Binding(get: { buffer.text }, set: { buffer.text = $0 }), url: url, marks: marks)
+                    // The gutter's Run, Debug and Profile marks follow the text.
+                    .task(id: buffer.text) {
+                        try? await Task.sleep(for: .milliseconds(300))
+                        marks?.entryLines = Set(EntryPoints.find(fileName: url.lastPathComponent, text: buffer.text).map(\.line))
+                    }
             case .image(let image)?:
                 ScrollView([.vertical, .horizontal]) {
                     Image(nsImage: image).padding(16)

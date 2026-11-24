@@ -9,13 +9,16 @@ public struct CodeEditorView: View {
     @Binding var text: String
     let url: URL
     let isEditable: Bool
+    let marks: DebugMarks?
     @State private var state = SourceEditorState()
     @Environment(\.colorScheme) private var colorScheme
 
-    public init(text: Binding<String>, url: URL, isEditable: Bool = true) {
+    /// `marks` shows breakpoints and where the program stopped, and reports clicks in the gutter.
+    public init(text: Binding<String>, url: URL, isEditable: Bool = true, marks: DebugMarks? = nil) {
         _text = text
         self.url = url
         self.isEditable = isEditable
+        self.marks = marks
     }
 
     public var body: some View {
@@ -33,7 +36,8 @@ public struct CodeEditorView: View {
                 behavior: .init(isEditable: isEditable, indentOption: .spaces(count: 4)),
                 peripherals: .init(showMinimap: true, showReformattingGuide: false, showFoldingRibbon: true)
             ),
-            state: $state
+            state: $state,
+            coordinators: marks.map { [DebugMarksCoordinator(marks: $0)] } ?? []
         )
         // Views stopped clipping their contents by default in macOS 14; the editor's gutter and overscroll
         // would otherwise draw over the views above it. A layer mask keeps everything, minimap included, inside.
