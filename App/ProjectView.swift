@@ -522,7 +522,7 @@ extension ProjectEnvironment {
     var summary: String {
         switch self {
         case .local: String(localized: "This Mac")
-        case .ssh(let host): "ssh · \(host)"
+        case .ssh(let host, let login): "ssh · \(login?.user.map { "\($0)@" } ?? "")\(host)"
         case .sandbox(let kit): "sbx · \(kit.isEmpty ? "shell" : kit)"
         }
     }

@@ -115,7 +115,7 @@ One environment per project; files, shell and git tools run through it, so agent
 
 **Done when** the same task runs on a local, an SSH and a Docker project, sandbox changes come back through "take changes", and an agent in a sandbox builds and runs an iOS app on the simulator through the Mac's MCP server.
 
-- **Hosts** (`ProjectHost`): this Mac, an SSH host (the user's `ssh` with keys only, one shared ControlMaster connection) and a Docker Sandbox (`sbx exec`). Agents' `read_file`, `list_files`, `write_file`, `edit_file` and `shell` work on the project's host under the same names; the shell asks every time locally and over SSH, and may be allowed for an agent in a sandbox. The file tree and the editor read and save through the host — done. To check on a real SSH host and sandbox: the sandbox's workspace paths are assumed to be the Mac's.
+- **Hosts** (`ProjectHost`): this Mac, an SSH host (the system's `ssh`, one shared ControlMaster connection; host, port, user and a password from the keychain, a key file, or the SSH agent and `~/.ssh/config`; a new host's key accepted the first time; repositories cloned on the host or pushed there from the Mac with git) and a Docker Sandbox (`sbx exec`). Agents' `read_file`, `list_files`, `write_file`, `edit_file` and `shell` work on the project's host under the same names; the shell asks every time locally and over SSH, and may be allowed for an agent in a sandbox. The file tree and the editor read and save through the host — done. To check on a real SSH host and sandbox: the sandbox's workspace paths are assumed to be the Mac's.
 
 ## Stage 3.7 — Run and debug (2–3 weeks)
 

@@ -2903,6 +2903,116 @@
           }
         }
       }
+    },
+    "Port": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порт"
+          }
+        }
+      }
+    },
+    "User": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователь"
+          }
+        }
+      }
+    },
+    "Log in with": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход"
+          }
+        }
+      }
+    },
+    "Password": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароль"
+          }
+        }
+      }
+    },
+    "Key file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл ключа"
+          }
+        }
+      }
+    },
+    "SSH agent and ~/.ssh/config": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH-агент и ~/.ssh/config"
+          }
+        }
+      }
+    },
+    "Check Connection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить подключение"
+          }
+        }
+      }
+    },
+    "Connected: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключено: %@"
+          }
+        }
+      }
+    },
+    "Hosts from ~/.ssh/config": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хосты из ~/.ssh/config"
+          }
+        }
+      }
+    },
+    "Putting %@ on %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переношу %1$@ на %2$@…"
+          }
+        }
+      }
+    },
+    "Each repository goes into a folder named after it there: a git link is cloned on the host, a folder on this Mac is pushed there with git. The password stays in the keychain; a new host's key is remembered the first time.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый репозиторий попадает туда в папку со своим именем: git-ссылку хост клонирует сам, папку с этого Mac переносим туда через git. Пароль хранится в Связке ключей; ключ нового хоста запоминается при первом подключении."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

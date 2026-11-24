@@ -186,7 +186,7 @@ final class TaskWorkspace {
         guard !folders.isEmpty else { return nil }
         let place = switch project.environment {
         case .local: "on this Mac"
-        case .ssh(let host): "on the SSH host \(host); your file and shell tools work there"
+        case .ssh(let host, _): "on the SSH host \(host); your file and shell tools work there"
         case .sandbox: "in a Docker Sandbox; your file and shell tools work inside it, and only its copy changes"
         }
         if folders.count == 1 {

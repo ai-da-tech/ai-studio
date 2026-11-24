@@ -1,5 +1,6 @@
 import BuiltinTools
 import Foundation
+import Secrets
 import Store
 
 /// Where a project's files live and its commands run: this Mac, an SSH host or a Docker Sandbox. Agent tools,
@@ -35,10 +36,11 @@ public struct HostFailure: LocalizedError {
 
 /// Builds the host of a project's environment.
 public enum ProjectHosts {
-    public static func host(for project: Project) -> any ProjectHost {
+    /// The host; an SSH password comes from `vault`.
+    public static func host(for project: Project, vault: any SecretVault = KeychainVault()) -> any ProjectHost {
         switch project.environment {
         case .local: LocalHost()
-        case .ssh(let host): SSHHost(host: host)
+        case .ssh(let host, let login): SSHHost(host: host, login: login, vault: vault)
         case .sandbox: SandboxHost(name: ProjectSandbox(project: project).name)
         }
     }
@@ -107,27 +109,58 @@ public struct LocalHost: ProjectHost {
 
 // MARK: SSH
 
-/// A host from `~/.ssh/config`, reached with the user's `ssh` and keys. One connection is kept open and shared
-/// (ControlMaster), so each command doesn't pay for a new handshake. Never asks for a password: keys only.
+/// A remote machine reached with the system's `ssh`: by a Host from `~/.ssh/config`, or by name with a user, a
+/// port and a key file or password. One connection is kept open and shared (ControlMaster), so each command
+/// doesn't pay for a new handshake. A password goes to `ssh` through a small askpass helper, from the
+/// environment of that one process; it never reaches a file.
 public struct SSHHost: ProjectHost {
     public let host: String
+    public let login: SSHLogin?
+    let password: String?
 
-    public init(host: String) {
+    public init(host: String, login: SSHLogin? = nil, password: String? = nil) {
         self.host = host
+        self.login = login
+        self.password = login?.method == .password ? password : nil
     }
 
-    /// `ssh`'s options: no prompts, a shared connection kept for ten minutes.
-    var options: [String] {
+    /// With the password, if any, read from `vault`.
+    public init(host: String, login: SSHLogin?, vault: any SecretVault) {
+        let password = login?.method == .password ? (try? vault.read(login!.passwordAccount(host: host))) ?? nil : nil
+        self.init(host: host, login: login, password: password)
+    }
+
+    /// `ssh`'s options: a shared connection kept for ten minutes, the login as given, a new host's key accepted
+    /// and remembered the first time (then checked as usual), and no prompts but the password's.
+    public var options: [String] {
         // A short path: a Unix socket's may not exceed 104 bytes, and macOS's temporary folder alone is half that.
-        // `ssh` expands the `~` and makes `%C` a hash of the connection.
+        // `ssh` expands the `~` and makes `%C` a hash of the connection (host, user and port).
         let socket = "~/.ssh/ais-%C"
-        return [
-            "-o", "BatchMode=yes",
+        var options = [
+            "-o", "BatchMode=\(password == nil ? "yes" : "no")",
             "-o", "ConnectTimeout=15",
+            "-o", "StrictHostKeyChecking=accept-new",
             "-o", "ControlMaster=auto",
             "-o", "ControlPath=\(socket)",
             "-o", "ControlPersist=600",
         ]
+        if let user = login?.user, !user.isEmpty { options += ["-l", user] }
+        if let port = login?.port { options += ["-p", String(port)] }
+        switch login?.method {
+        case .key?:
+            if let file = login?.keyFile, !file.isEmpty { options += ["-i", (file as NSString).expandingTildeInPath, "-o", "IdentitiesOnly=yes"] }
+        case .password?:
+            options += ["-o", "PreferredAuthentications=password,keyboard-interactive", "-o", "NumberOfPasswordPrompts=1"]
+        case .agent?, nil:
+            break
+        }
+        return options
+    }
+
+    /// What `ssh` needs in its environment: for a password, the askpass helper and the password for it.
+    public var environment: [String: String] {
+        guard let password, let helper = SSHAskpass.helper else { return [:] }
+        return ["SSH_ASKPASS": helper, "SSH_ASKPASS_REQUIRE": "force", "AIS_SSH_PASSWORD": password, "DISPLAY": ":0"]
     }
 
     /// The arguments for running `command` on the host in a login shell.
@@ -135,17 +168,18 @@ public struct SSHHost: ProjectHost {
         options + [host, "--", "sh -lc " + Shell.quote(command)]
     }
 
+    private func ssh(_ command: String, timeout: Duration, limit: Int = 100_000) async throws -> ProcessOutput {
+        try await ProcessRunner.run("/usr/bin/ssh", arguments(for: command), environment: environment, timeout: timeout, limit: limit)
+    }
+
     public func run(_ command: String, in folder: String, timeout: Duration) async throws -> CommandOutput {
-        let result = try await ProcessRunner.run(
-            "/usr/bin/ssh", arguments(for: "cd \(Shell.quote(folder)) && \(command)"),
-            timeout: timeout
-        )
+        let result = try await ssh("cd \(Shell.quote(folder)) && \(command)", timeout: timeout)
         return CommandOutput(status: result.status, output: result.output, timedOut: result.timedOut)
     }
 
     public func read(_ path: String) async throws -> Data {
         // Base64, so any file survives the trip as text.
-        let result = try await ProcessRunner.run("/usr/bin/ssh", arguments(for: "base64 < \(Shell.quote(path))"), timeout: .seconds(120), limit: 50_000_000)
+        let result = try await ssh("base64 < \(Shell.quote(path))", timeout: .seconds(120), limit: 50_000_000)
         guard result.status == 0, let data = Data(base64Encoded: result.output.filter { !$0.isWhitespace }) else {
             throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines))
         }
@@ -157,15 +191,35 @@ public struct SSHHost: ProjectHost {
         let folder = (path as NSString).deletingLastPathComponent
         let command = "mkdir -p \(Shell.quote(folder)) && printf %s \(Shell.quote(encoded)) | base64 -d > \(Shell.quote(path))"
         guard encoded.count < 900_000 else { throw HostFailure("The file is too large to write over SSH this way (\(data.count) bytes).") }
-        let result = try await ProcessRunner.run("/usr/bin/ssh", arguments(for: command), timeout: .seconds(120))
+        let result = try await ssh(command, timeout: .seconds(120))
         guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
 
     public func list(_ folder: String) async throws -> [String] {
-        let result = try await ProcessRunner.run("/usr/bin/ssh", arguments(for: Shell.listing(folder)), timeout: .seconds(60))
+        let result = try await ssh(Shell.listing(folder), timeout: .seconds(60))
         guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return Shell.parseListing(result.output)
     }
+}
+
+/// The askpass helper `ssh` runs for a password: it prints the one `AIS_SSH_PASSWORD` holds. Written once into
+/// AI Studio's folder, readable and runnable by the user only; it holds no secret itself.
+enum SSHAskpass {
+    static let helper: String? = {
+        let folder = URL.applicationSupportDirectory.appending(path: "AI Studio", directoryHint: .isDirectory)
+        let url = folder.appending(path: "ssh-askpass")
+        let script = "#!/bin/sh\nprintf '%s\\n' \"$AIS_SSH_PASSWORD\"\n"
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            if (try? String(contentsOf: url, encoding: .utf8)) != script {
+                try script.write(to: url, atomically: true, encoding: .utf8)
+            }
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
+            return url.path(percentEncoded: false)
+        } catch {
+            return nil
+        }
+    }()
 }
 
 // MARK: Docker Sandbox

@@ -71,8 +71,9 @@ public enum ProjectSource: Hashable, Sendable, Codable {
 public enum ProjectEnvironment: Hashable, Sendable, Codable {
     /// This Mac.
     case local
-    /// A remote machine, reached by a host from `~/.ssh/config`.
-    case ssh(host: String)
+    /// A remote machine: a host name or address (or a Host from `~/.ssh/config`), and how to log in when it isn't
+    /// all in the config.
+    case ssh(host: String, login: SSHLogin? = nil)
     /// A Docker Sandbox (`sbx`): a microVM with private clones of the repositories, built from an sbx kit
     /// (`shell` when empty).
     case sandbox(kit: String)
@@ -87,6 +88,35 @@ public enum ProjectEnvironment: Hashable, Sendable, Codable {
         case .ssh: .ssh
         case .sandbox: .sandbox
         }
+    }
+}
+
+/// How to log in to an SSH host, as an SSH client asks for it. A password isn't kept here but in the keychain,
+/// under `passwordAccount`.
+public struct SSHLogin: Hashable, Sendable, Codable {
+    public enum Method: String, Hashable, Sendable, Codable, CaseIterable {
+        /// Keys from the SSH agent and `~/.ssh/config`, as `ssh` finds them itself.
+        case agent
+        /// A private key file.
+        case key
+        case password
+    }
+
+    public var user: String?
+    public var port: Int?
+    public var method: Method
+    public var keyFile: String?
+
+    public init(user: String? = nil, port: Int? = nil, method: Method = .agent, keyFile: String? = nil) {
+        self.user = user
+        self.port = port
+        self.method = method
+        self.keyFile = keyFile
+    }
+
+    /// The keychain account of the password for `host` with this user and port.
+    public func passwordAccount(host: String) -> String {
+        "ssh-password:\(user.map { "\($0)@" } ?? "")\(host):\(port ?? 22)"
     }
 }
 

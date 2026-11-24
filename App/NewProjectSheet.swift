@@ -27,6 +27,13 @@ struct NewProjectSheet: View {
                 ProjectRepository(name: "ai-studio", source: .repository(url: "https://github.com/ai-da-tech/ai-studio"), path: ""),
                 ProjectRepository(name: "ai-editor", source: .repository(url: "https://github.com/ai-da-tech/ai-editor"), path: ""),
             ]
+            // With `-StudioDemoSSH user@host`, the SSH environment with that host.
+            if let host = UserDefaults.standard.string(forKey: "StudioDemoSSH") {
+                draft.environment = .ssh
+                let parts = host.split(separator: "@", maxSplits: 1).map(String.init)
+                draft.sshHost = parts.last ?? host
+                if parts.count == 2 { draft.sshUser = parts[0] }
+            }
             _draft = State(initialValue: draft)
             _step = State(initialValue: .setup)
         }
@@ -122,6 +129,7 @@ struct NewProjectSheet: View {
         progress = String(localized: "Creating…")
         defer { progress = nil }
         do {
+            try draft.saveSSHPassword()
             let repositories = try await draft.checkedOutRepositories { progress = $0 }
             let project = Project(name: projectName, repositories: repositories, environment: environment, agentIDs: draft.chosenAgentIDs, mcpServers: draft.mcpServers)
             if let added = projects.add(project) {

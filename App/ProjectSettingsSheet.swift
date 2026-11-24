@@ -70,6 +70,7 @@ struct ProjectSettingsSheet: View {
         do {
             var edited = project
             edited.name = draft.name
+            try draft.saveSSHPassword()
             edited.repositories = try await draft.checkedOutRepositories { progress = $0 }
             edited.environment = environment
             edited.agentIDs = draft.chosenAgentIDs

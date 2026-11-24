@@ -131,7 +131,7 @@ extension LocalHost {
 extension SSHHost {
     public func start(_ script: String, in folder: String) -> RunningCommand {
         // `-tt`: a terminal on the host, so ending the connection hangs up the command and what it started.
-        RunningCommand(executable: "/usr/bin/ssh", arguments: ["-tt"] + arguments(for: "cd \(Shell.quote(folder)) && \(script)"))
+        RunningCommand(executable: "/usr/bin/ssh", arguments: ["-tt"] + arguments(for: "cd \(Shell.quote(folder)) && \(script)"), environment: environment)
     }
 }
 

@@ -2,6 +2,7 @@ import AgentKit
 import BuiltinTools
 import Environments
 import Observation
+import Secrets
 import Store
 import StudioArt
 import SwiftUI
@@ -17,15 +18,19 @@ final class ProjectDraft {
     /// Where repositories from git URLs are cloned on this Mac, each into a folder named after it.
     var cloneParent = "~/Sources"
     var sshHost = ""
+    var sshUser = ""
+    var sshPort = ""
+    var sshMethod = SSHLogin.Method.password
+    var sshKeyFile = "~/.ssh/id_ed25519"
+    /// Typed here, saved to the keychain with the project; empty keeps the saved one.
+    var sshPassword = ""
     /// Where repositories go on the SSH host, each into a folder named after it, unless given its own path.
     var sshBase = "~/src"
     var sandboxKit = ""
     var agentIDs: Set<String> = Set(AgentProfile.builtIn.map(\.id))
     var mcpServers: [MCPServerConfig] = []
 
-    init() {
-        sshHost = ProjectSetupCatalog.sshHosts().first ?? ""
-    }
+    init() {}
 
     init(_ project: Project) {
         name = project.name
@@ -33,10 +38,14 @@ final class ProjectDraft {
         environment = project.environment.kind
         switch project.environment {
         case .local: break
-        case .ssh(let host): sshHost = host
+        case .ssh(let host, let login):
+            sshHost = host
+            sshUser = login?.user ?? ""
+            sshPort = login?.port.map(String.init) ?? ""
+            sshMethod = login?.method ?? .agent
+            if let file = login?.keyFile { sshKeyFile = file }
         case .sandbox(let kit): sandboxKit = kit
         }
-        if sshHost.isEmpty { sshHost = ProjectSetupCatalog.sshHosts().first ?? "" }
         agentIDs = Set(project.agentIDs)
         mcpServers = project.mcpServers
     }
@@ -47,9 +56,35 @@ final class ProjectDraft {
         case .local: return .local
         case .ssh:
             let host = sshHost.trimmingCharacters(in: .whitespaces)
-            return host.isEmpty ? nil : .ssh(host: host)
+            return host.isEmpty ? nil : .ssh(host: host, login: sshLogin)
         case .sandbox: return .sandbox(kit: sandboxKit.trimmingCharacters(in: .whitespaces))
         }
+    }
+
+    var sshLogin: SSHLogin {
+        let user = sshUser.trimmingCharacters(in: .whitespaces)
+        let file = sshKeyFile.trimmingCharacters(in: .whitespaces)
+        return SSHLogin(
+            user: user.isEmpty ? nil : user,
+            port: Int(sshPort.trimmingCharacters(in: .whitespaces)),
+            method: sshMethod,
+            keyFile: sshMethod == .key && !file.isEmpty ? file : nil
+        )
+    }
+
+    /// The SSH host as typed, with the typed password or else the saved one.
+    var sshTarget: SSHHost {
+        let host = sshHost.trimmingCharacters(in: .whitespaces)
+        if sshMethod == .password, !sshPassword.isEmpty {
+            return SSHHost(host: host, login: sshLogin, password: sshPassword)
+        }
+        return SSHHost(host: host, login: sshLogin, vault: KeychainVault())
+    }
+
+    /// Keeps a typed SSH password in the keychain, under the connection it is for.
+    func saveSSHPassword() throws {
+        guard environment == .ssh, sshMethod == .password, !sshPassword.isEmpty else { return }
+        try KeychainVault().save(sshPassword, as: sshLogin.passwordAccount(host: sshHost.trimmingCharacters(in: .whitespaces)))
     }
 
     /// The repositories with their working copies in place for the chosen environment: on this Mac, git ones
@@ -73,6 +108,10 @@ final class ProjectDraft {
             case (.ssh, _) where repository.path.isEmpty || repository.path.hasPrefix("/Users/"):
                 let base = sshBase.trimmingCharacters(in: .whitespaces)
                 repository.path = ((base.isEmpty ? "~/src" : base) as NSString).appendingPathComponent(repository.name)
+                // The copy on the host: cloned there, or pushed from the folder on this Mac.
+                let host = sshTarget
+                progress(String(localized: "Putting \(repository.name) on \(host.host)…"))
+                try await RemoteCheckout.prepare(repository, at: repository.path, on: host) { _ in }
             default:
                 break
             }
@@ -206,6 +245,8 @@ struct EnvironmentSection: View {
     let projects: ProjectList
 
     private let sshHosts = ProjectSetupCatalog.sshHosts()
+    @State private var hostCheck: Result<String, any Error>?
+    @State private var checkingHost = false
 
     var body: some View {
         Section("Where it runs") {
@@ -234,15 +275,101 @@ struct EnvironmentSection: View {
     }
 
     @ViewBuilder private var ssh: some View {
-        if sshHosts.isEmpty {
-            TextField("Host", text: $draft.sshHost, prompt: Text(verbatim: "build-mac"))
-        } else {
-            Picker("Host", selection: $draft.sshHost) {
-                ForEach(Array(Set(sshHosts + [draft.sshHost]).filter { !$0.isEmpty }).sorted(), id: \.self) { Text(verbatim: $0).tag($0) }
+        LabeledContent("Host") {
+            HStack(spacing: 6) {
+                TextField("Host", text: $draft.sshHost, prompt: Text(verbatim: "host.local"))
+                    .labelsHidden()
+                if !sshHosts.isEmpty {
+                    Menu {
+                        ForEach(sshHosts, id: \.self) { host in
+                            Button { draft.sshHost = host; draft.sshMethod = .agent } label: { Text(verbatim: host) }
+                        }
+                    } label: {
+                        Image(systemName: "list.bullet")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("Hosts from ~/.ssh/config")
+                }
             }
         }
+        TextField("Port", text: $draft.sshPort, prompt: Text(verbatim: "22"))
+        TextField("User", text: $draft.sshUser, prompt: Text(verbatim: "administrator"))
+        Picker("Log in with", selection: $draft.sshMethod) {
+            Text("Password").tag(SSHLogin.Method.password)
+            Text("Key file").tag(SSHLogin.Method.key)
+            Text("SSH agent and ~/.ssh/config").tag(SSHLogin.Method.agent)
+        }
+        switch draft.sshMethod {
+        case .password:
+            SecureField("Password", text: $draft.sshPassword, prompt: Text(passwordSaved ? "Saved in the keychain" : ""))
+        case .key:
+            LabeledContent("Key file") {
+                HStack(spacing: 6) {
+                    TextField("Key file", text: $draft.sshKeyFile, prompt: Text(verbatim: "~/.ssh/id_ed25519"))
+                        .labelsHidden()
+                    Button("Choose…") { chooseKeyFile() }
+                }
+            }
+        case .agent:
+            EmptyView()
+        }
+        LabeledContent {
+            Button("Check Connection") { Task { await checkHost() } }
+                .disabled(draft.sshHost.trimmingCharacters(in: .whitespaces).isEmpty || checkingHost)
+        } label: {
+            Group {
+                if checkingHost {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Connecting…").foregroundStyle(.secondary)
+                    }
+                } else if let hostCheck {
+                    switch hostCheck {
+                    case .success(let system):
+                        Label { Text("Connected: \(system)") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(StudioColor.success) }
+                    case .failure(let error):
+                        Label { Text(verbatim: error.localizedDescription).textSelection(.enabled) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.failure) }
+                            .lineLimit(4)
+                    }
+                }
+            }
+            .font(.caption)
+        }
+        .onChange(of: connectionKey) { hostCheck = nil }
         TextField("Folder on the host", text: $draft.sshBase, prompt: Text(verbatim: "~/src"))
-        note("Each repository goes into a folder named after it there. Files and commands go over SSH with your keys. Works from stage 3.5.")
+        note("Each repository goes into a folder named after it there: a git link is cloned on the host, a folder on this Mac is pushed there with git. The password stays in the keychain; a new host's key is remembered the first time.")
+    }
+
+    /// What the connection check depends on; a change clears the last result.
+    private var connectionKey: String {
+        [draft.sshHost, draft.sshPort, draft.sshUser, draft.sshMethod.rawValue, draft.sshKeyFile, draft.sshPassword].joined(separator: "\u{1}")
+    }
+
+    private var passwordSaved: Bool {
+        let host = draft.sshHost.trimmingCharacters(in: .whitespaces)
+        guard !host.isEmpty else { return false }
+        return ((try? KeychainVault().read(draft.sshLogin.passwordAccount(host: host))) ?? nil) != nil
+    }
+
+    private func chooseKeyFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.showsHiddenFiles = true
+        panel.directoryURL = URL.homeDirectory.appending(path: ".ssh")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        draft.sshKeyFile = (url.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath
+    }
+
+    private func checkHost() async {
+        checkingHost = true
+        defer { checkingHost = false }
+        do {
+            hostCheck = .success(try await RemoteCheckout.check(draft.sshTarget))
+        } catch {
+            hostCheck = .failure(error)
+        }
     }
 
     @ViewBuilder private var sandbox: some View {
