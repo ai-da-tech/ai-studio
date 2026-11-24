@@ -3313,6 +3313,246 @@
           }
         }
       }
+    },
+    "External agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние агенты"
+          }
+        }
+      }
+    },
+    "Coding agents that speak the Agent Client Protocol. Each is installed on the project’s host — this Mac, an SSH host or a sandbox — when a task first goes to it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты для кода, говорящие по Agent Client Protocol. Каждый ставится на хост проекта — этот Mac, SSH-хост или песочницу — когда ему впервые достаётся задача."
+          }
+        }
+      }
+    },
+    "Add Agent…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить агента…"
+          }
+        }
+      }
+    },
+    "None added yet. Claude, Codex, Gemini CLI, GitHub Copilot, OpenCode and others are in the catalog.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока никого. В каталоге — Claude, Codex, Gemini CLI, GitHub Copilot, OpenCode и другие."
+          }
+        }
+      }
+    },
+    "Check": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить"
+          }
+        }
+      }
+    },
+    "Remove": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать"
+          }
+        }
+      }
+    },
+    "Optional": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно"
+          }
+        }
+      }
+    },
+    "Log in:": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти:"
+          }
+        }
+      }
+    },
+    "Logged in.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход выполнен."
+          }
+        }
+      }
+    },
+    "%@ runs on this Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ работает на этом Mac."
+          }
+        }
+      }
+    },
+    "%@ runs on this Mac. Log in if it asks:": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ работает на этом Mac. Войдите, если он попросит:"
+          }
+        }
+      }
+    },
+    "Add an Agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить агента"
+          }
+        }
+      }
+    },
+    "From the ACP Registry": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из ACP Registry"
+          }
+        }
+      }
+    },
+    "Added": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавлен"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск"
+          }
+        }
+      }
+    },
+    "Download for %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивается для %@"
+          }
+        }
+      }
+    },
+    "The registry can’t be reached; showing the built-in list. %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Реестр недоступен; показан встроенный список. %@"
+          }
+        }
+      }
+    },
+    "%@, an external agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, внешний агент"
+          }
+        }
+      }
+    },
+    "Installing %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устанавливаю %@…"
+          }
+        }
+      }
+    },
+    "Starting %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускаю %@…"
+          }
+        }
+      }
+    },
+    "%@ can’t run on this host (%@).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ не работает на этом хосте (%2$@)."
+          }
+        }
+      }
+    },
+    "%@ has no build for %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У %1$@ нет сборки для %2$@."
+          }
+        }
+      }
+    },
+    "External agents work in a project.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние агенты работают в проекте."
+          }
+        }
+      }
+    },
+    "%@ needs you to log in: open Agents, find it under External agents and choose Log In, or give it an API key.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ просит войти: откройте «Агенты», найдите его во внешних агентах и войдите или дайте ему API-ключ."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

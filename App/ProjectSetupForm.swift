@@ -137,7 +137,7 @@ final class ProjectDraft {
     }
 
     var chosenAgentIDs: [String] {
-        AgentProfile.builtIn.map(\.id).filter(agentIDs.contains)
+        (AgentProfile.builtIn + ExternalAgents.shared.profiles).map(\.id).filter(agentIDs.contains)
     }
 
     static func folderURL(_ text: String) -> URL? {
@@ -451,13 +451,17 @@ struct AgentsSection: View {
 
     var body: some View {
         Section("Agents") {
-            ForEach(AgentProfile.builtIn) { agent in
+            ForEach(AgentProfile.builtIn + ExternalAgents.shared.profiles) { agent in
                 Toggle(isOn: Binding(
                     get: { draft.agentIDs.contains(agent.id) },
                     set: { isOn in if isOn { draft.agentIDs.insert(agent.id) } else { draft.agentIDs.remove(agent.id) } }
                 )) {
                     Text(verbatim: "@\(agent.id)").font(.body.monospaced())
-                    Text(Self.summary(agent.id))
+                    if agent.model.hasPrefix("acp:") {
+                        Text("\(agent.displayName), an external agent")
+                    } else {
+                        Text(Self.summary(agent.id))
+                    }
                 }
             }
         }

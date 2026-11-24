@@ -1,0 +1,232 @@
+import AgentClients
+import AppKit
+import Environments
+import StudioArt
+import SwiftUI
+
+/// Coding agents from the ACP Registry: add one, and projects can give it tasks as `@claude`, `@codex`…
+struct ExternalAgentsSection: View {
+    @State private var agents = ExternalAgents.shared
+    @State private var showsCatalog = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("External agents").font(.title3.weight(.semibold))
+                    Text("Coding agents that speak the Agent Client Protocol. Each is installed on the project’s host — this Mac, an SSH host or a sandbox — when a task first goes to it.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Add Agent…") { showsCatalog = true }
+            }
+            if agents.added.isEmpty {
+                note("None added yet. Claude, Codex, Gemini CLI, GitHub Copilot, OpenCode and others are in the catalog.")
+            }
+            ForEach(agents.added) { agent in
+                ExternalAgentCard(agent: agent)
+            }
+        }
+        #if DEBUG
+        // `-StudioShowAgentCatalog YES` opens the catalog, for screenshots.
+        .onAppear { if UserDefaults.standard.bool(forKey: "StudioShowAgentCatalog") { showsCatalog = true } }
+        #endif
+        .sheet(isPresented: $showsCatalog) {
+            ExternalAgentCatalog { showsCatalog = false }
+        }
+    }
+}
+
+/// An added agent: its handle, the API key it may use, and a check that starts it here and shows how it logs in.
+private struct ExternalAgentCard: View {
+    let agent: ExternalAgent
+    @State private var key = ""
+    @State private var checking = false
+    @State private var status: String?
+    @State private var failure: String?
+    @State private var methods: [AgentAuthMethod] = []
+    @State private var session: ExternalAgentSession?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                AgentAvatar(agentID: ExternalAgents.handle(agent), size: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: "@\(ExternalAgents.handle(agent))").font(.headline)
+                    Text(verbatim: "\(agent.name) \(agent.version)").font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Check") { Task { await check() } }
+                    .disabled(checking)
+                Menu {
+                    Button("Remove", role: .destructive) { ExternalAgents.shared.remove(agent) }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+            Text(verbatim: agent.description).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+            if let variable = agent.apiKeyVariable {
+                HStack {
+                    SecureField(text: $key, prompt: Text(ExternalAgents.shared.apiKey(for: agent) == nil ? "Optional" : "Saved in the keychain")) {
+                        Text(verbatim: variable)
+                    }
+                    .onSubmit { save() }
+                    Button("Save") { save() }.disabled(key.isEmpty)
+                }
+                .font(.callout)
+            }
+            if checking {
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text(verbatim: status ?? "").foregroundStyle(.secondary) }
+                    .font(.caption)
+            } else if let failure {
+                Label { Text(verbatim: failure).textSelection(.enabled).lineLimit(6) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.failure) }
+                    .font(.caption)
+            } else if let status {
+                Label { Text(verbatim: status) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(StudioColor.success) }
+                    .font(.caption)
+            }
+            if !methods.isEmpty {
+                HStack(spacing: 8) {
+                    Text("Log in:").font(.caption).foregroundStyle(.secondary)
+                    ForEach(methods) { method in
+                        Button(method.name) { Task { await logIn(method) } }
+                            .controlSize(.small)
+                            .help(Text(verbatim: method.description ?? ""))
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .onDisappear { if let session { Task { await session.close() } } }
+    }
+
+    private func save() {
+        ExternalAgents.shared.setAPIKey(key, for: agent)
+        key = ""
+    }
+
+    /// Installs and starts the agent on this Mac in the home folder, and asks how it logs in.
+    private func check() async {
+        checking = true
+        failure = nil
+        defer { checking = false }
+        if let session { await session.close() }
+        do {
+            let started = try await ExternalAgents.shared.start(agent, on: LocalHost(), in: NSHomeDirectory(), progress: { status = $0 }) { _ in nil }
+            session = started
+            methods = await started.authMethods
+            let info = await started.agentInfo ?? agent.name
+            status = methods.isEmpty
+                ? String(localized: "\(info) runs on this Mac.")
+                : String(localized: "\(info) runs on this Mac. Log in if it asks:")
+        } catch {
+            failure = error.localizedDescription
+            status = nil
+        }
+    }
+
+    /// An agent's own login runs through ACP; a terminal login opens Terminal with the agent's command.
+    private func logIn(_ method: AgentAuthMethod) async {
+        if method.type == "terminal" {
+            guard let command = agent.command(platform: AgentCatalog.platform(uname: "Darwin \(Self.machine)") ?? "") else { return }
+            let script = FileManager.default.temporaryDirectory.appending(path: "ai-studio-login-\(agent.id).command")
+            let line = ([command] + method.args.map { "'\($0)'" }).joined(separator: " ")
+            try? "#!/bin/zsh -l\n\(line)\n".write(to: script, atomically: true, encoding: .utf8)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+            NSWorkspace.shared.open(script)
+            return
+        }
+        guard let session else { return }
+        do {
+            try await session.authenticate(method.id)
+            status = String(localized: "Logged in.")
+            failure = nil
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    private static var machine: String {
+        #if arch(arm64)
+        "arm64"
+        #else
+        "x86_64"
+        #endif
+    }
+}
+
+/// The ACP Registry's agents, to add.
+private struct ExternalAgentCatalog: View {
+    let done: () -> Void
+    @State private var agents = ExternalAgents.shared
+    @State private var search = ""
+
+    /// The well-known coding agents first, in this order; the rest by name.
+    private static let featured = ["claude-acp", "codex-acp", "gemini", "github-copilot-cli", "opencode", "qwen-code", "goose", "kiro"]
+
+    private var shown: [ExternalAgent] {
+        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
+        return agents.catalog
+            .filter { query.isEmpty || $0.name.lowercased().contains(query) || $0.description.lowercased().contains(query) || $0.id.contains(query) }
+            .sorted { a, b in
+                let ra = Self.featured.firstIndex(of: a.id) ?? Int.max
+                let rb = Self.featured.firstIndex(of: b.id) ?? Int.max
+                return ra != rb ? ra < rb : a.name.lowercased() < b.name.lowercased()
+            }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetHeader(title: "Add an Agent", subtitle: "From the ACP Registry")
+            TextField("Search", text: $search)
+                .textFieldStyle(.roundedBorder)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
+            Divider()
+            List(shown) { agent in
+                HStack(alignment: .top, spacing: 10) {
+                    AgentAvatar(agentID: ExternalAgents.handle(agent), size: 26)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(verbatim: agent.name).font(.body.weight(.medium))
+                            Text(verbatim: agent.version).font(.caption).foregroundStyle(.tertiary)
+                        }
+                        Text(verbatim: agent.description).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                        Text(verbatim: installNote(agent)).font(.caption).foregroundStyle(.tertiary)
+                    }
+                    Spacer()
+                    if agents.isAdded(agent) {
+                        Button("Added") { agents.remove(agent) }.disabled(false)
+                    } else {
+                        Button("Add") { agents.add(agent) }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            Divider()
+            HStack {
+                if agents.isLoading { ProgressView().controlSize(.small) }
+                if let error = agents.loadError {
+                    Text("The registry can’t be reached; showing the built-in list. \(error)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+                Spacer()
+                Button("Done", action: done).keyboardShortcut(.defaultAction)
+            }
+            .padding(16)
+        }
+        .frame(width: 620, height: 560)
+        .task { await agents.refresh() }
+    }
+
+    private func installNote(_ agent: ExternalAgent) -> String {
+        switch agent.distribution {
+        case .npx(let package, _, _): "npx \(package)"
+        case .uvx(let package, _, _): "uvx \(package)"
+        case .binary(let platforms): String(localized: "Download for \(platforms.keys.sorted().joined(separator: ", "))")
+        }
+    }
+}

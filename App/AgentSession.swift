@@ -1,5 +1,7 @@
+import AgentClients
 import AgentKit
 import BuiltinTools
+import Environments
 import Foundation
 import Observation
 import Store
@@ -44,6 +46,8 @@ final class AgentSession {
     var briefing: () -> String? = { nil }
     /// Tools an agent gets besides the built-in ones, such as `@lead`'s task tools.
     var extraTools: (AgentProfile) -> [any Tool] = { _ in [] }
+    /// The project's host and main folder, where an external agent runs; nil outside projects.
+    var place: () -> (host: any ProjectHost, folder: String)? = { nil }
     /// Called when a turn ends — answered, failed or stopped — so it can be kept.
     var onTurnFinished: (Turn) -> Void = { _ in }
     private(set) var turns: [Turn] = []
@@ -52,6 +56,9 @@ final class AgentSession {
     /// The conversation so far as the model sees it, so a follow-up continues it.
     private var messages: [ModelMessage] = []
     private var task: Task<Void, Never>?
+    /// The external agent's ACP session, kept between turns so it remembers them.
+    private var external: ExternalAgentSession?
+    private var externalAgentID: String?
 
     init(agent: AgentProfile = .general) {
         self.agent = agent
@@ -60,6 +67,10 @@ final class AgentSession {
     func ask(_ question: String) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isRunning, !question.isEmpty else { return }
+        if let agent = ExternalAgents.shared.agent(for: self.agent) {
+            askExternal(question, agent: agent)
+            return
+        }
         var turn = Turn(agentID: agent.id, question: question)
         let provider = ProviderSettings.provider
         let apiKey = try? provider.keychain.read()
@@ -107,10 +118,99 @@ final class AgentSession {
     func startFresh() {
         stop()
         messages = []
+        closeExternal()
+    }
+
+    private func closeExternal() {
+        if let external { Task { await external.close() } }
+        external = nil
+        externalAgentID = nil
+    }
+
+    // MARK: External agents
+
+    /// A turn of an external agent over ACP: started on the project's host the first time, it keeps its
+    /// session; its messages and tool calls fill the transcript, its requests to act come to the approval bar.
+    private func askExternal(_ question: String, agent: ExternalAgent) {
+        let turn = Turn(agentID: self.agent.id, question: question)
+        turns.append(turn)
+        let index = turns.count - 1
+        isRunning = true
+        if externalAgentID != self.agent.id { closeExternal() }
+        let briefing = external == nil ? briefing() : nil
+        task = Task {
+            do {
+                let session = try await externalSession(agent)
+                let prompt = briefing.map { $0 + "\n\n" + question } ?? question
+                var calls: [String: ToolCall] = [:]
+                for await update in try await session.prompt(prompt) {
+                    switch update {
+                    case .message(let text):
+                        turns[index].transcript.apply(.text(text))
+                    case .thought:
+                        break
+                    case .tool(let id, let title, let kind, let status):
+                        if calls[id] == nil {
+                            let call = ToolCall(id: id, name: kind ?? "tool", arguments: .object(["name": .string(title ?? "")]))
+                            calls[id] = call
+                            turns[index].transcript.apply(.toolStarted(call))
+                        }
+                        if let call = calls[id], status == "completed" || status == "failed" {
+                            turns[index].transcript.apply(.toolFinished(call, ToolResult("", isError: status == "failed")))
+                        }
+                    case .plan:
+                        break
+                    case .finished(let reason):
+                        if reason == "refusal" { turns[index].transcript.apply(.refused) }
+                        turns[index].transcript.apply(.finished([]))
+                    }
+                }
+            } catch is CancellationError {
+            } catch {
+                turns[index].errorMessage = error.localizedDescription
+                closeExternal()
+            }
+            isRunning = false
+            onTurnFinished(turns[index])
+        }
+    }
+
+    private func externalSession(_ agent: ExternalAgent) async throws -> ExternalAgentSession {
+        if let external { return external }
+        guard let place = place() else { throw HostFailure(String(localized: "External agents work in a project.")) }
+        let handle = self.agent.id
+        let session = try await ExternalAgents.shared.start(agent, on: place.host, in: place.folder) { [weak self] request in
+            await self?.decideExternal(request, handle: handle)
+        }
+        do {
+            try await session.startSession()
+        } catch let error as ACPConnection.RemoteError where error.needsAuthentication {
+            await session.close()
+            throw HostFailure(String(localized: "\(agent.name) needs you to log in: open Agents, find it under External agents and choose Log In, or give it an API key."))
+        }
+        external = session
+        externalAgentID = handle
+        return session
+    }
+
+    /// The approval bar for an external agent's request; "for this agent" picks its always-allow option.
+    private func decideExternal(_ request: AgentPermissionRequest, handle: String) async -> String? {
+        let name = "\(handle).\(request.kind ?? "act")"
+        let spec = ToolSpec(name: name, description: request.title, risk: .external)
+        let call = ToolCall(id: UUID().uuidString, name: name, arguments: .object(["name": .string(request.title), "command": .string(request.detail)]))
+        let allowOnce = request.options.first { $0.kind == "allow_once" } ?? request.options.first { $0.kind.hasPrefix("allow") }
+        let allowAlways = request.options.first { $0.kind == "allow_always" }
+        if AgentGrants.tools(for: handle).contains(name) { return (allowAlways ?? allowOnce)?.id }
+        let decision = await withCheckedContinuation { continuation in
+            approval = Approval(call: call, spec: spec, reply: continuation)
+        }
+        guard decision == .allow else { return nil }
+        return (AgentGrants.tools(for: handle).contains(name) ? (allowAlways ?? allowOnce) : allowOnce)?.id
     }
 
     /// Stops the agent's run; what it said so far stays.
     func stop() {
+        if let external { Task { try? await external.cancel() } }
         task?.cancel()
         task = nil
         resolve(.deny)
@@ -136,6 +236,7 @@ final class AgentSession {
         stop()
         messages = []
         turns = []
+        closeExternal()
     }
 
     private func decide(_ call: ToolCall, spec: ToolSpec) async -> PermissionDecision {

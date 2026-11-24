@@ -1,0 +1,140 @@
+import AgentClients
+import AgentKit
+import Environments
+import Foundation
+import Observation
+import Secrets
+
+/// The external agents AI Studio knows — the ACP Registry's, or a built-in list when it can't be reached — and
+/// those the user added, which projects can then put on tasks like `@dev`.
+@MainActor
+@Observable
+final class ExternalAgents {
+    static let shared = ExternalAgents()
+
+    private(set) var catalog: [ExternalAgent] = AgentCatalog.builtIn
+    private(set) var isLoading = false
+    private(set) var loadError: String?
+    /// Registry ids of the agents the user added.
+    private(set) var addedIDs: [String] {
+        didSet { UserDefaults.standard.set(addedIDs, forKey: "ExternalAgents") }
+    }
+
+    private init() {
+        addedIDs = UserDefaults.standard.stringArray(forKey: "ExternalAgents") ?? []
+        if let data = try? Data(contentsOf: Self.cacheURL), let agents = try? AgentCatalog.parse(data), !agents.isEmpty {
+            catalog = agents
+        }
+    }
+
+    private static var cacheURL: URL {
+        URL.applicationSupportDirectory.appending(path: "AI Studio/acp-registry.json")
+    }
+
+    /// Fetches the registry; the last copy stays for when it can't be reached.
+    func refresh() async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: AgentCatalog.registryURL)
+            let agents = try AgentCatalog.parse(data)
+            guard !agents.isEmpty else { return }
+            catalog = agents
+            loadError = nil
+            try? FileManager.default.createDirectory(at: Self.cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: Self.cacheURL, options: .atomic)
+        } catch {
+            loadError = error.localizedDescription
+        }
+    }
+
+    var added: [ExternalAgent] {
+        addedIDs.compactMap { id in catalog.first { $0.id == id } ?? AgentCatalog.builtIn.first { $0.id == id } }
+    }
+
+    func isAdded(_ agent: ExternalAgent) -> Bool { addedIDs.contains(agent.id) }
+
+    func add(_ agent: ExternalAgent) {
+        if !addedIDs.contains(agent.id) { addedIDs.append(agent.id) }
+    }
+
+    func remove(_ agent: ExternalAgent) {
+        addedIDs.removeAll { $0 == agent.id }
+    }
+
+    /// The handle a project uses: `@claude`, `@codex`, `@copilot`…
+    static func handle(_ agent: ExternalAgent) -> String {
+        switch agent.id {
+        case "claude-acp": "claude"
+        case "codex-acp": "codex"
+        case "github-copilot-cli": "copilot"
+        case "qwen-code": "qwen"
+        default: agent.id.replacingOccurrences(of: "-acp", with: "")
+        }
+    }
+
+    /// Profiles for the added agents; `model` marks them as external with the registry id.
+    var profiles: [AgentProfile] {
+        added.map { agent in
+            AgentProfile(id: Self.handle(agent), displayName: agent.name, systemPrompt: "", model: "acp:\(agent.id)")
+        }
+    }
+
+    /// The external agent a profile stands for, if it is one.
+    func agent(for profile: AgentProfile) -> ExternalAgent? {
+        guard profile.model.hasPrefix("acp:") else { return nil }
+        let id = String(profile.model.dropFirst(4))
+        return catalog.first { $0.id == id } ?? AgentCatalog.builtIn.first { $0.id == id }
+    }
+
+    // MARK: API keys
+
+    static func keyAccount(_ agent: ExternalAgent) -> String { "agent-key:\(agent.id)" }
+
+    func apiKey(for agent: ExternalAgent) -> String? {
+        (try? KeychainVault().read(Self.keyAccount(agent))) ?? nil
+    }
+
+    func setAPIKey(_ key: String, for agent: ExternalAgent) {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { try? KeychainVault().delete(Self.keyAccount(agent)) } else { try? KeychainVault().save(trimmed, as: Self.keyAccount(agent)) }
+    }
+
+    // MARK: Starting
+
+    /// Installs the agent on the host if it isn't there and starts it in `folder`, connected.
+    func start(
+        _ agent: ExternalAgent, on host: any ProjectHost, in folder: String, progress: (String) -> Void = { _ in },
+        permission: @escaping @Sendable (AgentPermissionRequest) async -> String?
+    ) async throws -> ExternalAgentSession {
+        let uname = try await host.run("uname -sm", in: folder, timeout: .seconds(30)).output
+        guard let platform = AgentCatalog.platform(uname: uname) else {
+            throw HostFailure(String(localized: "\(agent.name) can’t run on this host (\(uname.trimmingCharacters(in: .whitespacesAndNewlines)))."))
+        }
+        let installed = try await host.run(agent.checkScript(platform: platform), in: folder, timeout: .seconds(30)).output
+        if installed.contains("unsupported") {
+            throw HostFailure(String(localized: "\(agent.name) has no build for \(platform)."))
+        }
+        if !installed.contains("yes") || isNPX(agent) {
+            guard let script = agent.installScript(platform: platform) else { throw HostFailure(String(localized: "\(agent.name) has no build for \(platform).")) }
+            progress(String(localized: "Installing \(agent.name)…"))
+            let result = try await host.run(script, in: folder, timeout: .seconds(900))
+            guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
+        guard let command = agent.command(platform: platform) else { throw HostFailure(String(localized: "\(agent.name) has no build for \(platform).")) }
+        var launch = host.launch(command, in: folder)
+        // An API key reaches the agent through its environment, on this Mac only: over SSH it would travel in a
+        // command line. Elsewhere the agent logs in its own way.
+        if host is LocalHost, let variable = agent.apiKeyVariable, let key = apiKey(for: agent) {
+            launch = ProcessLaunch(executable: launch.executable, arguments: launch.arguments, environment: launch.environment.merging([variable: key]) { _, new in new }, directory: launch.directory)
+        }
+        progress(String(localized: "Starting \(agent.name)…"))
+        let session = try ExternalAgentSession(name: agent.name, launch: launch, host: host, folder: folder, permission: permission)
+        try await session.connect()
+        return session
+    }
+
+    private func isNPX(_ agent: ExternalAgent) -> Bool {
+        if case .npx = agent.distribution { true } else { false }
+    }
+}

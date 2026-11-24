@@ -55,7 +55,7 @@ final class TaskWorkspace {
 
     /// The project's agents, in the order AI Studio lists them; `@default` when it has none.
     var agents: [AgentProfile] {
-        let chosen = AgentProfile.builtIn.filter { project.agentIDs.contains($0.id) }
+        let chosen = (AgentProfile.builtIn + ExternalAgents.shared.profiles).filter { project.agentIDs.contains($0.id) }
         return chosen.isEmpty ? [.general] : chosen
     }
 
@@ -107,6 +107,10 @@ final class TaskWorkspace {
         let session = AgentSession(agent: agent)
         session.baseTools = { [weak self] in self?.hostTools() ?? BuiltinTools.all() }
         session.workplace = { [weak self] in self?.workplaceText() }
+        session.place = { [weak self] in
+            guard let self, let folder = ProjectHosts.folders(of: self.project).first else { return nil }
+            return (ProjectHosts.host(for: self.project), folder)
+        }
         let taskID = task.id
         session.briefing = { [weak self] in
             guard let self, let task = self.task(taskID) else { return nil }

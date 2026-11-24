@@ -137,6 +137,10 @@ struct AgentsPage: View {
                 .padding(20)
                 note("Every agent uses the model chosen in Settings for now; a provider and model per agent arrive with stage 3.")
                     .padding(.horizontal, 20)
+                ExternalAgentsSection()
+                    .frame(maxWidth: 980)
+                    .frame(maxWidth: .infinity)
+                    .padding(20)
             }
         }
     }
