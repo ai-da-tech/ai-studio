@@ -60,6 +60,43 @@ public enum DockerSandboxes {
         guard result.status == 0 else { throw Failure(output: result.output) }
     }
 
+    /// What sandboxes see in place of the Claude subscription token: the proxy puts the real one into requests
+    /// to Anthropic's API. Fixed, so AI Studio can set it in sandboxes made before the token was saved.
+    public static let claudeTokenPlaceholder = "sk-ant-oat01-ai-studio-placeholder"
+
+    /// Keeps a Claude subscription token (from `claude setup-token`) for sandboxes: Claude Code reads
+    /// `CLAUDE_CODE_OAUTH_TOKEN`, which holds the placeholder; the token goes in on standard input.
+    public static func setClaudeToken(_ token: String) async throws {
+        _ = try? await run(["secret", "rm", "--placeholder", claudeTokenPlaceholder, "-f"], timeout: .seconds(30))
+        let result = try await run([
+            "secret", "set-custom", "--host", "api.anthropic.com", "--env", "CLAUDE_CODE_OAUTH_TOKEN",
+            "--placeholder", claudeTokenPlaceholder, "--value-stdin",
+        ], timeout: .seconds(60), input: Data((token.trimmingCharacters(in: .whitespacesAndNewlines) + "\n").utf8))
+        guard result.status == 0 else { throw Failure(output: result.output) }
+    }
+
+    /// Whether a Claude subscription token is kept for sandboxes.
+    public static func hasClaudeToken() async -> Bool {
+        guard let result = try? await run(["secret", "ls"], timeout: .seconds(20)) else { return false }
+        return result.output.contains(claudeTokenPlaceholder)
+    }
+
+    /// A sandbox of the `claude` kit with no workspace, where `claude setup-token` runs for a subscription
+    /// login; removed once the token is saved.
+    public static let claudeLoginSandbox = "ai-studio-claude-login"
+
+    public static func prepareClaudeLogin() async throws {
+        try await startDaemon()
+        let list = try await checked(["ls", "--json"], timeout: .seconds(20))
+        if ProjectSandbox.state(of: claudeLoginSandbox, inList: Data(list.utf8)) == .notCreated {
+            try await checked(["create", "--name", claudeLoginSandbox, "--no-progress", "claude"], timeout: .seconds(900))
+        }
+    }
+
+    public static func removeClaudeLogin() async {
+        _ = try? await run(["rm", "--force", claudeLoginSandbox], timeout: .seconds(120))
+    }
+
     /// Signs in with the service's own OAuth in the browser (OpenAI's ChatGPT login), kept by sbx.
     public static func signIn(_ service: String) async throws {
         guard let executable else { throw Failure(output: String(localized: "Docker Sandboxes (sbx) isn’t installed on this Mac.")) }

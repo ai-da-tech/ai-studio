@@ -198,7 +198,11 @@ final class AgentSession {
             throw HostFailure(String(localized: "\(agent.name) isn’t on this host. It comes with Docker Sandbox projects; elsewhere install it yourself — AI Studio doesn’t install agents."))
         }
         if turns.indices.contains(index) { turns[index].transcript = RunTranscript() }
-        return try agent.session(on: place.host, in: place.folder, freely: place.freely)
+        var token: String?
+        if agent == .claude, place.host is SandboxHost, await DockerSandboxes.hasClaudeToken() {
+            token = DockerSandboxes.claudeTokenPlaceholder
+        }
+        return try agent.session(on: place.host, in: place.folder, freely: place.freely, claudeToken: token)
     }
 
     private func externalSession(_ agent: ExternalAgent) async throws -> any CodingAgentSession {

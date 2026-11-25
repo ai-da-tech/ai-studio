@@ -31,11 +31,13 @@ public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
     }
 
     /// Starts a session in `folder` on `host`. `freely`: it acts without asking, as only a sandbox allows.
-    public func session(on host: any ProjectHost, in folder: String, freely: Bool) throws -> any CodingAgentSession {
+    /// `claudeToken`: the placeholder of a Claude subscription token kept by sbx, set for Claude in a sandbox.
+    public func session(on host: any ProjectHost, in folder: String, freely: Bool, claudeToken: String? = nil) throws -> any CodingAgentSession {
         switch self {
         case .claude:
             // Outside a sandbox the tools that need approval are refused, so Claude reads and answers.
-            return try ClaudeCodeSession(launch: host.launch(ClaudeCodeSession.command(skipPermissions: freely), in: folder))
+            let token = claudeToken.map { "CLAUDE_CODE_OAUTH_TOKEN=\($0) " } ?? ""
+            return try ClaudeCodeSession(launch: host.launch(token + ClaudeCodeSession.command(skipPermissions: freely), in: folder))
         case .codex:
             return CodexSession(host: host, folder: folder, skipApprovals: freely)
         }

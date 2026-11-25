@@ -3663,6 +3663,46 @@
           }
         }
       }
+    },
+    "Sign In with Claude…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти через Claude…"
+          }
+        }
+      }
+    },
+    "Terminal runs “claude setup-token” in a sandbox: sign in with your Claude account in the browser, then paste the token it prints here. It stays with sbx and never enters a sandbox.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В Терминале в песочнице запущен «claude setup-token»: войдите в аккаунт Claude в браузере и вставьте сюда токен, который он выведет. Токен хранится у sbx и в песочницу не попадает."
+          }
+        }
+      }
+    },
+    "Token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен"
+          }
+        }
+      }
+    },
+    "Save Token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить токен"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

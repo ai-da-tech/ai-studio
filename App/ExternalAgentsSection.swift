@@ -56,6 +56,9 @@ private struct CLIAgentCard: View {
     @State private var loggedIn: Bool?
     @State private var working = false
     @State private var failure: String?
+    /// The Claude subscription token pasted from `claude setup-token`.
+    @State private var token = ""
+    @State private var awaitsToken = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -85,16 +88,35 @@ private struct CLIAgentCard: View {
                 Button("Save") { Task { await save() } }.disabled(key.isEmpty || working)
                 if agent.service == "openai" {
                     Button("Sign In with ChatGPT") { Task { await signIn() } }.disabled(working)
+                } else {
+                    Button("Sign In with Claude…") { Task { await startClaudeLogin() } }.disabled(working)
                 }
             }
             .font(.callout)
+            if awaitsToken {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Terminal runs “claude setup-token” in a sandbox: sign in with your Claude account in the browser, then paste the token it prints here. It stays with sbx and never enters a sandbox.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    HStack {
+                        SecureField(text: $token, prompt: Text(verbatim: "sk-ant-oat01-…")) { Text("Token") }
+                            .onSubmit { Task { await saveToken() } }
+                        Button("Save Token") { Task { await saveToken() } }.disabled(token.isEmpty || working)
+                        Button("Cancel") {
+                            awaitsToken = false
+                            Task { await DockerSandboxes.removeClaudeLogin() }
+                        }
+                    }
+                }
+                .font(.callout)
+            }
             if let failure {
                 Text(verbatim: failure).font(.caption).foregroundStyle(StudioColor.failure).textSelection(.enabled).lineLimit(4)
             }
         }
         .padding(16)
         .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .task { loggedIn = await DockerSandboxes.hasSecret(agent.service) }
+        .task { loggedIn = await isLoggedIn() }
     }
 
     private func save() async {
@@ -104,10 +126,48 @@ private struct CLIAgentCard: View {
             try await DockerSandboxes.setSecret(agent.service, key: key)
             key = ""
             failure = nil
-            loggedIn = await DockerSandboxes.hasSecret(agent.service)
+            loggedIn = await isLoggedIn()
         } catch {
             failure = error.localizedDescription
         }
+    }
+
+    /// Makes the login sandbox and opens Terminal with `claude setup-token` inside it.
+    private func startClaudeLogin() async {
+        working = true
+        defer { working = false }
+        do {
+            try await DockerSandboxes.prepareClaudeLogin()
+            guard let sbx = DockerSandboxes.executable else { return }
+            let script = FileManager.default.temporaryDirectory.appending(path: "ai-studio-claude-login.command")
+            try "#!/bin/zsh\n'\(sbx)' exec -it \(DockerSandboxes.claudeLoginSandbox) claude setup-token\n".write(to: script, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+            NSWorkspace.shared.open(script)
+            awaitsToken = true
+            failure = nil
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    private func saveToken() async {
+        working = true
+        defer { working = false }
+        do {
+            try await DockerSandboxes.setClaudeToken(token)
+            token = ""
+            awaitsToken = false
+            failure = nil
+            await DockerSandboxes.removeClaudeLogin()
+            loggedIn = await isLoggedIn()
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    private func isLoggedIn() async -> Bool {
+        if await DockerSandboxes.hasSecret(agent.service) { return true }
+        return agent == .claude ? await DockerSandboxes.hasClaudeToken() : false
     }
 
     private func signIn() async {
@@ -116,7 +176,7 @@ private struct CLIAgentCard: View {
         do {
             try await DockerSandboxes.signIn(agent.service)
             failure = nil
-            loggedIn = await DockerSandboxes.hasSecret(agent.service)
+            loggedIn = await isLoggedIn()
         } catch {
             failure = error.localizedDescription
         }
