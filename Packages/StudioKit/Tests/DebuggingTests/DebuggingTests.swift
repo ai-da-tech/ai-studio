@@ -83,6 +83,14 @@ import Testing
         #expect(messages[1]["body"]?["output"]?.stringValue == "привет")
     }
 
+    /// Dart's adapter sends a Content-Type header after the length.
+    @Test func moreThanOneHeader() {
+        var framer = DAPFramer()
+        let body = #"{"seq":1,"type":"response","command":"initialize","request_seq":1,"success":true}"#
+        let message = framer.append(Data("Content-Length: \(body.utf8.count)\r\nContent-Type: application/vscode-jsonrpc; charset=utf-8\r\n\r\n\(body)".utf8))
+        #expect(message.first?["command"]?.stringValue == "initialize")
+    }
+
     @Test func errorText() {
         let message: JSONValue = .object(["body": .object(["error": .object(["format": .string("No file {path}"), "variables": .object(["path": .string("a.go")])])])])
         #expect(DAPClient.errorText(message) == "No file a.go")
@@ -330,5 +338,58 @@ import Testing
         #expect(try await session.evaluate("value == tick * 3", frame: top.id) == "True")
         await session.stop()
         _ = try await host.run("pkill -f ais_attach_check.py; rm -f \(file)", in: folder, timeout: .seconds(30))
+    }
+}
+
+/// Other languages on this Mac with what is already here: LLDB from Xcode (C, and so C++, Swift and Rust),
+/// and Dart's adapter from Flutter. Each stops at a breakpoint and shows a local.
+@Suite(.serialized) struct LiveOtherLanguagesTests {
+    static func folder() throws -> String {
+        let url = FileManager.default.temporaryDirectory.appending(path: "dap-lang-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return String(cString: realpath(url.path(percentEncoded: false), nil))
+    }
+
+    static func stops(_ configuration: DebugConfiguration, file: String, line: Int, local: String) async throws {
+        let session = try await DebugSession.start(configuration, on: LocalHost(), onMac: true, breakpoints: [file: [line]])
+        var thread: Int?
+        var output = ""
+        for await event in session.events {
+            if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+            // Dart pauses at the start on its own and goes on; the breakpoint's stop is the one wanted.
+            if event.name == "stopped", event.body["reason"]?.stringValue != "entry" {
+                thread = event.body["threadId"]?.numberValue.map(Int.init)
+                break
+            }
+            if event.name == "terminated" { break }
+        }
+        let stopped = try #require(thread, "never stopped: \(output)")
+        let top = try #require(try await session.stackTrace(thread: stopped).first)
+        #expect(top.line == line)
+        let scopes = try await session.scopes(frame: top.id)
+        var names: [String] = []
+        for scope in scopes.prefix(2) { names += try await session.variables(scope.reference).map(\.name) }
+        #expect(names.contains(local), "locals: \(names)")
+        await session.stop()
+    }
+
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/bin/clang")), .timeLimit(.minutes(2)))
+    func cWithLLDB() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try "#include <stdio.h>\n\nint main(void) {\n    int count = 3;\n    printf(\"%d\\n\", count);\n    return 0;\n}\n".write(toFile: folder + "/main.c", atomically: true, encoding: .utf8)
+        let build = try await LocalHost().run("clang -g -O0 main.c -o main", in: folder, timeout: .seconds(60))
+        #expect(build.status == 0, "\(build.output)")
+        let configuration = DebugConfiguration(name: "C", type: "lldb", request: "launch", arguments: .object(["program": .string(folder + "/main"), "cwd": .string(folder)]), workspace: folder)
+        try await Self.stops(configuration, file: folder + "/main.c", line: 5, local: "count")
+    }
+
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/flutter")), .timeLimit(.minutes(3)))
+    func dartWithItsAdapter() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try "void main() {\n  final count = 3;\n  print('count $count');\n}\n".write(toFile: folder + "/main.dart", atomically: true, encoding: .utf8)
+        let configuration = DebugConfiguration(name: "Dart", type: "dart", request: "launch", arguments: .object(["program": .string(folder + "/main.dart"), "cwd": .string(folder)]), workspace: folder)
+        try await Self.stops(configuration, file: folder + "/main.dart", line: 3, local: "count")
     }
 }

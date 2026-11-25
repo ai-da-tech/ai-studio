@@ -40,9 +40,20 @@ public actor DAPClient {
 
     /// Sends a request and waits for its response's body.
     @discardableResult
-    public func request(_ command: String, _ arguments: JSONValue = .object([:])) async throws -> JSONValue {
+    /// Sends a request and waits for its response's body, at most `timeout`: an adapter that doesn't answer
+    /// mustn't hold the session forever.
+    public func request(_ command: String, _ arguments: JSONValue = .object([:]), timeout: Duration = .seconds(30)) async throws -> JSONValue {
         let number = try send(command, arguments)
+        let timer = Task { [weak self] in
+            try await Task.sleep(for: timeout)
+            await self?.expire(number, command: command)
+        }
+        defer { timer.cancel() }
         return try await response(to: number)
+    }
+
+    private func expire(_ number: Int, command: String) {
+        waiting.removeValue(forKey: number)?.resume(throwing: DAPError("The debug adapter didn’t answer “\(command)”."))
     }
 
     /// Sends a request without waiting; `response(to:)` waits later. Some adapters answer `launch` only after
@@ -128,7 +139,9 @@ struct DAPFramer {
             }
             guard let end = buffer.range(of: separator, in: start.lowerBound..<buffer.endIndex) else { break }
             let header = String(decoding: buffer[start.upperBound..<end.lowerBound], as: UTF8.self)
-            let digits = header.prefix { $0 != "\r" }.trimmingCharacters(in: .whitespaces)
+            // The first header line; others such as Content-Type follow. ("\r\n" is one Character in Swift, so the
+            // line is cut on the string, not on "\r".)
+            let digits = (header.components(separatedBy: "\r\n").first ?? "").trimmingCharacters(in: .whitespaces)
             guard let length = Int(digits) else {
                 buffer = Data(buffer[end.upperBound...])
                 continue

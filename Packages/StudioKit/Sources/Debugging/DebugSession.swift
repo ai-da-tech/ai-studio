@@ -163,7 +163,7 @@ public actor DebugSession {
             "adapterID": .string(DebugAdapters.adapterID(configuration.type)),
             "pathFormat": .string("path"), "linesStartAt1": .bool(true), "columnsStartAt1": .bool(true),
             "supportsVariableType": .bool(true), "supportsRunInTerminalRequest": .bool(false), "locale": .string("en"),
-        ]))
+        ]), timeout: .seconds(120))
         // Some adapters answer `launch` only after `configurationDone`, so it waits while the breakpoints go in.
         let launch = try await client.send(configuration.request, DebugAdapters.requestArguments(configuration))
         let launchResult = Task { [client] in try await client.response(to: launch) }
