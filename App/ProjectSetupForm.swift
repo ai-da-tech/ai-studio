@@ -457,7 +457,11 @@ struct AgentsSection: View {
                     set: { isOn in if isOn { draft.agentIDs.insert(agent.id) } else { draft.agentIDs.remove(agent.id) } }
                 )) {
                     Text(verbatim: "@\(agent.id)").font(.body.monospaced())
-                    if agent.model.hasPrefix("acp:") {
+                    if agent.model.hasPrefix("cli:") {
+                        Text(draft.environment == .sandbox
+                             ? "\(agent.displayName), in its own sandbox of the “\(agent.id)” kit"
+                             : "\(agent.displayName), the one installed on the host; reads only")
+                    } else if agent.model.hasPrefix("acp:") {
                         Text("\(agent.displayName), an external agent")
                     } else {
                         Text(Self.summary(agent.id))

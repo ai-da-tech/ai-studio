@@ -48,6 +48,11 @@ final class AgentSession {
     var extraTools: (AgentProfile) -> [any Tool] = { _ in [] }
     /// The project's host and main folder, where an external agent runs; nil outside projects.
     var place: () -> (host: any ProjectHost, folder: String)? = { nil }
+    /// Where a command-line agent runs: its own sandbox in a sandbox project (made if missing), or the
+    /// project's host; and whether it may act freely there.
+    var cliPlace: (CLIAgent, @escaping @MainActor (String) -> Void) async throws -> (host: any ProjectHost, folder: String, freely: Bool) = { _, _ in
+        throw HostFailure(String(localized: "External agents work in a project."))
+    }
     /// Called when a turn ends — answered, failed or stopped — so it can be kept.
     var onTurnFinished: (Turn) -> Void = { _ in }
     private(set) var turns: [Turn] = []
@@ -57,7 +62,7 @@ final class AgentSession {
     private var messages: [ModelMessage] = []
     private var task: Task<Void, Never>?
     /// The external agent's ACP session, kept between turns so it remembers them.
-    private var external: ExternalAgentSession?
+    private var external: (any CodingAgentSession)?
     private var externalAgentID: String?
 
     init(agent: AgentProfile = .general) {
@@ -68,7 +73,11 @@ final class AgentSession {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isRunning, !question.isEmpty else { return }
         if let agent = ExternalAgents.shared.agent(for: self.agent) {
-            askExternal(question, agent: agent)
+            askExternal(question) { try await self.externalSession(agent) }
+            return
+        }
+        if let agent = ExternalAgents.shared.cliAgent(for: self.agent) {
+            askExternal(question) { try await self.cliSession(agent, turn: self.turns.count - 1) }
             return
         }
         var turn = Turn(agentID: agent.id, question: question)
@@ -131,7 +140,7 @@ final class AgentSession {
 
     /// A turn of an external agent over ACP: started on the project's host the first time, it keeps its
     /// session; its messages and tool calls fill the transcript, its requests to act come to the approval bar.
-    private func askExternal(_ question: String, agent: ExternalAgent) {
+    private func askExternal(_ question: String, start: @escaping @MainActor () async throws -> any CodingAgentSession) {
         let turn = Turn(agentID: self.agent.id, question: question)
         turns.append(turn)
         let index = turns.count - 1
@@ -140,7 +149,9 @@ final class AgentSession {
         let briefing = external == nil ? briefing() : nil
         task = Task {
             do {
-                let session = try await externalSession(agent)
+                let session = try await start()
+                external = session
+                externalAgentID = self.agent.id
                 let prompt = briefing.map { $0 + "\n\n" + question } ?? question
                 var calls: [String: ToolCall] = [:]
                 for await update in try await session.prompt(prompt) {
@@ -175,7 +186,22 @@ final class AgentSession {
         }
     }
 
-    private func externalSession(_ agent: ExternalAgent) async throws -> ExternalAgentSession {
+    /// A command-line agent where the project runs: started once, kept between turns.
+    private func cliSession(_ agent: CLIAgent, turn index: Int) async throws -> any CodingAgentSession {
+        if let external { return external }
+        let place = try await cliPlace(agent) { [weak self] note in
+            guard let self, self.turns.indices.contains(index) else { return }
+            self.turns[index].transcript.apply(.text(note + "\n"))
+        }
+        let found = try await place.host.run("command -v \(agent.program) >/dev/null && echo yes || echo no", in: place.folder, timeout: .seconds(60))
+        guard found.output.contains("yes") else {
+            throw HostFailure(String(localized: "\(agent.name) isn’t on this host. It comes with Docker Sandbox projects; elsewhere install it yourself — AI Studio doesn’t install agents."))
+        }
+        if turns.indices.contains(index) { turns[index].transcript = RunTranscript() }
+        return try agent.session(on: place.host, in: place.folder, freely: place.freely)
+    }
+
+    private func externalSession(_ agent: ExternalAgent) async throws -> any CodingAgentSession {
         if let external { return external }
         guard let place = place() else { throw HostFailure(String(localized: "External agents work in a project.")) }
         let handle = self.agent.id

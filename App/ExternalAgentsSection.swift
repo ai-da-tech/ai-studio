@@ -11,6 +11,16 @@ struct ExternalAgentsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Command-line agents").font(.title3.weight(.semibold))
+                Text("Their own command lines, nothing installed by AI Studio. In a Docker Sandbox project each gets its own sandbox of its kit over the same repositories and acts freely there; on this Mac or an SSH host it uses the one installed and only reads.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(CLIAgent.allCases) { agent in
+                CLIAgentCard(agent: agent)
+            }
+            Divider().padding(.vertical, 8)
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("External agents").font(.title3.weight(.semibold))
@@ -34,6 +44,81 @@ struct ExternalAgentsSection: View {
         #endif
         .sheet(isPresented: $showsCatalog) {
             ExternalAgentCatalog { showsCatalog = false }
+        }
+    }
+}
+
+/// A command-line agent: its handle, and its log-in for sandboxes, kept by sbx and handed to the sandbox's
+/// requests by its proxy — the key never enters a sandbox.
+private struct CLIAgentCard: View {
+    let agent: CLIAgent
+    @State private var key = ""
+    @State private var loggedIn: Bool?
+    @State private var working = false
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                AgentAvatar(agentID: agent.rawValue, size: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: "@\(agent.rawValue)").font(.headline)
+                    Text(verbatim: "\(agent.name) · sbx kit “\(agent.kit)”").font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                switch loggedIn {
+                case true?:
+                    Label("Logged in for sandboxes", systemImage: "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(StudioColor.success)
+                case false?:
+                    Text("Not logged in for sandboxes").font(.caption).foregroundStyle(StudioColor.waiting)
+                case nil:
+                    ProgressView().controlSize(.small)
+                }
+            }
+            HStack {
+                SecureField(text: $key, prompt: Text(agent.service == "openai" ? "OpenAI API key" : "Anthropic API key")) {
+                    Text(verbatim: agent.service)
+                }
+                .onSubmit { Task { await save() } }
+                Button("Save") { Task { await save() } }.disabled(key.isEmpty || working)
+                if agent.service == "openai" {
+                    Button("Sign In with ChatGPT") { Task { await signIn() } }.disabled(working)
+                }
+            }
+            .font(.callout)
+            if let failure {
+                Text(verbatim: failure).font(.caption).foregroundStyle(StudioColor.failure).textSelection(.enabled).lineLimit(4)
+            }
+        }
+        .padding(16)
+        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .task { loggedIn = await DockerSandboxes.hasSecret(agent.service) }
+    }
+
+    private func save() async {
+        working = true
+        defer { working = false }
+        do {
+            try await DockerSandboxes.setSecret(agent.service, key: key)
+            key = ""
+            failure = nil
+            loggedIn = await DockerSandboxes.hasSecret(agent.service)
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    private func signIn() async {
+        working = true
+        defer { working = false }
+        do {
+            try await DockerSandboxes.signIn(agent.service)
+            failure = nil
+            loggedIn = await DockerSandboxes.hasSecret(agent.service)
+        } catch {
+            failure = error.localizedDescription
         }
     }
 }

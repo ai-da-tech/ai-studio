@@ -62,22 +62,27 @@ final class ExternalAgents {
         addedIDs.removeAll { $0 == agent.id }
     }
 
-    /// The handle a project uses: `@claude`, `@codex`, `@copilot`…
+    /// The handle a project uses: `@gemini`, `@copilot`, `@claude-acp`… (`@claude` and `@codex` are the
+    /// command-line agents).
     static func handle(_ agent: ExternalAgent) -> String {
         switch agent.id {
-        case "claude-acp": "claude"
-        case "codex-acp": "codex"
         case "github-copilot-cli": "copilot"
         case "qwen-code": "qwen"
-        default: agent.id.replacingOccurrences(of: "-acp", with: "")
+        default: agent.id
         }
     }
 
-    /// Profiles for the added agents; `model` marks them as external with the registry id.
+    /// Profiles for the command-line agents and the added ACP ones; `model` marks which they are.
     var profiles: [AgentProfile] {
-        added.map { agent in
-            AgentProfile(id: Self.handle(agent), displayName: agent.name, systemPrompt: "", model: "acp:\(agent.id)")
-        }
+        CLIAgent.allCases.map { AgentProfile(id: $0.rawValue, displayName: $0.name, systemPrompt: "", model: "cli:\($0.rawValue)") }
+            + added.map { agent in
+                AgentProfile(id: Self.handle(agent), displayName: agent.name, systemPrompt: "", model: "acp:\(agent.id)")
+            }
+    }
+
+    /// The command-line agent a profile stands for, if it is one.
+    func cliAgent(for profile: AgentProfile) -> CLIAgent? {
+        profile.model.hasPrefix("cli:") ? CLIAgent(rawValue: String(profile.model.dropFirst(4))) : nil
     }
 
     /// The external agent a profile stands for, if it is one.

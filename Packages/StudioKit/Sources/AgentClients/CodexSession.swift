@@ -1,0 +1,143 @@
+import AgentKit
+import Environments
+import Foundation
+
+/// OpenAI's Codex command line, as it comes in a Docker Sandbox's `codex` kit: each turn is a `codex exec --json`,
+/// the later ones resuming the first one's thread, so Codex remembers the conversation.
+public actor CodexSession: CodingAgentSession {
+    private let host: any ProjectHost
+    private let folder: String
+    private let skipApprovals: Bool
+    private let program: String
+    public private(set) var threadID: String?
+    private var channel: (any ByteChannel)?
+    private var updates: AsyncStream<AgentUpdate>.Continuation?
+    private var answered = false
+    private var failure: String?
+    /// Counts turns, so a finished turn's process can't touch the next one's updates.
+    private var turn = 0
+
+    /// `skipApprovals` runs commands without asking and without Codex's own sandbox, which only a Docker
+    /// Sandbox around it allows; otherwise Codex only reads.
+    public init(host: any ProjectHost, folder: String, skipApprovals: Bool, program: String = "codex") {
+        self.host = host
+        self.folder = folder
+        self.skipApprovals = skipApprovals
+        self.program = program
+    }
+
+    static func quote(_ word: String) -> String {
+        "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    /// The command line of a turn: a new thread, or the one before resumed.
+    static func command(prompt: String, thread: String?, skipApprovals: Bool, program: String = "codex") -> String {
+        let options = "--json --skip-git-repo-check" + (skipApprovals ? " --dangerously-bypass-approvals-and-sandbox" : " --sandbox read-only")
+        if let thread {
+            return "\(program) exec resume \(options) \(quote(thread)) \(quote(prompt)) < /dev/null"
+        }
+        // Its input closed: given a prompt and an open input, codex waits to read more from it.
+        return "\(program) exec \(options) \(quote(prompt)) < /dev/null"
+    }
+
+    public func prompt(_ text: String) throws -> AsyncStream<AgentUpdate> {
+        let (stream, continuation) = AsyncStream.makeStream(of: AgentUpdate.self)
+        updates?.finish()
+        updates = continuation
+        answered = false
+        failure = nil
+        let channel = try ProcessChannel(host.launch(Self.command(prompt: text, thread: threadID, skipApprovals: skipApprovals, program: program), in: folder))
+        self.channel = channel
+        turn += 1
+        let current = turn
+        Task { await self.read(channel, turn: current) }
+        return stream
+    }
+
+    public func cancel() {
+        channel?.close()
+    }
+
+    public func close() {
+        channel?.close()
+        channel = nil
+        finish("cancelled")
+    }
+
+    private func read(_ channel: any ByteChannel, turn current: Int) async {
+        var buffer = Data()
+        for await chunk in channel.incoming {
+            buffer.append(chunk)
+            while let newline = buffer.firstIndex(of: 0x0A) {
+                let line = buffer[buffer.startIndex..<newline]
+                buffer = Data(buffer[buffer.index(after: newline)...])
+                guard current == turn, line.first == UInt8(ascii: "{"), let event = try? JSONValue(json: Data(line)) else { continue }
+                handle(event)
+            }
+        }
+        // The process ended without saying the turn did.
+        if current == turn, updates != nil {
+            if !answered, let failure { updates?.yield(.message(failure)) }
+            finish(failure == nil ? "end_turn" : "error")
+        }
+    }
+
+    func handle(_ event: JSONValue) {
+        switch event["type"]?.stringValue {
+        case "thread.started":
+            threadID = event["thread_id"]?.stringValue ?? threadID
+        case "item.started", "item.updated", "item.completed":
+            item(event["item"] ?? .null, done: event["type"]?.stringValue == "item.completed")
+        case "turn.completed":
+            finish("end_turn")
+        case "turn.failed":
+            let message = event["error"]?["message"]?.stringValue ?? failure ?? "Codex failed."
+            if !answered { updates?.yield(.message(message)) }
+            finish("error")
+        case "error":
+            // Retries announce themselves; the last word comes with turn.failed.
+            failure = event["message"]?.stringValue
+        default:
+            break
+        }
+    }
+
+    private func item(_ item: JSONValue, done: Bool) {
+        guard let id = item["id"]?.stringValue else { return }
+        switch item["type"]?.stringValue {
+        case "agent_message":
+            if done, let text = item["text"]?.stringValue, !text.isEmpty {
+                answered = true
+                updates?.yield(.message(text))
+            }
+        case "reasoning":
+            if done, let text = item["text"]?.stringValue { updates?.yield(.thought(text)) }
+        case "command_execution":
+            let failed = (item["exit_code"]?.numberValue).map { $0 != 0 } ?? false
+            updates?.yield(.tool(
+                id: id, title: "shell \(String((item["command"]?.stringValue ?? "").prefix(80)))", kind: "shell",
+                status: done ? (failed || item["status"]?.stringValue == "failed" ? "failed" : "completed") : "in_progress"
+            ))
+        case "file_change":
+            let paths = (item["changes"]?.arrayValue ?? []).compactMap { $0["path"]?.stringValue }.map { ($0 as NSString).lastPathComponent }
+            updates?.yield(.tool(id: id, title: "edit \(paths.joined(separator: ", "))", kind: "edit", status: done ? "completed" : "in_progress"))
+        case "mcp_tool_call":
+            updates?.yield(.tool(id: id, title: "\(item["server"]?.stringValue ?? "mcp") \(item["tool"]?.stringValue ?? "")", kind: "mcp", status: done ? "completed" : "in_progress"))
+        case "web_search":
+            updates?.yield(.tool(id: id, title: "search \(item["query"]?.stringValue ?? "")", kind: "search", status: done ? "completed" : "in_progress"))
+        case "todo_list":
+            let entries = (item["items"]?.arrayValue ?? []).map { "[\($0["completed"] == .bool(true) ? "completed" : "pending")] \($0["text"]?.stringValue ?? "")" }
+            updates?.yield(.plan(entries))
+        case "error":
+            failure = item["message"]?.stringValue
+        default:
+            break
+        }
+    }
+
+    private func finish(_ reason: String) {
+        updates?.yield(.finished(reason))
+        updates?.finish()
+        updates = nil
+    }
+}

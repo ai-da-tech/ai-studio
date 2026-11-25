@@ -76,7 +76,8 @@ package enum ProcessRunner {
         in directory: URL? = nil,
         environment: [String: String]? = nil,
         timeout: Duration = .seconds(120),
-        limit: Int = 100_000
+        limit: Int = 100_000,
+        input: Data? = nil
     ) async throws -> ProcessOutput {
         let box = ProcessBox()
         let process = box.process
@@ -89,7 +90,8 @@ package enum ProcessRunner {
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe
-        process.standardInput = FileHandle.nullDevice
+        let inputPipe = input.map { _ in Pipe() }
+        process.standardInput = inputPipe ?? FileHandle.nullDevice
         let buffer = Mutex(Data())
         let timedOut = Mutex(false)
         pipe.fileHandleForReading.readabilityHandler = { handle in
@@ -112,6 +114,11 @@ package enum ProcessRunner {
             }
             do {
                 try process.run()
+                if let inputPipe, let input {
+                    // What the program reads, then the end of it.
+                    try? inputPipe.fileHandleForWriting.write(contentsOf: input)
+                    try? inputPipe.fileHandleForWriting.close()
+                }
             } catch {
                 process.terminationHandler = nil
                 pipe.fileHandleForReading.readabilityHandler = nil

@@ -98,3 +98,142 @@ import Testing
         #expect(AgentCatalog.platform(uname: "FreeBSD amd64") == nil)
     }
 }
+
+/// Claude Code's stream-json, as `claude -p` prints it, folded into updates.
+@Suite struct ClaudeCodeSessionTests {
+    /// A stand-in for `claude -p`: it answers each line it reads with a scripted turn.
+    static let fake = """
+    import json, sys
+    print(json.dumps({"type": "system", "subtype": "init", "session_id": "s1", "model": "claude-test"}), flush=True)
+    for line in sys.stdin:
+        message = json.loads(line)
+        if message.get("type") == "control_request":
+            continue
+        text = message["message"]["content"][0]["text"]
+        if text == "fail":
+            print(json.dumps({"type": "result", "subtype": "error_during_execution", "is_error": True, "result": "Not logged in · Please run /login"}), flush=True)
+            continue
+        print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "git status"}}]}}), flush=True)
+        print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "is_error": False}]}}), flush=True)
+        print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "echo: " + text}]}}), flush=True)
+        print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "echo: " + text, "stop_reason": "end_turn"}), flush=True)
+    """
+
+    @Test func turnsInOneProcess() async throws {
+        let script = FileManager.default.temporaryDirectory.appending(path: "fake-claude-\(UUID().uuidString.prefix(6)).py")
+        try Self.fake.write(to: script, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: script) }
+        let session = try ClaudeCodeSession(launch: LocalHost().launch("python3 -u '\(script.path(percentEncoded: false))'", in: "/tmp"))
+        var first: [AgentUpdate] = []
+        for await update in try await session.prompt("one") { first.append(update) }
+        #expect(first == [
+            .tool(id: "t1", title: "Bash git status", kind: "Bash", status: "in_progress"),
+            .tool(id: "t1", title: nil, kind: nil, status: "completed"),
+            .message("echo: one"),
+            .finished("end_turn"),
+        ])
+        #expect(await session.sessionID == "s1")
+        var second = ""
+        for await update in try await session.prompt("two") { if case .message(let text) = update { second += text } }
+        #expect(second == "echo: two")
+        var failed: [AgentUpdate] = []
+        for await update in try await session.prompt("fail") { failed.append(update) }
+        #expect(failed == [.message("Not logged in · Please run /login"), .finished("error")])
+        await session.close()
+    }
+
+    @Test func titles() {
+        #expect(ClaudeCodeSession.title("Edit", .object(["file_path": .string("/a/b/main.go")])) == "Edit main.go")
+        #expect(ClaudeCodeSession.title("TodoWrite", .object([:])) == "TodoWrite")
+        #expect(ClaudeCodeSession.command(skipPermissions: true).hasSuffix("--permission-mode bypassPermissions"))
+    }
+}
+
+/// In a Docker Sandbox of the `claude` kit named by `CLAUDE_SANDBOX_LIVE_NAME`, its workspace at
+/// `CLAUDE_SANDBOX_LIVE_FOLDER`: the real `claude -p` starts, says which session it is, and a turn ends —
+/// answered when the sandbox is logged in, otherwise with Claude's own message about logging in.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["CLAUDE_SANDBOX_LIVE_NAME"] != nil), .timeLimit(.minutes(3)))
+func claudeCodeInASandbox() async throws {
+    let environment = ProcessInfo.processInfo.environment
+    let host = SandboxHost(name: environment["CLAUDE_SANDBOX_LIVE_NAME"]!)
+    let session = try ClaudeCodeSession(launch: host.launch(ClaudeCodeSession.command(skipPermissions: true), in: environment["CLAUDE_SANDBOX_LIVE_FOLDER"]!))
+    var updates: [AgentUpdate] = []
+    for await update in try await session.prompt("Reply with exactly: ok") { updates.append(update) }
+    #expect(await session.sessionID != nil)
+    guard case .finished? = updates.last else { Issue.record("no end: \(updates)"); return }
+    let text = updates.compactMap { if case .message(let text) = $0 { text } else { nil } }.joined()
+    print("claude answered: \(text) — \(updates.last!)")
+    #expect(!text.isEmpty)
+    await session.close()
+}
+
+@Suite struct CodexSessionTests {
+    /// A stand-in for `codex`: a first turn starts thread t-1, a resumed one says so; "fail" fails as without login.
+    static let fake = """
+    #!/usr/bin/env python3
+    import json, sys
+    args = sys.argv[1:]
+    prompt = args[-1]
+    def out(event): print(json.dumps(event), flush=True)
+    if "resume" in args:
+        out({"type": "thread.started", "thread_id": args[-2]})
+    else:
+        out({"type": "thread.started", "thread_id": "t-1"})
+    out({"type": "turn.started"})
+    if prompt == "fail":
+        out({"type": "error", "message": "Reconnecting... 1/5 (401 Unauthorized)"})
+        out({"type": "turn.failed", "error": {"message": "401 Unauthorized"}})
+        sys.exit(1)
+    out({"type": "item.started", "item": {"id": "i1", "type": "command_execution", "command": "go test ./...", "status": "in_progress"}})
+    out({"type": "item.completed", "item": {"id": "i1", "type": "command_execution", "command": "go test ./...", "exit_code": 0, "status": "completed"}})
+    out({"type": "item.completed", "item": {"id": "i2", "type": "file_change", "changes": [{"path": "/w/main.go", "kind": "update"}]}})
+    out({"type": "item.completed", "item": {"id": "i3", "type": "agent_message", "text": ("resumed: " if "resume" in args else "") + prompt}})
+    out({"type": "turn.completed", "usage": {}})
+    """
+
+    @Test func turnsResumeTheThread() async throws {
+        let script = FileManager.default.temporaryDirectory.appending(path: "fake-codex-\(UUID().uuidString.prefix(6))")
+        try Self.fake.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        defer { try? FileManager.default.removeItem(at: script) }
+        let session = CodexSession(host: LocalHost(), folder: "/tmp", skipApprovals: true, program: "'\(script.path(percentEncoded: false))'")
+        var first: [AgentUpdate] = []
+        for await update in try await session.prompt("one") { first.append(update) }
+        #expect(first == [
+            .tool(id: "i1", title: "shell go test ./...", kind: "shell", status: "in_progress"),
+            .tool(id: "i1", title: "shell go test ./...", kind: "shell", status: "completed"),
+            .tool(id: "i2", title: "edit main.go", kind: "edit", status: "completed"),
+            .message("one"),
+            .finished("end_turn"),
+        ])
+        #expect(await session.threadID == "t-1")
+        var second = ""
+        for await update in try await session.prompt("two") { if case .message(let text) = update { second += text } }
+        #expect(second == "resumed: two")
+        var failed: [AgentUpdate] = []
+        for await update in try await session.prompt("fail") { failed.append(update) }
+        #expect(failed == [.message("401 Unauthorized"), .finished("error")])
+    }
+
+    @Test func commands() {
+        #expect(CodexSession.command(prompt: "fix it's bug", thread: nil, skipApprovals: true)
+            == "codex exec --json --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox 'fix it'\\''s bug' < /dev/null")
+        #expect(CodexSession.command(prompt: "go on", thread: "t-1", skipApprovals: false)
+            == "codex exec resume --json --skip-git-repo-check --sandbox read-only 't-1' 'go on' < /dev/null")
+    }
+}
+
+/// In a Docker Sandbox of the `codex` kit named by `CODEX_SANDBOX_LIVE_NAME`: the real `codex exec` runs a turn
+/// that ends — answered when logged in, otherwise with the reason.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["CODEX_SANDBOX_LIVE_NAME"] != nil), .timeLimit(.minutes(3)))
+func codexInASandbox() async throws {
+    let environment = ProcessInfo.processInfo.environment
+    let session = CodexSession(host: SandboxHost(name: environment["CODEX_SANDBOX_LIVE_NAME"]!), folder: environment["CODEX_SANDBOX_LIVE_FOLDER"]!, skipApprovals: true)
+    var updates: [AgentUpdate] = []
+    for await update in try await session.prompt("Reply with exactly: ok") { updates.append(update) }
+    #expect(await session.threadID != nil)
+    guard case .finished? = updates.last else { Issue.record("no end: \(updates)"); return }
+    let text = updates.compactMap { if case .message(let text) = $0 { text } else { nil } }.joined()
+    print("codex answered: \(text) — \(updates.last!)")
+    #expect(!text.isEmpty)
+}

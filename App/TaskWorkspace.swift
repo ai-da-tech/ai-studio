@@ -1,3 +1,4 @@
+import AgentClients
 import AgentKit
 import BuiltinTools
 import Environments
@@ -111,6 +112,10 @@ final class TaskWorkspace {
             guard let self, let folder = ProjectHosts.folders(of: self.project).first else { return nil }
             return (ProjectHosts.host(for: self.project), folder)
         }
+        session.cliPlace = { [weak self] agent, note in
+            guard let self else { throw HostFailure("Gone.") }
+            return try await self.cliPlace(agent, note: note)
+        }
         let taskID = task.id
         session.briefing = { [weak self] in
             guard let self, let task = self.task(taskID) else { return nil }
@@ -176,6 +181,20 @@ final class TaskWorkspace {
     }
 
     // MARK: Where the project runs
+
+    /// A command-line agent's place: in a sandbox project its own sandbox of its kit over the same
+    /// repositories, made the first time; elsewhere the project's host, where it only reads.
+    func cliPlace(_ agent: CLIAgent, note: @escaping @MainActor (String) -> Void) async throws -> (host: any ProjectHost, folder: String, freely: Bool) {
+        guard let folder = ProjectHosts.folders(of: project).first else { throw HostFailure(String(localized: "The project has no repository.")) }
+        guard project.environment.kind == .sandbox else { return (ProjectHosts.host(for: project), folder, false) }
+        let sandbox = ProjectSandbox(project: project, agentKit: agent.kit)
+        if try await sandbox.state() == .notCreated {
+            note(String(localized: "Creating \(agent.name)’s sandbox…"))
+            try await DockerSandboxes.startDaemon()
+            try await sandbox.create { _ in }
+        }
+        return (SandboxHost(name: sandbox.name), sandbox.hostFolders[0].path(percentEncoded: false), true)
+    }
 
     /// The built-in tools that don't touch the project's files, and the file and shell tools of its host.
     private func hostTools() -> [any AgentKit.Tool] {

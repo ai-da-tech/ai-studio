@@ -3553,6 +3553,116 @@
           }
         }
       }
+    },
+    "Command-line agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты командной строки"
+          }
+        }
+      }
+    },
+    "Their own command lines, nothing installed by AI Studio. In a Docker Sandbox project each gets its own sandbox of its kit over the same repositories and acts freely there; on this Mac or an SSH host it uses the one installed and only reads.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Их собственные командные строки, AI Studio ничего не ставит. В проекте с Docker Sandbox каждый получает свою песочницу своего набора над теми же репозиториями и свободно действует в ней; на этом Mac или SSH-хосте используется уже установленный и только читает."
+          }
+        }
+      }
+    },
+    "Logged in for sandboxes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход для песочниц выполнен"
+          }
+        }
+      }
+    },
+    "Not logged in for sandboxes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход для песочниц не выполнен"
+          }
+        }
+      }
+    },
+    "OpenAI API key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-ключ OpenAI"
+          }
+        }
+      }
+    },
+    "Anthropic API key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-ключ Anthropic"
+          }
+        }
+      }
+    },
+    "Sign In with ChatGPT": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти через ChatGPT"
+          }
+        }
+      }
+    },
+    "%@, in its own sandbox of the “%@” kit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, в своей песочнице набора «%2$@»"
+          }
+        }
+      }
+    },
+    "%@, the one installed on the host; reads only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, установленный на хосте; только читает"
+          }
+        }
+      }
+    },
+    "Creating %@’s sandbox…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создаю песочницу для %@…"
+          }
+        }
+      }
+    },
+    "%@ isn’t on this host. It comes with Docker Sandbox projects; elsewhere install it yourself — AI Studio doesn’t install agents.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ нет на этом хосте. Он есть в проектах с Docker Sandbox; в других местах установите его сами — AI Studio агентов не ставит."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -40,9 +40,31 @@ public enum DockerSandboxes {
     }
 
     /// Runs `sbx` without prompts, with the tools' folders on its PATH.
-    package static func run(_ arguments: [String], timeout: Duration = .seconds(120)) async throws -> ProcessOutput {
+    package static func run(_ arguments: [String], timeout: Duration = .seconds(120), input: Data? = nil) async throws -> ProcessOutput {
         guard let executable else { throw Failure(output: String(localized: "Docker Sandboxes (sbx) isn’t installed on this Mac.")) }
-        return try await ProcessRunner.run(executable, ["--no-input"] + arguments, environment: ["PATH": ProcessRunner.toolPath], timeout: timeout, limit: 50_000)
+        return try await ProcessRunner.run(executable, ["--no-input"] + arguments, environment: ["PATH": ProcessRunner.toolPath], timeout: timeout, limit: 50_000, input: input)
+    }
+
+    /// Whether sbx keeps a secret for `service` (`anthropic`, `openai`…): names only, never values.
+    public static func hasSecret(_ service: String) async -> Bool {
+        guard let result = try? await run(["secret", "ls"], timeout: .seconds(20)) else { return false }
+        return result.output.split(whereSeparator: \.isNewline).contains { line in
+            line.split(whereSeparator: \.isWhitespace).contains { $0.lowercased() == service }
+        }
+    }
+
+    /// Keeps an API key for `service` in sbx, which hands it to every sandbox's requests through its proxy;
+    /// the key goes in on standard input, never on a command line, and never enters a sandbox.
+    public static func setSecret(_ service: String, key: String) async throws {
+        let result = try await run(["secret", "set", service], timeout: .seconds(60), input: Data((key + "\n").utf8))
+        guard result.status == 0 else { throw Failure(output: result.output) }
+    }
+
+    /// Signs in with the service's own OAuth in the browser (OpenAI's ChatGPT login), kept by sbx.
+    public static func signIn(_ service: String) async throws {
+        guard let executable else { throw Failure(output: String(localized: "Docker Sandboxes (sbx) isn’t installed on this Mac.")) }
+        let result = try await ProcessRunner.run(executable, ["secret", "set", service, "--oauth"], environment: ["PATH": ProcessRunner.toolPath], timeout: .seconds(600))
+        guard result.status == 0 else { throw Failure(output: result.output) }
     }
 
     /// Runs `sbx` and returns its output, or throws what it said when it fails.
@@ -75,14 +97,18 @@ public struct ProjectSandbox: Sendable {
     }
 
     public let project: Project
+    /// A command-line agent's kit (`claude`, `codex`…): that agent's own sandbox over the same repositories.
+    public let agentKit: String?
 
-    public init(project: Project) {
+    public init(project: Project, agentKit: String? = nil) {
         self.project = project
+        self.agentKit = agentKit
     }
 
-    /// `ai-studio-<name>`: what `sbx ls` shows. Letters, digits, hyphens and periods, as sbx requires.
+    /// `ai-studio-<name>`, and `-<kit>` for an agent's own: what `sbx ls` shows. Letters, digits, hyphens and
+    /// periods, as sbx requires.
     public var name: String {
-        Self.name(projectName: project.name, id: project.id)
+        Self.name(projectName: project.name, id: project.id) + (agentKit.map { "-\($0)" } ?? "")
     }
 
     package static func name(projectName: String, id: UUID) -> String {
@@ -94,6 +120,7 @@ public struct ProjectSandbox: Sendable {
     }
 
     public var kit: String {
+        if let agentKit { return agentKit }
         if case .sandbox(let kit) = project.environment, !kit.isEmpty { return kit }
         return "shell"
     }
@@ -106,7 +133,7 @@ public struct ProjectSandbox: Sendable {
             case .folder(let path):
                 URL(filePath: path, directoryHint: .isDirectory)
             case .repository:
-                URL.applicationSupportDirectory.appending(path: "AI Studio/Checkouts/\(name)/\(repository.name)", directoryHint: .isDirectory)
+                URL.applicationSupportDirectory.appending(path: "AI Studio/Checkouts/\(Self.name(projectName: project.name, id: project.id))/\(repository.name)", directoryHint: .isDirectory)
             }
         }
     }
