@@ -72,6 +72,7 @@ final class ChatList {
         if let session = sessions[chat.id] { return session }
         let agent = AgentProfile.builtIn.first { $0.id == chat.agentID } ?? .general
         let session = AgentSession(agent: agent)
+        session.consultants = { AgentProfile.builtIn }
         let kept = (try? store?.turns(of: chat.id)) ?? []
         session.resume(from: kept.flatMap { turn -> [ModelMessage] in
             let answer = turn.error.map { "[The answer stopped: \($0)]" } ?? turn.answer

@@ -473,6 +473,16 @@ struct AgentsSection: View {
         }
     }
 
+    /// What an agent does, for other agents' instructions; not translated.
+    static func modelSummary(_ id: String) -> String {
+        switch id {
+        case "default": "answers questions and handles small jobs"
+        case "dev": "writes code and runs the tests"
+        case "review": "reviews diffs and code"
+        default: ""
+        }
+    }
+
     static func summary(_ id: String) -> LocalizedStringKey {
         switch id {
         case "default": "Answers questions and handles small jobs"

@@ -1,4 +1,5 @@
 import AgentKit
+import Orchestration
 import Store
 import StudioArt
 import SwiftUI
@@ -153,7 +154,17 @@ struct ChatView<History: View>: View {
     private func submit() {
         guard !session.isRunning, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         if voice.isListening { voice.stop() }
-        if let send { send(draft) } else { session.ask(draft) }
+        var message = draft
+        // `@dev …` gives the conversation to that agent, as picking it below does.
+        if let mention = Mention.parse(draft, agents: agents.map(\.id)), let agent = agents.first(where: { $0.id == mention.agent }) {
+            session.agent = agent
+            guard !mention.message.isEmpty else {
+                draft = ""
+                return
+            }
+            message = mention.message
+        }
+        if let send { send(message) } else { session.ask(message) }
         draft = ""
         draftBeforeVoice = ""
     }

@@ -4,6 +4,7 @@ import BuiltinTools
 import Environments
 import Foundation
 import Observation
+import Orchestration
 import Store
 
 /// A project's conversation with its agents: runs the chosen agent, keeps every turn for display,
@@ -39,6 +40,8 @@ final class AgentSession {
     var workplace: () -> String? = { nil }
     /// The project's instructions for agents (its repositories' `AGENTS.md`), read once per conversation.
     var instructions: () async -> String? = { nil }
+    /// The agents this one may ask with `ask_agent`, besides itself; the built-in ones only.
+    var consultants: () -> [AgentProfile] = { [] }
     /// The agent's tools before any of its own: the built-in ones, or those of the project's host.
     var baseTools: () -> [any Tool] = { BuiltinTools.all() }
     /// Who answers the next question.
@@ -64,6 +67,8 @@ final class AgentSession {
     private var messages: [ModelMessage] = []
     /// Bumped when the conversation starts over, so a stopped turn finishing late leaves the new one alone.
     private var conversationGeneration = 0
+    /// Who answered last in this conversation, so the next agent learns the earlier answers weren't its own.
+    private var lastAnswering: String?
     /// The instructions as read for this conversation; nil until its first question.
     private var loadedInstructions: String??
     private var task: Task<Void, Never>?
@@ -102,9 +107,21 @@ final class AgentSession {
         if messages.isEmpty, let briefing = briefing() {
             profile.systemPrompt += "\n\n" + briefing
         }
+        if !messages.isEmpty, let lastAnswering, lastAnswering != agent.id {
+            profile.systemPrompt += "\n\nYou are @\(agent.id). The earlier answers in this conversation came from @\(lastAnswering); you take it over from here."
+        }
+        // `@lead` runs goals with task tools, so it isn't one to ask; nor are external agents.
+        let others = consultants().filter { $0.id != agent.id && $0.id != "lead" && !$0.model.hasPrefix("acp:") && !$0.model.hasPrefix("cli:") }
+        var consulting: [any Tool] = []
+        if !others.isEmpty {
+            consulting.append(AskAgentTool(agents: others.map { ($0.id, AgentsSection.modelSummary($0.id)) }) { [weak self] handle, question in
+                guard let self else { throw CancellationError() }
+                return try await self.consult(handle, question)
+            })
+        }
         let runtime = AgentRuntime(
             backend: provider.backend(apiKey: apiKey),
-            tools: baseTools() + extraTools(agent),
+            tools: baseTools() + extraTools(agent) + consulting,
             gate: RiskPolicy { [weak self] call, spec in
                 await self?.decide(call, spec: spec) ?? .deny
             }
@@ -135,6 +152,7 @@ final class AgentSession {
             } catch {
                 turns[index].errorMessage = error.localizedDescription
             }
+            if generation == conversationGeneration { lastAnswering = self.agent.id }
             if !finished, generation == conversationGeneration {
                 // The question stays in the conversation, with what came of it, so a follow-up has its context;
                 // the steps' tool calls are left out, since some have no results.
@@ -149,6 +167,34 @@ final class AgentSession {
 
     /// Forgets the conversation as the model sees it, so the next question starts over from the briefing —
     /// as when the task passes to another agent. What was shown stays.
+    /// Runs another built-in agent on a question to the end, for `ask_agent`: its own model, the same tools
+    /// and the same permission gate, without this conversation. Its answer is all that comes back.
+    private func consult(_ handle: String, _ question: String) async throws -> String {
+        guard let other = consultants().first(where: { $0.id == handle }) else { throw HostFailure("No agent @\(handle).") }
+        let (provider, model) = ProviderSettings.choice(for: other.id)
+        let apiKey = try? provider.keychain.read()
+        if provider.needsKey, (apiKey ?? "").isEmpty {
+            throw HostFailure(String(localized: "Add an API key for \(provider.title) in Settings."))
+        }
+        var profile = other
+        profile.model = model
+        if let workplace = workplace() { profile.systemPrompt += "\n\n" + workplace }
+        if case let text?? = loadedInstructions { profile.systemPrompt += "\n\n" + text }
+        profile.systemPrompt += "\n\n@\(agent.id) asks you this as a colleague; answer it fully, since your answer is all it gets."
+        let runtime = AgentRuntime(
+            backend: provider.backend(apiKey: apiKey),
+            tools: baseTools() + extraTools(other),
+            gate: RiskPolicy { [weak self] call, spec in
+                await self?.decide(call, spec: spec) ?? .deny
+            }
+        )
+        var answer = ""
+        for try await event in runtime.run(profile, messages: [.user(question)]) {
+            if case .finished(let all) = event, let last = all.last(where: { $0.role == .assistant }) { answer = last.text }
+        }
+        return answer
+    }
+
     /// Takes up a kept conversation, as a chat's after a relaunch; nothing happens once this one has begun.
     func resume(from kept: [ModelMessage]) {
         guard messages.isEmpty, turns.isEmpty else { return }
@@ -158,6 +204,7 @@ final class AgentSession {
     func startFresh() {
         stop()
         messages = []
+        lastAnswering = nil
         conversationGeneration += 1
         loadedInstructions = nil
         closeExternal()
