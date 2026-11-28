@@ -59,6 +59,19 @@ public enum TaskSource: Hashable, Sendable, Codable {
     case user
     /// A task-source MCP server created it, such as from a GitHub issue; `reference` is its id there.
     case mcp(server: String, reference: String)
+    /// A project's task source made it from one of its items, such as `owner/repo#12`, kept in step with it.
+    case item(source: UUID, reference: String, url: String)
+
+    /// The item's link, for a task from a source.
+    public var url: URL? {
+        if case .item(_, _, let url) = self { URL(string: url) } else { nil }
+    }
+
+    /// The item's short name: `#12` for an issue.
+    public var label: String? {
+        guard case .item(_, let reference, _) = self else { return nil }
+        return reference.firstIndex(of: "#").map { String(reference[$0...]) } ?? reference
+    }
 }
 
 /// Something that happened on a task, in order: an agent's turn, a hand-off, a change of status.

@@ -29,6 +29,7 @@ final class ProjectDraft {
     var sandboxKit = ""
     var agentIDs: Set<String> = Set(AgentProfile.builtIn.map(\.id))
     var mcpServers: [MCPServerConfig] = []
+    var taskSources: [TaskSourceConfig] = []
 
     init() {}
 
@@ -48,6 +49,7 @@ final class ProjectDraft {
         }
         agentIDs = Set(project.agentIDs)
         mcpServers = project.mcpServers
+        taskSources = project.taskSources
     }
 
     /// The environment as chosen; nil while SSH has no host.

@@ -322,6 +322,7 @@ struct ProjectView: View {
                         }
                         ChipGroup(title: "Agents", items: project.agentIDs.map { "@\($0)" }, empty: "No agents")
                         MCPStatusList(servers: project.mcpServers, mcp: workspace.mcp)
+                        TaskSourcesStatus(workspace: workspace)
                     }
                     .padding(12)
                 }

@@ -9,6 +9,7 @@ import Orchestration
 import Secrets
 import Running
 import Store
+import TaskSources
 
 /// A project's tasks while its page is open: the list and each opened task's history, kept in step with the
 /// database, and one agent session per task. Giving a task to an agent, handing it on and its status go
@@ -18,7 +19,10 @@ import Store
 final class TaskWorkspace {
     /// Kept current when the project is edited.
     var project: Project {
-        didSet { mcp.update(servers: project.mcpServers, workingDirectory: project.localFolders.first) }
+        didSet {
+            mcp.update(servers: project.mcpServers, workingDirectory: project.localFolders.first)
+            if project.taskSources != oldValue.taskSources { syncSources() }
+        }
     }
     /// The project's MCP servers and their tools.
     let mcp: ProjectMCP
@@ -29,7 +33,13 @@ final class TaskWorkspace {
     private(set) var tasks: [ProjectTask] = []
     private(set) var entries: [ProjectTask.ID: [TaskEntry]] = [:]
     private(set) var errorMessage: String?
+    /// Whether the task sources are being read now, and what went wrong the last time, by source.
+    private(set) var isSyncing = false
+    private(set) var sourceErrors: [TaskSourceConfig.ID: String] = [:]
+    private(set) var lastSync: Date?
     private let store: TaskStore?
+    private let vault: any SecretVault
+    private var syncLoop: Task<Void, Never>?
     private var sessions: [ProjectTask.ID: AgentSession] = [:]
     private var watched: Set<ProjectTask.ID> = []
     /// Reports for `@lead` that wait while it is busy, by goal.
@@ -45,7 +55,14 @@ final class TaskWorkspace {
         self.mcp = ProjectMCP(servers: project.mcpServers, workingDirectory: project.localFolders.first, vault: vault)
         self.runs = ProjectRuns(projectID: project.id)
         self.debugger = ProjectDebugger(projectID: project.id)
+        self.vault = vault
         guard let store else { return }
+        syncLoop = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.syncSources()
+                try? await Task.sleep(for: Self.syncInterval)
+            }
+        }
         Task { [weak self, projectID = project.id] in
             do {
                 for try await tasks in store.changes(in: projectID) { self?.tasks = tasks }
@@ -277,6 +294,41 @@ final class TaskWorkspace {
         pendingReports[goalID] = queue
         if let lead = agents.first(where: { $0.id == "lead" }) { session.agent = lead }
         ask(next, about: goal)
+    }
+
+    // MARK: Task sources
+
+    static let syncInterval: Duration = .seconds(300)
+    /// New items given to an agent in one sync at most; the rest wait in the queue.
+    static let handOffLimit = 5
+
+    /// Reads the project's enabled task sources and brings its tasks in step. The first time a source is read
+    /// its items only queue up; after that, new ones go to the source's agent, if it has one.
+    func syncSources() {
+        guard let store, !isSyncing else { return }
+        let sources = project.taskSources.filter(\.isEnabled)
+        guard !sources.isEmpty else { return }
+        isSyncing = true
+        let projectID = project.id
+        Task {
+            var handedOut = 0
+            for source in sources {
+                do {
+                    let isFirst = try store.tasks(from: source.id, in: projectID).isEmpty
+                    let result = try await TaskSourceSync.run(source, project: projectID, tasks: store, vault: vault)
+                    sourceErrors[source.id] = nil
+                    guard !isFirst, let handle = source.handTo, let agent = agents.first(where: { $0.id == handle }) else { continue }
+                    for task in result.created where handedOut < Self.handOffLimit {
+                        handOff(task, to: agent, note: String(localized: "A new issue came in as this task. Work on it."))
+                        handedOut += 1
+                    }
+                } catch {
+                    sourceErrors[source.id] = error.localizedDescription
+                }
+            }
+            lastSync = .now
+            isSyncing = false
+        }
     }
 
     /// Gives `@lead` a fresh count of reports when the user hands the goal back to it.

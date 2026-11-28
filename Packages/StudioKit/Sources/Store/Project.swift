@@ -13,6 +13,8 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
     public var agentIDs: [String]
     /// The MCP servers its agents may use.
     public var mcpServers: [MCPServerConfig]
+    /// Trackers whose items become the project's tasks.
+    public var taskSources: [TaskSourceConfig]
     public var createdAt: Date
 
     public init(
@@ -22,6 +24,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         environment: ProjectEnvironment,
         agentIDs: [String] = ["default"],
         mcpServers: [MCPServerConfig] = [],
+        taskSources: [TaskSourceConfig] = [],
         createdAt: Date = .now
     ) {
         self.id = id
@@ -30,6 +33,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         self.environment = environment
         self.agentIDs = agentIDs
         self.mcpServers = mcpServers
+        self.taskSources = taskSources
         self.createdAt = createdAt
     }
 

@@ -117,6 +117,11 @@ public final class StudioDatabase: Sendable {
                 table.add(column: "parentID", .blob).indexed().references(ProjectTask.databaseTableName, onDelete: .setNull)
             }
         }
+        migrator.registerMigration("v8: task sources") { db in
+            try db.alter(table: Project.databaseTableName) { table in
+                table.add(column: "taskSources", .jsonText).notNull().defaults(to: "[]")
+            }
+        }
         return migrator
     }
 }

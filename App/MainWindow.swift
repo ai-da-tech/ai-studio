@@ -304,6 +304,12 @@ private struct ProjectTaskRows: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .font(row.isSubtask ? .callout : .body)
+                if let label = task.source.label {
+                    Spacer(minLength: 4)
+                    Text(verbatim: label)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                }
             }
             .help(Text(verbatim: task.assignee.map { "\(task.title) — @\($0)" } ?? task.title))
             .opacity(task.status == .done ? 0.55 : 1)

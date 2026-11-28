@@ -32,6 +32,8 @@ let package = Package(
         .library(name: "Debugging", targets: ["Debugging"]),
         // External coding agents over the Agent Client Protocol: the registry's catalog, installing, sessions.
         .library(name: "AgentClients", targets: ["AgentClients"]),
+        // Task sources: trackers whose items become a project's tasks — GitHub issues first.
+        .library(name: "TaskSources", targets: ["TaskSources"]),
         .executable(name: "studio-render-icons", targets: ["RenderIcons"])
     ],
     dependencies: [
@@ -54,6 +56,7 @@ let package = Package(
         .target(name: "Running", dependencies: ["AgentKit", "Environments"]),
         .target(name: "Debugging", dependencies: ["AgentKit", "Environments", "Running"]),
         .target(name: "AgentClients", dependencies: ["AgentKit", "Environments"]),
+        .target(name: "TaskSources", dependencies: ["Store", "Secrets"]),
         .executableTarget(name: "RenderIcons", dependencies: ["StudioArt"]),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
@@ -65,6 +68,7 @@ let package = Package(
         .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store", "AgentKit", "Secrets"]),
         .testTarget(name: "AgentClientsTests", dependencies: ["AgentClients", "Environments", "AgentKit"], exclude: ["fake_acp_agent.py"]),
         .testTarget(name: "DebuggingTests", dependencies: ["Debugging", "Environments", "AgentKit", "Running"], exclude: ["fake_js_debug.py"]),
+        .testTarget(name: "TaskSourcesTests", dependencies: ["TaskSources", "Store", "Secrets"]),
         .testTarget(name: "RunningTests", dependencies: ["Running", "Environments", "AgentKit"]),
         .testTarget(name: "StoreTests", dependencies: ["Store", .product(name: "GRDB", package: "GRDB.swift")])
     ]

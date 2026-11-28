@@ -1,0 +1,83 @@
+import Foundation
+
+/// Where a project's tasks come from besides the user: a tracker whose open items matching a filter become
+/// tasks, kept in step as they change upstream (docs/ROADMAP.md, stage 3.2).
+public struct TaskSourceConfig: Identifiable, Hashable, Sendable, Codable {
+    public enum Kind: Hashable, Sendable, Codable {
+        /// A GitHub repository's issues, as `owner/repo`; pull requests are left out.
+        case githubIssues(repository: String)
+    }
+
+    public var id: UUID
+    public var kind: Kind
+    /// Labels an item must all have; any item when empty.
+    public var labels: [String]
+    /// Only items assigned to this login; `none` for unassigned ones, anyone's when nil.
+    public var assignee: String?
+    /// The agent new tasks go to at once, without `@`; nil leaves them queued for the user.
+    public var handTo: String?
+    public var isEnabled: Bool
+
+    public init(id: UUID = UUID(), kind: Kind, labels: [String] = [], assignee: String? = nil, handTo: String? = nil, isEnabled: Bool = true) {
+        self.id = id
+        self.kind = kind
+        self.labels = labels
+        self.assignee = assignee
+        self.handTo = handTo
+        self.isEnabled = isEnabled
+    }
+
+    /// `owner/repo` and the filter, for lists.
+    public var title: String {
+        switch kind {
+        case .githubIssues(let repository):
+            var text = repository
+            if !labels.isEmpty { text += " · " + labels.joined(separator: ", ") }
+            if let assignee { text += " · @" + assignee }
+            return text
+        }
+    }
+
+    /// GitHub's `owner/repo` for a repository's clone URL, when it is on github.com.
+    public static func gitHubRepository(from url: String) -> String? {
+        var path: Substring
+        if let range = url.range(of: "github.com/") ?? url.range(of: "github.com:") {
+            path = url[range.upperBound...]
+        } else {
+            return nil
+        }
+        if path.hasSuffix(".git") { path = path.dropLast(4) }
+        if path.hasSuffix("/") { path = path.dropLast() }
+        let parts = path.split(separator: "/")
+        guard parts.count == 2 else { return nil }
+        return "\(parts[0])/\(parts[1])"
+    }
+}
+
+/// One item of a task source as it is now: an issue, its text and whether it is still open.
+public struct SourceItem: Hashable, Sendable {
+    /// Its id in the source, such as `owner/repo#12`.
+    public let reference: String
+    public let title: String
+    public let details: String
+    public let url: String
+    public let isOpen: Bool
+
+    public init(reference: String, title: String, details: String, url: String, isOpen: Bool) {
+        self.reference = reference
+        self.title = title
+        self.details = details
+        self.url = url
+        self.isOpen = isOpen
+    }
+}
+
+/// What a sync changed.
+public struct SourceSyncResult: Sendable, Equatable {
+    public var created: [ProjectTask] = []
+    public var updated = 0
+    public var closed = 0
+    public var reopened = 0
+
+    public init() {}
+}

@@ -223,6 +223,11 @@ private struct TaskTimeline: View {
                     if case .mcp(let server, let reference) = task.source {
                         Text(verbatim: "· \(server) \(reference)")
                     }
+                    if case .item(_, let reference, _) = task.source, let url = task.source.url {
+                        Text(verbatim: "·")
+                        Link(destination: url) { Text(verbatim: reference) }
+                            .help("Open the issue")
+                    }
                 }
                 .font(.caption)
                 .foregroundStyle(.tertiary)

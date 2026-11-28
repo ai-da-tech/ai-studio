@@ -84,6 +84,64 @@ public struct TaskStore: Sendable {
         ValueObservation.tracking { db in try Self.entries(of: id).fetchAll(db) }.values(in: writer)
     }
 
+    // MARK: Task sources
+
+    /// The project's tasks from `source` by their item's reference.
+    public func tasks(from source: TaskSourceConfig.ID, in projectID: Project.ID) throws -> [String: ProjectTask] {
+        var found: [String: ProjectTask] = [:]
+        for task in try tasks(in: projectID) {
+            if case .item(let id, let reference, _) = task.source, id == source { found[reference] = task }
+        }
+        return found
+    }
+
+    /// Brings the project's tasks in step with a source's items: a new open item becomes a queued task (the caller
+    /// gives it to the source's agent); a changed one updates its task; a closed one's task is done; a reopened
+    /// one's is queued again. Items not given are left alone.
+    public func sync(_ items: [SourceItem], from source: TaskSourceConfig, in projectID: Project.ID) throws -> SourceSyncResult {
+        try writer.write { db in
+            var result = SourceSyncResult()
+            var known: [String: ProjectTask] = [:]
+            for task in try Self.tasks(in: projectID).fetchAll(db) {
+                if case .item(let id, let reference, _) = task.source, id == source.id { known[reference] = task }
+            }
+            for item in items {
+                if var task = known[item.reference] {
+                    var changed = false
+                    if task.title != item.title || task.details != item.details {
+                        task.title = item.title
+                        task.details = item.details
+                        changed = true
+                        result.updated += 1
+                    }
+                    if !item.isOpen, task.status != .done {
+                        task.status = .done
+                        try TaskEntry(taskID: task.id, kind: .status(.done)).insert(db)
+                        changed = true
+                        result.closed += 1
+                    } else if item.isOpen, task.status == .done {
+                        task.status = .queued
+                        try TaskEntry(taskID: task.id, kind: .status(.queued)).insert(db)
+                        changed = true
+                        result.reopened += 1
+                    }
+                    if changed {
+                        task.updatedAt = .now
+                        try task.update(db)
+                    }
+                } else if item.isOpen {
+                    let task = ProjectTask(
+                        projectID: projectID, title: item.title, details: item.details,
+                        source: .item(source: source.id, reference: item.reference, url: item.url)
+                    )
+                    try task.insert(db)
+                    result.created.append(task)
+                }
+            }
+            return result
+        }
+    }
+
     private static func tasks(in projectID: Project.ID) -> QueryInterfaceRequest<ProjectTask> {
         ProjectTask.filter(Column("projectID") == projectID).order(Column("createdAt").desc)
     }

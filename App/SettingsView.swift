@@ -10,6 +10,7 @@ struct SettingsView: View {
         TabView {
             Tab("Model", systemImage: "cpu") { ModelSettings() }
             Tab("Permissions", systemImage: "hand.raised") { PermissionSettings() }
+            Tab("GitHub", systemImage: "arrow.triangle.branch") { GitHubSettings() }
             Tab("Appearance", systemImage: "paintpalette") { AppearanceSettings() }
         }
         .frame(width: 520, height: 340)

@@ -41,7 +41,7 @@ public struct ProjectStore: Sendable {
         folder.standardizedFileURL.path(percentEncoded: false).trimmingSuffix("/")
     }
 
-    /// Saves an edited project: name, repositories, environment, agents and MCP servers.
+    /// Saves an edited project: name, repositories, environment, agents, MCP servers and task sources.
     public func update(_ project: Project) throws {
         try writer.write { db in
             guard var stored = try Project.fetchOne(db, key: project.id) else { return }
@@ -50,6 +50,7 @@ public struct ProjectStore: Sendable {
             stored.repositories = project.repositories
             stored.environment = project.environment
             stored.agentIDs = project.agentIDs
+            stored.taskSources = project.taskSources
             let servers = try project.mcpServers.map { try MCPSecrets.store($0, of: project.id, in: vault) }
             forget(secretsOf: stored.mcpServers, keptBy: servers)
             stored.mcpServers = servers

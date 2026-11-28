@@ -101,6 +101,8 @@ This is how AI Studio is used, and every screen serves it:
 
 **Done when** a new GitHub issue with a chosen label shows up as a task in its project and can be handed to `@dev` in one click.
 
+- GitHub issues — done, built in rather than as an MCP server: module `TaskSources` reads a repository's open issues over the REST API (token in the keychain, Settings → GitHub; public repositories work without), filtered by labels and assignee; `TaskStore.sync` makes new open issues tasks, updates edited ones, closes the tasks of closed or deleted issues and requeues reopened ones (an issue whose label was taken off is left alone). A project's sources are set in Edit Project; they are read every five minutes while the project is open and on "Check Now" on the project page. The first read of a source only queues its issues; later, new ones go to the source's agent if it has one, five per read at most. Tasks show `#12` in the sidebar and link to the issue. Checked against the real API. Next: pull-request reviews, failing CI, Linear and Jira — through the same `SourceItem` sync, natively or over an MCP server.
+
 ## Stage 3.5 — Project environments (2 weeks)
 
 One environment per project; files, shell and git tools run through it, so agents work the same way everywhere.

@@ -20,7 +20,7 @@ struct ProjectSettingsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SheetHeader(title: "Edit Project", subtitle: "Its repositories, where it runs, who works on it and which MCP servers they use")
+            SheetHeader(title: "Edit Project", subtitle: "Its repositories, where it runs, who works on it, which MCP servers they use and where tasks come from")
             Divider()
             Form {
                 Section {
@@ -30,6 +30,7 @@ struct ProjectSettingsSheet: View {
                 EnvironmentSection(draft: draft, projects: projects)
                 AgentsSection(draft: draft)
                 MCPSection(draft: draft, projectFolder: project.localFolders.first)
+                TaskSourcesSection(draft: draft)
             }
             .formStyle(.grouped)
             Divider()
@@ -75,6 +76,7 @@ struct ProjectSettingsSheet: View {
             edited.environment = environment
             edited.agentIDs = draft.chosenAgentIDs
             edited.mcpServers = draft.mcpServers
+            edited.taskSources = draft.taskSources
             if projects.update(edited) { finish() }
         } catch {
             errorMessage = error.localizedDescription

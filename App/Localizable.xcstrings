@@ -2264,16 +2264,6 @@
         }
       }
     },
-    "Its repositories, where it runs, who works on it and which MCP servers they use": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Репозитории, где работает, кто над ним работает и какие MCP-серверы используют"
-          }
-        }
-      }
-    },
     "Saving…": {
       "localizations": {
         "ru": {
@@ -3700,6 +3690,266 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сохранить токен"
+          }
+        }
+      }
+    },
+    "Its repositories, where it runs, who works on it, which MCP servers they use and where tasks come from": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его репозитории, где он работает, кто над ним работает, какие MCP-серверы используют и откуда приходят задачи"
+          }
+        }
+      }
+    },
+    "No task sources. GitHub issues can become tasks here, kept in step as they change.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источников задач нет. Issues из GitHub могут становиться задачами и обновляться вместе с ними."
+          }
+        }
+      }
+    },
+    "Add GitHub Issues": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить issues из GitHub"
+          }
+        }
+      }
+    },
+    "Task Sources": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источники задач"
+          }
+        }
+      }
+    },
+    "Checked every five minutes while the project is open. Private repositories need a GitHub token in Settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяются каждые пять минут, пока проект открыт. Для приватных репозиториев нужен токен GitHub в Настройках."
+          }
+        }
+      }
+    },
+    "GitHub Issues": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issues из GitHub"
+          }
+        }
+      }
+    },
+    "Remove this source": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить этот источник"
+          }
+        }
+      }
+    },
+    "Labels": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Метки"
+          }
+        }
+      }
+    },
+    "All of them, comma-separated; any issue when empty": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все сразу, через запятую; пусто — любые issues"
+          }
+        }
+      }
+    },
+    "Assignee": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исполнитель"
+          }
+        }
+      }
+    },
+    "A GitHub login, or none; anyone’s when empty": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Логин на GitHub или none; пусто — чьи угодно"
+          }
+        }
+      }
+    },
+    "New tasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые задачи"
+          }
+        }
+      }
+    },
+    "Wait for me": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждут меня"
+          }
+        }
+      }
+    },
+    "Write the repository as owner/repo.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите репозиторий как owner/repo."
+          }
+        }
+      }
+    },
+    "Task sources": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источники задач"
+          }
+        }
+      }
+    },
+    "Checked %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверено %@"
+          }
+        }
+      }
+    },
+    "Check Now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить сейчас"
+          }
+        }
+      }
+    },
+    "None. GitHub issues can become tasks: add a source in Edit Project…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет. Issues из GitHub могут становиться задачами: добавьте источник в «Изменить проект…»"
+          }
+        }
+      }
+    },
+    "To @%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для @%@"
+          }
+        }
+      }
+    },
+    "Queued for you": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В очереди для вас"
+          }
+        }
+      }
+    },
+    "A fine-grained token that can read issues": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fine-grained токен с правом читать issues"
+          }
+        }
+      }
+    },
+    "Remove Token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить токен"
+          }
+        }
+      }
+    },
+    "Task sources read GitHub issues with it. Public repositories work without one, at a lower rate.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С ним источники задач читают issues из GitHub. Публичные репозитории работают и без него, но с меньшим лимитом запросов."
+          }
+        }
+      }
+    },
+    "GitHub": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub"
+          }
+        }
+      }
+    },
+    "Open the issue": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть issue"
+          }
+        }
+      }
+    },
+    "A new issue came in as this task. Work on it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пришёл новый issue — это эта задача. Займитесь ей."
           }
         }
       }
