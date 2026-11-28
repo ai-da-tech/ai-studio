@@ -30,6 +30,8 @@ final class TaskWorkspace {
     let runs: ProjectRuns
     /// Its launch.json configurations, breakpoints and debug sessions.
     let debugger: ProjectDebugger
+    /// What has changed in its repositories, read again after each agent's turn.
+    let changes = ProjectChanges()
     private(set) var tasks: [ProjectTask] = []
     private(set) var entries: [ProjectTask.ID: [TaskEntry]] = [:]
     private(set) var errorMessage: String?
@@ -187,6 +189,7 @@ final class TaskWorkspace {
     }
 
     private func keep(_ turn: AgentSession.Turn, of taskID: ProjectTask.ID) {
+        changes.refresh()
         let steps = turn.transcript.steps.map { $0.subject.isEmpty ? $0.tool : "\($0.tool) \($0.subject)" }
         perform { try $0.append(TaskEntry(taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.question, answer: turn.transcript.text, steps: steps, error: turn.errorMessage))) }
         guard let task = perform({ try $0.task(taskID) }) ?? nil else { return }

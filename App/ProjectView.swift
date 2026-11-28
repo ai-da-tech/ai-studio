@@ -33,17 +33,22 @@ struct ProjectView: View {
     @AppStorage("ShowsProjectPanel") private var showsPanel = true
     @AppStorage("RunPanelHeight") private var runPanelHeight = 220.0
 
-    private enum Panel: Hashable { case files, project }
+    private enum Panel: Hashable { case files, changes, project }
 
     enum Tab: Hashable {
         case tasks
         case file(URL)
+        /// The diff of a changed file, one tab at a time.
+        case diff
     }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                TabBar(files: files, task: taskID.flatMap(workspace.task), active: $activeTab, close: close)
+                TabBar(files: files, task: taskID.flatMap(workspace.task), diff: workspace.changes.shown, active: $activeTab, close: close) {
+                    workspace.changes.closeDiff()
+                    if activeTab == .diff { activeTab = .tasks }
+                }
                 Spacer(minLength: 8)
                 RunControls(runs: workspace.runs)
                     .padding(.trailing, 10)
@@ -113,6 +118,19 @@ struct ProjectView: View {
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = fileRoots.first {
                 treeSelection = root.appending(path: path)
             }
+            // `-StudioPanel changes|project` picks the side panel; `-StudioDiff <path in the main repository>`
+            // shows that file's diff.
+            switch UserDefaults.standard.string(forKey: "StudioPanel") {
+            case "changes": panel = .changes
+            case "project": panel = .project
+            default: break
+            }
+            if let path = UserDefaults.standard.string(forKey: "StudioDiff") {
+                try? await Task.sleep(for: .seconds(1.5))
+                if let repository = workspace.changes.repositories.first, let file = repository.files.first(where: { $0.path == path }) {
+                    workspace.changes.show(file, in: repository.root)
+                }
+            }
         }
         #endif
         .onChange(of: project.id) {
@@ -121,6 +139,9 @@ struct ProjectView: View {
             treeSelection = nil
         }
         .onChange(of: taskID) { activeTab = .tasks }
+        .onChange(of: workspace.changes.shown?.file.path) { _, path in
+            if path != nil { activeTab = .diff }
+        }
         .task(id: project.id) {
             workspace.mcp.connectIfNeeded()
             workspace.debugger.reveal = { path, _ in
@@ -195,6 +216,13 @@ struct ProjectView: View {
             if case .file(let url) = activeTab {
                 FileViewer(url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url))
             }
+            if activeTab == .diff, let shown = workspace.changes.shown {
+                DiffView(shown: shown, open: shown.file.kind == .deleted ? nil : {
+                    let url = URL(filePath: (shown.root as NSString).appendingPathComponent(shown.file.path))
+                    files.open(url)
+                    activeTab = .file(url)
+                })
+            }
         }
     }
 
@@ -249,6 +277,7 @@ struct ProjectView: View {
             _ = try await host.list(folders[0])
             fileRoots = folders.map { URL(filePath: $0, directoryHint: .isDirectory) }
             rootsError = nil
+            workspace.changes.configure(host: host, roots: folders)
             await workspace.runs.reload(host: host, folders: folders)
             await workspace.debugger.reload(host: host, folders: folders)
             #if DEBUG
@@ -278,6 +307,7 @@ struct ProjectView: View {
         VStack(spacing: 0) {
             Picker("Panel", selection: $panel) {
                 Text("Files").tag(Panel.files)
+                Text("Changes").tag(Panel.changes)
                 Text("Project").tag(Panel.project)
             }
             .pickerStyle(.segmented)
@@ -313,6 +343,9 @@ struct ProjectView: View {
                     .padding(24)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+            case .changes:
+                ChangesPanel(changes: workspace.changes)
+                    .onAppear { workspace.changes.refresh() }
             case .project:
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
@@ -338,8 +371,10 @@ private struct TabBar: View {
     let files: OpenFiles
     /// The task the first tab shows, if one is chosen.
     let task: ProjectTask?
+    let diff: ProjectChanges.Shown?
     @Binding var active: ProjectView.Tab
     let close: ([URL]) -> Void
+    let closeDiff: () -> Void
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -347,6 +382,9 @@ private struct TabBar: View {
                 tab(.tasks, title: task.map { Text(verbatim: $0.title) } ?? Text("Tasks"), symbol: "checklist", closable: nil)
                 ForEach(files.urls, id: \.self) { url in
                     tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: FileEntry(url: url, isFolder: false).symbol, closable: url)
+                }
+                if let diff {
+                    diffTab(diff)
                 }
             }
         }
@@ -358,6 +396,39 @@ private struct TabBar: View {
                     .hidden()
             }
         }
+    }
+
+    /// The diff's tab, in italics as a preview.
+    private func diffTab(_ diff: ProjectChanges.Shown) -> some View {
+        let isActive = active == .diff
+        return HStack(spacing: 6) {
+            Image(systemName: "plusminus")
+                .font(.caption)
+                .foregroundStyle(isActive ? StudioColor.accent : .secondary)
+            Text(verbatim: (diff.file.path as NSString).lastPathComponent)
+                .font(.callout.italic())
+                .foregroundStyle(isActive ? .primary : .secondary)
+                .lineLimit(1)
+            Button(action: closeDiff) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 12, height: 12)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Close the diff")
+        }
+        .padding(.horizontal, 12)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            if isActive { Rectangle().fill(StudioColor.accent).frame(height: 2) }
+        }
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(StudioColor.hairline).frame(width: 1)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { active = .diff }
+        .help(Text(verbatim: diff.file.path))
     }
 
     private func tab(_ tab: ProjectView.Tab, title: Text, symbol: String, closable: URL?) -> some View {

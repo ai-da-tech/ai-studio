@@ -1,0 +1,141 @@
+import Foundation
+
+/// A file changed in a repository's working copy, as `git status` tells it.
+public struct ChangedFile: Hashable, Sendable, Identifiable {
+    public enum Kind: String, Sendable {
+        case modified, added, deleted, renamed, untracked, conflicted
+    }
+
+    /// Relative to the repository.
+    public let path: String
+    /// The path before a rename.
+    public let oldPath: String?
+    public let kind: Kind
+    /// Whether the change is staged (in the index) rather than only in the working copy.
+    public let isStaged: Bool
+    public var id: String { path }
+
+    /// The letter VS Code and JetBrains show: M, A, D, R, U for untracked, ! for a conflict.
+    public var letter: String {
+        switch kind {
+        case .modified: "M"
+        case .added: "A"
+        case .deleted: "D"
+        case .renamed: "R"
+        case .untracked: "U"
+        case .conflicted: "!"
+        }
+    }
+}
+
+/// One line of a diff, with its numbers in the old and the new file.
+public struct DiffLine: Hashable, Sendable {
+    public enum Kind: Sendable {
+        case context, added, removed
+        /// `@@ -1,4 +1,5 @@ func main()`.
+        case hunk
+        /// "\ No newline at end of file" and the like.
+        case note
+    }
+
+    public let kind: Kind
+    public let text: String
+    public let oldNumber: Int?
+    public let newNumber: Int?
+}
+
+public struct FileDiff: Sendable, Equatable {
+    public let lines: [DiffLine]
+    public let isBinary: Bool
+    public var added: Int { lines.count { $0.kind == .added } }
+    public var removed: Int { lines.count { $0.kind == .removed } }
+}
+
+/// What has changed in a repository on the project's host, read with git there.
+public enum GitChanges {
+    /// The working copy's changes against HEAD; empty for a clean one, an error where git or the repository
+    /// isn't there.
+    public static func files(in repository: String, on host: any ProjectHost) async throws -> [ChangedFile] {
+        let result = try await host.run("git status --porcelain=v1 -z --untracked-files=all", in: repository, timeout: .seconds(60))
+        guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return parseStatus(result.output)
+    }
+
+    /// A file's diff against HEAD, staged and not; an untracked file shows whole as added.
+    public static func diff(of file: ChangedFile, in repository: String, on host: any ProjectHost) async throws -> FileDiff {
+        let path = Shell.quote(file.path)
+        let command = switch file.kind {
+        case .untracked: "git diff --no-color --no-index -- /dev/null \(path)"
+        case .added: "git diff --no-color --cached -- \(path)"
+        // A repository without commits has no HEAD to compare with.
+        default: "git rev-parse -q --verify HEAD >/dev/null && git diff --no-color HEAD -M -- \(file.oldPath.map { Shell.quote($0) + " " } ?? "")\(path) || git diff --no-color --cached -- \(path)"
+        }
+        let result = try await host.run(command, in: repository, timeout: .seconds(60))
+        // `git diff --no-index` exits with 1 when the files differ.
+        guard result.status == 0 || result.status == 1 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return parseDiff(result.output)
+    }
+
+    /// `git status --porcelain=v1 -z`: `XY path\0`, a rename followed by its old path.
+    static func parseStatus(_ output: String) -> [ChangedFile] {
+        var fields = output.split(separator: "\0", omittingEmptySubsequences: true).map(String.init)[...]
+        var files: [ChangedFile] = []
+        while let field = fields.popFirst() {
+            guard field.count > 3 else { continue }
+            let index = field.index(field.startIndex, offsetBy: 2)
+            let x = field.first!, y = field[field.index(after: field.startIndex)]
+            let path = String(field[field.index(after: index)...])
+            var oldPath: String?
+            if x == "R" || x == "C" { oldPath = fields.popFirst() }
+            let kind: ChangedFile.Kind
+            switch (x, y) {
+            case ("?", "?"): kind = .untracked
+            case ("U", _), (_, "U"), ("A", "A"), ("D", "D"): kind = .conflicted
+            case ("R", _), ("C", _): kind = .renamed
+            case ("A", _): kind = .added
+            case ("D", _), (_, "D"): kind = .deleted
+            default: kind = .modified
+            }
+            files.append(ChangedFile(path: path, oldPath: oldPath, kind: kind, isStaged: x != " " && x != "?"))
+        }
+        return files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+    }
+
+    /// A unified diff, its headers dropped, each line numbered as in the old and the new file.
+    static func parseDiff(_ output: String) -> FileDiff {
+        var lines: [DiffLine] = []
+        var old = 0, new = 0
+        var inHunk = false
+        for line in output.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.hasPrefix("Binary files ") { return FileDiff(lines: [], isBinary: true) }
+            if line.hasPrefix("@@") {
+                if let match = line.firstMatch(of: /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/) {
+                    old = Int(match.1) ?? 0
+                    new = Int(match.2) ?? 0
+                }
+                inHunk = true
+                lines.append(DiffLine(kind: .hunk, text: String(line), oldNumber: nil, newNumber: nil))
+                continue
+            }
+            guard inHunk else { continue }
+            switch line.first {
+            case "+":
+                lines.append(DiffLine(kind: .added, text: String(line.dropFirst()), oldNumber: nil, newNumber: new))
+                new += 1
+            case "-":
+                lines.append(DiffLine(kind: .removed, text: String(line.dropFirst()), oldNumber: old, newNumber: nil))
+                old += 1
+            case " ":
+                lines.append(DiffLine(kind: .context, text: String(line.dropFirst()), oldNumber: old, newNumber: new))
+                old += 1
+                new += 1
+            case "\\":
+                lines.append(DiffLine(kind: .note, text: String(line.dropFirst(2)), oldNumber: nil, newNumber: nil))
+            default:
+                // The next file's header, or the output's last empty line.
+                inHunk = line.hasPrefix("diff ") ? false : inHunk
+            }
+        }
+        return FileDiff(lines: lines, isBinary: false)
+    }
+}

@@ -1,0 +1,61 @@
+@testable import Environments
+import Foundation
+import Testing
+
+@Suite struct GitChangesTests {
+    @Test func statusNamesEachKindOfChange() {
+        let output = " M Sources/App.swift\0A  new.txt\0R  renamed.swift\0old name.swift\0?? notes/todo.md\0 D gone.c\0UU both.go\0"
+        let files = GitChanges.parseStatus(output)
+        #expect(files.map(\.letter) == ["!", "D", "A", "U", "R", "M"])
+        let renamed = files.first { $0.path == "renamed.swift" }
+        #expect(renamed?.oldPath == "old name.swift" && renamed?.isStaged == true)
+        #expect(files.first { $0.path == "Sources/App.swift" }?.isStaged == false)
+    }
+
+    @Test func diffLinesKeepTheirNumbers() {
+        let output = """
+        diff --git a/main.go b/main.go
+        index 1111111..2222222 100644
+        --- a/main.go
+        +++ b/main.go
+        @@ -3,3 +3,4 @@ import "fmt"
+         func main() {
+        -\tfmt.Println("hi")
+        +\tfmt.Println("hello")
+        +\tfmt.Println("world")
+         }
+        \\ No newline at end of file
+
+        """
+        let diff = GitChanges.parseDiff(output)
+        #expect(diff.lines.map(\.kind) == [.hunk, .context, .removed, .added, .added, .context, .note])
+        #expect(diff.lines[2].oldNumber == 4 && diff.lines[2].newNumber == nil)
+        #expect(diff.lines[4].newNumber == 5 && diff.lines[4].text == "\tfmt.Println(\"world\")")
+        #expect(diff.lines[5].oldNumber == 5 && diff.lines[5].newNumber == 6)
+        #expect(diff.added == 2 && diff.removed == 1)
+        #expect(GitChanges.parseDiff("Binary files /dev/null and b/icon.png differ\n").isBinary)
+    }
+
+    /// A real repository on this Mac: an edit, a new file and a deletion, each with its diff.
+    @Test func aRepositoryShowsItsChanges() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "git-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let path = folder.path(percentEncoded: false)
+        let host = LocalHost()
+        let setup = try await host.run("""
+            git init -q && git config user.email t@example.com && git config user.name T && \
+            printf 'one\\ntwo\\n' > a.txt && printf 'x\\n' > b.txt && git add . && git commit -qm first && \
+            printf 'one\\n2\\n' > a.txt && rm b.txt && printf 'new\\n' > c.txt
+            """, in: path, timeout: .seconds(30))
+        #expect(setup.status == 0, "\(setup.output)")
+        let files = try await GitChanges.files(in: path, on: host)
+        #expect(files.map { "\($0.letter) \($0.path)" } == ["M a.txt", "D b.txt", "U c.txt"])
+        let edit = try await GitChanges.diff(of: files[0], in: path, on: host)
+        #expect(edit.lines.filter { $0.kind != .context && $0.kind != .hunk }.map(\.text) == ["two", "2"])
+        let added = try await GitChanges.diff(of: files[2], in: path, on: host)
+        #expect(added.lines.last == DiffLine(kind: .added, text: "new", oldNumber: nil, newNumber: 1))
+        let deleted = try await GitChanges.diff(of: files[1], in: path, on: host)
+        #expect(deleted.removed == 1)
+    }
+}
