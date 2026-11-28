@@ -5,29 +5,47 @@ import Store
 /// Keeps a project's tasks in step with one of its sources: its open items that match, and the items of
 /// tasks it made earlier that left that list — closed, or no longer matching — read one by one.
 public enum TaskSourceSync {
-    /// The keychain account of the GitHub token.
+    /// Keychain accounts of the trackers' credentials.
     public static let gitHubTokenAccount = "github-token"
+    public static let linearKeyAccount = "linear-api-key"
+    public static func jiraTokenAccount(site: String, email: String) -> String { "jira-token:\(email)@\(URL(string: site)?.host() ?? site)" }
 
     public static func run(
         _ source: TaskSourceConfig, project: Project.ID, tasks: TaskStore,
         vault: any SecretVault = KeychainVault(), transport: @escaping HTTPTransport = urlSessionTransport
     ) async throws -> SourceSyncResult {
+        let reader = try reader(for: source, vault: vault, transport: transport)
+        var items = try await reader.open()
+        let listed = Set(items.map(\.reference))
+        for (reference, task) in try tasks.tasks(from: source.id, in: project) where task.status != .done && !listed.contains(reference) {
+            if let item = try await reader.current(reference) {
+                // Still open but filtered out, as when its label was taken off: it stays as it is.
+                if !item.isOpen { items.append(item) }
+            } else {
+                items.append(SourceItem(reference: reference, title: task.title, details: task.details, url: task.source.url?.absoluteString ?? "", isOpen: false))
+            }
+        }
+        return try tasks.sync(items, from: source, in: project)
+    }
+
+    static func reader(for source: TaskSourceConfig, vault: any SecretVault, transport: @escaping HTTPTransport) throws -> any ItemReader {
+        func secret(_ account: String) -> String? { ((try? vault.read(account)) ?? nil).flatMap { $0.isEmpty ? nil : $0 } }
         switch source.kind {
         case .githubIssues(let repository):
-            let token = (try? vault.read(gitHubTokenAccount)) ?? nil
-            let github = GitHubIssues(repository: repository, token: token, transport: transport)
-            var items = try await github.open(labels: source.labels, assignee: source.assignee)
-            let listed = Set(items.map(\.reference))
-            for (reference, task) in try tasks.tasks(from: source.id, in: project) where task.status != .done && !listed.contains(reference) {
-                guard let number = reference.split(separator: "#").last.flatMap({ Int($0) }) else { continue }
-                if let item = try await github.issue(number) {
-                    // Still open but filtered out, as when its label was taken off: it stays as it is.
-                    if !item.isOpen { items.append(item) }
-                } else {
-                    items.append(SourceItem(reference: reference, title: task.title, details: task.details, url: task.source.url?.absoluteString ?? "", isOpen: false))
-                }
+            return GitHubIssues(repository: repository, token: secret(gitHubTokenAccount), labels: source.labels, assignee: source.assignee, transport: transport)
+        case .githubPullRequests(let repository, let wait):
+            return GitHubPullRequests(api: GitHubAPI(repository: repository, token: secret(gitHubTokenAccount), transport: transport),
+                                      waitingFor: wait, labels: source.labels, assignee: source.assignee)
+        case .githubFailingCI(let repository, let branch):
+            return GitHubFailingCI(api: GitHubAPI(repository: repository, token: secret(gitHubTokenAccount), transport: transport), branch: branch)
+        case .linear(let team):
+            guard let key = secret(linearKeyAccount) else { throw TaskSourceError("Add a Linear API key in Settings → Task Sources.") }
+            return LinearIssues(team: team, labels: source.labels, assignee: source.assignee, apiKey: key, transport: transport)
+        case .jira(let site, let email, let jql):
+            guard let token = secret(jiraTokenAccount(site: site, email: email)) else {
+                throw TaskSourceError("Add the Jira API token for \(email) in Edit Project.")
             }
-            return try tasks.sync(items, from: source, in: project)
+            return try JiraIssues(site: site, email: email, token: token, jql: jql, transport: transport)
         }
     }
 }

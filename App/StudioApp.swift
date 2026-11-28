@@ -113,6 +113,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configured.agentIDs = ["default", "lead", "dev", "review"]
         let editor = ((("~/Sources/ai-da/ai-editor") as NSString).expandingTildeInPath)
         configured.repositories.append(ProjectRepository(name: "ai-editor", source: .folder(path: editor), path: editor))
+        configured.taskSources = [
+            TaskSourceConfig(kind: .githubIssues(repository: "ai-da-tech/ai-studio"), labels: ["ai-studio"], handTo: "dev"),
+            TaskSourceConfig(kind: .githubPullRequests(repository: "ai-da-tech/ai-studio", waitingFor: .review), handTo: "review"),
+            TaskSourceConfig(kind: .githubFailingCI(repository: "ai-da-tech/ai-studio", branch: ""), handTo: "dev"),
+            TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: "project = OPS"), isEnabled: false),
+        ]
         try database.projects.update(configured)
         let task = try database.tasks.add(ProjectTask(projectID: project.id, title: "Cancel stops the whole process group", details: "When an agent's task is cancelled, ProcessRunner must stop the command at once and every process it started; output for the model is clipped at 20 KB."))
         try database.tasks.handOff(task.id, to: "dev", note: "")

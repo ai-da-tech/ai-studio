@@ -22,17 +22,28 @@ struct ProjectSettingsSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             SheetHeader(title: "Edit Project", subtitle: "Its repositories, where it runs, who works on it, which MCP servers they use and where tasks come from")
             Divider()
-            Form {
-                Section {
-                    TextField("Name", text: $draft.name)
+            ScrollViewReader { proxy in
+                Form {
+                    Section {
+                        TextField("Name", text: $draft.name)
+                    }
+                    RepositoriesSection(draft: draft, projects: projects)
+                    EnvironmentSection(draft: draft, projects: projects)
+                    AgentsSection(draft: draft)
+                    MCPSection(draft: draft, projectFolder: project.localFolders.first)
+                    TaskSourcesSection(draft: draft)
+                        .id("sources")
                 }
-                RepositoriesSection(draft: draft, projects: projects)
-                EnvironmentSection(draft: draft, projects: projects)
-                AgentsSection(draft: draft)
-                MCPSection(draft: draft, projectFolder: project.localFolders.first)
-                TaskSourcesSection(draft: draft)
+                .formStyle(.grouped)
+                #if DEBUG
+                // `-StudioEditSources YES` scrolls to the task sources, for screenshots.
+                .task {
+                    guard UserDefaults.standard.bool(forKey: "StudioEditSources") else { return }
+                    try? await Task.sleep(for: .milliseconds(400))
+                    proxy.scrollTo("sources", anchor: .top)
+                }
+                #endif
             }
-            .formStyle(.grouped)
             Divider()
             HStack {
                 if let message = errorMessage ?? projects.errorMessage {

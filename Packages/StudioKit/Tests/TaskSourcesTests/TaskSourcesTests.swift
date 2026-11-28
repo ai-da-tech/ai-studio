@@ -107,8 +107,8 @@ private final class FakeGitHub: Sendable {
         let refusing: HTTPTransport = { request in
             (Data(#"{"message":"Not Found"}"#.utf8), HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!)
         }
-        await #expect(throws: TaskSourceError("404 from GitHub for acme/secret: Not Found A private repository needs a GitHub token in Settings.")) {
-            try await GitHubIssues(repository: "acme/secret", token: nil, transport: refusing).open(labels: [], assignee: nil)
+        await #expect(throws: TaskSourceError("404 from GitHub for acme/secret: Not Found A private repository needs a GitHub token in Settings.", status: 404)) {
+            try await GitHubIssues(repository: "acme/secret", token: nil, transport: refusing).open(pages: 1)
         }
     }
 
@@ -117,7 +117,7 @@ private final class FakeGitHub: Sendable {
         #expect(TaskSourceConfig.gitHubRepository(from: "git@github.com:acme/app.git") == "acme/app")
         #expect(TaskSourceConfig.gitHubRepository(from: "https://github.com/acme/app/") == "acme/app")
         #expect(TaskSourceConfig.gitHubRepository(from: "https://gitlab.com/acme/app") == nil)
-        #expect(TaskSourceConfig(kind: .githubIssues(repository: "acme/app"), labels: ["ai", "bug"], assignee: "ann").title == "acme/app · ai, bug · @ann")
+        #expect(TaskSourceConfig(kind: .githubIssues(repository: "acme/app"), labels: ["ai", "bug"], assignee: "ann").title == "acme/app issues · ai, bug · @ann")
     }
 
     @Test func aProjectKeepsItsSources() throws {
@@ -134,8 +134,8 @@ private final class FakeGitHub: Sendable {
 @Test(.enabled(if: ProcessInfo.processInfo.environment["GITHUB_LIVE_REPO"] != nil), .timeLimit(.minutes(1)))
 func liveGitHubIssues() async throws {
     let environment = ProcessInfo.processInfo.environment
-    let github = GitHubIssues(repository: environment["GITHUB_LIVE_REPO"]!, token: environment["GITHUB_LIVE_TOKEN"])
-    let open = try await github.open(labels: environment["GITHUB_LIVE_LABEL"].map { [$0] } ?? [], assignee: nil, pages: 1)
+    let github = GitHubIssues(repository: environment["GITHUB_LIVE_REPO"]!, token: environment["GITHUB_LIVE_TOKEN"], labels: environment["GITHUB_LIVE_LABEL"].map { [$0] } ?? [])
+    let open = try await github.open(pages: 1)
     #expect(!open.isEmpty)
     #expect(open.allSatisfy { $0.isOpen && $0.url.contains("/issues/") })
     let first = try #require(open.first)

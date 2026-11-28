@@ -5,15 +5,15 @@ import StudioArt
 import SwiftUI
 import TaskSources
 
-/// The project's task sources: GitHub repositories whose open issues, filtered by labels and assignee,
-/// become tasks — queued for the user or given straight to an agent.
+/// The project's task sources: GitHub issues, pull requests and failing CI, Linear and Jira — their open
+/// items become tasks, queued for the user or given straight to an agent.
 struct TaskSourcesSection: View {
     @Bindable var draft: ProjectDraft
 
     var body: some View {
         Section {
             if draft.taskSources.isEmpty {
-                Text("No task sources. GitHub issues can become tasks here, kept in step as they change.")
+                Text("No task sources. Issues, pull requests and failing CI can become tasks here, kept in step as they change.")
                     .foregroundStyle(.secondary)
             }
             ForEach($draft.taskSources) { $source in
@@ -21,29 +21,37 @@ struct TaskSourcesSection: View {
                     draft.taskSources.removeAll { $0.id == source.id }
                 }
             }
-            Button {
-                draft.taskSources.append(TaskSourceConfig(kind: .githubIssues(repository: suggestedRepository)))
+            Menu {
+                Button("GitHub Issues") { add(.githubIssues(repository: suggestedRepository)) }
+                Button("GitHub Pull Requests to Review") { add(.githubPullRequests(repository: suggestedRepository, waitingFor: .review)) }
+                Button("GitHub Pull Requests with Changes Asked") { add(.githubPullRequests(repository: suggestedRepository, waitingFor: .changes)) }
+                Button("Failing GitHub Actions") { add(.githubFailingCI(repository: suggestedRepository, branch: "")) }
+                Divider()
+                Button("Linear Issues") { add(.linear(team: "")) }
+                Button("Jira Issues") { add(.jira(site: "", email: "", jql: "")) }
             } label: {
-                Label("Add GitHub Issues", systemImage: "plus")
+                Label("Add Source", systemImage: "plus")
             }
+            .fixedSize()
         } header: {
             Text("Task Sources")
         } footer: {
-            Text("Checked every five minutes while the project is open. Private repositories need a GitHub token in Settings.")
+            Text("Checked every five minutes while the project is open. GitHub and Linear keys go in Settings → Task Sources.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
     }
 
-    /// The first repository on GitHub that has no source yet.
+    private func add(_ kind: TaskSourceConfig.Kind) {
+        draft.taskSources.append(TaskSourceConfig(kind: kind))
+    }
+
+    /// The project's first repository on GitHub.
     private var suggestedRepository: String {
-        let taken = Set(draft.taskSources.map { source in
-            if case .githubIssues(let repository) = source.kind { repository } else { "" }
-        })
-        return draft.repositories.compactMap { repository -> String? in
+        draft.repositories.compactMap { repository -> String? in
             if case .repository(let url) = repository.source { return TaskSourceConfig.gitHubRepository(from: url) }
             return nil
-        }.first { !taken.contains($0) } ?? ""
+        }.first ?? ""
     }
 }
 
@@ -51,29 +59,33 @@ private struct TaskSourceRow: View {
     @Binding var source: TaskSourceConfig
     let agentIDs: [String]
     let remove: () -> Void
+    @State private var jiraToken = ""
+    @State private var jiraTokenNote: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Toggle(isOn: $source.isEnabled) {
-                    Label("GitHub Issues", systemImage: "exclamationmark.circle")
+                    Label { Text(kindTitle) } icon: { Image(systemName: symbol) }
                 }
                 Spacer()
                 Button(action: remove) { Image(systemName: "minus.circle") }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Remove this source")
             }
-            TextField("Repository", text: repository, prompt: Text(verbatim: "owner/repo"))
-            TextField("Labels", text: labels, prompt: Text("All of them, comma-separated; any issue when empty"))
-            TextField("Assignee", text: assignee, prompt: Text("A GitHub login, or none; anyone’s when empty"))
+            fields
+            if source.takesFilters {
+                TextField("Labels", text: labels, prompt: Text("All of them, comma-separated; any when empty"))
+                TextField(assigneeTitle, text: assignee, prompt: Text(assigneePrompt))
+            }
             Picker("New tasks", selection: $source.handTo) {
                 Text("Wait for me").tag(String?.none)
                 ForEach(agentIDs, id: \.self) { id in
                     Text(verbatim: "@\(id)").tag(Optional(id))
                 }
             }
-            if !isValid {
-                Text("Write the repository as owner/repo.")
+            if let problem {
+                Text(problem)
                     .font(.caption)
                     .foregroundStyle(StudioColor.waiting)
             }
@@ -81,17 +93,101 @@ private struct TaskSourceRow: View {
         .padding(.vertical, 4)
     }
 
-    private var isValid: Bool {
-        guard case .githubIssues(let repository) = source.kind else { return true }
-        let parts = repository.split(separator: "/")
-        return parts.count == 2 && !repository.contains(" ")
+    @ViewBuilder private var fields: some View {
+        switch source.kind {
+        case .githubIssues(let repository):
+            TextField("Repository", text: text(repository, { .githubIssues(repository: Self.repository($0)) }), prompt: Text(verbatim: "owner/repo"))
+        case .githubPullRequests(let repository, let wait):
+            TextField("Repository", text: text(repository, { .githubPullRequests(repository: Self.repository($0), waitingFor: wait) }), prompt: Text(verbatim: "owner/repo"))
+        case .githubFailingCI(let repository, let branch):
+            TextField("Repository", text: text(repository, { .githubFailingCI(repository: Self.repository($0), branch: branch) }), prompt: Text(verbatim: "owner/repo"))
+            TextField("Branch", text: text(branch, { .githubFailingCI(repository: repository, branch: $0.trimmingCharacters(in: .whitespaces)) }), prompt: Text("The default branch when empty"))
+        case .linear(let team):
+            TextField("Team", text: text(team, { .linear(team: $0.trimmingCharacters(in: .whitespaces).uppercased()) }), prompt: Text("Its key, such as ENG"))
+        case .jira(let site, let email, let jql):
+            TextField("Site", text: text(site, { .jira(site: $0.trimmingCharacters(in: .whitespaces), email: email, jql: jql) }), prompt: Text(verbatim: "https://acme.atlassian.net"))
+            TextField("Email", text: text(email, { .jira(site: site, email: $0.trimmingCharacters(in: .whitespaces), jql: jql) }), prompt: Text("The account the token belongs to"))
+            TextField("JQL", text: text(jql, { .jira(site: site, email: email, jql: $0) }), prompt: Text(verbatim: "project = OPS AND labels = ai"))
+            HStack {
+                SecureField("API token", text: $jiraToken, prompt: Text(hasJiraToken ? "Saved in the keychain" : "From id.atlassian.com → Security → API tokens"))
+                Button("Save Token", action: saveJiraToken)
+                    .disabled(jiraToken.isEmpty || site.isEmpty || email.isEmpty)
+            }
+            if let jiraTokenNote {
+                Text(verbatim: jiraTokenNote).font(.caption).foregroundStyle(.secondary)
+            }
+        }
     }
 
-    private var repository: Binding<String> {
-        Binding(
-            get: { if case .githubIssues(let repository) = source.kind { repository } else { "" } },
-            set: { source.kind = .githubIssues(repository: TaskSourceConfig.gitHubRepository(from: $0) ?? $0.trimmingCharacters(in: .whitespaces)) }
-        )
+    private var kindTitle: LocalizedStringKey {
+        switch source.kind {
+        case .githubIssues: "GitHub Issues"
+        case .githubPullRequests(_, .review): "GitHub Pull Requests to Review"
+        case .githubPullRequests(_, .changes): "GitHub Pull Requests with Changes Asked"
+        case .githubFailingCI: "Failing GitHub Actions"
+        case .linear: "Linear Issues"
+        case .jira: "Jira Issues"
+        }
+    }
+
+    private var symbol: String {
+        switch source.kind {
+        case .githubIssues, .linear, .jira: "exclamationmark.circle"
+        case .githubPullRequests: "arrow.triangle.pull"
+        case .githubFailingCI: "xmark.octagon"
+        }
+    }
+
+    private var assigneeTitle: LocalizedStringKey {
+        switch source.kind {
+        case .githubPullRequests(_, .review): "Reviewer"
+        case .githubPullRequests(_, .changes): "Author"
+        default: "Assignee"
+        }
+    }
+
+    private var assigneePrompt: LocalizedStringKey {
+        if case .linear = source.kind { return "me, an email or none; anyone’s when empty" }
+        return "A GitHub login, or none; anyone’s when empty"
+    }
+
+    private var problem: LocalizedStringKey? {
+        switch source.kind {
+        case .githubIssues(let repository), .githubPullRequests(let repository, _), .githubFailingCI(let repository, _):
+            let parts = repository.split(separator: "/")
+            return parts.count == 2 && !repository.contains(" ") ? nil : "Write the repository as owner/repo."
+        case .linear(let team):
+            return team.isEmpty ? "Write the team’s key." : nil
+        case .jira(let site, let email, _):
+            if site.isEmpty || email.isEmpty { return "Write the Jira site and the account’s email." }
+            return hasJiraToken ? nil : "Save the account’s API token."
+        }
+    }
+
+    private var hasJiraToken: Bool {
+        guard case .jira(let site, let email, _) = source.kind, !site.isEmpty, !email.isEmpty else { return false }
+        return ((try? KeychainSecret(account: TaskSourceSync.jiraTokenAccount(site: site, email: email)).read()) ?? nil)?.isEmpty == false
+    }
+
+    private func saveJiraToken() {
+        guard case .jira(let site, let email, _) = source.kind else { return }
+        do {
+            try KeychainSecret(account: TaskSourceSync.jiraTokenAccount(site: site, email: email)).save(jiraToken.trimmingCharacters(in: .whitespacesAndNewlines))
+            jiraToken = ""
+            jiraTokenNote = String(localized: "Saved.")
+        } catch {
+            jiraTokenNote = error.localizedDescription
+        }
+    }
+
+    /// A field over one value of the kind, which `make` puts back.
+    private func text(_ value: String, _ make: @escaping (String) -> TaskSourceConfig.Kind) -> Binding<String> {
+        Binding(get: { value }, set: { source.kind = make($0) })
+    }
+
+    /// `owner/repo`, also from a pasted GitHub address.
+    private static func repository(_ text: String) -> String {
+        TaskSourceConfig.gitHubRepository(from: text) ?? text.trimmingCharacters(in: .whitespaces)
     }
 
     private var labels: Binding<String> {
@@ -134,7 +230,7 @@ struct TaskSourcesStatus: View {
                 }
             }
             if sources.isEmpty {
-                Text("None. GitHub issues can become tasks: add a source in Edit Project…")
+                Text("None. Issues, pull requests and failing CI can become tasks: add a source in Edit Project…")
                     .foregroundStyle(.secondary)
             }
             ForEach(sources) { source in
@@ -176,46 +272,66 @@ struct TaskSourcesStatus: View {
     }
 }
 
-/// The GitHub token task sources read issues with, kept in the keychain.
-struct GitHubSettings: View {
-    @State private var token = ""
-    @State private var hasToken = false
-    @State private var status: String?
-    private let keychain = KeychainSecret(account: TaskSourceSync.gitHubTokenAccount)
-
+/// The keys task sources read trackers with, kept in the keychain: GitHub's token and Linear's API key.
+/// Jira's tokens go with each source, since they belong to a site and an account.
+struct TaskSourceSettings: View {
     var body: some View {
         Form {
-            Section {
-                SecureField("Token", text: $token, prompt: Text(hasToken ? "Saved in the keychain" : "A fine-grained token that can read issues"))
-                    .onSubmit(save)
-                HStack {
-                    Button("Save Token", action: save)
-                        .disabled(token.isEmpty)
-                    if hasToken {
-                        Button("Remove Token", role: .destructive, action: remove)
-                    }
-                    Spacer()
-                    if let status {
-                        Text(verbatim: status).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            } footer: {
-                Text("Task sources read GitHub issues with it. Public repositories work without one, at a lower rate.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            KeychainField(
+                title: "GitHub", account: TaskSourceSync.gitHubTokenAccount,
+                prompt: "A fine-grained token that can read issues, pull requests and Actions",
+                note: "Public repositories work without one, at a lower rate."
+            )
+            KeychainField(
+                title: "Linear", account: TaskSourceSync.linearKeyAccount,
+                prompt: "A personal API key, from Settings → Security & access",
+                note: "Needed for Linear sources."
+            )
         }
         .formStyle(.grouped)
-        .onAppear { hasToken = ((try? keychain.read()) ?? nil)?.isEmpty == false }
+    }
+}
+
+/// A secret typed in, saved to the keychain under `account`, and removable.
+private struct KeychainField: View {
+    let title: LocalizedStringKey
+    let account: String
+    let prompt: LocalizedStringKey
+    let note: LocalizedStringKey
+    @State private var value = ""
+    @State private var isSaved = false
+    @State private var status: String?
+
+    var body: some View {
+        Section {
+            SecureField("Token", text: $value, prompt: Text(isSaved ? "Saved in the keychain" : prompt))
+                .onSubmit(save)
+            HStack {
+                Button("Save Token", action: save)
+                    .disabled(value.isEmpty)
+                if isSaved {
+                    Button("Remove Token", role: .destructive, action: remove)
+                }
+                Spacer()
+                if let status {
+                    Text(verbatim: status).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text(title)
+        } footer: {
+            Text(note).font(.caption).foregroundStyle(.secondary)
+        }
+        .onAppear { isSaved = ((try? KeychainSecret(account: account).read()) ?? nil)?.isEmpty == false }
     }
 
     private func save() {
-        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         do {
-            try keychain.save(trimmed)
-            token = ""
-            hasToken = true
+            try KeychainSecret(account: account).save(trimmed)
+            value = ""
+            isSaved = true
             status = String(localized: "Saved.")
         } catch {
             status = error.localizedDescription
@@ -224,8 +340,8 @@ struct GitHubSettings: View {
 
     private func remove() {
         do {
-            try keychain.delete()
-            hasToken = false
+            try KeychainSecret(account: account).delete()
+            isSaved = false
             status = String(localized: "Removed.")
         } catch {
             status = error.localizedDescription

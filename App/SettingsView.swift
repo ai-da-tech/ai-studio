@@ -11,7 +11,7 @@ struct SettingsView: View {
             Tab("Model", systemImage: "cpu") { ModelSettings() }
             Tab("Agents", systemImage: "person.2") { AgentModelSettings() }
             Tab("Permissions", systemImage: "hand.raised") { PermissionSettings() }
-            Tab("GitHub", systemImage: "arrow.triangle.branch") { GitHubSettings() }
+            Tab("Task Sources", systemImage: "tray.and.arrow.down") { TaskSourceSettings() }
             Tab("Appearance", systemImage: "paintpalette") { AppearanceSettings() }
         }
         .frame(width: 540, height: 420)

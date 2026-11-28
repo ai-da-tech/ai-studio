@@ -314,6 +314,10 @@ final class TaskWorkspace {
     /// its items only queue up; after that, new ones go to the source's agent, if it has one.
     func syncSources() {
         guard let store, !isSyncing else { return }
+        #if DEBUG
+        // The demo's sources are for looking at; they aren't read.
+        if UserDefaults.standard.bool(forKey: "StudioDemo") { return }
+        #endif
         let sources = project.taskSources.filter(\.isEnabled)
         guard !sources.isEmpty else { return }
         isSyncing = true

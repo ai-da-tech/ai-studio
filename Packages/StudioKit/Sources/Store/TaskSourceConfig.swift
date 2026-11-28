@@ -6,6 +6,24 @@ public struct TaskSourceConfig: Identifiable, Hashable, Sendable, Codable {
     public enum Kind: Hashable, Sendable, Codable {
         /// A GitHub repository's issues, as `owner/repo`; pull requests are left out.
         case githubIssues(repository: String)
+        /// A GitHub repository's open pull requests that wait for something: a review, or work on the changes
+        /// a reviewer asked for.
+        case githubPullRequests(repository: String, waitingFor: PullRequestWait)
+        /// GitHub Actions workflows whose latest run on `branch` failed (the default branch when empty);
+        /// a task per workflow, done when it passes again.
+        case githubFailingCI(repository: String, branch: String)
+        /// A Linear team's open issues, by the team's key such as `ENG`.
+        case linear(team: String)
+        /// Jira issues an open-ended JQL query finds on a site such as `https://acme.atlassian.net`, read as
+        /// `email` with an API token from the keychain; done ones are left out.
+        case jira(site: String, email: String, jql: String)
+    }
+
+    public enum PullRequestWait: String, Hashable, Sendable, Codable, CaseIterable {
+        /// Not approved yet: a task to review it.
+        case review
+        /// A reviewer asked for changes: a task to make them.
+        case changes
     }
 
     public var id: UUID
@@ -29,12 +47,25 @@ public struct TaskSourceConfig: Identifiable, Hashable, Sendable, Codable {
 
     /// `owner/repo` and the filter, for lists.
     public var title: String {
+        var text: String
         switch kind {
-        case .githubIssues(let repository):
-            var text = repository
-            if !labels.isEmpty { text += " · " + labels.joined(separator: ", ") }
-            if let assignee { text += " · @" + assignee }
-            return text
+        case .githubIssues(let repository): text = repository + " issues"
+        case .githubPullRequests(let repository, let wait): text = repository + (wait == .review ? " PRs to review" : " PRs with changes asked")
+        case .githubFailingCI(let repository, let branch): text = repository + " CI" + (branch.isEmpty ? "" : " on " + branch)
+        case .linear(let team): text = "Linear " + team
+        case .jira(let site, _, let jql):
+            return "Jira " + (URL(string: site)?.host() ?? site) + (jql.isEmpty ? "" : " · " + jql)
+        }
+        if !labels.isEmpty { text += " · " + labels.joined(separator: ", ") }
+        if let assignee { text += " · @" + assignee }
+        return text
+    }
+
+    /// Whether labels and an assignee narrow this kind of source.
+    public var takesFilters: Bool {
+        switch kind {
+        case .githubIssues, .githubPullRequests, .linear: true
+        case .githubFailingCI, .jira: false
         }
     }
 

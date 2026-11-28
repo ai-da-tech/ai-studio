@@ -70,6 +70,7 @@ public enum TaskSource: Hashable, Sendable, Codable {
     /// The item's short name: `#12` for an issue.
     public var label: String? {
         guard case .item(_, let reference, _) = self else { return nil }
+        if reference.contains("/ci/") { return "CI" }
         return reference.firstIndex(of: "#").map { String(reference[$0...]) } ?? reference
     }
 }
