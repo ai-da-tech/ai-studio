@@ -108,6 +108,12 @@ final class TaskWorkspace {
         let session = AgentSession(agent: agent)
         session.baseTools = { [weak self] in self?.hostTools() ?? BuiltinTools.all() }
         session.workplace = { [weak self] in self?.workplaceText() }
+        session.instructions = { [weak self] in
+            guard let self else { return nil }
+            let folders = ProjectHosts.folders(of: self.project)
+            guard !folders.isEmpty else { return nil }
+            return await ProjectInstructions.load(from: ProjectHosts.host(for: self.project), folders: folders)
+        }
         session.place = { [weak self] in
             guard let self, let folder = ProjectHosts.folders(of: self.project).first else { return nil }
             return (ProjectHosts.host(for: self.project), folder)

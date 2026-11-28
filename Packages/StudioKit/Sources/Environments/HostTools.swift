@@ -1,4 +1,5 @@
 import AgentKit
+import BuiltinTools
 import Foundation
 
 /// The agent's file and shell tools on a project's host, under the names the built-in ones have, so an agent
@@ -185,7 +186,7 @@ private struct RunShell: AgentKit.Tool {
         let folder = tools.resolve(arguments["folder"]?.stringValue ?? ".")
         let seconds = min(max(arguments["timeout_seconds"]?.numberValue.map(Int.init) ?? 120, 1), 1800)
         let result = try await tools.host.run(command, in: folder, timeout: .seconds(seconds))
-        var text = result.output.count > 20_000 ? String(result.output.prefix(20_000)) + "\n[cut]" : result.output
+        var text = clippedOutput(result.output)
         if result.timedOut { text += "\n[stopped after \(seconds) s]" }
         if result.status != 0 { text += "\n[exit status \(result.status)]" }
         return ToolResult(text.isEmpty ? "(no output)" : text, isError: result.status != 0)

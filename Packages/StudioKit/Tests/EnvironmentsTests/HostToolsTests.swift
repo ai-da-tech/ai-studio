@@ -122,3 +122,22 @@ func aRealSSHHostRunsListsReadsAndWrites() async throws {
     #expect(cleanup.status == 0)
     print("ssh home: \(home); entries: \(entries.prefix(5))")
 }
+
+@Suite struct ProjectInstructionsTests {
+    @Test func agentsFileComesFirstAndClaudeFileStandsIn() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "instructions-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let main = root.appending(path: "app"), other = root.appending(path: "lib"), bare = root.appending(path: "docs")
+        for folder in [main, other, bare] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        try "Use Swift 6.".write(to: main.appending(path: "AGENTS.md"), atomically: true, encoding: .utf8)
+        try "Old rules.".write(to: main.appending(path: "CLAUDE.md"), atomically: true, encoding: .utf8)
+        try "Run make test.".write(to: other.appending(path: "CLAUDE.md"), atomically: true, encoding: .utf8)
+
+        let text = try #require(await ProjectInstructions.load(from: LocalHost(), folders: [main.path, other.path, bare.path]))
+        #expect(text.contains("## app/AGENTS.md\n\nUse Swift 6."))
+        #expect(!text.contains("Old rules."))
+        #expect(text.contains("## lib/CLAUDE.md\n\nRun make test."))
+        #expect(!text.contains("docs"))
+        #expect(await ProjectInstructions.load(from: LocalHost(), folders: [bare.path]) == nil)
+    }
+}

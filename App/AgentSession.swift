@@ -37,6 +37,8 @@ final class AgentSession {
 
     /// Where the project is and how to work there, for the agent's instructions; nil outside projects.
     var workplace: () -> String? = { nil }
+    /// The project's instructions for agents (its repositories' `AGENTS.md`), read once per conversation.
+    var instructions: () async -> String? = { nil }
     /// The agent's tools before any of its own: the built-in ones, or those of the project's host.
     var baseTools: () -> [any Tool] = { BuiltinTools.all() }
     /// Who answers the next question.
@@ -60,6 +62,10 @@ final class AgentSession {
     private(set) var approval: Approval?
     /// The conversation so far as the model sees it, so a follow-up continues it.
     private var messages: [ModelMessage] = []
+    /// Bumped when the conversation starts over, so a stopped turn finishing late leaves the new one alone.
+    private var conversationGeneration = 0
+    /// The instructions as read for this conversation; nil until its first question.
+    private var loadedInstructions: String??
     private var task: Task<Void, Never>?
     /// The external agent's ACP session, kept between turns so it remembers them.
     private var external: (any CodingAgentSession)?
@@ -107,15 +113,34 @@ final class AgentSession {
         turns.append(turn)
         let index = turns.count - 1
         isRunning = true
+        let generation = conversationGeneration
         task = Task {
+            var answered = ""
+            var finished = false
+            if loadedInstructions == nil {
+                let read = await instructions()
+                if generation == conversationGeneration { loadedInstructions = .some(read) }
+            }
+            if case let text?? = loadedInstructions { profile.systemPrompt += "\n\n" + text }
             do {
                 for try await event in runtime.run(profile, messages: conversation) {
                     turns[index].transcript.apply(event)
-                    if case .finished(let all) = event { messages = all }
+                    switch event {
+                    case .text(let fragment): answered += fragment
+                    case .finished(let all): messages = all; finished = true
+                    default: break
+                    }
                 }
             } catch is CancellationError {
             } catch {
                 turns[index].errorMessage = error.localizedDescription
+            }
+            if !finished, generation == conversationGeneration {
+                // The question stays in the conversation, with what came of it, so a follow-up has its context;
+                // the steps' tool calls are left out, since some have no results.
+                let note = turns[index].errorMessage.map { "[The answer stopped: \($0)]" } ?? "[The user stopped the answer.]"
+                let text = answered.isEmpty ? note : answered + "\n\n" + note
+                messages = conversation + [ModelMessage(role: .assistant, parts: [.text(text)])]
             }
             isRunning = false
             onTurnFinished(turns[index])
@@ -127,6 +152,8 @@ final class AgentSession {
     func startFresh() {
         stop()
         messages = []
+        conversationGeneration += 1
+        loadedInstructions = nil
         closeExternal()
     }
 

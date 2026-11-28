@@ -22,7 +22,7 @@ public struct ShellTool: Tool {
         let directory = resolvePath(arguments.optionalString("directory") ?? "~")
         let seconds = min(600, max(1, arguments.optionalInt("timeout") ?? 120))
         // A login shell, so PATH holds Homebrew and the user's other tools as in Terminal.
-        let result = try await ProcessRunner.run("/bin/zsh", ["-l", "-c", command], in: directory, timeout: .seconds(seconds))
+        let result = try await ProcessRunner.run("/bin/zsh", ["-l", "-c", command], in: directory, timeout: .seconds(seconds), limit: 20_000)
         var text = result.output.isEmpty ? "(no output)" : result.output
         if result.timedOut { text += "\n[stopped after \(seconds) s]" }
         return ToolResult("exit \(result.status)\n\(text)", isError: result.status != 0)

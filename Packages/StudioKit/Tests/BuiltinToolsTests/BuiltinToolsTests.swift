@@ -77,6 +77,47 @@ private func scratchFolder() throws -> URL {
         #expect(result.content.contains("stopped after 1 s"))
     }
 
+    @Test func aTimeoutStopsWhatTheCommandStarted() async throws {
+        let folder = try scratchFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pidFile = folder.appending(path: "pid").path
+        let result = try await ProcessRunner.run(
+            "/bin/sh", ["-c", "sleep 30 & echo $! > '\(pidFile)'; wait"], timeout: .seconds(1)
+        )
+        #expect(result.timedOut)
+        let pid = try #require(Int32(String(contentsOfFile: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(kill(pid, 0) != 0, "the background sleep outlived its shell")
+    }
+
+    @Test func cancellingStopsTheCommandAtOnce() async throws {
+        let clock = ContinuousClock()
+        let started = clock.now
+        let task = Task { try await ProcessRunner.run("/bin/sh", ["-c", "sleep 30"], timeout: .seconds(60)) }
+        try await Task.sleep(for: .milliseconds(300))
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(clock.now - started < .seconds(5))
+    }
+
+    @Test func longOutputKeepsItsStartAndEnd() async throws {
+        let result = try await ProcessRunner.run(
+            "/bin/sh", ["-c", "echo FIRST; yes middle | head -n 20000; echo LAST"], limit: 2_000
+        )
+        #expect(result.output.hasPrefix("FIRST"))
+        #expect(result.output.hasSuffix("LAST\n"))
+        #expect(result.output.contains("bytes of output left out"))
+        #expect(result.output.utf8.count < 2_200)
+    }
+
+    @Test func clippedOutputFitsTheLimit() {
+        #expect(clippedOutput("short") == "short")
+        let long = "A" + String(repeating: "x", count: 50_000) + "Z"
+        let clipped = clippedOutput(long)
+        #expect(clipped.hasPrefix("A") && clipped.hasSuffix("Z"))
+        #expect(clipped.contains("30002 bytes of output left out"))
+    }
+
     @Test func everyToolHasAUniqueName() {
         let names = BuiltinTools.all().map(\.spec.name)
         #expect(Set(names).count == names.count)

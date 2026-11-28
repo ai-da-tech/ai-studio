@@ -49,17 +49,75 @@ package func truncated(_ text: String, limit: Int = 100_000) -> String {
     return prefix + "\n… [cut at \(limit) bytes]"
 }
 
+/// A command's output as a model gets it: at most `limit` bytes, keeping the start and the larger end —
+/// where errors and summaries usually are — with a note of how much was left out between them.
+package func clippedOutput(_ text: String, limit: Int = 20_000) -> String {
+    let bytes = Data(text.utf8)
+    guard bytes.count > limit else { return text }
+    let head = limit / 4, tail = limit - head
+    let start = String(decoding: bytes.prefix(head), as: UTF8.self)
+    let end = String(decoding: bytes.suffix(tail), as: UTF8.self)
+    return start + "\n… [\(bytes.count - limit) bytes of output left out] …\n" + end
+}
+
 package struct ProcessOutput: Sendable {
     package let status: Int32
     package let output: String
     package let timedOut: Bool
 }
 
+/// Output kept while a program runs: up to half the limit from the start and the latest half,
+/// so a long log keeps both its beginning and its end.
+struct OutputBuffer {
+    let limit: Int
+    private var head = Data()
+    private var tail = Data()
+    private var dropped = 0
+
+    init(limit: Int) { self.limit = limit }
+
+    mutating func append(_ chunk: Data) {
+        var chunk = chunk[...]
+        let room = limit / 2 - head.count
+        if room > 0 {
+            head.append(chunk.prefix(room))
+            chunk = chunk.dropFirst(room)
+        }
+        guard !chunk.isEmpty else { return }
+        tail.append(chunk)
+        let keep = limit - limit / 2
+        if tail.count > keep {
+            dropped += tail.count - keep
+            tail = Data(tail.suffix(keep))
+        }
+    }
+
+    var text: String {
+        guard dropped > 0 else { return String(decoding: head + tail, as: UTF8.self) }
+        return String(decoding: head, as: UTF8.self) + "\n… [\(dropped) bytes of output left out] …\n"
+            + String(decoding: tail, as: UTF8.self)
+    }
+}
+
 /// Runs a program and collects its standard output and error together.
 package enum ProcessRunner {
-    /// `Process` is not `Sendable`; this box hands it to the timeout task, which only reads and terminates it.
+    /// `Process` is not `Sendable`; this box hands it to the timeout and cancellation, which only read and signal it.
     private final class ProcessBox: @unchecked Sendable {
         let process = Process()
+        let stopped = Mutex(false)
+
+        /// Stops the program and everything it started: `Process` puts the child in a process group of its own,
+        /// so the group gets SIGTERM, then SIGKILL two seconds later if anything is still there.
+        func stop() {
+            guard process.isRunning, stopped.withLock({ was in defer { was = true }; return !was }) else { return }
+            let pid = process.processIdentifier
+            if getpgid(pid) == pid { kill(-pid, SIGTERM) } else { process.terminate() }
+            Task { [self] in
+                try? await Task.sleep(for: .seconds(2))
+                kill(-pid, SIGKILL)
+                if process.isRunning { kill(pid, SIGKILL) }
+            }
+        }
     }
 
     /// Where Homebrew and other package managers put command-line tools; apps started from the Dock don't have it.
@@ -70,6 +128,9 @@ package enum ProcessRunner {
         return (personal + ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]).joined(separator: ":")
     }()
 
+    /// Runs `executable` to its end. At `timeout` it and what it started are stopped and `timedOut` is set;
+    /// when the calling task is cancelled they are stopped too, and the call throws `CancellationError`.
+    /// Output beyond `limit` bytes keeps its start and its end.
     package static func run(
         _ executable: String,
         _ arguments: [String],
@@ -79,6 +140,7 @@ package enum ProcessRunner {
         limit: Int = 100_000,
         input: Data? = nil
     ) async throws -> ProcessOutput {
+        try Task.checkCancellation()
         let box = ProcessBox()
         let process = box.process
         process.executableURL = URL(fileURLWithPath: executable)
@@ -92,46 +154,52 @@ package enum ProcessRunner {
         process.standardError = pipe
         let inputPipe = input.map { _ in Pipe() }
         process.standardInput = inputPipe ?? FileHandle.nullDevice
-        let buffer = Mutex(Data())
+        let buffer = Mutex(OutputBuffer(limit: limit))
         let timedOut = Mutex(false)
         pipe.fileHandleForReading.readabilityHandler = { handle in
             let chunk = handle.availableData
-            buffer.withLock { data in if data.count < limit { data.append(chunk) } }
+            buffer.withLock { $0.append(chunk) }
         }
-        return try await withCheckedThrowingContinuation { continuation in
-            process.terminationHandler = { finished in
-                pipe.fileHandleForReading.readabilityHandler = nil
-                let rest = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
-                let data = buffer.withLock { data in
-                    if data.count < limit { data.append(rest) }
-                    return data
+        let result: ProcessOutput = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let timer = Mutex<Task<Void, Never>?>(nil)
+                process.terminationHandler = { finished in
+                    timer.withLock { $0?.cancel() }
+                    pipe.fileHandleForReading.readabilityHandler = nil
+                    let rest = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
+                    let text = buffer.withLock { buffer in
+                        buffer.append(rest)
+                        return buffer.text
+                    }
+                    continuation.resume(returning: ProcessOutput(
+                        status: finished.terminationStatus, output: text, timedOut: timedOut.withLock { $0 }
+                    ))
                 }
-                continuation.resume(returning: ProcessOutput(
-                    status: finished.terminationStatus,
-                    output: truncated(String(decoding: data, as: UTF8.self), limit: limit),
-                    timedOut: timedOut.withLock { $0 }
-                ))
-            }
-            do {
-                try process.run()
-                if let inputPipe, let input {
-                    // What the program reads, then the end of it.
-                    try? inputPipe.fileHandleForWriting.write(contentsOf: input)
-                    try? inputPipe.fileHandleForWriting.close()
+                do {
+                    try process.run()
+                    if let inputPipe, let input {
+                        // What the program reads, then the end of it.
+                        try? inputPipe.fileHandleForWriting.write(contentsOf: input)
+                        try? inputPipe.fileHandleForWriting.close()
+                    }
+                } catch {
+                    process.terminationHandler = nil
+                    pipe.fileHandleForReading.readabilityHandler = nil
+                    continuation.resume(throwing: error)
+                    return
                 }
-            } catch {
-                process.terminationHandler = nil
-                pipe.fileHandleForReading.readabilityHandler = nil
-                continuation.resume(throwing: error)
-                return
-            }
-            Task {
-                try? await Task.sleep(for: timeout)
-                if box.process.isRunning {
+                timer.withLock { $0 = Task {
+                    guard (try? await Task.sleep(for: timeout)) != nil, box.process.isRunning else { return }
                     timedOut.withLock { $0 = true }
-                    box.process.terminate()
-                }
+                    box.stop()
+                } }
+                // Cancelled while starting: the handler below ran before there was a process to stop.
+                if Task.isCancelled { box.stop() }
             }
+        } onCancel: {
+            box.stop()
         }
+        try Task.checkCancellation()
+        return result
     }
 }
