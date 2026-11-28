@@ -86,7 +86,9 @@ private func scratchFolder() throws -> URL {
         )
         #expect(result.timedOut)
         let pid = try #require(Int32(String(contentsOfFile: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
-        try await Task.sleep(for: .milliseconds(300))
+        // The group got SIGTERM at the timeout; under load the process may take a moment to go.
+        let deadline = ContinuousClock.now + .seconds(3)
+        while kill(pid, 0) == 0, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
         #expect(kill(pid, 0) != 0, "the background sleep outlived its shell")
     }
 
