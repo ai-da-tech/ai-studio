@@ -87,7 +87,7 @@ final class AgentSession {
             return
         }
         var turn = Turn(agentID: agent.id, question: question)
-        let provider = ProviderSettings.provider
+        let (provider, model) = ProviderSettings.choice(for: agent.id)
         let apiKey = try? provider.keychain.read()
         if provider.needsKey, (apiKey ?? "").isEmpty {
             turn.errorMessage = String(localized: "Add an API key for \(provider.title) in Settings.")
@@ -95,7 +95,7 @@ final class AgentSession {
             return
         }
         var profile = agent
-        profile.model = ProviderSettings.model(for: provider)
+        profile.model = model
         if let workplace = workplace() {
             profile.systemPrompt += "\n\n" + workplace
         }

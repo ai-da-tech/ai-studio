@@ -2454,16 +2454,6 @@
         }
       }
     },
-    "Every agent uses the model chosen in Settings for now; a provider and model per agent arrive with stage 3.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Пока все агенты используют модель из настроек; свой провайдер и модель у каждого агента появятся на этапе 3."
-          }
-        }
-      }
-    },
     "All built-in tools": {
       "localizations": {
         "ru": {
@@ -3950,6 +3940,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Пришёл новый issue — это эта задача. Займитесь ей."
+          }
+        }
+      }
+    },
+    "Each agent uses the model chosen in Settings → Model, unless Settings → Agents gives it its own.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый агент работает на модели из Настройки → Модель, если в Настройки → Агенты ему не задана своя."
+          }
+        }
+      }
+    },
+    "Same as for all": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как у всех"
+          }
+        }
+      }
+    },
+    "Add an API key for %@ in the Model tab.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте API-ключ для %@ на вкладке «Модель»."
+          }
+        }
+      }
+    },
+    "An agent without its own model uses the one from the Model tab. A cheap model is enough for @review.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент без своей модели работает на модели с вкладки «Модель». Для @review хватит дешёвой."
           }
         }
       }

@@ -70,6 +70,25 @@ enum ProviderSettings {
         let stored = UserDefaults.standard.string(forKey: modelKey(for: provider)) ?? ""
         return stored.isEmpty ? provider.defaultModel : stored
     }
+
+    // MARK: Per agent
+
+    /// An agent's own provider; none means it uses the one chosen for all.
+    static func agentProviderKey(_ agentID: String) -> String { "agent.\(agentID).provider" }
+    /// An agent's own model on its provider; empty means that provider's model from the Model tab.
+    static func agentModelKey(_ agentID: String) -> String { "agent.\(agentID).model" }
+
+    static func ownProvider(for agentID: String) -> ProviderKind? {
+        UserDefaults.standard.string(forKey: agentProviderKey(agentID)).flatMap(ProviderKind.init)
+    }
+
+    /// The provider and model an agent works with: its own when set, else the ones chosen for all —
+    /// so the reviewer can run on a cheaper model than the one who codes.
+    static func choice(for agentID: String) -> (provider: ProviderKind, model: String) {
+        guard let own = ownProvider(for: agentID) else { return (provider, model(for: provider)) }
+        let stored = (UserDefaults.standard.string(forKey: agentModelKey(agentID)) ?? "").trimmingCharacters(in: .whitespaces)
+        return (own, stored.isEmpty ? model(for: own) : stored)
+    }
 }
 
 /// Tools the user allowed for a whole agent. Kept in user defaults until the Store module holds settings.

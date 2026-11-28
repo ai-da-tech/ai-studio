@@ -135,7 +135,7 @@ struct AgentsPage: View {
                 .frame(maxWidth: 980)
                 .frame(maxWidth: .infinity)
                 .padding(20)
-                note("Every agent uses the model chosen in Settings for now; a provider and model per agent arrive with stage 3.")
+                note("Each agent uses the model chosen in Settings → Model, unless Settings → Agents gives it its own.")
                     .padding(.horizontal, 20)
                 ExternalAgentsSection()
                     .frame(maxWidth: 980)
@@ -166,7 +166,7 @@ private struct AgentCard: View {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
                 GridRow {
                     Text("Model").foregroundStyle(.secondary)
-                    Text(verbatim: ProviderSettings.model(for: ProviderSettings.provider))
+                    Text(verbatim: ProviderSettings.choice(for: agent.id).model)
                 }
                 GridRow {
                     Text("Tools").foregroundStyle(.secondary)
