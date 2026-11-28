@@ -4,6 +4,7 @@ import Debugging
 import Environments
 import Foundation
 import Observation
+import Running
 
 /// A project's debugging: the configurations of its `launch.json` files, its breakpoints (kept between
 /// launches) and its debug sessions. Kept with the workspace, like runs.
@@ -133,20 +134,57 @@ final class ProjectDebugger {
 
     /// Starts the chosen configuration or compound; its pre-launch task runs first through `runs`.
     func start(_ name: String, runs: ProjectRuns) {
+        Task { _ = try? await launch(name, runs: runs) }
+    }
+
+    /// Starts a configuration or compound as `start` does and returns its session — a compound's first —
+    /// once there is one, after the pre-launch task.
+    @discardableResult
+    func launch(_ name: String, runs: ProjectRuns) async throws -> DebugRun {
         chosenName = name
+        let members: [DebugConfiguration]
+        let first: String?
         if let compound = compounds.first(where: { $0.name == name }) {
-            Task {
-                guard await runFirst(compound.preLaunchTask, runs: runs) else { return }
-                for member in compound.configurations {
-                    if let configuration = configurations.first(where: { $0.name == member }) { begin(configuration) }
-                }
-            }
+            members = compound.configurations.compactMap { member in configurations.first { $0.name == member } }
+            first = compound.preLaunchTask
         } else if let configuration = configurations.first(where: { $0.name == name }) {
-            Task {
-                guard await runFirst(configuration.preLaunchTask, runs: runs) else { return }
-                begin(configuration)
-            }
+            members = [configuration]
+            first = configuration.preLaunchTask
+        } else {
+            throw HostFailure("There is no debug configuration “\(name)”; list_debug_configurations gives their names.")
         }
+        guard await runFirst(first, runs: runs) else {
+            if let failed = sessions.last, failed.name == first, !failed.isLive { return failed }
+            throw HostFailure("The task “\(first ?? "")” to run first failed; read_run_output shows why.")
+        }
+        guard !members.isEmpty else { throw HostFailure("The compound “\(name)” names no configuration in launch.json.") }
+        return members.map { begin($0) }[0]
+    }
+
+    /// Debugs a file's entry point as the editor's Debug item does: `function` names a test or benchmark,
+    /// otherwise its `main`, otherwise its first.
+    func launchEntry(file: String, function: String?) async throws -> DebugRun {
+        let fileName = (file as NSString).lastPathComponent
+        let text = String(decoding: try await host.read(file), as: UTF8.self)
+        let entries = EntryPoints.find(fileName: fileName, text: text)
+        let entry = if let function { entries.first { $0.name == function } } else { entries.first { $0.kind == .main } ?? entries.first }
+        guard let entry else {
+            throw HostFailure(function.map { "\(fileName) has no test or function “\($0)” to debug." } ?? "\(fileName) has no main or test to debug.")
+        }
+        guard let configuration = DebugConfiguration.entry(entry, folder: (file as NSString).deletingLastPathComponent, file: fileName) else {
+            throw HostFailure("AI Studio can debug Go and Python files this way; for others, a launch.json configuration.")
+        }
+        return begin(configuration)
+    }
+
+    /// A session by name, or the latest — live first.
+    func session(named name: String?) -> DebugRun? {
+        guard let name else { return sessions.last(where: \.isLive) ?? sessions.last }
+        return sessions.last { $0.name == name }
+    }
+
+    func setBreakpoint(_ path: String, line: Int, enabled: Bool) {
+        if (breakpoints[path]?.contains(line) ?? false) != enabled { toggleBreakpoint(path, line: line) }
     }
 
     /// Runs a `tasks.json` task and waits for it; false when it fails or isn't there.
@@ -170,7 +208,8 @@ final class ProjectDebugger {
         begin(configuration)
     }
 
-    private func begin(_ configuration: DebugConfiguration) {
+    @discardableResult
+    private func begin(_ configuration: DebugConfiguration) -> DebugRun {
         // A configuration already being debugged starts over.
         if let old = sessions.first(where: { $0.configuration?.name == configuration.name }) {
             old.stop()
@@ -181,6 +220,7 @@ final class ProjectDebugger {
         sessions.append(run)
         shownSessionID = run.id
         run.start(on: host, breakpoints: breakpointsForDebugger)
+        return run
     }
 
     func close(_ run: DebugRun) {
@@ -219,6 +259,8 @@ final class DebugRun: Identifiable {
     private(set) var frames: [DebugFrame] = []
     private(set) var selectedFrame: DebugFrame?
     private(set) var scopes: [VariableNode] = []
+    /// How many times the program has stopped, so an agent's step can wait for the next stop.
+    private(set) var stops = 0
     private var session: DebugSession?
     /// Called when the place shown — the selected frame — changes.
     var changed: () -> Void = {}
@@ -269,6 +311,7 @@ final class DebugRun: Identifiable {
         case "stopped":
             let thread = event.body["threadId"]?.numberValue.map(Int.init)
             state = .stopped(reason: event.body["description"]?.stringValue ?? event.body["reason"]?.stringValue ?? "")
+            stops += 1
             await refresh(thread: thread)
         case "continued":
             state = .running
@@ -323,10 +366,21 @@ final class DebugRun: Identifiable {
     }
 
     func step(_ step: DebugSession.Step) {
-        guard let session else { return }
-        let thread = stoppedThread ?? threads.first?.id ?? 1
         Task {
-            do { try await session.step(step, thread: thread) } catch { append(error.localizedDescription + "\n") }
+            do { try await perform(step) } catch { append(error.localizedDescription + "\n") }
+        }
+    }
+
+    /// Steps, continues or pauses. A moved-on program runs until the adapter says it stopped again;
+    /// not every adapter says `continued`, so the stop is cleared here.
+    func perform(_ step: DebugSession.Step) async throws {
+        guard let session else { throw HostFailure("The session hasn’t started.") }
+        let thread = stoppedThread ?? threads.first?.id ?? 1
+        let before = stops
+        try await session.step(step, thread: thread)
+        if step != .pause, isStopped, stops == before {
+            state = .running
+            clearStop()
         }
     }
 
@@ -337,6 +391,47 @@ final class DebugRun: Identifiable {
         Task {
             do { append(try await session.evaluate(expression, frame: frame) + "\n") } catch { append(error.localizedDescription + "\n") }
         }
+    }
+
+    /// Evaluates in the selected frame, or the top one, with the question and answer in the console.
+    func evaluateForAgent(_ expression: String) async throws -> String {
+        guard let session else { throw HostFailure("The session hasn’t started.") }
+        append("> \(expression)\n")
+        do {
+            let value = try await session.evaluate(expression, frame: selectedFrame?.id ?? frames.first?.id)
+            append(value + "\n")
+            return value
+        } catch {
+            append(error.localizedDescription + "\n")
+            throw error
+        }
+    }
+
+    var agentStatus: DebugStatus {
+        let state: DebugStatus.State = switch self.state {
+        case .starting: .starting
+        case .running: .running
+        case .stopped(let reason): .stopped(reason: reason)
+        case .ended: .ended
+        case .failed(let message): .failed(message)
+        }
+        return DebugStatus(name: name, state: state, stops: stops)
+    }
+
+    /// The state, and while stopped the stack and the top frame's variables, read afresh from the adapter.
+    func agentSnapshot() async -> DebugSnapshot {
+        let console = String(console.suffix(4_000))
+        guard isStopped, let session, let thread = stoppedThread ?? threads.first?.id else {
+            return DebugSnapshot(status: agentStatus, console: console)
+        }
+        let frames = (try? await session.stackTrace(thread: thread, levels: 30)) ?? []
+        var scopes: [DebugScopeValues] = []
+        if let top = frames.first(where: { $0.path != nil }) ?? frames.first {
+            for scope in (try? await session.scopes(frame: top.id)) ?? [] where !scope.expensive {
+                scopes.append(DebugScopeValues(name: scope.name, variables: (try? await session.variables(scope.reference)) ?? []))
+            }
+        }
+        return DebugSnapshot(status: agentStatus, thread: thread, frames: frames, scopes: scopes, console: console)
     }
 
     func setBreakpoints(_ path: String, lines: [Int]) {
@@ -388,5 +483,56 @@ final class VariableNode: Identifiable {
         guard hasChildren, children == nil else { return }
         let variables = (try? await session.variables(reference)) ?? []
         children = variables.map { VariableNode(name: $0.name, value: $0.value, type: $0.type, reference: $0.reference, session: session) }
+    }
+}
+
+/// The debug panel as agents' debugging tools see it.
+struct AgentDebugController: DebugController {
+    let debugger: ProjectDebugger
+    let runs: ProjectRuns
+
+    @MainActor func configurations() async -> [String] {
+        debugger.compounds.map(\.name) + debugger.configurations.map(\.name)
+    }
+
+    @MainActor func start(_ target: DebugTarget) async throws -> String {
+        runs.panelTab = .debug
+        runs.showsPanel = true
+        let run = switch target {
+        case .configuration(let name): try await debugger.launch(name, runs: runs)
+        case .entry(let file, let function): try await debugger.launchEntry(file: file, function: function)
+        }
+        return run.name
+    }
+
+    @MainActor func status(_ session: String?) async -> DebugStatus? {
+        debugger.session(named: session)?.agentStatus
+    }
+
+    @MainActor func snapshot(_ session: String?) async -> DebugSnapshot? {
+        guard let run = debugger.session(named: session) else { return nil }
+        return await run.agentSnapshot()
+    }
+
+    @MainActor func breakpoints() async -> [String: [Int]] {
+        debugger.breakpoints.mapValues { $0.sorted() }
+    }
+
+    @MainActor func setBreakpoint(_ path: String, line: Int, enabled: Bool) async {
+        debugger.setBreakpoint(path, line: line, enabled: enabled)
+    }
+
+    @MainActor func step(_ step: DebugSession.Step, session: String?) async throws {
+        guard let run = debugger.session(named: session), run.isLive else { throw HostFailure("No debug session is running.") }
+        try await run.perform(step)
+    }
+
+    @MainActor func evaluate(_ expression: String, session: String?) async throws -> String {
+        guard let run = debugger.session(named: session), run.isLive else { throw HostFailure("No debug session is running.") }
+        return try await run.evaluateForAgent(expression)
+    }
+
+    @MainActor func stop(_ session: String?) async {
+        if let run = debugger.session(named: session) { debugger.close(run) }
     }
 }

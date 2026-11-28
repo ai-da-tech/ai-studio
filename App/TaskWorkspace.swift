@@ -1,6 +1,7 @@
 import AgentClients
 import AgentKit
 import BuiltinTools
+import Debugging
 import Environments
 import Foundation
 import Observation
@@ -211,7 +212,11 @@ final class TaskWorkspace {
         }
         let host = HostTools(host: ProjectHosts.host(for: project), place: place, folders: ProjectHosts.folders(of: project))
         let runTools = RunTools(controller: AgentRunController(runs: runs), isSandbox: place == .sandbox)
-        return BuiltinTools.all().filter { !HostTools.names.contains($0.spec.name) } + host.all + runTools.all
+        let debugTools = DebugTools(
+            controller: AgentDebugController(debugger: debugger, runs: runs),
+            root: ProjectHosts.folders(of: project).first ?? "/", isSandbox: place == .sandbox
+        )
+        return BuiltinTools.all().filter { !HostTools.names.contains($0.spec.name) } + host.all + runTools.all + debugTools.all
     }
 
     /// Where the project is, for the agent's instructions.
