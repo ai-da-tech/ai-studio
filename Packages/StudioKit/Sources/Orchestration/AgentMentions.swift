@@ -62,3 +62,44 @@ public struct AskAgentTool: Tool {
         }
     }
 }
+
+/// Lets an agent pass the conversation on: when its answer ends, the named agent takes over with the note
+/// as its instruction, as when the user writes `@name`.
+public struct HandOffTool: Tool {
+    /// Records the hand-off; the conversation carries it out when the turn ends.
+    public typealias Record = @Sendable (_ agent: String, _ note: String) async -> Void
+
+    let agents: [String]
+    let record: Record
+
+    public init(agents: [String], record: @escaping Record) {
+        self.agents = agents
+        self.record = record
+    }
+
+    public var spec: ToolSpec {
+        ToolSpec(
+            name: "hand_off",
+            description: "Pass this conversation to another agent when you finish this answer, such as to @review once the code is done. It sees the whole conversation; the note says what to do. Agents: \(agents.map { "@" + $0 }.joined(separator: ", ")).",
+            inputSchema: .object([
+                "type": .string("object"),
+                "properties": .object([
+                    "agent": .object(["type": .string("string"), "description": .string("Its handle.")]),
+                    "note": .object(["type": .string("string"), "description": .string("What it should do.")]),
+                ]),
+                "required": .array([.string("agent"), .string("note")]),
+            ]),
+            risk: .read
+        )
+    }
+
+    public func call(_ arguments: JSONValue) async throws -> ToolResult {
+        let handle = (arguments["agent"]?.stringValue ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "@ "))
+        guard let agent = agents.first(where: { $0.caseInsensitiveCompare(handle) == .orderedSame }) else {
+            return ToolResult("No agent @\(handle). Agents: \(agents.map { "@" + $0 }.joined(separator: ", ")).", isError: true)
+        }
+        let note = (arguments["note"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        await record(agent, note)
+        return ToolResult("@\(agent) takes over when you finish this answer; end it now.")
+    }
+}

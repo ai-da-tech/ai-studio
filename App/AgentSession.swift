@@ -42,6 +42,14 @@ final class AgentSession {
     var instructions: () async -> String? = { nil }
     /// The agents this one may ask with `ask_agent`, besides itself; the built-in ones only.
     var consultants: () -> [AgentProfile] = { [] }
+    /// Passes the conversation to another agent with a note, after an agent's `hand_off`; by default the next
+    /// agent just takes the next turn here. A task records it in its history instead.
+    var onHandOff: ((AgentProfile, String) -> Void)?
+    /// A hand-off asked for during the running turn.
+    private var pendingHandOff: (agent: String, note: String)?
+    /// Hand-offs in a row since the user last wrote, to stop agents passing it round for ever.
+    private var handOffsInARow = 0
+    static let handOffLimit = 3
     /// The agent's tools before any of its own: the built-in ones, or those of the project's host.
     var baseTools: () -> [any Tool] = { BuiltinTools.all() }
     /// Who answers the next question.
@@ -80,9 +88,11 @@ final class AgentSession {
         self.agent = agent
     }
 
-    func ask(_ question: String) {
+    /// `byAgent` when another agent's `hand_off` asks, so hand-offs in a row are counted until the user writes.
+    func ask(_ question: String, byAgent: Bool = false) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isRunning, !question.isEmpty else { return }
+        if !byAgent { handOffsInARow = 0 }
         if let agent = ExternalAgents.shared.agent(for: self.agent) {
             askExternal(question) { try await self.externalSession(agent) }
             return
@@ -113,6 +123,11 @@ final class AgentSession {
         // `@lead` runs goals with task tools, so it isn't one to ask; nor are external agents.
         let others = consultants().filter { $0.id != agent.id && $0.id != "lead" && !$0.model.hasPrefix("acp:") && !$0.model.hasPrefix("cli:") }
         var consulting: [any Tool] = []
+        if !others.isEmpty, handOffsInARow < Self.handOffLimit {
+            consulting.append(HandOffTool(agents: others.map(\.id)) { [weak self] handle, note in
+                await MainActor.run { self?.pendingHandOff = (handle, note) }
+            })
+        }
         if !others.isEmpty {
             consulting.append(AskAgentTool(agents: others.map { ($0.id, AgentsSection.modelSummary($0.id)) }) { [weak self] handle, question in
                 guard let self else { throw CancellationError() }
@@ -162,6 +177,13 @@ final class AgentSession {
             }
             isRunning = false
             onTurnFinished(turns[index])
+            if let handOff = pendingHandOff, finished, let next = consultants().first(where: { $0.id == handOff.agent }) {
+                pendingHandOff = nil
+                handOffsInARow += 1
+                let note = handOff.note.isEmpty ? String(localized: "Take over from here.") : handOff.note
+                if let onHandOff { onHandOff(next, note) } else { agent = next; ask(note, byAgent: true) }
+            }
+            pendingHandOff = nil
         }
     }
 

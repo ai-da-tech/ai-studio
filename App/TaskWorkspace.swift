@@ -129,6 +129,10 @@ final class TaskWorkspace {
         session.baseTools = { [weak self] in self?.hostTools() ?? BuiltinTools.all() }
         session.workplace = { [weak self] in self?.workplaceText() }
         session.consultants = { [weak self] in self?.agents ?? [] }
+        session.onHandOff = { [weak self] agent, note in
+            guard let self, let current = self.task(task.id) else { return }
+            self.handOff(current, to: agent, note: note, byAgent: true)
+        }
         session.instructions = { [weak self] in
             guard let self else { return nil }
             let folders = ProjectHosts.folders(of: self.project)
@@ -171,7 +175,7 @@ final class TaskWorkspace {
     }
 
     /// Hands the task with its history to `agent` and sets it to work, with the note as its first instruction.
-    func handOff(_ task: ProjectTask, to agent: AgentProfile, note: String) {
+    func handOff(_ task: ProjectTask, to agent: AgentProfile, note: String, byAgent: Bool = false) {
         if agent.id == "lead" { resetReports(of: task) }
         let session = session(for: task)
         perform { try $0.handOff(task.id, to: agent.id, note: note) }
@@ -179,7 +183,7 @@ final class TaskWorkspace {
         session.startFresh()
         setStatus(.running, of: task)
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        session.ask(note.isEmpty ? String(localized: "Take over this task: look at what was done and carry on.") : note)
+        session.ask(note.isEmpty ? String(localized: "Take over this task: look at what was done and carry on.") : note, byAgent: byAgent)
     }
 
     /// Follows the session: waiting while it asks the user, running again once answered.

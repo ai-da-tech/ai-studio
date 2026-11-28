@@ -33,3 +33,12 @@ import Testing
         #expect(asked.withLock { $0 } == ["review: Check a.swift", "dev: Build it"])
     }
 }
+
+@Test func aHandOffIsRecordedForTheEndOfTheTurn() async throws {
+    let recorded = Mutex<[String]>([])
+    let tool = HandOffTool(agents: ["review"]) { agent, note in recorded.withLock { $0.append("\(agent): \(note)") } }
+    let result = try await tool.call(.object(["agent": .string("@review"), "note": .string("Check the diff")]))
+    #expect(!result.isError && result.content.hasPrefix("@review takes over"))
+    #expect(try await tool.call(.object(["agent": .string("dev"), "note": .string("x")])).isError)
+    #expect(recorded.withLock { $0 } == ["review: Check the diff"])
+}

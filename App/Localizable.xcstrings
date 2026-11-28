@@ -4173,6 +4173,16 @@
           }
         }
       }
+    },
+    "Take over from here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжайте отсюда."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
