@@ -49,7 +49,8 @@ import Testing
         #expect(try DebugAdapters.start(for: configurations[2], onMac: true) == .stdio(command: "flutter debug_adapter"))
         #expect(try DebugAdapters.start(for: configurations[3], onMac: true) == .stdio(command: "xcrun lldb-dap"))
         #expect(try DebugAdapters.start(for: configurations[3], onMac: false) == .stdio(command: "lldb-dap"))
-        #expect(throws: DAPError.self) { try DebugAdapters.start(for: configurations[4], onMac: true) }
+        guard case .server = try DebugAdapters.start(for: configurations[4], onMac: true) else { Issue.record("node goes to js-debug"); return }
+        #expect(throws: DAPError.self) { try DebugAdapters.start(for: DebugConfiguration(name: "X", type: "php", request: "launch", arguments: .object([:]), workspace: "/w"), onMac: true) }
         #expect(DebugAdapters.requestArguments(configurations[3])["env"] == .array([.string("A=1")]))
     }
 

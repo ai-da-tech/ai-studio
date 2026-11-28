@@ -1,6 +1,7 @@
 import AgentKit
 import Environments
 import Foundation
+import Synchronization
 
 public struct DebugThread: Identifiable, Hashable, Sendable {
     public let id: Int
@@ -45,22 +46,44 @@ public actor DebugSession {
     /// events of category `console`, what AI Studio and the adapter process say about the session.
     public nonisolated let events: AsyncStream<DAPEvent>
     private let sink: AsyncStream<DAPEvent>.Continuation
-    private let client: DAPClient
+    /// The adapter's first session.
+    private let root: DAPClient
+    /// Where requests about the program go: the root, or the child session an adapter like js-debug opened for
+    /// the program itself.
+    private var client: DAPClient
+    private var children: [DAPClient] = []
     private let channel: any DAPChannel
+    /// Opens another connection to the adapter, for a child session; nil for an adapter on standard input.
+    private let reconnect: (@Sendable () async throws -> any DAPChannel)?
     private var server: RunningCommand?
     private var capabilities: JSONValue = .null
-    private var initialized: CheckedContinuation<Void, any Error>?
-    private var isInitialized = false
-    private var launchFailure: (any Error)?
+    private var breakpoints: [String: [Int]] = [:]
+    private var initializedClients: Set<ObjectIdentifier> = []
+    private var initializing: [ObjectIdentifier: CheckedContinuation<Void, any Error>] = [:]
+    private var launchFailures: [ObjectIdentifier: any Error] = [:]
     /// The adapter's latest output, added to a launch error that says to look at the console.
     private var recentOutput = ""
 
-    private init(configuration: DebugConfiguration, channel: any DAPChannel, server: RunningCommand?) {
+    /// Hands the adapter's requests to the session, made after the client that receives them.
+    private final class Reverse: Sendable {
+        let session = Mutex<DebugSession?>(nil)
+        func handle(_ command: String, _ arguments: JSONValue) async -> JSONValue? {
+            guard let session = session.withLock({ $0 }) else { return nil }
+            return await session.reverse(command, arguments)
+        }
+    }
+
+    private init(configuration: DebugConfiguration, channel: any DAPChannel, server: RunningCommand?,
+                 reconnect: (@Sendable () async throws -> any DAPChannel)?) {
         self.configuration = configuration
         self.channel = channel
         self.server = server
-        client = DAPClient(channel: channel)
+        self.reconnect = reconnect
+        let reverse = Reverse()
+        root = DAPClient(channel: channel) { await reverse.handle($0, $1) }
+        client = root
         (events, sink) = AsyncStream.makeStream(of: DAPEvent.self)
+        reverse.session.withLock { $0 = self }
     }
 
     /// Starts the adapter, launches or attaches, sets `breakpoints` (lines by file path on the host) and lets the
@@ -72,6 +95,7 @@ public actor DebugSession {
         var server: RunningCommand?
         var serverLog = ""
         let channel: any DAPChannel
+        var reconnect: (@Sendable () async throws -> any DAPChannel)?
         switch start {
         case .stdio(let command):
             channel = try ProcessChannel(host.launch(command, in: configuration.folder))
@@ -92,10 +116,12 @@ public actor DebugSession {
             }
             guard let port else { running.stop(); throw DAPError(String(localized: "The debug adapter didn’t say where it listens.\n\(serverLog)")) }
             channel = try await connect(to: "127.0.0.1", port: port, on: host)
+            reconnect = { try await connect(to: "127.0.0.1", port: port, on: host) }
         case .connect(let address, let port):
             channel = try await connect(to: address, port: port, on: host)
+            reconnect = { try await connect(to: address, port: port, on: host) }
         }
-        let session = DebugSession(configuration: configuration, channel: channel, server: server)
+        let session = DebugSession(configuration: configuration, channel: channel, server: server, reconnect: reconnect)
         await session.forwardEvents(serverLog: serverLog)
         do {
             try await session.begin(breakpoints: breakpoints)
@@ -116,12 +142,8 @@ public actor DebugSession {
 
     private func forwardEvents(serverLog: String) {
         if !serverLog.isEmpty { console(serverLog) }
-        Task { [client, sink] in
-            for await event in client.events {
-                if event.name == "initialized" { self.markInitialized() }
-                if event.name == "output", let text = event.body["output"]?.stringValue { self.remember(text) }
-                sink.yield(event)
-            }
+        Task { [root, sink] in
+            await self.forward(root)
             sink.finish()
         }
         Task { [channel] in
@@ -136,6 +158,49 @@ public actor DebugSession {
         }
     }
 
+    /// Passes on a session's events, until its adapter connection ends.
+    private func forward(_ client: DAPClient) async {
+        let id = ObjectIdentifier(client)
+        for await event in client.events {
+            if event.name == "initialized" { markInitialized(id) }
+            if event.name == "output", let text = event.body["output"]?.stringValue { remember(text) }
+            // A child's end is the program's; the root then ends too.
+            sink.yield(event)
+        }
+    }
+
+    // MARK: The adapter's requests
+
+    private func reverse(_ command: String, _ arguments: JSONValue) -> JSONValue? {
+        switch command {
+        case "startDebugging":
+            // Answered at once; the child session starts on its own connection.
+            guard reconnect != nil else { return nil }
+            Task { await self.startChild(arguments) }
+            return .object([:])
+        default:
+            return nil
+        }
+    }
+
+    /// js-debug's way: each program it debugs — a Node process, a page, a worker — is a session of its own,
+    /// started like the first on a new connection with the configuration it hands over (`__pendingTargetId`).
+    private func startChild(_ arguments: JSONValue) async {
+        guard let reconnect else { return }
+        do {
+            let child = DAPClient(channel: try await reconnect())
+            children.append(child)
+            Task { await self.forward(child) }
+            // The program's own session takes the requests from now on — already when it first stops, which can
+            // be before `begin` returns.
+            client = child
+            let request = arguments["request"]?.stringValue ?? "launch"
+            try await begin(child, request: request, arguments: arguments["configuration"] ?? .object([:]), breakpoints: breakpoints)
+        } catch {
+            console(String(localized: "A child debug session didn’t start: \(error.localizedDescription)") + "\n")
+        }
+    }
+
     private func remember(_ text: String) {
         recentOutput = String((recentOutput + text).suffix(4000))
     }
@@ -145,34 +210,40 @@ public actor DebugSession {
         sink.yield(DAPEvent(name: "output", body: .object(["category": .string("console"), "output": .string(text)])))
     }
 
-    private func markInitialized() {
-        isInitialized = true
-        initialized?.resume()
-        initialized = nil
+    private func markInitialized(_ id: ObjectIdentifier) {
+        initializedClients.insert(id)
+        initializing.removeValue(forKey: id)?.resume()
     }
 
-    private func failLaunch(_ error: any Error) {
-        launchFailure = error
-        initialized?.resume(throwing: error)
-        initialized = nil
+    private func failLaunch(_ id: ObjectIdentifier, _ error: any Error) {
+        launchFailures[id] = error
+        initializing.removeValue(forKey: id)?.resume(throwing: error)
     }
 
     private func begin(breakpoints: [String: [Int]]) async throws {
-        capabilities = try await client.request("initialize", .object([
+        self.breakpoints = breakpoints
+        try await begin(root, request: configuration.request, arguments: DebugAdapters.requestArguments(configuration), breakpoints: breakpoints)
+    }
+
+    /// `initialize`, `launch` or `attach`, the breakpoints, `configurationDone` — on the root or a child.
+    private func begin(_ client: DAPClient, request: String, arguments: JSONValue, breakpoints: [String: [Int]]) async throws {
+        let id = ObjectIdentifier(client)
+        let capabilities = try await client.request("initialize", .object([
             "clientID": .string("ai-studio"), "clientName": .string("AI Studio"),
             "adapterID": .string(DebugAdapters.adapterID(configuration.type)),
             "pathFormat": .string("path"), "linesStartAt1": .bool(true), "columnsStartAt1": .bool(true),
             "supportsVariableType": .bool(true), "supportsRunInTerminalRequest": .bool(false), "locale": .string("en"),
         ]), timeout: .seconds(120))
+        if client === root { self.capabilities = capabilities }
         // Some adapters answer `launch` only after `configurationDone`, so it waits while the breakpoints go in.
-        let launch = try await client.send(configuration.request, DebugAdapters.requestArguments(configuration))
+        let launch = try await client.send(request, arguments)
         let launchResult = Task { [client] in try await client.response(to: launch) }
         Task {
-            do { _ = try await launchResult.value } catch { self.failLaunch(error) }
+            do { _ = try await launchResult.value } catch { self.failLaunch(id, error) }
         }
-        try await waitForInitialized()
+        try await waitForInitialized(id)
         for (path, lines) in breakpoints where !lines.isEmpty {
-            _ = try? await setBreakpoints(path, lines: lines)
+            _ = try? await setBreakpoints(path, lines: lines, on: client)
         }
         if capabilities["exceptionBreakpointFilters"] != nil {
             _ = try? await client.request("setExceptionBreakpoints", .object(["filters": .array([])]))
@@ -183,21 +254,26 @@ public actor DebugSession {
         _ = try await launchResult.value
     }
 
-    private func waitForInitialized() async throws {
-        if isInitialized { return }
-        if let launchFailure { throw launchFailure }
+    private func waitForInitialized(_ id: ObjectIdentifier) async throws {
+        if initializedClients.contains(id) { return }
+        if let failure = launchFailures[id] { throw failure }
         let timeout = Task {
             try await Task.sleep(for: .seconds(60))
-            self.failLaunch(DAPError(String(localized: "The debug adapter didn’t get ready in a minute.")))
+            self.failLaunch(id, DAPError(String(localized: "The debug adapter didn’t get ready in a minute.")))
         }
         defer { timeout.cancel() }
-        try await withCheckedThrowingContinuation { initialized = $0 }
+        try await withCheckedThrowingContinuation { initializing[id] = $0 }
     }
 
     // MARK: While it runs
 
     @discardableResult
     public func setBreakpoints(_ path: String, lines: [Int]) async throws -> [DebugBreakpoint] {
+        breakpoints[path] = lines.isEmpty ? nil : lines
+        return try await setBreakpoints(path, lines: lines, on: client)
+    }
+
+    private func setBreakpoints(_ path: String, lines: [Int], on client: DAPClient) async throws -> [DebugBreakpoint] {
         let body = try await client.request("setBreakpoints", .object([
             "source": .object(["path": .string(path), "name": .string((path as NSString).lastPathComponent)]),
             "breakpoints": .array(lines.map { .object(["line": .number(Double($0))]) }),
@@ -263,10 +339,11 @@ public actor DebugSession {
     /// Ends the session: a launched program is stopped, an attached one keeps running.
     public func stop() async {
         let terminate = configuration.request == "launch"
-        _ = try? await withTimeout(.seconds(3)) { [client] in
-            try await client.request("disconnect", .object(["terminateDebuggee": .bool(terminate), "restart": .bool(false)]))
+        _ = try? await withTimeout(.seconds(3)) { [root] in
+            try await root.request("disconnect", .object(["terminateDebuggee": .bool(terminate), "restart": .bool(false)]))
         }
-        client.close()
+        for child in children { child.close() }
+        root.close()
         server?.stop()
         server = nil
     }

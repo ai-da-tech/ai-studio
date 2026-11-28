@@ -164,6 +164,7 @@ final class ProjectDebugger {
     /// Debugs a file's entry point as the editor's Debug item does: `function` names a test or benchmark,
     /// otherwise its `main`, otherwise its first.
     func launchEntry(file: String, function: String?) async throws -> DebugRun {
+        if function == nil, let script = DebugConfiguration.script(file) { return begin(script) }
         let fileName = (file as NSString).lastPathComponent
         let text = String(decoding: try await host.read(file), as: UTF8.self)
         let entries = EntryPoints.find(fileName: fileName, text: text)
@@ -172,7 +173,7 @@ final class ProjectDebugger {
             throw HostFailure(function.map { "\(fileName) has no test or function “\($0)” to debug." } ?? "\(fileName) has no main or test to debug.")
         }
         guard let configuration = DebugConfiguration.entry(entry, folder: (file as NSString).deletingLastPathComponent, file: fileName) else {
-            throw HostFailure("AI Studio can debug Go and Python files this way; for others, a launch.json configuration.")
+            throw HostFailure("AI Studio can debug Go, Python, JavaScript and TypeScript files this way; for others, a launch.json configuration.")
         }
         return begin(configuration)
     }

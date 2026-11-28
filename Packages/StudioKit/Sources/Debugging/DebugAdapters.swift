@@ -16,6 +16,11 @@ public enum DebugAdapters {
     public static func start(for configuration: DebugConfiguration, onMac: Bool) throws -> AdapterStart {
         let arguments = configuration.arguments
         let attaching = configuration.request == "attach"
+        // VS Code's way to use an adapter already listening, as while developing one.
+        if let server = arguments["debugServer"], server != .null {
+            return .connect(address: "127.0.0.1", port: try port(server))
+        }
+        if isJavaScript(configuration.type) { return .server(command: JSDebug.serverCommand) }
         switch configuration.type {
         case "go":
             if attaching, arguments["mode"]?.stringValue == "remote" {
@@ -45,9 +50,15 @@ public enum DebugAdapters {
         }
     }
 
+    /// Node, Chrome and Edge configurations, old names and new; js-debug runs them all.
+    static func isJavaScript(_ type: String) -> Bool {
+        JSDebug.types[type] != nil
+    }
+
     /// The `adapterID` for `initialize`.
     static func adapterID(_ type: String) -> String {
-        switch type {
+        if let modern = JSDebug.types[type] { return modern }
+        return switch type {
         case "lldb", "codelldb", "cppdbg", "swift": "lldb-dap"
         case "debugpy": "python"
         default: type
@@ -82,6 +93,11 @@ public enum DebugAdapters {
             }
         case "dart":
             if fields["cwd"] == nil { fields["cwd"] = .string(configuration.workspace) }
+        case let type where isJavaScript(type):
+            // js-debug knows only its own names (`pwa-node`…), which VS Code's extension maps the old ones to.
+            fields["type"] = .string(JSDebug.types[type] ?? type)
+            if fields["cwd"] == nil, type.hasSuffix("node") { fields["cwd"] = .string(configuration.workspace) }
+            fields["debugServer"] = nil
         default:
             break
         }
@@ -98,5 +114,33 @@ public enum DebugAdapters {
         if let number = value?.numberValue { return Int(number) }
         if let text = value?.stringValue, let number = Int(text) { return number }
         throw DAPError(String(localized: "The configuration has no port to attach to."))
+    }
+}
+
+/// Microsoft's JavaScript debugger, the one in VS Code, as a standalone DAP server: it debugs Node, and Chrome
+/// and Edge pages, with source maps for TypeScript. It needs Node on the host and is fetched there the first
+/// time, a pinned release into a cache folder. Each program it debugs is a child session it asks the client to
+/// open with `startDebugging`.
+public enum JSDebug {
+    public static let version = "1.140.1"
+    static let types: [String: String] = [
+        "node": "pwa-node", "pwa-node": "pwa-node", "node-terminal": "node-terminal",
+        "chrome": "pwa-chrome", "pwa-chrome": "pwa-chrome", "msedge": "pwa-msedge", "pwa-msedge": "pwa-msedge",
+    ]
+
+    static var download: String {
+        "https://github.com/microsoft/vscode-js-debug/releases/download/v\(version)/js-debug-dap-v\(version).tar.gz"
+    }
+
+    /// Fetches the release if this host hasn't it yet, then starts the server on a free port, which it prints:
+    /// "Debug server listening at 127.0.0.1:54321".
+    static var serverCommand: String {
+        let folder = "\"${XDG_CACHE_HOME:-$HOME/.cache}/ai-studio/js-debug-\(version)\""
+        let server = "\(folder)/js-debug/src/dapDebugServer.js"
+        return """
+        command -v node >/dev/null || { echo "Node isn’t installed on this host; js-debug needs it." >&2; exit 1; }; \
+        [ -f \(server) ] || { echo "Fetching js-debug \(version)…"; mkdir -p \(folder) && curl -fsSL \(download) | tar -xz -C \(folder) || exit 1; }; \
+        exec node \(server) 0 127.0.0.1
+        """
     }
 }

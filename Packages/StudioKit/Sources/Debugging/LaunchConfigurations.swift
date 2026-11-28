@@ -110,3 +110,20 @@ extension DebugConfiguration {
         return DebugConfiguration(name: name, type: fields["type"]?.stringValue ?? "", request: "launch", arguments: .object(all), workspace: folder)
     }
 }
+
+extension DebugConfiguration {
+    /// A JavaScript or TypeScript file run under Node and js-debug, as VS Code's "Debug file" does; Node runs
+    /// TypeScript itself from 22.18. Nil for other files.
+    public static func script(_ path: String) -> DebugConfiguration? {
+        let kinds = ["js", "mjs", "cjs", "ts", "mts", "cts"]
+        guard kinds.contains((path as NSString).pathExtension.lowercased()) else { return nil }
+        let folder = (path as NSString).deletingLastPathComponent
+        let name = "Debug " + (path as NSString).lastPathComponent
+        return DebugConfiguration(
+            name: name, type: "pwa-node", request: "launch",
+            arguments: .object(["name": .string(name), "type": .string("pwa-node"), "request": .string("launch"),
+                                "program": .string(path), "cwd": .string(folder)]),
+            workspace: folder
+        )
+    }
+}

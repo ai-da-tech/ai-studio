@@ -245,7 +245,7 @@ private struct StartDebugging: AgentKit.Tool {
         let description = "Start debugging in the debug panel the user sees, with the breakpoints set: a launch.json configuration by name, or a file's main or test (file, and function for a test). Waits up to wait_seconds (60 when left out) for the program to stop at a breakpoint or end, then shows where it stopped, the stack and the variables. A session of the same name starts over."
         let schema = object([
             "name": ("string", "A launch.json configuration or compound."),
-            "file": ("string", "Instead of name: a Go or Python file to debug; relative paths start at \(tools.root)."),
+            "file": ("string", "Instead of name: a Go, Python, JavaScript or TypeScript file to debug; relative paths start at \(tools.root)."),
             "function": ("string", "With file: the test or benchmark to debug, such as TestParse; the file's main when left out."),
             "wait_seconds": ("integer", "How long to wait for a stop, at most 600."),
         ])
