@@ -10,6 +10,7 @@ import Testing
         #expect(files.map(\.letter) == ["!", "D", "A", "U", "R", "M"])
         let renamed = files.first { $0.path == "renamed.swift" }
         #expect(renamed?.oldPath == "old name.swift" && renamed?.isStaged == true)
+        #expect(GitChanges.parseStatus("MM half.swift\0").first?.isStaged == false)
         #expect(files.first { $0.path == "Sources/App.swift" }?.isStaged == false)
     }
 
@@ -58,6 +59,17 @@ import Testing
         #expect(added.lines.last == DiffLine(kind: .added, text: "new", oldNumber: nil, newNumber: 1))
         let deleted = try await GitChanges.diff(of: files[1], in: path, on: host)
         #expect(deleted.removed == 1)
+
+        // Accepting goes into the index, and back out; rejecting restores the edit and removes the new file.
+        try await GitChanges.stage(files[0], in: path, on: host)
+        #expect(try await GitChanges.files(in: path, on: host).first { $0.path == "a.txt" }?.isStaged == true)
+        try await GitChanges.unstage(files[0], in: path, on: host)
+        #expect(try await GitChanges.files(in: path, on: host).first { $0.path == "a.txt" }?.isStaged == false)
+        try await GitChanges.revert(files[0], in: path, on: host)
+        try await GitChanges.revert(files[1], in: path, on: host)
+        try await GitChanges.revert(files[2], in: path, on: host)
+        #expect(try await GitChanges.files(in: path, on: host).isEmpty)
+        #expect(try String(contentsOfFile: path + "/a.txt", encoding: .utf8) == "one\ntwo\n")
     }
 }
 

@@ -4423,6 +4423,166 @@
           }
         }
       }
+    },
+    "Accepted: in the index": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Принято: в индексе"
+          }
+        }
+      }
+    },
+    "Send Back…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть агенту…"
+          }
+        }
+      }
+    },
+    "Ask the task’s agent to change this file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Попросить агента задачи изменить этот файл"
+          }
+        }
+      }
+    },
+    "What should change": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что изменить"
+          }
+        }
+      }
+    },
+    "What should change in this file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что изменить в этом файле"
+          }
+        }
+      }
+    },
+    "Reject…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отклонить…"
+          }
+        }
+      }
+    },
+    "Throw this change away": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбросить это изменение"
+          }
+        }
+      }
+    },
+    "Throw away the changes to %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбросить изменения в %@?"
+          }
+        }
+      }
+    },
+    "Reject Changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отклонить изменения"
+          }
+        }
+      }
+    },
+    "The new file is deleted.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый файл будет удалён."
+          }
+        }
+      }
+    },
+    "The file goes back to the last commit.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл вернётся к последнему коммиту."
+          }
+        }
+      }
+    },
+    "Unaccept": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить принятие"
+          }
+        }
+      }
+    },
+    "Accept": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Принять"
+          }
+        }
+      }
+    },
+    "Take it out of the index": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать из индекса"
+          }
+        }
+      }
+    },
+    "Keep it: add it to the index": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оставить: добавить в индекс"
+          }
+        }
+      }
+    },
+    "About %@: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Про %@: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

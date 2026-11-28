@@ -21,6 +21,11 @@ final class ProjectChanges {
         let file: ChangedFile
         var diff: FileDiff?
         var error: String?
+
+        /// The file's path on the project's host, as agents' tools take it.
+        var fullPath: String {
+            (root as NSString).appendingPathComponent(file.path)
+        }
     }
 
     private(set) var repositories: [Repository] = []
@@ -64,6 +69,35 @@ final class ProjectChanges {
         shown = nil
     }
 
+    /// What went wrong with the last stage, unstage or revert.
+    private(set) var actionError: String?
+
+    /// Accepts the shown change into the index, or takes it back out.
+    func toggleStaged(_ file: ChangedFile, in root: String) {
+        perform(root) { host in
+            if file.isStaged { try await GitChanges.unstage(file, in: root, on: host) } else { try await GitChanges.stage(file, in: root, on: host) }
+        }
+    }
+
+    /// Throws the change away, and the diff with it.
+    func revert(_ file: ChangedFile, in root: String) {
+        if shown?.file.path == file.path { shown = nil }
+        perform(root) { host in try await GitChanges.revert(file, in: root, on: host) }
+    }
+
+    private func perform(_ root: String, _ action: @escaping (any ProjectHost) async throws -> Void) {
+        guard let host else { return }
+        Task {
+            do {
+                try await action(host)
+                actionError = nil
+            } catch {
+                actionError = error.localizedDescription
+            }
+            refresh()
+        }
+    }
+
     private func load(_ file: ChangedFile, in root: String) async {
         guard let host else { return }
         // The file may have been committed or reverted since.
@@ -101,6 +135,11 @@ struct ChangesPanel: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 if changes.isLoading { ProgressView().controlSize(.mini) }
+                if let error = changes.actionError {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(StudioColor.waiting)
+                        .help(Text(verbatim: error))
+                }
                 Button {
                     changes.refresh()
                 } label: {
@@ -149,6 +188,12 @@ struct ChangesPanel: View {
             Text(verbatim: (file.path as NSString).lastPathComponent)
                 .lineLimit(1)
                 .strikethrough(file.kind == .deleted)
+            if file.isStaged {
+                Image(systemName: "checkmark")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(StudioColor.success)
+                    .help("Accepted: in the index")
+            }
             let folder = (file.path as NSString).deletingLastPathComponent
             if !folder.isEmpty {
                 Text(verbatim: folder)
@@ -173,7 +218,13 @@ struct DiffView: View {
     /// ai-editor at the first changed line.
     let editorLink: URL?
     let open: (() -> Void)?
+    var changes: ProjectChanges?
+    /// Sends a note about the file to the task's agent; nil without a task to send it to, or while it works.
+    var sendBack: ((String) -> Void)?
     @State private var editorProblem: String?
+    @State private var confirmsRevert = false
+    @State private var writesNote = false
+    @State private var note = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -203,6 +254,42 @@ struct DiffView: View {
                 if let editorLink {
                     Button("Open in ai-editor") { editorProblem = ExternalEditor.open(editorLink) }
                         .controlSize(.small)
+                }
+                if let changes {
+                    Divider().frame(height: 16)
+                    if let sendBack {
+                        Button("Send Back…") { writesNote = true }
+                            .controlSize(.small)
+                            .help("Ask the task’s agent to change this file")
+                            .popover(isPresented: $writesNote, arrowEdge: .bottom) {
+                                VStack(alignment: .trailing, spacing: 10) {
+                                    TextField("What should change", text: $note, prompt: Text("What should change in this file"), axis: .vertical)
+                                        .lineLimit(3...8)
+                                        .frame(width: 320)
+                                    Button("Send") {
+                                        sendBack(note)
+                                        note = ""
+                                        writesNote = false
+                                    }
+                                    .keyboardShortcut(.defaultAction)
+                                    .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                }
+                                .padding(14)
+                            }
+                    }
+                    Button("Reject…") { confirmsRevert = true }
+                        .controlSize(.small)
+                        .help("Throw this change away")
+                        .confirmationDialog("Throw away the changes to \((shown.file.path as NSString).lastPathComponent)?", isPresented: $confirmsRevert) {
+                            Button("Reject Changes", role: .destructive) { changes.revert(shown.file, in: shown.root) }
+                        } message: {
+                            Text(shown.file.kind == .untracked || shown.file.kind == .added ? "The new file is deleted." : "The file goes back to the last commit.")
+                        }
+                    Button(shown.file.isStaged ? "Unaccept" : "Accept") { changes.toggleStaged(shown.file, in: shown.root) }
+                        .controlSize(.small)
+                        .buttonStyle(.borderedProminent)
+                        .tint(shown.file.isStaged ? .secondary : StudioColor.success)
+                        .help(shown.file.isStaged ? "Take it out of the index" : "Keep it: add it to the index")
                 }
             }
             .font(.callout.monospacedDigit())

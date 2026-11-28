@@ -227,8 +227,18 @@ struct ProjectView: View {
                     let url = URL(filePath: (shown.root as NSString).appendingPathComponent(shown.file.path))
                     files.open(url)
                     activeTab = .file(url)
-                })
+                }, changes: workspace.changes, sendBack: sendBack(for: shown))
             }
+        }
+    }
+
+    /// A note about a changed file for the chosen task's agent, sent as the next message in the task.
+    private func sendBack(for shown: ProjectChanges.Shown) -> ((String) -> Void)? {
+        guard let id = taskID, let task = workspace.task(id), !workspace.session(for: task).isRunning else { return nil }
+        return { note in
+            let path = shown.fullPath
+            workspace.ask(String(localized: "About \(path): \(note.trimmingCharacters(in: .whitespacesAndNewlines))"), about: task)
+            activeTab = .tasks
         }
     }
 

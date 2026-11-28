@@ -11,7 +11,7 @@ public struct ChangedFile: Hashable, Sendable, Identifiable {
     /// The path before a rename.
     public let oldPath: String?
     public let kind: Kind
-    /// Whether the change is staged (in the index) rather than only in the working copy.
+    /// Whether the whole change is in the index: accepted, with nothing changed since.
     public let isStaged: Bool
     public var id: String { path }
 
@@ -76,6 +76,36 @@ public enum GitChanges {
         return parseDiff(result.output)
     }
 
+    /// Accepts the change: it goes into the index, a deletion too.
+    public static func stage(_ file: ChangedFile, in repository: String, on host: any ProjectHost) async throws {
+        let paths = ([file.oldPath].compactMap { $0 } + [file.path]).map(Shell.quote).joined(separator: " ")
+        try await run("git add -A -- \(paths)", in: repository, on: host)
+    }
+
+    /// Takes the change out of the index; the working copy keeps it.
+    public static func unstage(_ file: ChangedFile, in repository: String, on host: any ProjectHost) async throws {
+        let paths = ([file.oldPath].compactMap { $0 } + [file.path]).map(Shell.quote).joined(separator: " ")
+        // Without a commit there is no HEAD to restore the index from.
+        try await run("if git rev-parse -q --verify HEAD >/dev/null; then git restore --staged -- \(paths); else git rm -q --cached -- \(paths); fi", in: repository, on: host)
+    }
+
+    /// Throws the change away: the file goes back to HEAD, or away when HEAD hasn't it.
+    public static func revert(_ file: ChangedFile, in repository: String, on host: any ProjectHost) async throws {
+        let path = Shell.quote(file.path)
+        let command = switch file.kind {
+        case .untracked: "rm -rf -- \(path)"
+        case .added: "git rm -q -f -- \(path)"
+        case .renamed: "git rm -q -f -- \(path) && git restore --staged --worktree --source=HEAD -- \(Shell.quote(file.oldPath ?? file.path))"
+        default: "git restore --staged --worktree --source=HEAD -- \(path)"
+        }
+        try await run(command, in: repository, on: host)
+    }
+
+    private static func run(_ command: String, in repository: String, on host: any ProjectHost) async throws {
+        let result = try await host.run(command, in: repository, timeout: .seconds(60))
+        guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+
     /// `git status --porcelain=v1 -z`: `XY path\0`, a rename followed by its old path.
     static func parseStatus(_ output: String) -> [ChangedFile] {
         var fields = output.split(separator: "\0", omittingEmptySubsequences: true).map(String.init)[...]
@@ -96,7 +126,7 @@ public enum GitChanges {
             case ("D", _), (_, "D"): kind = .deleted
             default: kind = .modified
             }
-            files.append(ChangedFile(path: path, oldPath: oldPath, kind: kind, isStaged: x != " " && x != "?"))
+            files.append(ChangedFile(path: path, oldPath: oldPath, kind: kind, isStaged: x != " " && x != "?" && y == " "))
         }
         return files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
     }
