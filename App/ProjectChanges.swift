@@ -170,7 +170,10 @@ struct ChangesPanel: View {
 /// A file's diff against HEAD: removed lines red, added green, each with its old and new numbers.
 struct DiffView: View {
     let shown: ProjectChanges.Shown
+    /// ai-editor at the first changed line.
+    let editorLink: URL?
     let open: (() -> Void)?
+    @State private var editorProblem: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -187,8 +190,18 @@ struct DiffView: View {
                     Text(verbatim: "−\(diff.removed)").foregroundStyle(StudioColor.failure)
                 }
                 Spacer()
+                if let editorProblem {
+                    Text(verbatim: editorProblem)
+                        .font(.caption)
+                        .foregroundStyle(StudioColor.waiting)
+                        .lineLimit(1)
+                }
                 if let open {
                     Button("Open File", action: open)
+                        .controlSize(.small)
+                }
+                if let editorLink {
+                    Button("Open in ai-editor") { editorProblem = ExternalEditor.open(editorLink) }
                         .controlSize(.small)
                 }
             }

@@ -1,4 +1,5 @@
 @testable import Environments
+import Store
 import Foundation
 import Testing
 
@@ -57,5 +58,17 @@ import Testing
         #expect(added.lines.last == DiffLine(kind: .added, text: "new", oldNumber: nil, newNumber: 1))
         let deleted = try await GitChanges.diff(of: files[1], in: path, on: host)
         #expect(deleted.removed == 1)
+    }
+}
+
+@Suite struct EditorLinkTests {
+    @Test func linksOpenTheFileWhereTheProjectIs() {
+        #expect(EditorLink.url(path: "/Users/me/app/main.go", line: 12, environment: .local)?.absoluteString == "gram://file/Users/me/app/main.go:12")
+        #expect(EditorLink.url(path: "/Users/me/My App/a.swift", environment: .local)?.absoluteString == "gram://file/Users/me/My%20App/a.swift")
+        let ssh = ProjectEnvironment.ssh(host: "build.lan", login: SSHLogin(user: "dev", port: 2222))
+        #expect(EditorLink.url(path: "/home/dev/svc/main.go", line: 3, environment: ssh)?.absoluteString == "gram://ssh/dev@build.lan:2222/home/dev/svc/main.go:3")
+        #expect(EditorLink.url(path: "/home/dev/a", environment: .ssh(host: "box"))?.absoluteString == "gram://ssh/box/home/dev/a")
+        #expect(EditorLink.url(path: "/work/a", environment: .sandbox(kit: "")) == nil)
+        #expect(EditorLink.url(path: "~/a", environment: .local) == nil)
     }
 }

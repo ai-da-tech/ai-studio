@@ -245,6 +245,9 @@ struct FileViewer: View {
     let files: OpenFiles
     /// Breakpoints and the debugger's stop in this file.
     var marks: DebugMarks?
+    /// Opens the file in ai-editor; nil where it can't reach the file, as in a sandbox.
+    var editorLink: URL?
+    @State private var editorProblem: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -261,7 +264,23 @@ struct FileViewer: View {
                         .foregroundStyle(StudioColor.failure)
                         .lineLimit(1)
                 }
+                if let editorProblem {
+                    Text(verbatim: editorProblem)
+                        .font(.caption)
+                        .foregroundStyle(StudioColor.waiting)
+                        .lineLimit(1)
+                }
                 Spacer()
+                if let editorLink {
+                    Button {
+                        editorProblem = ExternalEditor.open(editorLink)
+                    } label: {
+                        Image(systemName: "chevron.left.forwardslash.chevron.right")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Open in ai-editor")
+                    .accessibilityLabel("Open in ai-editor")
+                }
                 if let buffer = files.buffer(url) {
                     Button("Save") { Task { await buffer.save() } }
                         .controlSize(.small)
@@ -319,5 +338,17 @@ struct FileViewer: View {
         let path = url.path(percentEncoded: false)
         let base = root.path(percentEncoded: false)
         return path.hasPrefix(base) ? String(path.dropFirst(base.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/")) : path
+    }
+}
+
+/// ai-editor, the code editor next door (Gram), reached through its `gram://` links.
+enum ExternalEditor {
+    /// Opens the link; says why not when no app takes `gram://` links.
+    @MainActor static func open(_ link: URL) -> String? {
+        guard NSWorkspace.shared.urlForApplication(toOpen: link) != nil else {
+            return String(localized: "ai-editor isn’t installed: no app opens gram:// links.")
+        }
+        NSWorkspace.shared.open(link)
+        return nil
     }
 }

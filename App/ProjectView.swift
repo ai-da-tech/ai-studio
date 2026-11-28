@@ -214,10 +214,16 @@ struct ProjectView: View {
             .opacity(activeTab == .tasks ? 1 : 0)
             .allowsHitTesting(activeTab == .tasks)
             if case .file(let url) = activeTab {
-                FileViewer(url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url))
+                FileViewer(
+                    url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url),
+                    editorLink: EditorLink.url(path: url.path(percentEncoded: false), line: workspace.debugger.marks(for: url.path(percentEncoded: false)).executionLine, environment: project.environment)
+                )
             }
             if activeTab == .diff, let shown = workspace.changes.shown {
-                DiffView(shown: shown, open: shown.file.kind == .deleted ? nil : {
+                DiffView(shown: shown, editorLink: shown.file.kind == .deleted ? nil : EditorLink.url(
+                    path: (shown.root as NSString).appendingPathComponent(shown.file.path),
+                    line: shown.diff?.lines.first { $0.kind == .added }?.newNumber, environment: project.environment
+                ), open: shown.file.kind == .deleted ? nil : {
                     let url = URL(filePath: (shown.root as NSString).appendingPathComponent(shown.file.path))
                     files.open(url)
                     activeTab = .file(url)

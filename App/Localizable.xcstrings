@@ -4153,6 +4153,26 @@
           }
         }
       }
+    },
+    "Open in ai-editor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в ai-editor"
+          }
+        }
+      }
+    },
+    "ai-editor isn’t installed: no app opens gram:// links.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ai-editor не установлен: ссылки gram:// открыть нечем."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
