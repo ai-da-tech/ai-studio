@@ -30,6 +30,7 @@ public final class StudioDatabase: Sendable {
 
     public var projects: ProjectStore { ProjectStore(writer: writer, vault: vault) }
     public var tasks: TaskStore { TaskStore(writer: writer) }
+    public var chats: ChatStore { ChatStore(writer: writer) }
 
     private static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
@@ -120,6 +121,25 @@ public final class StudioDatabase: Sendable {
         migrator.registerMigration("v8: task sources") { db in
             try db.alter(table: Project.databaseTableName) { table in
                 table.add(column: "taskSources", .jsonText).notNull().defaults(to: "[]")
+            }
+        }
+        migrator.registerMigration("v9: chats") { db in
+            try db.create(table: Chat.databaseTableName) { table in
+                table.primaryKey("id", .blob)
+                table.column("title", .text).notNull()
+                table.column("agentID", .text).notNull()
+                table.column("createdAt", .datetime).notNull()
+                table.column("updatedAt", .datetime).notNull().indexed()
+            }
+            try db.create(table: ChatTurn.databaseTableName) { table in
+                table.primaryKey("id", .blob)
+                table.column("chatID", .blob).notNull().indexed().references(Chat.databaseTableName, onDelete: .cascade)
+                table.column("agentID", .text).notNull()
+                table.column("prompt", .text).notNull()
+                table.column("answer", .text).notNull()
+                table.column("steps", .jsonText).notNull()
+                table.column("error", .text)
+                table.column("at", .datetime).notNull()
             }
         }
         return migrator

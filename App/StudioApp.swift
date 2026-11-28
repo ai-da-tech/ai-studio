@@ -9,7 +9,7 @@ struct StudioApp: App {
 
     var body: some Scene {
         Window("AI Studio", id: "main") {
-            MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces)
+            MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces, chats: appDelegate.chats)
         }
         .defaultSize(width: 1240, height: 780)
         .windowResizability(.contentMinSize)
@@ -55,6 +55,7 @@ private struct StatusMenu: View {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let projects: ProjectList
     let workspaces: TaskWorkspaces
+    let chats: ChatList
 
     override init() {
         do {
@@ -67,11 +68,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             #endif
             projects = ProjectList(database: database)
             workspaces = TaskWorkspaces(store: database.tasks, vault: database.vault)
+            chats = ChatList(store: database.chats)
             // Secrets saved before they went to the keychain move there once.
             _ = try? database.projects.moveSecretsToVault()
         } catch {
             projects = ProjectList(database: nil, openError: String(localized: "Can't open AI Studio's database: \(error.localizedDescription)"))
             workspaces = TaskWorkspaces(store: nil, vault: KeychainVault())
+            chats = ChatList(store: nil)
         }
         super.init()
     }
@@ -137,6 +140,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ))
         }
         try database.tasks.add(ProjectTask(projectID: project.id, title: "Diff review on the files panel", status: .queued))
+        let chat = try database.chats.add(Chat(title: "Which SSD for the Mac mini?"))
+        try database.chats.append(ChatTurn(chatID: chat.id, agentID: "default", prompt: "Which SSD for the Mac mini?",
+            answer: "For a Thunderbolt 5 enclosure, a PCIe 4.0 NVMe drive is the sweet spot: faster ones won’t show their speed through the cable. Two terabytes leave room for Xcode’s caches.",
+            steps: ["web_search thunderbolt 5 nvme enclosure"]))
+        try database.chats.add(Chat(title: "Russian for “pull request”", createdAt: .now.addingTimeInterval(-3600)))
         return database
     }
     #endif

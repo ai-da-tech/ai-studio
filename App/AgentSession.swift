@@ -149,6 +149,12 @@ final class AgentSession {
 
     /// Forgets the conversation as the model sees it, so the next question starts over from the briefing —
     /// as when the task passes to another agent. What was shown stays.
+    /// Takes up a kept conversation, as a chat's after a relaunch; nothing happens once this one has begun.
+    func resume(from kept: [ModelMessage]) {
+        guard messages.isEmpty, turns.isEmpty else { return }
+        messages = kept
+    }
+
     func startFresh() {
         stop()
         messages = []

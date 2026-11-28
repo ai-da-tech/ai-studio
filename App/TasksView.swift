@@ -268,7 +268,7 @@ private struct TaskTimeline: View {
     }
 }
 
-private struct KeptTurn: View {
+struct KeptTurn: View {
     let agent: String
     let prompt: String
     let answer: String

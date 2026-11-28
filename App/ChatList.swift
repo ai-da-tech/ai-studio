@@ -1,0 +1,146 @@
+import AgentKit
+import Store
+import StudioArt
+import SwiftUI
+
+/// The chats outside projects: kept in the database, each with its conversation, which picks up where it
+/// stopped after a relaunch.
+@MainActor
+@Observable
+final class ChatList {
+    private(set) var chats: [Chat] = []
+    private(set) var turns: [Chat.ID: [ChatTurn]] = [:]
+    private(set) var errorMessage: String?
+    private let store: ChatStore?
+    private var sessions: [Chat.ID: AgentSession] = [:]
+    private var watched: Set<Chat.ID> = []
+
+    /// What a chat is called until its first question names it.
+    static var untitled: String { String(localized: "New Chat") }
+
+    init(store: ChatStore?) {
+        self.store = store
+        guard let store else { return }
+        Task { [weak self] in
+            do {
+                for try await chats in store.changes() { self?.chats = chats }
+            } catch {
+                self?.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    func chat(_ id: Chat.ID) -> Chat? {
+        chats.first { $0.id == id }
+    }
+
+    /// A chat to write in: an untouched one if there is, else a new one.
+    func newChat() -> Chat? {
+        if let empty = chats.first(where: { $0.title == Self.untitled && (turns[$0.id] ?? []).isEmpty && sessions[$0.id]?.turns.isEmpty != false }) {
+            return empty
+        }
+        return perform { try $0.add(Chat(title: Self.untitled)) }
+    }
+
+    func remove(_ chat: Chat) {
+        sessions[chat.id]?.stop()
+        sessions[chat.id] = nil
+        perform { try $0.remove(chat.id) }
+    }
+
+    func rename(_ chat: Chat, to title: String) {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        var chat = chat
+        chat.title = title
+        perform { try $0.update(chat) }
+    }
+
+    func watchTurns(of id: Chat.ID) {
+        guard let store, watched.insert(id).inserted else { return }
+        Task { [weak self] in
+            do {
+                for try await turns in store.turnChanges(of: id) { self?.turns[id] = turns }
+            } catch {
+                self?.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    /// The chat's session, made the first time, with the kept conversation for the model to go on from.
+    func session(for chat: Chat) -> AgentSession {
+        if let session = sessions[chat.id] { return session }
+        let agent = AgentProfile.builtIn.first { $0.id == chat.agentID } ?? .general
+        let session = AgentSession(agent: agent)
+        let kept = (try? store?.turns(of: chat.id)) ?? []
+        session.resume(from: kept.flatMap { turn -> [ModelMessage] in
+            let answer = turn.error.map { "[The answer stopped: \($0)]" } ?? turn.answer
+            return [.user(turn.prompt), ModelMessage(role: .assistant, parts: [.text(answer.isEmpty ? "(no answer)" : answer)])]
+        })
+        let id = chat.id
+        session.onTurnFinished = { [weak self] turn in self?.keep(turn, in: id) }
+        sessions[chat.id] = session
+        return session
+    }
+
+    func ask(_ question: String, in chat: Chat) {
+        let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty else { return }
+        if chat.title == Self.untitled { rename(chat, to: Chat.title(from: question)) }
+        session(for: chat).ask(question)
+    }
+
+    private func keep(_ turn: AgentSession.Turn, in id: Chat.ID) {
+        let steps = turn.transcript.steps.map { $0.subject.isEmpty ? $0.tool : "\($0.tool) \($0.subject)" }
+        perform { try $0.append(ChatTurn(chatID: id, agentID: turn.agentID, prompt: turn.question, answer: turn.transcript.text, steps: steps, error: turn.errorMessage)) }
+        // The agent last asked answers next time too.
+        if var chat = chat(id), chat.agentID != turn.agentID {
+            chat.agentID = turn.agentID
+            perform { try $0.update(chat) }
+        }
+    }
+
+    @discardableResult
+    private func perform<T>(_ action: (ChatStore) throws -> T) -> T? {
+        guard let store else {
+            errorMessage = String(localized: "AI Studio’s database isn’t open, so chats can’t be kept.")
+            return nil
+        }
+        do {
+            let result = try action(store)
+            errorMessage = nil
+            return result
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
+    }
+}
+
+/// A chat: its kept turns, then the live one and the composer.
+struct ChatPage: View {
+    let chat: Chat
+    let list: ChatList
+
+    var body: some View {
+        let session = list.session(for: chat)
+        ChatView(session: session, agents: AgentProfile.builtIn, showsFinishedTurns: false, send: { list.ask($0, in: chat) }) {
+            let turns = list.turns[chat.id] ?? []
+            VStack(alignment: .leading, spacing: 20) {
+                if turns.isEmpty, session.turns.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Ask anything")
+                            .font(.title2.weight(.semibold))
+                        Text("A chat outside projects, on this Mac. Agents ask before they act; the chat is kept and picks up where it stopped.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                ForEach(turns) { turn in
+                    KeptTurn(agent: turn.agentID, prompt: turn.prompt, answer: turn.answer, steps: turn.steps, error: turn.error)
+                }
+            }
+        }
+        .id(chat.id)
+        .onAppear { list.watchTurns(of: chat.id) }
+    }
+}

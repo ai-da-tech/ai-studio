@@ -53,7 +53,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 - [ ] ChatGPT and Claude Code subscriptions (ported from Siri+).
 - [x] Permission UI: allow once, allow for the whole agent (revocable in Settings), or deny; the shell and screenshots ask every time.
 - [x] Built-in tools: files (read, Spotlight search), shell (always asks), clipboard, screenshot with text recognition, open app or link.
-- [ ] `Store` module: sessions in SQLite (GRDB).
+- [x] `Store` module: sessions in SQLite (GRDB) — chats outside projects (`chat`, `chatTurn`), picked up after a relaunch.
 - [x] The agent runs in the chat: streamed text, tool steps, approvals. Provider, model and key in Settings (key in the keychain).
 
 **Done when** the agent reads a file, runs `git log` after approval and answers a question about the code.

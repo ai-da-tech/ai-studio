@@ -4083,6 +4083,76 @@
           }
         }
       }
+    },
+    "New Chat": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый чат"
+          }
+        }
+      }
+    },
+    "Chats": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чаты"
+          }
+        }
+      }
+    },
+    "Delete Chat": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить чат"
+          }
+        }
+      }
+    },
+    "A conversation outside projects (⌘N)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разговор вне проектов (⌘N)"
+          }
+        }
+      }
+    },
+    "Ask anything": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросите что угодно"
+          }
+        }
+      }
+    },
+    "A chat outside projects, on this Mac. Agents ask before they act; the chat is kept and picks up where it stopped.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чат вне проектов, на этом Mac. Агенты спрашивают, прежде чем действовать; чат сохраняется и продолжается с того места, где остановился."
+          }
+        }
+      }
+    },
+    "AI Studio’s database isn’t open, so chats can’t be kept.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "База AI Studio не открыта, поэтому чаты не сохраняются."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

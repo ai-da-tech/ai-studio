@@ -3,7 +3,7 @@ import StudioArt
 import SwiftUI
 
 /// A section of the main window. Projects and their tasks are listed after Inbox.
-/// Chats outside projects, feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
+/// Feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
 enum SidebarItem: String, CaseIterable, Identifiable {
     case inbox, agents, tools
 
@@ -34,10 +34,12 @@ enum SidebarSelection: Hashable {
     case section(SidebarItem)
     case project(Project.ID)
     case task(Project.ID, ProjectTask.ID)
+    /// A chat outside projects.
+    case chat(Chat.ID)
 
     var projectID: Project.ID? {
         switch self {
-        case .section: nil
+        case .section, .chat: nil
         case .project(let id), .task(let id, _): id
         }
     }
@@ -46,6 +48,7 @@ enum SidebarSelection: Hashable {
 struct MainWindow: View {
     let projects: ProjectList
     let workspaces: TaskWorkspaces
+    let chats: ChatList
     @State private var selection: SidebarSelection = .section(.inbox)
     @State private var showsSidebar = true
     @State private var showsNewProject = false
@@ -60,6 +63,7 @@ struct MainWindow: View {
                     selection: $selection,
                     projects: projects,
                     workspaces: workspaces,
+                    chats: chats,
                     newProject: { showsNewProject = true },
                     editProject: { editedProject = $0 },
                     newTask: { newTaskProject = $0 }
@@ -96,6 +100,10 @@ struct MainWindow: View {
             if UserDefaults.standard.bool(forKey: "StudioShowMCPCatalog") { showsMCPCatalog = true }
             // `-StudioSection inbox|agents|tools` opens that section.
             if let section = UserDefaults.standard.string(forKey: "StudioSection").flatMap(SidebarItem.init(rawValue:)) { selection = .section(section) }
+            // `-StudioChat YES` opens the latest chat.
+            if UserDefaults.standard.bool(forKey: "StudioChat") {
+                Task { try? await Task.sleep(for: .seconds(0.5)); if let chat = chats.chats.first { selection = .chat(chat.id) } }
+            }
         }
         // `-StudioEditProject YES` opens the first project's Edit Project window once projects have loaded;
         // `-StudioSelectProject YES` opens its page.
@@ -137,6 +145,9 @@ struct MainWindow: View {
                 selection = .section(.inbox)
             }
         }
+        .onChange(of: chats.chats) {
+            if case .chat(let id) = selection, chats.chat(id) == nil { selection = .section(.inbox) }
+        }
     }
 
     @ViewBuilder private var detail: some View {
@@ -147,6 +158,12 @@ struct MainWindow: View {
             AgentsPage()
         case .section(.tools):
             ToolsPage()
+        case .chat(let id):
+            if let chat = chats.chat(id) {
+                ChatPage(chat: chat, list: chats)
+            } else {
+                InboxView(projects: projects, workspaces: workspaces) { project, task in selection = .task(project.id, task.id) }
+            }
         case .project(let id), .task(let id, _):
             if let project = projects.project(id) {
                 ProjectView(
@@ -175,6 +192,7 @@ struct MainWindow: View {
         switch selection {
         case .section(let item): Text(item.title)
         case .project(let id), .task(let id, _): Text(verbatim: projects.project(id)?.name ?? "")
+        case .chat(let id): Text(verbatim: chats.chat(id)?.title ?? "")
         }
     }
 }
@@ -184,6 +202,7 @@ private struct Sidebar: View {
     @Binding var selection: SidebarSelection
     let projects: ProjectList
     let workspaces: TaskWorkspaces
+    let chats: ChatList
     let newProject: () -> Void
     let editProject: (Project) -> Void
     let newTask: (Project) -> Void
@@ -207,6 +226,32 @@ private struct Sidebar: View {
             List(selection: Binding($selection)) {
                 Section {
                     row(.inbox)
+                }
+                Section {
+                    ForEach(chats.chats) { chat in
+                        Label { Text(verbatim: chat.title).lineLimit(1) } icon: { Image(systemName: "bubble.left") }
+                            .tag(SidebarSelection.chat(chat.id))
+                            .contextMenu {
+                                Button("Delete Chat", role: .destructive) { chats.remove(chat) }
+                            }
+                    }
+                    if let error = chats.errorMessage {
+                        Text(verbatim: error)
+                            .foregroundStyle(StudioColor.failure)
+                            .selectionDisabled()
+                    }
+                    Button {
+                        if let chat = chats.newChat() { selection = .chat(chat.id) }
+                    } label: {
+                        Label("New Chat", systemImage: "plus")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .selectionDisabled()
+                    .keyboardShortcut("n", modifiers: [.command])
+                    .help("A conversation outside projects (⌘N)")
+                } header: {
+                    GroupLabel("Chats")
                 }
                 Section {
                     // Each project opens into its tasks, as worktrees do in Orca.
