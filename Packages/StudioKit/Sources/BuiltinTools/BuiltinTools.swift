@@ -12,6 +12,6 @@ public enum BuiltinTools {
             WriteClipboardTool(),
             ScreenshotTool(),
             OpenTool()
-        ]
+        ] + CalendarTools().all
     }
 }

@@ -34,6 +34,40 @@
           }
         }
       }
+    },
+    "NSCalendarsFullAccessUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio’s agents read your calendar and add events when you ask them to."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты AI Studio читают ваш календарь и добавляют события, когда вы их просите."
+          }
+        }
+      }
+    },
+    "NSRemindersFullAccessUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio’s agents read your reminders, add them and tick them off when you ask them to."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты AI Studio читают ваши напоминания, добавляют их и отмечают выполненными, когда вы их просите."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

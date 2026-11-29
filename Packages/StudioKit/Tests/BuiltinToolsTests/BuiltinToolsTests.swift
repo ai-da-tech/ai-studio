@@ -125,3 +125,81 @@ private func scratchFolder() throws -> URL {
         #expect(Set(names).count == names.count)
     }
 }
+
+/// A calendar in memory, in a fixed time zone.
+final class FakeCalendarStore: CalendarStore, @unchecked Sendable {
+    var events: [CalendarEvent] = []
+    var reminders: [Reminder] = []
+    let lock = NSLock()
+
+    func events(from start: Date, to end: Date) async throws -> [CalendarEvent] {
+        lock.withLock { events.filter { $0.start < end && $0.end > start } }
+    }
+
+    func addEvent(title: String, start: Date, end: Date, isAllDay: Bool, location: String?, notes: String?) async throws -> CalendarEvent {
+        let event = CalendarEvent(title: title, start: start, end: end, isAllDay: isAllDay, calendar: "Work", location: location)
+        lock.withLock { events.append(event) }
+        return event
+    }
+
+    func reminders(list: String?) async throws -> [Reminder] {
+        lock.withLock { reminders.filter { list == nil || $0.list == list } }
+    }
+
+    func addReminder(title: String, due: Date?, list: String?, notes: String?) async throws -> Reminder {
+        let reminder = Reminder(id: "r\(reminders.count + 1)", title: title, due: due, list: list ?? "Reminders", notes: notes)
+        lock.withLock { reminders.append(reminder) }
+        return reminder
+    }
+
+    func complete(reminder id: String) async throws -> Reminder {
+        try lock.withLock {
+            guard let index = reminders.firstIndex(where: { $0.id == id }) else { throw URLError(.fileDoesNotExist) }
+            return reminders.remove(at: index)
+        }
+    }
+}
+
+@Suite struct CalendarToolTests {
+    let store = FakeCalendarStore()
+    var tools: CalendarTools {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Lisbon")!
+        return CalendarTools(store: store, calendar: calendar)
+    }
+
+    private func tool(_ name: String) throws -> any Tool {
+        try #require(tools.all.first { $0.spec.name == name })
+    }
+
+    @Test func anEventIsAddedAndListedInTheUsersTime() async throws {
+        let added = try await tool("create_event").call(.object([
+            "title": .string("Dentist"), "start": .string("2026-12-01T09:30"), "minutes": .number(45), "location": .string("Rua Augusta"),
+        ]))
+        #expect(added.content == "Added: Tue 2026-12-01 09:30–10:15  Dentist  [Work] @ Rua Augusta")
+        _ = try await tool("create_event").call(.object(["title": .string("Holiday"), "start": .string("2026-12-02")]))
+        let listed = try await tool("calendar_events").call(.object(["from": .string("2026-12-01"), "days": .number(2)]))
+        #expect(listed.content == "Tue 2026-12-01 09:30–10:15  Dentist  [Work] @ Rua Augusta\nWed 2026-12-02 all day  Holiday  [Work]")
+        let empty = try await tool("calendar_events").call(.object(["from": .string("2026-12-05")]))
+        #expect(empty.content == "No events from Sat 2026-12-05 for 1 day.")
+        await #expect(throws: (any Error).self) { try await tool("create_event").call(.object(["title": .string("X"), "start": .string("next week")])) }
+    }
+
+    @Test func remindersAreAddedListedAndTickedOff() async throws {
+        let added = try await tool("create_reminder").call(.object(["title": .string("Renew passport"), "due": .string("2026-12-10")]))
+        #expect(added.content == "Added: r1  Renew passport  [Reminders]  due Thu 2026-12-10 00:00")
+        let listed = try await tool("reminders").call(.object([:]))
+        #expect(listed.content.hasPrefix("r1  Renew passport"))
+        let done = try await tool("complete_reminder").call(.object(["id": .string("r1")]))
+        #expect(done.content == "Done: Renew passport")
+        #expect(try await tool("reminders").call(.object([:])).content == "No reminders to do.")
+    }
+
+    @Test func readingIsFreeAndChangingAsks() throws {
+        #expect(try tool("calendar_events").spec.risk == .read)
+        #expect(try tool("reminders").spec.risk == .read)
+        for name in ["create_event", "create_reminder", "complete_reminder"] {
+            #expect(try tool(name).spec.risk == .write)
+        }
+    }
+}

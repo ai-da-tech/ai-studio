@@ -160,7 +160,7 @@ One environment per project; files, shell and git tools run through it, so agent
 
 - App Intents: "Hey Siri, ask AI Studio", Shortcuts actions (Ask, Run agent, Listen to call).
 - Foundation Models backend for cheap on-device background work.
-- EventKit (Calendar, Reminders) tools; Notes through Shortcuts.
+- EventKit (Calendar, Reminders) tools; Notes through Shortcuts — EventKit done: `calendar_events`, `reminders` (read), `create_event`, `create_reminder`, `complete_reminder` (write, through the gate), access asked the first time; not yet tried on a real calendar.
 - Spotlight indexing of meetings and chats; Focus filters.
 
 ## Stage 7 — Release (1 week)

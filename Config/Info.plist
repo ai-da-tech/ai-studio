@@ -23,6 +23,8 @@
     </array>
     <key>NSMicrophoneUsageDescription</key><string>AI Studio listens while you dictate to its agents.</string>
     <key>NSSpeechRecognitionUsageDescription</key><string>AI Studio turns what you dictate into text for its agents.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>AI Studio’s agents read your calendar and add events when you ask them to.</string>
+    <key>NSRemindersFullAccessUsageDescription</key><string>AI Studio’s agents read your reminders, add them and tick them off when you ask them to.</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>

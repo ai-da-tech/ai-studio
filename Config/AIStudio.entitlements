@@ -5,5 +5,7 @@
     <!-- No App Sandbox: agents read the user's files, run git and start MCP servers. -->
     <!-- The hardened runtime blocks the microphone without this; it is used for dictation. -->
     <key>com.apple.security.device.audio-input</key><true/>
+    <!-- Agents read and add calendar events and reminders (EventKit) after the user allows it. -->
+    <key>com.apple.security.personal-information.calendars</key><true/>
 </dict>
 </plist>
