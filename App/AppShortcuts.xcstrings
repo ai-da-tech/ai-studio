@@ -1,0 +1,31 @@
+{
+  "sourceLanguage": "en",
+  "version": "1.0",
+  "strings": {
+    "Ask ${applicationName}": {
+      "localizations": {
+        "ru": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Спроси ${applicationName}",
+              "Спросить ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Ask ${applicationName} a question": {
+      "localizations": {
+        "ru": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Задай вопрос ${applicationName}"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

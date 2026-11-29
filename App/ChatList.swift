@@ -43,6 +43,12 @@ final class ChatList {
         return perform { try $0.add(Chat(title: Self.untitled)) }
     }
 
+    /// Keeps a question asked outside the window, through Siri or Shortcuts, as a chat to carry on here.
+    func record(question: String, reply: QuickAsk.Reply) {
+        guard let chat = perform({ try $0.add(Chat(title: Chat.title(from: question))) }) else { return }
+        perform { try $0.append(ChatTurn(chatID: chat.id, agentID: AgentProfile.general.id, prompt: question, answer: reply.answer, steps: reply.steps, error: reply.error)) }
+    }
+
     func remove(_ chat: Chat) {
         sessions[chat.id]?.stop()
         sessions[chat.id] = nil

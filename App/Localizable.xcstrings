@@ -4643,6 +4643,56 @@
           }
         }
       }
+    },
+    "Ask AI Studio": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросить AI Studio"
+          }
+        }
+      }
+    },
+    "Ask AI Studio’s agent a question. It may read but not change anything; the answer is kept as a chat.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задать вопрос агенту AI Studio. Он может читать, но ничего не меняет; ответ сохраняется как чат."
+          }
+        }
+      }
+    },
+    "Question": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вопрос"
+          }
+        }
+      }
+    },
+    "What should I ask?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что спросить?"
+          }
+        }
+      }
+    },
+    "Add an API key for %@ in AI Studio’s Settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте API-ключ для %@ в настройках AI Studio."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

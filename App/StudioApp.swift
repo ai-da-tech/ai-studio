@@ -53,6 +53,8 @@ private struct StatusMenu: View {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// The running app's delegate, for App Intents.
+    private(set) static weak var current: AppDelegate?
     let projects: ProjectList
     let workspaces: TaskWorkspaces
     let chats: ChatList
@@ -77,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             chats = ChatList(store: nil)
         }
         super.init()
+        Self.current = self
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
