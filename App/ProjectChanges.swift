@@ -1,3 +1,4 @@
+import CodeEditing
 import Environments
 import Observation
 import StudioArt
@@ -21,6 +22,9 @@ final class ProjectChanges {
         let file: ChangedFile
         var diff: FileDiff?
         var error: String?
+        /// The old and the new file's colours, line by line, once worked out.
+        var oldColours: [[SyntaxRun]]?
+        var newColours: [[SyntaxRun]]?
 
         /// The file's path on the project's host, as agents' tools take it.
         var fullPath: String {
@@ -104,7 +108,19 @@ final class ProjectChanges {
         let current = repositories.first { $0.root == root }?.files.first { $0.path == file.path } ?? file
         do {
             let diff = try await GitChanges.diff(of: current, in: root, on: host)
-            if shown?.root == root, shown?.file.path == file.path { shown = Shown(root: root, file: current, diff: diff) }
+            guard shown?.root == root, shown?.file.path == file.path else { return }
+            shown = Shown(root: root, file: current, diff: diff)
+            guard !diff.isBinary else { return }
+            // Colours come a moment later: both versions are read and parsed off the main actor.
+            let versions = await GitChanges.versions(of: current, in: root, on: host)
+            let url = URL(filePath: current.path)
+            let (old, new) = await Task.detached {
+                (versions.old.map { SyntaxHighlighter.lines(of: $0, url: url) }, versions.new.map { SyntaxHighlighter.lines(of: $0, url: url) })
+            }.value
+            if shown?.root == root, shown?.file.path == file.path, shown?.diff == diff {
+                shown?.oldColours = old
+                shown?.newColours = new
+            }
         } catch {
             if shown?.root == root, shown?.file.path == file.path { shown?.error = error.localizedDescription }
         }
@@ -222,6 +238,7 @@ struct DiffView: View {
     /// Sends a note about the file to the task's agent; nil without a task to send it to, or while it works.
     var sendBack: ((String) -> Void)?
     @State private var editorProblem: String?
+    @AppStorage("DiffSideBySide") private var sideBySide = false
     @State private var confirmsRevert = false
     @State private var writesNote = false
     @State private var note = ""
@@ -241,6 +258,13 @@ struct DiffView: View {
                     Text(verbatim: "−\(diff.removed)").foregroundStyle(StudioColor.failure)
                 }
                 Spacer()
+                Picker("Layout", selection: $sideBySide) {
+                    Image(systemName: "rectangle").tag(false).help("Unified")
+                    Image(systemName: "rectangle.split.2x1").tag(true).help("Side by Side")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
                 if let editorProblem {
                     Text(verbatim: editorProblem)
                         .font(.caption)
@@ -313,14 +337,26 @@ struct DiffView: View {
             } else if diff.lines.isEmpty {
                 note("No differences.")
             } else {
-                ScrollView([.vertical, .horizontal]) {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(diff.lines.enumerated()), id: \.offset) { _, line in
-                            DiffRow(line: line)
+                if sideBySide {
+                    ScrollView(.vertical) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(SideBySide.rows(diff).enumerated()), id: \.offset) { _, row in
+                                SideBySideRow(row: row, shown: shown)
+                            }
                         }
+                        .padding(.vertical, 6)
+                        .textSelection(.enabled)
                     }
-                    .padding(.vertical, 6)
-                    .textSelection(.enabled)
+                } else {
+                    ScrollView([.vertical, .horizontal]) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(diff.lines.enumerated()), id: \.offset) { _, line in
+                                DiffRow(line: line, runs: runs(for: line, in: shown))
+                            }
+                        }
+                        .padding(.vertical, 6)
+                        .textSelection(.enabled)
+                    }
                 }
             }
         } else {
@@ -335,55 +371,141 @@ struct DiffView: View {
     }
 }
 
+/// A line's text in the theme's colours where its file was coloured, plain where not.
+private struct CodeText: View {
+    let text: String
+    let runs: [SyntaxRun]?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Text(attributed)
+    }
+
+    private var attributed: AttributedString {
+        let shown = text.isEmpty ? " " : text
+        var string = AttributedString(shown)
+        let dark = scheme == .dark
+        string.foregroundColor = Color(nsColor: JetBrainsTheme.color(for: nil, dark: dark))
+        guard let runs, !runs.isEmpty else { return string }
+        let utf16 = shown.utf16
+        for run in runs where run.range.upperBound <= utf16.count {
+            guard let lower = utf16.index(utf16.startIndex, offsetBy: run.range.lowerBound, limitedBy: utf16.endIndex),
+                  let upper = utf16.index(utf16.startIndex, offsetBy: run.range.upperBound, limitedBy: utf16.endIndex),
+                  let from = AttributedString.Index(lower, within: string), let to = AttributedString.Index(upper, within: string) else { continue }
+            string[from..<to].foregroundColor = Color(nsColor: JetBrainsTheme.color(for: run.kind, dark: dark))
+            if run.kind == .comment { string[from..<to].font = .system(.callout, design: .monospaced).italic() }
+        }
+        return string
+    }
+}
+
+/// A diff line's colours: its line in the old or the new file.
+private func runs(for line: DiffLine, in shown: ProjectChanges.Shown) -> [SyntaxRun]? {
+    if let number = line.newNumber, let colours = shown.newColours, number - 1 < colours.count { return colours[number - 1] }
+    if let number = line.oldNumber, let colours = shown.oldColours, number - 1 < colours.count { return colours[number - 1] }
+    return nil
+}
+
 private struct DiffRow: View {
     let line: DiffLine
+    let runs: [SyntaxRun]?
 
     var body: some View {
         HStack(spacing: 0) {
-            number(line.oldNumber)
-            number(line.newNumber)
-            Text(verbatim: marker)
-                .foregroundStyle(tint)
+            DiffNumber(value: line.oldNumber)
+            DiffNumber(value: line.newNumber)
+            Text(verbatim: line.kind.marker)
+                .foregroundStyle(line.kind.tint)
                 .frame(width: 18)
-            Text(verbatim: line.text.isEmpty ? " " : line.text)
-                .foregroundStyle(line.kind == .hunk || line.kind == .note ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-                .fixedSize(horizontal: true, vertical: false)
+            if line.kind == .hunk || line.kind == .note {
+                Text(verbatim: line.text).foregroundStyle(.secondary)
+            } else {
+                CodeText(text: line.text, runs: runs)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
             Spacer(minLength: 0)
         }
         .font(.system(.callout, design: .monospaced))
         .padding(.vertical, 1)
-        .background(background)
+        .background(line.kind.background)
+    }
+}
+
+/// Two columns: the old file's line on the left, the new one's on the right.
+private struct SideBySideRow: View {
+    let row: SideBySide.Row
+    let shown: ProjectChanges.Shown
+
+    var body: some View {
+        if let hunk = row.hunk {
+            Text(verbatim: hunk.text)
+                .font(.system(.callout, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 56)
+                .padding(.vertical, 1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(hunk.kind.background)
+        } else {
+            HStack(alignment: .top, spacing: 0) {
+                half(row.left, number: row.left?.oldNumber)
+                Rectangle().fill(StudioColor.hairline).frame(width: 1)
+                half(row.right, number: row.right?.newNumber)
+            }
+            .font(.system(.callout, design: .monospaced))
+        }
     }
 
-    private var marker: String {
-        switch line.kind {
+    private func half(_ line: DiffLine?, number: Int?) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            DiffNumber(value: number)
+            if let line {
+                CodeText(text: line.text, runs: runs(for: line, in: shown))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Spacer()
+            }
+        }
+        .padding(.vertical, 1)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(line.map { $0.kind == .context ? Color.clear : $0.kind.background } ?? Color.secondary.opacity(0.05))
+    }
+}
+
+private struct DiffNumber: View {
+    let value: Int?
+
+    var body: some View {
+        Text(verbatim: value.map(String.init) ?? "")
+            .foregroundStyle(.tertiary)
+            .frame(width: 44, alignment: .trailing)
+            .padding(.trailing, 6)
+    }
+}
+
+extension DiffLine.Kind {
+    var marker: String {
+        switch self {
         case .added: "+"
         case .removed: "−"
         default: ""
         }
     }
 
-    private var tint: Color {
-        switch line.kind {
+    var tint: Color {
+        switch self {
         case .added: StudioColor.success
         case .removed: StudioColor.failure
         default: .secondary
         }
     }
 
-    private var background: Color {
-        switch line.kind {
+    var background: Color {
+        switch self {
         case .added: StudioColor.success.opacity(0.13)
         case .removed: StudioColor.failure.opacity(0.13)
         case .hunk: StudioColor.accent.opacity(0.08)
         default: .clear
         }
-    }
-
-    private func number(_ value: Int?) -> some View {
-        Text(verbatim: value.map(String.init) ?? "")
-            .foregroundStyle(.tertiary)
-            .frame(width: 44, alignment: .trailing)
-            .padding(.trailing, 6)
     }
 }

@@ -4583,6 +4583,36 @@
           }
         }
       }
+    },
+    "Layout": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раскладка"
+          }
+        }
+      }
+    },
+    "Unified": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одна колонка"
+          }
+        }
+      }
+    },
+    "Side by Side": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Две колонки"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

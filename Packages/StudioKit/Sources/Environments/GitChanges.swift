@@ -76,6 +76,25 @@ public enum GitChanges {
         return parseDiff(result.output)
     }
 
+    /// The file as HEAD has it and as the working copy has it — nil where one has none — for colouring a diff.
+    /// Files over `limit` bytes come back as nil.
+    public static func versions(of file: ChangedFile, in repository: String, on host: any ProjectHost, limit: Int = 2_000_000) async -> (old: String?, new: String?) {
+        var old: String?
+        if file.kind != .untracked, file.kind != .added {
+            let path = file.oldPath ?? file.path
+            let result = try? await host.run("git cat-file -s HEAD:\(Shell.quote(path)) && git show HEAD:\(Shell.quote(path))", in: repository, timeout: .seconds(60))
+            if let result, result.status == 0 {
+                let lines = result.output.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+                if let size = Int(lines.first ?? ""), size <= limit { old = lines.count > 1 ? String(lines[1]) : "" }
+            }
+        }
+        var new: String?
+        if file.kind != .deleted, let data = try? await host.read((repository as NSString).appendingPathComponent(file.path)), data.count <= limit {
+            new = String(decoding: data, as: UTF8.self)
+        }
+        return (old, new)
+    }
+
     /// Accepts the change: it goes into the index, a deletion too.
     public static func stage(_ file: ChangedFile, in repository: String, on host: any ProjectHost) async throws {
         let paths = ([file.oldPath].compactMap { $0 } + [file.path]).map(Shell.quote).joined(separator: " ")
@@ -167,5 +186,42 @@ public enum GitChanges {
             }
         }
         return FileDiff(lines: lines, isBinary: false)
+    }
+}
+
+/// A diff in two columns: the old file on the left, the new on the right, removed lines beside the added ones
+/// that replace them.
+public enum SideBySide {
+    public struct Row: Hashable, Sendable {
+        public let left: DiffLine?
+        public let right: DiffLine?
+        /// A hunk's header across both sides.
+        public let hunk: DiffLine?
+    }
+
+    public static func rows(_ diff: FileDiff) -> [Row] {
+        var rows: [Row] = []
+        var removed: [DiffLine] = [], added: [DiffLine] = []
+        func flush() {
+            for index in 0..<max(removed.count, added.count) {
+                rows.append(Row(left: index < removed.count ? removed[index] : nil, right: index < added.count ? added[index] : nil, hunk: nil))
+            }
+            removed = []
+            added = []
+        }
+        for line in diff.lines {
+            switch line.kind {
+            case .removed: removed.append(line)
+            case .added: added.append(line)
+            case .context:
+                flush()
+                rows.append(Row(left: line, right: line, hunk: nil))
+            case .hunk, .note:
+                flush()
+                rows.append(Row(left: nil, right: nil, hunk: line))
+            }
+        }
+        flush()
+        return rows
     }
 }

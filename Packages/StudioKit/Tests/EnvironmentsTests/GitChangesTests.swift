@@ -38,6 +38,16 @@ import Testing
         #expect(GitChanges.parseDiff("Binary files /dev/null and b/icon.png differ\n").isBinary)
     }
 
+    @Test func sideBySidePairsRemovedWithAdded() {
+        let diff = GitChanges.parseDiff("@@ -1,4 +1,4 @@\n a\n-b\n-c\n+B\n d\n+e\n")
+        let rows = SideBySide.rows(diff)
+        #expect(rows.count == 6)
+        #expect(rows[0].hunk != nil)
+        #expect(rows[2].left?.text == "b" && rows[2].right?.text == "B")
+        #expect(rows[3].left?.text == "c" && rows[3].right == nil)
+        #expect(rows[5].left == nil && rows[5].right?.text == "e")
+    }
+
     /// A real repository on this Mac: an edit, a new file and a deletion, each with its diff.
     @Test func aRepositoryShowsItsChanges() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "git-\(UUID().uuidString)")
@@ -59,6 +69,10 @@ import Testing
         #expect(added.lines.last == DiffLine(kind: .added, text: "new", oldNumber: nil, newNumber: 1))
         let deleted = try await GitChanges.diff(of: files[1], in: path, on: host)
         #expect(deleted.removed == 1)
+        let versions = await GitChanges.versions(of: files[0], in: path, on: host)
+        #expect(versions.old == "one\ntwo\n" && versions.new == "one\n2\n")
+        let fresh = await GitChanges.versions(of: files[2], in: path, on: host)
+        #expect(fresh.old == nil && fresh.new == "new\n")
 
         // Accepting goes into the index, and back out; rejecting restores the edit and removes the new file.
         try await GitChanges.stage(files[0], in: path, on: host)
