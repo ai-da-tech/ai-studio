@@ -1,4 +1,5 @@
 import AgentKit
+import Providers
 import Store
 import StudioArt
 import SwiftUI
@@ -87,7 +88,15 @@ final class ChatList {
     func ask(_ question: String, in chat: Chat) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty else { return }
-        if chat.title == Self.untitled { rename(chat, to: Chat.title(from: question)) }
+        if chat.title == Self.untitled {
+            let first = Chat.title(from: question)
+            rename(chat, to: first)
+            // The on-device model, where there is one, names it better a moment later.
+            Task { [weak self] in
+                guard let better = await OnDeviceText.title(for: question), let self, let current = self.chat(chat.id), current.title == first else { return }
+                self.rename(current, to: better)
+            }
+        }
         session(for: chat).ask(question)
     }
 

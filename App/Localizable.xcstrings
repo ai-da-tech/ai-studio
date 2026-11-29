@@ -4633,6 +4633,16 @@
           }
         }
       }
+    },
+    "Apple’s on-device model: free, private and offline. It talks but doesn’t use tools, so agents on it can’t act.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель Apple на устройстве: бесплатно, приватно и без сети. Она отвечает, но не пользуется инструментами, поэтому агенты на ней не могут действовать."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

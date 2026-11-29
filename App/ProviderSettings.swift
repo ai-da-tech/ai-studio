@@ -4,7 +4,7 @@ import Providers
 
 /// The model servers AI Studio can talk to, and how each is set up.
 enum ProviderKind: String, CaseIterable, Identifiable {
-    case openAI, anthropic, deepSeek, openRouter, ollama, lmStudio
+    case openAI, anthropic, deepSeek, openRouter, ollama, lmStudio, onDevice
 
     var id: Self { self }
 
@@ -17,6 +17,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .openRouter: "OpenRouter"
         case .ollama: "Ollama"
         case .lmStudio: "LM Studio"
+        case .onDevice: "Apple (on this Mac)"
         }
     }
 
@@ -29,12 +30,13 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .openRouter: "anthropic/claude-opus-5-5"
         case .ollama: "llama3.1"
         case .lmStudio: "local-model"
+        case .onDevice: "apple-on-device"
         }
     }
 
     /// Local servers run without a key.
     var needsKey: Bool {
-        self != .ollama && self != .lmStudio
+        self != .ollama && self != .lmStudio && self != .onDevice
     }
 
     var keychain: KeychainSecret {
@@ -49,6 +51,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .openRouter: OpenAICompatibleBackend(server: .openRouter, apiKey: apiKey)
         case .ollama: OpenAICompatibleBackend(server: .ollama)
         case .lmStudio: OpenAICompatibleBackend(server: .lmStudio)
+        case .onDevice: FoundationModelsBackend()
         }
     }
 }

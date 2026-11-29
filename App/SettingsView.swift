@@ -1,5 +1,6 @@
 import AgentKit
 import BuiltinTools
+import Providers
 import StudioArt
 import SwiftUI
 
@@ -32,10 +33,21 @@ private struct ModelSettings: View {
             Picker("Provider", selection: $providerID) {
                 ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
             }
-            TextField("Model", text: $model, prompt: Text(verbatim: provider.defaultModel))
-                .font(.body.monospaced())
-                .onSubmit(saveModel)
-            if provider.needsKey {
+            if provider != .onDevice {
+                TextField("Model", text: $model, prompt: Text(verbatim: provider.defaultModel))
+                    .font(.body.monospaced())
+                    .onSubmit(saveModel)
+            }
+            if provider == .onDevice {
+                Text("Apple’s on-device model: free, private and offline. It talks but doesn’t use tools, so agents on it can’t act.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                if let reason = FoundationModelsBackend.unavailableReason {
+                    Text(verbatim: reason)
+                        .font(.callout)
+                        .foregroundStyle(StudioColor.waiting)
+                }
+            } else if provider.needsKey {
                 SecureField("API key", text: $key, prompt: Text(hasKey ? "Saved in the keychain" : "Paste the key"))
                     .onSubmit(saveKey)
                 HStack {
