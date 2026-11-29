@@ -190,9 +190,10 @@ private struct PermissionSettings: View {
     }
 }
 
-/// The app icon picker: the chosen icon shows in the Dock while AI Studio runs.
+/// The app icon picker: the chosen icon shows in the Dock while AI Studio runs; or no Dock icon at all.
 private struct AppearanceSettings: View {
     @AppStorage(AppIconChoice.defaultsKey) private var iconID = HaloIcon.standard.rawValue
+    @AppStorage(DockPresence.defaultsKey) private var hidesFromDock = false
 
     private var selected: HaloIcon { AppIconChoice.resolve(iconID) }
 
@@ -232,7 +233,25 @@ private struct AppearanceSettings: View {
             } footer: {
                 Text("The Dock shows the chosen icon while AI Studio is running.")
             }
+            Section {
+                Toggle("Hide from the Dock", isOn: $hidesFromDock)
+                    .onChange(of: hidesFromDock) { DockPresence.apply() }
+            } footer: {
+                Text("AI Studio stays in the menu bar; open its window from there.")
+            }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Whether AI Studio has a Dock icon. Without one it lives in the menu bar, as an accessory app.
+enum DockPresence {
+    static let defaultsKey = "HidesFromDock"
+
+    @MainActor static func apply() {
+        let hides = UserDefaults.standard.bool(forKey: defaultsKey)
+        NSApp.setActivationPolicy(hides ? .accessory : .regular)
+        // An accessory app's windows would otherwise slip behind the app before it.
+        if hides { NSApp.activate() } else if AppIconChoice.current() != .standard { AppIconChoice.apply(AppIconChoice.current()) }
     }
 }

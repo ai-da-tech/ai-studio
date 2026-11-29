@@ -4613,6 +4613,26 @@
           }
         }
       }
+    },
+    "Hide from the Dock": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть из Dock"
+          }
+        }
+      }
+    },
+    "AI Studio stays in the menu bar; open its window from there.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio останется в строке меню; окно открывается оттуда."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
