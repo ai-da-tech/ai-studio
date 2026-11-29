@@ -24,7 +24,15 @@ final class ChatList {
         guard let store else { return }
         Task { [weak self] in
             do {
-                for try await chats in store.changes() { self?.chats = chats }
+                var indexed = false
+                for try await chats in store.changes() {
+                    self?.chats = chats
+                    // Chats kept before Spotlight knew them go in once a launch.
+                    if !indexed {
+                        indexed = true
+                        for chat in chats { self?.reindex(chat.id) }
+                    }
+                }
             } catch {
                 self?.errorMessage = error.localizedDescription
             }
@@ -47,9 +55,17 @@ final class ChatList {
     func record(question: String, reply: QuickAsk.Reply) {
         guard let chat = perform({ try $0.add(Chat(title: Chat.title(from: question))) }) else { return }
         perform { try $0.append(ChatTurn(chatID: chat.id, agentID: AgentProfile.general.id, prompt: question, answer: reply.answer, steps: reply.steps, error: reply.error)) }
+        reindex(chat.id)
+    }
+
+    /// Puts the chat into Spotlight as it is now.
+    private func reindex(_ id: Chat.ID) {
+        guard let chat = perform({ try $0.chat(id) }) ?? nil, chat.title != Self.untitled else { return }
+        ChatSpotlight.index(chat, turns: (perform { try $0.turns(of: id) }) ?? [])
     }
 
     func remove(_ chat: Chat) {
+        ChatSpotlight.remove(chat.id)
         sessions[chat.id]?.stop()
         sessions[chat.id] = nil
         perform { try $0.remove(chat.id) }
@@ -61,6 +77,7 @@ final class ChatList {
         var chat = chat
         chat.title = title
         perform { try $0.update(chat) }
+        reindex(chat.id)
     }
 
     func watchTurns(of id: Chat.ID) {
@@ -109,6 +126,7 @@ final class ChatList {
     private func keep(_ turn: AgentSession.Turn, in id: Chat.ID) {
         let steps = turn.transcript.steps.map { $0.subject.isEmpty ? $0.tool : "\($0.tool) \($0.subject)" }
         perform { try $0.append(ChatTurn(chatID: id, agentID: turn.agentID, prompt: turn.question, answer: turn.transcript.text, steps: steps, error: turn.errorMessage)) }
+        defer { reindex(id) }
         // The agent last asked answers next time too.
         if var chat = chat(id), chat.agentID != turn.agentID {
             chat.agentID = turn.agentID

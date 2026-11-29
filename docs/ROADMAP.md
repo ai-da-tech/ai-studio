@@ -161,7 +161,7 @@ One environment per project; files, shell and git tools run through it, so agent
 - App Intents: "Hey Siri, ask AI Studio", Shortcuts actions (Ask, Run agent, Listen to call). — Ask done: `AskStudioIntent` with the default agent on read-only tools (nothing can be approved from Siri, so changes are declined), the answer spoken and kept as a chat; phrases in English and Russian. Not yet tried through Siri; Run agent and Listen to call to come.
 - Foundation Models backend for cheap on-device background work — done: the "Apple (on this Mac)" provider (text only: the framework would run tools past the gate, so none are offered) and chat titles named on-device when the model is there; not yet run here (the model was still downloading).
 - EventKit (Calendar, Reminders) tools; Notes through Shortcuts — EventKit done: `calendar_events`, `reminders` (read), `create_event`, `create_reminder`, `complete_reminder` (write, through the gate), access asked the first time; not yet tried on a real calendar.
-- Spotlight indexing of meetings and chats; Focus filters.
+- Spotlight indexing of meetings and chats; Focus filters. — chats done (title and what was said; a result opens the chat), meetings come with stage 4; Focus filters to come.
 
 ## Stage 7 — Release (1 week)
 

@@ -1,3 +1,4 @@
+import CoreSpotlight
 import Store
 import StudioArt
 import SwiftUI
@@ -144,6 +145,10 @@ struct MainWindow: View {
             if let id = selection.projectID, projects.project(id) == nil {
                 selection = .section(.inbox)
             }
+        }
+        // A chat chosen in Spotlight opens here.
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            if let id = ChatSpotlight.chatID(from: activity), chats.chat(id) != nil { selection = .chat(id) }
         }
         .onChange(of: chats.chats) {
             if case .chat(let id) = selection, chats.chat(id) == nil { selection = .section(.inbox) }
