@@ -87,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if UserDefaults.standard.bool(forKey: DockPresence.defaultsKey) { DockPresence.apply() }
+        if AppTheme.current != .system { AppTheme.apply() }
         if AppIconChoice.current() != .standard {
             AppIconChoice.apply(AppIconChoice.current())
         }

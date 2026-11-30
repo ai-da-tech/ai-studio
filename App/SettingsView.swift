@@ -206,11 +206,25 @@ private struct PermissionSettings: View {
 private struct AppearanceSettings: View {
     @AppStorage(AppIconChoice.defaultsKey) private var iconID = HaloIcon.standard.rawValue
     @AppStorage(DockPresence.defaultsKey) private var hidesFromDock = false
+    @AppStorage(AppTheme.defaultsKey) private var theme = AppTheme.system.rawValue
 
     private var selected: HaloIcon { AppIconChoice.resolve(iconID) }
 
     var body: some View {
         Form {
+            Section {
+                Picker("Theme", selection: $theme) {
+                    ForEach(AppTheme.allCases) { choice in
+                        Label(choice.title, systemImage: choice.symbol).tag(choice.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: theme) { AppTheme.apply() }
+            } header: {
+                Text("Theme")
+            } footer: {
+                Text("The editor’s colours follow: JetBrains Light or Dark.")
+            }
             Section {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 12) {
                     ForEach(AppIconChoice.options) { icon in
@@ -265,5 +279,41 @@ enum DockPresence {
         NSApp.setActivationPolicy(hides ? .accessory : .regular)
         // An accessory app's windows would otherwise slip behind the app before it.
         if hides { NSApp.activate() } else if AppIconChoice.current() != .standard { AppIconChoice.apply(AppIconChoice.current()) }
+    }
+}
+
+/// Light, dark, or as the system is; the editor's JetBrains colours follow.
+enum AppTheme: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    static let defaultsKey = "Theme"
+    var id: Self { self }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .system: "circle.lefthalf.filled"
+        case .light: "sun.max"
+        case .dark: "moon"
+        }
+    }
+
+    static var current: AppTheme {
+        UserDefaults.standard.string(forKey: defaultsKey).flatMap(AppTheme.init(rawValue:)) ?? .system
+    }
+
+    @MainActor static func apply() {
+        NSApp.appearance = switch current {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
     }
 }
