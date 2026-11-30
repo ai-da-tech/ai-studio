@@ -32,6 +32,7 @@ public final class StudioDatabase: Sendable {
     public var tasks: TaskStore { TaskStore(writer: writer) }
     public var chats: ChatStore { ChatStore(writer: writer) }
     public var automations: AutomationStore { AutomationStore(writer: writer) }
+    public var usage: UsageStore { UsageStore(writer: writer) }
 
     private static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
@@ -171,6 +172,20 @@ public final class StudioDatabase: Sendable {
         migrator.registerMigration("v11: project teams") { db in
             try db.alter(table: Project.databaseTableName) { table in
                 table.add(column: "team", .jsonText).notNull().defaults(to: "[]")
+            }
+        }
+        migrator.registerMigration("v12: usage") { db in
+            try db.create(table: UsageRecord.databaseTableName) { table in
+                table.primaryKey("id", .blob)
+                table.column("projectID", .blob).indexed()
+                table.column("taskID", .blob).indexed()
+                table.column("chatID", .blob).indexed()
+                table.column("agentID", .text).notNull()
+                table.column("provider", .text).notNull()
+                table.column("model", .text).notNull()
+                table.column("inputTokens", .integer).notNull()
+                table.column("outputTokens", .integer).notNull()
+                table.column("at", .datetime).notNull().indexed()
             }
         }
         return migrator

@@ -370,6 +370,7 @@ struct ProjectView: View {
                         ChipGroup(title: "Agents", items: project.team.isEmpty ? project.agentIDs.map { "@\($0)" } : project.team.map { "@\($0.handle)" + ($0.isCoordinator ? " ★" : "") }, empty: "No agents")
                         MCPStatusList(servers: project.mcpServers, mcp: workspace.mcp)
                         TaskSourcesStatus(workspace: workspace)
+                        ProjectSpendCard(workspace: workspace)
                     }
                     .padding(12)
                 }
@@ -643,10 +644,12 @@ private struct ChipGroup: View {
                 Text(empty)
                     .foregroundStyle(.secondary)
             } else {
-                HStack(spacing: 6) {
+                FlowLayout(spacing: 6) {
                     ForEach(items, id: \.self) { item in
                         Text(verbatim: item)
                             .font(.callout)
+                            .lineLimit(1)
+                            .fixedSize()
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
                             .background(.quaternary.opacity(0.6), in: Capsule())
@@ -780,4 +783,46 @@ final class ActionMenuItem: NSMenuItem {
     required init(coder: NSCoder) { fatalError() }
 
     @objc private func runHandler() { handler() }
+}
+
+/// Views left to right, on as many lines as they need.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = rows(for: subviews, width: proposal.width ?? .infinity)
+        let width = rows.map { row in row.reduce(0) { $0 + $1.width } + spacing * CGFloat(max(row.count - 1, 0)) }.max() ?? 0
+        let height = rows.map { $0.map(\.height).max() ?? 0 }.reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        var index = 0
+        for row in rows(for: subviews, width: bounds.width) {
+            var x = bounds.minX
+            let height = row.map(\.height).max() ?? 0
+            for size in row {
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+                index += 1
+            }
+            y += height + spacing
+        }
+    }
+
+    private func rows(for subviews: Subviews, width: CGFloat) -> [[CGSize]] {
+        var rows: [[CGSize]] = [[]]
+        var lineWidth: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if !rows[rows.count - 1].isEmpty, lineWidth + spacing + size.width > width {
+                rows.append([])
+                lineWidth = 0
+            }
+            lineWidth += (rows[rows.count - 1].isEmpty ? 0 : spacing) + size.width
+            rows[rows.count - 1].append(size)
+        }
+        return rows
+    }
 }

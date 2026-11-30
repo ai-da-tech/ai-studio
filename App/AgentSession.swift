@@ -42,6 +42,8 @@ final class AgentSession {
     var instructions: () async -> String? = { nil }
     /// The agents this one may ask with `ask_agent`, besides itself; the built-in ones only.
     var consultants: () -> [AgentProfile] = { [] }
+    /// Each model turn's tokens, for spend: who, on which provider and model.
+    var onUsage: (_ agentID: String, _ provider: ProviderKind, _ model: String, _ usage: TokenUsage) -> Void = { _, _, _, _ in }
     /// How each agent runs here: model, tools, whether it consults and pays.
     var policy: (AgentProfile) -> AgentPolicy = { AgentPolicy.standard($0) }
     /// Passes the conversation to another agent with a note, after an agent's `hand_off`; by default the next
@@ -162,6 +164,7 @@ final class AgentSession {
                     turns[index].transcript.apply(event)
                     switch event {
                     case .text(let fragment): answered += fragment
+                    case .usage(let usage): onUsage(profile.id, provider, model, usage)
                     case .finished(let all): messages = all; finished = true
                     default: break
                     }
@@ -220,6 +223,7 @@ final class AgentSession {
         var answer = ""
         for try await event in runtime.run(profile, messages: [.user(question)]) {
             if case .finished(let all) = event, let last = all.last(where: { $0.role == .assistant }) { answer = last.text }
+            if case .usage(let usage) = event { onUsage(other.id, provider, model, usage) }
         }
         return answer
     }

@@ -1,0 +1,81 @@
+import Foundation
+import GRDB
+
+/// Tokens one model turn took, and for whom: the agent, its model and the task or chat it worked on.
+public struct UsageRecord: Identifiable, Hashable, Sendable, Codable {
+    public var id: UUID
+    public var projectID: UUID?
+    public var taskID: UUID?
+    public var chatID: UUID?
+    public var agentID: String
+    public var provider: String
+    public var model: String
+    public var inputTokens: Int
+    public var outputTokens: Int
+    public var at: Date
+
+    public init(id: UUID = UUID(), projectID: UUID? = nil, taskID: UUID? = nil, chatID: UUID? = nil, agentID: String,
+                provider: String, model: String, inputTokens: Int, outputTokens: Int, at: Date = .now) {
+        self.id = id
+        self.projectID = projectID
+        self.taskID = taskID
+        self.chatID = chatID
+        self.agentID = agentID
+        self.provider = provider
+        self.model = model
+        self.inputTokens = inputTokens
+        self.outputTokens = outputTokens
+        self.at = at
+    }
+}
+
+extension UsageRecord: FetchableRecord, PersistableRecord {
+    public static let databaseTableName = "usage"
+}
+
+/// An agent's tokens summed up, on one model.
+public struct AgentSpend: Hashable, Sendable, Identifiable {
+    public let agentID: String
+    public let model: String
+    public let inputTokens: Int
+    public let outputTokens: Int
+    public var id: String { agentID + "·" + model }
+    public var tokens: Int { inputTokens + outputTokens }
+
+    /// What it cost at a price in dollars per million tokens read and written.
+    public func cost(input: Double, output: Double) -> Double {
+        Double(inputTokens) / 1_000_000 * input + Double(outputTokens) / 1_000_000 * output
+    }
+}
+
+/// Spend: every model turn's tokens, summed by agent for a task, a chat or a project.
+public struct UsageStore: Sendable {
+    let writer: any DatabaseWriter
+
+    public func record(_ record: UsageRecord) throws {
+        try writer.write { db in try record.insert(db) }
+    }
+
+    public func spend(ofTask id: UUID) throws -> [AgentSpend] {
+        try totals(Column("taskID") == id)
+    }
+
+    public func spend(ofChat id: UUID) throws -> [AgentSpend] {
+        try totals(Column("chatID") == id)
+    }
+
+    /// A project's spend since a date, as for this month.
+    public func spend(ofProject id: UUID, since date: Date) throws -> [AgentSpend] {
+        try totals(Column("projectID") == id && Column("at") >= date)
+    }
+
+    private func totals(_ filter: SQLExpression) throws -> [AgentSpend] {
+        try writer.read { db in
+            let rows = try Row.fetchAll(db, UsageRecord.filter(filter)
+                .select(Column("agentID"), Column("model"), sum(Column("inputTokens")).forKey("input"), sum(Column("outputTokens")).forKey("output"))
+                .group(Column("agentID"), Column("model")))
+            return rows.map { AgentSpend(agentID: $0["agentID"], model: $0["model"], inputTokens: $0["input"] ?? 0, outputTokens: $0["output"] ?? 0) }
+                .sorted { $0.tokens > $1.tokens }
+        }
+    }
+}

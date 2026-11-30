@@ -70,8 +70,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let database = try StudioDatabase(url: StudioDatabase.defaultURL)
             #endif
             projects = ProjectList(database: database)
-            workspaces = TaskWorkspaces(store: database.tasks, vault: database.vault)
+            workspaces = TaskWorkspaces(store: database.tasks, usage: database.usage, vault: database.vault)
             chats = ChatList(store: database.chats)
+            chats.usage = database.usage
             automations = Automations(store: database.automations, projects: projects, workspaces: workspaces, chats: chats)
             // Secrets saved before they went to the keychain move there once.
             _ = try? database.projects.moveSecretsToVault()
@@ -122,7 +123,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let editor = ((("~/Sources/ai-da/ai-editor") as NSString).expandingTildeInPath)
         configured.repositories.append(ProjectRepository(name: "ai-editor", source: .folder(path: editor), path: editor))
         // `-StudioDemoTeam YES` gives the demo project the ladder of subagents.
-        if UserDefaults.standard.bool(forKey: "StudioDemoTeam") { configured.team = TeamTemplate.ladder.agents }
+        if UserDefaults.standard.bool(forKey: "StudioDemoTeam") {
+            configured.team = TeamTemplate.ladder.agents
+            configured.team[0].priceInput = 1.25
+            configured.team[0].priceOutput = 10
+        }
         configured.taskSources = [
             TaskSourceConfig(kind: .githubIssues(repository: "ai-da-tech/ai-studio"), labels: ["ai-studio"], handTo: "dev"),
             TaskSourceConfig(kind: .githubPullRequests(repository: "ai-da-tech/ai-studio", waitingFor: .review), handTo: "review"),
@@ -137,6 +142,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try database.tasks.handOff(task.id, to: "review", note: "Check the diff, especially the output clipping.")
         try database.tasks.append(TaskEntry(taskID: task.id, kind: .turn(agentID: "review", prompt: "Check the diff, especially the output clipping.", answer: "Clipping by bytes in Support.swift:74 can cut a UTF-8 character in half; cut at a character boundary instead.", steps: [], error: nil)))
         try database.tasks.setStatus(.review, of: task.id)
+        let lead = UserDefaults.standard.bool(forKey: "StudioDemoTeam") ? "coordinator" : "dev"
+        for (agent, model, input, output) in [(lead, "gpt-5", 182_000, 9_400), ("scout", "gemini-flash-latest", 64_000, 1_200), ("review", "gpt-5-mini", 21_000, 2_100)] {
+            try database.usage.record(UsageRecord(projectID: project.id, taskID: task.id, agentID: agent, provider: "openAI", model: model, inputTokens: input, outputTokens: output))
+        }
         let goal = try database.tasks.add(ProjectTask(projectID: project.id, title: "Task sources: GitHub issues", details: "Issues with the label ai-studio become tasks of the project."))
         try database.tasks.handOff(goal.id, to: "lead", note: "Plan it and see it through.")
         try database.tasks.setStatus(.running, of: goal.id)

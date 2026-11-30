@@ -15,7 +15,11 @@ public struct OpenAICompatibleBackend: ModelBackend {
         public var baseURL: URL
         public var outputLimitField: OutputLimitField
 
-        public init(baseURL: URL, outputLimitField: OutputLimitField = .maxTokens) {
+        /// Asks for the turn's token counts in the last chunk; servers that reject the option leave it off.
+        public var reportsUsage = true
+
+        public init(baseURL: URL, outputLimitField: OutputLimitField = .maxTokens, reportsUsage: Bool = true) {
+            self.reportsUsage = reportsUsage
             self.baseURL = baseURL
             self.outputLimitField = outputLimitField
         }
@@ -24,7 +28,7 @@ public struct OpenAICompatibleBackend: ModelBackend {
         public static let deepSeek = Server(baseURL: URL(string: "https://api.deepseek.com/v1")!)
         public static let openRouter = Server(baseURL: URL(string: "https://openrouter.ai/api/v1")!)
         public static let ollama = Server(baseURL: URL(string: "http://localhost:11434/v1")!)
-        public static let lmStudio = Server(baseURL: URL(string: "http://localhost:1234/v1")!)
+        public static let lmStudio = Server(baseURL: URL(string: "http://localhost:1234/v1")!, reportsUsage: false)
         /// Google's Gemini through its OpenAI-compatible endpoint.
         public static let gemini = Server(baseURL: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")!)
     }
@@ -68,11 +72,11 @@ public struct OpenAICompatibleBackend: ModelBackend {
         if let apiKey, !apiKey.isEmpty {
             urlRequest.setValue("Bearer \(apiKey)", forHTTPHeaderField: "authorization")
         }
-        urlRequest.httpBody = Self.body(for: request, outputLimitField: server.outputLimitField).json()
+        urlRequest.httpBody = Self.body(for: request, outputLimitField: server.outputLimitField, reportsUsage: server.reportsUsage).json()
         return urlRequest
     }
 
-    static func body(for request: ModelRequest, outputLimitField: OutputLimitField) -> JSONValue {
+    static func body(for request: ModelRequest, outputLimitField: OutputLimitField, reportsUsage: Bool = false) -> JSONValue {
         var messages: [JSONValue] = []
         if !request.system.isEmpty {
             messages.append(.object(["role": .string("system"), "content": .string(request.system)]))
@@ -84,6 +88,7 @@ public struct OpenAICompatibleBackend: ModelBackend {
             "messages": .array(messages),
             outputLimitField.rawValue: .number(Double(request.maxTokens))
         ]
+        if reportsUsage { body["stream_options"] = .object(["include_usage": .bool(true)]) }
         if !request.tools.isEmpty {
             body["tools"] = .array(request.tools.map { tool in
                 .object([
@@ -127,12 +132,17 @@ struct OpenAIStreamDecoder {
     private var calls: [Int: (id: String, name: String, arguments: String)] = [:]
     private var stopReason: StopReason = .endTurn
     private var isFinished = false
+    private var usage: TokenUsage?
 
     mutating func consume(_ event: ServerSentEvent) throws -> [ModelEvent] {
         if event.data == "[DONE]" { return try finish() }
         let json = try JSONValue(json: Data(event.data.utf8))
         if let error = json["error"] {
             throw ProviderError.api(type: error["type"]?.stringValue ?? "error", message: error["message"]?.stringValue ?? event.data)
+        }
+        // With include_usage the counts come in a last chunk of their own.
+        if let counts = json["usage"], let input = counts["prompt_tokens"]?.numberValue {
+            usage = TokenUsage(input: Int(input), output: counts["completion_tokens"]?.numberValue.map(Int.init) ?? 0)
         }
         guard let choice = json["choices"]?.arrayValue?.first else { return [] }
         var events: [ModelEvent] = []
@@ -183,6 +193,6 @@ struct OpenAIStreamDecoder {
             let id = call.id.isEmpty ? "call_\(index)" : call.id
             parts.append(.toolCall(ToolCall(id: id, name: call.name, arguments: arguments)))
         }
-        return [.finished(ModelTurn(parts: parts, stopReason: stopReason))]
+        return [.finished(ModelTurn(parts: parts, stopReason: stopReason, usage: usage))]
     }
 }

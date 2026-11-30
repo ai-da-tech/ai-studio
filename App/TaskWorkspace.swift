@@ -51,9 +51,14 @@ final class TaskWorkspace {
     /// Reports per goal before `@lead` stops and asks the user to look.
     static let reportLimit = 20
 
-    init(project: Project, store: TaskStore?, vault: any SecretVault) {
+    /// Bumped when spend is recorded, so what shows it reads it again.
+    private(set) var spendVersion = 0
+    private let usage: UsageStore?
+
+    init(project: Project, store: TaskStore?, usage: UsageStore? = nil, vault: any SecretVault) {
         self.project = project
         self.store = store
+        self.usage = usage
         self.mcp = ProjectMCP(servers: project.mcpServers, workingDirectory: project.localFolders.first, vault: vault)
         self.runs = ProjectRuns(projectID: project.id)
         self.debugger = ProjectDebugger(projectID: project.id)
@@ -112,6 +117,25 @@ final class TaskWorkspace {
         return rules
     }
 
+    /// What a task cost, by agent and model.
+    func spend(of taskID: ProjectTask.ID) -> [AgentSpend] {
+        _ = spendVersion
+        return (try? usage?.spend(ofTask: taskID)) ?? []
+    }
+
+    /// The project's spend this month, by agent and model.
+    func monthSpend() -> [AgentSpend] {
+        _ = spendVersion
+        let start = Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now
+        return (try? usage?.spend(ofProject: project.id, since: start)) ?? []
+    }
+
+    /// Money for a spend where the agent has prices in the team; nil shows tokens only.
+    func cost(_ spend: AgentSpend) -> Double? {
+        guard let member = project.team.first(where: { $0.handle == spend.agentID }), let input = member.priceInput, let output = member.priceOutput else { return nil }
+        return spend.cost(input: input, output: output)
+    }
+
     /// What the agents last answered on a task, for the feed.
     func latestAnswer(of id: ProjectTask.ID) -> String? {
         let entries = (perform { try $0.entries(of: id) }) ?? []
@@ -161,6 +185,12 @@ final class TaskWorkspace {
         session.workplace = { [weak self] in self?.workplaceText() }
         session.consultants = { [weak self] in self?.agents ?? [] }
         session.policy = { [weak self] agent in self?.policy(for: agent) ?? .standard(agent) }
+        session.onUsage = { [weak self] agentID, provider, model, tokens in
+            guard let self else { return }
+            try? self.usage?.record(UsageRecord(projectID: self.project.id, taskID: task.id, agentID: agentID, provider: provider.rawValue,
+                                                model: model, inputTokens: tokens.input, outputTokens: tokens.output))
+            self.spendVersion += 1
+        }
         session.onHandOff = { [weak self] agent, note in
             guard let self, let current = self.task(task.id) else { return }
             self.handOff(current, to: agent, note: note, byAgent: true)
@@ -411,12 +441,14 @@ final class TaskWorkspace {
 @Observable
 final class TaskWorkspaces {
     private let store: TaskStore?
+    private let usage: UsageStore?
     private var workspaces: [Project.ID: TaskWorkspace] = [:]
 
     private let vault: any SecretVault
 
-    init(store: TaskStore?, vault: any SecretVault) {
+    init(store: TaskStore?, usage: UsageStore? = nil, vault: any SecretVault) {
         self.store = store
+        self.usage = usage
         self.vault = vault
     }
 
@@ -425,7 +457,7 @@ final class TaskWorkspaces {
             if workspace.project != project { workspace.project = project }
             return workspace
         }
-        let workspace = TaskWorkspace(project: project, store: store, vault: vault)
+        let workspace = TaskWorkspace(project: project, store: store, usage: usage, vault: vault)
         workspaces[project.id] = workspace
         return workspace
     }

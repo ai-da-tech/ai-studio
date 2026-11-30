@@ -13,6 +13,8 @@ final class ChatList {
     private(set) var turns: [Chat.ID: [ChatTurn]] = [:]
     private(set) var errorMessage: String?
     private let store: ChatStore?
+    /// Where chats' spend goes.
+    var usage: UsageStore?
     private var sessions: [Chat.ID: AgentSession] = [:]
     private var watched: Set<Chat.ID> = []
 
@@ -116,6 +118,10 @@ final class ChatList {
             return [.user(turn.prompt), ModelMessage(role: .assistant, parts: [.text(answer.isEmpty ? "(no answer)" : answer)])]
         })
         let id = chat.id
+        session.onUsage = { [weak self] agentID, provider, model, tokens in
+            try? self?.usage?.record(UsageRecord(chatID: id, agentID: agentID, provider: provider.rawValue, model: model,
+                                                 inputTokens: tokens.input, outputTokens: tokens.output))
+        }
         session.onTurnFinished = { [weak self] turn in self?.keep(turn, in: id) }
         sessions[chat.id] = session
         return session

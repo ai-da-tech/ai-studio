@@ -5653,6 +5653,86 @@
           }
         }
       }
+    },
+    "Spend this month": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расходы за месяц"
+          }
+        }
+      }
+    },
+    "Nothing yet. Agents’ tokens show up here as they work.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока ничего. Здесь появятся токены агентов по мере работы."
+          }
+        }
+      }
+    },
+    "$ per 1M tokens": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "$ за 1 млн токенов"
+          }
+        }
+      }
+    },
+    "In": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход"
+          }
+        }
+      }
+    },
+    "Out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выход"
+          }
+        }
+      }
+    },
+    "in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "вход"
+          }
+        }
+      }
+    },
+    "out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "выход"
+          }
+        }
+      }
+    },
+    "Read and written; with both set, its spend shows in dollars": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитанные и написанные; если заданы обе цены, расходы показываются в долларах"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

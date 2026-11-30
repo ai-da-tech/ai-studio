@@ -152,6 +152,17 @@ private struct TeamAgentSection: View {
             if agent.tier == .paid {
                 Stepper("At most \(agent.dailyLimit) calls a day", value: $agent.dailyLimit, in: 1...100)
             }
+            LabeledContent("$ per 1M tokens") {
+                HStack(spacing: 6) {
+                    TextField("In", value: $agent.priceInput, format: .number, prompt: Text("in"))
+                        .frame(width: 70)
+                    Text(verbatim: "/")
+                    TextField("Out", value: $agent.priceOutput, format: .number, prompt: Text("out"))
+                        .frame(width: 70)
+                }
+                .multilineTextAlignment(.trailing)
+            }
+            .help("Read and written; with both set, its spend shows in dollars")
             TextField("Instructions", text: $agent.role, prompt: Text("Who it is and how it works"), axis: .vertical)
                 .lineLimit(2...8)
             if let provider = ProviderKind(rawValue: agent.provider), provider.needsKey, ((try? provider.keychain.read()) ?? nil)?.isEmpty != false {

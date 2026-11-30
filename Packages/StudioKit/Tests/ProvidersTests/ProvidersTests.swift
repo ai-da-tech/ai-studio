@@ -203,3 +203,24 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         #expect(request.value(forHTTPHeaderField: "authorization") == nil)
     }
 }
+
+@Suite struct UsageTests {
+    @Test func openAIServersCountTokensInTheirLastChunk() throws {
+        var decoder = OpenAIStreamDecoder()
+        _ = try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"content":"Hi"},"finish_reason":"stop"}]}"#))
+        _ = try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[],"usage":{"prompt_tokens":120,"completion_tokens":7,"total_tokens":127}}"#))
+        #expect(try decoder.finish() == [.finished(ModelTurn(parts: [.text("Hi")], stopReason: .endTurn, usage: TokenUsage(input: 120, output: 7)))])
+        let body = OpenAICompatibleBackend.body(for: ModelRequest(model: "m", system: "", messages: [.user("x")], tools: [], maxTokens: 10), outputLimitField: .maxTokens, reportsUsage: true)
+        #expect(body["stream_options"]?["include_usage"] == .bool(true))
+        #expect(OpenAICompatibleBackend.Server.lmStudio.reportsUsage == false)
+    }
+
+    @Test func anthropicCountsInputAtTheStartAndOutputAtTheEnd() throws {
+        var decoder = AnthropicStreamDecoder()
+        _ = try decoder.consume(ServerSentEvent(name: "message_start", data: #"{"type":"message_start","message":{"usage":{"input_tokens":50,"cache_read_input_tokens":1000,"output_tokens":1}}}"#))
+        _ = try decoder.consume(ServerSentEvent(name: "content_block_start", data: #"{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"Ok"}}"#))
+        _ = try decoder.consume(ServerSentEvent(name: "message_delta", data: #"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":42}}"#))
+        let events = try decoder.consume(ServerSentEvent(name: "message_stop", data: #"{"type":"message_stop"}"#))
+        #expect(turn(events)?.usage == TokenUsage(input: 1050, output: 42))
+    }
+}

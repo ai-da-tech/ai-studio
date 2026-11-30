@@ -36,6 +36,9 @@ public struct ProjectAgent: Identifiable, Hashable, Sendable, Codable {
     public var maxSteps: Int
     /// Calls a day at most, for paid agents.
     public var dailyLimit: Int
+    /// Dollars per million tokens read and written, to show its spend as money; nil shows tokens only.
+    public var priceInput: Double?
+    public var priceOutput: Double?
 
     public init(id: UUID = UUID(), handle: String, role: String, provider: String = "", model: String = "", tools: Tools = .all,
                 whenToCall: String = "", tier: Tier = .standard, isCoordinator: Bool = false, maxSteps: Int = 30, dailyLimit: Int = 20) {

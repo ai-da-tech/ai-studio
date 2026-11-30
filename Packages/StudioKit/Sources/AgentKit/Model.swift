@@ -73,13 +73,31 @@ public enum StopReason: Sendable, Equatable {
 }
 
 /// A finished model turn: everything it produced, in the order the provider needs it back.
+/// Tokens a model turn took: what was read and what was written.
+public struct TokenUsage: Sendable, Equatable, Codable {
+    public var input: Int
+    public var output: Int
+
+    public init(input: Int, output: Int) {
+        self.input = input
+        self.output = output
+    }
+
+    public static func + (a: TokenUsage, b: TokenUsage) -> TokenUsage {
+        TokenUsage(input: a.input + b.input, output: a.output + b.output)
+    }
+}
+
 public struct ModelTurn: Sendable, Equatable {
     public let parts: [MessagePart]
     public let stopReason: StopReason
+    /// What it cost, when the provider says.
+    public let usage: TokenUsage?
 
-    public init(parts: [MessagePart], stopReason: StopReason) {
+    public init(parts: [MessagePart], stopReason: StopReason, usage: TokenUsage? = nil) {
         self.parts = parts
         self.stopReason = stopReason
+        self.usage = usage
     }
 
     public var toolCalls: [ToolCall] {

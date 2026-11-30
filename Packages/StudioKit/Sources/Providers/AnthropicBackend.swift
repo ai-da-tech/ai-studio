@@ -114,6 +114,8 @@ struct AnthropicStreamDecoder {
 
     private var blocks: [Int: Block] = [:]
     private var stopReason: StopReason = .endTurn
+    private var usage = TokenUsage(input: 0, output: 0)
+    private var hasUsage = false
 
     mutating func consume(_ event: ServerSentEvent) throws -> [ModelEvent] {
         let json = try JSONValue(json: Data(event.data.utf8))
@@ -150,18 +152,31 @@ struct AnthropicStreamDecoder {
                 break
             }
             return []
+        case "message_start":
+            // Input, counting what the prompt cache read and wrote.
+            if let counts = json["message"]?["usage"] {
+                usage.input = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"]
+                    .compactMap { counts[$0]?.numberValue.map(Int.init) }.reduce(0, +)
+                usage.output = counts["output_tokens"]?.numberValue.map(Int.init) ?? 0
+                hasUsage = true
+            }
+            return []
         case "message_delta":
             if let reason = json["delta"]?["stop_reason"]?.stringValue { stopReason = Self.stopReason(reason) }
+            if let output = json["usage"]?["output_tokens"]?.numberValue.map(Int.init) {
+                usage.output = output
+                hasUsage = true
+            }
             return []
         case "message_stop":
-            return [.finished(ModelTurn(parts: try finalParts(), stopReason: stopReason))]
+            return [.finished(ModelTurn(parts: try finalParts(), stopReason: stopReason, usage: hasUsage ? usage : nil))]
         case "error":
             throw ProviderError.api(
                 type: json["error"]?["type"]?.stringValue ?? "error",
                 message: json["error"]?["message"]?.stringValue ?? event.data
             )
         default:
-            // message_start, content_block_stop, ping.
+            // content_block_stop, ping.
             return []
         }
     }

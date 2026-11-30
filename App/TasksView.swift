@@ -112,6 +112,7 @@ struct TaskDetail: View {
             .disabled(session.isRunning)
             .help("Hand the task with its history to another agent")
             Spacer()
+            TaskSpendChip(workspace: workspace, task: task)
             Button {
                 editing = true
             } label: {

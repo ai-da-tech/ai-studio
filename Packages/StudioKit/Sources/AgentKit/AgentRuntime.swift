@@ -10,6 +10,8 @@ public enum AgentEvent: Sendable, Equatable {
     case refused
     /// The whole conversation, including this run's turns, for the caller to store.
     case finished([ModelMessage])
+    /// The tokens one model turn took, after it; counted for spend.
+    case usage(TokenUsage)
 }
 
 public enum AgentError: Error, Equatable {
@@ -73,6 +75,7 @@ public struct AgentRuntime: Sendable {
                 }
             }
             guard let turn else { throw AgentError.incompleteTurn }
+            if let usage = turn.usage { emit(.usage(usage)) }
             let calls = turn.toolCalls
             switch turn.stopReason {
             case .refusal:

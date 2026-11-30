@@ -53,6 +53,8 @@ public struct RunTranscript: Sendable, Equatable {
             isRefused = true
         case .finished:
             isFinished = true
+        case .usage:
+            break
         }
     }
 
