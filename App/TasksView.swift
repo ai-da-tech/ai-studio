@@ -51,7 +51,10 @@ struct TaskDetail: View {
     /// The Commit & Pull Request window, and whether "Done" opened it.
     @State private var publishing: Bool?
     /// The Report to the Tracker window, and whether "Done" opened it.
-    @State private var reporting: Bool?
+    @State private var reporting: ReportMode?
+
+    /// Why the Report to the Tracker window opened.
+    private enum ReportMode { case asked, done, reopening }
 
     private var session: AgentSession { workspace.session(for: task) }
 
@@ -69,7 +72,7 @@ struct TaskDetail: View {
             // `-StudioPublish YES` opens the Commit & Pull Request window, for screenshots.
             if UserDefaults.standard.bool(forKey: "StudioPublish") { publishing = false }
             // `-StudioReport YES` opens the Report to the Tracker window.
-            if UserDefaults.standard.bool(forKey: "StudioReport") { reporting = false }
+            if UserDefaults.standard.bool(forKey: "StudioReport") { reporting = .asked }
             #endif
         }
         .sheet(item: $handingOffTo) { agent in
@@ -83,11 +86,11 @@ struct TaskDetail: View {
                 let fromDone = publishing == true
                 publishing = nil
                 // "Done" goes on to the tracker once the changes are out, when the source answers back.
-                if fromDone, reportsOnDone { Task { try? await Task.sleep(for: .milliseconds(350)); reporting = false } }
+                if fromDone, reportsOnDone { Task { try? await Task.sleep(for: .milliseconds(350)); reporting = .asked } }
             }
         }
         .sheet(isPresented: Binding(get: { reporting != nil }, set: { if !$0 { reporting = nil } })) {
-            ReportSheet(task: task, workspace: workspace, marksDone: reporting == true) { reporting = nil }
+            ReportSheet(task: task, workspace: workspace, marksDone: reporting == .done, reopening: reporting == .reopening) { reporting = nil }
         }
         .sheet(isPresented: $editing) {
             NewTaskSheet(title: task.title, details: task.details, isEditing: true) { title, details in
@@ -95,6 +98,14 @@ struct TaskDetail: View {
                 if let title { workspace.rename(task, to: title, details: details) }
             }
         }
+    }
+
+    /// A finished task back in work offers to reopen its item where the tracker was told it was done.
+    private func changeStatus(to status: TaskStatus) {
+        let wasDone = task.status == .done
+        workspace.setStatus(status, of: task)
+        let toldDone = (workspace.entries[task.id] ?? []).contains { if case .reported(_, _?) = $0.kind { true } else { false } }
+        if wasDone, status != .done, reportsOnDone, toldDone { reporting = .reopening }
     }
 
     /// Whether the task's source answers its tracker on "Done".
@@ -108,7 +119,7 @@ struct TaskDetail: View {
             // The title is on the tab and atop the history; here, where the task stands and who has it.
             Menu {
                 ForEach(TaskStatus.allCases, id: \.self) { status in
-                    Button(status.title) { workspace.setStatus(status, of: task) }
+                    Button(status.title) { changeStatus(to: status) }
                 }
             } label: {
                 StatusPill(status: task.status)
@@ -143,7 +154,7 @@ struct TaskDetail: View {
             TaskSpendChip(workspace: workspace, task: task)
             ControlGroupBox {
                 if workspace.canReport(task) {
-                    Button { reporting = false } label: { Image(systemName: "arrowshape.turn.up.left") }
+                    Button { reporting = .asked } label: { Image(systemName: "arrowshape.turn.up.left") }
                         .help("Report to the Tracker…")
                         .accessibilityLabel("Report to the Tracker…")
                 }
@@ -158,7 +169,7 @@ struct TaskDetail: View {
                         if PublishOnDone.isOn(for: workspace.project.id), workspace.publishPlace != nil {
                             publishing = true
                         } else if reportsOnDone {
-                            reporting = true
+                            reporting = .done
                         } else {
                             workspace.setStatus(.done, of: task)
                         }

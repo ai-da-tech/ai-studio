@@ -77,8 +77,14 @@ struct GitHubWriter: ItemWriter {
     let closes: Bool
     var trackerName: String { "GitHub" }
 
+    /// Closing an open issue, or reopening a closed one.
     func outcomes(of reference: String) async throws -> [TrackerOutcome] {
-        closes ? [TrackerOutcome(id: "close", name: String(localized: "Close as completed"), isDone: true)] : []
+        guard closes, let number = number(in: reference) else { return [] }
+        let issue = try await api.find("issues/\(number)")
+        if issue?["state"] as? String == "closed" {
+            return [TrackerOutcome(id: "reopen", name: String(localized: "Reopen"), isDone: false)]
+        }
+        return [TrackerOutcome(id: "close", name: String(localized: "Close as completed"), isDone: true)]
     }
 
     func report(_ reference: String, comment: String, outcome: TrackerOutcome?) async throws {
@@ -86,8 +92,10 @@ struct GitHubWriter: ItemWriter {
         if !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             _ = try await api.client.post("repos/\(api.repository)/issues/\(number)/comments", body: ["body": comment])
         }
-        if outcome?.id == "close" {
-            _ = try await api.client.patch("repos/\(api.repository)/issues/\(number)", body: ["state": "closed", "state_reason": "completed"])
+        switch outcome?.id {
+        case "close": _ = try await api.client.patch("repos/\(api.repository)/issues/\(number)", body: ["state": "closed", "state_reason": "completed"])
+        case "reopen": _ = try await api.client.patch("repos/\(api.repository)/issues/\(number)", body: ["state": "open"])
+        default: break
         }
     }
 }

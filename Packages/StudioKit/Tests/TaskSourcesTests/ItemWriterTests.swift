@@ -31,13 +31,21 @@ private final class Recorder: Sendable {
 
 struct ItemWriterTests {
     @Test func gitHubCommentsAndClosesIssuesButOnlyCommentsOnPullRequests() async throws {
-        let github = Recorder([:])
+        let github = Recorder(["GET /repos/acme/app/issues/12": ["state": "open"], "GET /repos/acme/app/issues/13": ["state": "closed"]])
         let issues = GitHubWriter(api: GitHubAPI(repository: "acme/app", token: "t", transport: github.transport), closes: true)
         let close = try #require(try await issues.outcomes(of: "acme/app#12").first)
+        #expect(close.id == "close")
         try await issues.report("acme/app#12", comment: "Fixed in #7.", outcome: close)
-        #expect(github.calls == ["POST /repos/acme/app/issues/12/comments", "PATCH /repos/acme/app/issues/12"])
-        #expect(github.body(0)["body"] as? String == "Fixed in #7.")
-        #expect(github.body(1)["state"] as? String == "closed" && github.body(1)["state_reason"] as? String == "completed")
+        #expect(github.calls == ["GET /repos/acme/app/issues/12", "POST /repos/acme/app/issues/12/comments", "PATCH /repos/acme/app/issues/12"])
+        #expect(github.body(1)["body"] as? String == "Fixed in #7.")
+        #expect(github.body(2)["state"] as? String == "closed" && github.body(2)["state_reason"] as? String == "completed")
+
+        // A closed issue whose task is back in work opens again.
+        let reopen = try #require(try await issues.outcomes(of: "acme/app#13").first)
+        #expect(reopen.id == "reopen" && !reopen.isDone)
+        try await issues.report("acme/app#13", comment: "", outcome: reopen)
+        #expect(github.calls.last == "PATCH /repos/acme/app/issues/13")
+        #expect(github.body(github.calls.count - 1)["state"] as? String == "open")
 
         let pulls = GitHubWriter(api: GitHubAPI(repository: "acme/app", token: "t", transport: github.transport), closes: false)
         #expect(try await pulls.outcomes(of: "acme/app#7").isEmpty)

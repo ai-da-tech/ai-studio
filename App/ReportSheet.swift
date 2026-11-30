@@ -56,6 +56,8 @@ struct ReportSheet: View {
     let workspace: TaskWorkspace
     /// Opened by "Done": the task is marked done afterwards, sent or not.
     let marksDone: Bool
+    /// Opened as the task went back to work: the item is offered back too.
+    var reopening = false
     let finish: () -> Void
 
     @State private var writer: (any ItemWriter)?
@@ -126,7 +128,7 @@ struct ReportSheet: View {
         .disabled(sending)
         .task { await load() }
         .onChange(of: workspace.entries[task.id]?.count) {
-            guard comment == madeComment else { return }
+            guard comment == madeComment, !reopening else { return }
             madeComment = workspace.reportComment(for: task)
             comment = madeComment
         }
@@ -134,12 +136,17 @@ struct ReportSheet: View {
 
     /// GitHub's one outcome named in the user's language; trackers' own states as they are.
     private func name(of outcome: TrackerOutcome) -> String {
-        outcome.id == "close" && writer?.trackerName == "GitHub" ? String(localized: "Close as completed") : outcome.name
+        guard writer?.trackerName == "GitHub" else { return outcome.name }
+        return switch outcome.id {
+        case "close": String(localized: "Close as completed")
+        case "reopen": String(localized: "Reopen")
+        default: outcome.name
+        }
     }
 
     private func load() async {
         defer { loading = false }
-        madeComment = workspace.reportComment(for: task)
+        madeComment = reopening ? String(localized: "Back in work in AI Studio.") : workspace.reportComment(for: task)
         comment = madeComment
         guard let origin = workspace.origin(of: task) else {
             errorMessage = String(localized: "The task’s source is gone from the project.")
@@ -153,7 +160,7 @@ struct ReportSheet: View {
             self.writer = writer
             outcomes = try await writer.outcomes(of: origin.reference)
             // The finishing one is suggested; the user can pick another or none.
-            outcomeID = outcomes.first(where: \.isDone)?.id
+            outcomeID = reopening ? outcomes.first(where: { !$0.isDone })?.id : outcomes.first(where: \.isDone)?.id
         } catch {
             errorMessage = error.localizedDescription
         }

@@ -6677,6 +6677,26 @@
           }
         }
       }
+    },
+    "Back in work in AI Studio.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задача снова в работе в AI Studio."
+          }
+        }
+      }
+    },
+    "Reopen": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть снова"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
