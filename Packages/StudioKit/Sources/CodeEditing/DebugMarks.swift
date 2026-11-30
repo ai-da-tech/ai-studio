@@ -31,6 +31,9 @@ public final class DebugMarks {
     public init() {}
 
     fileprivate func install(in controller: TextViewController) {
+        // The marks outlive an editor: a file's tab reopened, or shown again, gets a new one. The overlay of the
+        // old editor goes, or the new one would never get its own — no breakpoints, no Run marks.
+        if self.controller !== controller || (overlay != nil && overlay?.window == nil) { remove() }
         self.controller = controller
         guard overlay == nil, let gutter = Self.gutter(in: controller.view), let scrollView = controller.scrollView else { return }
         // A sibling of the gutter over it, moving with it: views added inside CodeEdit's gutter stop it drawing.
@@ -60,9 +63,16 @@ public final class DebugMarks {
     }
 
     fileprivate func textChanged() {
-        if overlay == nil, let controller { install(in: controller) }
+        if overlay == nil || overlay?.window == nil, let controller { install(in: controller) }
         followGutter()
         showExecution(scroll: false)
+    }
+
+    /// Takes the overlay away when `controller`, the editor going away, is the one it belongs to: an editor that
+    /// replaced it may already have its own.
+    fileprivate func remove(leaving controller: TextViewController) {
+        guard self.controller == nil || self.controller === controller else { return }
+        remove()
     }
 
     fileprivate func remove() {
@@ -112,6 +122,8 @@ public final class DebugMarks {
 @MainActor
 final class DebugMarksCoordinator: @preconcurrency TextViewCoordinator {
     let marks: DebugMarks
+    /// The editor this coordinator serves, so it takes away only its own overlay.
+    private weak var controller: TextViewController?
 
     init(marks: DebugMarks) {
         self.marks = marks
@@ -119,6 +131,7 @@ final class DebugMarksCoordinator: @preconcurrency TextViewCoordinator {
 
     /// Called while the editor builds its views; the gutter is added when they are there.
     func prepareCoordinator(controller: TextViewController) {
+        self.controller = controller
         marks.controller = controller
         let marks = marks
         Task { @MainActor [weak controller] in
@@ -135,7 +148,7 @@ final class DebugMarksCoordinator: @preconcurrency TextViewCoordinator {
     }
 
     func destroy() {
-        marks.remove()
+        if let controller { marks.remove(leaving: controller) } else { marks.remove() }
     }
 }
 
@@ -183,8 +196,8 @@ final class BreakpointOverlay: NSView {
         let layout = textView.layoutManager
         func rect(for line: Int) -> NSRect? {
             guard let position = layout?.textLineForIndex(line - 1) else { return nil }
-            let size: CGFloat = 10
-            return NSRect(x: 5, y: position.yPos + (position.height - size) / 2, width: size, height: size)
+            let size: CGFloat = 11
+            return NSRect(x: 4, y: position.yPos + (position.height - size) / 2, width: size, height: size)
         }
         for line in marks.entryLines where !marks.breakpoints.contains(line) {
             guard let dot = rect(for: line), dot.intersects(dirtyRect) else { continue }

@@ -89,7 +89,7 @@ extension EntryPoint {
     /// Runs it from `folder`, the file's folder on the host; `file` is the file's name there.
     public func runConfiguration(folder: String, file: String) -> RunConfiguration? {
         let command: String? = switch (language, kind) {
-        case (.go, .main): "go run ."
+        case (.go, .main): Self.fromGoModuleRoot("go run \"$pkg\"")
         case (.go, .test): "go test -run \(RunConfiguration.quote("^\(name)$")) -v ."
         case (.go, .benchmark): "go test -run '^$' -bench \(RunConfiguration.quote("^\(name)$")) -benchmem ."
         case (.python, _): "python3 \(RunConfiguration.quote(file))"
@@ -100,11 +100,62 @@ extension EntryPoint {
         return command.map { RunConfiguration(name: title, source: source, place: "", steps: [.init(command: $0, folder: folder)]) }
     }
 
+    /// A Go program's commands run from its module root — the folder of the nearest go.mod — as the package
+    /// `$pkg`, so config and data found by relative paths behave as when it is run from the project's root.
+    static func fromGoModuleRoot(_ command: String) -> String {
+        "pkg=$(go list -f '{{.ImportPath}}' .) && root=$(dirname \"$(go env GOMOD)\") && cd \"$root\" && " + command
+    }
+
+    /// Built for speed rather than debugging, and run; nil where a build has no such difference.
+    public func releaseConfiguration(folder: String, file: String) -> RunConfiguration? {
+        let command: String? = switch (language, kind) {
+        case (.go, .main):
+            Self.fromGoModuleRoot("go build -trimpath -ldflags '-s -w' -o \"${TMPDIR:-/tmp}/ais-release\" \"$pkg\" && \"${TMPDIR:-/tmp}/ais-release\"")
+        case (.rust, .main): "cargo run --release"
+        case (.c, .main): "cc -O2 \(RunConfiguration.quote(file)) -o \"${TMPDIR:-/tmp}/ais-main\" && \"${TMPDIR:-/tmp}/ais-main\""
+        default: nil
+        }
+        return command.map { RunConfiguration(name: "Release " + title, source: source, place: "", steps: [.init(command: $0, folder: folder)]) }
+    }
+
+    /// How long a Go program's CPU profile runs before its main is left.
+    public static let goProfileSeconds = 30
+
+    /// A Go program's main under the CPU profiler, as go-runner does it: a test that runs main() for a while,
+    /// added through `go test -overlay` so no project file changes, built with `go test -c` and run from the
+    /// module root; the profile lands in `.go-profile/cpu.pprof` there, and pprof prints where the time went.
+    static func goMainProfile() -> String {
+        let seconds = goProfileSeconds
+        let wrapper = [
+            "package main", "", "import (", "\t\"testing\"", "\t\"time\"", ")", "",
+            "func TestAIStudioProfile(t *testing.T) {", "\tdone := make(chan struct{})",
+            "\tgo func() { main(); close(done) }()", "\tselect {", "\tcase <-done:",
+            "\tcase <-time.After(\(seconds) * time.Second):", "\t}", "}",
+        ].map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }.joined(separator: " ")
+        return [
+            "dir=$(pwd)",
+            "pkg=$(go list -f '{{.ImportPath}}' .)",
+            "root=$(dirname \"$(go env GOMOD)\")",
+            "tmp=\"${TMPDIR:-/tmp}\"",
+            "printf '%s\\n' \(wrapper) > \"$tmp/ais-profile_test.go\"",
+            "printf '{\"Replace\":{\"%s\":\"%s\"}}' \"$dir/ais_profile_test.go\" \"$tmp/ais-profile_test.go\" > \"$tmp/ais-overlay.json\"",
+            "mkdir -p \"$root/.go-profile\"",
+            "go test -c -o \"$tmp/ais-profile.bin\" -overlay=\"$tmp/ais-overlay.json\" .",
+            "cd \"$root\"",
+            "echo \"Profiling main for \(seconds) s…\"",
+            "\"$tmp/ais-profile.bin\" -test.run '^TestAIStudioProfile$' -test.count=1 -test.timeout=\(seconds + 60)s -test.cpuprofile=\"$root/.go-profile/cpu.pprof\"",
+            "go tool pprof -top -nodecount=30 \"$tmp/ais-profile.bin\" \"$root/.go-profile/cpu.pprof\"",
+            "echo \"Profile: $root/.go-profile/cpu.pprof — go tool pprof -http=: $root/.go-profile/cpu.pprof\"",
+        ].joined(separator: " && ")
+    }
+
     /// Runs it with a CPU profiler and prints where the time went; nil where there is no usual way.
     public func profileConfiguration(folder: String, file: String) -> RunConfiguration? {
         let profile = "\"${TMPDIR:-/tmp}/ais-cpu.prof\""
         let binary = "\"${TMPDIR:-/tmp}/ais-test.bin\""
         let command: String? = switch (language, kind) {
+        case (.go, .main):
+            Self.goMainProfile()
         case (.go, .test):
             "go test -run \(RunConfiguration.quote("^\(name)$")) -cpuprofile \(profile) -o \(binary) . && go tool pprof -top -nodecount=30 \(binary) \(profile)"
         case (.go, .benchmark):

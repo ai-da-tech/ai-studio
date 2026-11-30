@@ -226,7 +226,8 @@ struct ProjectView: View {
             if case .file(let url) = activeTab {
                 FileViewer(
                     url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url),
-                    editorLink: EditorLink.url(path: url.path(percentEncoded: false), line: workspace.debugger.marks(for: url.path(percentEncoded: false)).executionLine, environment: project.environment)
+                    editorLink: EditorLink.url(path: url.path(percentEncoded: false), line: workspace.debugger.marks(for: url.path(percentEncoded: false)).executionLine, environment: project.environment),
+                    entryActions: { entryActions(url, $0) }
                 )
             }
             if activeTab == .diff, let shown = workspace.changes.shown {
@@ -252,34 +253,46 @@ struct ProjectView: View {
         }
     }
 
-    /// The editor's marks for a file, with Run, Debug and Profile for the entry points it shows.
+    /// The editor's marks for a file, with Run, Debug, Release and Profile for the entry points it shows.
     private func marks(for url: URL) -> DebugMarks {
         let path = url.path(percentEncoded: false)
         let marks = workspace.debugger.marks(for: path)
-        let runs = workspace.runs
-        let debugger = workspace.debugger
         marks.entryMenu = { line in
             let text = files.buffer(url)?.text ?? ""
-            let file = url.lastPathComponent
-            guard let entry = EntryPoints.find(fileName: file, text: text).first(where: { $0.line == line }) else { return nil }
-            let folder = url.deletingLastPathComponent().path(percentEncoded: false)
+            guard let entry = EntryPoints.find(fileName: url.lastPathComponent, text: text).first(where: { $0.line == line }) else { return nil }
             let menu = NSMenu()
-            if let run = entry.runConfiguration(folder: folder, file: file) {
-                menu.addItem(ActionMenuItem(String(localized: "Run ‘\(entry.title)’"), symbol: "play.fill") { runs.run(run) })
-            }
-            if let debug = DebugConfiguration.entry(entry, folder: folder, file: file) {
-                menu.addItem(ActionMenuItem(String(localized: "Debug ‘\(entry.title)’"), symbol: "ladybug.fill") {
-                    runs.panelTab = .debug
-                    runs.showsPanel = true
-                    debugger.debug(debug)
-                })
-            }
-            if let profile = entry.profileConfiguration(folder: folder, file: file) {
-                menu.addItem(ActionMenuItem(String(localized: "Profile ‘\(entry.title)’"), symbol: "speedometer") { runs.run(profile) })
+            for action in entryActions(url, entry) {
+                menu.addItem(ActionMenuItem(action.title, symbol: action.symbol, handler: action.perform))
             }
             return menu.items.isEmpty ? nil : menu
         }
         return marks
+    }
+
+    /// What can be done with an entry point of a file: run it, debug it, run a release build, profile it.
+    private func entryActions(_ url: URL, _ entry: EntryPoint) -> [EntryAction] {
+        let runs = workspace.runs
+        let debugger = workspace.debugger
+        let file = url.lastPathComponent
+        let folder = url.deletingLastPathComponent().path(percentEncoded: false)
+        var actions: [EntryAction] = []
+        if let run = entry.runConfiguration(folder: folder, file: file) {
+            actions.append(EntryAction(kind: .run, title: String(localized: "Run ‘\(entry.title)’"), symbol: "play.fill") { runs.run(run) })
+        }
+        if let debug = DebugConfiguration.entry(entry, folder: folder, file: file) {
+            actions.append(EntryAction(kind: .debug, title: String(localized: "Debug ‘\(entry.title)’"), symbol: "ladybug.fill") {
+                runs.panelTab = .debug
+                runs.showsPanel = true
+                debugger.debug(debug)
+            })
+        }
+        if let release = entry.releaseConfiguration(folder: folder, file: file) {
+            actions.append(EntryAction(kind: .release, title: String(localized: "Run Release ‘\(entry.title)’"), symbol: "bolt.fill") { runs.run(release) })
+        }
+        if let profile = entry.profileConfiguration(folder: folder, file: file) {
+            actions.append(EntryAction(kind: .profile, title: String(localized: "Profile ‘\(entry.title)’"), symbol: "speedometer") { runs.run(profile) })
+        }
+        return actions
     }
 
     /// Finds the repositories' folders on the project's host — `~` as the host's home — and checks that the
@@ -838,4 +851,13 @@ struct FlowLayout: Layout {
         }
         return rows
     }
+}
+
+/// One thing to do with an entry point, for its gutter menu and the bar over its file.
+struct EntryAction {
+    enum Kind { case run, debug, release, profile }
+    let kind: Kind
+    let title: String
+    let symbol: String
+    let perform: () -> Void
 }

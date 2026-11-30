@@ -7267,6 +7267,36 @@
           }
         }
       }
+    },
+    "Run Release ‘%@’": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить release ‘%@’"
+          }
+        }
+      }
+    },
+    "Release": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release"
+          }
+        }
+      }
+    },
+    "Profile": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профилировать"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

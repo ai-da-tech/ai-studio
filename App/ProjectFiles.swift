@@ -247,10 +247,23 @@ struct FileViewer: View {
     var marks: DebugMarks?
     /// Opens the file in ai-editor; nil where it can't reach the file, as in a sandbox.
     var editorLink: URL?
+    /// Run, Debug, Release and Profile for an entry point of the file.
+    var entryActions: ((EntryPoint) -> [EntryAction])?
     @State private var editorProblem: String?
+
+    /// The program's main of the file, else its first test or benchmark: what the bar over the file runs.
+    private var entry: EntryPoint? {
+        guard case .text(let buffer)? = files.contents[url] else { return nil }
+        let found = EntryPoints.find(fileName: url.lastPathComponent, text: buffer.text)
+        return found.first { $0.kind == .main } ?? found.first
+    }
 
     var body: some View {
         VStack(spacing: 0) {
+            if let entry, let actions = entryActions?(entry), !actions.isEmpty {
+                EntryBar(entry: entry, actions: actions)
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            }
             HStack(spacing: 8) {
                 Text(verbatim: relativePath)
                     .font(.caption.monospaced())
@@ -350,5 +363,41 @@ enum ExternalEditor {
         }
         NSWorkspace.shared.open(link)
         return nil
+    }
+}
+
+/// Over a file that can be run by itself — a program's main, a test: Run, Debug, Release and Profile, as
+/// go-runner puts them over a Go main.
+private struct EntryBar: View {
+    let entry: EntryPoint
+    let actions: [EntryAction]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
+                Button(action: action.perform) {
+                    Label(label(action), systemImage: action.symbol)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(action.kind == .run ? StudioColor.success : nil)
+                .help(action.title)
+            }
+            Text(verbatim: entry.kind == .main ? "func \(entry.title)()" : entry.title)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 32)
+    }
+
+    private func label(_ action: EntryAction) -> LocalizedStringKey {
+        switch action.kind {
+        case .run: "Run"
+        case .debug: "Debug"
+        case .release: "Release"
+        case .profile: "Profile"
+        }
     }
 }
