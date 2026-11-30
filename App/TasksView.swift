@@ -209,6 +209,8 @@ enum AgentLook {
         case "lead": Color(red: 0.33, green: 0.54, blue: 0.97)
         case "dev": Color(red: 0.16, green: 0.67, blue: 0.72)
         case "review": Color(red: 0.81, green: 0.56, blue: 0.43)
+        case "architect": Color(red: 0.61, green: 0.45, blue: 0.86)
+        case "devops": Color(red: 0.36, green: 0.66, blue: 0.40)
         default: Color(red: 0.55, green: 0.57, blue: 0.62)
         }
     }
@@ -218,6 +220,8 @@ enum AgentLook {
         case "lead": "point.3.connected.trianglepath.dotted"
         case "dev": "chevron.left.forwardslash.chevron.right"
         case "review": "checkmark.seal"
+        case "architect": "building.columns"
+        case "devops": "server.rack"
         default: "sparkle"
         }
     }

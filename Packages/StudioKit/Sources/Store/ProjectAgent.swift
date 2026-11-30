@@ -96,6 +96,8 @@ public enum TeamTemplate: String, CaseIterable, Sendable, Identifiable {
                 coordinator, planner,
                 ProjectAgent(handle: "architect", role: "You are @architect. Work out deep design questions and tangled bugs: read the code, find the cause, propose the structure. Explain why.",
                              tools: .readOnly, whenToCall: "For deep architecture questions and tangled bugs.", maxSteps: 20),
+                ProjectAgent(handle: "devops", role: "You are @devops. Look after how the project is built, shipped and run: CI, containers, Kubernetes through the k8s_* tools. Look before you change anything; change a cluster only when asked, and never production without the user's yes.",
+                             whenToCall: "CI, Docker, deployments and Kubernetes: why a pod fails, what a pipeline does.", maxSteps: 30),
                 ProjectAgent(handle: "paid-specialist", role: "You are the paid specialist, called as a last resort. You get a condensed context; find the way out of the dead end and say exactly what to do.",
                              tools: .readOnly, whenToCall: "Only when the team is stuck after several attempts; costs money.", tier: .paid, maxSteps: 10, dailyLimit: 5),
                 ProjectAgent(handle: "coder-free", role: "You are @coder-free. Make the small, well-defined code change you are given and run the tests.",

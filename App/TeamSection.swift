@@ -166,7 +166,7 @@ private struct TeamAgentSection: View {
             TextField("Instructions", text: $agent.role, prompt: Text("Who it is and how it works"), axis: .vertical)
                 .lineLimit(2...8)
             if let provider = ProviderKind(rawValue: agent.provider), provider.needsKey, ((try? provider.keychain.read()) ?? nil)?.isEmpty != false {
-                Text("Add an API key for \(provider.title) in Settings → Model.")
+                Text("Add an API key for \(provider.title) in Settings → Providers.")
                     .font(.caption)
                     .foregroundStyle(StudioColor.waiting)
             }

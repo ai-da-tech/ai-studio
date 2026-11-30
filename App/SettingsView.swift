@@ -9,62 +9,57 @@ import SwiftUI
 struct SettingsView: View {
     var body: some View {
         TabView {
-            Tab("Model", systemImage: "cpu") { ModelSettings() }
+            Tab("Providers", systemImage: "cpu") { ModelSettings() }
             Tab("Permissions", systemImage: "hand.raised") { PermissionSettings() }
             Tab("Task Sources", systemImage: "tray.and.arrow.down") { TaskSourceSettings() }
             Tab("Appearance", systemImage: "paintpalette") { AppearanceSettings() }
         }
-        .frame(width: 540, height: 420)
+        .frame(width: 600, height: 560)
     }
 }
 
+/// Providers: the default model, which agents without their own use, and each provider's key, saved in its row.
 private struct ModelSettings: View {
     @AppStorage(ProviderSettings.providerKey) private var providerID = ProviderKind.openAI.rawValue
     @State private var model = ""
-    @State private var key = ""
-    @State private var hasKey = false
-    @State private var status: String?
+    /// Bumped when a key is saved or removed, so the rows and the picker show it.
+    @State private var keysVersion = 0
 
     private var provider: ProviderKind { ProviderKind(rawValue: providerID) ?? .openAI }
 
     var body: some View {
         Form {
-            Picker("Provider", selection: $providerID) {
-                ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
-            }
-            if provider != .onDevice {
-                TextField("Model", text: $model, prompt: Text(verbatim: provider.defaultModel))
-                    .font(.body.monospaced())
-                    .onSubmit(saveModel)
-            }
-            if provider == .onDevice {
-                Text("Apple’s on-device model: free, private and offline. It talks but doesn’t use tools, so agents on it can’t act.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                if let reason = FoundationModelsBackend.unavailableReason {
-                    Text(verbatim: reason)
+            Section {
+                Picker("Provider", selection: $providerID) {
+                    ForEach(ProviderKind.allCases) { kind in
+                        Text(verbatim: kind.title + (Self.isReady(kind) ? "" : " — " + String(localized: "no key"))).tag(kind.rawValue)
+                    }
+                }
+                if provider != .onDevice {
+                    LabeledContent("Model") {
+                        TextField("Model", text: $model, prompt: Text(verbatim: provider.defaultModel))
+                            .labelsHidden()
+                            .font(.body.monospaced())
+                            .multilineTextAlignment(.trailing)
+                            .onSubmit(saveModel)
+                    }
+                }
+                if !Self.isReady(provider) {
+                    Text("\(provider.title) has no key yet: add it below, or pick another provider.")
                         .font(.callout)
                         .foregroundStyle(StudioColor.waiting)
                 }
-            } else if provider.needsKey {
-                SecureField("API key", text: $key, prompt: Text(hasKey ? "Saved in the keychain" : "Paste the key"))
-                    .onSubmit(saveKey)
-                HStack {
-                    Button("Save Key", action: saveKey)
-                        .disabled(key.isEmpty)
-                    if hasKey {
-                        Button("Remove Key", role: .destructive, action: removeKey)
-                    }
-                    Spacer()
-                    if let status {
-                        Text(verbatim: status).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            } else {
-                Text("Runs on this Mac; no key needed. Start the server first.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Default model")
+            } footer: {
+                Text("Chats, automations and agents set to “As in Settings” use it; an agent can have its own on the Agents page or in a project’s team.")
             }
+            Section("Keys") {
+                ForEach(ProviderKind.allCases) { kind in
+                    ProviderKeyRow(kind: kind) { keysVersion += 1 }
+                }
+            }
+            .id(keysVersion)
         }
         .formStyle(.grouped)
         .onAppear(perform: load)
@@ -72,36 +67,101 @@ private struct ModelSettings: View {
         .onChange(of: model) { saveModel() }
     }
 
+    /// Has a key, or needs none.
+    static func isReady(_ kind: ProviderKind) -> Bool {
+        !kind.needsKey || ((try? kind.keychain.read()) ?? nil)?.isEmpty == false
+    }
+
     private func load() {
-        let stored = UserDefaults.standard.string(forKey: ProviderSettings.modelKey(for: provider)) ?? ""
-        model = stored
-        key = ""
-        status = nil
-        hasKey = ((try? provider.keychain.read()) ?? nil)?.isEmpty == false
+        model = UserDefaults.standard.string(forKey: ProviderSettings.modelKey(for: provider)) ?? ""
     }
 
     private func saveModel() {
         UserDefaults.standard.set(model.trimmingCharacters(in: .whitespaces), forKey: ProviderSettings.modelKey(for: provider))
     }
+}
 
-    private func saveKey() {
+/// One provider: whether it has a key, and saving or removing it in place.
+private struct ProviderKeyRow: View {
+    let kind: ProviderKind
+    let changed: () -> Void
+    @State private var key = ""
+    @State private var editing = false
+    @State private var status: String?
+
+    private var hasKey: Bool { ((try? kind.keychain.read()) ?? nil)?.isEmpty == false }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(verbatim: kind.title)
+                Spacer()
+                if kind == .onDevice {
+                    if let reason = FoundationModelsBackend.unavailableReason {
+                        Text(verbatim: reason).font(.caption).foregroundStyle(StudioColor.waiting).lineLimit(2)
+                    } else {
+                        Label("On this Mac, no key", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.secondary)
+                    }
+                } else if !kind.needsKey {
+                    Text("Local server, no key").font(.caption).foregroundStyle(.secondary)
+                } else if hasKey && !editing {
+                    Label("Key saved", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(StudioColor.success)
+                    Menu {
+                        Button("Replace Key…") { editing = true }
+                        Button("Remove Key", role: .destructive, action: remove)
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel("Key options")
+                } else if !editing {
+                    Button("Add Key…") { editing = true }
+                        .controlSize(.small)
+                }
+            }
+            if editing {
+                HStack {
+                    SecureField("API key", text: $key, prompt: Text("Paste the key"))
+                        .labelsHidden()
+                        .onSubmit(save)
+                    Button("Save", action: save).disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Cancel") {
+                        editing = false
+                        key = ""
+                    }
+                }
+            }
+            if let status {
+                Text(verbatim: status).font(.caption).foregroundStyle(.secondary)
+            }
+            if kind == .onDevice {
+                Text("Free, private and offline. It talks but doesn’t use tools, so agents on it can’t act.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func save() {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         do {
-            try provider.keychain.save(trimmed)
+            try kind.keychain.save(trimmed)
             key = ""
-            hasKey = true
-            status = String(localized: "Saved.")
+            editing = false
+            status = nil
+            changed()
         } catch {
             status = error.localizedDescription
         }
     }
 
-    private func removeKey() {
+    private func remove() {
         do {
-            try provider.keychain.delete()
-            hasKey = false
-            status = String(localized: "Removed.")
+            try kind.keychain.delete()
+            changed()
         } catch {
             status = error.localizedDescription
         }

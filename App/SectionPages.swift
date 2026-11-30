@@ -156,7 +156,7 @@ struct AgentsPage: View {
                 .frame(maxWidth: 980)
                 .frame(maxWidth: .infinity)
                 .padding(20)
-                note("An agent without a model of its own uses the one chosen in Settings → Model. A cheap model is enough for @review.")
+                note("An agent without a model of its own uses the one chosen in Settings → Providers. A cheap model is enough for @review.")
                     .padding(.horizontal, 20)
                 ExternalAgentsSection()
                     .frame(maxWidth: 980)
@@ -194,6 +194,10 @@ private struct AgentCard: View {
                     if let names = agent.toolNames {
                         Text(verbatim: names.isEmpty ? "—" : names.joined(separator: ", "))
                             .lineLimit(3)
+                    } else if agent.id == "architect" {
+                        Text("Every reading tool, MCP servers’ included; nothing that changes")
+                    } else if agent.id == "devops" {
+                        Text("All tools, the project’s MCP servers (such as Kubernetes) included")
                     } else {
                         Text("All built-in tools")
                     }
@@ -208,113 +212,6 @@ private struct AgentCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-}
-
-// MARK: Tools
-
-/// What agents can do: the built-in tools with their risk, and `@lead`'s task tools.
-struct ToolsPage: View {
-    private let builtIn = BuiltinTools.all().map(\.spec)
-
-    /// `@lead`'s tools, described here: their real specs name the project's agents.
-    private let leadTools: [(name: String, risk: ToolRisk, summary: LocalizedStringKey)] = [
-        ("list_tasks", .read, "Lists the goal’s tasks, their status and agents."),
-        ("create_task", .write, "Adds a task to the goal, and can give it to an agent at once."),
-        ("hand_off", .write, "Gives a task with its history to another agent, with a note."),
-        ("set_status", .write, "Marks a task done, waiting or queued."),
-    ]
-
-    var body: some View {
-        SectionPage(title: "Tools", subtitle: "Built-in and MCP tools, and what they may do") {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    ToolGroup(title: "Built-in") {
-                        ForEach(builtIn, id: \.name) { spec in
-                            ToolRow(name: spec.name, risk: spec.risk, alwaysAsks: spec.alwaysAsks) {
-                                Text(verbatim: spec.description)
-                            }
-                        }
-                    }
-                    ToolGroup(title: "@lead") {
-                        ForEach(leadTools, id: \.name) { tool in
-                            ToolRow(name: tool.name, risk: tool.risk, alwaysAsks: false) {
-                                Text(tool.summary)
-                            }
-                        }
-                    }
-                    note("Reading runs on its own. Writing and reaching outside ask first, until you allow a tool for an agent; the shell and screenshots ask every time. MCP servers’ tools join with stage 2.")
-                }
-                .frame(maxWidth: 860, alignment: .leading)
-                .frame(maxWidth: .infinity)
-                .padding(20)
-            }
-        }
-    }
-}
-
-private struct ToolGroup<Content: View>: View {
-    let title: LocalizedStringKey
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title)
-                .font(.headline)
-                .padding(.bottom, 8)
-            VStack(spacing: 0) { content() }
-                .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-    }
-}
-
-private struct ToolRow<Summary: View>: View {
-    let name: String
-    let risk: ToolRisk
-    let alwaysAsks: Bool
-    @ViewBuilder let summary: () -> Summary
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(verbatim: name)
-                .font(.callout.monospaced().weight(.medium))
-                .frame(width: 150, alignment: .leading)
-            summary()
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if alwaysAsks {
-                Text("always asks")
-                    .font(.caption)
-                    .foregroundStyle(StudioColor.waiting)
-            }
-            RiskPill(risk: risk)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .overlay(alignment: .bottom) { Rectangle().fill(StudioColor.hairline).frame(height: 1).padding(.leading, 14) }
-    }
-}
-
-private struct RiskPill: View {
-    let risk: ToolRisk
-
-    var body: some View {
-        Text(verbatim: risk.rawValue)
-            .font(.caption.monospaced())
-            .foregroundStyle(color)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .background(color.opacity(0.14), in: Capsule())
-            .frame(width: 76, alignment: .trailing)
-    }
-
-    private var color: Color {
-        switch risk {
-        case .read: StudioColor.success
-        case .write: StudioColor.waiting
-        case .external: StudioColor.failure
-        }
     }
 }
 
@@ -340,7 +237,7 @@ struct EmptyPage: View {
     }
 }
 
-/// An agent's provider and model, here on its card: the common ones from Settings → Model, or its own.
+/// An agent's provider and model, here on its card: the common ones from Settings → Providers, or its own.
 struct AgentModelPicker: View {
     let agentID: String
     @AppStorage private var providerID: String
@@ -374,7 +271,7 @@ struct AgentModelPicker: View {
                         .frame(maxWidth: 240)
                 }
                 if provider.needsKey, ((try? provider.keychain.read()) ?? nil)?.isEmpty != false {
-                    Text("Add an API key for \(provider.title) in Settings → Model.")
+                    Text("Add an API key for \(provider.title) in Settings → Providers.")
                         .font(.caption)
                         .foregroundStyle(StudioColor.waiting)
                 }

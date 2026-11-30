@@ -132,7 +132,8 @@ struct AgentPolicy {
 
     static func standard(_ agent: AgentProfile) -> AgentPolicy {
         let (provider, model) = ProviderSettings.choice(for: agent.id)
-        return AgentPolicy(provider: provider, model: model, summary: AgentsSection.modelSummary(agent.id))
+        // @architect only reads: every reading tool, its project's MCP servers' included, and nothing that changes.
+        return AgentPolicy(provider: provider, model: model, tools: agent.id == "architect" ? .readOnly : .all, summary: AgentsSection.modelSummary(agent.id))
     }
 
     /// The tools it may have of those offered.

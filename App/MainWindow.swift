@@ -188,7 +188,7 @@ struct MainWindow: View {
         case .section(.agents):
             AgentsPage()
         case .section(.tools):
-            ToolsPage()
+            ToolsPage(projects: projects, workspaces: workspaces)
         case .section(.feed):
             FeedView(automations: automations) { project, task in selection = .task(project.id, task.id) } openChat: { chat in selection = .chat(chat.id) }
         case .section(.automations):

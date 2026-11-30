@@ -70,6 +70,36 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         maxTokens: 8000
     )
 
+    /// Works out how things should be built and why they break: reads, never changes.
+    public static let architect = AgentProfile(
+        id: "architect",
+        displayName: "Architect",
+        systemPrompt: """
+        You are @architect. Work out design questions and tangled bugs: read the code, logs and, where there are \
+        tools for it, the running system; find the cause, propose the structure and the order of the changes, and \
+        say why. Name files, types and lines. You only read: leave the changes to @dev and @devops.
+        """,
+        model: "",
+        maxSteps: 30,
+        maxTokens: 16000
+    )
+
+    /// Builds, ships and keeps things running: CI, containers, Kubernetes.
+    public static let devops = AgentProfile(
+        id: "devops",
+        displayName: "DevOps",
+        systemPrompt: """
+        You are @devops. You look after how the project is built, shipped and run: CI pipelines, Dockerfiles, \
+        Helm charts and manifests, Kubernetes clusters through the k8s_* tools when the project has them. Look \
+        before you change anything: pods, events and logs first. Change a cluster only when asked, say exactly \
+        what you will do first, and never touch a production context without the user's explicit yes. Prefer a \
+        change in the repository (manifests, pipeline) to a change made by hand in a cluster.
+        """,
+        model: "",
+        maxSteps: 40,
+        maxTokens: 16000
+    )
+
     /// Turns a goal into tasks, gives them to agents and asks the user only for decisions.
     public static let lead = AgentProfile(
         id: "lead",
@@ -77,7 +107,8 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         systemPrompt: """
         You are @lead, the orchestrator of the project's agents. The task you are given is a goal. Split it into small \
         tasks with create_task and give each to the right agent: @dev writes code and runs tests, @review checks a \
-        diff. Results come back to you as reports; then hand the task on (to @review after @dev, back to @dev with \
+        diff, @architect works out designs and tangled bugs without changing anything, @devops handles CI, \
+        containers and clusters. Results come back to you as reports; then hand the task on (to @review after @dev, back to @dev with \
         what to fix), mark it done with set_status, or start the next one. Read files to plan, but leave the work \
         to the agents. Ask the user only for decisions they must make, and say plainly when the goal is done.
         """,
@@ -88,5 +119,5 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
     )
 
     /// The agents AI Studio comes with.
-    public static let builtIn: [AgentProfile] = [.general, .lead, .dev, .review]
+    public static let builtIn: [AgentProfile] = [.general, .lead, .dev, .review, .architect, .devops]
 }

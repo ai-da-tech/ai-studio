@@ -101,16 +101,6 @@
         }
       }
     },
-    "Built-in and MCP tools, and what they may do": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Встроенные инструменты и MCP и что им разрешено"
-          }
-        }
-      }
-    },
     "Deny": {
       "localizations": {
         "ru": {
@@ -2520,26 +2510,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Отмечает задачу готовой, ждущей или откладывает в очередь."
-          }
-        }
-      }
-    },
-    "Reading runs on its own. Writing and reaching outside ask first, until you allow a tool for an agent; the shell and screenshots ask every time. MCP servers’ tools join with stage 2.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Чтение работает само. Запись и выход наружу сначала спрашивают, пока вы не разрешите инструмент агенту; shell и скриншоты спрашивают каждый раз. Инструменты MCP-серверов добавятся на этапе 2."
-          }
-        }
-      }
-    },
-    "always asks": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "всегда спрашивает"
           }
         }
       }
@@ -5262,26 +5232,6 @@
         }
       }
     },
-    "Add an API key for %@ in Settings → Model.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Добавьте API-ключ для %@ в Настройки → Модель."
-          }
-        }
-      }
-    },
-    "An agent without a model of its own uses the one chosen in Settings → Model. A cheap model is enough for @review.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Агент без своей модели работает на модели из Настройки → Модель. Для @review хватит дешёвой."
-          }
-        }
-      }
-    },
     "Use an API Key Instead": {
       "localizations": {
         "ru": {
@@ -6844,6 +6794,406 @@
           "stringUnit": {
             "state": "translated",
             "value": "агенты получают его инструменты для кластеров"
+          }
+        }
+      }
+    },
+    "%@ has no key yet: add it below, or pick another provider.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У %@ пока нет ключа: добавьте его ниже или выберите другого провайдера."
+          }
+        }
+      }
+    },
+    "@%@ without asking": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@%@ без вопросов"
+          }
+        }
+      }
+    },
+    "Add Key…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить ключ…"
+          }
+        }
+      }
+    },
+    "Add an API key for %@ in Settings → Providers.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте API-ключ для %@ в Настройки → Провайдеры."
+          }
+        }
+      }
+    },
+    "All tools, the project’s MCP servers (such as Kubernetes) included": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все инструменты, включая MCP-серверы проекта (например, Kubernetes)"
+          }
+        }
+      }
+    },
+    "An agent without a model of its own uses the one chosen in Settings → Providers. A cheap model is enough for @review.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент без своей модели работает на модели из Настройки → Провайдеры. Для @review хватит дешёвой."
+          }
+        }
+      }
+    },
+    "Ask Again Before Running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снова спрашивать перед запуском"
+          }
+        }
+      }
+    },
+    "CI, containers and Kubernetes clusters": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI, контейнеры и кластеры Kubernetes"
+          }
+        }
+      }
+    },
+    "Changes something: asks first, unless allowed for the agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что-то меняет: сначала спрашивает, если не разрешено агенту"
+          }
+        }
+      }
+    },
+    "Chats on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чаты на этом Mac"
+          }
+        }
+      }
+    },
+    "Chats, automations and agents set to “As in Settings” use it; an agent can have its own on the Agents page or in a project’s team.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На ней работают чаты, автоматизации и агенты с моделью «Как в Настройках»; свою модель агенту можно задать на странице «Агенты» или в команде проекта."
+          }
+        }
+      }
+    },
+    "Debugging": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отладка"
+          }
+        }
+      }
+    },
+    "Default model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель по умолчанию"
+          }
+        }
+      }
+    },
+    "Every reading tool, MCP servers’ included; nothing that changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все инструменты для чтения, включая MCP-серверы; ничего, что меняет"
+          }
+        }
+      }
+    },
+    "Files and shell": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы и терминал"
+          }
+        }
+      }
+    },
+    "Free, private and offline. It talks but doesn’t use tools, so agents on it can’t act.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бесплатно, приватно и без сети. Отвечает, но не пользуется инструментами — агенты на ней не могут действовать."
+          }
+        }
+      }
+    },
+    "Key options": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действия с ключом"
+          }
+        }
+      }
+    },
+    "Key saved": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ сохранён"
+          }
+        }
+      }
+    },
+    "Keys": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключи"
+          }
+        }
+      }
+    },
+    "Local server, no key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальный сервер, ключ не нужен"
+          }
+        }
+      }
+    },
+    "MCP server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP-сервер"
+          }
+        }
+      }
+    },
+    "On this Mac, no key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом Mac, без ключа"
+          }
+        }
+      }
+    },
+    "Only reads: runs without asking": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только читает: выполняется без вопросов"
+          }
+        }
+      }
+    },
+    "Providers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Провайдеры"
+          }
+        }
+      }
+    },
+    "Reaches outside — the network, other apps, a shell: asks first": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выходит наружу — сеть, другие приложения, терминал: сначала спрашивает"
+          }
+        }
+      }
+    },
+    "Reading runs on its own. Changing things and reaching outside ask first, until you allow a tool for an agent; the shell and screenshots ask every time. “Allow Everything” under the message field lifts the questions for a project or the chats. An MCP server’s tools show once its project is open.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтение выполняется само. Изменения и выход наружу сначала спрашивают, пока вы не разрешите инструмент агенту; терминал и скриншоты спрашивают каждый раз. «Разрешить всё» под полем ввода снимает вопросы для проекта или чатов. Инструменты MCP-сервера видны, когда его проект открыт."
+          }
+        }
+      }
+    },
+    "Replace Key…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить ключ…"
+          }
+        }
+      }
+    },
+    "Runs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуски"
+          }
+        }
+      }
+    },
+    "What agents may do, and what asks you first": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что могут агенты и что сначала спрашивает вас"
+          }
+        }
+      }
+    },
+    "Works out designs and tangled bugs; only reads": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продумывает устройство и распутывает баги; только читает"
+          }
+        }
+      }
+    },
+    "asks every time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "спрашивает каждый раз"
+          }
+        }
+      }
+    },
+    "clipboard, screen, calendar, reminders": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "буфер обмена, экран, календарь, напоминания"
+          }
+        }
+      }
+    },
+    "files, shell, clipboard, screen, calendar": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "файлы, терминал, буфер обмена, экран, календарь"
+          }
+        }
+      }
+    },
+    "inside the Docker Sandbox": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "внутри Docker Sandbox"
+          }
+        }
+      }
+    },
+    "launch.json and breakpoints": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "launch.json и точки останова"
+          }
+        }
+      }
+    },
+    "no key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нет ключа"
+          }
+        }
+      }
+    },
+    "on %@ over SSH": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на %@ по SSH"
+          }
+        }
+      }
+    },
+    "on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на этом Mac"
+          }
+        }
+      }
+    },
+    "splits a goal into tasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "раскладывает цель на задачи"
+          }
+        }
+      }
+    },
+    "the project’s run configurations": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "конфигурации запуска проекта"
           }
         }
       }

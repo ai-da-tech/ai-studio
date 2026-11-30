@@ -312,7 +312,7 @@ final class TaskWorkspace {
     }
 
     /// The built-in tools that don't touch the project's files, and the file and shell tools of its host.
-    private func hostTools() -> [any AgentKit.Tool] {
+    func hostTools() -> [any AgentKit.Tool] {
         let place: HostTools.Place = switch project.environment {
         case .local: .local
         case .ssh: .ssh
