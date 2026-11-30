@@ -29,7 +29,9 @@ struct ProjectSettingsSheet: View {
                     }
                     RepositoriesSection(draft: draft, projects: projects)
                     EnvironmentSection(draft: draft, projects: projects)
-                    AgentsSection(draft: draft)
+                    if draft.team.isEmpty { AgentsSection(draft: draft) }
+                    TeamSection(draft: draft)
+                        .id("team")
                     MCPSection(draft: draft, projectFolder: project.localFolders.first)
                     TaskSourcesSection(draft: draft)
                         .id("sources")
@@ -38,9 +40,11 @@ struct ProjectSettingsSheet: View {
                 #if DEBUG
                 // `-StudioEditSources YES` scrolls to the task sources, for screenshots.
                 .task {
-                    guard UserDefaults.standard.bool(forKey: "StudioEditSources") else { return }
+                    // `-StudioEditTeam YES` scrolls to the team.
+                    let target = UserDefaults.standard.bool(forKey: "StudioEditSources") ? "sources" : UserDefaults.standard.bool(forKey: "StudioEditTeam") ? "team" : nil
+                    guard let target else { return }
                     try? await Task.sleep(for: .milliseconds(400))
-                    proxy.scrollTo("sources", anchor: .top)
+                    proxy.scrollTo(target, anchor: .top)
                 }
                 #endif
             }
@@ -65,13 +69,14 @@ struct ProjectSettingsSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 600, height: 700)
+        .frame(width: 640, height: 720)
         .disabled(progress != nil)
     }
 
     private var canSave: Bool {
         !draft.name.trimmingCharacters(in: .whitespaces).isEmpty && !draft.repositories.isEmpty
-            && !draft.agentIDs.isEmpty && draft.projectEnvironment != nil
+            && (!draft.agentIDs.isEmpty || !draft.team.isEmpty) && TeamSection.problem(draft.team) == nil
+            && draft.projectEnvironment != nil
     }
 
     private func save() async {
@@ -88,6 +93,7 @@ struct ProjectSettingsSheet: View {
             edited.agentIDs = draft.chosenAgentIDs
             edited.mcpServers = draft.mcpServers
             edited.taskSources = draft.taskSources
+            edited.team = draft.team
             if projects.update(edited) { finish() }
         } catch {
             errorMessage = error.localizedDescription

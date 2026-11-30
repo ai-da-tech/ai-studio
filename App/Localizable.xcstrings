@@ -5313,6 +5313,346 @@
           }
         }
       }
+    },
+    "The project works with the built-in agents above. A team gives it a coordinator that holds every task’s conversation and calls the others — each on its own model — when their work comes up.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект работает со встроенными агентами выше. Команда даёт ему координатора: он ведёт разговор в каждой задаче и зовёт остальных — каждого на своей модели, — когда нужна их работа."
+          }
+        }
+      }
+    },
+    "Use a Team": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собрать команду"
+          }
+        }
+      }
+    },
+    "The coordinator calls teammates by what “When to call” says; paid ones only when stuck, and you approve each paid call.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Координатор зовёт агентов по полю «Когда звать»; платных — только из тупика, и каждый платный вызов вы подтверждаете."
+          }
+        }
+      }
+    },
+    "Add Agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить агента"
+          }
+        }
+      }
+    },
+    "Replace with a Template": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить шаблоном"
+          }
+        }
+      }
+    },
+    "Stop Using a Team": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отказаться от команды"
+          }
+        }
+      }
+    },
+    "Pick exactly one coordinator.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите ровно одного координатора."
+          }
+        }
+      }
+    },
+    "Every agent needs a handle.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У каждого агента должно быть имя."
+          }
+        }
+      }
+    },
+    "Two agents have the same handle.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У двух агентов одинаковое имя."
+          }
+        }
+      }
+    },
+    "One Agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Один агент"
+          }
+        }
+      }
+    },
+    "Coordinator, Planner, Reviewer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Координатор, планировщик, ревьюер"
+          }
+        }
+      }
+    },
+    "Ladder of Subagents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лестница субагентов"
+          }
+        }
+      }
+    },
+    "A coordinator that does everything itself": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Координатор, который делает всё сам"
+          }
+        }
+      }
+    },
+    "A plan at the start of hard tasks, a review after changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "План в начале сложных задач, ревью после изменений"
+          }
+        }
+      }
+    },
+    "Planner, architect, a paid specialist for dead ends, free workers for routine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Планировщик, архитектор, платный специалист на тупики, бесплатные исполнители на рутину"
+          }
+        }
+      }
+    },
+    "All tools": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все инструменты"
+          }
+        }
+      }
+    },
+    "Read only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только чтение"
+          }
+        }
+      }
+    },
+    "No tools": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без инструментов"
+          }
+        }
+      }
+    },
+    "Free": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бесплатно"
+          }
+        }
+      }
+    },
+    "Cheap": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дёшево"
+          }
+        }
+      }
+    },
+    "Standard": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обычно"
+          }
+        }
+      }
+    },
+    "Paid, approved per call": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Платно, с подтверждением каждого вызова"
+          }
+        }
+      }
+    },
+    "Handle": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя"
+          }
+        }
+      }
+    },
+    "As in Settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как в Настройках"
+          }
+        }
+      }
+    },
+    "When to call": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда звать"
+          }
+        }
+      }
+    },
+    "When the coordinator should call it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда координатору его звать"
+          }
+        }
+      }
+    },
+    "Price": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цена"
+          }
+        }
+      }
+    },
+    "At most %lld calls a day": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не больше %lld вызовов в день"
+          }
+        }
+      }
+    },
+    "Instructions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инструкции"
+          }
+        }
+      }
+    },
+    "Who it is and how it works": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто он и как работает"
+          }
+        }
+      }
+    },
+    "Coordinator": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Координатор"
+          }
+        }
+      }
+    },
+    "Make Coordinator": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделать координатором"
+          }
+        }
+      }
+    },
+    "Remove this agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить агента"
+          }
+        }
+      }
+    },
+    "A paid call to @%@ on %@ · %@ (%lld of %lld today).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Платный вызов @%1$@ на %2$@ · %3$@ (%4$lld из %5$lld сегодня)."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

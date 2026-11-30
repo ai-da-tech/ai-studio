@@ -1,0 +1,109 @@
+import Foundation
+
+/// One of a project's own agents: who it is, what it runs on and when the coordinator should call it.
+/// A project with a team works through its coordinator; one without keeps the built-in agents it picked.
+public struct ProjectAgent: Identifiable, Hashable, Sendable, Codable {
+    public enum Tools: String, Hashable, Sendable, Codable, CaseIterable {
+        /// Every tool the project offers.
+        case all
+        /// Only those that read; nothing it does changes anything.
+        case readOnly
+        /// No tools: it answers from what it is told.
+        case none
+    }
+
+    public enum Tier: String, Hashable, Sendable, Codable, CaseIterable {
+        case free, cheap, standard
+        /// Paid per use: a last resort, each call approved by the user.
+        case paid
+    }
+
+    public var id: UUID
+    /// After `@`, such as `planner`.
+    public var handle: String
+    /// Its instructions.
+    public var role: String
+    /// A provider's id (`openAI`, `gemini`, `ollama`…), empty for the one chosen in Settings.
+    public var provider: String
+    /// The model on that provider, empty for its default.
+    public var model: String
+    public var tools: Tools
+    /// When the coordinator should call it, in a line.
+    public var whenToCall: String
+    public var tier: Tier
+    /// Holds the task's conversation and calls the others; one per team.
+    public var isCoordinator: Bool
+    public var maxSteps: Int
+    /// Calls a day at most, for paid agents.
+    public var dailyLimit: Int
+
+    public init(id: UUID = UUID(), handle: String, role: String, provider: String = "", model: String = "", tools: Tools = .all,
+                whenToCall: String = "", tier: Tier = .standard, isCoordinator: Bool = false, maxSteps: Int = 30, dailyLimit: Int = 20) {
+        self.id = id
+        self.handle = handle
+        self.role = role
+        self.provider = provider
+        self.model = model
+        self.tools = tools
+        self.whenToCall = whenToCall
+        self.tier = tier
+        self.isCoordinator = isCoordinator
+        self.maxSteps = maxSteps
+        self.dailyLimit = dailyLimit
+    }
+
+    /// A handle as typed: letters, digits, `-` and `_`, without `@`, lower-cased.
+    public static func handle(from text: String) -> String {
+        String(text.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" })
+    }
+}
+
+/// Ready-made teams a project starts from, then changes as it likes.
+public enum TeamTemplate: String, CaseIterable, Sendable, Identifiable {
+    /// One coordinator that does everything itself.
+    case single
+    /// A coordinator, a planner for hard tasks and a reviewer.
+    case trio
+    /// A strong coordinator with a planner, an architect, a paid specialist for dead ends and cheap workers.
+    case ladder
+
+    public var id: Self { self }
+
+    public var agents: [ProjectAgent] {
+        let coordinator = ProjectAgent(
+            handle: "coordinator",
+            role: "You are the coordinator: you hold the conversation with the user, gather context, put the team's results together and make hard code changes yourself.",
+            whenToCall: "Holds the task's conversation.", isCoordinator: true, maxSteps: 40
+        )
+        let planner = ProjectAgent(
+            handle: "planner", role: "You are @planner. Write a step-by-step plan for the task you are given: what to change, in which order, how to check it. Don't change anything.",
+            tools: .readOnly, whenToCall: "At the start of a complex task, to write a step-by-step plan.", maxSteps: 12
+        )
+        let reviewer = ProjectAgent(
+            handle: "reviewer", role: "You are @reviewer. Read the change you are told about and find bugs, risks and missing tests; name the file and line. Don't rewrite the code.",
+            tools: .readOnly, whenToCall: "After a change, to review its diff.", tier: .cheap, maxSteps: 12
+        )
+        switch self {
+        case .single:
+            return [coordinator]
+        case .trio:
+            return [coordinator, planner, reviewer]
+        case .ladder:
+            return [
+                coordinator, planner,
+                ProjectAgent(handle: "architect", role: "You are @architect. Work out deep design questions and tangled bugs: read the code, find the cause, propose the structure. Explain why.",
+                             tools: .readOnly, whenToCall: "For deep architecture questions and tangled bugs.", maxSteps: 20),
+                ProjectAgent(handle: "paid-specialist", role: "You are the paid specialist, called as a last resort. You get a condensed context; find the way out of the dead end and say exactly what to do.",
+                             tools: .readOnly, whenToCall: "Only when the team is stuck after several attempts; costs money.", tier: .paid, maxSteps: 10, dailyLimit: 5),
+                ProjectAgent(handle: "coder-free", role: "You are @coder-free. Make the small, well-defined code change you are given and run the tests.",
+                             whenToCall: "Routine, well-defined code changes.", tier: .free, maxSteps: 30),
+                ProjectAgent(handle: "coder-second", role: "You are @coder-second. Make the code change you are given, as a second pair of hands.",
+                             whenToCall: "A second routine change at the same time, or another attempt.", tier: .free, maxSteps: 30),
+                ProjectAgent(handle: "long-context", role: "You are @long-context. Read large amounts of code or logs and answer about them precisely.",
+                             tools: .readOnly, whenToCall: "Questions that need much code or long logs read at once.", tier: .free, maxSteps: 20),
+                ProjectAgent(handle: "scout", role: "You are @scout. Find where things are in the code and answer quickly and briefly.",
+                             tools: .readOnly, whenToCall: "Quick lookups: where something is defined, what calls it.", tier: .free, maxSteps: 10),
+            ]
+        }
+    }
+}

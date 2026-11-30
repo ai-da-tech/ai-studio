@@ -1,10 +1,11 @@
 import AgentKit
 import Foundation
 import Providers
+import Store
 
 /// The model servers AI Studio can talk to, and how each is set up.
 enum ProviderKind: String, CaseIterable, Identifiable {
-    case openAI, anthropic, deepSeek, openRouter, ollama, lmStudio, onDevice
+    case openAI, anthropic, gemini, deepSeek, openRouter, ollama, lmStudio, onDevice
 
     var id: Self { self }
 
@@ -13,6 +14,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         switch self {
         case .openAI: "OpenAI"
         case .anthropic: "Anthropic"
+        case .gemini: "Google Gemini"
         case .deepSeek: "DeepSeek"
         case .openRouter: "OpenRouter"
         case .ollama: "Ollama"
@@ -26,6 +28,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         switch self {
         case .openAI: "gpt-5"
         case .anthropic: AnthropicBackend.defaultModel
+        case .gemini: "gemini-flash-latest"
         case .deepSeek: "deepseek-chat"
         case .openRouter: "anthropic/claude-opus-5-5"
         case .ollama: "llama3.1"
@@ -47,6 +50,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         switch self {
         case .anthropic: AnthropicBackend(apiKey: apiKey ?? "")
         case .openAI: OpenAICompatibleBackend(server: .openAI, apiKey: apiKey)
+        case .gemini: OpenAICompatibleBackend(server: .gemini, apiKey: apiKey)
         case .deepSeek: OpenAICompatibleBackend(server: .deepSeek, apiKey: apiKey)
         case .openRouter: OpenAICompatibleBackend(server: .openRouter, apiKey: apiKey)
         case .ollama: OpenAICompatibleBackend(server: .ollama)
@@ -108,5 +112,35 @@ enum AgentGrants {
 
     static func revoke(_ tool: String, for agentID: String) {
         UserDefaults.standard.set(Array(tools(for: agentID).subtracting([tool])).sorted(), forKey: key(agentID))
+    }
+}
+
+/// How an agent runs where it is used: its provider and model, which tools it may have, how other agents see
+/// it, whether it may call them, and whether each call costs money. A project's team sets these per agent;
+/// elsewhere they come from Settings.
+struct AgentPolicy {
+    var provider: ProviderKind
+    var model: String
+    var tools: ProjectAgent.Tools = .all
+    /// What it does, in a line, for the agents that may call it.
+    var summary: String
+    /// May call teammates with ask_agent and pass the conversation with hand_off.
+    var canConsult = true
+    /// Paid per use: each call is approved, and there is a daily limit.
+    var isPaid = false
+    var dailyLimit = 0
+
+    static func standard(_ agent: AgentProfile) -> AgentPolicy {
+        let (provider, model) = ProviderSettings.choice(for: agent.id)
+        return AgentPolicy(provider: provider, model: model, summary: AgentsSection.modelSummary(agent.id))
+    }
+
+    /// The tools it may have of those offered.
+    func allowed(_ tools: [any Tool]) -> [any Tool] {
+        switch self.tools {
+        case .all: tools
+        case .readOnly: tools.filter { $0.spec.risk == .read && !$0.spec.alwaysAsks }
+        case .none: []
+        }
     }
 }

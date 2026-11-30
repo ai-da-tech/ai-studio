@@ -51,6 +51,7 @@ public struct ProjectStore: Sendable {
             stored.environment = project.environment
             stored.agentIDs = project.agentIDs
             stored.taskSources = project.taskSources
+            stored.team = project.team
             let servers = try project.mcpServers.map { try MCPSecrets.store($0, of: project.id, in: vault) }
             forget(secretsOf: stored.mcpServers, keptBy: servers)
             stored.mcpServers = servers

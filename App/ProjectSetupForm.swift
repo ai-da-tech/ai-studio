@@ -30,6 +30,8 @@ final class ProjectDraft {
     var agentIDs: Set<String> = Set(AgentProfile.builtIn.map(\.id))
     var mcpServers: [MCPServerConfig] = []
     var taskSources: [TaskSourceConfig] = []
+    /// The project's own agents; empty keeps the built-in ones above.
+    var team: [ProjectAgent] = []
 
     init() {}
 
@@ -50,6 +52,7 @@ final class ProjectDraft {
         agentIDs = Set(project.agentIDs)
         mcpServers = project.mcpServers
         taskSources = project.taskSources
+        team = project.team
     }
 
     /// The environment as chosen; nil while SSH has no host.
@@ -139,7 +142,8 @@ final class ProjectDraft {
     }
 
     var chosenAgentIDs: [String] {
-        (AgentProfile.builtIn + ExternalAgents.shared.profiles).map(\.id).filter(agentIDs.contains)
+        if !team.isEmpty { return team.map(\.handle) }
+        return (AgentProfile.builtIn + ExternalAgents.shared.profiles).map(\.id).filter(agentIDs.contains)
     }
 
     static func folderURL(_ text: String) -> URL? {
@@ -474,7 +478,7 @@ struct AgentsSection: View {
     }
 
     /// What an agent does, for other agents' instructions; not translated.
-    static func modelSummary(_ id: String) -> String {
+    nonisolated static func modelSummary(_ id: String) -> String {
         switch id {
         case "default": "answers questions and handles small jobs"
         case "dev": "writes code and runs the tests"

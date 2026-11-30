@@ -367,7 +367,7 @@ struct ProjectView: View {
                         if project.environment.kind == .sandbox {
                             SandboxPanel(project: project)
                         }
-                        ChipGroup(title: "Agents", items: project.agentIDs.map { "@\($0)" }, empty: "No agents")
+                        ChipGroup(title: "Agents", items: project.team.isEmpty ? project.agentIDs.map { "@\($0)" } : project.team.map { "@\($0.handle)" + ($0.isCoordinator ? " ★" : "") }, empty: "No agents")
                         MCPStatusList(servers: project.mcpServers, mcp: workspace.mcp)
                         TaskSourcesStatus(workspace: workspace)
                     }

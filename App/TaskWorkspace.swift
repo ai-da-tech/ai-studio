@@ -74,8 +74,10 @@ final class TaskWorkspace {
         }
     }
 
-    /// The project's agents, in the order AI Studio lists them; `@default` when it has none.
+    /// The project's agents: its team, coordinator first; or the built-in ones it picked, in the order AI Studio
+    /// lists them; `@default` when it has none.
     var agents: [AgentProfile] {
+        if !project.team.isEmpty { return ProjectTeam.profiles(project.team) }
         let chosen = (AgentProfile.builtIn + ExternalAgents.shared.profiles).filter { project.agentIDs.contains($0.id) }
         return chosen.isEmpty ? [.general] : chosen
     }
@@ -89,6 +91,25 @@ final class TaskWorkspace {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return nil }
         return perform { try $0.add(ProjectTask(projectID: project.id, title: title, details: details.trimmingCharacters(in: .whitespacesAndNewlines), source: source)) }
+    }
+
+    /// How a team member runs: its own provider and model (Settings' when it names none), its tools, its price;
+    /// only the coordinator consults the others. Built-in agents run as Settings say.
+    func policy(for agent: AgentProfile) -> AgentPolicy {
+        guard let member = project.team.first(where: { $0.handle == agent.id }) else { return .standard(agent) }
+        var rules = AgentPolicy.standard(agent)
+        if let provider = ProviderKind(rawValue: member.provider) {
+            rules.provider = provider
+            rules.model = member.model.isEmpty ? ProviderSettings.model(for: provider) : member.model
+        } else if !member.model.isEmpty {
+            rules.model = member.model
+        }
+        rules.tools = member.tools
+        rules.summary = member.whenToCall
+        rules.canConsult = member.isCoordinator
+        rules.isPaid = member.tier == .paid
+        rules.dailyLimit = member.dailyLimit
+        return rules
     }
 
     /// What the agents last answered on a task, for the feed.
@@ -133,11 +154,13 @@ final class TaskWorkspace {
     /// The task's conversation with its agents, made the first time it is asked for.
     func session(for task: ProjectTask) -> AgentSession {
         if let session = sessions[task.id] { return session }
-        let agent = agents.first { $0.id == task.assignee } ?? agents.first(where: { $0.id == "dev" }) ?? agents[0]
+        // A team's tasks start with its coordinator.
+        let agent = agents.first { $0.id == task.assignee } ?? (project.team.isEmpty ? agents.first(where: { $0.id == "dev" }) : nil) ?? agents[0]
         let session = AgentSession(agent: agent)
         session.baseTools = { [weak self] in self?.hostTools() ?? BuiltinTools.all() }
         session.workplace = { [weak self] in self?.workplaceText() }
         session.consultants = { [weak self] in self?.agents ?? [] }
+        session.policy = { [weak self] agent in self?.policy(for: agent) ?? .standard(agent) }
         session.onHandOff = { [weak self] agent, note in
             guard let self, let current = self.task(task.id) else { return }
             self.handOff(current, to: agent, note: note, byAgent: true)

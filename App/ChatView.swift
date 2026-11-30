@@ -134,7 +134,7 @@ struct ChatView<History: View>: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .disabled(session.isRunning || agents.count < 2)
-                Text(verbatim: ProviderSettings.choice(for: session.agent.id).model)
+                Text(verbatim: session.policy(session.agent).model)
                     .foregroundStyle(.tertiary)
                 Spacer()
                 if let error = voice.errorMessage {

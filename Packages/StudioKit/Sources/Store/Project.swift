@@ -15,6 +15,8 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
     public var mcpServers: [MCPServerConfig]
     /// Trackers whose items become the project's tasks.
     public var taskSources: [TaskSourceConfig]
+    /// The project's own agents, with one coordinator; empty keeps the built-in agents in `agentIDs`.
+    public var team: [ProjectAgent]
     public var createdAt: Date
 
     public init(
@@ -25,6 +27,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         agentIDs: [String] = ["default"],
         mcpServers: [MCPServerConfig] = [],
         taskSources: [TaskSourceConfig] = [],
+        team: [ProjectAgent] = [],
         createdAt: Date = .now
     ) {
         self.id = id
@@ -34,6 +37,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         self.agentIDs = agentIDs
         self.mcpServers = mcpServers
         self.taskSources = taskSources
+        self.team = team
         self.createdAt = createdAt
     }
 

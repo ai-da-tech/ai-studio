@@ -42,6 +42,8 @@ final class AgentSession {
     var instructions: () async -> String? = { nil }
     /// The agents this one may ask with `ask_agent`, besides itself; the built-in ones only.
     var consultants: () -> [AgentProfile] = { [] }
+    /// How each agent runs here: model, tools, whether it consults and pays.
+    var policy: (AgentProfile) -> AgentPolicy = { AgentPolicy.standard($0) }
     /// Passes the conversation to another agent with a note, after an agent's `hand_off`; by default the next
     /// agent just takes the next turn here. A task records it in its history instead.
     var onHandOff: ((AgentProfile, String) -> Void)?
@@ -102,7 +104,8 @@ final class AgentSession {
             return
         }
         var turn = Turn(agentID: agent.id, question: question)
-        let (provider, model) = ProviderSettings.choice(for: agent.id)
+        let rules = policy(agent)
+        let (provider, model) = (rules.provider, rules.model)
         let apiKey = try? provider.keychain.read()
         if provider.needsKey, (apiKey ?? "").isEmpty {
             turn.errorMessage = String(localized: "Add an API key for \(provider.title) in Settings.")
@@ -123,20 +126,20 @@ final class AgentSession {
         // `@lead` runs goals with task tools, so it isn't one to ask; nor are external agents.
         let others = consultants().filter { $0.id != agent.id && $0.id != "lead" && !$0.model.hasPrefix("acp:") && !$0.model.hasPrefix("cli:") }
         var consulting: [any Tool] = []
-        if !others.isEmpty, handOffsInARow < Self.handOffLimit {
+        if !others.isEmpty, rules.canConsult, handOffsInARow < Self.handOffLimit {
             consulting.append(HandOffTool(agents: others.map(\.id)) { [weak self] handle, note in
                 await MainActor.run { self?.pendingHandOff = (handle, note) }
             })
         }
-        if !others.isEmpty {
-            consulting.append(AskAgentTool(agents: others.map { ($0.id, AgentsSection.modelSummary($0.id)) }) { [weak self] handle, question in
+        if !others.isEmpty, rules.canConsult {
+            consulting.append(AskAgentTool(agents: others.map { ($0.id, policy($0).summary) }) { [weak self] handle, question in
                 guard let self else { throw CancellationError() }
                 return try await self.consult(handle, question)
             })
         }
         let runtime = AgentRuntime(
             backend: provider.backend(apiKey: apiKey),
-            tools: baseTools() + extraTools(agent) + consulting,
+            tools: rules.allowed(baseTools() + extraTools(agent)) + consulting,
             gate: RiskPolicy { [weak self] call, spec in
                 await self?.decide(call, spec: spec) ?? .deny
             }
@@ -193,7 +196,9 @@ final class AgentSession {
     /// and the same permission gate, without this conversation. Its answer is all that comes back.
     private func consult(_ handle: String, _ question: String) async throws -> String {
         guard let other = consultants().first(where: { $0.id == handle }) else { throw HostFailure("No agent @\(handle).") }
-        let (provider, model) = ProviderSettings.choice(for: other.id)
+        let rules = policy(other)
+        let (provider, model) = (rules.provider, rules.model)
+        if rules.isPaid { try await approvePaidCall(to: other, rules: rules, question: question) }
         let apiKey = try? provider.keychain.read()
         if provider.needsKey, (apiKey ?? "").isEmpty {
             throw HostFailure(String(localized: "Add an API key for \(provider.title) in Settings."))
@@ -202,10 +207,12 @@ final class AgentSession {
         profile.model = model
         if let workplace = workplace() { profile.systemPrompt += "\n\n" + workplace }
         if case let text?? = loadedInstructions { profile.systemPrompt += "\n\n" + text }
+        // A condensed context: what the task is and what happened on it, not the whole conversation.
+        if let briefing = briefing() { profile.systemPrompt += "\n\nThe task, in short:\n" + String(briefing.prefix(4_000)) }
         profile.systemPrompt += "\n\n@\(agent.id) asks you this as a colleague; answer it fully, since your answer is all it gets."
         let runtime = AgentRuntime(
             backend: provider.backend(apiKey: apiKey),
-            tools: baseTools() + extraTools(other),
+            tools: rules.allowed(baseTools() + extraTools(other)),
             gate: RiskPolicy { [weak self] call, spec in
                 await self?.decide(call, spec: spec) ?? .deny
             }
@@ -215,6 +222,25 @@ final class AgentSession {
             if case .finished(let all) = event, let last = all.last(where: { $0.role == .assistant }) { answer = last.text }
         }
         return answer
+    }
+
+    /// A paid teammate is called only with the user's yes, and not past its daily limit.
+    private func approvePaidCall(to other: AgentProfile, rules: AgentPolicy, question: String) async throws {
+        let key = "PaidCalls.\(other.id).\(Date.now.formatted(.iso8601.year().month().day()))"
+        let made = UserDefaults.standard.integer(forKey: key)
+        guard rules.dailyLimit <= 0 || made < rules.dailyLimit else {
+            throw HostFailure("@\(other.id) was called \(made) times today, its limit; go on without it or ask the user.")
+        }
+        let spec = ToolSpec(
+            name: "ask_agent.@\(other.id)",
+            description: String(localized: "A paid call to @\(other.id) on \(rules.provider.title) · \(rules.model) (\(made + 1) of \(rules.dailyLimit) today)."),
+            risk: .external, alwaysAsks: true
+        )
+        let call = ToolCall(id: UUID().uuidString, name: spec.name, arguments: .object(["question": .string(String(question.prefix(500)))]))
+        guard await decide(call, spec: spec) == .allow else {
+            throw HostFailure("The user declined the paid call to @\(other.id).")
+        }
+        UserDefaults.standard.set(made + 1, forKey: key)
     }
 
     /// Takes up a kept conversation, as a chat's after a relaunch; nothing happens once this one has begun.

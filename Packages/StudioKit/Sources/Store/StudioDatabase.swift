@@ -168,6 +168,11 @@ public final class StudioDatabase: Sendable {
                 table.column("error", .text)
             }
         }
+        migrator.registerMigration("v11: project teams") { db in
+            try db.alter(table: Project.databaseTableName) { table in
+                table.add(column: "team", .jsonText).notNull().defaults(to: "[]")
+            }
+        }
         return migrator
     }
 }

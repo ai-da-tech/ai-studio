@@ -121,6 +121,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configured.agentIDs = ["default", "lead", "dev", "review"]
         let editor = ((("~/Sources/ai-da/ai-editor") as NSString).expandingTildeInPath)
         configured.repositories.append(ProjectRepository(name: "ai-editor", source: .folder(path: editor), path: editor))
+        // `-StudioDemoTeam YES` gives the demo project the ladder of subagents.
+        if UserDefaults.standard.bool(forKey: "StudioDemoTeam") { configured.team = TeamTemplate.ladder.agents }
         configured.taskSources = [
             TaskSourceConfig(kind: .githubIssues(repository: "ai-da-tech/ai-studio"), labels: ["ai-studio"], handTo: "dev"),
             TaskSourceConfig(kind: .githubPullRequests(repository: "ai-da-tech/ai-studio", waitingFor: .review), handTo: "review"),

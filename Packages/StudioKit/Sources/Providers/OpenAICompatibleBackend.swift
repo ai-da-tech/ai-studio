@@ -25,6 +25,8 @@ public struct OpenAICompatibleBackend: ModelBackend {
         public static let openRouter = Server(baseURL: URL(string: "https://openrouter.ai/api/v1")!)
         public static let ollama = Server(baseURL: URL(string: "http://localhost:11434/v1")!)
         public static let lmStudio = Server(baseURL: URL(string: "http://localhost:1234/v1")!)
+        /// Google's Gemini through its OpenAI-compatible endpoint.
+        public static let gemini = Server(baseURL: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")!)
     }
 
     public let server: Server
