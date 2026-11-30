@@ -127,7 +127,7 @@ struct AgentsPage: View {
     var body: some View {
         SectionPage(title: "Agents", subtitle: "Model, instructions, tools and limits of each agent") {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 12)], spacing: 12) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 12, alignment: .top)], alignment: .center, spacing: 12) {
                     ForEach(AgentProfile.builtIn) { agent in
                         AgentCard(agent: agent)
                     }
@@ -135,7 +135,7 @@ struct AgentsPage: View {
                 .frame(maxWidth: 980)
                 .frame(maxWidth: .infinity)
                 .padding(20)
-                note("Each agent uses the model chosen in Settings → Model, unless Settings → Agents gives it its own.")
+                note("An agent without a model of its own uses the one chosen in Settings → Model. A cheap model is enough for @review.")
                     .padding(.horizontal, 20)
                 ExternalAgentsSection()
                     .frame(maxWidth: 980)
@@ -164,9 +164,9 @@ private struct AgentCard: View {
             }
             Divider()
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
-                GridRow {
+                GridRow(alignment: .firstTextBaseline) {
                     Text("Model").foregroundStyle(.secondary)
-                    Text(verbatim: ProviderSettings.choice(for: agent.id).model)
+                    AgentModelPicker(agentID: agent.id)
                 }
                 GridRow {
                     Text("Tools").foregroundStyle(.secondary)
@@ -185,7 +185,7 @@ private struct AgentCard: View {
             .font(.callout)
         }
         .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
@@ -316,5 +316,48 @@ struct EmptyPage: View {
                 .frame(maxWidth: 380)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// An agent's provider and model, here on its card: the common ones from Settings → Model, or its own.
+struct AgentModelPicker: View {
+    let agentID: String
+    @AppStorage private var providerID: String
+    @AppStorage private var model: String
+    // Follows the common choice while the agent has none of its own.
+    @AppStorage(ProviderSettings.providerKey) private var commonProviderID = ProviderKind.openAI.rawValue
+
+    init(agentID: String) {
+        self.agentID = agentID
+        _providerID = AppStorage(wrappedValue: "", ProviderSettings.agentProviderKey(agentID))
+        _model = AppStorage(wrappedValue: "", ProviderSettings.agentModelKey(agentID))
+    }
+
+    private var provider: ProviderKind? { ProviderKind(rawValue: providerID) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("Provider", selection: $providerID) {
+                Text("As in Settings: \(ProviderSettings.provider.title) · \(ProviderSettings.model(for: ProviderSettings.provider))").tag("")
+                Divider()
+                ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
+            }
+            .labelsHidden()
+            .fixedSize()
+            .id(commonProviderID)
+            if let provider {
+                if provider != .onDevice {
+                    TextField("Model", text: $model, prompt: Text(verbatim: ProviderSettings.model(for: provider)))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.callout.monospaced())
+                        .frame(maxWidth: 240)
+                }
+                if provider.needsKey, ((try? provider.keychain.read()) ?? nil)?.isEmpty != false {
+                    Text("Add an API key for \(provider.title) in Settings → Model.")
+                        .font(.caption)
+                        .foregroundStyle(StudioColor.waiting)
+                }
+            }
+        }
     }
 }

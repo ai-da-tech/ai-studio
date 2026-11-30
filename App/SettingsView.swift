@@ -10,7 +10,6 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             Tab("Model", systemImage: "cpu") { ModelSettings() }
-            Tab("Agents", systemImage: "person.2") { AgentModelSettings() }
             Tab("Permissions", systemImage: "hand.raised") { PermissionSettings() }
             Tab("Task Sources", systemImage: "tray.and.arrow.down") { TaskSourceSettings() }
             Tab("Appearance", systemImage: "paintpalette") { AppearanceSettings() }
@@ -105,62 +104,6 @@ private struct ModelSettings: View {
             status = String(localized: "Removed.")
         } catch {
             status = error.localizedDescription
-        }
-    }
-}
-
-/// A provider and model per built-in agent, or the ones from the Model tab.
-private struct AgentModelSettings: View {
-    var body: some View {
-        Form {
-            Section {
-                ForEach(AgentProfile.builtIn) { agent in
-                    AgentModelRow(agentID: agent.id)
-                }
-            } footer: {
-                Text("An agent without its own model uses the one from the Model tab. A cheap model is enough for @review.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-    }
-}
-
-private struct AgentModelRow: View {
-    let agentID: String
-    @State private var providerID = ""
-    @State private var model = ""
-
-    private var provider: ProviderKind? { ProviderKind(rawValue: providerID) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Picker(selection: $providerID) {
-                Text("Same as for all").tag("")
-                ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
-            } label: {
-                Text(verbatim: "@\(agentID)").font(.body.monospaced())
-            }
-            if let provider {
-                TextField("Model", text: $model, prompt: Text(verbatim: ProviderSettings.model(for: provider)))
-                    .font(.body.monospaced())
-                if provider.needsKey, ((try? provider.keychain.read()) ?? nil)?.isEmpty != false {
-                    Text("Add an API key for \(provider.title) in the Model tab.")
-                        .font(.caption)
-                        .foregroundStyle(StudioColor.waiting)
-                }
-            }
-        }
-        .onAppear {
-            providerID = ProviderSettings.ownProvider(for: agentID)?.rawValue ?? ""
-            model = UserDefaults.standard.string(forKey: ProviderSettings.agentModelKey(agentID)) ?? ""
-        }
-        .onChange(of: providerID) {
-            UserDefaults.standard.set(providerID.isEmpty ? nil : providerID, forKey: ProviderSettings.agentProviderKey(agentID))
-        }
-        .onChange(of: model) {
-            UserDefaults.standard.set(model.trimmingCharacters(in: .whitespaces), forKey: ProviderSettings.agentModelKey(agentID))
         }
     }
 }

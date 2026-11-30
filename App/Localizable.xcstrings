@@ -3874,46 +3874,6 @@
         }
       }
     },
-    "Each agent uses the model chosen in Settings → Model, unless Settings → Agents gives it its own.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Каждый агент работает на модели из Настройки → Модель, если в Настройки → Агенты ему не задана своя."
-          }
-        }
-      }
-    },
-    "Same as for all": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Как у всех"
-          }
-        }
-      }
-    },
-    "Add an API key for %@ in the Model tab.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Добавьте API-ключ для %@ на вкладке «Модель»."
-          }
-        }
-      }
-    },
-    "An agent without its own model uses the one from the Model tab. A cheap model is enough for @review.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Агент без своей модели работает на модели с вкладки «Модель». Для @review хватит дешёвой."
-          }
-        }
-      }
-    },
     "Changes": {
       "localizations": {
         "ru": {
@@ -5290,6 +5250,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Цвета редактора следуют за ней: JetBrains Light или Dark."
+          }
+        }
+      }
+    },
+    "As in Settings: %@ · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как в Настройках: %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "Add an API key for %@ in Settings → Model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте API-ключ для %@ в Настройки → Модель."
+          }
+        }
+      }
+    },
+    "An agent without a model of its own uses the one chosen in Settings → Model. A cheap model is enough for @review.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент без своей модели работает на модели из Настройки → Модель. Для @review хватит дешёвой."
           }
         }
       }
