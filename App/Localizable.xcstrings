@@ -7297,6 +7297,126 @@
           }
         }
       }
+    },
+    "%@ — the commits that changed it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — коммиты, которые его меняли"
+          }
+        }
+      }
+    },
+    "History": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "История"
+          }
+        }
+      }
+    },
+    "History: the commits that changed this file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "История: коммиты, которые меняли этот файл"
+          }
+        }
+      }
+    },
+    "History…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "История…"
+          }
+        }
+      }
+    },
+    "No commits changed this file.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот файл не менялся ни в одном коммите."
+          }
+        }
+      }
+    },
+    "Pick a commit to see what it changed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите коммит, чтобы увидеть, что он изменил."
+          }
+        }
+      }
+    },
+    "Restore": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановить"
+          }
+        }
+      }
+    },
+    "Restore This Version…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановить эту версию…"
+          }
+        }
+      }
+    },
+    "Restore the file as it was in %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть файл к версии %@?"
+          }
+        }
+      }
+    },
+    "Show This Version": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать эту версию"
+          }
+        }
+      }
+    },
+    "The working copy’s file is replaced; the change shows in Changes, where it can be undone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл в рабочей копии заменится; изменение появится в «Изменениях», откуда его можно отменить."
+          }
+        }
+      }
+    },
+    "This Version": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта версия"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

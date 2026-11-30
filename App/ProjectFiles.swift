@@ -16,6 +16,8 @@ struct FileTree: View {
     @Binding var selection: URL?
     @State private var expanded: Set<URL> = []
     @State private var children: [URL: [FileEntry]] = [:]
+    /// The file whose git history is shown.
+    @State private var history: URL?
 
     /// Folders that are tools' output rather than the project's own files.
     static let skipped: Set<String> = [".git", ".DS_Store", "node_modules", ".build", "DerivedData", ".swiftpm", "build", "dist", "target", ".gradle", ".idea", "Pods", "__pycache__", ".venv"]
@@ -44,6 +46,9 @@ struct FileTree: View {
                 .onTapGesture { open(row.entry) }
                 .tag(row.entry.url)
                 .contextMenu {
+                    if !row.entry.isFolder {
+                        Button("History…", systemImage: "clock.arrow.circlepath") { history = row.entry.url }
+                    }
                     if isLocal {
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([row.entry.url]) }
                     }
@@ -52,6 +57,11 @@ struct FileTree: View {
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
+        .sheet(isPresented: Binding(get: { history != nil }, set: { if !$0 { history = nil } })) {
+            if let history {
+                FileHistorySheet(file: history.path(percentEncoded: false), host: host) { self.history = nil }
+            }
+        }
         .task(id: roots) {
             expanded = roots.count > 1 ? Set(roots) : []
             children = [:]
@@ -250,6 +260,7 @@ struct FileViewer: View {
     /// Run, Debug, Release and Profile for an entry point of the file.
     var entryActions: ((EntryPoint) -> [EntryAction])?
     @State private var editorProblem: String?
+    @State private var showsHistory = false
 
     /// The program's main of the file, else its first test or benchmark: what the bar over the file runs.
     private var entry: EntryPoint? {
@@ -284,6 +295,17 @@ struct FileViewer: View {
                         .lineLimit(1)
                 }
                 Spacer()
+                Button { showsHistory = true } label: { Image(systemName: "clock.arrow.circlepath") }
+                    .buttonStyle(.borderless)
+                    .help("History: the commits that changed this file")
+                    .accessibilityLabel("History")
+                    .sheet(isPresented: $showsHistory) {
+                        FileHistorySheet(file: url.path(percentEncoded: false), host: files.host) { showsHistory = false }
+                    }
+                    #if DEBUG
+                    // `-StudioHistory YES` opens the open file's history, for screenshots.
+                    .task { if UserDefaults.standard.bool(forKey: "StudioHistory") { try? await Task.sleep(for: .seconds(1)); showsHistory = true } }
+                    #endif
                 if let editorLink {
                     Button {
                         editorProblem = ExternalEditor.open(editorLink)

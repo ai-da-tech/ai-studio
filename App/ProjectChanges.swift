@@ -421,7 +421,7 @@ struct DiffView: View {
 }
 
 /// A line's text in the theme's colours where its file was coloured, plain where not.
-private struct CodeText: View {
+struct CodeText: View {
     let text: String
     let runs: [SyntaxRun]?
     @Environment(\.colorScheme) private var scheme
@@ -455,7 +455,7 @@ private func runs(for line: DiffLine, in shown: ProjectChanges.Shown) -> [Syntax
     return nil
 }
 
-private struct DiffRow: View {
+struct DiffRow: View {
     let line: DiffLine
     let runs: [SyntaxRun]?
 
@@ -521,7 +521,7 @@ private struct SideBySideRow: View {
     }
 }
 
-private struct DiffNumber: View {
+struct DiffNumber: View {
     let value: Int?
 
     var body: some View {
