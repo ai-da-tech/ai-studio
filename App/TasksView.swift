@@ -46,6 +46,9 @@ extension TaskStatus {
 struct TaskDetail: View {
     let task: ProjectTask
     let workspace: TaskWorkspace
+    /// Opens another task of the project, such as a subtask.
+    var open: (ProjectTask.ID) -> Void = { _ in }
+    @State private var addingSubtask = false
     @State private var handingOffTo: AgentProfile?
     @State private var editing = false
     /// The Commit & Pull Request window, and whether "Done" opened it.
@@ -63,7 +66,7 @@ struct TaskDetail: View {
             header
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             ChatView(session: session, agents: workspace.agents, showsFinishedTurns: false, send: { workspace.ask($0, about: task) }) {
-                TaskTimeline(task: task, entries: workspace.entries[task.id] ?? [])
+                TaskTimeline(task: task, entries: workspace.entries[task.id] ?? [], subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open) { addingSubtask = true }
             }
         }
         .onAppear {
@@ -91,6 +94,12 @@ struct TaskDetail: View {
         }
         .sheet(isPresented: Binding(get: { reporting != nil }, set: { if !$0 { reporting = nil } })) {
             ReportSheet(task: task, workspace: workspace, marksDone: reporting == .done, reopening: reporting == .reopening) { reporting = nil }
+        }
+        .sheet(isPresented: $addingSubtask) {
+            NewTaskSheet(title: "", details: "") { title, details in
+                addingSubtask = false
+                if let title, let subtask = workspace.create(title: title, details: details, parent: task.id) { open(subtask.id) }
+            }
         }
         .sheet(isPresented: $editing) {
             NewTaskSheet(title: task.title, details: task.details, isEditing: true) { title, details in
@@ -185,6 +194,7 @@ struct TaskDetail: View {
                 }
                 Menu {
                     Button("Edit…", systemImage: "pencil") { editing = true }
+                    Button("Add Subtask…", systemImage: "list.bullet.indent") { addingSubtask = true }
                     Divider()
                     Button("Delete Task", systemImage: "trash", role: .destructive) { workspace.remove(task) }
                 } label: {
@@ -285,6 +295,11 @@ struct StatusPill: View {
 private struct TaskTimeline: View {
     let task: ProjectTask
     let entries: [TaskEntry]
+    var subtasks: [ProjectTask] = []
+    /// The task this one is a subtask of.
+    var parent: ProjectTask?
+    var open: (ProjectTask.ID) -> Void = { _ in }
+    var addSubtask: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -311,6 +326,42 @@ private struct TaskTimeline: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.tertiary)
+                if let parent {
+                    Button { open(parent.id) } label: {
+                        Label { Text("Subtask of \(Text(verbatim: parent.title).fontWeight(.semibold))") } icon: { Image(systemName: "arrow.turn.left.up") }
+                            .font(.caption)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                }
+                if !subtasks.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack {
+                            Text("Subtasks").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            Text(verbatim: "\(subtasks.filter { $0.status == .done }.count)/\(subtasks.count)").font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
+                            Spacer()
+                            Button("Add", systemImage: "plus", action: addSubtask).buttonStyle(.borderless).font(.caption)
+                        }
+                        .padding(.bottom, 4)
+                        ForEach(subtasks) { subtask in
+                            Button { open(subtask.id) } label: {
+                                HStack(spacing: 8) {
+                                    StatusDot(status: subtask.status)
+                                    Text(verbatim: subtask.title).lineLimit(1)
+                                    Spacer()
+                                    if let agent = subtask.assignee { Text(verbatim: "@\(agent)").font(.caption).foregroundStyle(.secondary) }
+                                }
+                                .padding(.vertical, 5)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .opacity(subtask.status == .done ? 0.55 : 1)
+                        }
+                    }
+                    .padding(10)
+                    .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .padding(.top, 6)
+                }
                 if entries.isEmpty {
                     Text("Give the task to an agent: write to it below, or pick one with “Give to…”.")
                         .font(.callout)

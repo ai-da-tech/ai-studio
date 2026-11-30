@@ -336,11 +336,10 @@ private struct Sidebar: View {
                     // Each project opens into its tasks, as worktrees do in Orca.
                     ForEach(projects.projects) { project in
                         DisclosureGroup(isExpanded: expansion(of: project.id)) {
-                            ProjectTaskRows(workspace: workspaces.workspace(for: project)) { newTask(project) }
+                            ProjectTaskRows(workspace: workspaces.workspace(for: project))
                         } label: {
-                            ProjectLabel(project: project) { newTask(project) }
+                            ProjectLabel(project: project)
                                 .contextMenu {
-                                    Button("New Task…") { newTask(project) }
                                     Button("Edit Project…") { editProject(project) }
                                     if !project.localFolders.isEmpty {
                                         Button("Show in Finder") { projects.revealInFinder(project) }
@@ -396,21 +395,21 @@ private struct Sidebar: View {
 /// A project's tasks under it in the sidebar: what needs the user first, finished ones last and dimmed.
 private struct ProjectTaskRows: View {
     let workspace: TaskWorkspace
-    let newTask: () -> Void
 
     private static let order: [TaskStatus] = [.waiting, .review, .running, .queued, .done]
 
-    /// Goals and lone tasks by status, each goal followed by the tasks `@lead` split it into.
-    private var rows: [(task: ProjectTask, isSubtask: Bool)] {
+    /// Top tasks by status, each followed by its subtasks and theirs, indented by depth.
+    private var rows: [(task: ProjectTask, depth: Int)] {
         let ids = Set(workspace.tasks.map(\.id))
         let top = workspace.tasks.filter { $0.parentID.map { !ids.contains($0) } ?? true }
-        var result: [(task: ProjectTask, isSubtask: Bool)] = []
-        for task in Self.order.flatMap({ status in top.filter { $0.status == status } }) {
-            result.append((task, false))
-            for child in workspace.tasks.filter({ $0.parentID == task.id }).sorted(by: { $0.createdAt < $1.createdAt }) {
-                result.append((child, true))
-            }
+        var result: [(task: ProjectTask, depth: Int)] = []
+        func add(_ task: ProjectTask, depth: Int) {
+            result.append((task, depth))
+            // Depth is capped so a cycle in old data can't run away.
+            guard depth < 8 else { return }
+            for child in workspace.subtasks(of: task.id) { add(child, depth: depth + 1) }
         }
+        for task in Self.order.flatMap({ status in top.filter { $0.status == status } }) { add(task, depth: 0) }
         return result
     }
 
@@ -418,17 +417,17 @@ private struct ProjectTaskRows: View {
         ForEach(rows, id: \.task.id) { row in
             let task = row.task
             HStack(spacing: 8) {
-                if row.isSubtask {
+                if row.depth > 0 {
                     Rectangle()
                         .fill(StudioColor.hairline)
                         .frame(width: 1, height: 16)
-                        .padding(.leading, 3)
+                        .padding(.leading, 3 + CGFloat(row.depth - 1) * 12)
                 }
                 StatusDot(status: task.status)
                 Text(verbatim: task.title)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .font(row.isSubtask ? .callout : .body)
+                    .font(row.depth > 0 ? .callout : .body)
                 if let label = task.source.label {
                     Spacer(minLength: 4)
                     Text(verbatim: label)
@@ -449,40 +448,15 @@ private struct ProjectTaskRows: View {
                 Button("Delete Task", role: .destructive) { workspace.remove(task) }
             }
         }
-        if workspace.tasks.isEmpty {
-            Button(action: newTask) {
-                Label("New Task", systemImage: "plus")
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .selectionDisabled()
-        }
     }
 }
 
-/// A project in the sidebar, with "+" for a new task while the pointer is over it.
+/// A project in the sidebar.
 private struct ProjectLabel: View {
     let project: Project
-    let newTask: () -> Void
-    @State private var hovering = false
 
     var body: some View {
-        HStack {
-            Label(project.name, systemImage: project.environment.symbol)
-            Spacer()
-            Button(action: newTask) {
-                Image(systemName: "plus")
-                    .font(.caption.weight(.semibold))
-                    .frame(width: 18, height: 18)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(.secondary)
-            .opacity(hovering ? 1 : 0)
-            .help("New Task")
-            .accessibilityLabel("New Task")
-        }
-        .onHover { hovering = $0 }
+        Label(project.name, systemImage: project.environment.symbol)
     }
 }
 

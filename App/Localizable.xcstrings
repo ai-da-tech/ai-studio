@@ -7697,6 +7697,106 @@
           }
         }
       }
+    },
+    "%lld/%lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "Add Subtask…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить подзадачу…"
+          }
+        }
+      }
+    },
+    "Agents: tasks and the chat with agents. Editor: files, runs and the debugger.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты: задачи и чат с агентами. Редактор: файлы, запуски и отладка."
+          }
+        }
+      }
+    },
+    "Mode": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим"
+          }
+        }
+      }
+    },
+    "Open a file from the tree": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте файл из дерева"
+          }
+        }
+      }
+    },
+    "Pick a file’s tab above": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите вкладку файла выше"
+          }
+        }
+      }
+    },
+    "Run, debug and profile from the bar over a file; tasks and agents are in the Agents mode.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск, отладка и профилирование — с панели над файлом; задачи и агенты — в режиме «Агенты»."
+          }
+        }
+      }
+    },
+    "Subtask of %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подзадача задачи %@"
+          }
+        }
+      }
+    },
+    "Subtasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подзадачи"
+          }
+        }
+      }
+    },
+    "Subtasks done": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово подзадач"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -67,10 +67,10 @@ private struct BoardColumn: View {
             ScrollView {
                 LazyVStack(spacing: 8) {
                     ForEach(tasks) { task in
-                        BoardCard(task: task)
+                        BoardCard(task: task, subtasks: workspace.subtasks(of: task.id))
                             .onTapGesture { open(task.id) }
                             .draggable(task.id.uuidString) {
-                                BoardCard(task: task).frame(width: 220)
+                                BoardCard(task: task, subtasks: []).frame(width: 220)
                             }
                             .contextMenu {
                                 Menu("Status") {
@@ -106,6 +106,7 @@ private struct BoardColumn: View {
 /// A task on the board: its title, who has it and where it came from.
 private struct BoardCard: View {
     let task: ProjectTask
+    var subtasks: [ProjectTask] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -120,6 +121,12 @@ private struct BoardCard: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
+                if !subtasks.isEmpty {
+                    Label("\(subtasks.filter { $0.status == .done }.count)/\(subtasks.count)", systemImage: "list.bullet.indent")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .help("Subtasks done")
+                }
                 if let label = task.source.label {
                     Text(verbatim: label)
                         .monospacedDigit()

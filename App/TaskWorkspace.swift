@@ -94,10 +94,16 @@ final class TaskWorkspace {
     }
 
     @discardableResult
-    func create(title: String, details: String, source: TaskSource = .user) -> ProjectTask? {
+    /// A new task, or with `parent` a subtask of that one; any task can have subtasks, at any depth.
+    func create(title: String, details: String, source: TaskSource = .user, parent: ProjectTask.ID? = nil) -> ProjectTask? {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return nil }
-        return perform { try $0.add(ProjectTask(projectID: project.id, title: title, details: details.trimmingCharacters(in: .whitespacesAndNewlines), source: source)) }
+        return perform { try $0.add(ProjectTask(projectID: project.id, title: title, details: details.trimmingCharacters(in: .whitespacesAndNewlines), source: source, parentID: parent)) }
+    }
+
+    /// A task's subtasks, oldest first.
+    func subtasks(of id: ProjectTask.ID) -> [ProjectTask] {
+        tasks.filter { $0.parentID == id }.sorted { $0.createdAt < $1.createdAt }
     }
 
     /// How a team member runs: its own provider and model (Settings' when it names none), its tools, its price;

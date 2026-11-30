@@ -29,6 +29,13 @@ struct ProjectView: View {
     /// Tabs waiting for the user to say what to do with their unsaved changes.
     @State private var closing: [URL] = []
     @State private var activeTab = Tab.tasks
+    /// Agents (the task board and the chat with agents) or Editor (files, runs and the debugger); per project.
+    @State private var mode = Mode.agents
+
+    enum Mode: String, CaseIterable {
+        case agents, editor
+        static func key(_ project: Project.ID) -> String { "ProjectMode.\(project.uuidString)" }
+    }
     @State private var treeSelection: URL?
     @AppStorage("ShowsProjectPanel") private var showsPanel = true
     @AppStorage("RunPanelHeight") private var runPanelHeight = 220.0
@@ -45,12 +52,21 @@ struct ProjectView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                TabBar(files: files, task: taskID.flatMap(workspace.task), diff: workspace.changes.shown, active: $activeTab, close: close) {
+                TabBar(files: files, task: taskID.flatMap(workspace.task), showsTasks: mode == .agents, diff: workspace.changes.shown, active: $activeTab, close: close) {
                     workspace.changes.closeDiff()
                     if activeTab == .diff { activeTab = .tasks }
                 }
                 Spacer(minLength: 8)
                 HStack(spacing: 8) {
+                    Picker("Mode", selection: $mode) {
+                        Label("Agents", systemImage: "person.2").tag(Mode.agents)
+                        Label("Editor", systemImage: "chevron.left.forwardslash.chevron.right").tag(Mode.editor)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelStyle(.iconOnly)
+                    .labelsHidden()
+                    .fixedSize()
+                    .help("Agents: tasks and the chat with agents. Editor: files, runs and the debugger.")
                     RunControls(runs: workspace.runs)
                     DebugControls(debugger: workspace.debugger, runs: workspace.runs)
                     ControlGroupBox {
@@ -120,9 +136,25 @@ struct ProjectView: View {
         }
         #if DEBUG
         // `-StudioOpenFile <path in the project>` opens that file's tab, for screenshots.
+        .onAppear {
+            mode = Mode(rawValue: UserDefaults.standard.string(forKey: Mode.key(project.id)) ?? "") ?? .agents
+            #if DEBUG
+            // `-StudioMode editor` opens in that mode, for screenshots.
+            if let forced = UserDefaults.standard.string(forKey: "StudioMode").flatMap(Mode.init) { mode = forced }
+            #endif
+        }
+        .onChange(of: project.id) { mode = Mode(rawValue: UserDefaults.standard.string(forKey: Mode.key(project.id)) ?? "") ?? .agents }
+        .onChange(of: mode) { _, mode in
+            UserDefaults.standard.set(mode.rawValue, forKey: Mode.key(project.id))
+            // The Editor has no tasks tab: show an open file if there is one.
+            if mode == .editor, activeTab == .tasks, let first = files.urls.first { activeTab = .file(first) }
+            if mode == .agents, case .file = activeTab {} else if mode == .agents { activeTab = .tasks }
+        }
+        // A task picked in the sidebar is the Agents mode's.
+        .onChange(of: taskID) { _, id in if id != nil { mode = .agents } }
         .task(id: project.id) {
             try? await Task.sleep(for: .milliseconds(500))
-            if UserDefaults.standard.bool(forKey: "StudioDemo") { taskID = workspace.tasks.first(where: { $0.assignee == "lead" })?.id }
+            if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.string(forKey: "StudioMode") == nil { taskID = workspace.tasks.first(where: { $0.assignee == "lead" })?.id }
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = fileRoots.first {
                 treeSelection = root.appending(path: path)
             }
@@ -212,8 +244,10 @@ struct ProjectView: View {
     private var center: some View {
         ZStack {
             Group {
-                if let id = taskID, let task = workspace.task(id) {
-                    TaskDetail(task: task, workspace: workspace)
+                if mode == .editor {
+                    EditorHome(hasFiles: !files.urls.isEmpty)
+                } else if let id = taskID, let task = workspace.task(id) {
+                    TaskDetail(task: task, workspace: workspace, open: { taskID = $0 })
                         .id(task.id)
                 } else if workspace.tasks.isEmpty {
                     NoTaskChosen(hasTasks: false, create: newTask)
@@ -411,6 +445,8 @@ private struct TabBar: View {
     let files: OpenFiles
     /// The task the first tab shows, if one is chosen.
     let task: ProjectTask?
+    /// The tasks tab is the Agents mode's; the Editor mode shows files only.
+    var showsTasks = true
     let diff: ProjectChanges.Shown?
     @Binding var active: ProjectView.Tab
     let close: ([URL]) -> Void
@@ -419,7 +455,9 @@ private struct TabBar: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
-                tab(.tasks, title: task.map { Text(verbatim: $0.title) } ?? Text("Tasks"), symbol: "checklist", closable: nil)
+                if showsTasks {
+                    tab(.tasks, title: task.map { Text(verbatim: $0.title) } ?? Text("Tasks"), symbol: "checklist", closable: nil)
+                }
                 ForEach(files.urls, id: \.self) { url in
                     tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: FileEntry(url: url, isFolder: false).symbol, closable: url)
                 }
@@ -860,4 +898,24 @@ struct EntryAction {
     let title: String
     let symbol: String
     let perform: () -> Void
+}
+
+/// The Editor mode before a file is open: where files come from.
+private struct EditorHome: View {
+    let hasFiles: Bool
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "chevron.left.forwardslash.chevron.right")
+                .font(.system(size: 30, weight: .light))
+                .foregroundStyle(.tertiary)
+            Text(hasFiles ? "Pick a file’s tab above" : "Open a file from the tree")
+                .font(.title3.weight(.semibold))
+            Text("Run, debug and profile from the bar over a file; tasks and agents are in the Agents mode.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: 380)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
 }
