@@ -5051,6 +5051,34 @@
             "state": "translated",
             "value": "Новых коммитов в %2$@: %1$lld"
           }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@commits@ on %2$@"
+          },
+          "substitutions": {
+            "commits": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg new commit"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg new commits"
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
