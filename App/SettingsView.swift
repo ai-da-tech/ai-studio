@@ -68,9 +68,7 @@ private struct ModelSettings: View {
     }
 
     /// Has a key, or needs none.
-    static func isReady(_ kind: ProviderKind) -> Bool {
-        !kind.needsKey || ((try? kind.keychain.read()) ?? nil)?.isEmpty == false
-    }
+    static func isReady(_ kind: ProviderKind) -> Bool { kind.isReady }
 
     private func load() {
         model = UserDefaults.standard.string(forKey: ProviderSettings.modelKey(for: provider)) ?? ""

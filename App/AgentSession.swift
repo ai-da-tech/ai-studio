@@ -118,7 +118,7 @@ final class AgentSession {
         let (provider, model) = (rules.provider, rules.model)
         let apiKey = try? provider.keychain.read()
         if provider.needsKey, (apiKey ?? "").isEmpty {
-            turn.errorMessage = String(localized: "Add an API key for \(provider.title) in Settings.")
+            turn.errorMessage = String(localized: "Add an API key for \(provider.title) in Settings → Providers, or pick another provider there.")
             turns.append(turn)
             return
         }
@@ -212,7 +212,7 @@ final class AgentSession {
         if rules.isPaid { try await approvePaidCall(to: other, rules: rules, question: question) }
         let apiKey = try? provider.keychain.read()
         if provider.needsKey, (apiKey ?? "").isEmpty {
-            throw HostFailure(String(localized: "Add an API key for \(provider.title) in Settings."))
+            throw HostFailure(String(localized: "Add an API key for \(provider.title) in Settings → Providers, or pick another provider there."))
         }
         var profile = other
         profile.model = model

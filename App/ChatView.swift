@@ -137,6 +137,7 @@ struct ChatView<History: View>: View {
                 .disabled(session.isRunning || agents.count < 2)
                 .help(agents.count > 1 ? "Who answers; type @name to switch" : "Who answers")
                 AllowAllToggle(session: session)
+                MissingKeyNote(provider: session.policy(session.agent).provider)
                 Spacer()
                 if let error = voice.errorMessage {
                     Text(verbatim: error)
@@ -356,5 +357,23 @@ private struct AllowAllToggle: View {
         }
         .buttonStyle(.plain)
         .help(isOn ? "Agents run every tool without asking, the shell included. Click to make them ask again." : "Agents ask before changing files or running commands. Click to allow everything here.")
+    }
+}
+
+/// The agent's provider has no key: said before the message is sent, with the way to Settings.
+private struct MissingKeyNote: View {
+    let provider: ProviderKind
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        if !provider.isReady {
+            Button { openSettings() } label: {
+                Label("No key for \(provider.title) — Settings…", systemImage: "key")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(StudioColor.failure)
+            }
+            .buttonStyle(.plain)
+            .help("Agents on this provider can’t answer until its key is added in Settings → Providers")
+        }
     }
 }

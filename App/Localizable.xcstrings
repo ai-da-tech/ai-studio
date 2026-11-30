@@ -11,16 +11,6 @@
         }
       }
     },
-    "Add an API key for %@ in Settings.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Добавьте API-ключ для %@ в настройках."
-          }
-        }
-      }
-    },
     "Agents": {
       "localizations": {
         "ru": {
@@ -7204,6 +7194,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ширина боковой панели"
+          }
+        }
+      }
+    },
+    "No key for %@ — Settings…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет ключа для %@ — Настройки…"
+          }
+        }
+      }
+    },
+    "Agents on this provider can’t answer until its key is added in Settings → Providers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты на этом провайдере не ответят, пока его ключ не добавлен в Настройки → Провайдеры"
+          }
+        }
+      }
+    },
+    "Add an API key for %@ in Settings → Providers, or pick another provider there.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте API-ключ для %@ в Настройки → Провайдеры или выберите там другого провайдера."
           }
         }
       }

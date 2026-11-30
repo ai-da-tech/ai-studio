@@ -46,6 +46,11 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         KeychainSecret(account: "api-key.\(rawValue)")
     }
 
+    /// Has a key, or needs none.
+    var isReady: Bool {
+        !needsKey || ((try? keychain.read()) ?? nil)?.isEmpty == false
+    }
+
     func backend(apiKey: String?) -> any ModelBackend {
         switch self {
         case .anthropic: AnthropicBackend(apiKey: apiKey ?? "")
