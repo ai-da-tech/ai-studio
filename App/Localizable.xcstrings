@@ -6117,6 +6117,66 @@
     },
     "launch.json": {
       "shouldTranslate": false
+    },
+    "Allow Everything": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить всё"
+          }
+        }
+      }
+    },
+    "Agents here stop asking and run every tool, the shell included; turn it off below the message field": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты здесь перестанут спрашивать и будут запускать любые инструменты, включая терминал; выключается под полем ввода"
+          }
+        }
+      }
+    },
+    "Everything allowed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё разрешено"
+          }
+        }
+      }
+    },
+    "Asks before acting": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашивает перед действием"
+          }
+        }
+      }
+    },
+    "Agents run every tool without asking, the shell included. Click to make them ask again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты запускают любые инструменты без вопросов, включая терминал. Нажмите, чтобы они снова спрашивали."
+          }
+        }
+      }
+    },
+    "Agents ask before changing files or running commands. Click to allow everything here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты спрашивают, прежде чем менять файлы или запускать команды. Нажмите, чтобы разрешить здесь всё."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -64,7 +64,8 @@ final class TaskWorkspace {
         self.debugger = ProjectDebugger(projectID: project.id)
         self.vault = vault
         guard let store else { return }
-        _ = try? store.interruptRunning(in: project.id)
+        // The demo's sample tasks show as running, with nobody behind them.
+        if !UserDefaults.standard.bool(forKey: "StudioDemo") { _ = try? store.interruptRunning(in: project.id) }
         syncLoop = Task { [weak self] in
             while !Task.isCancelled {
                 self?.syncSources()
@@ -182,6 +183,7 @@ final class TaskWorkspace {
         // A team's tasks start with its coordinator.
         let agent = agents.first { $0.id == task.assignee } ?? (project.team.isEmpty ? agents.first(where: { $0.id == "dev" }) : nil) ?? agents[0]
         let session = AgentSession(agent: agent)
+        session.scope = .project(project.id)
         session.baseTools = { [weak self] in self?.hostTools() ?? BuiltinTools.all() }
         session.workplace = { [weak self] in self?.workplaceText() }
         session.consultants = { [weak self] in self?.agents ?? [] }

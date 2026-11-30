@@ -24,6 +24,8 @@ final class AgentSession {
         case once
         /// Every later call of this tool by this agent runs without asking, until revoked in Settings.
         case forAgent
+        /// This and everything after it in the same project, or in the chats, runs without asking.
+        case everything
         case deny
     }
 
@@ -77,6 +79,8 @@ final class AgentSession {
     private(set) var approval: Approval? {
         didSet { if (oldValue == nil) != (approval == nil) { onApprovalChanged(approval != nil) } }
     }
+    /// Where this conversation's permissions are set: its project, or the chats.
+    var scope = AllowAll.Scope.chats
     /// Called when the agent starts or stops waiting for the user's answer, whether or not anyone looks.
     var onApprovalChanged: (Bool) -> Void = { _ in }
     /// The conversation so far as the model sees it, so a follow-up continues it.
@@ -245,7 +249,7 @@ final class AgentSession {
             risk: .external, alwaysAsks: true
         )
         let call = ToolCall(id: UUID().uuidString, name: spec.name, arguments: .object(["question": .string(String(question.prefix(500)))]))
-        guard await decide(call, spec: spec) == .allow else {
+        guard await decide(call, spec: spec, evenIfAllowed: true) == .allow else {
             throw HostFailure("The user declined the paid call to @\(other.id).")
         }
         UserDefaults.standard.set(made + 1, forKey: key)
@@ -366,6 +370,7 @@ final class AgentSession {
         let call = ToolCall(id: UUID().uuidString, name: name, arguments: .object(["name": .string(request.title), "command": .string(request.detail)]))
         let allowOnce = request.options.first { $0.kind == "allow_once" } ?? request.options.first { $0.kind.hasPrefix("allow") }
         let allowAlways = request.options.first { $0.kind == "allow_always" }
+        if AllowAll.shared.isOn(scope) { return allowOnce?.id }
         if AgentGrants.tools(for: handle).contains(name) { return (allowAlways ?? allowOnce)?.id }
         let decision = await withCheckedContinuation { continuation in
             approval = Approval(call: call, spec: spec, reply: continuation)
@@ -393,6 +398,10 @@ final class AgentSession {
         case .forAgent:
             AgentGrants.allow(approval.spec.name, for: agent.id)
             approval.reply.resume(returning: .allow)
+        case .everything:
+            // Not for a paid call: allowing everything doesn't spend money unasked.
+            if !approval.spec.name.hasPrefix("ask_agent.@") { AllowAll.shared.set(true, for: scope) }
+            approval.reply.resume(returning: .allow)
         case .deny:
             approval.reply.resume(returning: .deny)
         }
@@ -406,7 +415,9 @@ final class AgentSession {
         closeExternal()
     }
 
-    private func decide(_ call: ToolCall, spec: ToolSpec) async -> PermissionDecision {
+    /// `evenIfAllowed` asks even where everything is allowed: a paid call costs money.
+    private func decide(_ call: ToolCall, spec: ToolSpec, evenIfAllowed: Bool = false) async -> PermissionDecision {
+        if !evenIfAllowed, AllowAll.shared.isOn(scope) { return .allow }
         if !spec.alwaysAsks, AgentGrants.tools(for: agent.id).contains(spec.name) { return .allow }
         return await withCheckedContinuation { continuation in
             approval = Approval(call: call, spec: spec, reply: continuation)

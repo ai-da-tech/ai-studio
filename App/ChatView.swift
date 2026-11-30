@@ -136,6 +136,7 @@ struct ChatView<History: View>: View {
                 .fixedSize()
                 .disabled(session.isRunning || agents.count < 2)
                 .help(agents.count > 1 ? "Who answers; type @name to switch" : "Who answers")
+                AllowAllToggle(session: session)
                 Spacer()
                 if let error = voice.errorMessage {
                     Text(verbatim: error)
@@ -274,6 +275,10 @@ private struct ApprovalCard: View {
                 if !approval.spec.alwaysAsks {
                     Button("Allow for @\(agent.id)") { resolve(.forAgent) }
                 }
+                if !approval.spec.name.hasPrefix("ask_agent.@") {
+                    Button("Allow Everything") { resolve(.everything) }
+                        .help("Agents here stop asking and run every tool, the shell included; turn it off below the message field")
+                }
                 Spacer()
                 Button("Deny", role: .cancel) { resolve(.deny) }
             }
@@ -323,5 +328,33 @@ private struct ComposerAgentLabel: View {
         .padding(.trailing, 9)
         .padding(.vertical, 3)
         .background(AgentLook.color(agentID).opacity(0.14), in: Capsule())
+    }
+}
+
+/// Whether agents here ask before acting, or everything is allowed; a click switches it.
+private struct AllowAllToggle: View {
+    let session: AgentSession
+    private var allowAll: AllowAll { .shared }
+
+    var body: some View {
+        let isOn = allowAll.isOn(session.scope)
+        Button {
+            allowAll.set(!isOn, for: session.scope)
+            // Turned on while the agent waits: what it asked for is allowed too, unless it costs money.
+            if !isOn, let approval = session.approval, !approval.spec.name.hasPrefix("ask_agent.@") { session.resolve(.once) }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: isOn ? "exclamationmark.shield.fill" : "checkmark.shield")
+                Text(isOn ? "Everything allowed" : "Asks before acting")
+            }
+            .font(.caption.weight(isOn ? .semibold : .regular))
+            .foregroundStyle(isOn ? StudioColor.waiting : .secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(isOn ? StudioColor.waiting.opacity(0.14) : .clear, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(isOn ? "Agents run every tool without asking, the shell included. Click to make them ask again." : "Agents ask before changing files or running commands. Click to allow everything here.")
     }
 }
