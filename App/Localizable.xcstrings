@@ -6767,6 +6767,66 @@
           }
         }
       }
+    },
+    "A GitLab username, or none; anyone’s when empty": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя пользователя GitLab или none; пусто — любые"
+          }
+        }
+      }
+    },
+    "A personal access token: read_api, or api to answer back": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Персональный токен: read_api, или api, чтобы отвечать в трекер"
+          }
+        }
+      }
+    },
+    "GitLab Issues": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issues GitLab"
+          }
+        }
+      }
+    },
+    "GitLab Merge Requests to Review": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge requests GitLab на ревью"
+          }
+        }
+      }
+    },
+    "Server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер"
+          }
+        }
+      }
+    },
+    "Write the server and the project as group/app.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите сервер и проект в виде group/app."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

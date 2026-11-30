@@ -51,6 +51,10 @@ struct JSONClient: Sendable {
         try await send(path, query: [], body: try JSONSerialization.data(withJSONObject: body))
     }
 
+    func put(_ path: String, body: Any) async throws -> Any {
+        try await send(path, query: [], body: try JSONSerialization.data(withJSONObject: body), method: "PUT")
+    }
+
     func patch(_ path: String, body: Any) async throws -> Any {
         try await send(path, query: [], body: try JSONSerialization.data(withJSONObject: body), method: "PATCH")
     }

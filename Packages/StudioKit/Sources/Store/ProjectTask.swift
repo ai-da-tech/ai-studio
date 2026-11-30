@@ -73,7 +73,8 @@ public enum TaskSource: Hashable, Sendable, Codable {
     public var label: String? {
         guard case .item(_, let reference, _) = self else { return nil }
         if reference.contains("/ci/") { return "CI" }
-        return reference.firstIndex(of: "#").map { String(reference[$0...]) } ?? reference
+        // `#12` for an issue, `!7` for a GitLab merge request.
+        return reference.lastIndex(where: { $0 == "#" || $0 == "!" }).map { String(reference[$0...]) } ?? reference
     }
 }
 

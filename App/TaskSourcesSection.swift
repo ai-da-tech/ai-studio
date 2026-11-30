@@ -1,4 +1,5 @@
 import AgentKit
+import Environments
 import Secrets
 import Store
 import StudioArt
@@ -29,6 +30,9 @@ struct TaskSourcesSection: View {
                 Divider()
                 Button("Linear Issues") { add(.linear(team: "")) }
                 Button("Jira Issues") { add(.jira(site: "", email: "", jql: "")) }
+                Divider()
+                Button("GitLab Issues") { add(.gitlabIssues(server: suggestedGitLab.server, project: suggestedGitLab.project)) }
+                Button("GitLab Merge Requests to Review") { add(.gitlabMergeRequests(server: suggestedGitLab.server, project: suggestedGitLab.project)) }
             } label: {
                 Label("Add Source", systemImage: "plus")
             }
@@ -44,6 +48,16 @@ struct TaskSourcesSection: View {
 
     private func add(_ kind: TaskSourceConfig.Kind) {
         draft.taskSources.append(TaskSourceConfig(kind: kind))
+    }
+
+    /// The project's first repository on a GitLab server, from its clone URL; gitlab.com otherwise.
+    private var suggestedGitLab: (server: String, project: String) {
+        for repository in draft.repositories {
+            if case .repository(let url) = repository.source, let found = GitPublish.gitLabProject(fromRemote: url) {
+                return (found.server.absoluteString, found.path)
+            }
+        }
+        return ("https://gitlab.com", "")
     }
 
     /// The project's first repository on GitHub.
@@ -63,6 +77,8 @@ private struct TaskSourceRow: View {
     let remove: () -> Void
     @State private var jiraToken = ""
     @State private var jiraTokenNote: String?
+    @State private var gitLabToken = ""
+    @State private var gitLabTokenNote: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -128,6 +144,10 @@ private struct TaskSourceRow: View {
                 Text(verbatim: jiraTokenNote).font(.caption).foregroundStyle(.secondary)
             }
             AtlassianMCPStatus(purpose: "issues are read through it")
+        case .gitlabIssues(let server, let project):
+            gitLabFields(server: server, project: project) { .gitlabIssues(server: $0, project: $1) }
+        case .gitlabMergeRequests(let server, let project):
+            gitLabFields(server: server, project: project) { .gitlabMergeRequests(server: $0, project: $1) }
         }
     }
 
@@ -139,13 +159,15 @@ private struct TaskSourceRow: View {
         case .githubFailingCI: "Failing GitHub Actions"
         case .linear: "Linear Issues"
         case .jira: "Jira Issues"
+        case .gitlabIssues: "GitLab Issues"
+        case .gitlabMergeRequests: "GitLab Merge Requests to Review"
         }
     }
 
     private var symbol: String {
         switch source.kind {
-        case .githubIssues, .linear, .jira: "exclamationmark.circle"
-        case .githubPullRequests: "arrow.triangle.pull"
+        case .githubIssues, .linear, .jira, .gitlabIssues: "exclamationmark.circle"
+        case .githubPullRequests, .gitlabMergeRequests: "arrow.triangle.pull"
         case .githubFailingCI: "xmark.octagon"
         }
     }
@@ -154,12 +176,17 @@ private struct TaskSourceRow: View {
         switch source.kind {
         case .githubPullRequests(_, .review): "Reviewer"
         case .githubPullRequests(_, .changes): "Author"
+        case .gitlabMergeRequests: "Reviewer"
         default: "Assignee"
         }
     }
 
     private var assigneePrompt: LocalizedStringKey {
         if case .linear = source.kind { return "me, an email or none; anyone’s when empty" }
+        switch source.kind {
+        case .gitlabIssues, .gitlabMergeRequests: return "A GitLab username, or none; anyone’s when empty"
+        default: break
+        }
         return "A GitHub login, or none; anyone’s when empty"
     }
 
@@ -173,12 +200,52 @@ private struct TaskSourceRow: View {
         case .jira(let site, let email, _):
             if site.isEmpty || email.isEmpty { return "Write the Jira site and the account’s email." }
             return hasJiraToken ? nil : "Save the account’s API token."
+        case .gitlabIssues(let server, let project), .gitlabMergeRequests(let server, let project):
+            return server.isEmpty || project.split(separator: "/").count < 2 ? "Write the server and the project as group/app." : nil
         }
     }
 
     private var hasJiraToken: Bool {
         guard case .jira(let site, let email, _) = source.kind, !site.isEmpty, !email.isEmpty else { return false }
         return ((try? KeychainSecret(account: TaskSourceSync.jiraTokenAccount(site: site, email: email)).read()) ?? nil)?.isEmpty == false
+    }
+
+    /// A GitLab source's server, project and the server's token.
+    @ViewBuilder private func gitLabFields(server: String, project: String, _ make: @escaping (String, String) -> TaskSourceConfig.Kind) -> some View {
+        TextField("Server", text: text(server, { make($0.trimmingCharacters(in: .whitespaces), project) }), prompt: Text(verbatim: "https://gitlab.com"))
+        TextField("Project", text: text(project, { make(server, Self.gitLabPath($0)) }), prompt: Text(verbatim: "group/app"))
+        HStack {
+            SecureField("Token", text: $gitLabToken, prompt: Text(hasGitLabToken ? "Saved in the keychain" : "A personal access token: read_api, or api to answer back"))
+            Button("Save Token") { saveGitLabToken(server: server) }
+                .disabled(gitLabToken.isEmpty || server.isEmpty)
+        }
+        if let gitLabTokenNote {
+            Text(verbatim: gitLabTokenNote).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var hasGitLabToken: Bool {
+        switch source.kind {
+        case .gitlabIssues(let server, _), .gitlabMergeRequests(let server, _):
+            return ((try? KeychainSecret(account: TaskSourceSync.gitLabTokenAccount(server: server)).read()) ?? nil)?.isEmpty == false
+        default:
+            return false
+        }
+    }
+
+    private func saveGitLabToken(server: String) {
+        do {
+            try KeychainSecret(account: TaskSourceSync.gitLabTokenAccount(server: server)).save(gitLabToken.trimmingCharacters(in: .whitespacesAndNewlines))
+            gitLabToken = ""
+            gitLabTokenNote = String(localized: "Saved.")
+        } catch {
+            gitLabTokenNote = error.localizedDescription
+        }
+    }
+
+    /// `group/app`, also from a pasted GitLab address.
+    private static func gitLabPath(_ text: String) -> String {
+        GitPublish.gitLabProject(fromRemote: text)?.path ?? text.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
     }
 
     private func saveJiraToken() {

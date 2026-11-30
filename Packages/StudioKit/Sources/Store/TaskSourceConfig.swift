@@ -17,6 +17,11 @@ public struct TaskSourceConfig: Identifiable, Hashable, Sendable, Codable {
         /// Jira issues an open-ended JQL query finds on a site such as `https://acme.atlassian.net`, read as
         /// `email` with an API token from the keychain; done ones are left out.
         case jira(site: String, email: String, jql: String)
+        /// A GitLab project's open issues, on gitlab.com or a company's server such as `https://gitlab.acme.com`,
+        /// the project as its path `group/sub/app`; read with that server's token from the keychain.
+        case gitlabIssues(server: String, project: String)
+        /// A GitLab project's open merge requests that aren't drafts: a task to review each.
+        case gitlabMergeRequests(server: String, project: String)
     }
 
     public enum PullRequestWait: String, Hashable, Sendable, Codable, CaseIterable {
@@ -55,6 +60,8 @@ public struct TaskSourceConfig: Identifiable, Hashable, Sendable, Codable {
         case .linear(let team): text = "Linear " + team
         case .jira(let site, _, let jql):
             return "Jira " + (URL(string: site)?.host() ?? site) + (jql.isEmpty ? "" : " · " + jql)
+        case .gitlabIssues(_, let project): text = project + " issues"
+        case .gitlabMergeRequests(_, let project): text = project + " MRs to review"
         }
         if !labels.isEmpty { text += " · " + labels.joined(separator: ", ") }
         if let assignee { text += " · @" + assignee }
@@ -64,7 +71,7 @@ public struct TaskSourceConfig: Identifiable, Hashable, Sendable, Codable {
     /// Whether labels and an assignee narrow this kind of source.
     public var takesFilters: Bool {
         switch kind {
-        case .githubIssues, .githubPullRequests, .linear: true
+        case .githubIssues, .githubPullRequests, .linear, .gitlabIssues, .gitlabMergeRequests: true
         case .githubFailingCI, .jira: false
         }
     }

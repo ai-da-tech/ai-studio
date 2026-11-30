@@ -133,6 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             TaskSourceConfig(kind: .githubPullRequests(repository: "ai-da-tech/ai-studio", waitingFor: .review), handTo: "review"),
             TaskSourceConfig(kind: .githubFailingCI(repository: "ai-da-tech/ai-studio", branch: ""), handTo: "dev"),
             TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: "project = OPS"), isEnabled: false),
+            TaskSourceConfig(kind: .gitlabMergeRequests(server: "https://gitlab.acme.com", project: "base/shine"), assignee: "andrey", handTo: "review", isEnabled: false),
         ]
         try database.projects.update(configured)
         let task = try database.tasks.add(ProjectTask(projectID: project.id, title: "Cancel stops the whole process group", details: "When an agent's task is cancelled, ProcessRunner must stop the command at once and every process it started; output for the model is clipped at 20 KB."))

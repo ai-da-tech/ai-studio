@@ -9,6 +9,10 @@ public enum TaskSourceSync {
     /// Keychain accounts of the trackers' credentials.
     public static let gitHubTokenAccount = "github-token"
     public static let linearKeyAccount = "linear-api-key"
+    /// The same account the merge request window keeps a server's token under.
+    public static func gitLabTokenAccount(server: String) -> String {
+        GitLabMergeRequestOpener.tokenAccount(host: URL(string: server.hasPrefix("http") ? server : "https://" + server)?.host() ?? server)
+    }
     public static func jiraTokenAccount(site: String, email: String) -> String { "jira-token:\(email)@\(URL(string: site)?.host() ?? site)" }
 
     public static func run(
@@ -69,6 +73,12 @@ public enum TaskSourceSync {
                 }, stop: { await connection.stop() })
             }
             return try JiraIssues(site: site, email: email, token: token, jql: jql, transport: transport)
+        case .gitlabIssues(let server, let project):
+            let api = try GitLabAPI(server: server, project: project, token: secret(gitLabTokenAccount(server: server)), transport: transport)
+            return GitLabIssues(api: api, labels: source.labels, assignee: source.assignee)
+        case .gitlabMergeRequests(let server, let project):
+            let api = try GitLabAPI(server: server, project: project, token: secret(gitLabTokenAccount(server: server)), transport: transport)
+            return GitLabMergeRequests(api: api, labels: source.labels, reviewer: source.assignee)
         }
     }
 }

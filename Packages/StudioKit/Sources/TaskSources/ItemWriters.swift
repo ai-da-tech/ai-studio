@@ -64,6 +64,13 @@ public enum TaskSourceReport {
                 }, stop: { await connection.stop() })
             }
             return JiraRESTWriter(site: url, email: email, token: token, transport: transport)
+        case .gitlabIssues(let server, let project), .gitlabMergeRequests(let server, let project):
+            guard let token = secret(TaskSourceSync.gitLabTokenAccount(server: server)) else {
+                throw TaskSourceError("Add a GitLab token for this server in Edit Project → Task Sources.")
+            }
+            let api = try GitLabAPI(server: server, project: project, token: token, transport: transport)
+            if case .gitlabIssues = source.kind { return GitLabWriter(api: api, isIssues: true) }
+            return GitLabWriter(api: api, isIssues: false)
         }
     }
 }
