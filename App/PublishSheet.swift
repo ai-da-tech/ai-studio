@@ -58,7 +58,7 @@ extension TaskWorkspace {
 
     /// Commits what is accepted to its own branch, pushes it, opens the pull request when asked, and keeps the
     /// result in the task's history.
-    func publish(_ task: ProjectTask, plan: GitPublish.Plan, pullRequest: (title: String, body: String, base: String, repository: String)?,
+    func publish(_ task: ProjectTask, plan: GitPublish.Plan, review: ReviewRequest?,
                  progress: @escaping @MainActor (String) -> Void) async throws -> URL? {
         guard let place = publishPlace else { throw HostFailure(String(localized: "This project’s changes can’t be published from here.")) }
         let report: @Sendable (GitPublish.Step) async -> Void = { step in
@@ -80,15 +80,38 @@ extension TaskWorkspace {
             commit = try await GitPublish.commitAndPush(plan, in: place.folder, on: place.host, progress: report)
         }
         var url: URL?
-        if let pullRequest {
+        switch review?.target {
+        case .gitHub(let repository)?:
             let token = try? vault.read(TaskSourceSync.gitHubTokenAccount)
-            let opener = GitHubPullRequestOpener(repository: pullRequest.repository, token: token)
-            url = try await opener.open(title: pullRequest.title, body: pullRequest.body, head: plan.branch, base: pullRequest.base).url
+            url = try await GitHubPullRequestOpener(repository: repository, token: token)
+                .open(title: review!.title, body: review!.body, head: plan.branch, base: review!.base).url
+        case .gitLab(let project)?:
+            guard let token = (try? KeychainSecret(account: GitLabMergeRequestOpener.tokenAccount(host: project.host)).read()) ?? nil else {
+                throw HostFailure(String(localized: "The branch is pushed, but there is no GitLab token for \(project.host)."))
+            }
+            url = try await GitLabMergeRequestOpener(server: project.server, project: project.path, token: token)
+                .open(title: review!.title, description: review!.body, source: plan.branch, target: review!.base).url
+        case nil:
+            break
         }
         record(TaskEntry(taskID: task.id, kind: .published(branch: plan.branch, commit: commit, pullRequest: url)))
         changes.refresh()
         return url
     }
+}
+
+/// Where a branch is proposed for review: a GitHub pull request or a GitLab merge request.
+enum ReviewTarget: Sendable, Equatable {
+    case gitHub(repository: String)
+    case gitLab(GitPublish.GitLabProject)
+}
+
+struct ReviewRequest: Sendable {
+    var target: ReviewTarget
+    var title: String
+    var body: String
+    /// The branch it goes into.
+    var base: String
 }
 
 /// The Commit & Pull Request window: the branch, the message and the pull request, checked and changed by the
@@ -109,6 +132,8 @@ struct PublishSheet: View {
     @State private var progress: String?
     @State private var errorMessage: String?
     @State private var hasToken = false
+    /// A GitLab token typed here, kept in the keychain for its server when publishing.
+    @State private var gitLabToken = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -135,9 +160,14 @@ struct PublishSheet: View {
                         }
                     }
                     Section {
-                        if let repository = state.gitHubRepository, let base = state.branch {
+                        if let target, let base = state.branch {
                             Toggle(isOn: $opensPullRequest) {
-                                Text("Open a pull request into \(Text(verbatim: base).monospaced()) on \(Text(verbatim: repository))")
+                                switch target {
+                                case .gitHub(let repository):
+                                    Text("Open a pull request into \(Text(verbatim: base).monospaced()) on \(Text(verbatim: repository))")
+                                case .gitLab(let project):
+                                    Text("Open a merge request into \(Text(verbatim: base).monospaced()) on \(Text(verbatim: "\(project.host)/\(project.path)"))")
+                                }
                             }
                             if opensPullRequest {
                                 TextField("Title", text: $title)
@@ -148,13 +178,20 @@ struct PublishSheet: View {
                                         .scrollContentBackground(.hidden)
                                 }
                                 if !hasToken {
-                                    Text("Without a GitHub token in Settings → Task Sources the pull request can’t be opened; the branch is still pushed.")
-                                        .font(.caption)
-                                        .foregroundStyle(StudioColor.waiting)
+                                    if case .gitLab(let project) = target {
+                                        SecureField("GitLab token", text: $gitLabToken, prompt: Text("A personal access token with the api scope"))
+                                        Text("Kept in the keychain for \(project.host).")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    } else {
+                                        Text("Without a GitHub token in Settings → Task Sources the pull request can’t be opened; the branch is still pushed.")
+                                            .font(.caption)
+                                            .foregroundStyle(StudioColor.waiting)
+                                    }
                                 }
                             }
                         } else {
-                            Text(state.branch == nil ? "The repository has no branch checked out; the branch is pushed, open its pull request yourself." : "origin isn’t on GitHub: the branch is pushed, open its pull request yourself.")
+                            Text(state.branch == nil ? "The repository has no branch checked out; the branch is pushed, open its pull request yourself." : "origin isn’t on GitHub or GitLab: the branch is pushed, open its pull request yourself.")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -185,7 +222,7 @@ struct PublishSheet: View {
                         finish()
                     }
                 }
-                Button(willOpenPullRequest ? "Commit, Push & Open PR" : "Commit & Push") { Task { await publish() } }
+                Button(willOpenPullRequest ? (isGitLab ? "Commit, Push & Open MR" : "Commit, Push & Open PR") : "Commit & Push") { Task { await publish() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canPublish)
             }
@@ -196,8 +233,19 @@ struct PublishSheet: View {
         .task { await load() }
     }
 
+    /// GitHub's repository first; otherwise `origin` read as a GitLab project.
+    private var target: ReviewTarget? {
+        if let repository = state?.gitHubRepository { return .gitHub(repository: repository) }
+        return state?.gitLabProject.map(ReviewTarget.gitLab)
+    }
+
+    private var isGitLab: Bool {
+        if case .gitLab? = target { true } else { false }
+    }
+
     private var willOpenPullRequest: Bool {
-        opensPullRequest && state?.gitHubRepository != nil && state?.branch != nil && hasToken
+        opensPullRequest && target != nil && state?.branch != nil
+            && (hasToken || (isGitLab && !gitLabToken.trimmingCharacters(in: .whitespaces).isEmpty))
     }
 
     private var canPublish: Bool {
@@ -215,10 +263,16 @@ struct PublishSheet: View {
             var state = try await GitPublish.state(of: place.folder, on: place.host)
             // A sandbox's clone has no GitHub remote of its own; the Mac's repository says where it goes.
             if let home = workspace.sandboxHome {
-                state.gitHubRepository = try await GitPublish.state(of: home.folder, on: home.host).gitHubRepository
+                let mac = try await GitPublish.state(of: home.folder, on: home.host)
+                state.gitHubRepository = mac.gitHubRepository
+                state.gitLabProject = mac.gitLabProject
             }
             self.state = state
-            hasToken = !((try? workspace.vault.read(TaskSourceSync.gitHubTokenAccount)) ?? "").isEmpty
+            if let project = state.gitLabProject, state.gitHubRepository == nil {
+                hasToken = !(((try? KeychainSecret(account: GitLabMergeRequestOpener.tokenAccount(host: project.host)).read()) ?? nil) ?? "").isEmpty
+            } else {
+                hasToken = !((try? workspace.vault.read(TaskSourceSync.gitHubTokenAccount)) ?? "").isEmpty
+            }
             // A task already on its branch keeps it.
             branch = state.branch?.hasPrefix("ai/") == true ? state.branch! : GitPublish.branchName(taskID: task.id, title: task.title)
             message = GitPublish.commitMessage(title: task.title, summary: String(task.details.prefix(600)))
@@ -236,10 +290,15 @@ struct PublishSheet: View {
         defer { progress = nil }
         // Into the branch it started from, unless that is the task's own branch.
         let base = state.branch.flatMap { $0 == branch ? nil : $0 }
-        let pullRequest = willOpenPullRequest ? base.map { (title: title, body: bodyText, base: $0, repository: state.gitHubRepository!) } : nil
+        var review: ReviewRequest?
+        if willOpenPullRequest, let target, let base { review = ReviewRequest(target: target, title: title, body: bodyText, base: base) }
         do {
+            // A GitLab token typed here is kept for its server, before anything is sent.
+            if case .gitLab(let project)? = target, !hasToken, !gitLabToken.trimmingCharacters(in: .whitespaces).isEmpty {
+                try KeychainSecret(account: GitLabMergeRequestOpener.tokenAccount(host: project.host)).save(gitLabToken.trimmingCharacters(in: .whitespaces))
+            }
             let url = try await workspace.publish(task, plan: GitPublish.Plan(branch: branch.trimmingCharacters(in: .whitespaces), message: message),
-                                                  pullRequest: pullRequest) { progress = $0 }
+                                                  review: review) { progress = $0 }
             if marksDone { workspace.setStatus(.done, of: task) }
             if let url { NSWorkspace.shared.open(url) }
             finish()

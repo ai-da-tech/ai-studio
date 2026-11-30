@@ -6697,6 +6697,76 @@
           }
         }
       }
+    },
+    "A personal access token with the api scope": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Персональный токен доступа с правом api"
+          }
+        }
+      }
+    },
+    "Commit, Push & Open MR": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закоммитить, отправить и открыть MR"
+          }
+        }
+      }
+    },
+    "GitLab token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен GitLab"
+          }
+        }
+      }
+    },
+    "Kept in the keychain for %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранится в связке ключей для %@."
+          }
+        }
+      }
+    },
+    "Open a merge request into %@ on %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть merge request в %1$@ на %2$@"
+          }
+        }
+      }
+    },
+    "The branch is pushed, but there is no GitLab token for %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ветка отправлена, но нет токена GitLab для %@."
+          }
+        }
+      }
+    },
+    "origin isn’t on GitHub or GitLab: the branch is pushed, open its pull request yourself.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "origin не на GitHub и не на GitLab: ветка будет отправлена, запрос на слияние откройте сами."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

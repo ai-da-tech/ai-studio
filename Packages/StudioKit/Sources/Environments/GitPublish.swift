@@ -19,8 +19,46 @@ public enum GitPublish {
         public var branch: String?
         /// `owner/repo` of `origin`, when it is on GitHub.
         public var gitHubRepository: String?
+        /// `origin` elsewhere, read as a GitLab project: its server and path; GitLab answers whether it is one.
+        public var gitLabProject: GitLabProject?
         /// Paths in the index, as they will be committed.
         public var staged: [String]
+    }
+
+    /// A project on a GitLab server, gitlab.com or a company's own: `https://gitlab.acme.com` and `group/sub/app`.
+    public struct GitLabProject: Sendable, Equatable {
+        public var server: URL
+        public var path: String
+        public init(server: URL, path: String) {
+            self.server = server
+            self.path = path
+        }
+        /// The server's host, which its token is kept under.
+        public var host: String { server.host() ?? server.absoluteString }
+    }
+
+    /// The GitLab project of a remote that isn't on GitHub: `git@host:group/app.git`, `ssh://git@host:2222/group/app.git`
+    /// or `https://host/group/sub/app.git`. Merge requests go to the server over HTTPS.
+    public static func gitLabProject(fromRemote url: String) -> GitLabProject? {
+        let remote = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !remote.isEmpty, gitHubRepository(fromRemote: remote) == nil else { return nil }
+        var host: String
+        var path: String
+        if let components = URLComponents(string: remote), let found = components.host, components.scheme != nil {
+            host = found
+            path = components.path
+        } else if let at = remote.firstIndex(of: "@"), let colon = remote[at...].firstIndex(of: ":") {
+            // scp-like: git@host:group/app.git
+            host = String(remote[remote.index(after: at)..<colon])
+            path = String(remote[remote.index(after: colon)...])
+        } else {
+            return nil
+        }
+        while path.hasPrefix("/") { path.removeFirst() }
+        while path.hasSuffix("/") { path.removeLast() }
+        if path.hasSuffix(".git") { path.removeLast(4) }
+        guard path.split(separator: "/").count >= 2, !host.isEmpty, let server = URL(string: "https://\(host)") else { return nil }
+        return GitLabProject(server: server, path: path)
     }
 
     /// `ai/1a2b3c4d-fix-the-cancel-button`: the task's id keeps it unique, the title makes it readable.
@@ -74,6 +112,7 @@ public enum GitPublish {
         return State(
             branch: branch.isEmpty ? nil : branch,
             gitHubRepository: gitHubRepository(fromRemote: remote),
+            gitLabProject: gitLabProject(fromRemote: remote),
             staged: staged.split(separator: "\n").map(String.init)
         )
     }

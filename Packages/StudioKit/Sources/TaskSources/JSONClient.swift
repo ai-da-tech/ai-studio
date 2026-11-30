@@ -56,7 +56,10 @@ struct JSONClient: Sendable {
     }
 
     private func send(_ path: String, query: [URLQueryItem], body: Data?, method: String = "POST") async throws -> Any {
-        var components = URLComponents(url: path.isEmpty ? base : base.appending(path: path), resolvingAgainstBaseURL: false)!
+        // A path already percent-encoded, such as GitLab's `projects/group%2Fapp`, is joined as it is.
+        let url = path.isEmpty ? base
+            : path.contains("%") ? URL(string: base.absoluteString.replacing(/\/+$/, with: "") + "/" + path)! : base.appending(path: path)
+        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
         if !query.isEmpty { components.queryItems = query }
         var request = URLRequest(url: components.url!)
         request.setValue("application/json", forHTTPHeaderField: "Accept")

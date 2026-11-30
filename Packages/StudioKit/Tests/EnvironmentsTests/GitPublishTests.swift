@@ -120,3 +120,21 @@ struct LiveSandboxPublishTests {
         print("sandbox commit \(commit) pushed from the Mac")
     }
 }
+
+struct GitLabRemoteTests {
+    @Test func gitLabProjectsInEveryForm() {
+        let cases = [
+            "https://gitlab.lime-shine.com/base/lime/lime-shine/shine": ("gitlab.lime-shine.com", "base/lime/lime-shine/shine"),
+            "git@gitlab.com:acme/app.git": ("gitlab.com", "acme/app"),
+            "ssh://git@gitlab.acme.com:2222/group/sub/app.git": ("gitlab.acme.com", "group/sub/app"),
+            "https://user:token@gitlab.acme.com/group/app.git/": ("gitlab.acme.com", "group/app"),
+        ]
+        for (remote, (host, path)) in cases {
+            let project = GitPublish.gitLabProject(fromRemote: remote)
+            #expect(project?.host == host && project?.path == path, "\(remote)")
+            #expect(project?.server.absoluteString == "https://\(host)")
+        }
+        #expect(GitPublish.gitLabProject(fromRemote: "git@github.com:acme/app.git") == nil, "GitHub is GitHub")
+        #expect(GitPublish.gitLabProject(fromRemote: "/local/path/repo") == nil)
+    }
+}
