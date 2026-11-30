@@ -59,6 +59,8 @@ private struct CLIAgentCard: View {
     /// The Claude subscription token pasted from `claude setup-token`.
     @State private var token = ""
     @State private var awaitsToken = false
+    /// Logging in with an API key instead of the account: hidden until asked for, or to switch.
+    @State private var usesKey = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -80,19 +82,36 @@ private struct CLIAgentCard: View {
                     ProgressView().controlSize(.small)
                 }
             }
-            HStack {
-                SecureField(text: $key, prompt: Text(agent.service == "openai" ? "OpenAI API key" : "Anthropic API key")) {
-                    Text(verbatim: agent.service)
+            // One way in: the account (ChatGPT or Claude) first; an API key only when asked for. Once logged in,
+            // the ways show again only to switch.
+            if loggedIn == false || usesKey {
+                HStack(spacing: 10) {
+                    if !usesKey {
+                        signInButton
+                            .buttonStyle(.borderedProminent)
+                        Button("Use an API Key Instead") { usesKey = true }
+                            .buttonStyle(.link)
+                    } else {
+                        SecureField(text: $key, prompt: Text(agent.service == "openai" ? "OpenAI API key" : "Anthropic API key")) {
+                            Text(verbatim: agent.service)
+                        }
+                        .onSubmit { Task { await save() } }
+                        Button("Save Key") { Task { await save() } }.disabled(key.isEmpty || working)
+                        Button("Cancel") { usesKey = false; key = "" }
+                            .buttonStyle(.link)
+                    }
                 }
-                .onSubmit { Task { await save() } }
-                Button("Save") { Task { await save() } }.disabled(key.isEmpty || working)
-                if agent.service == "openai" {
-                    Button("Sign In with ChatGPT") { Task { await signIn() } }.disabled(working)
-                } else {
-                    Button("Sign In with Claude…") { Task { await startClaudeLogin() } }.disabled(working)
+                .font(.callout)
+            } else if loggedIn == true {
+                Menu("Change Login") {
+                    signInButton
+                    Button("Use an API Key") { usesKey = true }
                 }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .font(.callout)
+                .disabled(working)
             }
-            .font(.callout)
             if awaitsToken {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Terminal runs “claude setup-token” in a sandbox: sign in with your Claude account in the browser, then paste the token it prints here. It stays with sbx and never enters a sandbox.")
@@ -119,12 +138,24 @@ private struct CLIAgentCard: View {
         .task { loggedIn = await isLoggedIn() }
     }
 
+    private var signInButton: some View {
+        Group {
+            if agent.service == "openai" {
+                Button("Sign In with ChatGPT") { Task { await signIn() } }
+            } else {
+                Button("Sign In with Claude…") { Task { await startClaudeLogin() } }
+            }
+        }
+        .disabled(working)
+    }
+
     private func save() async {
         working = true
         defer { working = false }
         do {
             try await DockerSandboxes.setSecret(agent.service, key: key)
             key = ""
+            usesKey = false
             failure = nil
             loggedIn = await isLoggedIn()
         } catch {

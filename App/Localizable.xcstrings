@@ -5283,6 +5283,36 @@
           }
         }
       }
+    },
+    "Use an API Key Instead": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать ключ API"
+          }
+        }
+      }
+    },
+    "Change Login": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить вход"
+          }
+        }
+      }
+    },
+    "Use an API Key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать ключ API"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
