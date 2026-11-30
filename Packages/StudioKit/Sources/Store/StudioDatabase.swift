@@ -31,6 +31,7 @@ public final class StudioDatabase: Sendable {
     public var projects: ProjectStore { ProjectStore(writer: writer, vault: vault) }
     public var tasks: TaskStore { TaskStore(writer: writer) }
     public var chats: ChatStore { ChatStore(writer: writer) }
+    public var automations: AutomationStore { AutomationStore(writer: writer) }
 
     private static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
@@ -140,6 +141,31 @@ public final class StudioDatabase: Sendable {
                 table.column("steps", .jsonText).notNull()
                 table.column("error", .text)
                 table.column("at", .datetime).notNull()
+            }
+        }
+        migrator.registerMigration("v10: automations") { db in
+            try db.create(table: Automation.databaseTableName) { table in
+                table.primaryKey("id", .blob)
+                table.column("name", .text).notNull()
+                table.column("trigger", .jsonText).notNull()
+                table.column("projectID", .blob).references(Project.databaseTableName, onDelete: .cascade)
+                table.column("agentID", .text).notNull()
+                table.column("prompt", .text).notNull()
+                table.column("isEnabled", .boolean).notNull()
+                table.column("dailyLimit", .integer).notNull()
+                table.column("createdAt", .datetime).notNull()
+                table.column("lastRunAt", .datetime)
+                table.column("lastCommit", .text)
+            }
+            try db.create(table: AutomationRun.databaseTableName) { table in
+                table.primaryKey("id", .blob)
+                table.column("automationID", .blob).notNull().indexed().references(Automation.databaseTableName, onDelete: .cascade)
+                table.column("startedAt", .datetime).notNull().indexed()
+                table.column("outcome", .text).notNull()
+                table.column("reason", .text).notNull()
+                table.column("taskID", .blob)
+                table.column("chatID", .blob)
+                table.column("error", .text)
             }
         }
         return migrator

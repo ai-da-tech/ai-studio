@@ -85,10 +85,19 @@ final class TaskWorkspace {
     }
 
     @discardableResult
-    func create(title: String, details: String) -> ProjectTask? {
+    func create(title: String, details: String, source: TaskSource = .user) -> ProjectTask? {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return nil }
-        return perform { try $0.add(ProjectTask(projectID: project.id, title: title, details: details.trimmingCharacters(in: .whitespacesAndNewlines))) }
+        return perform { try $0.add(ProjectTask(projectID: project.id, title: title, details: details.trimmingCharacters(in: .whitespacesAndNewlines), source: source)) }
+    }
+
+    /// What the agents last answered on a task, for the feed.
+    func latestAnswer(of id: ProjectTask.ID) -> String? {
+        let entries = (perform { try $0.entries(of: id) }) ?? []
+        for entry in entries.reversed() {
+            if case .turn(_, _, let answer, _, let error) = entry.kind { return error.map { "⚠︎ " + $0 } ?? answer }
+        }
+        return nil
     }
 
     func rename(_ task: ProjectTask, to title: String, details: String) {
@@ -189,12 +198,21 @@ final class TaskWorkspace {
     /// Follows the session: waiting while it asks the user, running again once answered.
     func approvalChanged(_ isWaiting: Bool, for task: ProjectTask) {
         guard let current = self.task(task.id) else { return }
-        if isWaiting, current.status == .running { setStatus(.waiting, of: current) }
+        if isWaiting, current.status == .running {
+            setStatus(.waiting, of: current)
+            if case .automation = current.source {
+                Notifier.post(title: current.title, body: String(localized: "An agent asks to go on."), needsYou: true)
+            }
+        }
         if !isWaiting, current.status == .waiting, sessions[task.id]?.isRunning == true { setStatus(.running, of: current) }
     }
 
     private func keep(_ turn: AgentSession.Turn, of taskID: ProjectTask.ID) {
         changes.refresh()
+        // An automation's work tells the user when it is done or needs them; theirs they see themselves.
+        if let task = self.task(taskID), case .automation = task.source {
+            Notifier.post(title: task.title, body: turn.errorMessage ?? turn.transcript.text, needsYou: turn.errorMessage != nil)
+        }
         let steps = turn.transcript.steps.map { $0.subject.isEmpty ? $0.tool : "\($0.tool) \($0.subject)" }
         perform { try $0.append(TaskEntry(taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.question, answer: turn.transcript.text, steps: steps, error: turn.errorMessage))) }
         guard let task = perform({ try $0.task(taskID) }) ?? nil else { return }

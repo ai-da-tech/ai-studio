@@ -4693,6 +4693,496 @@
           }
         }
       }
+    },
+    "Feed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лента"
+          }
+        }
+      }
+    },
+    "Automations": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматизации"
+          }
+        }
+      }
+    },
+    "What automations did, newest first": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что сделали автоматизации, сначала новое"
+          }
+        }
+      }
+    },
+    "Nothing yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока ничего"
+          }
+        }
+      }
+    },
+    "Runs of your automations show up here with their results. Set one up in Automations, such as a review of new commits.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь появляются запуски автоматизаций с их результатами. Настройте автоматизацию, например ревью новых коммитов."
+          }
+        }
+      }
+    },
+    "Removed automation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалённая автоматизация"
+          }
+        }
+      }
+    },
+    "Chat": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чат"
+          }
+        }
+      }
+    },
+    "Work agents do on their own: on a schedule or when commits land": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работа, которую агенты делают сами: по расписанию или когда приходят коммиты"
+          }
+        }
+      }
+    },
+    "Review New Commits in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ревью новых коммитов в %@"
+          }
+        }
+      }
+    },
+    "New Automation…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая автоматизация…"
+          }
+        }
+      }
+    },
+    "Add Automation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить автоматизацию"
+          }
+        }
+      }
+    },
+    "No automations": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматизаций нет"
+          }
+        }
+      }
+    },
+    "An automation gives an agent work on a schedule or when new commits land, such as reviewing every push to main.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматизация даёт агенту работу по расписанию или при новых коммитах — например, ревью каждого push в main."
+          }
+        }
+      }
+    },
+    "Run now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить сейчас"
+          }
+        }
+      }
+    },
+    "Edit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить"
+          }
+        }
+      }
+    },
+    "On": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вкл."
+          }
+        }
+      }
+    },
+    "Run Now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить сейчас"
+          }
+        }
+      }
+    },
+    "Delete Automation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить автоматизацию"
+          }
+        }
+      }
+    },
+    "Every %lld h": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждые %lld ч"
+          }
+        }
+      }
+    },
+    "Every %lld min": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждые %lld мин"
+          }
+        }
+      }
+    },
+    " daily": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " ежедневно"
+          }
+        }
+      }
+    },
+    "New commits on the current branch": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые коммиты в текущей ветке"
+          }
+        }
+      }
+    },
+    "New commits on %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые коммиты в %@"
+          }
+        }
+      }
+    },
+    "Automation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматизация"
+          }
+        }
+      }
+    },
+    "Work an agent does on its own; each run is a task in the project, or a chat": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работа, которую агент делает сам; каждый запуск — задача в проекте или чат"
+          }
+        }
+      }
+    },
+    "Review new commits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ревью новых коммитов"
+          }
+        }
+      }
+    },
+    "Where": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Где"
+          }
+        }
+      }
+    },
+    "A chat on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чат на этом Mac"
+          }
+        }
+      }
+    },
+    "Agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент"
+          }
+        }
+      }
+    },
+    "When": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда"
+          }
+        }
+      }
+    },
+    "Trigger": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Триггер"
+          }
+        }
+      }
+    },
+    "Every few minutes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждые несколько минут"
+          }
+        }
+      }
+    },
+    "At a time of day": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В заданное время"
+          }
+        }
+      }
+    },
+    "When new commits land": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При новых коммитах"
+          }
+        }
+      }
+    },
+    "Time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время"
+          }
+        }
+      }
+    },
+    "Every day": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый день"
+          }
+        }
+      }
+    },
+    "The current branch when empty": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пусто — текущая ветка"
+          }
+        }
+      }
+    },
+    "At most %lld runs a day": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не больше %lld запусков в день"
+          }
+        }
+      }
+    },
+    "What to do": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что делать"
+          }
+        }
+      }
+    },
+    "Prompt": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Указание"
+          }
+        }
+      }
+    },
+    "What the agent should do each time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что агенту делать каждый раз"
+          }
+        }
+      }
+    },
+    "Scheduled": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По расписанию"
+          }
+        }
+      }
+    },
+    "%lld new commits on %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новых коммитов в %2$@: %1$lld"
+          }
+        }
+      }
+    },
+    "%@ at %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ на %2$@"
+          }
+        }
+      }
+    },
+    "The project is gone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проекта больше нет."
+          }
+        }
+      }
+    },
+    "The task couldn’t be made.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задачу не удалось создать."
+          }
+        }
+      }
+    },
+    "AI Studio’s database isn’t open, so automations can’t be kept.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "База AI Studio не открыта, поэтому автоматизации не сохраняются."
+          }
+        }
+      }
+    },
+    "Needs you": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужны вы"
+          }
+        }
+      }
+    },
+    "An agent asks to go on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент просит разрешения продолжить."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

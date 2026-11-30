@@ -6,16 +6,18 @@ import SwiftUI
 /// A section of the main window. Projects and their tasks are listed after Inbox.
 /// Feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case inbox, agents, tools
+    case inbox, feed, automations, agents, tools
 
     var id: Self { self }
 
     /// Sections the user works in, then sections that set AI Studio up.
-    static let setup: [Self] = [.agents, .tools]
+    static let setup: [Self] = [.automations, .agents, .tools]
 
     var title: LocalizedStringKey {
         switch self {
         case .inbox: "Inbox"
+        case .feed: "Feed"
+        case .automations: "Automations"
         case .agents: "Agents"
         case .tools: "Tools"
         }
@@ -24,6 +26,8 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .inbox: "tray"
+        case .feed: "list.bullet.rectangle"
+        case .automations: "clock.arrow.2.circlepath"
         case .agents: "person.2"
         case .tools: "wrench.and.screwdriver"
         }
@@ -50,6 +54,7 @@ struct MainWindow: View {
     let projects: ProjectList
     let workspaces: TaskWorkspaces
     let chats: ChatList
+    let automations: Automations
     @State private var selection: SidebarSelection = .section(.inbox)
     @State private var showsSidebar = true
     @State private var showsNewProject = false
@@ -163,6 +168,10 @@ struct MainWindow: View {
             AgentsPage()
         case .section(.tools):
             ToolsPage()
+        case .section(.feed):
+            FeedView(automations: automations) { project, task in selection = .task(project.id, task.id) } openChat: { chat in selection = .chat(chat.id) }
+        case .section(.automations):
+            AutomationsPage(automations: automations, projects: projects)
         case .chat(let id):
             if let chat = chats.chat(id) {
                 ChatPage(chat: chat, list: chats)
@@ -231,6 +240,7 @@ private struct Sidebar: View {
             List(selection: Binding($selection)) {
                 Section {
                     row(.inbox)
+                    row(.feed)
                 }
                 Section {
                     ForEach(chats.chats) { chat in

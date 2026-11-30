@@ -98,3 +98,25 @@ import Testing
         #expect(EditorLink.url(path: "~/a", environment: .local) == nil)
     }
 }
+
+@Suite struct GitCommitsTests {
+    @Test func newCommitsOnABranchAreFound() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "commits-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let path = folder.path(percentEncoded: false)
+        let host = LocalHost()
+        func git(_ command: String) async throws {
+            let result = try await host.run(command, in: path, timeout: .seconds(30))
+            #expect(result.status == 0, "\(result.output)")
+        }
+        try await git("git init -q -b main && git config user.email t@example.com && git config user.name T && git commit -q --allow-empty -m first")
+        let first = try await GitCommits.head(of: "", in: path, on: host)
+        #expect(first.branch == "main" && first.commit.count == 40)
+        try await git("git commit -q --allow-empty -m 'Add cache' && git commit -q --allow-empty -m 'Fix cache'")
+        let now = try await GitCommits.head(of: "main", in: path, on: host)
+        let new = try await GitCommits.between(first.commit, and: now.commit, in: path, on: host)
+        #expect(new.map { String($0.split(separator: " ", maxSplits: 1)[1]) } == ["Fix cache", "Add cache"])
+        await #expect(throws: (any Error).self) { try await GitCommits.head(of: "nope", in: path, on: host) }
+    }
+}

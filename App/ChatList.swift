@@ -51,6 +51,19 @@ final class ChatList {
         return perform { try $0.add(Chat(title: Self.untitled)) }
     }
 
+    /// A new chat with `agentID` asked `question` at once, as an automation's run is.
+    func start(title: String, agentID: String, question: String) -> Chat? {
+        guard let chat = perform({ try $0.add(Chat(title: title, agentID: agentID)) }) else { return nil }
+        session(for: chat).ask(question)
+        return chat
+    }
+
+    /// The chat's latest answer, for the feed.
+    func latestAnswer(of id: Chat.ID) -> String? {
+        guard let turn = (perform { try $0.turns(of: id) })?.last else { return sessions[id]?.turns.last?.transcript.text }
+        return turn.error.map { "⚠︎ " + $0 } ?? turn.answer
+    }
+
     /// Keeps a question asked outside the window, through Siri or Shortcuts, as a chat to carry on here.
     func record(question: String, reply: QuickAsk.Reply) {
         guard let chat = perform({ try $0.add(Chat(title: Chat.title(from: question))) }) else { return }

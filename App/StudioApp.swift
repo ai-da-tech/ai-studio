@@ -9,7 +9,7 @@ struct StudioApp: App {
 
     var body: some Scene {
         Window("AI Studio", id: "main") {
-            MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces, chats: appDelegate.chats)
+            MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces, chats: appDelegate.chats, automations: appDelegate.automations)
         }
         .defaultSize(width: 1240, height: 780)
         .windowResizability(.contentMinSize)
@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let projects: ProjectList
     let workspaces: TaskWorkspaces
     let chats: ChatList
+    let automations: Automations
 
     override init() {
         do {
@@ -71,12 +72,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             projects = ProjectList(database: database)
             workspaces = TaskWorkspaces(store: database.tasks, vault: database.vault)
             chats = ChatList(store: database.chats)
+            automations = Automations(store: database.automations, projects: projects, workspaces: workspaces, chats: chats)
             // Secrets saved before they went to the keychain move there once.
             _ = try? database.projects.moveSecretsToVault()
         } catch {
             projects = ProjectList(database: nil, openError: String(localized: "Can't open AI Studio's database: \(error.localizedDescription)"))
             workspaces = TaskWorkspaces(store: nil, vault: KeychainVault())
             chats = ChatList(store: nil)
+            automations = Automations(store: nil, projects: projects, workspaces: workspaces, chats: chats)
         }
         super.init()
         Self.current = self
@@ -155,6 +158,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             answer: "For a Thunderbolt 5 enclosure, a PCIe 4.0 NVMe drive is the sweet spot: faster ones won’t show their speed through the cable. Two terabytes leave room for Xcode’s caches.",
             steps: ["web_search thunderbolt 5 nvme enclosure"]))
         try database.chats.add(Chat(title: "Russian for “pull request”", createdAt: .now.addingTimeInterval(-3600)))
+        let commits = try database.automations.add(.commitReview(projectID: project.id, branch: "main"))
+        let morning = try database.automations.add(Automation(
+            name: "Plan the day", trigger: .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]), projectID: nil, agentID: "default",
+            prompt: "Look at my calendar and reminders for today and say what to do first."
+        ))
+        try database.automations.record(AutomationRun(automationID: morning.id, startedAt: .now.addingTimeInterval(-7200), outcome: .started, reason: "Scheduled", chatID: chat.id))
+        let review = try database.tasks.add(ProjectTask(projectID: project.id, title: "Review new commits · 3 new commits on main", details: "Review the new commits.", source: .automation(id: commits.id, run: UUID())))
+        try database.tasks.handOff(review.id, to: "review", note: "")
+        try database.tasks.append(TaskEntry(taskID: review.id, kind: .turn(agentID: "review", prompt: "Review the new commits.", answer: "Two of the three commits are fine. In “Diffs can be accepted”, revert() of a renamed file restores the old path but leaves the index entry of the new one when it was staged; add `git rm --cached` first.", steps: ["shell git log", "shell git diff"], error: nil)))
+        try database.tasks.setStatus(.review, of: review.id)
+        try database.automations.record(AutomationRun(automationID: commits.id, startedAt: .now.addingTimeInterval(-600), outcome: .started, reason: "3 new commits on main", taskID: review.id))
         return database
     }
     #endif

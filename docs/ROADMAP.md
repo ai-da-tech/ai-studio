@@ -159,6 +159,8 @@ One environment per project; files, shell and git tools run through it, so agent
 - Feed: agents' results and the approval queue; notifications only for what matters.
 - `@reviewer`: git tools and Claude Code as a sub-agent.
 
+Done so far: automations (`Automation`, `AutomationRun` in `Store`) with a schedule (every N minutes, or a time on chosen weekdays) or new commits on a branch of the project's main repository (`GitCommits` on the project's host; the first look only remembers the head); a daily limit; checked every minute while AI Studio is open. A run is a task in its project given to the automation's agent — with the new commits' log and range for a commit trigger — so it goes through approvals, the Inbox and the diff; without a project it is a chat. Automations page (a ready-made "Review new commits" per project, editor, on/off, run now, the last runs) and the Feed (each run, its task's status and the agent's last words). Notifications when an automation's task finishes or waits for the user. Not yet: calendar, Focus and Shortcuts triggers; Claude Code as a sub-agent; a live run with a real model.
+
 **Done when** new commits get reviewed on their own and the result lands in the feed.
 
 ## Stage 6 — Apple integration (1–1.5 weeks)

@@ -61,6 +61,8 @@ public enum TaskSource: Hashable, Sendable, Codable {
     case mcp(server: String, reference: String)
     /// A project's task source made it from one of its items, such as `owner/repo#12`, kept in step with it.
     case item(source: UUID, reference: String, url: String)
+    /// An automation's run made it.
+    case automation(id: UUID, run: UUID)
 
     /// The item's link, for a task from a source.
     public var url: URL? {
