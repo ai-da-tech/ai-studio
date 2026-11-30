@@ -7197,6 +7197,16 @@
           }
         }
       }
+    },
+    "Sidebar width": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ширина боковой панели"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

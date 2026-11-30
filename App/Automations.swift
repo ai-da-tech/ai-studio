@@ -85,7 +85,7 @@ final class Automations {
             switch automation.decide(now: now, runsToday: runsToday, head: head?.commit) {
             case .wait: break
             case .remember(let commit): perform { try $0.saw(commit, for: automation.id) }
-            case .run(let commit): await run(automation, head: commit.map { ($0, head?.branch ?? "") })
+            case .run(let commit): await run(automation, head: commit.map { ($0, head?.branch ?? "") }, scheduled: true)
             }
         }
     }
@@ -102,8 +102,18 @@ final class Automations {
         }
     }
 
-    private func run(_ automation: Automation, head: (commit: String, branch: String)?) async {
+    /// `scheduled`: started by its trigger, not by the user; then it waits while its last task is still open.
+    private func run(_ automation: Automation, head: (commit: String, branch: String)?, scheduled: Bool = false) async {
         let runID = UUID()
+        // The previous review not done yet: no second task beside it. The commit it saw stays, so the next run,
+        // once that task is done, takes every commit since.
+        if scheduled, let projectID = automation.projectID, let project = projects.project(projectID),
+           workspaces.workspace(for: project).tasks.contains(where: { task in
+               if case .automation(automation.id, _) = task.source { task.status != .done } else { false }
+           }) {
+            // Not recorded: the branch is looked at every minute, and the feed would fill with skips.
+            return
+        }
         var reason = String(localized: "Scheduled")
         var context = ""
         if let head {
@@ -113,7 +123,11 @@ final class Automations {
                 return (try? await GitCommits.between(old, and: head.commit, in: place.folder, on: place.host)) ?? []
             }()
             let short = String(head.commit.prefix(7))
-            if let old = automation.lastCommit, !commits.isEmpty {
+            if let old = automation.lastCommit, commits.count == 1 {
+                // One commit: its hash and subject, so tasks of different pushes tell apart.
+                reason = String(commits[0].prefix(80))
+                context = "\n\nNew commit on \(head.branch), \(old.prefix(7))..\(short) (review with `git show \(short)`):\n" + commits[0]
+            } else if let old = automation.lastCommit, !commits.isEmpty {
                 reason = String(localized: "\(commits.count) new commits on \(head.branch)")
                 context = "\n\nNew commits on \(head.branch), \(old.prefix(7))..\(short) (review with `git log` and `git diff \(old.prefix(7))..\(short)`):\n" + commits.joined(separator: "\n")
             } else {

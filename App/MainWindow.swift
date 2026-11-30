@@ -73,7 +73,32 @@ struct MainWindow: View {
     @State private var newTaskProject: Project?
     @State private var showsMCPCatalog = false
     @State private var showsPalette = false
+    /// The sidebar's width, dragged at its right edge and remembered.
+    @AppStorage("SidebarWidth") private var sidebarWidth = 300.0
+    @State private var dragStartWidth: Double?
     @Environment(\.openSettings) private var openSettings
+
+    /// A strip along the sidebar's right edge that widens or narrows it; a double click goes back to the usual width.
+    private var sidebarHandle: some View {
+        Color.clear
+            .frame(width: 8)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let start = dragStartWidth ?? sidebarWidth
+                        dragStartWidth = start
+                        sidebarWidth = min(max(start + drag.translation.width, 220), 520)
+                    }
+                    .onEnded { _ in dragStartWidth = nil }
+            )
+            .onTapGesture(count: 2) { sidebarWidth = 300 }
+            .offset(x: 4)
+            .accessibilityLabel("Sidebar width")
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -87,8 +112,9 @@ struct MainWindow: View {
                     editProject: { editedProject = $0 },
                     newTask: { newTaskProject = $0 }
                 )
-                    .frame(width: 272)
+                    .frame(width: sidebarWidth)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(alignment: .trailing) { sidebarHandle }
                     .padding(8)
                     // The panel floats from the window's top edge and holds the window buttons, as macOS 26 sidebars do.
                     .ignoresSafeArea(.container, edges: .top)
