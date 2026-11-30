@@ -69,9 +69,9 @@ enum Shell {
 
     /// Lists a folder: one entry per line, hidden ones included, folders marked with a trailing `/` —
     /// `ls -1Ap`, which macOS and Linux agree on.
-    /// Puts per-user tool folders first on a remote PATH: Go's, Cargo's, pip's and .NET's, which login shells
-    /// often leave out.
-    static let toolPath = #"export PATH="$HOME/go/bin:$HOME/.go/bin:$HOME/.cargo/bin:$HOME/.local/bin:$HOME/.dotnet/tools:$HOME/.pub-cache/bin:$PATH"; "#
+    /// Puts per-user tool folders first on a remote PATH: Go's, Cargo's, pip's, .NET's and Flutter's, which
+    /// login shells often leave out.
+    static let toolPath = #"export PATH="$HOME/go/bin:$HOME/.go/bin:$HOME/.cargo/bin:$HOME/.local/bin:$HOME/.dotnet/tools:$HOME/.pub-cache/bin:$HOME/flutter/bin:$HOME/development/flutter/bin:$HOME/fvm/default/bin:$PATH"; "#
 
     static func listing(_ folder: String) -> String {
         "cd \(quote(folder)) && ls -1Ap"

@@ -101,6 +101,15 @@ extension DebugConfiguration {
                       "args": .array([.string("-test.run"), .string("^$"), .string("-test.bench"), .string("^\(entry.name)$")])]
         case (.python, _):
             fields = ["type": .string("python"), "request": .string("launch"), "program": .string((folder as NSString).appendingPathComponent(file)), "cwd": .string(folder)]
+        case (.dart, _):
+            // From the package root, as `flutter run` and `flutter test` want it; a test by its description.
+            let root = dartPackageRoot(folder)
+            let path = (folder as NSString).appendingPathComponent(file)
+            let program = path.hasPrefix(root + "/") ? String(path.dropFirst(root.count + 1)) : path
+            var dart: [String: JSONValue] = ["type": .string("dart"), "request": .string("launch"), "program": .string(program), "cwd": .string(root)]
+            if entry.kind == .test { dart["args"] = .array([.string("--plain-name"), .string(entry.name)]) }
+            let all = dart.merging(["name": .string("Debug " + entry.title)]) { $1 }
+            return DebugConfiguration(name: "Debug " + entry.title, type: "dart", request: "launch", arguments: .object(all), workspace: root)
         default:
             return nil
         }
@@ -109,6 +118,15 @@ extension DebugConfiguration {
         all["name"] = .string(name)
         return DebugConfiguration(name: name, type: fields["type"]?.stringValue ?? "", request: "launch", arguments: .object(all), workspace: folder)
     }
+}
+
+/// A Dart file's package root by the layout every Dart package has: the folder above its last `lib`, `bin`,
+/// `test`, `integration_test`, `tool`, `benchmark` or `example` folder; the file's folder when it has none.
+func dartPackageRoot(_ folder: String) -> String {
+    let parts = folder.split(separator: "/", omittingEmptySubsequences: false)
+    let layout: Set<Substring> = ["lib", "bin", "test", "integration_test", "tool", "benchmark", "example"]
+    guard let last = parts.lastIndex(where: { layout.contains($0) }), last > 0 else { return folder }
+    return parts[..<last].joined(separator: "/")
 }
 
 extension DebugConfiguration {

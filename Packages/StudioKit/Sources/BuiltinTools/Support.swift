@@ -121,11 +121,14 @@ package enum ProcessRunner {
     }
 
     /// Where Homebrew and other package managers put command-line tools; apps started from the Dock don't have it.
-    /// Language tools installed per user come first: Go's, Cargo's, pip's and .NET's folders in the home folder.
+    /// Language tools installed per user come first: Go's, Cargo's, pip's, .NET's and Flutter's folders in the home
+    /// folder (Flutter cloned to `~/flutter` or `~/development/flutter`, or chosen with fvm). Homebrew's rustup
+    /// keeps `cargo` and `rustc` in its own keg, off Homebrew's `bin`.
     package static let toolPath: String = {
         let home = NSHomeDirectory()
-        let personal = ["go/bin", ".go/bin", ".cargo/bin", ".local/bin", ".dotnet/tools", ".pub-cache/bin"].map { "\(home)/\($0)" }
-        return (personal + ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]).joined(separator: ":")
+        let personal = ["go/bin", ".go/bin", ".cargo/bin", ".local/bin", ".dotnet/tools", ".pub-cache/bin", "flutter/bin", "development/flutter/bin", "fvm/default/bin"].map { "\(home)/\($0)" }
+        let brew = ["/opt/homebrew/bin", "/opt/homebrew/opt/rustup/bin", "/usr/local/bin", "/usr/local/opt/rustup/bin"]
+        return (personal + brew + ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]).joined(separator: ":")
     }()
 
     /// Runs `executable` to its end. At `timeout` it and what it started are stopped and `timedOut` is set;

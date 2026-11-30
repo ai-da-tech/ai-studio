@@ -459,7 +459,7 @@ private struct TabBar: View {
                     tab(.tasks, title: task.map { Text(verbatim: $0.title) } ?? Text("Tasks"), symbol: "checklist", closable: nil)
                 }
                 ForEach(files.urls, id: \.self) { url in
-                    tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: FileEntry(url: url, isFolder: false).symbol, closable: url)
+                    tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: "", file: url.lastPathComponent, closable: url)
                 }
                 if let diff {
                     diffTab(diff)
@@ -509,12 +509,17 @@ private struct TabBar: View {
         .help(Text(verbatim: diff.file.path))
     }
 
-    private func tab(_ tab: ProjectView.Tab, title: Text, symbol: String, closable: URL?) -> some View {
+    /// A tab; a file's tab shows the file's own icon, others `symbol`.
+    private func tab(_ tab: ProjectView.Tab, title: Text, symbol: String, file: String? = nil, closable: URL?) -> some View {
         let isActive = active == tab
         return HStack(spacing: 6) {
-            Image(systemName: symbol)
-                .font(.caption)
-                .foregroundStyle(isActive ? StudioColor.accent : .secondary)
+            if let file {
+                FileIcon(fileName: file, size: 14)
+            } else {
+                Image(systemName: symbol)
+                    .font(.caption)
+                    .foregroundStyle(isActive ? StudioColor.accent : .secondary)
+            }
             title
                 .font(.callout)
                 .foregroundStyle(isActive ? .primary : .secondary)

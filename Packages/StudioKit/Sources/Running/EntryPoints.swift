@@ -1,20 +1,20 @@
 import Foundation
 
-/// A place in a source file that can be run by itself: a program's `main`, a test or a benchmark. The editor
-/// marks it in the gutter with Run, Debug and Profile.
+/// A place in a source file that can be run by itself: a program's `main`, a test, a benchmark or a Makefile
+/// target. The editor marks it in the gutter with Run, Debug and Profile.
 public struct EntryPoint: Hashable, Sendable {
     public enum Kind: Hashable, Sendable {
-        case main, test, benchmark
+        case main, test, benchmark, target
     }
 
     public enum Language: Hashable, Sendable {
-        case go, python, rust, c
+        case go, python, rust, c, make, dart
     }
 
     /// One-based.
     public let line: Int
     public let kind: Kind
-    /// The function's name: `TestParse`, `main`…
+    /// The function's or target's name: `TestParse`, `main`, `build`…
     public let name: String
     public let language: Language
 
@@ -30,13 +30,20 @@ public enum EntryPoints {
     /// The entry points of a file, by its name and text.
     public static func find(fileName: String, text: String) -> [EntryPoint] {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        if isMakefile(fileName) { return make(lines) }
         switch (fileName as NSString).pathExtension.lowercased() {
         case "go": return go(lines, isTestFile: fileName.hasSuffix("_test.go"))
         case "py": return python(lines)
         case "rs": return rust(lines)
         case "c", "cc", "cpp", "cxx", "m", "mm": return c(lines)
+        case "dart": return dart(lines, isTestFile: fileName.hasSuffix("_test.dart"))
         default: return []
         }
+    }
+
+    /// `Makefile`, `makefile`, `GNUmakefile` and included `*.mk` files.
+    public static func isMakefile(_ fileName: String) -> Bool {
+        ["Makefile", "makefile", "GNUmakefile"].contains(fileName) || (fileName as NSString).pathExtension.lowercased() == "mk"
     }
 
     private static func go(_ lines: [String], isTestFile: Bool) -> [EntryPoint] {
@@ -67,7 +74,8 @@ public enum EntryPoints {
         for (index, line) in lines.enumerated() {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("#[test]") || trimmed.hasPrefix("#[tokio::test") { testAttribute = true; continue }
-            if line.hasPrefix("fn main()") {
+            // `async fn main` under `#[tokio::main]` is a main too.
+            if line.firstMatch(of: /^(?:pub\s+)?(?:async\s+)?fn main\s*\(/) != nil {
                 found.append(EntryPoint(line: index + 1, kind: .main, name: "main", language: .rust))
             } else if testAttribute, let match = trimmed.firstMatch(of: /^(?:pub\s+)?(?:async\s+)?fn (\w+)/) {
                 found.append(EntryPoint(line: index + 1, kind: .test, name: String(match.1), language: .rust))
@@ -83,6 +91,25 @@ public enum EntryPoints {
                 ? EntryPoint(line: index + 1, kind: .main, name: "main", language: .c) : nil
         }
     }
+
+    /// A Dart or Flutter file's `main`, and in a `_test.dart` file its `test`, `testWidgets` and `group` calls by
+    /// their descriptions. A test file's `main` runs the whole file.
+    private static func dart(_ lines: [String], isTestFile: Bool) -> [EntryPoint] {
+        var found: [EntryPoint] = []
+        for (index, line) in lines.enumerated() {
+            if line.firstMatch(of: /^(?:(?:Future\s*<\s*void\s*>|void|Future|int)\s+)?main\s*\(/) != nil {
+                found.append(EntryPoint(line: index + 1, kind: .main, name: "main", language: .dart))
+            } else if isTestFile, let match = line.firstMatch(of: /^\s*(?:test|testWidgets|group|testGoldens|blocTest)\s*(?:<[^>]*>)?\(\s*r?(['"])(.+?)\1/) {
+                found.append(EntryPoint(line: index + 1, kind: .test, name: String(match.2), language: .dart))
+            }
+        }
+        return found
+    }
+
+    /// A Makefile's own targets on their lines, as the run list finds them.
+    private static func make(_ lines: [String]) -> [EntryPoint] {
+        Makefile.targetLines(lines).map { EntryPoint(line: $0.line, kind: .target, name: $0.name, language: .make) }
+    }
 }
 
 extension EntryPoint {
@@ -92,10 +119,18 @@ extension EntryPoint {
         case (.go, .main): Self.fromGoModuleRoot("go run \"$pkg\"")
         case (.go, .test): "go test -run \(RunConfiguration.quote("^\(name)$")) -v ."
         case (.go, .benchmark): "go test -run '^$' -bench \(RunConfiguration.quote("^\(name)$")) -benchmem ."
-        case (.python, _): "python3 \(RunConfiguration.quote(file))"
-        case (.rust, .main): "cargo run"
-        case (.rust, _): "cargo test \(RunConfiguration.quote(name)) -- --exact --nocapture"
-        case (.c, _): "cc -g -O0 \(RunConfiguration.quote(file)) -o \"${TMPDIR:-/tmp}/ais-main\" && \"${TMPDIR:-/tmp}/ais-main\""
+        case (.python, _): Self.python(RunConfiguration.quote(file))
+        case (.rust, .main): "cargo run\(Self.cargoTarget(folder: folder, file: file))"
+        case (.rust, _): "cargo test\(Self.cargoTestTarget(folder: folder, file: file)) \(RunConfiguration.quote(name)) -- --nocapture"
+        case (.c, _): Self.compile(file, flags: "-g -O0")
+        case (.make, _): Self.make(file: file, target: name)
+        case (.dart, .main) where Self.isDartTest(file):
+            Self.fromDartPackage(file, flutter: "flutter test $testDevice \"$rel\"", dart: "dart test \"$rel\"")
+        case (.dart, .main):
+            Self.fromDartPackage(file, flutter: "flutter run $device -t \"$rel\"", dart: "dart run \"$rel\"")
+        case (.dart, _):
+            Self.fromDartPackage(file, flutter: "flutter test $testDevice \"$rel\" --plain-name \(RunConfiguration.quote(name))", dart: "dart test \"$rel\" --plain-name \(RunConfiguration.quote(name))")
+        default: nil
         }
         return command.map { RunConfiguration(name: title, source: source, place: "", steps: [.init(command: $0, folder: folder)]) }
     }
@@ -106,13 +141,86 @@ extension EntryPoint {
         "pkg=$(go list -f '{{.ImportPath}}' .) && root=$(dirname \"$(go env GOMOD)\") && cd \"$root\" && " + command
     }
 
+    /// A Dart file's commands run from its package root — the folder of the nearest pubspec.yaml — with the file
+    /// as `$rel` from there: Flutter's when the package depends on the Flutter SDK, Dart's otherwise. A Flutter
+    /// app runs on this computer's desktop (`$device`: `-d macos`, `-d linux`) where the app has that platform,
+    /// else in Chrome for a web-only app, else on Flutter's own choice; integration tests need it too
+    /// (`$testDevice`).
+    static func fromDartPackage(_ file: String, flutter: String, dart: String) -> String {
+        [
+            "here=$(pwd)", "root=$here",
+            "while [ \"$root\" != / ] && [ ! -f \"$root/pubspec.yaml\" ]; do root=$(dirname \"$root\"); done",
+            "if [ ! -f \"$root/pubspec.yaml\" ]; then root=$here; fi",
+            "if [ \"$here\" = \"$root\" ]; then rel=\(RunConfiguration.quote(file)); else rel=\"${here#\"$root\"/}\"/\(RunConfiguration.quote(file)); fi",
+            "cd \"$root\"",
+            "device=; case \"$(uname)\" in Darwin) [ -d macos ] && device='-d macos';; Linux) [ -d linux ] && device='-d linux';; esac",
+            "if [ -z \"$device\" ] && [ -d web ] && [ ! -d android ] && [ ! -d ios ]; then device='-d chrome'; fi",
+            "testDevice=; case \"$rel\" in integration_test/*) testDevice=$device;; esac",
+            "if grep -qE '^[[:space:]]+sdk:[[:space:]]*flutter' pubspec.yaml 2>/dev/null; then \(flutter); else \(dart); fi",
+        ].joined(separator: "; ")
+    }
+
+    /// A file `flutter test` and `dart test` run: `*_test.dart`.
+    static func isDartTest(_ file: String) -> Bool {
+        file.hasSuffix("_test.dart")
+    }
+
+    /// The Python of the project's virtual environment — the nearest `.venv` or `venv` above the file — else
+    /// `python3`, with `arguments`.
+    static func python(_ arguments: String) -> String {
+        "py=python3; d=$(pwd); while [ \"$d\" != / ]; do for v in .venv venv; do if [ -x \"$d/$v/bin/python\" ]; then py=\"$d/$v/bin/python\"; break 2; fi; done; d=$(dirname \"$d\"); done; \"$py\" " + arguments
+    }
+
+    /// The make program over one file — `-f`, so a `GNUmakefile` next to a `Makefile` or an included `*.mk`
+    /// is not mixed up with it — and one of its targets.
+    static func make(file: String, target: String) -> String {
+        "make -f \(RunConfiguration.quote(file)) \(RunConfiguration.isPlain(target) ? target : RunConfiguration.quote(target))"
+    }
+
+    /// Cargo's flag for the binary a file is: `src/bin/x.rs` or `src/bin/x/main.rs` is `--bin x`,
+    /// `examples/x.rs` is `--example x`; the package's own binary needs none.
+    static func cargoTarget(folder: String, file: String) -> String {
+        let stem = (file as NSString).deletingPathExtension
+        let parent = (folder as NSString).lastPathComponent
+        let grandparent = ((folder as NSString).deletingLastPathComponent as NSString).lastPathComponent
+        if parent == "bin" && grandparent == "src" { return " --bin \(RunConfiguration.quote(stem))" }
+        if file == "main.rs" && grandparent == "bin" { return " --bin \(RunConfiguration.quote(parent))" }
+        if parent == "examples" { return " --example \(RunConfiguration.quote(stem))" }
+        return ""
+    }
+
+    /// Cargo's flag for the test target a file is: an integration test in `tests/x.rs` is `--test x`, others
+    /// are in the targets above. Tests are matched by name: `--exact` would need the module path —
+    /// `tests::adds` for `adds` in `mod tests` — and without it ran nothing.
+    static func cargoTestTarget(folder: String, file: String) -> String {
+        if (folder as NSString).lastPathComponent == "tests" {
+            return " --test \(RunConfiguration.quote((file as NSString).deletingPathExtension))"
+        }
+        return cargoTarget(folder: folder, file: file)
+    }
+
+    /// Compiles a C-family file with its own compiler — C++ and Objective-C don't link under plain `cc` — and
+    /// runs it.
+    static func compile(_ file: String, flags: String) -> String {
+        let compiler = switch (file as NSString).pathExtension.lowercased() {
+        case "cc", "cpp", "cxx": "c++"
+        case "mm": "c++ -fobjc-arc -framework Foundation"
+        case "m": "cc -fobjc-arc -framework Foundation"
+        default: "cc"
+        }
+        return "\(compiler) \(flags) \(RunConfiguration.quote(file)) -o \"${TMPDIR:-/tmp}/ais-main\" && \"${TMPDIR:-/tmp}/ais-main\""
+    }
+
     /// Built for speed rather than debugging, and run; nil where a build has no such difference.
     public func releaseConfiguration(folder: String, file: String) -> RunConfiguration? {
         let command: String? = switch (language, kind) {
         case (.go, .main):
             Self.fromGoModuleRoot("go build -trimpath -ldflags '-s -w' -o \"${TMPDIR:-/tmp}/ais-release\" \"$pkg\" && \"${TMPDIR:-/tmp}/ais-release\"")
-        case (.rust, .main): "cargo run --release"
-        case (.c, .main): "cc -O2 \(RunConfiguration.quote(file)) -o \"${TMPDIR:-/tmp}/ais-main\" && \"${TMPDIR:-/tmp}/ais-main\""
+        case (.rust, .main): "cargo run --release\(Self.cargoTarget(folder: folder, file: file))"
+        case (.c, .main): Self.compile(file, flags: "-O2")
+        case (.dart, .main) where !Self.isDartTest(file):
+            Self.fromDartPackage(file, flutter: "flutter run --release $device -t \"$rel\"",
+                                 dart: "dart compile exe \"$rel\" -o \"${TMPDIR:-/tmp}/ais-dart\" && \"${TMPDIR:-/tmp}/ais-dart\"")
         default: nil
         }
         return command.map { RunConfiguration(name: "Release " + title, source: source, place: "", steps: [.init(command: $0, folder: folder)]) }
@@ -161,7 +269,10 @@ extension EntryPoint {
         case (.go, .benchmark):
             "go test -run '^$' -bench \(RunConfiguration.quote("^\(name)$")) -benchmem -cpuprofile \(profile) -o \(binary) . && go tool pprof -top -nodecount=30 \(binary) \(profile)"
         case (.python, .main):
-            "python3 -m cProfile -s cumulative \(RunConfiguration.quote(file)) | head -80"
+            Self.python("-m cProfile -s cumulative \(RunConfiguration.quote(file)) | head -80")
+        case (.dart, .main) where !Self.isDartTest(file):
+            // Flutter's profile mode, and for Dart the VM service whose DevTools page has the CPU profiler.
+            Self.fromDartPackage(file, flutter: "flutter run --profile $device -t \"$rel\"", dart: "dart run --observe \"$rel\"")
         default:
             nil
         }
@@ -172,6 +283,18 @@ extension EntryPoint {
         switch kind {
         case .main: language == .python ? "__main__" : "main"
         case .test, .benchmark: name
+        case .target: "make \(name)"
+        }
+    }
+
+    /// How the bar over the file names it, as its language writes it.
+    public var signature: String {
+        switch (language, kind) {
+        case (.go, .main): "func main()"
+        case (.rust, .main): "fn main()"
+        case (.c, .main), (.dart, .main): "main()"
+        case (.python, _): "if __name__ == \"__main__\""
+        default: title
         }
     }
 
@@ -180,7 +303,8 @@ extension EntryPoint {
         case .go: .go
         case .python: .python
         case .rust: .cargo
-        case .c: .make
+        case .c, .make: .make
+        case .dart: .flutter
         }
     }
 }

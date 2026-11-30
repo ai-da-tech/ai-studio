@@ -76,17 +76,26 @@ public enum RunDiscovery {
 /// A Makefile's own targets: those defined at the start of a line, without patterns, variables or special ones.
 enum Makefile {
     static func targets(_ text: String) -> [String] {
-        var found: [String] = []
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        targetLines(text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)).map(\.name)
+    }
+
+    /// Each target with its one-based line, where it is first defined.
+    static func targetLines(_ lines: [String]) -> [(name: String, line: Int)] {
+        var found: [(name: String, line: Int)] = []
+        for (index, line) in lines.enumerated() {
             guard let first = line.first, first.isLetter || first.isNumber || first == "_" else { continue }
             guard let colon = line.firstIndex(of: ":") else { continue }
             let after = line[line.index(after: colon)...]
             // `NAME := value` and `NAME ::= value` are variables; `a:b` paths in commands start with a tab.
             if after.hasPrefix("=") || after.hasPrefix(":=") { continue }
-            let head = line[..<colon]
+            // `export NAME:=value` and `override NAME := value` set variables too.
+            let head = line[..<colon].trimmingCharacters(in: .whitespaces)
             if head.contains("=") || head.contains("%") || head.contains("$") { continue }
-            for name in head.split(separator: " ").map(String.init) where !name.isEmpty && !found.contains(name) {
-                found.append(name)
+            let names = head.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+            if let keyword = names.first, ["export", "override", "private", "define", "undefine", "include", "-include", "sinclude", "vpath"].contains(keyword) { continue }
+            // `a b &: c` is a grouped target.
+            for name in names where name != "&" && !found.contains(where: { $0.name == name }) {
+                found.append((name, index + 1))
             }
         }
         return found

@@ -34,9 +34,7 @@ struct FileTree: View {
                     } else {
                         Color.clear.frame(width: 12)
                     }
-                    Image(systemName: row.entry.symbol)
-                        .foregroundStyle(row.entry.isFolder ? StudioColor.accent : .secondary)
-                        .frame(width: 16)
+                    FileIcon(fileName: row.entry.url.lastPathComponent, isFolder: row.entry.isFolder, size: 16)
                     Text(verbatim: row.entry.url.lastPathComponent)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -126,18 +124,6 @@ struct FileTree: View {
 struct FileEntry: Hashable {
     let url: URL
     let isFolder: Bool
-
-    var symbol: String {
-        if isFolder { return "folder" }
-        switch url.pathExtension.lowercased() {
-        case "swift", "go", "rs", "c", "cc", "cpp", "h", "m", "cs", "ts", "tsx", "js", "jsx", "py", "dart", "kt", "java": return "chevron.left.forwardslash.chevron.right"
-        case "md", "txt", "rtf": return "doc.text"
-        case "json", "yaml", "yml", "toml", "plist", "xml", "xcstrings": return "curlybraces"
-        case "png", "jpg", "jpeg", "gif", "heic", "svg", "webp", "icns": return "photo"
-        case "sh", "zsh", "bash": return "terminal"
-        default: return "doc"
-        }
-    }
 }
 
 /// The files open as tabs on a project's page, with what each holds; a text file's edits live here until saved,
@@ -405,7 +391,7 @@ private struct EntryBar: View {
                 .tint(action.kind == .run ? StudioColor.success : nil)
                 .help(action.title)
             }
-            Text(verbatim: entry.kind == .main ? "func \(entry.title)()" : entry.title)
+            Text(verbatim: entry.signature)
                 .font(.caption.monospaced())
                 .foregroundStyle(.secondary)
             Spacer()

@@ -173,7 +173,7 @@ final class ProjectDebugger {
             throw HostFailure(function.map { "\(fileName) has no test or function “\($0)” to debug." } ?? "\(fileName) has no main or test to debug.")
         }
         guard let configuration = DebugConfiguration.entry(entry, folder: (file as NSString).deletingLastPathComponent, file: fileName) else {
-            throw HostFailure("AI Studio can debug Go, Python, JavaScript and TypeScript files this way; for others, a launch.json configuration.")
+            throw HostFailure("AI Studio can debug Go, Python, Dart, JavaScript and TypeScript files this way; for others, a launch.json configuration.")
         }
         return begin(configuration)
     }

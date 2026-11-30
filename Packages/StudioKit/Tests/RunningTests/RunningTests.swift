@@ -172,6 +172,66 @@ import Testing
         #expect(rust.map(\.name) == ["main", "adds"])
         #expect(EntryPoints.find(fileName: "a.c", text: "#include <stdio.h>\nint main(void) { return 0; }\n").map(\.line) == [2])
     }
+
+    @Test func makefileTargetsAreEntryPoints() {
+        let text = "APP := x\nexport GOFLAGS:=-mod=mod\n.PHONY: build\nbuild: deps\n\tgo build ./...\n\nproto-dart test: build\n%.o: %.c\n"
+        let found = EntryPoints.find(fileName: "Makefile", text: text)
+        #expect(found.map(\.name) == ["build", "proto-dart", "test"])
+        #expect(found.map(\.line) == [4, 7, 7])
+        #expect(found[0].runConfiguration(folder: "/w", file: "Makefile")?.script == "cd '/w' && make -f 'Makefile' build")
+        #expect(found[0].title == "make build" && found[0].signature == "make build")
+        #expect(found[0].releaseConfiguration(folder: "/w", file: "Makefile") == nil)
+        #expect(found[0].profileConfiguration(folder: "/w", file: "Makefile") == nil)
+        #expect(EntryPoints.find(fileName: "rules.mk", text: "lint:\n\ttrue\n").map(\.name) == ["lint"])
+        #expect(EntryPoints.find(fileName: "GNUmakefile", text: "all:\n").first?.runConfiguration(folder: "/w", file: "GNUmakefile")?.command == "make -f 'GNUmakefile' all")
+    }
+
+    @Test func rustRunsTheFilesOwnTarget() {
+        let tests = EntryPoints.find(fileName: "lib.rs", text: "#[cfg(test)]\nmod tests {\n    #[test]\n    fn adds() {}\n}\n")
+        // Matched by name: `--exact adds` would miss `tests::adds`.
+        #expect(tests[0].runConfiguration(folder: "/w/src", file: "lib.rs")?.command == "cargo test 'adds' -- --nocapture")
+        #expect(tests[0].runConfiguration(folder: "/w/tests", file: "api.rs")?.command == "cargo test --test 'api' 'adds' -- --nocapture")
+        let main = EntryPoints.find(fileName: "tool.rs", text: "#[tokio::main]\nasync fn main() {}\n")
+        #expect(main.map(\.line) == [2])
+        #expect(main[0].runConfiguration(folder: "/w/src/bin", file: "tool.rs")?.command == "cargo run --bin 'tool'")
+        #expect(main[0].runConfiguration(folder: "/w/src/bin/tool", file: "main.rs")?.command == "cargo run --bin 'tool'")
+        #expect(main[0].runConfiguration(folder: "/w/examples", file: "demo.rs")?.command == "cargo run --example 'demo'")
+        #expect(main[0].releaseConfiguration(folder: "/w/src", file: "main.rs")?.command == "cargo run --release")
+        #expect(main[0].signature == "fn main()")
+    }
+
+    @Test func cFamilyUsesItsCompiler() {
+        let main = EntryPoint(line: 1, kind: .main, name: "main", language: .c)
+        #expect(main.runConfiguration(folder: "/w", file: "a.c")?.command.hasPrefix("cc -g -O0 'a.c'") == true)
+        #expect(main.runConfiguration(folder: "/w", file: "a.cpp")?.command.hasPrefix("c++ -g -O0 'a.cpp'") == true)
+        #expect(main.runConfiguration(folder: "/w", file: "a.m")?.command.hasPrefix("cc -fobjc-arc -framework Foundation") == true)
+        #expect(main.releaseConfiguration(folder: "/w", file: "a.cc")?.command.hasPrefix("c++ -O2") == true)
+    }
+
+    @Test func dartMainsAndTests() {
+        let main = EntryPoints.find(fileName: "main.dart", text: "import 'x.dart';\n\nFuture<void> main() async {}\n")
+        #expect(main == [EntryPoint(line: 3, kind: .main, name: "main", language: .dart)])
+        #expect(EntryPoints.find(fileName: "app.dart", text: "main() => runApp(App());\n").map(\.line) == [1])
+        // Tests only count in a test file.
+        #expect(EntryPoints.find(fileName: "util.dart", text: "void f() {\n  test('x', () {});\n}\n").isEmpty)
+        let tests = EntryPoints.find(fileName: "a_test.dart", text: "void main() {\n  group(\"parse\", () {\n    test('reads it', () {});\n    testWidgets('shows it', (t) async {});\n  });\n}\n")
+        #expect(tests.map(\.name) == ["main", "parse", "reads it", "shows it"])
+        let run = main[0].runConfiguration(folder: "/w/app/lib", file: "main.dart")?.command ?? ""
+        #expect(run.contains("flutter run $device -t \"$rel\"") && run.contains("dart run \"$rel\""))
+        #expect(main[0].releaseConfiguration(folder: "/w/app/lib", file: "main.dart")?.command.contains("flutter run --release") == true)
+        #expect(main[0].profileConfiguration(folder: "/w/app/lib", file: "main.dart")?.command.contains("flutter run --profile") == true)
+        let byName = tests[3].runConfiguration(folder: "/w/app/test", file: "a_test.dart")?.command ?? ""
+        #expect(byName.contains("flutter test $testDevice \"$rel\" --plain-name 'shows it'"))
+        #expect(tests[0].runConfiguration(folder: "/w/app/test", file: "a_test.dart")?.command.contains("flutter test $testDevice \"$rel\"; else") == true)
+        #expect(tests[0].releaseConfiguration(folder: "/w/app/test", file: "a_test.dart") == nil)
+        #expect(main[0].signature == "main()")
+    }
+
+    @Test func pythonSignature() {
+        let main = EntryPoints.find(fileName: "app.py", text: "if __name__ == '__main__':\n    pass\n")
+        #expect(main[0].signature == "if __name__ == \"__main__\"")
+        #expect(main[0].runConfiguration(folder: "/w", file: "app.py")?.command.hasSuffix("\"$py\" 'app.py'") == true)
+    }
 }
 
 /// In the sandbox named by `SANDBOX_LIVE_NAME`: stopping a run ends the command inside.

@@ -47,6 +47,11 @@ import Testing
         #expect(try DebugAdapters.start(for: configurations[0], onMac: true) == .connect(address: "127.0.0.1", port: 40010))
         #expect(try DebugAdapters.start(for: configurations[1], onMac: true) == .connect(address: "127.0.0.1", port: 5678))
         #expect(try DebugAdapters.start(for: configurations[2], onMac: true) == .stdio(command: "flutter debug_adapter"))
+        // Without Flutter's arguments the package's pubspec.yaml decides; a test file goes to the test mode.
+        let plain = DebugAdapters.dartAdapter(.object(["program": .string("bin/main.dart")]))
+        #expect(plain.hasPrefix("sh -c ") && plain.contains("exec flutter debug_adapter;") && plain.contains("exec dart debug_adapter;"))
+        #expect(DebugAdapters.dartAdapter(.object(["program": .string("test/a_test.dart")])).contains("exec dart debug_adapter --test"))
+        #expect(DebugAdapters.dartAdapter(.object(["program": .string("integration_test/app_test.dart"), "deviceId": .string("macos")])) == "flutter debug_adapter --test")
         #expect(try DebugAdapters.start(for: configurations[3], onMac: true) == .stdio(command: "xcrun lldb-dap"))
         #expect(try DebugAdapters.start(for: configurations[3], onMac: false) == .stdio(command: "lldb-dap"))
         guard case .server = try DebugAdapters.start(for: configurations[4], onMac: true) else { Issue.record("node goes to js-debug"); return }
@@ -392,5 +397,36 @@ import Testing
         try "void main() {\n  final count = 3;\n  print('count $count');\n}\n".write(toFile: folder + "/main.dart", atomically: true, encoding: .utf8)
         let configuration = DebugConfiguration(name: "Dart", type: "dart", request: "launch", arguments: .object(["program": .string(folder + "/main.dart"), "cwd": .string(folder)]), workspace: folder)
         try await Self.stops(configuration, file: folder + "/main.dart", line: 3, local: "count")
+    }
+
+    /// The editor's Debug over a Dart package's `bin/main.dart`: from its package root, through the adapter the
+    /// pubspec chooses.
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/flutter")), .timeLimit(.minutes(3)))
+    func dartEntryPoint() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try FileManager.default.createDirectory(atPath: folder + "/bin", withIntermediateDirectories: true)
+        try "name: demo\nenvironment:\n  sdk: ^3.0.0\n".write(toFile: folder + "/pubspec.yaml", atomically: true, encoding: .utf8)
+        try "void main() {\n  final count = 3;\n  print('count $count');\n}\n".write(toFile: folder + "/bin/main.dart", atomically: true, encoding: .utf8)
+        let entry = EntryPoint(line: 1, kind: .main, name: "main", language: .dart)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: folder + "/bin", file: "main.dart"))
+        #expect(configuration.folder == folder && configuration.arguments["program"]?.stringValue == "bin/main.dart")
+        try await Self.stops(configuration, file: folder + "/bin/main.dart", line: 3, local: "count")
+    }
+
+    /// The editor's Debug over one Flutter test: Flutter's adapter in its test mode stops inside that test.
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/flutter")), .timeLimit(.minutes(3)))
+    func flutterTestEntryPoint() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try FileManager.default.createDirectory(atPath: folder + "/test", withIntermediateDirectories: true)
+        try "name: demo\nenvironment:\n  sdk: ^3.0.0\ndependencies:\n  flutter:\n    sdk: flutter\ndev_dependencies:\n  flutter_test:\n    sdk: flutter\n"
+            .write(toFile: folder + "/pubspec.yaml", atomically: true, encoding: .utf8)
+        let text = "import 'package:flutter_test/flutter_test.dart';\n\nvoid main() {\n  test('counts', () {\n    final count = 3;\n    expect(count, 3);\n  });\n}\n"
+        try text.write(toFile: folder + "/test/count_test.dart", atomically: true, encoding: .utf8)
+        let entry = try #require(EntryPoints.find(fileName: "count_test.dart", text: text).first { $0.name == "counts" })
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: folder + "/test", file: "count_test.dart"))
+        #expect(try DebugAdapters.start(for: configuration, onMac: true) == .stdio(command: DebugAdapters.dartAdapter(configuration.arguments)))
+        try await Self.stops(configuration, file: folder + "/test/count_test.dart", line: 6, local: "count")
     }
 }

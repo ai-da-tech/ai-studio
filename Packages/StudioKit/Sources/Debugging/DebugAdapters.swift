@@ -39,15 +39,28 @@ public enum DebugAdapters {
         case "lldb", "lldb-dap", "codelldb", "cppdbg", "swift":
             return .stdio(command: onMac ? "xcrun lldb-dap" : "lldb-dap")
         case "dart":
-            // A Flutter app's configuration has Flutter's tool arguments or a program under lib/.
-            let program = arguments["program"]?.stringValue ?? ""
-            let flutter = arguments["toolArgs"] != nil || arguments["deviceId"] != nil || program.hasPrefix("lib/") || program.contains("/lib/")
-            return .stdio(command: flutter ? "flutter debug_adapter" : "dart debug_adapter")
+            return .stdio(command: dartAdapter(arguments))
         case "coreclr":
             return .stdio(command: "netcoredbg --interpreter=vscode")
         default:
             throw DAPError(String(localized: "AI Studio can’t debug “\(configuration.type)” configurations yet."))
         }
+    }
+
+    /// Dart's adapter, or Flutter's: for a configuration with Flutter's tool arguments or a device, else for a
+    /// package that depends on the Flutter SDK (its pubspec.yaml, where the adapter starts). A test file —
+    /// `*_test.dart`, or under `test/` or `integration_test/` — goes to the adapter's test mode, which runs it
+    /// under `flutter test` or `dart test`.
+    static func dartAdapter(_ arguments: JSONValue) -> String {
+        let program = arguments["program"]?.stringValue ?? ""
+        let test = program.hasSuffix("_test.dart") || program.hasPrefix("test/") || program.contains("/test/") || program.hasPrefix("integration_test/") || program.contains("/integration_test/")
+        let mode = test ? " --test" : ""
+        if arguments["toolArgs"] != nil || arguments["deviceId"] != nil {
+            return "flutter debug_adapter" + mode
+        }
+        // One command, as hosts start an adapter with `exec <command>`.
+        let script = "if grep -qE '^[[:space:]]+sdk:[[:space:]]*flutter' pubspec.yaml 2>/dev/null; then exec flutter debug_adapter\(mode); else exec dart debug_adapter\(mode); fi"
+        return "sh -c '" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// Node, Chrome and Edge configurations, old names and new; js-debug runs them all.
