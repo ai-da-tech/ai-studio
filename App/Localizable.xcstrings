@@ -5923,6 +5923,36 @@
           }
         }
       }
+    },
+    "General": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Общее"
+          }
+        }
+      }
+    },
+    "Where It Runs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Где работает"
+          }
+        }
+      }
+    },
+    "MCP Servers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP-серверы"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

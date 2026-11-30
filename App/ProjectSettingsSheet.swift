@@ -10,6 +10,44 @@ struct ProjectSettingsSheet: View {
     @State private var draft: ProjectDraft
     @State private var progress: String?
     @State private var errorMessage: String?
+    @State private var part: Part? = .general
+
+    /// The window's parts, listed on its left.
+    enum Part: Hashable, CaseIterable, Identifiable {
+        case general, environment, agents, mcp, sources
+        var id: Self { self }
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .general: "General"
+            case .environment: "Where It Runs"
+            case .agents: "Agents"
+            case .mcp: "MCP Servers"
+            case .sources: "Task Sources"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .general: "folder"
+            case .environment: "desktopcomputer"
+            case .agents: "person.2"
+            case .mcp: "puzzlepiece.extension"
+            case .sources: "tray.and.arrow.down"
+            }
+        }
+    }
+
+    /// How many there are, in the list: repositories, agents, servers, sources.
+    private func badge(for part: Part) -> Int {
+        switch part {
+        case .general: draft.repositories.count
+        case .environment: 0
+        case .agents: draft.team.isEmpty ? draft.agentIDs.count : draft.team.count
+        case .mcp: draft.mcpServers.count
+        case .sources: draft.taskSources.count
+        }
+    }
 
     init(project: Project, projects: ProjectList, finish: @escaping () -> Void) {
         self.project = project
@@ -22,32 +60,42 @@ struct ProjectSettingsSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             SheetHeader(title: "Edit Project", subtitle: "Its repositories, where it runs, who works on it, which MCP servers they use and where tasks come from")
             Divider()
-            ScrollViewReader { proxy in
+            HStack(spacing: 0) {
+                List(Part.allCases, selection: $part) { item in
+                    Label { Text(item.title) } icon: { Image(systemName: item.symbol) }
+                        .badge(badge(for: item))
+                        .tag(item)
+                }
+                .listStyle(.sidebar)
+                .frame(width: 190)
+                Divider()
                 Form {
-                    Section {
-                        TextField("Name", text: $draft.name)
+                    switch part ?? .general {
+                    case .general:
+                        Section {
+                            TextField("Name", text: $draft.name)
+                        }
+                        RepositoriesSection(draft: draft, projects: projects)
+                    case .environment:
+                        EnvironmentSection(draft: draft, projects: projects)
+                    case .agents:
+                        if draft.team.isEmpty { AgentsSection(draft: draft) }
+                        TeamSection(draft: draft)
+                    case .mcp:
+                        MCPSection(draft: draft, projectFolder: project.localFolders.first)
+                    case .sources:
+                        TaskSourcesSection(draft: draft)
                     }
-                    RepositoriesSection(draft: draft, projects: projects)
-                    EnvironmentSection(draft: draft, projects: projects)
-                    if draft.team.isEmpty { AgentsSection(draft: draft) }
-                    TeamSection(draft: draft)
-                        .id("team")
-                    MCPSection(draft: draft, projectFolder: project.localFolders.first)
-                    TaskSourcesSection(draft: draft)
-                        .id("sources")
                 }
                 .formStyle(.grouped)
-                #if DEBUG
-                // `-StudioEditSources YES` scrolls to the task sources, for screenshots.
-                .task {
-                    // `-StudioEditTeam YES` scrolls to the team.
-                    let target = UserDefaults.standard.bool(forKey: "StudioEditSources") ? "sources" : UserDefaults.standard.bool(forKey: "StudioEditTeam") ? "team" : nil
-                    guard let target else { return }
-                    try? await Task.sleep(for: .milliseconds(400))
-                    proxy.scrollTo(target, anchor: .top)
-                }
-                #endif
             }
+            #if DEBUG
+            // `-StudioEditSources YES` / `-StudioEditTeam YES` open those parts, for screenshots.
+            .onAppear {
+                if UserDefaults.standard.bool(forKey: "StudioEditSources") { part = .sources }
+                if UserDefaults.standard.bool(forKey: "StudioEditTeam") { part = .agents }
+            }
+            #endif
             Divider()
             HStack {
                 if let message = errorMessage ?? projects.errorMessage {
@@ -69,7 +117,7 @@ struct ProjectSettingsSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 640, height: 720)
+        .frame(width: 820, height: 640)
         .disabled(progress != nil)
     }
 
