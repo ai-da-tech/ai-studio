@@ -4,7 +4,7 @@ import Foundation
 /// variable names follow each server's own README (read 2026-11-23).
 public struct MCPPreset: Identifiable, Sendable {
     public enum Category: String, CaseIterable, Sendable {
-        case code, work, infrastructure, streaming, databases, storage
+        case code, design, work, infrastructure, streaming, databases, storage
     }
 
     /// Something the user fills in when adding the server.
@@ -66,7 +66,7 @@ public struct MCPPreset: Identifiable, Sendable {
 }
 
 public enum MCPCatalog {
-    public static let presets: [MCPPreset] = [github, gitlab, atlassian, kubernetes, kafka, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
+    public static let presets: [MCPPreset] = [github, gitlab, figma, atlassian, kubernetes, kafka, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
 
     /// Environment variables from fields whose ids are the variable names.
     private static func environment(_ values: [String: String], _ names: [String]) -> [String: String] {
@@ -79,6 +79,15 @@ public enum MCPCatalog {
         fields: [.init("token", "Personal access token", kind: .secret, placeholder: "github_pat_…", required: true)]
     ) { values in
         .http(url: "https://api.githubcopilot.com/mcp/", headers: ["Authorization": "Bearer \(values["token"] ?? "")"])
+    }
+
+    static let figma = MCPPreset(
+        id: "figma", name: "Figma",
+        summary: "Frames, components, variables and code for them, from the Figma desktop app's own MCP server over HTTP. Turn it on in Figma: the MCP server section of the right sidebar → Enable desktop MCP server; it needs a Dev or Full seat, and Figma open while agents use it.",
+        category: .design, needs: "Figma desktop app", docs: URL(string: "https://developers.figma.com/docs/figma-mcp-server/local-server-installation/")!,
+        fields: [.init("url", "Server address", placeholder: "http://127.0.0.1:3845/mcp", default: "http://127.0.0.1:3845/mcp", required: true)]
+    ) { values in
+        .http(url: (values["url"] ?? "").isEmpty ? "http://127.0.0.1:3845/mcp" : values["url"]!, headers: [:])
     }
 
     static let gitlab = MCPPreset(

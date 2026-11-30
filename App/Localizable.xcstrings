@@ -7257,6 +7257,16 @@
           }
         }
       }
+    },
+    "Design": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дизайн"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

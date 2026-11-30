@@ -126,6 +126,7 @@ extension MCPPreset.Category {
     var title: LocalizedStringKey {
         switch self {
         case .code: "Code"
+        case .design: "Design"
         case .work: "Work"
         case .infrastructure: "Infrastructure"
         case .streaming: "Streaming"
@@ -141,6 +142,7 @@ extension MCPPreset {
         case "github", "gitlab": "arrow.triangle.branch"
         case "atlassian": "checklist"
         case "kubernetes": "server.rack"
+        case "figma": "paintbrush.pointed"
         case "kafka": "wave.3.right"
         case "s3": "externaldrive"
         default: "cylinder.split.1x2"

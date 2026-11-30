@@ -7,8 +7,13 @@ private func preset(_ id: String) throws -> MCPPreset {
 }
 
 @Test func theCatalogCoversTheAskedForSystems() {
-    #expect(Set(MCPCatalog.presets.map(\.id)) == ["github", "gitlab", "atlassian", "kubernetes", "kafka", "mongodb", "postgres", "mysql", "mssql", "clickhouse", "redis", "s3"])
+    #expect(Set(MCPCatalog.presets.map(\.id)) == ["github", "gitlab", "figma", "atlassian", "kubernetes", "kafka", "mongodb", "postgres", "mysql", "mssql", "clickhouse", "redis", "s3"])
     #expect(Set(MCPCatalog.presets.map(\.id)).count == MCPCatalog.presets.count)
+}
+
+@Test func figmaTalksToTheDesktopAppOverHTTP() throws {
+    let server = try preset("figma").server(named: "figma", values: [:])
+    #expect(server.transport == .http(url: "http://127.0.0.1:3845/mcp", headers: [:]))
 }
 
 @Test func kubernetesRunsK8sMCPReadOnlyUnlessAllowed() throws {
