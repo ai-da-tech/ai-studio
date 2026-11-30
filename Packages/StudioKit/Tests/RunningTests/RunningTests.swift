@@ -161,7 +161,9 @@ import Testing
         #expect(tests.map(\.name) == ["TestParse", "BenchmarkParse"])
         #expect(tests[0].runConfiguration(folder: "/w/x", file: "x_test.go")?.script == "cd '/w/x' && go test -run '^TestParse$' -v .")
         #expect(tests[1].profileConfiguration(folder: "/w/x", file: "x_test.go")?.command.contains("go tool pprof -top") == true)
-        #expect(main[0].profileConfiguration(folder: "/w", file: "main.go") == nil)
+        // A main is profiled as go-runner does it, through a test added with -overlay; EntryCommandsTests runs it.
+        #expect(main[0].profileConfiguration(folder: "/w", file: "main.go")?.command.contains("-overlay=") == true)
+        #expect(main[0].releaseConfiguration(folder: "/w", file: "main.go")?.command.contains("-trimpath") == true)
     }
 
     @Test func otherLanguages() {
