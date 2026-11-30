@@ -203,13 +203,10 @@ private struct PermissionSettings: View {
     }
 }
 
-/// The app icon picker: the chosen icon shows in the Dock while AI Studio runs; or no Dock icon at all.
+/// The theme, and whether AI Studio has a Dock icon at all.
 private struct AppearanceSettings: View {
-    @AppStorage(AppIconChoice.defaultsKey) private var iconID = HaloIcon.standard.rawValue
     @AppStorage(DockPresence.defaultsKey) private var hidesFromDock = false
     @AppStorage(AppTheme.defaultsKey) private var theme = AppTheme.system.rawValue
-
-    private var selected: HaloIcon { AppIconChoice.resolve(iconID) }
 
     var body: some View {
         Form {
@@ -225,40 +222,6 @@ private struct AppearanceSettings: View {
                 Text("Theme")
             } footer: {
                 Text("The editor’s colours follow: JetBrains Light or Dark.")
-            }
-            Section {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 12) {
-                    ForEach(AppIconChoice.options) { icon in
-                        Button {
-                            iconID = icon.rawValue
-                            AppIconChoice.apply(icon)
-                        } label: {
-                            VStack(spacing: 6) {
-                                HaloIconView(icon)
-                                    .frame(width: 56, height: 56)
-                                    .padding(4)
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: 17, style: .continuous)
-                                            .strokeBorder(Color.accentColor, lineWidth: 2.5)
-                                            .opacity(icon == selected ? 1 : 0)
-                                    }
-                                Text(icon.title)
-                                    .font(.caption)
-                                    .lineLimit(1)
-                                    .foregroundStyle(icon == selected ? .primary : .secondary)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text(icon.title))
-                        .accessibilityAddTraits(icon == selected ? .isSelected : [])
-                    }
-                }
-                .padding(.vertical, 4)
-            } header: {
-                Text("App Icon")
-            } footer: {
-                Text("The Dock shows the chosen icon while AI Studio is running.")
             }
             Section {
                 Toggle("Hide from the Dock", isOn: $hidesFromDock)
@@ -279,7 +242,7 @@ enum DockPresence {
         let hides = UserDefaults.standard.bool(forKey: defaultsKey)
         NSApp.setActivationPolicy(hides ? .accessory : .regular)
         // An accessory app's windows would otherwise slip behind the app before it.
-        if hides { NSApp.activate() } else if AppIconChoice.current() != .standard { AppIconChoice.apply(AppIconChoice.current()) }
+        if hides { NSApp.activate() }
     }
 }
 

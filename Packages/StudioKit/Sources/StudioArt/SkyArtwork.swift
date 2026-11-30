@@ -11,9 +11,7 @@ struct SkyArtwork: View {
         ZStack(alignment: .topLeading) {
             switch icon {
             case .studio: studio
-            case .skyHalo: skyHalo
-            case .spark: spark
-            default: skyFlat
+            case .studioSmall: small
             }
         }
         .frame(width: 512 * k, height: 512 * k)
@@ -21,45 +19,24 @@ struct SkyArtwork: View {
 
     // MARK: Icons
 
-    /// The editor's sibling: a navy pane on the sky holding the halo — a white ring, the cyan spark
-    /// as the moon and the two mock moons beside it.
+    /// The editor's sibling, as brand/editor/icon.svg is built: the sky, the pane with its shadow, gloss and rim,
+    /// and the studio's mark in strokes as thick as the editor's brackets.
     @ViewBuilder private var studio: some View {
         sky
-        RoundedRectangle(cornerRadius: 56 * k, style: .continuous)
-            .fill(Color(hex: 0x0A2A6B, opacity: 0.45))
-            .frame(width: 368 * k, height: 328 * k)
-            .position(x: 256 * k, y: 270 * k)
-            .blur(radius: 12 * k)
+        paneShadow
         pane
-        halo(256, 256, radius: 92, ring: .white, spark: Color(hex: 0x38E1FF), sparkScale: 46, moonOffset: 146)
+        halo(256, 256, radius: 86, stroke: 36, spark: 60, moonOffset: 148, moon: 21)
     }
 
-    /// The halo straight on the sky, above the brand's clouds: a white ring, a navy spark inside.
-    @ViewBuilder private var skyHalo: some View {
+    /// 16–32 px: the same pane, larger in the tile, with a heavier ring and the spark; no moons.
+    @ViewBuilder private var small: some View {
         sky
-        clouds
-        circleStroke(256, 236, 112, Color(hex: 0x0A2A6B, opacity: 0.35), width: 30)
-            .blur(radius: 10 * k)
-            .offset(y: 8 * k)
-        halo(256, 236, radius: 112, ring: .white, spark: Color(hex: 0x0E1440), sparkScale: 54, moonOffset: 168)
-    }
-
-    /// The brand spark on its own: a large white star with the navy dot of «ai» beside it.
-    @ViewBuilder private var spark: some View {
-        sky
-        clouds
-        sparkShape(262, 238, 150, Color(hex: 0x0A2A6B, opacity: 0.35))
-            .blur(radius: 10 * k)
-            .offset(y: 8 * k)
-        sparkShape(262, 238, 150, .white)
-        sparkShape(150, 124, 40, Color(hex: 0x0E1440))
-    }
-
-    /// 16–32 px: the sky as a plain gradient, a thick ring and a spark.
-    @ViewBuilder private var skyFlat: some View {
-        LinearGradient(colors: [Color(hex: 0x4A6BFF), Color(hex: 0x1FB6FF)], startPoint: .topLeading, endPoint: .bottomTrailing)
-        circleStroke(256, 256, 150, .white, width: 56)
-        sparkShape(256, 256, 84, Color(hex: 0x0E1440))
+        RoundedRectangle(cornerRadius: 72 * k, style: .continuous)
+            .fill(LinearGradient(colors: [Color(hex: 0x16204F), Color(hex: 0x0B1234)], startPoint: .top, endPoint: .bottom))
+            .frame(width: 412 * k, height: 412 * k)
+            .position(x: 256 * k, y: 256 * k)
+        circleStroke(256, 256, 112, .white, width: 60)
+        sparkShape(256, 256, 70, Color(hex: 0x38E1FF))
     }
 
     // MARK: Pieces
@@ -78,27 +55,6 @@ struct SkyArtwork: View {
         .blur(radius: 55 * k)
     }
 
-    /// Cumulus along the bottom with a shaded base, and wisps in two corners.
-    private var clouds: some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(Array([(40, 494, 70), (130, 469, 62), (215, 492, 58), (300, 464, 66), (390, 486, 60), (470, 466, 70)].enumerated()), id: \.offset) { _, c in
-                disc(CGFloat(c.0), CGFloat(c.1), CGFloat(c.2), Color(hex: 0x9CC8FF, opacity: 0.9))
-            }
-            ForEach(Array([(40, 470, 62), (125, 442, 52), (170, 470, 40), (215, 462, 48), (295, 436, 56), (345, 462, 40),
-                           (390, 458, 50), (470, 436, 62), (256, 540, 120), (90, 545, 100), (430, 545, 100)].enumerated()), id: \.offset) { _, c in
-                disc(CGFloat(c.0), CGFloat(c.1), CGFloat(c.2), Color.white)
-            }
-            ForEach(Array([(430, 38, 44), (478, 62, 46), (388, 56, 30), (455, 20, 40)].enumerated()), id: \.offset) { _, c in
-                disc(CGFloat(c.0), CGFloat(c.1), CGFloat(c.2), Color.white.opacity(0.6))
-            }
-            ForEach(Array([(14, 150, 38), (-6, 184, 44), (36, 176, 26)].enumerated()), id: \.offset) { _, c in
-                disc(CGFloat(c.0), CGFloat(c.1), CGFloat(c.2), Color.white.opacity(0.45))
-            }
-        }
-        .frame(width: 512 * k, height: 512 * k)
-        .blur(radius: 7 * k)
-    }
-
     /// The editor's pane: navy, lighter at the top, with a gloss and a faint white edge.
     @ViewBuilder private var pane: some View {
         let shape = RoundedRectangle(cornerRadius: 56 * k, style: .continuous)
@@ -111,12 +67,22 @@ struct SkyArtwork: View {
         .position(x: 256 * k, y: 256 * k)
     }
 
-    /// AI Studio's halo in brand strokes: a ring, the spark for the moon, a mock moon on either side.
-    @ViewBuilder private func halo(_ cx: CGFloat, _ cy: CGFloat, radius: CGFloat, ring: Color, spark: Color, sparkScale: CGFloat, moonOffset: CGFloat) -> some View {
-        circleStroke(cx, cy, radius, ring, width: 30)
-        sparkShape(cx, cy, sparkScale, spark)
-        disc(cx - moonOffset, cy, 15, ring)
-        disc(cx + moonOffset, cy, 15, ring)
+    /// The pane's shadow on the sky, as the editor's.
+    private var paneShadow: some View {
+        RoundedRectangle(cornerRadius: 56 * k, style: .continuous)
+            .fill(Color(hex: 0x0A2A6B, opacity: 0.45))
+            .frame(width: 368 * k, height: 328 * k)
+            .position(x: 256 * k, y: 270 * k)
+            .blur(radius: 12 * k)
+    }
+
+    /// The studio's mark in brand strokes: the halo ring in white, the cyan spark as its moon, a white mock moon
+    /// on either side.
+    @ViewBuilder private func halo(_ cx: CGFloat, _ cy: CGFloat, radius: CGFloat, stroke: CGFloat, spark: CGFloat, moonOffset: CGFloat, moon: CGFloat) -> some View {
+        circleStroke(cx, cy, radius, .white, width: stroke)
+        sparkShape(cx, cy, spark, Color(hex: 0x38E1FF))
+        disc(cx - moonOffset, cy, moon, Color.white)
+        disc(cx + moonOffset, cy, moon, Color.white)
     }
 
     private func disc(_ cx: CGFloat, _ cy: CGFloat, _ radius: CGFloat, _ style: some ShapeStyle) -> some View {
