@@ -353,7 +353,7 @@ private struct Sidebar: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
-            ActivityCard(projects: projects, workspaces: workspaces) { selection = .section(.inbox) }
+            ActivityCard(projects: projects, workspaces: workspaces, openInbox: { selection = .section(.inbox) }, openTask: { project, task in selection = .task(project.id, task.id) })
                 .padding(10)
         }
     }
@@ -504,39 +504,72 @@ private struct ActivityCard: View {
     let projects: ProjectList
     let workspaces: TaskWorkspaces
     let openInbox: () -> Void
+    let openTask: (Project, ProjectTask) -> Void
 
-    private var tasks: [ProjectTask] {
-        projects.projects.flatMap { workspaces.workspace(for: $0).tasks }
+    /// Who works on what now, and what waits for the user, newest first.
+    private var active: [(project: Project, task: ProjectTask)] {
+        var items: [(project: Project, task: ProjectTask)] = []
+        for project in projects.projects {
+            for task in workspaces.workspace(for: project).tasks where task.status == .running || task.status == .waiting {
+                items.append((project, task))
+            }
+        }
+        return items.sorted(by: Self.comesFirst)
+    }
+
+    /// Waiting for the user first, then the latest.
+    private static func comesFirst(_ a: (project: Project, task: ProjectTask), _ b: (project: Project, task: ProjectTask)) -> Bool {
+        let aWaits = a.task.status == .waiting, bWaits = b.task.status == .waiting
+        if aWaits != bWaits { return aWaits }
+        return a.task.updatedAt > b.task.updatedAt
     }
 
     var body: some View {
-        let running = tasks.filter { $0.status == .running }.count
-        let waiting = tasks.filter { $0.status == .waiting }.count
-        Button(action: openInbox) {
-            HStack(spacing: 8) {
-                HaloMark(isThinking: running > 0)
-                    .frame(width: 16, height: 16)
-                    .opacity(running > 0 ? 1 : 0.5)
-                if running == 0 && waiting == 0 {
-                    Text("No agents running")
-                        .foregroundStyle(.secondary)
-                } else {
-                    VStack(alignment: .leading, spacing: 1) {
-                        if running > 0 { Text("Running: \(running)") }
-                        if waiting > 0 {
-                            Text("Waiting for you: \(waiting)")
+        let items = active
+        let running = items.filter { $0.task.status == .running }.count
+        VStack(alignment: .leading, spacing: 6) {
+            Button(action: openInbox) {
+                HStack(spacing: 8) {
+                    HaloMark(isThinking: running > 0)
+                        .frame(width: 16, height: 16)
+                        .opacity(running > 0 ? 1 : 0.5)
+                    Text(items.isEmpty ? "No agents running" : running > 0 ? "Working now: \(running)" : "Waiting for you")
+                        .foregroundStyle(items.isEmpty ? .secondary : .primary)
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Open Inbox")
+            ForEach(items.prefix(4), id: \.task.id) { item in
+                Button { openTask(item.project, item.task) } label: {
+                    HStack(spacing: 6) {
+                        if let agent = item.task.assignee {
+                            AgentAvatar(agentID: agent, size: 14)
+                        } else {
+                            StatusDot(status: item.task.status)
+                        }
+                        Text(verbatim: item.task.title)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 0)
+                        if item.task.status == .waiting {
+                            Image(systemName: "hand.raised.fill")
                                 .foregroundStyle(StudioColor.waiting)
+                                .help("Waits for you")
                         }
                     }
+                    .contentShape(Rectangle())
                 }
-                Spacer()
+                .buttonStyle(.plain)
+                .help(Text(verbatim: "\(item.project.name)" + (item.task.assignee.map { " · @\($0)" } ?? "")))
             }
-            .font(.caption)
-            .padding(12)
-            .contentShape(Rectangle())
+            if items.count > 4 {
+                Text("And \(items.count - 4) more").foregroundStyle(.secondary)
+            }
         }
-        .buttonStyle(.plain)
+        .font(.caption)
+        .padding(12)
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(StudioColor.hairline))
-        .help("Open Inbox")
     }
 }

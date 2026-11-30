@@ -5953,6 +5953,36 @@
           }
         }
       }
+    },
+    "Working now: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работают сейчас: %lld"
+          }
+        }
+      }
+    },
+    "Waiting for you": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждут вас"
+          }
+        }
+      }
+    },
+    "Waits for you": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждёт вас"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
