@@ -57,7 +57,7 @@ let package = Package(
         .target(name: "Debugging", dependencies: ["AgentKit", "Environments", "Running"]),
         .target(name: "AgentClients", dependencies: ["AgentKit", "Environments"]),
         .target(name: "TaskSources", dependencies: ["Store", "Secrets", "AgentKit", "MCPKit"]),
-        .executableTarget(name: "RenderIcons", dependencies: ["StudioArt"]),
+        .executableTarget(name: "RenderIcons"),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
         .testTarget(name: "BuiltinToolsTests", dependencies: ["BuiltinTools"]),

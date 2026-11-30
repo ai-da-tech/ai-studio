@@ -7,7 +7,7 @@ An open, model-agnostic AI assistant for macOS. Own repository (github.com/ai-da
 - macOS only (26+). Never add cross-platform layers; prefer Apple frameworks (App Intents, EventKit, Speech, ScreenCaptureKit, Foundation Models) where they fit.
 - Swift 6 with complete strict concurrency. No warnings.
 - Core logic goes into `Packages/StudioKit` (testable without the app); `App/` holds UI and AppKit glue only.
-- App icons are code in `StudioArt`; after changing them run `bash scripts/render-icons.sh` and commit the PNGs.
+- The app icon is the ai-da brand book's icon as it is (`../brand/icon-1024.png`); after it changes run `bash scripts/render-icons.sh` and commit the PNGs.
 - New modules (Providers, MCPKit, Sensors, Store) are added to `Packages/StudioKit/Package.swift` when their stage starts.
 - Third-party dependencies only by decision: MCP Swift SDK, GRDB, and CodeEditSourceEditor (CodeEdit's editor, with tree-sitter and its languages) are approved.
 - Every tool declares a risk (`read` / `write` / `external`); anything above `read` goes through the permission gate.
