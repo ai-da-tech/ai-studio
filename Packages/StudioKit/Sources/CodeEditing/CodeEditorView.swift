@@ -12,6 +12,19 @@ public struct CodeEditorView: View {
     let marks: DebugMarks?
     @State private var state = SourceEditorState()
     @Environment(\.colorScheme) private var colorScheme
+    // Settings → Editor.
+    @AppStorage(EditorSettings.Key.fontName) private var fontName = ""
+    @AppStorage(EditorSettings.Key.fontSize) private var fontSize = EditorSettings.Defaults.fontSize
+    @AppStorage(EditorSettings.Key.lineHeight) private var lineHeight = EditorSettings.Defaults.lineHeight
+    @AppStorage(EditorSettings.Key.letterSpacing) private var letterSpacing = EditorSettings.Defaults.letterSpacing
+    @AppStorage(EditorSettings.Key.tabWidth) private var tabWidth = EditorSettings.Defaults.tabWidth
+    @AppStorage(EditorSettings.Key.indentWithTabs) private var indentWithTabs = false
+    @AppStorage(EditorSettings.Key.wrapLines) private var wrapLines = false
+    @AppStorage(EditorSettings.Key.showMinimap) private var showMinimap = EditorSettings.Defaults.showMinimap
+    @AppStorage(EditorSettings.Key.showFolding) private var showFolding = EditorSettings.Defaults.showFolding
+    @AppStorage(EditorSettings.Key.showInvisibles) private var showInvisibles = false
+    @AppStorage(EditorSettings.Key.columnGuide) private var columnGuide = EditorSettings.Defaults.columnGuide
+    @AppStorage(EditorSettings.Key.bracketEmphasis) private var bracketEmphasis = EditorSettings.Defaults.bracketEmphasis
 
     /// `marks` shows breakpoints and where the program stopped, and reports clicks in the gutter.
     public init(text: Binding<String>, url: URL, isEditable: Bool = true, marks: DebugMarks? = nil) {
@@ -28,13 +41,24 @@ public struct CodeEditorView: View {
             configuration: SourceEditorConfiguration(
                 appearance: .init(
                     theme: colorScheme == .dark ? JetBrainsTheme.dark : JetBrainsTheme.light,
-                    font: .monospacedSystemFont(ofSize: 12.5, weight: .regular),
-                    lineHeightMultiple: 1.35,
-                    wrapLines: false,
-                    tabWidth: 4
+                    font: EditorSettings.font(family: fontName, size: fontSize),
+                    lineHeightMultiple: min(max(lineHeight, 1), 2.5),
+                    letterSpacing: min(max(letterSpacing, 0.8), 1.5),
+                    wrapLines: wrapLines,
+                    tabWidth: min(max(tabWidth, 1), 16),
+                    bracketPairEmphasis: bracketPairEmphasis
                 ),
-                behavior: .init(isEditable: isEditable, indentOption: .spaces(count: 4)),
-                peripherals: .init(showMinimap: true, showReformattingGuide: false, showFoldingRibbon: true)
+                behavior: .init(
+                    isEditable: isEditable,
+                    indentOption: indentWithTabs ? .tab : .spaces(count: min(max(tabWidth, 1), 16)),
+                    reformatAtColumn: columnGuide > 0 ? columnGuide : 80
+                ),
+                peripherals: .init(
+                    showMinimap: showMinimap,
+                    showReformattingGuide: columnGuide > 0,
+                    showFoldingRibbon: showFolding,
+                    invisibleCharactersConfiguration: InvisibleCharactersConfiguration(showSpaces: showInvisibles, showTabs: showInvisibles, showLineEndings: false)
+                )
             ),
             state: $state,
             coordinators: marks.map { [DebugMarksCoordinator(marks: $0)] } ?? []
@@ -44,6 +68,16 @@ public struct CodeEditorView: View {
         .clipShape(Rectangle())
         // Each file starts at its top with its own cursor.
         .id(url)
+    }
+
+    private var bracketPairEmphasis: BracketPairEmphasis? {
+        let color = NSColor(srgbRed: 0.33, green: 0.54, blue: 0.97, alpha: 0.8)
+        return switch EditorSettings.BracketStyle(rawValue: bracketEmphasis) ?? .flash {
+        case .flash: .flash
+        case .bordered: .bordered(color: color)
+        case .underline: .underline(color: color)
+        case .none: nil
+        }
     }
 }
 

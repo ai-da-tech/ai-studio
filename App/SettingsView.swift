@@ -1,4 +1,5 @@
 import AgentKit
+import CodeEditing
 import BuiltinTools
 import Providers
 import StudioArt
@@ -12,6 +13,7 @@ struct SettingsView: View {
             Tab("Providers", systemImage: "cpu") { ModelSettings() }
             Tab("Permissions", systemImage: "hand.raised") { PermissionSettings() }
             Tab("Task Sources", systemImage: "tray.and.arrow.down") { TaskSourceSettings() }
+            Tab("Editor", systemImage: "character.cursor.ibeam") { EditorSettingsView() }
             Tab("Appearance", systemImage: "paintpalette") { AppearanceSettings() }
         }
         .frame(width: 600, height: 560)
@@ -279,5 +281,103 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .light: NSAppearance(named: .aqua)
         case .dark: NSAppearance(named: .darkAqua)
         }
+    }
+}
+
+/// The code editor: its font and spacing, indentation, line wrapping and what shows beside the text.
+private struct EditorSettingsView: View {
+    @AppStorage(EditorSettings.Key.fontName) private var fontName = ""
+    @AppStorage(EditorSettings.Key.fontSize) private var fontSize = EditorSettings.Defaults.fontSize
+    @AppStorage(EditorSettings.Key.lineHeight) private var lineHeight = EditorSettings.Defaults.lineHeight
+    @AppStorage(EditorSettings.Key.letterSpacing) private var letterSpacing = EditorSettings.Defaults.letterSpacing
+    @AppStorage(EditorSettings.Key.tabWidth) private var tabWidth = EditorSettings.Defaults.tabWidth
+    @AppStorage(EditorSettings.Key.indentWithTabs) private var indentWithTabs = false
+    @AppStorage(EditorSettings.Key.wrapLines) private var wrapLines = false
+    @AppStorage(EditorSettings.Key.showMinimap) private var showMinimap = EditorSettings.Defaults.showMinimap
+    @AppStorage(EditorSettings.Key.showFolding) private var showFolding = EditorSettings.Defaults.showFolding
+    @AppStorage(EditorSettings.Key.showInvisibles) private var showInvisibles = false
+    @AppStorage(EditorSettings.Key.columnGuide) private var columnGuide = EditorSettings.Defaults.columnGuide
+    @AppStorage(EditorSettings.Key.bracketEmphasis) private var bracketEmphasis = EditorSettings.Defaults.bracketEmphasis
+    @State private var families: [String] = []
+
+    var body: some View {
+        Form {
+            Section("Font") {
+                Picker("Font", selection: $fontName) {
+                    Text("SF Mono (system)").tag("")
+                    Divider()
+                    ForEach(families, id: \.self) { Text(verbatim: $0).tag($0) }
+                }
+                LabeledContent("Size") {
+                    HStack {
+                        Slider(value: $fontSize, in: 9...24, step: 0.5)
+                        Text(verbatim: fontSize.formatted(.number.precision(.fractionLength(0...1))) + " pt")
+                            .monospacedDigit()
+                            .frame(width: 48, alignment: .trailing)
+                    }
+                }
+                LabeledContent("Line height") {
+                    HStack {
+                        Slider(value: $lineHeight, in: 1.0...2.0, step: 0.05)
+                        Text(verbatim: lineHeight.formatted(.number.precision(.fractionLength(2)))).monospacedDigit().frame(width: 48, alignment: .trailing)
+                    }
+                }
+                LabeledContent("Letter spacing") {
+                    HStack {
+                        Slider(value: $letterSpacing, in: 0.9...1.3, step: 0.01)
+                        Text(verbatim: letterSpacing.formatted(.number.precision(.fractionLength(2)))).monospacedDigit().frame(width: 48, alignment: .trailing)
+                    }
+                }
+                Text(verbatim: "func main() {\n\tfmt.Println(\"0O 1lI {}[]()\")\n}")
+                    .font(Font(EditorSettings.font(family: fontName, size: fontSize)))
+                    .lineSpacing(CGFloat(fontSize * (lineHeight - 1)))
+                    .tracking(CGFloat((letterSpacing - 1) * fontSize))
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            Section("Indentation") {
+                Picker("Indent with", selection: $indentWithTabs) {
+                    Text("Spaces").tag(false)
+                    Text("Tabs").tag(true)
+                }
+                .pickerStyle(.segmented)
+                Picker("Tab width", selection: $tabWidth) {
+                    ForEach([2, 3, 4, 8], id: \.self) { Text(verbatim: "\($0)").tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+            Section("Text") {
+                Toggle("Wrap long lines", isOn: $wrapLines)
+                Toggle("Show spaces and tabs", isOn: $showInvisibles)
+                Picker("Matching bracket", selection: $bracketEmphasis) {
+                    Text("Flash").tag(EditorSettings.BracketStyle.flash.rawValue)
+                    Text("Box").tag(EditorSettings.BracketStyle.bordered.rawValue)
+                    Text("Underline").tag(EditorSettings.BracketStyle.underline.rawValue)
+                    Text("None").tag(EditorSettings.BracketStyle.none.rawValue)
+                }
+                Picker("Column guide", selection: $columnGuide) {
+                    Text("None").tag(0)
+                    ForEach([80, 100, 120], id: \.self) { Text(verbatim: "\($0)").tag($0) }
+                }
+            }
+            Section("Beside the text") {
+                Toggle("Minimap", isOn: $showMinimap)
+                Toggle("Code folding", isOn: $showFolding)
+            }
+            Section {
+                Button("Restore Defaults") {
+                    for key in [EditorSettings.Key.fontName, EditorSettings.Key.fontSize, EditorSettings.Key.lineHeight, EditorSettings.Key.letterSpacing,
+                                EditorSettings.Key.tabWidth, EditorSettings.Key.indentWithTabs, EditorSettings.Key.wrapLines, EditorSettings.Key.showMinimap,
+                                EditorSettings.Key.showFolding, EditorSettings.Key.showInvisibles, EditorSettings.Key.columnGuide, EditorSettings.Key.bracketEmphasis] {
+                        UserDefaults.standard.removeObject(forKey: key)
+                    }
+                }
+            } footer: {
+                Text("Open files change at once.")
+            }
+        }
+        .formStyle(.grouped)
+        .task { families = EditorSettings.monospacedFamilies }
     }
 }
