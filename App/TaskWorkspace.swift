@@ -40,7 +40,7 @@ final class TaskWorkspace {
     private(set) var sourceErrors: [TaskSourceConfig.ID: String] = [:]
     private(set) var lastSync: Date?
     private let store: TaskStore?
-    private let vault: any SecretVault
+    let vault: any SecretVault
     private var syncLoop: Task<Void, Never>?
     private var sessions: [ProjectTask.ID: AgentSession] = [:]
     private var watched: Set<ProjectTask.ID> = []
@@ -157,6 +157,11 @@ final class TaskWorkspace {
 
     func setStatus(_ status: TaskStatus, of task: ProjectTask) {
         perform { try $0.setStatus(status, of: task.id) }
+    }
+
+    /// Adds an event to the task's history.
+    func record(_ entry: TaskEntry) {
+        perform { try $0.append(entry) }
     }
 
     func remove(_ task: ProjectTask) {
@@ -451,7 +456,7 @@ final class TaskWorkspaces {
     private let usage: UsageStore?
     private var workspaces: [Project.ID: TaskWorkspace] = [:]
 
-    private let vault: any SecretVault
+    let vault: any SecretVault
 
     init(store: TaskStore?, usage: UsageStore? = nil, vault: any SecretVault) {
         self.store = store

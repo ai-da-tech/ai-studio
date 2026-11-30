@@ -1,0 +1,123 @@
+import Foundation
+
+/// A task's accepted changes, sent out: a branch of their own, one commit of what is in the index, a push.
+/// The pull request is opened on GitHub afterwards, by whoever holds the token.
+public enum GitPublish {
+    /// What the user confirmed in the Commit & Pull Request window.
+    public struct Plan: Sendable, Equatable {
+        public var branch: String
+        public var message: String
+        public init(branch: String, message: String) {
+            self.branch = branch
+            self.message = message
+        }
+    }
+
+    /// Where the repository stands before publishing: its branch, its GitHub repository, what is accepted.
+    public struct State: Sendable, Equatable {
+        /// The branch checked out now, which the pull request goes into; nil when HEAD is detached.
+        public var branch: String?
+        /// `owner/repo` of `origin`, when it is on GitHub.
+        public var gitHubRepository: String?
+        /// Paths in the index, as they will be committed.
+        public var staged: [String]
+    }
+
+    /// `ai/1a2b3c4d-fix-the-cancel-button`: the task's id keeps it unique, the title makes it readable.
+    public static func branchName(taskID: UUID, title: String) -> String {
+        let id = taskID.uuidString.prefix(8).lowercased()
+        var slug = ""
+        for character in title.lowercased() {
+            if character.isASCII, character.isLetter || character.isNumber {
+                slug.append(character)
+            } else if !slug.isEmpty, slug.last != "-" {
+                slug.append("-")
+            }
+        }
+        slug = String(slug.prefix(40))
+        while slug.hasSuffix("-") { slug.removeLast() }
+        return slug.isEmpty ? "ai/\(id)" : "ai/\(id)-\(slug)"
+    }
+
+    /// The title as the subject line and the summary under it, wrapped at nothing: git and GitHub wrap it.
+    public static func commitMessage(title: String, summary: String) -> String {
+        let subject = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let body = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        return body.isEmpty ? subject : "\(subject)\n\n\(body)"
+    }
+
+    /// `owner/repo` from a GitHub remote URL in any of its forms; nil for other hosts.
+    public static func gitHubRepository(fromRemote url: String) -> String? {
+        var rest = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        for prefix in ["git@github.com:", "ssh://git@github.com/", "https://github.com/", "http://github.com/", "git://github.com/"] where rest.hasPrefix(prefix) {
+            rest.removeFirst(prefix.count)
+            while rest.hasSuffix("/") { rest.removeLast() }
+            if rest.hasSuffix(".git") { rest.removeLast(4) }
+            let parts = rest.split(separator: "/")
+            return parts.count == 2 ? "\(parts[0])/\(parts[1])" : nil
+        }
+        // `https://user:token@github.com/owner/repo`.
+        if let components = URLComponents(string: rest), components.host == "github.com" {
+            var path = components.path
+            while path.hasSuffix("/") { path.removeLast() }
+            if path.hasSuffix(".git") { path.removeLast(4) }
+            let parts = path.split(separator: "/")
+            return parts.count == 2 ? "\(parts[0])/\(parts[1])" : nil
+        }
+        return nil
+    }
+
+    public static func state(of repository: String, on host: any ProjectHost) async throws -> State {
+        let branch = try await output("git symbolic-ref --quiet --short HEAD || true", in: repository, on: host)
+        let remote = try await output("git remote get-url origin 2>/dev/null || true", in: repository, on: host)
+        let staged = try await output("git diff --cached --name-only", in: repository, on: host)
+        return State(
+            branch: branch.isEmpty ? nil : branch,
+            gitHubRepository: gitHubRepository(fromRemote: remote),
+            staged: staged.split(separator: "\n").map(String.init)
+        )
+    }
+
+    /// One step done, for the progress shown while publishing.
+    public enum Step: Sendable, Equatable {
+        case branched, committed, pushed
+    }
+
+    /// Makes the branch from where the repository is (staying on it), commits the index to it and pushes it to
+    /// `origin`. The working copy keeps whatever wasn't accepted. Returns the commit.
+    @discardableResult
+    public static func commitAndPush(_ plan: Plan, in repository: String, on host: any ProjectHost, progress: @Sendable (Step) async -> Void = { _ in }) async throws -> String {
+        let branch = Shell.quote(plan.branch)
+        guard try await host.run("git check-ref-format --branch \(branch)", in: repository, timeout: .seconds(20)).status == 0 else {
+            throw HostFailure(String(localized: "“\(plan.branch)” can’t be a branch name."))
+        }
+        guard try await host.run("git diff --cached --quiet", in: repository, timeout: .seconds(60)).status != 0 else {
+            throw HostFailure(String(localized: "Nothing is accepted: accept the changes to send in Changes first."))
+        }
+        // An existing branch of the same task is taken up again rather than refused.
+        try await run("git switch \(branch) 2>/dev/null || git switch -c \(branch)", in: repository, on: host)
+        await progress(.branched)
+        // The message goes through a file, so no quoting can break it.
+        // `.git` is a file in a worktree; git says where its own folder is.
+        let file = try await output("git rev-parse --git-path AI_STUDIO_COMMIT_MESSAGE", in: repository, on: host)
+        let path = file.hasPrefix("/") ? file : (repository as NSString).appendingPathComponent(file)
+        try await host.write(Data(plan.message.utf8), to: path)
+        try await run("git commit -q -F \(Shell.quote(path)); code=$?; rm -f \(Shell.quote(path)); exit $code", in: repository, on: host)
+        await progress(.committed)
+        let commit = try await output("git rev-parse HEAD", in: repository, on: host)
+        try await run("git push -u origin \(branch)", in: repository, on: host, timeout: .seconds(180))
+        await progress(.pushed)
+        return commit
+    }
+
+    private static func output(_ command: String, in repository: String, on host: any ProjectHost) async throws -> String {
+        let result = try await host.run(command, in: repository, timeout: .seconds(60))
+        guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func run(_ command: String, in repository: String, on host: any ProjectHost, timeout: Duration = .seconds(60)) async throws {
+        let result = try await host.run(command, in: repository, timeout: timeout)
+        guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+}

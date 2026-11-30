@@ -1,0 +1,227 @@
+import Environments
+import Secrets
+import Store
+import StudioArt
+import SwiftUI
+import TaskSources
+
+/// Whether "Done" on a project's task first offers to commit the accepted changes and open a pull request.
+enum PublishOnDone {
+    static func isOn(for projectID: UUID) -> Bool {
+        UserDefaults.standard.bool(forKey: "PublishOnDone.\(projectID.uuidString)")
+    }
+
+    static func set(_ isOn: Bool, for projectID: UUID) {
+        UserDefaults.standard.set(isOn, forKey: "PublishOnDone.\(projectID.uuidString)")
+    }
+}
+
+extension TaskWorkspace {
+    /// The main repository on the project's host, where accepted changes are committed.
+    var publishPlace: (host: any ProjectHost, folder: String)? {
+        guard project.environment.kind != .sandbox, let folder = ProjectHosts.folders(of: project).first else { return nil }
+        return (ProjectHosts.host(for: project), folder)
+    }
+
+    /// The pull request's description: what the task was, who worked on it, the last answer, and the issue it closes.
+    func pullRequestBody(for task: ProjectTask, repository: String?) -> String {
+        let entries = entries[task.id] ?? []
+        var parts: [String] = []
+        let details = task.details.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !details.isEmpty { parts.append(String(details.prefix(1500))) }
+        var agents: [String] = []
+        var answer = ""
+        for entry in entries {
+            if case .turn(let agent, _, let text, _, let error) = entry.kind {
+                if !agents.contains(agent) { agents.append(agent) }
+                if error == nil, !text.isEmpty { answer = text }
+            }
+        }
+        if !answer.isEmpty { parts.append(String(answer.prefix(2500))) }
+        if !agents.isEmpty { parts.append("Worked on in AI Studio by " + agents.map { "@\($0)" }.joined(separator: ", ") + ".") }
+        // An issue of this repository is closed by the merge.
+        if case .item(_, let reference, let url) = task.source, url.contains("/issues/"),
+           let hash = reference.firstIndex(of: "#"), let repository, reference[..<hash] == repository {
+            parts.append("Closes \(reference[hash...])")
+        }
+        return parts.joined(separator: "\n\n")
+    }
+
+    /// Commits what is accepted to its own branch, pushes it, opens the pull request when asked, and keeps the
+    /// result in the task's history.
+    func publish(_ task: ProjectTask, plan: GitPublish.Plan, pullRequest: (title: String, body: String, base: String, repository: String)?,
+                 progress: @escaping @MainActor (String) -> Void) async throws -> URL? {
+        guard let place = publishPlace else { throw HostFailure(String(localized: "This project’s changes can’t be published from here.")) }
+        let commit = try await GitPublish.commitAndPush(plan, in: place.folder, on: place.host) { step in
+            let next = switch step {
+            case .branched: String(localized: "Committing…")
+            case .committed: String(localized: "Pushing…")
+            case .pushed: String(localized: "Opening the pull request…")
+            }
+            await progress(next)
+        }
+        var url: URL?
+        if let pullRequest {
+            let token = try? vault.read(TaskSourceSync.gitHubTokenAccount)
+            let opener = GitHubPullRequestOpener(repository: pullRequest.repository, token: token)
+            url = try await opener.open(title: pullRequest.title, body: pullRequest.body, head: plan.branch, base: pullRequest.base).url
+        }
+        record(TaskEntry(taskID: task.id, kind: .published(branch: plan.branch, commit: commit, pullRequest: url)))
+        changes.refresh()
+        return url
+    }
+}
+
+/// The Commit & Pull Request window: the branch, the message and the pull request, checked and changed by the
+/// user before anything leaves the Mac.
+struct PublishSheet: View {
+    let task: ProjectTask
+    let workspace: TaskWorkspace
+    /// Opened by "Done": the task is marked done once published, or without publishing.
+    let marksDone: Bool
+    let finish: () -> Void
+
+    @State private var state: GitPublish.State?
+    @State private var branch = ""
+    @State private var message = ""
+    @State private var opensPullRequest = true
+    @State private var title = ""
+    @State private var bodyText = ""
+    @State private var progress: String?
+    @State private var errorMessage: String?
+    @State private var hasToken = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SheetHeader(title: "Commit & Pull Request", subtitle: "The accepted changes go to a branch of their own, are pushed and proposed as a pull request")
+            Divider()
+            Form {
+                if let state {
+                    Section {
+                        LabeledContent("Accepted") {
+                            Text(state.staged.isEmpty ? String(localized: "Nothing yet — accept changes in Changes") : state.staged.joined(separator: "\n"))
+                                .font(state.staged.isEmpty ? .caption : .caption.monospaced())
+                                .foregroundStyle(state.staged.isEmpty ? StudioColor.waiting : .secondary)
+                                .lineLimit(8)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        TextField("Branch", text: $branch)
+                            .font(.body.monospaced())
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Commit message")
+                            TextEditor(text: $message)
+                                .font(.body.monospaced())
+                                .frame(minHeight: 70)
+                                .scrollContentBackground(.hidden)
+                        }
+                    }
+                    Section {
+                        if let repository = state.gitHubRepository, let base = state.branch {
+                            Toggle(isOn: $opensPullRequest) {
+                                Text("Open a pull request into \(Text(verbatim: base).monospaced()) on \(Text(verbatim: repository))")
+                            }
+                            if opensPullRequest {
+                                TextField("Title", text: $title)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("Description")
+                                    TextEditor(text: $bodyText)
+                                        .frame(minHeight: 110)
+                                        .scrollContentBackground(.hidden)
+                                }
+                                if !hasToken {
+                                    Text("Without a GitHub token in Settings → Task Sources the pull request can’t be opened; the branch is still pushed.")
+                                        .font(.caption)
+                                        .foregroundStyle(StudioColor.waiting)
+                                }
+                            }
+                        } else {
+                            Text(state.branch == nil ? "The repository has no branch checked out; the branch is pushed, open its pull request yourself." : "origin isn’t on GitHub: the branch is pushed, open its pull request yourself.")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } else if errorMessage == nil {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
+            }
+            .formStyle(.grouped)
+            Divider()
+            HStack {
+                if let message = errorMessage {
+                    Text(verbatim: message)
+                        .font(.caption)
+                        .foregroundStyle(StudioColor.failure)
+                        .lineLimit(4)
+                        .textSelection(.enabled)
+                }
+                Spacer()
+                if let progress {
+                    ProgressView().controlSize(.small)
+                    Text(verbatim: progress).foregroundStyle(.secondary)
+                }
+                Button("Cancel", role: .cancel, action: finish)
+                    .keyboardShortcut(.cancelAction)
+                if marksDone {
+                    Button("Done Without Publishing") {
+                        workspace.setStatus(.done, of: task)
+                        finish()
+                    }
+                }
+                Button(willOpenPullRequest ? "Commit, Push & Open PR" : "Commit & Push") { Task { await publish() } }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canPublish)
+            }
+            .padding(16)
+        }
+        .frame(width: 640, height: 640)
+        .disabled(progress != nil)
+        .task { await load() }
+    }
+
+    private var willOpenPullRequest: Bool {
+        opensPullRequest && state?.gitHubRepository != nil && state?.branch != nil && hasToken
+    }
+
+    private var canPublish: Bool {
+        guard let state, !state.staged.isEmpty else { return false }
+        return !branch.trimmingCharacters(in: .whitespaces).isEmpty && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (!willOpenPullRequest || !title.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+
+    private func load() async {
+        guard let place = workspace.publishPlace else {
+            errorMessage = String(localized: "A sandbox’s changes are published from the host: bring them back first.")
+            return
+        }
+        do {
+            let state = try await GitPublish.state(of: place.folder, on: place.host)
+            self.state = state
+            hasToken = !((try? workspace.vault.read(TaskSourceSync.gitHubTokenAccount)) ?? "").isEmpty
+            // A task already on its branch keeps it.
+            branch = state.branch?.hasPrefix("ai/") == true ? state.branch! : GitPublish.branchName(taskID: task.id, title: task.title)
+            message = GitPublish.commitMessage(title: task.title, summary: String(task.details.prefix(600)))
+            title = task.title
+            bodyText = workspace.pullRequestBody(for: task, repository: state.gitHubRepository)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func publish() async {
+        guard let state else { return }
+        errorMessage = nil
+        progress = String(localized: "Making the branch…")
+        defer { progress = nil }
+        // Into the branch it started from, unless that is the task's own branch.
+        let base = state.branch.flatMap { $0 == branch ? nil : $0 }
+        let pullRequest = willOpenPullRequest ? base.map { (title: title, body: bodyText, base: $0, repository: state.gitHubRepository!) } : nil
+        do {
+            let url = try await workspace.publish(task, plan: GitPublish.Plan(branch: branch.trimmingCharacters(in: .whitespaces), message: message),
+                                                  pullRequest: pullRequest) { progress = $0 }
+            if marksDone { workspace.setStatus(.done, of: task) }
+            if let url { NSWorkspace.shared.open(url) }
+            finish()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}

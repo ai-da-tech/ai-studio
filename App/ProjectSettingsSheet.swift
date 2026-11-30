@@ -11,6 +11,7 @@ struct ProjectSettingsSheet: View {
     @State private var progress: String?
     @State private var errorMessage: String?
     @State private var part: Part? = .general
+    @State private var publishOnDone: Bool
 
     /// The window's parts, listed on its left.
     enum Part: Hashable, CaseIterable, Identifiable {
@@ -54,6 +55,7 @@ struct ProjectSettingsSheet: View {
         self.projects = projects
         self.finish = finish
         _draft = State(initialValue: ProjectDraft(project))
+        _publishOnDone = State(initialValue: PublishOnDone.isOn(for: project.id))
     }
 
     var body: some View {
@@ -76,6 +78,11 @@ struct ProjectSettingsSheet: View {
                             TextField("Name", text: $draft.name)
                         }
                         RepositoriesSection(draft: draft, projects: projects)
+                        Section {
+                            Toggle("Offer a commit and pull request when a task is done", isOn: $publishOnDone)
+                        } footer: {
+                            Text("“Done” first shows the accepted changes, the branch and the pull request; nothing is pushed until you confirm.")
+                        }
                     case .environment:
                         EnvironmentSection(draft: draft, projects: projects)
                     case .agents:
@@ -142,7 +149,10 @@ struct ProjectSettingsSheet: View {
             edited.mcpServers = draft.mcpServers
             edited.taskSources = draft.taskSources
             edited.team = draft.team
-            if projects.update(edited) { finish() }
+            if projects.update(edited) {
+                PublishOnDone.set(publishOnDone, for: project.id)
+                finish()
+            }
         } catch {
             errorMessage = error.localizedDescription
         }

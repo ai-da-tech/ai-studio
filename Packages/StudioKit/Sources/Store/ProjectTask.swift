@@ -85,6 +85,8 @@ public struct TaskEntry: Identifiable, Hashable, Sendable, Codable {
         /// The task passed from one agent to another, with a note for the next.
         case handOff(from: String?, to: String, note: String)
         case status(TaskStatus)
+        /// The accepted changes went out as a commit on `branch`, with its pull request when one was opened.
+        case published(branch: String, commit: String, pullRequest: URL?)
     }
 
     public var id: UUID
@@ -129,6 +131,8 @@ extension ProjectTask {
                 history.append(note.isEmpty ? "- \(who)." : "- \(who): \(Self.clip(note, 600))")
             case .status(let status):
                 history.append("- The status became \(status.rawValue).")
+            case .published(let branch, let commit, let pullRequest):
+                history.append("- The accepted changes were committed (\(commit.prefix(7))) and pushed to the branch \(branch)" + (pullRequest.map { "; pull request \($0.absoluteString)." } ?? "."))
             }
         }
         if !history.isEmpty {

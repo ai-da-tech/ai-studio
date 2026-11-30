@@ -6177,6 +6177,236 @@
           }
         }
       }
+    },
+    "A sandbox’s changes are published from the host: bring them back first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменения из песочницы публикуются с хоста: сначала заберите их."
+          }
+        }
+      }
+    },
+    "Commit & Pull Request": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммит и pull request"
+          }
+        }
+      }
+    },
+    "Commit & Pull Request…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммит и pull request…"
+          }
+        }
+      }
+    },
+    "Commit & Push": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закоммитить и отправить"
+          }
+        }
+      }
+    },
+    "Commit message": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщение коммита"
+          }
+        }
+      }
+    },
+    "Commit, Push & Open PR": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закоммитить, отправить и открыть PR"
+          }
+        }
+      }
+    },
+    "Committed %@ to %@ and pushed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммит %1$@ в ветку %2$@ отправлен"
+          }
+        }
+      }
+    },
+    "Committing…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммит…"
+          }
+        }
+      }
+    },
+    "Description": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Описание"
+          }
+        }
+      }
+    },
+    "Done Without Publishing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово без публикации"
+          }
+        }
+      }
+    },
+    "Making the branch…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создаю ветку…"
+          }
+        }
+      }
+    },
+    "Nothing yet — accept changes in Changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока ничего — примите изменения в «Изменениях»"
+          }
+        }
+      }
+    },
+    "Offer a commit and pull request when a task is done": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предлагать коммит и pull request, когда задача готова"
+          }
+        }
+      }
+    },
+    "Open a pull request into %@ on %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть pull request в %1$@ на %2$@"
+          }
+        }
+      }
+    },
+    "Opening the pull request…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открываю pull request…"
+          }
+        }
+      }
+    },
+    "Pull request": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request"
+          }
+        }
+      }
+    },
+    "Pushing…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправляю…"
+          }
+        }
+      }
+    },
+    "The accepted changes go to a branch of their own, are pushed and proposed as a pull request": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Принятые изменения уходят в отдельную ветку, отправляются и предлагаются как pull request"
+          }
+        }
+      }
+    },
+    "The repository has no branch checked out; the branch is pushed, open its pull request yourself.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В репозитории не выбрана ветка; ветка будет отправлена, pull request откройте сами."
+          }
+        }
+      }
+    },
+    "This project’s changes can’t be published from here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменения этого проекта отсюда не опубликовать."
+          }
+        }
+      }
+    },
+    "Without a GitHub token in Settings → Task Sources the pull request can’t be opened; the branch is still pushed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без токена GitHub в Настройки → Источники задач pull request не открыть; ветка всё равно будет отправлена."
+          }
+        }
+      }
+    },
+    "origin isn’t on GitHub: the branch is pushed, open its pull request yourself.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "origin не на GitHub: ветка будет отправлена, pull request откройте сами."
+          }
+        }
+      }
+    },
+    "“Done” first shows the accepted changes, the branch and the pull request; nothing is pushed until you confirm.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Готово» сначала показывает принятые изменения, ветку и pull request; ничего не отправляется, пока вы не подтвердите."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

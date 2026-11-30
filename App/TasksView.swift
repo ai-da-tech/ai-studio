@@ -48,6 +48,8 @@ struct TaskDetail: View {
     let workspace: TaskWorkspace
     @State private var handingOffTo: AgentProfile?
     @State private var editing = false
+    /// The Commit & Pull Request window, and whether "Done" opened it.
+    @State private var publishing: Bool?
 
     private var session: AgentSession { workspace.session(for: task) }
 
@@ -59,12 +61,21 @@ struct TaskDetail: View {
                 TaskTimeline(task: task, entries: workspace.entries[task.id] ?? [])
             }
         }
-        .onAppear { workspace.watchEntries(of: task.id) }
+        .onAppear {
+            workspace.watchEntries(of: task.id)
+            #if DEBUG
+            // `-StudioPublish YES` opens the Commit & Pull Request window, for screenshots.
+            if UserDefaults.standard.bool(forKey: "StudioPublish") { publishing = false }
+            #endif
+        }
         .sheet(item: $handingOffTo) { agent in
             HandOffSheet(task: task, agent: agent) { note in
                 handingOffTo = nil
                 if let note { workspace.handOff(task, to: agent, note: note) }
             }
+        }
+        .sheet(isPresented: Binding(get: { publishing != nil }, set: { if !$0 { publishing = nil } })) {
+            PublishSheet(task: task, workspace: workspace, marksDone: publishing == true) { publishing = nil }
         }
         .sheet(isPresented: $editing) {
             NewTaskSheet(title: task.title, details: task.details, isEditing: true) { title, details in
@@ -113,8 +124,16 @@ struct TaskDetail: View {
             Spacer()
             TaskSpendChip(workspace: workspace, task: task)
             ControlGroupBox {
+                if workspace.publishPlace != nil {
+                    Button { publishing = false } label: { Image(systemName: "arrow.triangle.pull") }
+                        .help("Commit & Pull Request…")
+                        .accessibilityLabel("Commit & Pull Request…")
+                }
                 if task.status != .done {
-                    Button { workspace.setStatus(.done, of: task) } label: { Image(systemName: "checkmark.circle") }
+                    Button {
+                        // A project that publishes on Done asks first; nothing goes out unconfirmed.
+                        if PublishOnDone.isOn(for: workspace.project.id), workspace.publishPlace != nil { publishing = true } else { workspace.setStatus(.done, of: task) }
+                    } label: { Image(systemName: "checkmark.circle") }
                         .keyboardShortcut(.return, modifiers: [.command, .shift])
                         .help("Mark done (⇧⌘↩)")
                         .accessibilityLabel("Mark done")
@@ -276,6 +295,17 @@ private struct TaskTimeline: View {
                 case .status(let status):
                     EventRow(symbol: "circle.fill", tint: status == .queued ? .secondary : status.color, at: entry.at) {
                         Text("Status: \(Text(status.title).fontWeight(.semibold))")
+                    } note: {
+                        ""
+                    }
+                case .published(let branch, let commit, let pullRequest):
+                    EventRow(symbol: "arrow.triangle.pull", tint: StudioColor.accent, at: entry.at) {
+                        HStack(spacing: 6) {
+                            Text("Committed \(Text(verbatim: String(commit.prefix(7))).monospaced()) to \(Text(verbatim: branch).fontWeight(.semibold)) and pushed")
+                            if let pullRequest {
+                                Link(destination: pullRequest) { Text("Pull request") }
+                            }
+                        }
                     } note: {
                         ""
                     }
