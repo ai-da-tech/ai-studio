@@ -50,6 +50,8 @@ struct TaskDetail: View {
     @State private var editing = false
     /// The Commit & Pull Request window, and whether "Done" opened it.
     @State private var publishing: Bool?
+    /// The Report to the Tracker window, and whether "Done" opened it.
+    @State private var reporting: Bool?
 
     private var session: AgentSession { workspace.session(for: task) }
 
@@ -66,6 +68,8 @@ struct TaskDetail: View {
             #if DEBUG
             // `-StudioPublish YES` opens the Commit & Pull Request window, for screenshots.
             if UserDefaults.standard.bool(forKey: "StudioPublish") { publishing = false }
+            // `-StudioReport YES` opens the Report to the Tracker window.
+            if UserDefaults.standard.bool(forKey: "StudioReport") { reporting = false }
             #endif
         }
         .sheet(item: $handingOffTo) { agent in
@@ -75,7 +79,15 @@ struct TaskDetail: View {
             }
         }
         .sheet(isPresented: Binding(get: { publishing != nil }, set: { if !$0 { publishing = nil } })) {
-            PublishSheet(task: task, workspace: workspace, marksDone: publishing == true) { publishing = nil }
+            PublishSheet(task: task, workspace: workspace, marksDone: publishing == true) {
+                let fromDone = publishing == true
+                publishing = nil
+                // "Done" goes on to the tracker once the changes are out, when the source answers back.
+                if fromDone, reportsOnDone { Task { try? await Task.sleep(for: .milliseconds(350)); reporting = false } }
+            }
+        }
+        .sheet(isPresented: Binding(get: { reporting != nil }, set: { if !$0 { reporting = nil } })) {
+            ReportSheet(task: task, workspace: workspace, marksDone: reporting == true) { reporting = nil }
         }
         .sheet(isPresented: $editing) {
             NewTaskSheet(title: task.title, details: task.details, isEditing: true) { title, details in
@@ -83,6 +95,12 @@ struct TaskDetail: View {
                 if let title { workspace.rename(task, to: title, details: details) }
             }
         }
+    }
+
+    /// Whether the task's source answers its tracker on "Done".
+    private var reportsOnDone: Bool {
+        guard workspace.canReport(task), let origin = workspace.origin(of: task) else { return false }
+        return ReportsBack.isOn(for: origin.source.id)
     }
 
     private var header: some View {
@@ -124,6 +142,11 @@ struct TaskDetail: View {
             Spacer()
             TaskSpendChip(workspace: workspace, task: task)
             ControlGroupBox {
+                if workspace.canReport(task) {
+                    Button { reporting = false } label: { Image(systemName: "arrowshape.turn.up.left") }
+                        .help("Report to the Tracker…")
+                        .accessibilityLabel("Report to the Tracker…")
+                }
                 if workspace.publishPlace != nil {
                     Button { publishing = false } label: { Image(systemName: "arrow.triangle.pull") }
                         .help("Commit & Pull Request…")
@@ -132,7 +155,13 @@ struct TaskDetail: View {
                 if task.status != .done {
                     Button {
                         // A project that publishes on Done asks first; nothing goes out unconfirmed.
-                        if PublishOnDone.isOn(for: workspace.project.id), workspace.publishPlace != nil { publishing = true } else { workspace.setStatus(.done, of: task) }
+                        if PublishOnDone.isOn(for: workspace.project.id), workspace.publishPlace != nil {
+                            publishing = true
+                        } else if reportsOnDone {
+                            reporting = true
+                        } else {
+                            workspace.setStatus(.done, of: task)
+                        }
                     } label: { Image(systemName: "checkmark.circle") }
                         .keyboardShortcut(.return, modifiers: [.command, .shift])
                         .help("Mark done (⇧⌘↩)")
@@ -295,6 +324,16 @@ private struct TaskTimeline: View {
                 case .status(let status):
                     EventRow(symbol: "circle.fill", tint: status == .queued ? .secondary : status.color, at: entry.at) {
                         Text("Status: \(Text(status.title).fontWeight(.semibold))")
+                    } note: {
+                        ""
+                    }
+                case .reported(let tracker, let outcome):
+                    EventRow(symbol: "arrowshape.turn.up.left", tint: StudioColor.accent, at: entry.at) {
+                        if let outcome {
+                            Text("Reported to \(Text(verbatim: tracker).fontWeight(.semibold)) and moved to \(Text(verbatim: outcome).fontWeight(.semibold))")
+                        } else {
+                            Text("Commented in \(Text(verbatim: tracker).fontWeight(.semibold))")
+                        }
                     } note: {
                         ""
                     }

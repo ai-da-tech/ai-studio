@@ -65,6 +65,24 @@ private func project(_ database: StudioDatabase) throws -> Project {
         #expect(task.details.hasPrefix("Every 90 days."))
         #expect(jira.paths.contains("POST /rest/api/3/search/jql"))
     }
+
+    /// The report through the real atlassian-mcp's write tools: the transitions read, the move made with its comment.
+    @Test(.enabled(if: AtlassianMCP.installed() != nil)) func theRealServerReportsToAJiraStandIn() async throws {
+        let jira = try await JiraStandIn.start()
+        defer { jira.stop() }
+        let site = "http://127.0.0.1:\(jira.port)"
+        let vault = MemoryVault()
+        try vault.save("token", as: TaskSourceSync.jiraTokenAccount(site: site, email: "me@acme.com"))
+        let source = TaskSourceConfig(kind: .jira(site: site, email: "me@acme.com", jql: "project = OPS"))
+        let writer = try #require(try TaskSourceReport.writer(for: source, vault: vault, atlassianMCP: AtlassianMCP.installed()))
+        let outcomes = try await writer.outcomes(of: "OPS-4")
+        #expect(outcomes == [TrackerOutcome(id: "31", name: "Done", isDone: true)])
+        try await writer.report("OPS-4", comment: "Fixed.", outcome: outcomes[0])
+        try await writer.report("OPS-4", comment: "And a note.", outcome: nil)
+        await writer.close()
+        #expect(jira.paths.contains("POST /rest/api/3/issue/OPS-4/transitions"))
+        #expect(jira.paths.contains("POST /rest/api/3/issue/OPS-4/comment"))
+    }
 }
 
 /// Answers Jira's search with one issue, over plain HTTP on a free port.
@@ -127,10 +145,20 @@ private final class JiraStandIn: Sendable {
             let parts = line.split(separator: " ")
             let path = parts.count > 1 ? String(parts[1].split(separator: "?")[0]) : ""
             log.paths.withLock { $0.append("\(parts.first ?? "") \(path)") }
-            let body = path == "/rest/api/3/search/jql"
-                ? #"{"issues":[{"key":"OPS-4","self":"x","fields":{"summary":"Rotate keys","description":"Every 90 days.","status":{"name":"In Progress","statusCategory":{"name":"In Progress","colorName":"yellow"}}}}]}"#
-                : #"{}"#
-            let response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+            let method = parts.first.map(String.init) ?? ""
+            let body = switch (method, path) {
+            case ("POST", "/rest/api/3/search/jql"):
+                #"{"issues":[{"key":"OPS-4","self":"x","fields":{"summary":"Rotate keys","description":"Every 90 days.","status":{"name":"In Progress","statusCategory":{"name":"In Progress","colorName":"yellow"}}}}]}"#
+            case ("GET", "/rest/api/3/issue/OPS-4/transitions"):
+                #"{"transitions":[{"id":"31","name":"Done","to":{"name":"Done"}}]}"#
+            case ("POST", "/rest/api/3/issue/OPS-4/comment"):
+                #"{"id":"100","created":"2026-11-30T12:00:00.000+0000"}"#
+            default:
+                ""
+            }
+            // A transition answers 204 with nothing.
+            let status = body.isEmpty ? "204 No Content" : "200 OK"
+            let response = "HTTP/1.1 \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
             connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
             buffer = Data()
         }

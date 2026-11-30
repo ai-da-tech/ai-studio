@@ -80,6 +80,9 @@ private struct TaskSourceRow: View {
                 TextField("Labels", text: labels, prompt: Text("All of them, comma-separated; any when empty"))
                 TextField(assigneeTitle, text: assignee, prompt: Text(assigneePrompt))
             }
+            if source.answersBack {
+                ReportsBackToggle(sourceID: source.id)
+            }
             Picker("New tasks", selection: $source.handTo) {
                 Text("Wait for me").tag(String?.none)
                 ForEach(agentIDs, id: \.self) { id in
@@ -359,5 +362,30 @@ private struct KeychainField: View {
         } catch {
             status = error.localizedDescription
         }
+    }
+}
+
+private extension TaskSourceConfig {
+    /// Every source but failing CI has items to answer.
+    var answersBack: Bool {
+        if case .githubFailingCI = kind { return false }
+        return true
+    }
+}
+
+/// "Report back when a task is done" for one source, kept in user defaults.
+private struct ReportsBackToggle: View {
+    let sourceID: UUID
+    @State private var isOn: Bool
+
+    init(sourceID: UUID) {
+        self.sourceID = sourceID
+        _isOn = State(initialValue: ReportsBack.isOn(for: sourceID))
+    }
+
+    var body: some View {
+        Toggle("Report back when a task is done", isOn: $isOn)
+            .help("“Done” first offers a comment with how it ended, and closing or moving the item; nothing is sent until you confirm.")
+            .onChange(of: isOn) { _, on in ReportsBack.set(on, for: sourceID) }
     }
 }

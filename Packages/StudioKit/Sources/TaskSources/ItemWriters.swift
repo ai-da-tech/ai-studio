@@ -1,0 +1,245 @@
+import AgentKit
+import Foundation
+import MCPKit
+import Secrets
+import Store
+
+/// A way to finish an item in its tracker: close a GitHub issue, a Linear state, a Jira transition.
+public struct TrackerOutcome: Sendable, Hashable, Identifiable {
+    public let id: String
+    public let name: String
+    /// Whether it finishes the item, as opposed to another step such as "In Review".
+    public let isDone: Bool
+
+    public init(id: String, name: String, isDone: Bool) {
+        self.id = id
+        self.name = name
+        self.isDone = isDone
+    }
+}
+
+/// Reports back to the tracker an item came from: a comment, and the item moved on if asked.
+public protocol ItemWriter: Sendable {
+    /// "GitHub", "Linear", "Jira".
+    var trackerName: String { get }
+    /// The ways the item can be moved on; empty when it can only be commented on.
+    func outcomes(of reference: String) async throws -> [TrackerOutcome]
+    func report(_ reference: String, comment: String, outcome: TrackerOutcome?) async throws
+    /// Ends what the writer started, such as an MCP server's program.
+    func close() async
+}
+
+extension ItemWriter {
+    public func close() async {}
+}
+
+public enum TaskSourceReport {
+    /// The writer for a source's items; nil for failing CI, which has nothing to answer.
+    public static func writer(
+        for source: TaskSourceConfig, vault: any SecretVault = KeychainVault(),
+        transport: @escaping HTTPTransport = urlSessionTransport, atlassianMCP: URL? = AtlassianMCP.installed()
+    ) throws -> (any ItemWriter)? {
+        func secret(_ account: String) -> String? { ((try? vault.read(account)) ?? nil).flatMap { $0.isEmpty ? nil : $0 } }
+        switch source.kind {
+        case .githubIssues(let repository):
+            return GitHubWriter(api: GitHubAPI(repository: repository, token: secret(TaskSourceSync.gitHubTokenAccount), transport: transport), closes: true)
+        case .githubPullRequests(let repository, _):
+            return GitHubWriter(api: GitHubAPI(repository: repository, token: secret(TaskSourceSync.gitHubTokenAccount), transport: transport), closes: false)
+        case .githubFailingCI:
+            return nil
+        case .linear:
+            guard let key = secret(TaskSourceSync.linearKeyAccount) else { throw TaskSourceError("Add a Linear API key in Settings → Task Sources.") }
+            return LinearWriter(apiKey: key, transport: transport)
+        case .jira(let site, let email, _):
+            guard let token = secret(TaskSourceSync.jiraTokenAccount(site: site, email: email)) else {
+                throw TaskSourceError("Add the Jira API token for \(email) in Edit Project.")
+            }
+            let url = try JiraIssues.siteURL(site)
+            if let executable = atlassianMCP {
+                // Its write tools, which a task source's own server leaves off.
+                let connection = AtlassianMCP.connection(executable: executable, site: url, email: email, token: token, readOnly: false)
+                return JiraMCPWriter(call: { tool, arguments in
+                    try await connection.connect(timeout: .seconds(30))
+                    return try await connection.call(tool, arguments: arguments)
+                }, stop: { await connection.stop() })
+            }
+            return JiraRESTWriter(site: url, email: email, token: token, transport: transport)
+        }
+    }
+}
+
+// MARK: GitHub
+
+/// A comment on the issue or pull request, and for an issue, closing it as completed.
+struct GitHubWriter: ItemWriter {
+    let api: GitHubAPI
+    /// Issues close; pull requests are only commented on, their merge is the user's.
+    let closes: Bool
+    var trackerName: String { "GitHub" }
+
+    func outcomes(of reference: String) async throws -> [TrackerOutcome] {
+        closes ? [TrackerOutcome(id: "close", name: String(localized: "Close as completed"), isDone: true)] : []
+    }
+
+    func report(_ reference: String, comment: String, outcome: TrackerOutcome?) async throws {
+        guard let number = number(in: reference) else { throw TaskSourceError("“\(reference)” isn’t an issue of \(api.repository).") }
+        if !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            _ = try await api.client.post("repos/\(api.repository)/issues/\(number)/comments", body: ["body": comment])
+        }
+        if outcome?.id == "close" {
+            _ = try await api.client.patch("repos/\(api.repository)/issues/\(number)", body: ["state": "closed", "state_reason": "completed"])
+        }
+    }
+}
+
+// MARK: Linear
+
+/// A comment, and the issue moved to one of its team's finished states.
+struct LinearWriter: ItemWriter {
+    let client: JSONClient
+    var trackerName: String { "Linear" }
+
+    init(apiKey: String, transport: @escaping HTTPTransport, api: URL = URL(string: "https://api.linear.app/graphql")!) {
+        client = JSONClient(base: api, headers: ["Authorization": apiKey], transport: transport, name: "Linear") { status in
+            status == 400 || status == 401 ? " Check the Linear API key in Settings." : ""
+        }
+    }
+
+    func outcomes(of reference: String) async throws -> [TrackerOutcome] {
+        let issue = try await issue(reference)
+        let states = (((issue["team"] as? [String: Any])?["states"] as? [String: Any])?["nodes"] as? [[String: Any]]) ?? []
+        // Finished ones first, completed before canceled; the others after them.
+        let order = ["completed": 0, "canceled": 1, "started": 2, "unstarted": 3, "backlog": 4, "triage": 5]
+        return states.sorted { order[$0["type"] as? String ?? "", default: 9] < order[$1["type"] as? String ?? "", default: 9] }
+            .compactMap { state in
+                guard let id = state["id"] as? String, let name = state["name"] as? String else { return nil }
+                return TrackerOutcome(id: id, name: name, isDone: state["type"] as? String == "completed")
+            }
+    }
+
+    func report(_ reference: String, comment: String, outcome: TrackerOutcome?) async throws {
+        let id = try await issue(reference)["id"] as? String ?? reference
+        if !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            _ = try await query("mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }",
+                                ["input": ["issueId": id, "body": comment]])
+        }
+        if let outcome {
+            _ = try await query("mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }",
+                                ["id": id, "input": ["stateId": outcome.id]])
+        }
+    }
+
+    private func issue(_ reference: String) async throws -> [String: Any] {
+        let data = try await query("query($id: String!) { issue(id: $id) { id team { states { nodes { id name type } } } } }", ["id": reference])
+        guard let issue = data["issue"] as? [String: Any] else { throw TaskSourceError("Linear has no issue \(reference).") }
+        return issue
+    }
+
+    private func query(_ text: String, _ variables: [String: Any]) async throws -> [String: Any] {
+        let answer = try await client.post("", body: ["query": text, "variables": variables]) as? [String: Any] ?? [:]
+        if let errors = answer["errors"] as? [[String: Any]], let first = errors.first {
+            throw TaskSourceError("Linear: \(first["message"] as? String ?? "the request failed").")
+        }
+        return answer["data"] as? [String: Any] ?? [:]
+    }
+}
+
+// MARK: Jira
+
+/// Words of a finished status, to suggest that transition first.
+private let doneWords = ["done", "closed", "resolved", "complete", "готово", "закрыт", "решен", "решён", "выполнен"]
+
+private func isDoneName(_ name: String) -> Bool {
+    let lower = name.lowercased()
+    return doneWords.contains { lower.contains($0) }
+}
+
+/// Through atlassian-mcp's write tools: jira_get_transitions, jira_add_comment, jira_transition_issue.
+struct JiraMCPWriter: ItemWriter {
+    let call: MCPToolCall
+    var stop: @Sendable () async -> Void = {}
+    var trackerName: String { "Jira" }
+
+    func outcomes(of reference: String) async throws -> [TrackerOutcome] {
+        let result = try await call("jira_get_transitions", .object(["issue_key": .string(reference)]))
+        guard !result.isError else { throw TaskSourceError("atlassian-mcp: " + result.content) }
+        let transitions = try JSONSerialization.jsonObject(with: Data(result.content.utf8)) as? [[String: Any]] ?? []
+        return transitions.compactMap { transition in
+            let id = (transition["id"] as? String) ?? (transition["id"] as? Int).map(String.init)
+            guard let id, let name = transition["name"] as? String else { return nil }
+            let to = transition["to_status"] as? String
+            return TrackerOutcome(id: id, name: to.map { $0 == name ? name : "\(name) → \($0)" } ?? name, isDone: isDoneName(to ?? name))
+        }
+    }
+
+    func report(_ reference: String, comment: String, outcome: TrackerOutcome?) async throws {
+        let text = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        let result: ToolResult
+        if let outcome {
+            var arguments: [String: JSONValue] = ["issue_key": .string(reference), "transition_id": .string(outcome.id)]
+            if !text.isEmpty { arguments["comment"] = .string(text) }
+            result = try await call("jira_transition_issue", .object(arguments))
+        } else if !text.isEmpty {
+            result = try await call("jira_add_comment", .object(["issue_key": .string(reference), "comment": .string(text)]))
+        } else {
+            return
+        }
+        if result.isError {
+            // An older atlassian-mcp has no write tools.
+            let unknown = result.content.localizedCaseInsensitiveContains("not found") || result.content.localizedCaseInsensitiveContains("unknown tool")
+            throw TaskSourceError(unknown ? "This atlassian-mcp can’t write to Jira; install a newer one." : "atlassian-mcp: " + result.content)
+        }
+    }
+
+    func close() async { await stop() }
+}
+
+/// Jira's REST API directly, where atlassian-mcp isn't installed.
+struct JiraRESTWriter: ItemWriter {
+    let client: JSONClient
+    var trackerName: String { "Jira" }
+
+    init(site: URL, email: String, token: String, transport: @escaping HTTPTransport) {
+        let credentials = Data("\(email):\(token)".utf8).base64EncodedString()
+        client = JSONClient(base: site, headers: ["Authorization": "Basic \(credentials)"], transport: transport, name: "Jira") { status in
+            status == 401 || status == 403 ? " Check the email and the Jira API token." : ""
+        }
+    }
+
+    func outcomes(of reference: String) async throws -> [TrackerOutcome] {
+        let found = try await client.get("rest/api/3/issue/\(reference)/transitions") as? [String: Any]
+        return (found?["transitions"] as? [[String: Any]] ?? []).compactMap { transition in
+            guard let id = transition["id"] as? String, let name = transition["name"] as? String else { return nil }
+            let to = (transition["to"] as? [String: Any])
+            let category = (to?["statusCategory"] as? [String: Any])?["key"] as? String
+            let toName = to?["name"] as? String
+            return TrackerOutcome(id: id, name: toName.map { $0 == name ? name : "\(name) → \($0)" } ?? name,
+                                  isDone: category.map { $0 == "done" } ?? isDoneName(toName ?? name))
+        }
+    }
+
+    func report(_ reference: String, comment: String, outcome: TrackerOutcome?) async throws {
+        let text = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty {
+            _ = try await client.post("rest/api/3/issue/\(reference)/comment", body: ["body": Self.document(text)])
+        }
+        if let outcome {
+            _ = try await client.post("rest/api/3/issue/\(reference)/transitions", body: ["transition": ["id": outcome.id]])
+        }
+    }
+
+    /// Plain text as an Atlassian document: paragraphs on blank lines, line breaks kept.
+    static func document(_ text: String) -> [String: Any] {
+        let paragraphs: [[String: Any]] = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n\n")
+            .map { $0.trimmingCharacters(in: .newlines) }.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            .map { block in
+                var content: [[String: Any]] = []
+                for (index, line) in block.components(separatedBy: "\n").enumerated() {
+                    if index > 0 { content.append(["type": "hardBreak"]) }
+                    if !line.isEmpty { content.append(["type": "text", "text": line]) }
+                }
+                return ["type": "paragraph", "content": content]
+            }
+        return ["type": "doc", "version": 1, "content": paragraphs]
+    }
+}

@@ -146,7 +146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for (agent, model, input, output) in [(lead, "gpt-5", 182_000, 9_400), ("scout", "gemini-flash-latest", 64_000, 1_200), ("review", "gpt-5-mini", 21_000, 2_100)] {
             try database.usage.record(UsageRecord(projectID: project.id, taskID: task.id, agentID: agent, provider: "openAI", model: model, inputTokens: input, outputTokens: output))
         }
-        let goal = try database.tasks.add(ProjectTask(projectID: project.id, title: "Task sources: GitHub issues", details: "Issues with the label ai-studio become tasks of the project."))
+        let goal = try database.tasks.add(ProjectTask(projectID: project.id, title: "Task sources: GitHub issues", details: "Issues with the label ai-studio become tasks of the project.",
+                                                      source: .item(source: configured.taskSources[0].id, reference: "ai-da-tech/ai-studio#42", url: "https://github.com/ai-da-tech/ai-studio/issues/42")))
         try database.tasks.handOff(goal.id, to: "lead", note: "Plan it and see it through.")
         try database.tasks.setStatus(.running, of: goal.id)
         let source = try database.tasks.add(ProjectTask(projectID: project.id, title: "GitHub issues MCP server", details: "List and watch issues with a label.", parentID: goal.id))

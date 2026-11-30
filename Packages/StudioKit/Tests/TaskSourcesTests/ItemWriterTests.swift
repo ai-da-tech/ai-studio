@@ -1,0 +1,96 @@
+import AgentKit
+import Foundation
+import Synchronization
+import Testing
+@testable import TaskSources
+
+/// Records each request and answers from a table by method and path.
+private final class Recorder: Sendable {
+    let requests = Mutex<[(method: String, path: String, body: Data)]>([])
+    let answers: [String: Data]
+
+    init(_ answers: [String: Any]) { self.answers = answers.mapValues { try! JSONSerialization.data(withJSONObject: $0) } }
+
+    var transport: HTTPTransport {
+        { request in
+            let body = request.httpBody ?? Data()
+            let method = request.httpMethod ?? "GET"
+            let path = request.url!.path
+            self.requests.withLock { $0.append((method, path, body)) }
+            let answer = self.answers["\(method) \(path)"] ?? Data("{}".utf8)
+            return (answer, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+    }
+
+    var calls: [String] { requests.withLock { $0.map { "\($0.method) \($0.path)" } } }
+    func body(_ index: Int) -> [String: Any] {
+        let data = requests.withLock { $0[index].body }
+        return (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+    }
+}
+
+struct ItemWriterTests {
+    @Test func gitHubCommentsAndClosesIssuesButOnlyCommentsOnPullRequests() async throws {
+        let github = Recorder([:])
+        let issues = GitHubWriter(api: GitHubAPI(repository: "acme/app", token: "t", transport: github.transport), closes: true)
+        let close = try #require(try await issues.outcomes(of: "acme/app#12").first)
+        try await issues.report("acme/app#12", comment: "Fixed in #7.", outcome: close)
+        #expect(github.calls == ["POST /repos/acme/app/issues/12/comments", "PATCH /repos/acme/app/issues/12"])
+        #expect(github.body(0)["body"] as? String == "Fixed in #7.")
+        #expect(github.body(1)["state"] as? String == "closed" && github.body(1)["state_reason"] as? String == "completed")
+
+        let pulls = GitHubWriter(api: GitHubAPI(repository: "acme/app", token: "t", transport: github.transport), closes: false)
+        #expect(try await pulls.outcomes(of: "acme/app#7").isEmpty)
+    }
+
+    @Test func linearOffersFinishedStatesFirstAndMovesTheIssue() async throws {
+        let issue: [String: Any] = ["data": ["issue": ["id": "uuid-1", "team": ["states": ["nodes": [
+            ["id": "s1", "name": "In Progress", "type": "started"],
+            ["id": "s2", "name": "Canceled", "type": "canceled"],
+            ["id": "s3", "name": "Done", "type": "completed"],
+        ]]]]]]
+        let linear = Recorder(["POST /graphql": issue])
+        let writer = LinearWriter(apiKey: "k", transport: linear.transport)
+        let outcomes = try await writer.outcomes(of: "ENG-4")
+        #expect(outcomes.map(\.name) == ["Done", "Canceled", "In Progress"])
+        #expect(outcomes.first?.isDone == true)
+        try await writer.report("ENG-4", comment: "Shipped.", outcome: outcomes[0])
+        let count = linear.requests.withLock { $0.count }
+        let sent = (0..<count).map { (linear.body($0)["query"] as? String ?? "", linear.body($0)["variables"] as? [String: Any] ?? [:]) }.dropFirst().map { $0 }
+        #expect(sent.count == 3)
+        #expect(sent[1].0.contains("commentCreate") && (sent[1].1["input"] as? [String: Any])?["issueId"] as? String == "uuid-1")
+        #expect(sent[2].0.contains("issueUpdate") && (sent[2].1["input"] as? [String: Any])?["stateId"] as? String == "s3")
+    }
+
+    @Test func jiraRESTCommentsInADFAndTransitions() async throws {
+        let jira = Recorder(["GET /rest/api/3/issue/OPS-4/transitions": ["transitions": [
+            ["id": "21", "name": "Start", "to": ["name": "In Progress", "statusCategory": ["key": "indeterminate"]]],
+            ["id": "31", "name": "Done", "to": ["name": "Done", "statusCategory": ["key": "done"]]],
+        ]]])
+        let writer = JiraRESTWriter(site: URL(string: "https://acme.atlassian.net")!, email: "me@acme.com", token: "t", transport: jira.transport)
+        let outcomes = try await writer.outcomes(of: "OPS-4")
+        #expect(outcomes.map(\.name) == ["Start → In Progress", "Done"])
+        #expect(outcomes.map(\.isDone) == [false, true])
+        try await writer.report("OPS-4", comment: "Done.\nPR: x", outcome: outcomes[1])
+        #expect(jira.calls.suffix(2) == ["POST /rest/api/3/issue/OPS-4/comment", "POST /rest/api/3/issue/OPS-4/transitions"])
+        let paragraph = ((jira.body(1)["body"] as? [String: Any])?["content"] as? [[String: Any]])?.first
+        #expect((paragraph?["content"] as? [[String: Any]])?.map { $0["type"] as? String } == ["text", "hardBreak", "text"])
+        #expect((jira.body(2)["transition"] as? [String: Any])?["id"] as? String == "31")
+    }
+
+    @Test func jiraThroughTheServerTransitionsWithTheComment() async throws {
+        let calls = Mutex<[String]>([])
+        let writer = JiraMCPWriter(call: { tool, arguments in
+            calls.withLock { $0.append("\(tool) \(arguments["transition_id"]?.stringValue ?? "-") \(arguments["comment"]?.stringValue ?? "-")") }
+            if tool == "jira_get_transitions" {
+                return ToolResult(#"[{"id":"21","name":"Start","to_status":"In Progress"},{"id":"31","name":"Close","to_status":"Готово"}]"#)
+            }
+            return ToolResult(#"{"issue_key":"OPS-4"}"#)
+        })
+        let outcomes = try await writer.outcomes(of: "OPS-4")
+        #expect(outcomes.map(\.isDone) == [false, true], "a Russian Jira's Готово counts as done")
+        try await writer.report("OPS-4", comment: "Сделано.", outcome: outcomes[1])
+        try await writer.report("OPS-4", comment: "Only a note.", outcome: nil)
+        #expect(calls.withLock { $0 } == ["jira_get_transitions - -", "jira_transition_issue 31 Сделано.", "jira_add_comment - Only a note."])
+    }
+}

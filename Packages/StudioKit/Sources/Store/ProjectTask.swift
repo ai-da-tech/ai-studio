@@ -87,6 +87,8 @@ public struct TaskEntry: Identifiable, Hashable, Sendable, Codable {
         case status(TaskStatus)
         /// The accepted changes went out as a commit on `branch`, with its pull request when one was opened.
         case published(branch: String, commit: String, pullRequest: URL?)
+        /// The tracker the task came from was answered: a comment, and the item moved to `outcome` if it was.
+        case reported(tracker: String, outcome: String?)
     }
 
     public var id: UUID
@@ -131,6 +133,8 @@ extension ProjectTask {
                 history.append(note.isEmpty ? "- \(who)." : "- \(who): \(Self.clip(note, 600))")
             case .status(let status):
                 history.append("- The status became \(status.rawValue).")
+            case .reported(let tracker, let outcome):
+                history.append("- \(tracker) was told how the task ended" + (outcome.map { "; the item moved to \($0)." } ?? "."))
             case .published(let branch, let commit, let pullRequest):
                 history.append("- The accepted changes were committed (\(commit.prefix(7))) and pushed to the branch \(branch)" + (pullRequest.map { "; pull request \($0.absoluteString)." } ?? "."))
             }

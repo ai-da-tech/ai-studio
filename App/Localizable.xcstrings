@@ -6507,6 +6507,176 @@
           }
         }
       }
+    },
+    "A comment on %@ with how the task ended, and the item moved on if you choose": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Комментарий в %@ о том, чем закончилась задача, и перевод задачи дальше, если выберете"
+          }
+        }
+      }
+    },
+    "Comment": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Комментарий"
+          }
+        }
+      }
+    },
+    "Commented in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Комментарий в %@"
+          }
+        }
+      }
+    },
+    "Done Without Reporting": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово без ответа"
+          }
+        }
+      }
+    },
+    "Only comment": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только комментарий"
+          }
+        }
+      }
+    },
+    "Report back when a task is done": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отвечать в трекер, когда задача готова"
+          }
+        }
+      }
+    },
+    "Report to the Tracker": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответ в трекер"
+          }
+        }
+      }
+    },
+    "Report to the Tracker…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответить в трекер…"
+          }
+        }
+      }
+    },
+    "Reported to %@ and moved to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответ в %1$@, задача переведена в «%2$@»"
+          }
+        }
+      }
+    },
+    "Send Comment": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить комментарий"
+          }
+        }
+      }
+    },
+    "Send and Move": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить и перевести"
+          }
+        }
+      }
+    },
+    "The task’s source is gone from the project.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источника этой задачи в проекте больше нет."
+          }
+        }
+      }
+    },
+    "Then": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Затем"
+          }
+        }
+      }
+    },
+    "This source has nothing to answer.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этому источнику нечего отвечать."
+          }
+        }
+      }
+    },
+    "Tracker": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Трекер"
+          }
+        }
+      }
+    },
+    "“Done” first offers a comment with how it ended, and closing or moving the item; nothing is sent until you confirm.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Готово» сначала предлагает комментарий об итоге и закрытие или перевод задачи; ничего не отправляется без вашего подтверждения."
+          }
+        }
+      }
+    },
+    "Close as completed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть как выполненную"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -80,11 +80,11 @@ public enum AtlassianMCP {
             .first { FileManager.default.isExecutableFile(atPath: $0.path(percentEncoded: false)) }
     }
 
-    /// The server for one Jira site and user, read-only: a task source only reads.
-    static func connection(executable: URL, site: URL, email: String, token: String) -> MCPConnection {
+    /// The server for one Jira site and user: read-only for a task source, with its write tools for a report.
+    static func connection(executable: URL, site: URL, email: String, token: String, readOnly: Bool = true) -> MCPConnection {
         MCPConnection(config: MCPServerConfig(name: "atlassian", transport: .stdio(
             command: executable.path(percentEncoded: false), args: ["stdio"],
-            env: ["JIRA_URL": site.absoluteString, "JIRA_USERNAME": email, "JIRA_API_TOKEN": token, "READ_ONLY_MODE": "true"]
+            env: ["JIRA_URL": site.absoluteString, "JIRA_USERNAME": email, "JIRA_API_TOKEN": token, "READ_ONLY_MODE": readOnly ? "true" : "false"]
         )))
     }
 }

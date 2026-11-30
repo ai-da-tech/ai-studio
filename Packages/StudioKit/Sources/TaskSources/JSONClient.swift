@@ -51,7 +51,11 @@ struct JSONClient: Sendable {
         try await send(path, query: [], body: try JSONSerialization.data(withJSONObject: body))
     }
 
-    private func send(_ path: String, query: [URLQueryItem], body: Data?) async throws -> Any {
+    func patch(_ path: String, body: Any) async throws -> Any {
+        try await send(path, query: [], body: try JSONSerialization.data(withJSONObject: body), method: "PATCH")
+    }
+
+    private func send(_ path: String, query: [URLQueryItem], body: Data?, method: String = "POST") async throws -> Any {
         var components = URLComponents(url: path.isEmpty ? base : base.appending(path: path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { components.queryItems = query }
         var request = URLRequest(url: components.url!)
@@ -59,7 +63,7 @@ struct JSONClient: Sendable {
         request.setValue("AI-Studio", forHTTPHeaderField: "User-Agent")
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
         if let body {
-            request.httpMethod = "POST"
+            request.httpMethod = method
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
