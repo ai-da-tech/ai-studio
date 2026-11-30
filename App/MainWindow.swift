@@ -110,7 +110,8 @@ struct MainWindow: View {
                     chats: chats,
                     newProject: { showsNewProject = true },
                     editProject: { editedProject = $0 },
-                    newTask: { newTaskProject = $0 }
+                    newTask: { newTaskProject = $0 },
+                    hide: { withAnimation(.snappy) { showsSidebar = false } }
                 )
                     .frame(width: sidebarWidth)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -125,20 +126,25 @@ struct MainWindow: View {
         .navigationTitle(title)
         .toolbar(removing: .title)
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    withAnimation(.snappy) { showsSidebar.toggle() }
-                } label: {
-                    Label("Sidebar", systemImage: "sidebar.left")
+            // While the sidebar shows, its own header hides it; the toolbar's button brings it back.
+            if !showsSidebar {
+                ToolbarItem(placement: .navigation) {
+                    Button {
+                        withAnimation(.snappy) { showsSidebar = true }
+                    } label: {
+                        Label("Sidebar", systemImage: "sidebar.left")
+                    }
+                    .help("Show the sidebar (⌃⌘S)")
                 }
-                .keyboardShortcut("s", modifiers: [.control, .command])
-                .help("Show or hide the sidebar (⌃⌘S)")
             }
         }
         .frame(minWidth: 760, minHeight: 480)
         .background {
             Button("Open Command Palette") { showsPalette = true }
                 .keyboardShortcut("k")
+                .hidden()
+            Button("Show or Hide the Sidebar") { withAnimation(.snappy) { showsSidebar.toggle() } }
+                .keyboardShortcut("s", modifiers: [.control, .command])
                 .hidden()
         }
         .sheet(isPresented: $showsPalette) {
@@ -296,12 +302,13 @@ private struct Sidebar: View {
     let newProject: () -> Void
     let editProject: (Project) -> Void
     let newTask: (Project) -> Void
+    let hide: () -> Void
     @State private var collapsed: Set<Project.ID> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 44)
-            SidebarBrand()
+            SidebarBrand(hide: hide)
             List(selection: Binding($selection)) {
                 Section {
                     row(.inbox)
@@ -591,13 +598,17 @@ private struct ActivityCard: View {
 
 /// The product's name atop the sidebar: by day on a card of the ai-da sky, by night plain, as JetBrains' own.
 private struct SidebarBrand: View {
+    let hide: () -> Void
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let onSky = colorScheme == .light
         HStack(spacing: 10) {
-            HaloMark(ink: onSky ? .white : StudioColor.ink, spark: onSky ? Color(hex: 0x0E1440) : StudioColor.spark)
-                .frame(width: 22, height: 22)
+            // The app's own icon, the ai-da brand's.
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 26, height: 26)
+                .accessibilityHidden(true)
             // The product name, rounded like the letters of the ai-da mark.
             Text(verbatim: "ai studio")
                 .font(.system(.title3, design: .rounded, weight: .semibold))
@@ -606,6 +617,13 @@ private struct SidebarBrand: View {
             Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                 .font(.caption2)
                 .foregroundStyle(onSky ? AnyShapeStyle(.white.opacity(0.75)) : AnyShapeStyle(.tertiary))
+            Button(action: hide) {
+                Image(systemName: "sidebar.left")
+                    .foregroundStyle(onSky ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+            }
+            .buttonStyle(.borderless)
+            .help("Hide the sidebar (⌃⌘S)")
+            .accessibilityLabel("Hide the sidebar")
         }
         .padding(.horizontal, onSky ? 12 : 16)
         .padding(.vertical, onSky ? 11 : 0)

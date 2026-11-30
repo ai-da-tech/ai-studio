@@ -7657,6 +7657,46 @@
           }
         }
       }
+    },
+    "Show the sidebar (⌃⌘S)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать боковую панель (⌃⌘S)"
+          }
+        }
+      }
+    },
+    "Hide the sidebar (⌃⌘S)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть боковую панель (⌃⌘S)"
+          }
+        }
+      }
+    },
+    "Hide the sidebar": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть боковую панель"
+          }
+        }
+      }
+    },
+    "Show or Hide the Sidebar": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать или скрыть боковую панель"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
