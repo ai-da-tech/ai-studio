@@ -56,6 +56,19 @@ struct ChatView<History: View>: View {
         .onAppear {
             voice.watchFnKey()
             composerFocused = true
+            #if DEBUG
+            // `-StudioDictate YES` starts and stops dictation a few times by itself, to reproduce its faults.
+            if UserDefaults.standard.bool(forKey: "StudioDictate") {
+                Task {
+                    for _ in 0..<3 {
+                        try? await Task.sleep(for: .seconds(2))
+                        voice.toggle()
+                        try? await Task.sleep(for: .seconds(3))
+                        voice.toggle()
+                    }
+                }
+            }
+            #endif
         }
         .onDisappear {
             voice.stop()
@@ -119,23 +132,8 @@ struct ChatView<History: View>: View {
             .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(voice.isListening ? StudioColor.failure.opacity(0.6) : StudioColor.hairline))
             HStack(spacing: 12) {
-                Menu {
-                    ForEach(agents) { agent in
-                        Button {
-                            session.agent = agent
-                        } label: {
-                            Text(verbatim: "@\(agent.id)")
-                            Text(verbatim: session.policy(agent).model)
-                        }
-                    }
-                } label: {
-                    ComposerAgentLabel(agentID: session.agent.id, model: session.policy(session.agent).model, canChange: agents.count > 1)
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .fixedSize()
-                .disabled(session.isRunning || agents.count < 2)
-                .help(agents.count > 1 ? "Who answers; type @name to switch" : "Who answers")
+                AgentAndModelMenu(session: session, agents: agents)
+                    .id(session.agent.id)
                 AllowAllToggle(session: session)
                 MissingKeyNote(provider: session.policy(session.agent).provider)
                 Spacer()
@@ -375,5 +373,65 @@ private struct MissingKeyNote: View {
             .buttonStyle(.plain)
             .help("Agents on this provider can’t answer until its key is added in Settings → Providers")
         }
+    }
+}
+
+/// Who answers and on which model, under the message field: the agents, and every provider with a key, each
+/// with its model. A model picked here becomes the agent's own; a project team's agents keep their team's.
+private struct AgentAndModelMenu: View {
+    let session: AgentSession
+    let agents: [AgentProfile]
+    @AppStorage private var providerID: String
+    @AppStorage private var modelID: String
+    @AppStorage(ProviderSettings.providerKey) private var commonProviderID = ProviderKind.openAI.rawValue
+    @Environment(\.openSettings) private var openSettings
+
+    init(session: AgentSession, agents: [AgentProfile]) {
+        self.session = session
+        self.agents = agents
+        _providerID = AppStorage(wrappedValue: "", ProviderSettings.agentProviderKey(session.agent.id))
+        _modelID = AppStorage(wrappedValue: "", ProviderSettings.agentModelKey(session.agent.id))
+    }
+
+    /// Built-in agents take a model from here; a team's are set in the team.
+    private var choosesModel: Bool { AgentProfile.builtIn.contains { $0.id == session.agent.id } }
+
+    var body: some View {
+        // Read so the label follows a change made here or in Settings.
+        let _ = (providerID, modelID, commonProviderID)
+        Menu {
+            if agents.count > 1 {
+                Section("Who answers") {
+                    ForEach(agents) { agent in
+                        Toggle(isOn: Binding(get: { session.agent.id == agent.id }, set: { if $0 { session.agent = agent } })) {
+                            Text(verbatim: "@\(agent.id)")
+                            Text(verbatim: session.policy(agent).model)
+                        }
+                    }
+                }
+            }
+            if choosesModel {
+                Section("Model") {
+                    Toggle(isOn: Binding(get: { providerID.isEmpty }, set: { if $0 { providerID = ""; modelID = "" } })) {
+                        Text("As in Settings")
+                        Text(verbatim: "\(ProviderSettings.provider.title) · \(ProviderSettings.model(for: ProviderSettings.provider))")
+                    }
+                    ForEach(ProviderKind.allCases.filter(\.isReady)) { kind in
+                        Toggle(isOn: Binding(get: { providerID == kind.rawValue }, set: { if $0 { providerID = kind.rawValue; modelID = "" } })) {
+                            Text(verbatim: kind.title)
+                            Text(verbatim: ProviderSettings.model(for: kind))
+                        }
+                    }
+                    Button("Add a Key…", systemImage: "key") { openSettings() }
+                }
+            }
+        } label: {
+            ComposerAgentLabel(agentID: session.agent.id, model: session.policy(session.agent).model, canChange: agents.count > 1 || choosesModel)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .disabled(session.isRunning)
+        .help("Who answers and on which model; type @name to switch agents")
     }
 }

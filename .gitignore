@@ -8,3 +8,4 @@ xcuserdata/
 .env
 .env.*
 dist/
+/build-asan/

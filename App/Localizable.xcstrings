@@ -7227,6 +7227,36 @@
           }
         }
       }
+    },
+    "No microphone is available.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Микрофон недоступен."
+          }
+        }
+      }
+    },
+    "Add a Key…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить ключ…"
+          }
+        }
+      }
+    },
+    "Who answers and on which model; type @name to switch agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто отвечает и на какой модели; напишите @имя, чтобы сменить агента"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
