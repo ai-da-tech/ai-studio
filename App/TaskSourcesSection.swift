@@ -143,7 +143,7 @@ private struct TaskSourceRow: View {
             if let jiraTokenNote {
                 Text(verbatim: jiraTokenNote).font(.caption).foregroundStyle(.secondary)
             }
-            AtlassianMCPStatus(purpose: "issues are read through it")
+            MCPProgramStatus(setup: .atlassian, purpose: "issues are read through it")
         case .gitlabIssues(let server, let project):
             gitLabFields(server: server, project: project) { .gitlabIssues(server: $0, project: $1) }
         case .gitlabMergeRequests(let server, let project):

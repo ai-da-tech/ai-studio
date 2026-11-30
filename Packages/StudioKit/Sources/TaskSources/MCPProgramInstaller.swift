@@ -2,11 +2,31 @@ import CryptoKit
 import Foundation
 import Synchronization
 
-/// Puts atlassian-mcp into AI Studio's own folder: the release archive for this Mac from GitHub, checked against
-/// its SHA-256, or, before there is a release, a build from source with the Rust toolchain on this Mac.
-public enum AtlassianMCPInstaller {
-    public static let repository = "rtmo0/mcp-atlassian"
+/// An MCP server program from a GitHub repository whose releases hold `<command>-<tag>-<target>.tar.gz` archives
+/// with their `.sha256`, and which `cargo install --git` can build.
+public struct MCPProgram: Sendable, Hashable {
+    public let repository: String
+    public let command: String
 
+    public init(repository: String, command: String) {
+        self.repository = repository
+        self.command = command
+    }
+
+    public static let atlassian = MCPProgram(repository: "rtmo0/mcp-atlassian", command: "atlassian-mcp")
+    public static let kubernetes = MCPProgram(repository: "rtmo0/mcp-k8s", command: "k8s-mcp")
+
+    /// Where it is installed: AI Studio's own folder first, then where cargo, Homebrew and pipx put programs.
+    public func installed() -> URL? {
+        let folders = [MCPProgramInstaller.folder.path(percentEncoded: false), "\(NSHomeDirectory())/.cargo/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(NSHomeDirectory())/.local/bin"]
+        return folders.map { URL(filePath: $0).appending(path: command) }
+            .first { FileManager.default.isExecutableFile(atPath: $0.path(percentEncoded: false)) }
+    }
+}
+
+/// Puts an MCP program into AI Studio's own folder: the release archive for this Mac from GitHub, checked against
+/// its SHA-256, or, before there is a release, a build from source with the Rust toolchain on this Mac.
+public enum MCPProgramInstaller {
     /// `~/Library/Application Support/AI Studio/bin`, where AI Studio also looks for MCP servers' programs.
     public static var folder: URL { URL.applicationSupportDirectory.appending(path: "AI Studio/bin") }
 
@@ -16,22 +36,22 @@ public enum AtlassianMCPInstaller {
     }
 
     /// Installs it unless it is there already; returns the program.
-    public static func install(transport: @escaping HTTPTransport = urlSessionTransport, progress: @Sendable (Step) async -> Void = { _ in }) async throws -> URL {
-        if let found = AtlassianMCP.installed() { return found }
+    public static func install(_ program: MCPProgram, transport: @escaping HTTPTransport = urlSessionTransport, progress: @Sendable (Step) async -> Void = { _ in }) async throws -> URL {
+        if let found = program.installed() { return found }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let target = folder.appending(path: AtlassianMCP.command)
-        if let asset = try await latestAsset(transport: transport) {
+        let target = folder.appending(path: program.command)
+        if let asset = try await latestAsset(of: program, transport: transport) {
             await progress(.downloading)
-            try await download(asset, to: target, transport: transport)
+            try await download(asset, named: program.command, to: target, transport: transport)
             return target
         }
         guard let cargo = cargo() else {
-            throw TaskSourceError("atlassian-mcp has no release for this Mac yet, and building it needs Rust: install it from rustup.rs, then try again.")
+            throw TaskSourceError("\(program.command) has no release for this Mac yet, and building it needs Rust: install it from rustup.rs, then try again.")
         }
         await progress(.building)
-        try await build(with: cargo)
+        try await build(program, with: cargo)
         guard FileManager.default.isExecutableFile(atPath: target.path(percentEncoded: false)) else {
-            throw TaskSourceError("The build finished without atlassian-mcp.")
+            throw TaskSourceError("The build finished without \(program.command).")
         }
         return target
     }
@@ -52,8 +72,8 @@ public enum AtlassianMCPInstaller {
         #endif
     }
 
-    static func latestAsset(transport: @escaping HTTPTransport) async throws -> Asset? {
-        var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!)
+    static func latestAsset(of program: MCPProgram, transport: @escaping HTTPTransport) async throws -> Asset? {
+        var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(program.repository)/releases/latest")!)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("AI-Studio", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await transport(request)
@@ -78,7 +98,7 @@ public enum AtlassianMCPInstaller {
         return digest.flatMap { $0.count == 64 && $0.allSatisfy(\.isHexDigit) ? $0 : nil }
     }
 
-    static func download(_ asset: Asset, to target: URL, transport: @escaping HTTPTransport) async throws {
+    static func download(_ asset: Asset, named command: String, to target: URL, transport: @escaping HTTPTransport) async throws {
         let (archive, response) = try await transport(URLRequest(url: asset.archive))
         guard response.statusCode == 200 else { throw TaskSourceError("\(response.statusCode) downloading \(asset.archive.lastPathComponent).") }
         if let checksum = asset.checksum {
@@ -88,7 +108,7 @@ public enum AtlassianMCPInstaller {
                 throw TaskSourceError("\(asset.archive.lastPathComponent) doesn’t match its SHA-256; nothing was installed.")
             }
         }
-        let work = FileManager.default.temporaryDirectory.appending(path: "atlassian-mcp-\(UUID().uuidString)")
+        let work = FileManager.default.temporaryDirectory.appending(path: "\(command)-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: work) }
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         let file = work.appending(path: "archive.tar.gz")
@@ -96,8 +116,8 @@ public enum AtlassianMCPInstaller {
         try await run(URL(filePath: "/usr/bin/tar"), ["-xzf", file.path(percentEncoded: false), "-C", work.path(percentEncoded: false)], environment: [:])
         // The archive holds a folder named after itself with the program in it.
         guard let program = FileManager.default.enumerator(at: work, includingPropertiesForKeys: nil)?
-            .compactMap({ $0 as? URL }).first(where: { $0.lastPathComponent == AtlassianMCP.command }) else {
-            throw TaskSourceError("\(asset.archive.lastPathComponent) has no atlassian-mcp in it.")
+            .compactMap({ $0 as? URL }).first(where: { $0.lastPathComponent == command }) else {
+            throw TaskSourceError("\(asset.archive.lastPathComponent) has no \(command) in it.")
         }
         try? FileManager.default.removeItem(at: target)
         try FileManager.default.moveItem(at: program, to: target)
@@ -117,11 +137,11 @@ public enum AtlassianMCPInstaller {
             .first { FileManager.default.isExecutableFile(atPath: $0.path(percentEncoded: false)) }
     }
 
-    private static func build(with cargo: URL) async throws {
+    private static func build(_ program: MCPProgram, with cargo: URL) async throws {
         // rustc sits next to cargo; cmake and the C compiler come from Homebrew and the system.
         let path = [cargo.deletingLastPathComponent().path(percentEncoded: false), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].joined(separator: ":")
         let root = folder.deletingLastPathComponent().path(percentEncoded: false)
-        try await run(cargo, ["install", "--locked", "--git", "https://github.com/\(repository)", "--root", root], environment: ["PATH": path, "HOME": NSHomeDirectory()])
+        try await run(cargo, ["install", "--locked", "--git", "https://github.com/\(program.repository)", "--root", root], environment: ["PATH": path, "HOME": NSHomeDirectory()])
     }
 
     /// Runs a program to its end; its output is the error when it fails.

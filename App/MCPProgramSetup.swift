@@ -4,12 +4,20 @@ import StudioArt
 import SwiftUI
 import TaskSources
 
-/// Whether atlassian-mcp is on this Mac, and installing it with one click.
+/// Whether one of the MCP programs (atlassian-mcp, k8s-mcp) is on this Mac, and installing it with one click.
 @MainActor @Observable
-final class AtlassianSetup {
-    static let shared = AtlassianSetup()
+final class MCPProgramSetup {
+    static let atlassian = MCPProgramSetup(.atlassian)
+    static let kubernetes = MCPProgramSetup(.kubernetes)
 
-    private(set) var installed: URL? = AtlassianMCP.installed()
+    let program: MCPProgram
+    private(set) var installed: URL?
+
+    private init(_ program: MCPProgram) {
+        self.program = program
+        installed = program.installed()
+    }
+
     private(set) var step: String?
     private(set) var errorMessage: String?
 
@@ -19,7 +27,7 @@ final class AtlassianSetup {
         step = String(localized: "Looking for a release…")
         Task {
             do {
-                installed = try await AtlassianMCPInstaller.install(progress: { step in
+                installed = try await MCPProgramInstaller.install(program, progress: { step in
                     await MainActor.run {
                         self.step = switch step {
                         case .downloading: String(localized: "Downloading…")
@@ -33,7 +41,10 @@ final class AtlassianSetup {
             step = nil
         }
     }
+}
 
+/// Sharing the Jira account between the Atlassian MCP server and the Jira task source.
+enum AtlassianSetup {
     /// The Jira token of a project's Atlassian MCP server for this site and account, if it has one.
     static func jiraToken(in servers: [MCPServerConfig], site: String, email: String) -> String? {
         let host = URL(string: site.hasPrefix("http") ? site : "https://" + site)?.host()
@@ -57,9 +68,9 @@ final class AtlassianSetup {
     }
 }
 
-/// atlassian-mcp's state: where it is, or a button that installs it.
-struct AtlassianMCPStatus: View {
-    var setup = AtlassianSetup.shared
+/// An MCP program's state: where it is, or a button that installs it.
+struct MCPProgramStatus: View {
+    let setup: MCPProgramSetup
     /// What it is used for here, after "Installed".
     let purpose: LocalizedStringKey
 
@@ -67,14 +78,14 @@ struct AtlassianMCPStatus: View {
         VStack(alignment: .leading, spacing: 4) {
             if let installed = setup.installed {
                 Label {
-                    Text("atlassian-mcp is installed — \(Text(purpose))")
+                    Text("\(Text(verbatim: setup.program.command)) is installed — \(Text(purpose))")
                 } icon: {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(StudioColor.success)
                 }
                 .help(Text(verbatim: installed.path(percentEncoded: false)))
             } else {
                 HStack {
-                    Label("atlassian-mcp isn’t installed", systemImage: "shippingbox")
+                    Label("\(Text(verbatim: setup.program.command)) isn’t installed", systemImage: "shippingbox")
                         .foregroundStyle(StudioColor.waiting)
                     Spacer()
                     if let step = setup.step {

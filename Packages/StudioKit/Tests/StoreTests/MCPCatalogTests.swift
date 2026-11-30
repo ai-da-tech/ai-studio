@@ -7,8 +7,16 @@ private func preset(_ id: String) throws -> MCPPreset {
 }
 
 @Test func theCatalogCoversTheAskedForSystems() {
-    #expect(Set(MCPCatalog.presets.map(\.id)) == ["github", "gitlab", "atlassian", "kafka", "mongodb", "postgres", "mysql", "mssql", "clickhouse", "redis", "s3"])
+    #expect(Set(MCPCatalog.presets.map(\.id)) == ["github", "gitlab", "atlassian", "kubernetes", "kafka", "mongodb", "postgres", "mysql", "mssql", "clickhouse", "redis", "s3"])
     #expect(Set(MCPCatalog.presets.map(\.id)).count == MCPCatalog.presets.count)
+}
+
+@Test func kubernetesRunsK8sMCPReadOnlyUnlessAllowed() throws {
+    let kubernetes = try preset("kubernetes")
+    let readOnly = try kubernetes.server(named: "k8s", values: ["command": "k8s-mcp", "KUBE_CONTEXTS_ALLOWED": "lime-yc-test"])
+    #expect(readOnly.transport == .stdio(command: "k8s-mcp", args: ["stdio"], env: ["KUBE_CONTEXTS_ALLOWED": "lime-yc-test"]))
+    let writable = try kubernetes.server(named: "k8s", values: ["command": "k8s-mcp", "READ_ONLY_MODE": "true"])
+    if case .stdio(_, _, let env) = writable.transport { #expect(env["READ_ONLY_MODE"] == "false") } else { Issue.record("not stdio") }
 }
 
 @Test func githubUsesTheHostedServerWithTheToken() throws {

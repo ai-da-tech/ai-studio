@@ -6478,26 +6478,6 @@
         }
       }
     },
-    "atlassian-mcp is installed — %@": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "atlassian-mcp установлен — %@"
-          }
-        }
-      }
-    },
-    "atlassian-mcp isn’t installed": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "atlassian-mcp не установлен"
-          }
-        }
-      }
-    },
     "issues are read through it": {
       "localizations": {
         "ru": {
@@ -6824,6 +6804,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Укажите сервер и проект в виде group/app."
+          }
+        }
+      }
+    },
+    "%@ is installed — %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ установлен — %2$@"
+          }
+        }
+      }
+    },
+    "%@ isn’t installed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не установлен"
+          }
+        }
+      }
+    },
+    "Infrastructure": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инфраструктура"
+          }
+        }
+      }
+    },
+    "agents get its cluster tools": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "агенты получают его инструменты для кластеров"
           }
         }
       }

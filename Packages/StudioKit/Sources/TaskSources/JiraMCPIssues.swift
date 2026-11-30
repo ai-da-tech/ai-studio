@@ -74,11 +74,7 @@ struct JiraMCPIssues: ItemReader {
 public enum AtlassianMCP {
     public static let command = "atlassian-mcp"
 
-    public static func installed() -> URL? {
-        let folders = [AtlassianMCPInstaller.folder.path(percentEncoded: false), "\(NSHomeDirectory())/.cargo/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(NSHomeDirectory())/.local/bin"]
-        return folders.map { URL(filePath: $0).appending(path: command) }
-            .first { FileManager.default.isExecutableFile(atPath: $0.path(percentEncoded: false)) }
-    }
+    public static func installed() -> URL? { MCPProgram.atlassian.installed() }
 
     /// The server for one Jira site and user: read-only for a task source, with its write tools for a report.
     static func connection(executable: URL, site: URL, email: String, token: String, readOnly: Bool = true) -> MCPConnection {

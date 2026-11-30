@@ -4,7 +4,7 @@ import Foundation
 /// variable names follow each server's own README (read 2026-11-23).
 public struct MCPPreset: Identifiable, Sendable {
     public enum Category: String, CaseIterable, Sendable {
-        case code, work, streaming, databases, storage
+        case code, work, infrastructure, streaming, databases, storage
     }
 
     /// Something the user fills in when adding the server.
@@ -66,7 +66,7 @@ public struct MCPPreset: Identifiable, Sendable {
 }
 
 public enum MCPCatalog {
-    public static let presets: [MCPPreset] = [github, gitlab, atlassian, kafka, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
+    public static let presets: [MCPPreset] = [github, gitlab, atlassian, kubernetes, kafka, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
 
     /// Environment variables from fields whose ids are the variable names.
     private static func environment(_ values: [String: String], _ names: [String]) -> [String: String] {
@@ -106,6 +106,25 @@ public enum MCPCatalog {
         .stdio(
             command: values["command"] ?? "atlassian-mcp", args: ["stdio"],
             env: environment(values, ["JIRA_URL", "JIRA_USERNAME", "JIRA_API_TOKEN", "CONFLUENCE_URL", "CONFLUENCE_USERNAME", "CONFLUENCE_API_TOKEN", "READ_ONLY_MODE"])
+        )
+    }
+
+    static let kubernetes = MCPPreset(
+        id: "kubernetes", name: "Kubernetes",
+        summary: "The clusters of your kubeconfig with k8s-mcp: pods and why they fail, logs, events and objects of any kind, read-only; scaling, rollout restarts and pod deletes when allowed. Limit it to test contexts unless you mean production.",
+        category: .infrastructure, needs: "k8s-mcp", docs: URL(string: "https://github.com/rtmo0/mcp-k8s")!,
+        fields: [
+            .init("command", "k8s-mcp binary", placeholder: "~/.cargo/bin/k8s-mcp", default: "k8s-mcp", required: true),
+            .init("KUBECONFIG", "Kubeconfig", placeholder: "~/.kube/config"),
+            .init("KUBE_CONTEXTS_ALLOWED", "Contexts allowed", placeholder: "my-test-cluster, my-dev-cluster; any when empty"),
+            .init("KUBE_CONTEXT", "Default context", placeholder: "The kubeconfig's current one when empty"),
+            .init("KUBE_NAMESPACES_FILTER", "Namespaces", placeholder: "shine, shine-test; any when empty"),
+            .init("READ_ONLY_MODE", "Allow scale, rollout restart and pod delete", kind: .toggle(value: "false")),
+        ]
+    ) { values in
+        .stdio(
+            command: values["command"] ?? "k8s-mcp", args: ["stdio"],
+            env: environment(values, ["KUBECONFIG", "KUBE_CONTEXTS_ALLOWED", "KUBE_CONTEXT", "KUBE_NAMESPACES_FILTER", "READ_ONLY_MODE"])
         )
     }
 

@@ -48,7 +48,10 @@ struct MCPCatalogSheet: View {
                         }
                         TextField("Name", text: $name, prompt: Text(verbatim: chosen.id))
                         if chosen.id == "atlassian" {
-                            AtlassianMCPStatus(purpose: "agents get its Jira and Confluence tools")
+                            MCPProgramStatus(setup: .atlassian, purpose: "agents get its Jira and Confluence tools")
+                        }
+                        if chosen.id == "kubernetes" {
+                            MCPProgramStatus(setup: .kubernetes, purpose: "agents get its cluster tools")
                         }
                     }
                     Section {
@@ -124,6 +127,7 @@ extension MCPPreset.Category {
         switch self {
         case .code: "Code"
         case .work: "Work"
+        case .infrastructure: "Infrastructure"
         case .streaming: "Streaming"
         case .databases: "Databases"
         case .storage: "Storage"
@@ -136,6 +140,7 @@ extension MCPPreset {
         switch id {
         case "github", "gitlab": "arrow.triangle.branch"
         case "atlassian": "checklist"
+        case "kubernetes": "server.rack"
         case "kafka": "wave.3.right"
         case "s3": "externaldrive"
         default: "cylinder.split.1x2"
