@@ -5983,6 +5983,66 @@
           }
         }
       }
+    },
+    "Board": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доска"
+          }
+        }
+      }
+    },
+    "Drag a card to change its status": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перетащите карточку, чтобы сменить статус"
+          }
+        }
+      }
+    },
+    "Task board (⇧⌘B)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доска задач (⇧⌘B)"
+          }
+        }
+      }
+    },
+    "Task board": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доска задач"
+          }
+        }
+      }
+    },
+    "Who answers; type @name to switch": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто отвечает; напишите @имя, чтобы сменить"
+          }
+        }
+      }
+    },
+    "Who answers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто отвечает"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

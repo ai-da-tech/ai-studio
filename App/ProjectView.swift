@@ -54,6 +54,16 @@ struct ProjectView: View {
                     RunControls(runs: workspace.runs)
                     DebugControls(debugger: workspace.debugger, runs: workspace.runs)
                     ControlGroupBox {
+                        Button {
+                            taskID = nil
+                            activeTab = .tasks
+                        } label: {
+                            Image(systemName: "rectangle.split.3x1")
+                                .foregroundStyle(taskID == nil && activeTab == .tasks ? StudioColor.accent : .secondary)
+                        }
+                        .keyboardShortcut("b", modifiers: [.command, .shift])
+                        .help("Task board (⇧⌘B)")
+                        .accessibilityLabel("Task board")
                         // Where the project runs, as an icon; its name and repositories in the tooltip.
                         Image(systemName: project.environment.symbol)
                             .foregroundStyle(.secondary)
@@ -205,8 +215,10 @@ struct ProjectView: View {
                 if let id = taskID, let task = workspace.task(id) {
                     TaskDetail(task: task, workspace: workspace)
                         .id(task.id)
+                } else if workspace.tasks.isEmpty {
+                    NoTaskChosen(hasTasks: false, create: newTask)
                 } else {
-                    NoTaskChosen(hasTasks: !workspace.tasks.isEmpty, create: newTask)
+                    TaskBoard(workspace: workspace, open: { taskID = $0 }, newTask: newTask)
                 }
             }
             .opacity(activeTab == .tasks ? 1 : 0)

@@ -125,17 +125,17 @@ struct ChatView<History: View>: View {
                             session.agent = agent
                         } label: {
                             Text(verbatim: "@\(agent.id)")
-                            Text(AgentsSection.summary(agent.id))
+                            Text(verbatim: session.policy(agent).model)
                         }
                     }
                 } label: {
-                    Text(verbatim: "@\(session.agent.id)")
+                    ComposerAgentLabel(agentID: session.agent.id, model: session.policy(session.agent).model, canChange: agents.count > 1)
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(.plain)
                 .fixedSize()
                 .disabled(session.isRunning || agents.count < 2)
-                Text(verbatim: session.policy(session.agent).model)
-                    .foregroundStyle(.tertiary)
+                .help(agents.count > 1 ? "Who answers; type @name to switch" : "Who answers")
                 Spacer()
                 if let error = voice.errorMessage {
                     Text(verbatim: error)
@@ -292,5 +292,36 @@ private struct ApprovalCard: View {
         }
         if case .object(let fields) = arguments, fields.isEmpty { return "" }
         return String(decoding: arguments.json(), as: UTF8.self)
+    }
+}
+
+/// Who answers in the composer: the agent's avatar and handle, and the model it runs on.
+private struct ComposerAgentLabel: View {
+    let agentID: String
+    let model: String
+    let canChange: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            AgentAvatar(agentID: agentID, size: 18)
+            Text(verbatim: agentID == "default" ? "AI Studio" : "@\(agentID)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.primary)
+            if !model.isEmpty {
+                Text(verbatim: model)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            if canChange {
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.leading, 3)
+        .padding(.trailing, 9)
+        .padding(.vertical, 3)
+        .background(AgentLook.color(agentID).opacity(0.14), in: Capsule())
     }
 }
