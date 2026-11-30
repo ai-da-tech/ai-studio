@@ -3,12 +3,33 @@ import Running
 import StudioArt
 import SwiftUI
 
-/// The top bar's run controls: the configuration to run, Run and Stop.
+/// The top bar's run controls, as icons: Run, Stop, and a menu of what to run — the chosen one ticked, and
+/// named in the tooltip.
 struct RunControls: View {
     let runs: ProjectRuns
 
     var body: some View {
-        HStack(spacing: 2) {
+        ControlGroupBox {
+            Button {
+                if let chosen = runs.chosen { runs.run(chosen) }
+            } label: {
+                Image(systemName: runs.chosen.flatMap(runs.session(for:))?.state == .running ? "arrow.clockwise" : "play.fill")
+                    .foregroundStyle(runs.chosen == nil ? Color.secondary : StudioColor.success)
+            }
+            .disabled(runs.chosen == nil)
+            .keyboardShortcut("r")
+            .help(runs.chosen.map { Text("Run “\($0.title)” (⌘R)") } ?? Text("Run (⌘R)"))
+            .accessibilityLabel("Run")
+            Button {
+                if let chosen = runs.chosen { runs.session(for: chosen)?.stop() }
+            } label: {
+                Image(systemName: "stop.fill")
+                    .foregroundStyle(isChosenRunning ? StudioColor.failure : Color.secondary)
+            }
+            .disabled(!isChosenRunning)
+            .keyboardShortcut(".")
+            .help("Stop (⌘.)")
+            .accessibilityLabel("Stop")
             Menu {
                 if runs.configurations.isEmpty {
                     Text(runs.isLoading ? "Looking for configurations…" : "Nothing to run was found")
@@ -19,6 +40,7 @@ struct RunControls: View {
                             Button {
                                 runs.run(configuration)
                             } label: {
+                                if configuration.id == runs.chosen?.id { Image(systemName: "checkmark") }
                                 Text(verbatim: configuration.name)
                                 Text(verbatim: configuration.command)
                             }
@@ -26,47 +48,17 @@ struct RunControls: View {
                     }
                 }
             } label: {
-                HStack(spacing: 5) {
-                    if runs.isLoading {
-                        ProgressView().controlSize(.mini)
-                    } else {
-                        Image(systemName: symbol(runs.chosen?.source))
-                            .foregroundStyle(.secondary)
-                    }
-                    Text(verbatim: runs.chosen?.title ?? String(localized: "Run"))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: 180, alignment: .leading)
+                if runs.isLoading {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: symbol(runs.chosen?.source))
                 }
-                .font(.caption)
             }
             .menuStyle(.borderlessButton)
+            .menuIndicator(.visible)
             .fixedSize()
-            .help("Choose what to run")
-            Button {
-                if let chosen = runs.chosen { runs.run(chosen) }
-            } label: {
-                Image(systemName: runs.chosen.flatMap(runs.session(for:))?.state == .running ? "arrow.clockwise" : "play.fill")
-                    .foregroundStyle(runs.chosen == nil ? Color.secondary : StudioColor.success)
-            }
-            .buttonStyle(.borderless)
-            .disabled(runs.chosen == nil)
-            .keyboardShortcut("r")
-            .help("Run (⌘R)")
-            .accessibilityLabel("Run")
-            .padding(.leading, 6)
-            Button {
-                if let chosen = runs.chosen { runs.session(for: chosen)?.stop() }
-            } label: {
-                Image(systemName: "stop.fill")
-                    .foregroundStyle(isChosenRunning ? StudioColor.failure : Color.secondary)
-            }
-            .buttonStyle(.borderless)
-            .disabled(!isChosenRunning)
-            .keyboardShortcut(".")
-            .help("Stop (⌘.)")
-            .accessibilityLabel("Stop")
-            .padding(.leading, 6)
+            .help(runs.chosen.map { Text("Choose what to run — now “\($0.title)”") } ?? Text("Choose what to run"))
+            .accessibilityLabel("Choose what to run")
         }
     }
 
@@ -113,8 +105,8 @@ struct RunPanel: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Picker("Panel", selection: Binding(get: { runs.panelTab }, set: { runs.panelTab = $0 })) {
-                    Text("Run").tag(ProjectRuns.PanelTab.run)
-                    Text("Debug").tag(ProjectRuns.PanelTab.debug)
+                    Image(systemName: "play.rectangle").tag(ProjectRuns.PanelTab.run).help("Run")
+                    Image(systemName: "ladybug").tag(ProjectRuns.PanelTab.debug).help("Debug")
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -252,5 +244,21 @@ private struct RunOutput: NSViewRepresentable {
         }
         coordinator.shown = output.utf8.count
         if atEnd { text.scrollToEndOfDocument(nil) }
+    }
+}
+
+/// A few icon buttons in one rounded box, evenly spaced, as the top bar's groups are.
+struct ControlGroupBox<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        HStack(spacing: 10) {
+            content()
+        }
+        .buttonStyle(.borderless)
+        .font(.callout)
+        .padding(.horizontal, 9)
+        .frame(height: 24)
+        .background(.quaternary.opacity(0.35), in: Capsule())
     }
 }

@@ -50,34 +50,32 @@ struct ProjectView: View {
                     if activeTab == .diff { activeTab = .tasks }
                 }
                 Spacer(minLength: 8)
-                RunControls(runs: workspace.runs)
-                    .padding(.trailing, 10)
-                DebugControls(debugger: workspace.debugger, runs: workspace.runs)
-                    .padding(.trailing, 14)
-                Label { Text(verbatim: project.environment.summary) } icon: { Image(systemName: project.environment.symbol) }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(Text(verbatim: project.repositories.map(\.name).joined(separator: ", ")))
-                Button(action: edit) {
-                    Image(systemName: "slider.horizontal.3")
+                HStack(spacing: 8) {
+                    RunControls(runs: workspace.runs)
+                    DebugControls(debugger: workspace.debugger, runs: workspace.runs)
+                    ControlGroupBox {
+                        // Where the project runs, as an icon; its name and repositories in the tooltip.
+                        Image(systemName: project.environment.symbol)
+                            .foregroundStyle(.secondary)
+                            .help(Text(verbatim: project.environment.summary + " — " + project.repositories.map(\.name).joined(separator: ", ")))
+                            .accessibilityLabel(Text(verbatim: project.environment.summary))
+                        Button(action: edit) {
+                            Image(systemName: "slider.horizontal.3")
+                        }
+                        .help("Edit Project…")
+                        .accessibilityLabel("Edit Project…")
+                        Button {
+                            withAnimation(.snappy) { showsPanel.toggle() }
+                        } label: {
+                            Image(systemName: "sidebar.right")
+                                .foregroundStyle(showsPanel ? StudioColor.accent : .secondary)
+                        }
+                        .keyboardShortcut("0", modifiers: [.command, .option])
+                        .help("Show or hide the files panel (⌥⌘0)")
+                        .accessibilityLabel("Files panel")
+                    }
                 }
-                .buttonStyle(.borderless)
-                .help("Edit Project…")
-                .accessibilityLabel("Edit Project…")
-                .padding(.leading, 12)
-                Button {
-                    withAnimation(.snappy) { showsPanel.toggle() }
-                } label: {
-                    Image(systemName: "sidebar.right")
-                        .foregroundStyle(showsPanel ? StudioColor.accent : .secondary)
-                }
-                .buttonStyle(.borderless)
-                .keyboardShortcut("0", modifiers: [.command, .option])
-                .help("Show or hide the files panel (⌥⌘0)")
-                .accessibilityLabel("Files panel")
-                .padding(.horizontal, 12)
+                .padding(.trailing, 10)
             }
             .frame(height: 36)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)

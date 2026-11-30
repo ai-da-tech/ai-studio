@@ -5183,6 +5183,66 @@
           }
         }
       }
+    },
+    "Run “%@” (⌘R)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить «%@» (⌘R)"
+          }
+        }
+      }
+    },
+    "Choose what to run — now “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать, что запускать — сейчас «%@»"
+          }
+        }
+      }
+    },
+    "Debug “%@” (⇧⌘D)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отлаживать «%@» (⇧⌘D)"
+          }
+        }
+      }
+    },
+    "Choose what to debug — now “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать, что отлаживать — сейчас «%@»"
+          }
+        }
+      }
+    },
+    "New Chat (⌘N)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый чат (⌘N)"
+          }
+        }
+      }
+    },
+    "New Project: a folder on this Mac or a git repository": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый проект: папка на этом Mac или git-репозиторий"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

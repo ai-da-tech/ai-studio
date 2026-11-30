@@ -10,12 +10,22 @@ struct DebugControls: View {
 
     var body: some View {
         if debugger.hasConfigurations {
-            HStack(spacing: 2) {
+            ControlGroupBox {
+                Button {
+                    if let chosen = debugger.chosen { start(chosen) }
+                } label: {
+                    Image(systemName: "ladybug.fill")
+                        .foregroundStyle(debugger.isActive ? StudioColor.waiting : StudioColor.success)
+                }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+                .help(debugger.chosen.map { Text("Debug “\($0)” (⇧⌘D)") } ?? Text("Debug (⇧⌘D)"))
+                .accessibilityLabel("Debug")
                 Menu {
                     if !debugger.compounds.isEmpty {
                         Section("Compounds") {
                             ForEach(debugger.compounds) { compound in
                                 Button { start(compound.name) } label: {
+                                    if compound.name == debugger.chosen { Image(systemName: "checkmark") }
                                     Text(verbatim: compound.name)
                                     Text(verbatim: compound.configurations.joined(separator: ", "))
                                 }
@@ -25,6 +35,7 @@ struct DebugControls: View {
                     Section("launch.json") {
                         ForEach(debugger.configurations) { configuration in
                             Button { start(configuration.name) } label: {
+                                if configuration.name == debugger.chosen { Image(systemName: "checkmark") }
                                 Text(verbatim: configuration.name)
                                 Text(verbatim: "\(configuration.type) · \(configuration.request)")
                             }
@@ -32,29 +43,16 @@ struct DebugControls: View {
                     }
                     if !debugger.breakpoints.isEmpty {
                         Divider()
-                        Button("Remove All Breakpoints") { debugger.clearBreakpoints() }
+                        Button("Remove All Breakpoints", systemImage: "circle.slash") { debugger.clearBreakpoints() }
                     }
                 } label: {
-                    Text(verbatim: debugger.chosen ?? "")
-                        .font(.caption)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: 160, alignment: .leading)
+                    Image(systemName: "list.bullet")
                 }
                 .menuStyle(.borderlessButton)
+                .menuIndicator(.visible)
                 .fixedSize()
-                .help("Choose what to debug")
-                Button {
-                    if let chosen = debugger.chosen { start(chosen) }
-                } label: {
-                    Image(systemName: "ladybug.fill")
-                        .foregroundStyle(debugger.isActive ? StudioColor.waiting : StudioColor.success)
-                }
-                .buttonStyle(.borderless)
-                .keyboardShortcut("d", modifiers: [.command, .shift])
-                .help("Debug (⇧⌘D)")
-                .accessibilityLabel("Debug")
-                .padding(.leading, 6)
+                .help(debugger.chosen.map { Text("Choose what to debug — now “\($0)”") } ?? Text("Choose what to debug"))
+                .accessibilityLabel("Choose what to debug")
             }
         }
     }

@@ -255,18 +255,10 @@ private struct Sidebar: View {
                             .foregroundStyle(StudioColor.failure)
                             .selectionDisabled()
                     }
-                    Button {
-                        if let chat = chats.newChat() { selection = .chat(chat.id) }
-                    } label: {
-                        Label("New Chat", systemImage: "plus")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .selectionDisabled()
-                    .keyboardShortcut("n", modifiers: [.command])
-                    .help("A conversation outside projects (⌘N)")
                 } header: {
-                    GroupLabel("Chats")
+                    GroupLabel("Chats", add: ("New Chat (⌘N)", "n", {
+                        if let chat = chats.newChat() { selection = .chat(chat.id) }
+                    }))
                 }
                 Section {
                     // Each project opens into its tasks, as worktrees do in Orca.
@@ -274,7 +266,7 @@ private struct Sidebar: View {
                         DisclosureGroup(isExpanded: expansion(of: project.id)) {
                             ProjectTaskRows(workspace: workspaces.workspace(for: project)) { newTask(project) }
                         } label: {
-                            Label(project.name, systemImage: project.environment.symbol)
+                            ProjectLabel(project: project) { newTask(project) }
                                 .contextMenu {
                                     Button("New Task…") { newTask(project) }
                                     Button("Edit Project…") { editProject(project) }
@@ -292,15 +284,16 @@ private struct Sidebar: View {
                             .foregroundStyle(StudioColor.failure)
                             .selectionDisabled()
                     }
-                    Button(action: newProject) {
-                        Label("New Project", systemImage: "plus")
-                            .foregroundStyle(.secondary)
+                    if projects.projects.isEmpty {
+                        Button(action: newProject) {
+                            Label("New Project", systemImage: "plus")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .selectionDisabled()
                     }
-                    .buttonStyle(.plain)
-                    .selectionDisabled()
-                    .help("A folder on this Mac or a git repository")
                 } header: {
-                    GroupLabel("Projects")
+                    GroupLabel("Projects", add: ("New Project: a folder on this Mac or a git repository", nil, newProject))
                 }
                 Section {
                     ForEach(SidebarItem.setup) { row($0) }
@@ -384,27 +377,75 @@ private struct ProjectTaskRows: View {
                 Button("Delete Task", role: .destructive) { workspace.remove(task) }
             }
         }
-        Button(action: newTask) {
-            Label("New Task", systemImage: "plus")
-                .foregroundStyle(.secondary)
+        if workspace.tasks.isEmpty {
+            Button(action: newTask) {
+                Label("New Task", systemImage: "plus")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .selectionDisabled()
         }
-        .buttonStyle(.plain)
-        .selectionDisabled()
+    }
+}
+
+/// A project in the sidebar, with "+" for a new task while the pointer is over it.
+private struct ProjectLabel: View {
+    let project: Project
+    let newTask: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack {
+            Label(project.name, systemImage: project.environment.symbol)
+            Spacer()
+            Button(action: newTask) {
+                Image(systemName: "plus")
+                    .font(.caption.weight(.semibold))
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .opacity(hovering ? 1 : 0)
+            .help("New Task")
+            .accessibilityLabel("New Task")
+        }
+        .onHover { hovering = $0 }
     }
 }
 
 /// A sidebar group's name.
 private struct GroupLabel: View {
     let title: LocalizedStringKey
+    /// A "+" at the group's right edge, for a new item.
+    var add: (help: LocalizedStringKey, shortcut: KeyEquivalent?, action: () -> Void)?
 
-    init(_ title: LocalizedStringKey) {
+    init(_ title: LocalizedStringKey, add: (help: LocalizedStringKey, shortcut: KeyEquivalent?, action: () -> Void)? = nil) {
         self.title = title
+        self.add = add
     }
 
     var body: some View {
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
+        HStack {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Spacer()
+            if let add {
+                let button = Button(action: add.action) {
+                    Image(systemName: "plus")
+                        .font(.caption.weight(.semibold))
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help(add.help)
+                .accessibilityLabel(add.help)
+                if let key = add.shortcut { button.keyboardShortcut(key, modifiers: .command) } else { button }
+            }
+        }
+        .padding(.trailing, 4)
     }
 }
 
