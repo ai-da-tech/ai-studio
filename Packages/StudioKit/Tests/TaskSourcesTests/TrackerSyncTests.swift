@@ -1,0 +1,130 @@
+import Foundation
+import Secrets
+import Store
+import Synchronization
+import Testing
+@testable import TaskSources
+
+/// Answers by "METHOD /path" from a table, recording what was asked.
+private final class Routes: Sendable {
+    let requests = Mutex<[(call: String, body: Data)]>([])
+    let answers: [String: Data]
+
+    init(_ answers: [String: Any]) { self.answers = answers.mapValues { try! JSONSerialization.data(withJSONObject: $0) } }
+
+    var transport: HTTPTransport {
+        { request in
+            let call = "\(request.httpMethod ?? "GET") \(request.url!.path(percentEncoded: true))"
+            self.requests.withLock { $0.append((call, request.httpBody ?? Data())) }
+            return (self.answers[call] ?? Data("{}".utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+    }
+
+    var calls: [String] { requests.withLock { $0.map(\.call) } }
+    func body(of call: String) -> [String: Any]? {
+        requests.withLock { $0.last { $0.call == call }?.body }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+}
+
+@Suite struct TrackerSyncTests {
+    @Test func aStatusPicksTheTrackersStateByItsName() {
+        let jira = [
+            TrackerOutcome(id: "11", name: "Start Progress → In Progress", isDone: false),
+            TrackerOutcome(id: "21", name: "Send to Review → Code Review", isDone: false),
+            TrackerOutcome(id: "31", name: "Done", isDone: true),
+            TrackerOutcome(id: "41", name: "Back to To Do", isDone: false),
+        ]
+        #expect(TaskSourceReport.outcome(for: .running, among: jira)?.id == "11")
+        #expect(TaskSourceReport.outcome(for: .review, among: jira)?.id == "21")
+        #expect(TaskSourceReport.outcome(for: .done, among: jira)?.id == "31")
+        #expect(TaskSourceReport.outcome(for: .queued, among: jira)?.id == "41")
+        // The user's own name for it wins.
+        #expect(TaskSourceReport.outcome(for: .review, among: jira, named: "done")?.id == "31")
+
+        // GitHub: an open issue only closes; a closed one reopens for any status but done.
+        let open = [TrackerOutcome(id: "close", name: "Close as completed", isDone: true)]
+        let closed = [TrackerOutcome(id: "reopen", name: "Reopen", isDone: false)]
+        #expect(TaskSourceReport.outcome(for: .running, among: open) == nil)
+        #expect(TaskSourceReport.outcome(for: .done, among: open)?.id == "close")
+        #expect(TaskSourceReport.outcome(for: .running, among: closed)?.id == "reopen")
+        #expect(TaskSourceReport.outcome(for: .done, among: closed) == nil)
+    }
+
+    @Test func settingsAreKeptPerSource() throws {
+        let defaults = try #require(UserDefaults(suiteName: "TrackerSyncTests-\(UUID().uuidString)"))
+        let source = UUID()
+        #expect(TrackerSyncSettings.load(for: source, from: defaults) == TrackerSyncSettings())
+        let settings = TrackerSyncSettings(isOn: true, states: [.review: "QA"])
+        settings.save(for: source, to: defaults)
+        #expect(TrackerSyncSettings.load(for: source, from: defaults) == settings)
+        #expect(TrackerSyncSettings.load(for: UUID(), from: defaults).isOn == false)
+    }
+
+    @Test func trackerCommentsComeIntoTheHistoryOnceAndOursStayOut() async throws {
+        let database = try StudioDatabase()
+        let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/tracker-sync-\(UUID().uuidString)"))
+        let source = TaskSourceConfig(kind: .githubIssues(repository: "acme/app"))
+        try database.tasks.sync([SourceItem(reference: "acme/app#3", title: "Crash", details: "", url: "", isOpen: true)], from: source, in: project.id)
+        let routes = Routes(["GET /repos/acme/app/issues/3/comments": [
+            ["id": 100, "body": "Still crashes on 26.1", "user": ["login": "ann"]],
+            ["id": 101, "body": "Fixed the start-up order.\n\n— AI Studio", "user": ["login": "bot"]],
+        ]])
+        let reader = GitHubIssues(repository: "acme/app", token: "t", transport: routes.transport)
+        #expect(try await TaskSourceSync.syncComments(with: reader, source: source, project: project.id, tasks: database.tasks) == 1)
+        #expect(try await TaskSourceSync.syncComments(with: reader, source: source, project: project.id, tasks: database.tasks) == 0)
+
+        let task = try #require(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#3"])
+        let comments = try database.tasks.entries(of: task.id).compactMap { entry -> String? in
+            if case .trackerComment(let id, let author, let text) = entry.kind { "\(id) \(author): \(text)" } else { nil }
+        }
+        #expect(comments == ["100 ann: Still crashes on 26.1"])
+    }
+
+    @Test func gitLabLeavesItsSystemNotesOut() async throws {
+        let routes = Routes(["GET /api/v4/projects/group%2Fapp/issues/7/notes": [
+            ["id": 1, "body": "changed the description", "system": true, "author": ["username": "ann"]],
+            ["id": 2, "body": "Looks wrong on iPad", "system": false, "author": ["username": "ann"]],
+        ]])
+        let api = try GitLabAPI(server: "https://gitlab.com", project: "group/app", token: "t", transport: routes.transport)
+        let comments = try await GitLabIssues(api: api, labels: [], assignee: nil).comments(of: "group/app#7")
+        #expect(comments == [TrackerComment(id: "2", author: "ann", body: "Looks wrong on iPad")])
+    }
+
+    @Test func aStatusChangeMovesTheItem() async throws {
+        let routes = Routes(["GET /repos/acme/app/issues/5": ["state": "open"]])
+        let source = TaskSourceConfig(kind: .githubIssues(repository: "acme/app"))
+        let off = try await TaskSourceReport.push(.done, reference: "acme/app#5", source: source, settings: TrackerSyncSettings(),
+                                                  vault: MemoryVault(), transport: routes.transport, atlassianMCP: nil)
+        #expect(off == nil && routes.calls.isEmpty)
+
+        let moved = try await TaskSourceReport.push(.done, reference: "acme/app#5", source: source, settings: TrackerSyncSettings(isOn: true),
+                                                    vault: MemoryVault(), transport: routes.transport, atlassianMCP: nil)
+        #expect(moved?.outcome.id == "close")
+        #expect(routes.calls == ["GET /repos/acme/app/issues/5", "PATCH /repos/acme/app/issues/5"])
+    }
+
+    @Test func aTaskOfOurOwnIsCreatedInTheTrackerUnderItsParentsIssue() async throws {
+        let database = try StudioDatabase()
+        let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/tracker-create-\(UUID().uuidString)"))
+        let source = TaskSourceConfig(kind: .githubIssues(repository: "acme/app"))
+        try database.tasks.sync([SourceItem(reference: "acme/app#3", title: "Crash", details: "", url: "", isOpen: true)], from: source, in: project.id)
+        let parent = try #require(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#3"])
+        let child = try database.tasks.add(ProjectTask(projectID: project.id, title: "Fix start-up order", details: "Init the store first.", parentID: parent.id))
+
+        let routes = Routes([
+            "POST /repos/acme/app/issues": ["number": 9, "id": 9009],
+            "GET /repos/acme/app/issues/9": ["number": 9, "title": "Fix start-up order", "state": "open", "html_url": "https://github.com/acme/app/issues/9"],
+        ])
+        let created = try await TaskSourceSync.create(child, in: source, tasks: database.tasks, vault: MemoryVault(), transport: routes.transport)
+        #expect(created.source == .item(source: source.id, reference: "acme/app#9", url: "https://github.com/acme/app/issues/9"))
+        #expect(routes.body(of: "POST /repos/acme/app/issues")?["title"] as? String == "Fix start-up order")
+        #expect(routes.body(of: "POST /repos/acme/app/issues/3/sub_issues")?["sub_issue_id"] as? Int == 9009)
+        #expect(try database.tasks.task(child.id)?.source == created.source)
+    }
+
+    @Test func jiraFindsTheProjectInTheQuery() {
+        #expect(JiraIssues.project(in: "project = OPS AND status != Done") == "OPS")
+        #expect(JiraIssues.project(in: "Project in (\"web\", OPS)") == "WEB")
+        #expect(JiraIssues.project(in: "assignee = currentUser()") == nil)
+    }
+}

@@ -161,8 +161,45 @@ final class TaskWorkspace {
         perform { try $0.update(task) }
     }
 
-    func setStatus(_ status: TaskStatus, of task: ProjectTask) {
+    /// Sets the status; with sync on for the task's source, the tracker's item moves along too, unless
+    /// `inTracker` is false, as when a report has just moved it.
+    func setStatus(_ status: TaskStatus, of task: ProjectTask, inTracker: Bool = true) {
+        let changed = (self.task(task.id)?.status ?? task.status) != status
         perform { try $0.setStatus(status, of: task.id) }
+        if changed, inTracker { pushStatus(status, of: task) }
+    }
+
+    /// Moves the task's item in its tracker for the new status, in the background; what happened goes to the
+    /// task's history, a failure to its source's row.
+    private func pushStatus(_ status: TaskStatus, of task: ProjectTask) {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "StudioDemo") { return }
+        #endif
+        guard let origin = origin(of: task) else { return }
+        let settings = TrackerSyncSettings.load(for: origin.source.id)
+        guard settings.isOn, TrackerSyncSettings.statuses.contains(status) else { return }
+        let vault = vault
+        Task {
+            do {
+                if let moved = try await TaskSourceReport.push(status, reference: origin.reference, source: origin.source, settings: settings, vault: vault) {
+                    record(TaskEntry(taskID: task.id, kind: .movedInTracker(tracker: moved.tracker, state: moved.outcome.name)))
+                }
+                sourceErrors[origin.source.id] = nil
+            } catch {
+                sourceErrors[origin.source.id] = error.localizedDescription
+            }
+        }
+    }
+
+    /// Creates an item for the task in the source's tracker and ties the task to it.
+    func createInTracker(_ task: ProjectTask, source: TaskSourceConfig) async throws {
+        guard let store else { return }
+        try await TaskSourceSync.create(task, in: source, tasks: store, vault: vault)
+    }
+
+    /// The project's sources a task of its own can be created in.
+    var creatingSources: [TaskSourceConfig] {
+        project.taskSources.filter { $0.isEnabled && $0.createsItems }
     }
 
     /// Adds an event to the task's history.

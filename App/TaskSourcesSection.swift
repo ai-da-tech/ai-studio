@@ -98,6 +98,7 @@ private struct TaskSourceRow: View {
             }
             if source.answersBack {
                 ReportsBackToggle(sourceID: source.id)
+                TrackerSyncControls(source: source)
             }
             Picker("New tasks", selection: $source.handTo) {
                 Text("Wait for me").tag(String?.none)
@@ -454,5 +455,49 @@ private struct ReportsBackToggle: View {
         Toggle("Report back when a task is done", isOn: $isOn)
             .help("“Done” first offers a comment with how it ended, and closing or moving the item; nothing is sent until you confirm.")
             .onChange(of: isOn) { _, on in ReportsBack.set(on, for: sourceID) }
+    }
+}
+
+/// Two-way sync for one source, kept in user defaults: a task's status moves its item along, and the item's
+/// comments come into the task's history. Linear and Jira name their states; GitHub and GitLab only close and reopen.
+private struct TrackerSyncControls: View {
+    let source: TaskSourceConfig
+    @State private var settings: TrackerSyncSettings
+
+    init(source: TaskSourceConfig) {
+        self.source = source
+        _settings = State(initialValue: TrackerSyncSettings.load(for: source.id))
+    }
+
+    private var namesStates: Bool {
+        switch source.kind {
+        case .linear, .jira: true
+        default: false
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle("Sync status and comments", isOn: $settings.isOn)
+                .help("A task’s status moves its item in the tracker, and the item’s comments come into the task’s history. Agents’ answers go to the tracker only through Report to the Tracker.")
+            if settings.isOn, namesStates {
+                DisclosureGroup("States in the tracker") {
+                    ForEach(TrackerSyncSettings.statuses, id: \.self) { status in
+                        TextField(status.title, text: state(for: status), prompt: Text("Picked by its name"))
+                    }
+                }
+                .font(.callout)
+            }
+        }
+        .onChange(of: settings) { _, settings in settings.save(for: source.id) }
+    }
+
+    private func state(for status: TaskStatus) -> Binding<String> {
+        Binding {
+            settings.states[status] ?? ""
+        } set: { name in
+            let name = name.trimmingCharacters(in: .whitespaces)
+            settings.states[status] = name.isEmpty ? nil : name
+        }
     }
 }

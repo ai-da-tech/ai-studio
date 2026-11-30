@@ -48,7 +48,7 @@ struct LinearIssues: ItemReader {
         }
     }
 
-    private func query(_ text: String, _ variables: [String: Any]) async throws -> [String: Any] {
+    func query(_ text: String, _ variables: [String: Any]) async throws -> [String: Any] {
         let answer = try await client.post("", body: ["query": text, "variables": variables]) as? [String: Any] ?? [:]
         if let errors = answer["errors"] as? [[String: Any]], let first = errors.first {
             throw TaskSourceError("Linear: \(first["message"] as? String ?? "the query failed").")

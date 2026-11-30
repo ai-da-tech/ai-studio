@@ -22,7 +22,10 @@ public enum TaskSourceSync {
     ) async throws -> SourceSyncResult {
         let reader = try reader(for: source, vault: vault, transport: transport, atlassianMCP: atlassianMCP)
         do {
-            let result = try await sync(with: reader, source: source, project: project, tasks: tasks)
+            var result = try await sync(with: reader, source: source, project: project, tasks: tasks)
+            if TrackerSyncSettings.load(for: source.id).isOn {
+                result.comments = try await syncComments(with: reader, source: source, project: project, tasks: tasks)
+            }
             await reader.close()
             return result
         } catch {

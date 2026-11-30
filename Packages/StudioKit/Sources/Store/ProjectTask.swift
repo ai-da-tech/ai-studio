@@ -90,6 +90,10 @@ public struct TaskEntry: Identifiable, Hashable, Sendable, Codable {
         case published(branch: String, commit: String, pullRequest: URL?)
         /// The tracker the task came from was answered: a comment, and the item moved to `outcome` if it was.
         case reported(tracker: String, outcome: String?)
+        /// A comment written in the tracker the task came from, by `author`; `id` is the tracker's, to take it once.
+        case trackerComment(id: String, author: String, text: String)
+        /// The task's status moved its item in the tracker to `state`.
+        case movedInTracker(tracker: String, state: String)
     }
 
     public var id: UUID
@@ -134,6 +138,10 @@ extension ProjectTask {
                 history.append(note.isEmpty ? "- \(who)." : "- \(who): \(Self.clip(note, 600))")
             case .status(let status):
                 history.append("- The status became \(status.rawValue).")
+            case .trackerComment(_, let author, let text):
+                history.append("- \(author) commented in the tracker: \(Self.clip(text, 1200))")
+            case .movedInTracker(let tracker, let state):
+                history.append("- The item moved to \(state) in \(tracker).")
             case .reported(let tracker, let outcome):
                 history.append("- \(tracker) was told how the task ended" + (outcome.map { "; the item moved to \($0)." } ?? "."))
             case .published(let branch, let commit, let pullRequest):

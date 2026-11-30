@@ -28,10 +28,13 @@ protocol ItemReader: Sendable {
     func current(_ reference: String) async throws -> SourceItem?
     /// Ends what the reader started, such as an MCP server's program.
     func close() async
+    /// The item's comments, oldest first; empty where the tracker's comments aren't read.
+    func comments(of reference: String) async throws -> [TrackerComment]
 }
 
 extension ItemReader {
     func close() async {}
+    func comments(of reference: String) async throws -> [TrackerComment] { [] }
 }
 
 /// JSON over HTTP to one service, with its headers and what to say when it refuses.

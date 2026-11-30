@@ -7797,6 +7797,106 @@
           }
         }
       }
+    },
+    "%@ commented in the tracker": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ оставил комментарий в трекере"
+          }
+        }
+      }
+    },
+    "A task’s status moves its item in the tracker, and the item’s comments come into the task’s history. Agents’ answers go to the tracker only through Report to the Tracker.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Статус задачи переводит её элемент в трекере, а комментарии из трекера попадают в историю задачи. Ответы агентов уходят в трекер только через «Ответить в трекер»."
+          }
+        }
+      }
+    },
+    "Couldn’t create it in the tracker": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось создать в трекере"
+          }
+        }
+      }
+    },
+    "Create in Tracker": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать в трекере"
+          }
+        }
+      }
+    },
+    "Moved to %@ in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переведено в «%1$@» в %2$@"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ОК"
+          }
+        }
+      }
+    },
+    "Picked by its name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подбирается по названию"
+          }
+        }
+      }
+    },
+    "Someone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто-то"
+          }
+        }
+      }
+    },
+    "States in the tracker": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Состояния в трекере"
+          }
+        }
+      }
+    },
+    "Sync status and comments": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизировать статус и комментарии"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

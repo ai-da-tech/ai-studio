@@ -148,6 +148,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                       source: .item(source: configured.taskSources[0].id, reference: "ai-da-tech/ai-studio#42", url: "https://github.com/ai-da-tech/ai-studio/issues/42")))
         try database.tasks.handOff(goal.id, to: "lead", note: "Plan it and see it through.")
         try database.tasks.setStatus(.running, of: goal.id)
+        try database.tasks.append(TaskEntry(taskID: goal.id, kind: .movedInTracker(tracker: "Jira", state: "Start Progress → In Progress")))
+        try database.tasks.append(TaskEntry(taskID: goal.id, kind: .trackerComment(id: "demo-1", author: "ann", text: "Please keep the label filter case-insensitive.")))
         let source = try database.tasks.add(ProjectTask(projectID: project.id, title: "GitHub issues MCP server", details: "List and watch issues with a label.", parentID: goal.id))
         try database.tasks.handOff(source.id, to: "dev", note: "List and watch issues with a label.")
         try database.tasks.setStatus(.running, of: source.id)

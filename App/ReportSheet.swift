@@ -114,7 +114,7 @@ struct ReportSheet: View {
                     .keyboardShortcut(.cancelAction)
                 if marksDone {
                     Button("Done Without Reporting") {
-                        workspace.setStatus(.done, of: task)
+                        workspace.setStatus(.done, of: task, inTracker: false)
                         close()
                     }
                 }
@@ -175,7 +175,7 @@ struct ReportSheet: View {
         do {
             try await writer.report(reference, comment: comment, outcome: outcome)
             workspace.record(TaskEntry(taskID: task.id, kind: .reported(tracker: writer.trackerName, outcome: outcome.map(name(of:)))))
-            if marksDone { workspace.setStatus(.done, of: task) }
+            if marksDone { workspace.setStatus(.done, of: task, inTracker: false) }
             close()
         } catch {
             errorMessage = error.localizedDescription

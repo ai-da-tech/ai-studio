@@ -2,6 +2,7 @@ import AgentKit
 import Store
 import StudioArt
 import SwiftUI
+import TaskSources
 
 /// A task's status as a small coloured dot.
 struct StatusDot: View {
@@ -49,6 +50,8 @@ struct TaskDetail: View {
     /// Opens another task of the project, such as a subtask.
     var open: (ProjectTask.ID) -> Void = { _ in }
     @State private var addingSubtask = false
+    /// Why creating the task in a tracker failed.
+    @State private var trackerError: String?
     @State private var handingOffTo: AgentProfile?
     @State private var editing = false
     /// The Commit & Pull Request window, and whether "Done" opened it.
@@ -58,6 +61,16 @@ struct TaskDetail: View {
 
     /// Why the Report to the Tracker window opened.
     private enum ReportMode { case asked, done, reopening }
+
+    private func createInTracker(_ source: TaskSourceConfig) {
+        Task {
+            do {
+                try await workspace.createInTracker(task, source: source)
+            } catch {
+                trackerError = error.localizedDescription
+            }
+        }
+    }
 
     private var session: AgentSession { workspace.session(for: task) }
 
@@ -94,6 +107,11 @@ struct TaskDetail: View {
         }
         .sheet(isPresented: Binding(get: { reporting != nil }, set: { if !$0 { reporting = nil } })) {
             ReportSheet(task: task, workspace: workspace, marksDone: reporting == .done, reopening: reporting == .reopening) { reporting = nil }
+        }
+        .alert("Couldn’t create it in the tracker", isPresented: Binding(get: { trackerError != nil }, set: { if !$0 { trackerError = nil } })) {
+            Button("OK") { trackerError = nil }
+        } message: {
+            Text(verbatim: trackerError ?? "")
         }
         .sheet(isPresented: $addingSubtask) {
             NewTaskSheet(title: "", details: "") { title, details in
@@ -195,6 +213,13 @@ struct TaskDetail: View {
                 Menu {
                     Button("Edit…", systemImage: "pencil") { editing = true }
                     Button("Add Subtask…", systemImage: "list.bullet.indent") { addingSubtask = true }
+                    if case .user = task.source, !workspace.creatingSources.isEmpty {
+                        Menu("Create in Tracker", systemImage: "arrow.up.forward.square") {
+                            ForEach(workspace.creatingSources) { source in
+                                Button(source.place) { createInTracker(source) }
+                            }
+                        }
+                    }
                     Divider()
                     Button("Delete Task", systemImage: "trash", role: .destructive) { workspace.remove(task) }
                 } label: {
@@ -402,6 +427,18 @@ private struct TaskTimeline: View {
                         }
                     } note: {
                         ""
+                    }
+                case .movedInTracker(let tracker, let state):
+                    EventRow(symbol: "arrow.right.circle", tint: StudioColor.accent, at: entry.at) {
+                        Text("Moved to \(Text(verbatim: state).fontWeight(.semibold)) in \(Text(verbatim: tracker).fontWeight(.semibold))")
+                    } note: {
+                        ""
+                    }
+                case .trackerComment(_, let author, let text):
+                    EventRow(symbol: "text.bubble", tint: .secondary, at: entry.at) {
+                        Text("\(Text(verbatim: author.isEmpty ? String(localized: "Someone") : author).fontWeight(.semibold)) commented in the tracker")
+                    } note: {
+                        text
                     }
                 case .published(let branch, let commit, let pullRequest):
                     EventRow(symbol: "arrow.triangle.pull", tint: StudioColor.accent, at: entry.at) {

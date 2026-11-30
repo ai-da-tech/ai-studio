@@ -116,6 +116,8 @@ public struct SourceSyncResult: Sendable, Equatable {
     public var updated = 0
     public var closed = 0
     public var reopened = 0
+    /// Tracker comments brought into tasks' histories.
+    public var comments = 0
 
     public init() {}
 }
