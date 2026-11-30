@@ -113,14 +113,31 @@ struct TaskDetail: View {
             .help("Hand the task with its history to another agent")
             Spacer()
             TaskSpendChip(workspace: workspace, task: task)
-            Button {
-                editing = true
-            } label: {
-                Image(systemName: "pencil")
+            ControlGroupBox {
+                if task.status != .done {
+                    Button { workspace.setStatus(.done, of: task) } label: { Image(systemName: "checkmark.circle") }
+                        .keyboardShortcut(.return, modifiers: [.command, .shift])
+                        .help("Mark done (⇧⌘↩)")
+                        .accessibilityLabel("Mark done")
+                }
+                if let url = task.source.url {
+                    Link(destination: url) { Image(systemName: "arrow.up.right.square") }
+                        .help(Text(verbatim: url.absoluteString))
+                        .accessibilityLabel("Open where it came from")
+                }
+                Menu {
+                    Button("Edit…", systemImage: "pencil") { editing = true }
+                    Divider()
+                    Button("Delete Task", systemImage: "trash", role: .destructive) { workspace.remove(task) }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("More")
+                .accessibilityLabel("More")
             }
-            .buttonStyle(.borderless)
-            .help("Edit the task")
-            .accessibilityLabel("Edit the task")
         }
         .padding(.horizontal, 16)
         .frame(height: 40)

@@ -600,9 +600,12 @@ private struct EnvironmentCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(project.environment.kindTitle)
                     .font(.body.weight(.semibold))
-                Text(verbatim: project.environment.summary)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                // The summary repeats the kind on this Mac; elsewhere it names the host or the kit.
+                if project.environment.kind != .local {
+                    Text(verbatim: project.environment.summary)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 ForEach(project.repositories) { repository in
                     VStack(alignment: .leading, spacing: 1) {
                         Label(repository.name, systemImage: repository.source.symbol)
@@ -615,15 +618,13 @@ private struct EnvironmentCard: View {
                             .lineLimit(1)
                     }
                 }
-                if project.environment.kind == .ssh {
-                    Text("Agents start working here with stage 3.5.")
-                        .font(.caption)
-                        .foregroundStyle(StudioColor.waiting)
-                }
             }
             Spacer()
             if !project.localFolders.isEmpty {
-                Button("Show in Finder") { projects.revealInFinder(project) }
+                Button { projects.revealInFinder(project) } label: { Image(systemName: "folder") }
+                    .buttonStyle(.borderless)
+                    .help("Show in Finder")
+                    .accessibilityLabel("Show in Finder")
             }
         }
         .padding(16)

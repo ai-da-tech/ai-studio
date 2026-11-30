@@ -874,16 +874,6 @@
         }
       }
     },
-    "Agents start working here with stage 3.5.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Агенты начнут работать здесь на этапе 3.5."
-          }
-        }
-      }
-    },
     "No agents": {
       "localizations": {
         "ru": {
@@ -4404,16 +4394,6 @@
         }
       }
     },
-    "Ask the task’s agent to change this file": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Попросить агента задачи изменить этот файл"
-          }
-        }
-      }
-    },
     "What should change": {
       "localizations": {
         "ru": {
@@ -4440,16 +4420,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Отклонить…"
-          }
-        }
-      }
-    },
-    "Throw this change away": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Выбросить это изменение"
           }
         }
       }
@@ -5730,6 +5700,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Прочитанные и написанные; если заданы обе цены, расходы показываются в долларах"
+          }
+        }
+      }
+    },
+    "Waiting for your answer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждут вашего ответа"
+          }
+        }
+      }
+    },
+    "To review": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На проверке"
+          }
+        }
+      }
+    },
+    "Mark done": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметить готовой"
+          }
+        }
+      }
+    },
+    "Mark done (⇧⌘↩)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметить готовой (⇧⌘↩)"
+          }
+        }
+      }
+    },
+    "Open where it came from": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть источник"
+          }
+        }
+      }
+    },
+    "More": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё"
+          }
+        }
+      }
+    },
+    "Send back: ask the task’s agent to change this file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть: попросить агента задачи изменить этот файл"
+          }
+        }
+      }
+    },
+    "Reject: throw this change away": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отклонить: выбросить это изменение"
           }
         }
       }

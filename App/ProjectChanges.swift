@@ -271,20 +271,21 @@ struct DiffView: View {
                         .foregroundStyle(StudioColor.waiting)
                         .lineLimit(1)
                 }
-                if let open {
-                    Button("Open File", action: open)
-                        .controlSize(.small)
-                }
-                if let editorLink {
-                    Button("Open in ai-editor") { editorProblem = ExternalEditor.open(editorLink) }
-                        .controlSize(.small)
-                }
-                if let changes {
-                    Divider().frame(height: 16)
-                    if let sendBack {
-                        Button("Send Back…") { writesNote = true }
-                            .controlSize(.small)
-                            .help("Ask the task’s agent to change this file")
+                ControlGroupBox {
+                    if let open {
+                        Button(action: open) { Image(systemName: "doc.text") }
+                            .help("Open File")
+                            .accessibilityLabel("Open File")
+                    }
+                    if let editorLink {
+                        Button { editorProblem = ExternalEditor.open(editorLink) } label: { Image(systemName: "chevron.left.forwardslash.chevron.right") }
+                            .help("Open in ai-editor")
+                            .accessibilityLabel("Open in ai-editor")
+                    }
+                    if changes != nil, let sendBack {
+                        Button { writesNote = true } label: { Image(systemName: "arrowshape.turn.up.left") }
+                            .help("Send back: ask the task’s agent to change this file")
+                            .accessibilityLabel("Send Back…")
                             .popover(isPresented: $writesNote, arrowEdge: .bottom) {
                                 VStack(alignment: .trailing, spacing: 10) {
                                     TextField("What should change", text: $note, prompt: Text("What should change in this file"), axis: .vertical)
@@ -301,15 +302,22 @@ struct DiffView: View {
                                 .padding(14)
                             }
                     }
-                    Button("Reject…") { confirmsRevert = true }
-                        .controlSize(.small)
-                        .help("Throw this change away")
+                    if changes != nil {
+                        Button { confirmsRevert = true } label: { Image(systemName: "arrow.uturn.backward") }
+                            .help("Reject: throw this change away")
+                            .accessibilityLabel("Reject…")
+                    }
+                }
+                if let changes {
+                    Color.clear.frame(width: 0, height: 0)
                         .confirmationDialog("Throw away the changes to \((shown.file.path as NSString).lastPathComponent)?", isPresented: $confirmsRevert) {
                             Button("Reject Changes", role: .destructive) { changes.revert(shown.file, in: shown.root) }
                         } message: {
                             Text(shown.file.kind == .untracked || shown.file.kind == .added ? "The new file is deleted." : "The file goes back to the last commit.")
                         }
-                    Button(shown.file.isStaged ? "Unaccept" : "Accept") { changes.toggleStaged(shown.file, in: shown.root) }
+                    Button { changes.toggleStaged(shown.file, in: shown.root) } label: {
+                        Label(shown.file.isStaged ? "Unaccept" : "Accept", systemImage: shown.file.isStaged ? "checkmark.circle.fill" : "checkmark")
+                    }
                         .controlSize(.small)
                         .buttonStyle(.borderedProminent)
                         .tint(shown.file.isStaged ? .secondary : StudioColor.success)

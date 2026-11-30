@@ -62,12 +62,8 @@ struct InboxView: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
-                        ForEach(items, id: \.task.id) { item in
-                            Button { open(item.project, item.task) } label: {
-                                InboxRow(project: item.project, task: item.task)
-                            }
-                            .buttonStyle(.plain)
-                        }
+                        group("Waiting for your answer", symbol: "hand.raised", items.filter { $0.task.status == .waiting })
+                        group("To review", symbol: "eye", items.filter { $0.task.status == .review })
                     }
                     .frame(maxWidth: 820)
                     .frame(maxWidth: .infinity)
@@ -78,9 +74,27 @@ struct InboxView: View {
     }
 }
 
+extension InboxView {
+    @ViewBuilder fileprivate func group(_ title: LocalizedStringKey, symbol: String, _ items: [(project: Project, task: ProjectTask)]) -> some View {
+        if !items.isEmpty {
+            Label { Text(title) } icon: { Image(systemName: symbol) }
+                .font(.headline)
+                .foregroundStyle(.secondary)
+                .padding(.top, 8)
+            ForEach(items, id: \.task.id) { item in
+                InboxRow(project: item.project, task: item.task, open: { open(item.project, item.task) }) {
+                    workspaces.workspace(for: item.project).setStatus(.done, of: item.task)
+                }
+            }
+        }
+    }
+}
+
 private struct InboxRow: View {
     let project: Project
     let task: ProjectTask
+    let open: () -> Void
+    let markDone: () -> Void
     @State private var hovering = false
 
     var body: some View {
@@ -112,11 +126,18 @@ private struct InboxRow: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .background(task.status.color.opacity(0.14), in: Capsule())
+            if task.status == .review {
+                Button(action: markDone) { Image(systemName: "checkmark.circle") }
+                    .buttonStyle(.borderless)
+                    .help("Mark done")
+                    .accessibilityLabel("Mark done")
+            }
         }
         .padding(12)
         .background(.quaternary.opacity(hovering ? 0.5 : 0.25), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .onTapGesture(perform: open)
     }
 }
 
