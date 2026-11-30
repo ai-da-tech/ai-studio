@@ -60,7 +60,6 @@ struct TaskDetail: View {
             }
         }
         .onAppear { workspace.watchEntries(of: task.id) }
-        .onChange(of: session.approval == nil) { _, answered in workspace.approvalChanged(!answered, for: task) }
         .sheet(item: $handingOffTo) { agent in
             HandOffSheet(task: task, agent: agent) { note in
                 handingOffTo = nil

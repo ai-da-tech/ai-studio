@@ -90,3 +90,21 @@ private func project(in database: StudioDatabase) throws -> Project {
     try database.tasks.remove(goal.id)
     #expect(try database.tasks.task(first.id)?.parentID == nil)
 }
+
+@Test func tasksLeftRunningWaitForTheUserAfterARestart() throws {
+    let database = try StudioDatabase()
+    let here = try project(in: database)
+    let other = try project(in: database)
+    let running = try database.tasks.add(ProjectTask(projectID: here.id, title: "Was running"))
+    try database.tasks.setStatus(.running, of: running.id)
+    let queued = try database.tasks.add(ProjectTask(projectID: here.id, title: "Never started"))
+    let elsewhere = try database.tasks.add(ProjectTask(projectID: other.id, title: "Other project"))
+    try database.tasks.setStatus(.running, of: elsewhere.id)
+
+    #expect(try database.tasks.interruptRunning(in: here.id) == 1)
+    let statuses = Dictionary(uniqueKeysWithValues: try database.tasks.tasks(in: here.id).map { ($0.id, $0.status) })
+    #expect(statuses[running.id] == .waiting)
+    #expect(statuses[queued.id] == .queued)
+    #expect(try database.tasks.tasks(in: other.id).first?.status == .running)
+    #expect(try database.tasks.entries(of: running.id).last?.kind == .status(.waiting))
+}

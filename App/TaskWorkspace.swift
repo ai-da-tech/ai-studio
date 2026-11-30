@@ -64,6 +64,7 @@ final class TaskWorkspace {
         self.debugger = ProjectDebugger(projectID: project.id)
         self.vault = vault
         guard let store else { return }
+        _ = try? store.interruptRunning(in: project.id)
         syncLoop = Task { [weak self] in
             while !Task.isCancelled {
                 self?.syncSources()
@@ -215,6 +216,10 @@ final class TaskWorkspace {
             return task.briefing(projectName: self.project.name, entries: self.entries[taskID] ?? [])
         }
         session.onTurnFinished = { [weak self] turn in self?.keep(turn, of: taskID) }
+        session.onApprovalChanged = { [weak self] waiting in
+            guard let self, let task = self.task(taskID) else { return }
+            self.approvalChanged(waiting, for: task)
+        }
         session.extraTools = { [weak self] agent in
             guard let self else { return [] }
             // @lead runs the goal with its task tools; the others get the project's MCP servers.

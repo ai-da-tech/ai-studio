@@ -74,7 +74,11 @@ final class AgentSession {
     var onTurnFinished: (Turn) -> Void = { _ in }
     private(set) var turns: [Turn] = []
     private(set) var isRunning = false
-    private(set) var approval: Approval?
+    private(set) var approval: Approval? {
+        didSet { if (oldValue == nil) != (approval == nil) { onApprovalChanged(approval != nil) } }
+    }
+    /// Called when the agent starts or stops waiting for the user's answer, whether or not anyone looks.
+    var onApprovalChanged: (Bool) -> Void = { _ in }
     /// The conversation so far as the model sees it, so a follow-up continues it.
     private var messages: [ModelMessage] = []
     /// Bumped when the conversation starts over, so a stopped turn finishing late leaves the new one alone.
@@ -375,8 +379,9 @@ final class AgentSession {
         if let external { Task { try? await external.cancel() } }
         task?.cancel()
         task = nil
-        resolve(.deny)
+        // Not running first, so the denied request doesn't read as the agent going on.
         isRunning = false
+        resolve(.deny)
     }
 
     func resolve(_ choice: Choice) {

@@ -35,6 +35,22 @@ public struct TaskStore: Sendable {
         }
     }
 
+    /// Tasks left running when AI Studio quit have nobody working on them any more: they wait for the user,
+    /// who carries them on by writing to the agent. Returns how many there were.
+    @discardableResult
+    public func interruptRunning(in projectID: Project.ID) throws -> Int {
+        try writer.write { db in
+            let stale = try ProjectTask.filter(Column("projectID") == projectID && Column("status") == TaskStatus.running.rawValue).fetchAll(db)
+            for var task in stale {
+                task.status = .waiting
+                task.updatedAt = .now
+                try task.update(db)
+                try TaskEntry(taskID: task.id, kind: .status(.waiting)).insert(db)
+            }
+            return stale.count
+        }
+    }
+
     /// Gives the task to `agent`, recording the hand-off with its note.
     public func handOff(_ id: ProjectTask.ID, to agent: String, note: String) throws {
         try writer.write { db in
