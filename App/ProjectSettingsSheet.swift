@@ -67,7 +67,7 @@ struct ProjectSettingsSheet: View {
                         .tag(item)
                 }
                 .listStyle(.sidebar)
-                .frame(width: 190)
+                .frame(width: 220)
                 Divider()
                 Form {
                     switch part ?? .general {
@@ -117,7 +117,7 @@ struct ProjectSettingsSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 820, height: 640)
+        .frame(width: 860, height: 640)
         .disabled(progress != nil)
     }
 

@@ -235,17 +235,21 @@ struct TaskSourcesStatus: View {
             }
             ForEach(sources) { source in
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 8) {
+                    // The name gets the whole width; who its tasks go to sits under it.
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         mark(for: source)
-                        Text(verbatim: source.title)
-                            .font(.callout.weight(.medium))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer()
-                        Text(source.handTo.map { String(localized: "To @\($0)") } ?? String(localized: "Queued for you"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: source.title)
+                                .font(.callout.weight(.medium))
+                                .lineLimit(2)
+                                .truncationMode(.middle)
+                            Text(source.handTo.map { String(localized: "To @\($0)") } ?? String(localized: "Queued for you"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
                     }
+                    .help(Text(verbatim: source.title))
                     if let error = workspace.sourceErrors[source.id] {
                         Text(verbatim: error)
                             .font(.caption.monospaced())

@@ -6043,6 +6043,52 @@
           }
         }
       }
+    },
+    "The file is too large to open here (%@).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл слишком большой, чтобы открыть его здесь (%@)."
+          }
+        }
+      }
+    },
+    "The project has no repositories yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В проекте пока нет репозиториев."
+          }
+        }
+      }
+    },
+    "The project’s files can’t be reached.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удаётся добраться до файлов проекта."
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторить"
+          }
+        }
+      }
+    },
+    "@lead": {
+      "shouldTranslate": false
+    },
+    "launch.json": {
+      "shouldTranslate": false
     }
   },
   "version": "1.0"
