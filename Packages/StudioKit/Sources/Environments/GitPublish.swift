@@ -87,6 +87,15 @@ public enum GitPublish {
     /// `origin`. The working copy keeps whatever wasn't accepted. Returns the commit.
     @discardableResult
     public static func commitAndPush(_ plan: Plan, in repository: String, on host: any ProjectHost, progress: @Sendable (Step) async -> Void = { _ in }) async throws -> String {
+        let commit = try await self.commit(plan, in: repository, on: host, progress: progress)
+        try await push(plan.branch, in: repository, on: host)
+        await progress(.pushed)
+        return commit
+    }
+
+    /// Makes the branch from where the repository is (staying on it) and commits the index to it.
+    @discardableResult
+    public static func commit(_ plan: Plan, in repository: String, on host: any ProjectHost, progress: @Sendable (Step) async -> Void = { _ in }) async throws -> String {
         let branch = Shell.quote(plan.branch)
         guard try await host.run("git check-ref-format --branch \(branch)", in: repository, timeout: .seconds(20)).status == 0 else {
             throw HostFailure(String(localized: "“\(plan.branch)” can’t be a branch name."))
@@ -97,17 +106,25 @@ public enum GitPublish {
         // An existing branch of the same task is taken up again rather than refused.
         try await run("git switch \(branch) 2>/dev/null || git switch -c \(branch)", in: repository, on: host)
         await progress(.branched)
-        // The message goes through a file, so no quoting can break it.
-        // `.git` is a file in a worktree; git says where its own folder is.
+        // The message goes through a file, so no quoting can break it; `.git` is a file in a worktree.
         let file = try await output("git rev-parse --git-path AI_STUDIO_COMMIT_MESSAGE", in: repository, on: host)
         let path = file.hasPrefix("/") ? file : (repository as NSString).appendingPathComponent(file)
         try await host.write(Data(plan.message.utf8), to: path)
         try await run("git commit -q -F \(Shell.quote(path)); code=$?; rm -f \(Shell.quote(path)); exit $code", in: repository, on: host)
         await progress(.committed)
-        let commit = try await output("git rev-parse HEAD", in: repository, on: host)
-        try await run("git push -u origin \(branch)", in: repository, on: host, timeout: .seconds(180))
-        await progress(.pushed)
-        return commit
+        return try await output("git rev-parse HEAD", in: repository, on: host)
+    }
+
+    /// Pushes the branch to `origin`, tracking it.
+    public static func push(_ branch: String, in repository: String, on host: any ProjectHost) async throws {
+        try await run("git push -u origin \(Shell.quote(branch))", in: repository, on: host, timeout: .seconds(180))
+    }
+
+    /// Brings a branch committed in a sandbox's private clone into the repository on this Mac, through the
+    /// `sandbox-<name>` remote sbx keeps there; the Mac's working copy and checked-out branch are untouched.
+    public static func fetch(_ branch: String, fromRemote remote: String, in repository: String, on host: any ProjectHost) async throws {
+        let ref = Shell.quote("+refs/heads/\(branch):refs/heads/\(branch)")
+        try await run("git fetch -q \(Shell.quote(remote)) \(ref)", in: repository, on: host, timeout: .seconds(180))
     }
 
     private static func output(_ command: String, in repository: String, on host: any ProjectHost) async throws -> String {

@@ -59,6 +59,30 @@ struct GitPublishTests {
         #expect(check.output.contains("ai/1a2b3c4d-fix-a\n M b.txt"), "the branch stays checked out with the rest still changed")
     }
 
+    /// A sandbox's clone stood in for by a plain clone: its branch comes home through the `sandbox-…` remote,
+    /// and the Mac's working copy and branch stay as they were.
+    @Test func aSandboxsBranchIsFetchedWithoutTouchingTheWorkingCopy() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "fetch-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let host = LocalHost()
+        let setup = try await host.run("""
+            git init -q -b main mac && cd mac && git config user.email t@example.com && git config user.name T && \
+            printf 'one\\n' > a.txt && git commit -qam first 2>/dev/null || (git add a.txt && git commit -qm first) && cd .. && \
+            git clone -q mac box && cd box && git config user.email t@example.com && git config user.name T && \
+            printf 'two\\n' > a.txt && git add a.txt && cd ../mac && git remote add sandbox-test ../box && printf 'local\\n' > b.txt
+            """, in: root.path(percentEncoded: false), timeout: .seconds(30))
+        #expect(setup.status == 0, "\(setup.output)")
+        let box = root.appending(path: "box").path(percentEncoded: false)
+        let mac = root.appending(path: "mac").path(percentEncoded: false)
+
+        let commit = try await GitPublish.commit(GitPublish.Plan(branch: "ai/abc-fix", message: "Fix"), in: box, on: host)
+        try await GitPublish.fetch("ai/abc-fix", fromRemote: "sandbox-test", in: mac, on: host)
+
+        let check = try await host.run("git rev-parse ai/abc-fix && git symbolic-ref --short HEAD && git status --porcelain", in: mac, timeout: .seconds(30))
+        #expect(check.output == "\(commit)\nmain\n?? b.txt\n")
+    }
+
     @Test func nothingAcceptedIsRefused() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "publish-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -75,4 +99,24 @@ struct GitPublishTests {
 private actor StepLog {
     private(set) var all: [GitPublish.Step] = []
     func add(_ step: GitPublish.Step) { all.append(step) }
+}
+
+/// A real Docker Sandbox made with `sbx create --clone`, its change accepted inside: committed there, brought to
+/// the Mac through the `sandbox-<name>` remote, pushed from the Mac. `STUDIO_SBX_LIVE=<sandbox>|<repository on the Mac>`.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_SBX_LIVE"] != nil))
+struct LiveSandboxPublishTests {
+    @Test func publishesFromARealSandbox() async throws {
+        let parts = ProcessInfo.processInfo.environment["STUDIO_SBX_LIVE"]!.split(separator: "|").map(String.init)
+        let (name, folder) = (parts[0], parts[1])
+        let sandbox = SandboxHost(name: name)
+        let mac = LocalHost()
+        let state = try await GitPublish.state(of: folder, on: sandbox)
+        #expect(!state.staged.isEmpty, "accept a change in the sandbox first")
+        let commit = try await GitPublish.commit(GitPublish.Plan(branch: "ai/live-sandbox-check", message: "Check publishing from a sandbox"), in: folder, on: sandbox)
+        try await GitPublish.fetch("ai/live-sandbox-check", fromRemote: "sandbox-\(name)", in: folder, on: mac)
+        try await GitPublish.push("ai/live-sandbox-check", in: folder, on: mac)
+        let pushed = try await mac.run("git ls-remote origin refs/heads/ai/live-sandbox-check", in: folder, timeout: .seconds(30))
+        #expect(pushed.output.hasPrefix(commit))
+        print("sandbox commit \(commit) pushed from the Mac")
+    }
 }

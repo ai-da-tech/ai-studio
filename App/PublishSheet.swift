@@ -19,8 +19,17 @@ enum PublishOnDone {
 extension TaskWorkspace {
     /// The main repository on the project's host, where accepted changes are committed.
     var publishPlace: (host: any ProjectHost, folder: String)? {
-        guard project.environment.kind != .sandbox, let folder = ProjectHosts.folders(of: project).first else { return nil }
+        guard let folder = ProjectHosts.folders(of: project).first else { return nil }
         return (ProjectHosts.host(for: project), folder)
+    }
+
+    /// For a sandbox project, where its commits go out from: the repository on this Mac, which reaches the
+    /// sandbox's private clone through sbx's `sandbox-<name>` remote, and pushes with the user's own credentials.
+    var sandboxHome: (host: any ProjectHost, folder: String, remote: String)? {
+        guard project.environment.kind == .sandbox else { return nil }
+        let sandbox = ProjectSandbox(project: project)
+        guard let folder = sandbox.hostFolders.first else { return nil }
+        return (LocalHost(), folder.path(percentEncoded: false), "sandbox-\(sandbox.name)")
     }
 
     /// The pull request's description: what the task was, who worked on it, the last answer, and the issue it closes.
@@ -52,13 +61,23 @@ extension TaskWorkspace {
     func publish(_ task: ProjectTask, plan: GitPublish.Plan, pullRequest: (title: String, body: String, base: String, repository: String)?,
                  progress: @escaping @MainActor (String) -> Void) async throws -> URL? {
         guard let place = publishPlace else { throw HostFailure(String(localized: "This project’s changes can’t be published from here.")) }
-        let commit = try await GitPublish.commitAndPush(plan, in: place.folder, on: place.host) { step in
+        let report: @Sendable (GitPublish.Step) async -> Void = { step in
             let next = switch step {
             case .branched: String(localized: "Committing…")
             case .committed: String(localized: "Pushing…")
             case .pushed: String(localized: "Opening the pull request…")
             }
             await progress(next)
+        }
+        let commit: String
+        if let home = sandboxHome {
+            // Committed in the sandbox, brought to this Mac, pushed from here: no credentials enter the sandbox.
+            commit = try await GitPublish.commit(plan, in: place.folder, on: place.host, progress: report)
+            try await GitPublish.fetch(plan.branch, fromRemote: home.remote, in: home.folder, on: home.host)
+            try await GitPublish.push(plan.branch, in: home.folder, on: home.host)
+            await report(.pushed)
+        } else {
+            commit = try await GitPublish.commitAndPush(plan, in: place.folder, on: place.host, progress: report)
         }
         var url: URL?
         if let pullRequest {
@@ -189,11 +208,15 @@ struct PublishSheet: View {
 
     private func load() async {
         guard let place = workspace.publishPlace else {
-            errorMessage = String(localized: "A sandbox’s changes are published from the host: bring them back first.")
+            errorMessage = String(localized: "The project has no repository.")
             return
         }
         do {
-            let state = try await GitPublish.state(of: place.folder, on: place.host)
+            var state = try await GitPublish.state(of: place.folder, on: place.host)
+            // A sandbox's clone has no GitHub remote of its own; the Mac's repository says where it goes.
+            if let home = workspace.sandboxHome {
+                state.gitHubRepository = try await GitPublish.state(of: home.folder, on: home.host).gitHubRepository
+            }
             self.state = state
             hasToken = !((try? workspace.vault.read(TaskSourceSync.gitHubTokenAccount)) ?? "").isEmpty
             // A task already on its branch keeps it.
