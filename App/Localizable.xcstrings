@@ -5783,6 +5783,146 @@
           }
         }
       }
+    },
+    "Filter": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильтр"
+          }
+        }
+      }
+    },
+    "Filter files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильтр файлов"
+          }
+        }
+      }
+    },
+    "To look at": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "К просмотру"
+          }
+        }
+      }
+    },
+    "%@: to look at": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: к просмотру"
+          }
+        }
+      }
+    },
+    "Accepted": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Принятые"
+          }
+        }
+      }
+    },
+    "%@: accepted": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: принятые"
+          }
+        }
+      }
+    },
+    "Accept All": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Принять всё"
+          }
+        }
+      }
+    },
+    "Add every change here to the index": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить все эти изменения в индекс"
+          }
+        }
+      }
+    },
+    "Open Command Palette": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть палитру команд"
+          }
+        }
+      }
+    },
+    "Tasks, chats, projects, actions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задачи, чаты, проекты, действия"
+          }
+        }
+      }
+    },
+    "Nothing matches": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего не найдено"
+          }
+        }
+      }
+    },
+    "New Project…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый проект…"
+          }
+        }
+      }
+    },
+    "New Task in %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая задача в %@…"
+          }
+        }
+      }
+    },
+    "Section": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раздел"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

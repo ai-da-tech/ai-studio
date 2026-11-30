@@ -23,6 +23,17 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The section's name in the command palette.
+    var paletteTitle: String.LocalizationValue {
+        switch self {
+        case .inbox: "Inbox"
+        case .feed: "Feed"
+        case .automations: "Automations"
+        case .agents: "Agents"
+        case .tools: "Tools"
+        }
+    }
+
     var symbol: String {
         switch self {
         case .inbox: "tray"
@@ -61,6 +72,8 @@ struct MainWindow: View {
     @State private var editedProject: Project?
     @State private var newTaskProject: Project?
     @State private var showsMCPCatalog = false
+    @State private var showsPalette = false
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         HStack(spacing: 0) {
@@ -97,6 +110,14 @@ struct MainWindow: View {
             }
         }
         .frame(minWidth: 760, minHeight: 480)
+        .background {
+            Button("Open Command Palette") { showsPalette = true }
+                .keyboardShortcut("k")
+                .hidden()
+        }
+        .sheet(isPresented: $showsPalette) {
+            CommandPalette(items: paletteItems) { showsPalette = false }
+        }
         .containerBackground(for: .window) { StudioBackdrop() }
         #if DEBUG
         // `-StudioShowNewProject YES` (or `setup`) opens the New Project window at launch, for screenshots.
@@ -192,6 +213,35 @@ struct MainWindow: View {
                 InboxView(projects: projects, workspaces: workspaces) { project, task in selection = .task(project.id, task.id) }
             }
         }
+    }
+
+    /// Everything ⌘K can reach: actions first, then sections, chats, projects and every task.
+    private var paletteItems: [PaletteItem] {
+        var items: [PaletteItem] = [
+            PaletteItem(id: "new-chat", title: String(localized: "New Chat"), subtitle: "⌘N", symbol: "plus.bubble") {
+                if let chat = chats.newChat() { selection = .chat(chat.id) }
+            },
+            PaletteItem(id: "new-project", title: String(localized: "New Project…"), subtitle: "", symbol: "folder.badge.plus") { showsNewProject = true },
+            PaletteItem(id: "settings", title: String(localized: "Settings…"), subtitle: "⌘,", symbol: "gearshape") { openSettings() },
+        ]
+        for project in projects.projects {
+            items.append(PaletteItem(id: "new-task-\(project.id)", title: String(localized: "New Task in \(project.name)…"), subtitle: "", symbol: "plus.circle") { newTaskProject = project })
+        }
+        for item in SidebarItem.allCases {
+            items.append(PaletteItem(id: "section-\(item.rawValue)", title: String(localized: item.paletteTitle), subtitle: String(localized: "Section"), symbol: item.symbol) { selection = .section(item) })
+        }
+        for chat in chats.chats {
+            items.append(PaletteItem(id: "chat-\(chat.id)", title: chat.title, subtitle: String(localized: "Chat"), symbol: "bubble.left") { selection = .chat(chat.id) })
+        }
+        for project in projects.projects {
+            items.append(PaletteItem(id: "project-\(project.id)", title: project.name, subtitle: String(localized: "Project"), symbol: project.environment.symbol) { selection = .project(project.id) })
+            for task in workspaces.workspace(for: project).tasks {
+                items.append(PaletteItem(id: "task-\(task.id)", title: task.title, subtitle: project.name + (task.source.label.map { " · " + $0 } ?? ""), symbol: "checklist") {
+                    selection = .task(project.id, task.id)
+                })
+            }
+        }
+        return items
     }
 
     /// The selected task of `project`, as a binding the project page can change.

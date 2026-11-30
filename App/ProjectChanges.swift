@@ -83,6 +83,14 @@ final class ProjectChanges {
         }
     }
 
+    /// Accepts every change of a repository not accepted yet.
+    func stageAll(in root: String) {
+        let pending = repositories.first { $0.root == root }?.files.filter { !$0.isStaged } ?? []
+        perform(root) { host in
+            for file in pending { try await GitChanges.stage(file, in: root, on: host) }
+        }
+    }
+
     /// Throws the change away, and the diff with it.
     func revert(_ file: ChangedFile, in root: String) {
         if shown?.file.path == file.path { shown = nil }
@@ -142,6 +150,13 @@ struct ChangesPanel: View {
     let changes: ProjectChanges
     /// Files listed per repository; a folder of untracked files can hold thousands.
     static let shownLimit = 300
+    @State private var filter = ""
+
+    private func matching(_ files: [ChangedFile]) -> [ChangedFile] {
+        let words = filter.lowercased().split(separator: " ")
+        guard !words.isEmpty else { return files }
+        return files.filter { file in words.allSatisfy { file.path.lowercased().contains($0) } }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -167,25 +182,47 @@ struct ChangesPanel: View {
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 6)
+            if changes.count > 0 {
+                TextField("Filter", text: $filter, prompt: Text("Filter files"))
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
+            }
             List {
                 ForEach(changes.repositories) { repository in
-                    Section {
-                        if let error = repository.error {
-                            Text(verbatim: error)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(StudioColor.failure)
-                                .lineLimit(4)
+                    if let error = repository.error {
+                        Text(verbatim: error)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(StudioColor.failure)
+                            .lineLimit(4)
+                    }
+                    let files = matching(repository.files)
+                    let pending = files.filter { !$0.isStaged }
+                    let accepted = files.filter(\.isStaged)
+                    if !pending.isEmpty {
+                        Section {
+                            ForEach(pending.prefix(Self.shownLimit)) { file in row(file, in: repository.root) }
+                            if pending.count > Self.shownLimit {
+                                Text("And \(pending.count - Self.shownLimit) more").font(.caption).foregroundStyle(.secondary)
+                            }
+                        } header: {
+                            HStack {
+                                Text(changes.repositories.count > 1 ? "\(repository.name): to look at" : "To look at")
+                                Spacer()
+                                Button("Accept All") { changes.stageAll(in: repository.root) }
+                                    .buttonStyle(.link)
+                                    .font(.caption)
+                                    .help("Add every change here to the index")
+                            }
                         }
-                        ForEach(repository.files.prefix(Self.shownLimit)) { file in
-                            row(file, in: repository.root)
+                    }
+                    if !accepted.isEmpty {
+                        Section {
+                            ForEach(accepted.prefix(Self.shownLimit)) { file in row(file, in: repository.root) }
+                        } header: {
+                            Text(changes.repositories.count > 1 ? "\(repository.name): accepted" : "Accepted")
                         }
-                        if repository.files.count > Self.shownLimit {
-                            Text("And \(repository.files.count - Self.shownLimit) more")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } header: {
-                        if changes.repositories.count > 1 { Text(verbatim: repository.name) }
                     }
                 }
             }
@@ -201,6 +238,10 @@ struct ChangesPanel: View {
                 .font(.caption.monospaced().weight(.bold))
                 .foregroundStyle(file.kind.color)
                 .frame(width: 12)
+            Image(systemName: FileEntry(url: URL(filePath: file.path), isFolder: false).symbol)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(width: 14)
             Text(verbatim: (file.path as NSString).lastPathComponent)
                 .lineLimit(1)
                 .strikethrough(file.kind == .deleted)
