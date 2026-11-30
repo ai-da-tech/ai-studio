@@ -318,7 +318,7 @@ private struct Artwork: View {
     }
 }
 
-extension Color {
+public extension Color {
     init(hex: UInt32, opacity: Double = 1) {
         self.init(
             .sRGB,

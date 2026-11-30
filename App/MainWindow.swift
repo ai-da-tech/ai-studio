@@ -275,18 +275,7 @@ private struct Sidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 44)
-            HStack(spacing: 10) {
-                HaloMark().frame(width: 22, height: 22)
-                // The product name, rounded like the letters of the ai-da mark.
-                Text(verbatim: "AI Studio")
-                    .font(.system(.title3, design: .rounded, weight: .semibold))
-                Spacer()
-                Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 6)
+            SidebarBrand()
             List(selection: Binding($selection)) {
                 Section {
                     row(.inbox)
@@ -571,5 +560,35 @@ private struct ActivityCard: View {
         .font(.caption)
         .padding(12)
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(StudioColor.hairline))
+    }
+}
+
+/// The product's name atop the sidebar: by day on a card of the ai-da sky, by night plain, as JetBrains' own.
+private struct SidebarBrand: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let onSky = colorScheme == .light
+        HStack(spacing: 10) {
+            HaloMark(ink: onSky ? .white : StudioColor.ink, spark: onSky ? Color(hex: 0x0E1440) : StudioColor.spark)
+                .frame(width: 22, height: 22)
+            // The product name, rounded like the letters of the ai-da mark.
+            Text(verbatim: "ai studio")
+                .font(.system(.title3, design: .rounded, weight: .semibold))
+                .foregroundStyle(onSky ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            Spacer()
+            Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                .font(.caption2)
+                .foregroundStyle(onSky ? AnyShapeStyle(.white.opacity(0.75)) : AnyShapeStyle(.tertiary))
+        }
+        .padding(.horizontal, onSky ? 12 : 16)
+        .padding(.vertical, onSky ? 11 : 0)
+        .background {
+            if onSky {
+                SkyGround().clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+        }
+        .padding(.horizontal, onSky ? 10 : 0)
+        .padding(.bottom, onSky ? 8 : 6)
     }
 }
