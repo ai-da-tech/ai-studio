@@ -66,14 +66,14 @@
 GitHub с проверкой SHA-256, иначе сборка `cargo install` в `~/Library/Application Support/AI Studio/bin`); токен общий
 у пресета и источника; в сервере — инструменты записи `jira_add_comment`/`jira_transition_issue` при
 `READ_ONLY_MODE=false` (ветка `jira-write-tools`, не отправлена), тумблер в пресете. **Проверить с настоящим Jira.**
-У сервера пока нет релизов — тег `v0.1.0` запустит `release.yml`.
+Релиз `v0.1.0` вышел (2026-11-30); установщик AI Studio проверен на нём вживую (`LiveReleaseTests`, `STUDIO_RELEASE_LIVE=atlassian`).
 
 **Kubernetes через k8s-mcp** (свой сервер на Rust, `~/Sources/mcp/k8s`, github.com/rtmo0/mcp-k8s) — сделано 2026-11-30:
 8 инструментов чтения (контексты, namespace, поды с причиной падения, логи, события, API-ресурсы, объекты любого вида,
 объект целиком без значений Secret), scale/rollout restart/удаление пода при `READ_ONLY_MODE=false`;
 `KUBE_CONTEXTS_ALLOWED`/`KUBE_NAMESPACES_FILTER` отгораживают prod. Пресет «Kubernetes» в каталоге (раздел
 «Инфраструктура»), установка в один клик общая с atlassian-mcp (`MCPProgramInstaller`). **Проверить на тестовом кластере.**
-Релизов пока нет — тег `v0.1.0` запустит `release.yml`.
+Тег `v0.1.0` отправлен, релиз собирается.
 
 **Запланировано, не начато — завершение задачи наружу:**
 - ~~**Коммит, push и PR при «готово»**~~ — сделано 2026-11-30: окно «Коммит и pull request» (кнопка в шапке задачи; при

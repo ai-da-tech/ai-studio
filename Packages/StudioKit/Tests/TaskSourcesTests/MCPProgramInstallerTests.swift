@@ -56,3 +56,28 @@ struct MCPProgramInstallerTests {
         #expect(try String(contentsOf: target, encoding: .utf8).contains("0.2.0"))
     }
 }
+
+/// The real GitHub release of a program (`STUDIO_RELEASE_LIVE=atlassian` or `kubernetes`): found for this Mac,
+/// downloaded, checked against its SHA-256, unpacked and run.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_RELEASE_LIVE"] != nil))
+struct LiveReleaseTests {
+    @Test func installsFromTheRealRelease() async throws {
+        let program: MCPProgram = ProcessInfo.processInfo.environment["STUDIO_RELEASE_LIVE"] == "kubernetes" ? .kubernetes : .atlassian
+        let asset = try #require(try await MCPProgramInstaller.latestAsset(of: program, transport: urlSessionTransport))
+        #expect(asset.checksum != nil)
+        let target = FileManager.default.temporaryDirectory.appending(path: "\(program.command)-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: target) }
+        try await MCPProgramInstaller.download(asset, named: program.command, to: target, transport: urlSessionTransport)
+        let process = Process()
+        process.executableURL = target
+        process.arguments = ["--version"]
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        process.waitUntilExit()
+        let version = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        #expect(process.terminationStatus == 0)
+        #expect(version.contains("0.1.0"), "\(version)")
+        print("\(asset.archive.lastPathComponent): \(version)")
+    }
+}
