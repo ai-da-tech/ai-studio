@@ -1,0 +1,90 @@
+import AgentKit
+import Foundation
+import MCPKit
+import Store
+
+/// Calls one tool of an MCP server and returns its result.
+public typealias MCPToolCall = @Sendable (_ tool: String, _ arguments: JSONValue) async throws -> ToolResult
+
+/// A Jira source's issues through atlassian-mcp (github.com/rtmo0/mcp-atlassian): its `jira_search` and
+/// `jira_get_issue`, so its cache, retries and project filter apply.
+struct JiraMCPIssues: ItemReader {
+    let site: URL
+    let jql: String
+    let call: MCPToolCall
+    /// Stops the server once the sync is over.
+    var stop: @Sendable () async -> Void = {}
+
+    static let fields = "summary,description,status"
+
+    func open() async throws -> [SourceItem] {
+        var items: [SourceItem] = []
+        // jira_search returns 50 at most; two pages make the 100 the REST reader takes.
+        for start in [0, 50] {
+            let page = try await search(start: start)
+            items += page
+            if page.count < 50 { break }
+        }
+        return items
+    }
+
+    private func search(start: Int) async throws -> [SourceItem] {
+        let result = try await call("jira_search", .object([
+            "jql": .string(JiraIssues.openQuery(jql)), "fields": .string(Self.fields),
+            "limit": .number(50), "start_at": .number(Double(start)),
+        ]))
+        guard !result.isError else { throw TaskSourceError(Self.message(result.content)) }
+        let found = try JSONSerialization.jsonObject(with: Data(result.content.utf8)) as? [String: Any]
+        return (found?["issues"] as? [[String: Any]] ?? []).compactMap(item)
+    }
+
+    func current(_ reference: String) async throws -> SourceItem? {
+        let result = try await call("jira_get_issue", .object([
+            "issue_key": .string(reference), "fields": .string(Self.fields), "comment_limit": .number(0),
+        ]))
+        if result.isError {
+            // A deleted or moved issue: the task's item is gone.
+            if result.content.contains("404") || result.content.localizedCaseInsensitiveContains("does not exist") { return nil }
+            throw TaskSourceError(Self.message(result.content))
+        }
+        return (try JSONSerialization.jsonObject(with: Data(result.content.utf8)) as? [String: Any]).flatMap(item)
+    }
+
+    func close() async { await stop() }
+
+    /// atlassian-mcp's simplified issue: `key`, `summary`, `description` as text, `status` with its category's
+    /// colour — green for done, whatever language Jira speaks.
+    func item(_ issue: [String: Any]) -> SourceItem? {
+        guard let key = issue["key"] as? String, !key.isEmpty, let summary = issue["summary"] as? String else { return nil }
+        let url = site.appending(path: "browse/\(key)").absoluteString
+        let description = (issue["description"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let color = (issue["status"] as? [String: Any])?["color"] as? String
+        return SourceItem(reference: key, title: summary,
+                          details: (description.isEmpty ? "" : description + "\n\n") + "Jira issue \(key): \(url)",
+                          url: url, isOpen: color != "green")
+    }
+
+    private static func message(_ content: String) -> String {
+        let text = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        return "atlassian-mcp: " + (text.isEmpty ? "the call failed." : text)
+    }
+}
+
+/// Where atlassian-mcp is installed, the same places AI Studio looks for MCP servers' programs.
+public enum AtlassianMCP {
+    public static let command = "atlassian-mcp"
+
+    public static func installed() -> URL? {
+        let folders = [AtlassianMCPInstaller.folder.path(percentEncoded: false), "\(NSHomeDirectory())/.cargo/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(NSHomeDirectory())/.local/bin"]
+        return folders.map { URL(filePath: $0).appending(path: command) }
+            .first { FileManager.default.isExecutableFile(atPath: $0.path(percentEncoded: false)) }
+    }
+
+    /// The server for one Jira site and user, read-only: a task source only reads.
+    static func connection(executable: URL, site: URL, email: String, token: String) -> MCPConnection {
+        MCPConnection(config: MCPServerConfig(name: "atlassian", transport: .stdio(
+            command: executable.path(percentEncoded: false), args: ["stdio"],
+            env: ["JIRA_URL": site.absoluteString, "JIRA_USERNAME": email, "JIRA_API_TOKEN": token, "READ_ONLY_MODE": "true"]
+        )))
+    }
+}

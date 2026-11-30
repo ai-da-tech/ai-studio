@@ -584,7 +584,7 @@ struct MCPSection: View {
             Text("Agents use these servers once MCP support arrives (stage 2).")
         }
         .sheet(isPresented: $browsingCatalog) {
-            MCPCatalogSheet(takenNames: Set(draft.mcpServers.map(\.name))) { server in
+            MCPCatalogSheet(takenNames: Set(draft.mcpServers.map(\.name)), prefill: ["atlassian": AtlassianSetup.presetValues(from: draft.taskSources)]) { server in
                 browsingCatalog = false
                 if let server { draft.mcpServers.append(server) }
             }

@@ -157,7 +157,7 @@ private func project(_ database: StudioDatabase) throws -> Project {
         try vault.save("jira_token", as: TaskSourceSync.jiraTokenAccount(site: "https://acme.atlassian.net", email: "me@acme.com"))
         let source = TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: "project = OPS ORDER BY created DESC"))
         func sync() async throws -> SourceSyncResult {
-            try await TaskSourceSync.run(source, project: project.id, tasks: database.tasks, vault: vault, transport: jira.transport)
+            try await TaskSourceSync.run(source, project: project.id, tasks: database.tasks, vault: vault, transport: jira.transport, atlassianMCP: nil)
         }
         let task = try #require(try await sync().created.first)
         #expect(task.title == "Rotate keys")

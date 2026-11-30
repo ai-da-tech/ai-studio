@@ -26,6 +26,12 @@ protocol ItemReader: Sendable {
     func open() async throws -> [SourceItem]
     /// The item as it is now, whether it still counts as open; nil when it is gone.
     func current(_ reference: String) async throws -> SourceItem?
+    /// Ends what the reader started, such as an MCP server's program.
+    func close() async
+}
+
+extension ItemReader {
+    func close() async {}
 }
 
 /// JSON over HTTP to one service, with its headers and what to say when it refuses.

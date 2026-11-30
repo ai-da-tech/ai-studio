@@ -5,6 +5,8 @@ import SwiftUI
 /// Adding an MCP server from AI Studio's catalog: pick the system, fill in what it asks for.
 struct MCPCatalogSheet: View {
     let takenNames: Set<String>
+    /// Values a preset starts with, by preset id, such as the Jira account of the project's Jira source.
+    var prefill: [String: [String: String]] = [:]
     let finish: (MCPServerConfig?) -> Void
     @State private var chosen = MCPCatalog.presets[0]
     @State private var values: [String: String] = [:]
@@ -45,6 +47,9 @@ struct MCPCatalogSheet: View {
                             .foregroundStyle(.secondary)
                         }
                         TextField("Name", text: $name, prompt: Text(verbatim: chosen.id))
+                        if chosen.id == "atlassian" {
+                            AtlassianMCPStatus(purpose: "agents get its Jira and Confluence tools")
+                        }
                     }
                     Section {
                         ForEach(chosen.fields) { field in
@@ -72,7 +77,16 @@ struct MCPCatalogSheet: View {
             .padding(16)
         }
         .frame(width: 720, height: 560)
-        .onAppear { choose(chosen) }
+        .onAppear {
+            #if DEBUG
+            // `-StudioMCPPreset atlassian` opens on that preset, for screenshots.
+            if let id = UserDefaults.standard.string(forKey: "StudioMCPPreset"), let preset = MCPCatalog.presets.first(where: { $0.id == id }) {
+                choose(preset)
+                return
+            }
+            #endif
+            choose(chosen)
+        }
     }
 
     @ViewBuilder private func fieldView(_ field: MCPPreset.Field) -> some View {
@@ -100,7 +114,7 @@ struct MCPCatalogSheet: View {
 
     private func choose(_ preset: MCPPreset) {
         chosen = preset
-        values = [:]
+        values = prefill[preset.id] ?? [:]
         name = ""
     }
 }

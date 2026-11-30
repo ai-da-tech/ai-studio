@@ -74,21 +74,27 @@ struct JiraIssues: ItemReader {
     let client: JSONClient
 
     init(site: String, email: String, token: String?, jql: String, transport: @escaping HTTPTransport) throws {
-        guard let url = URL(string: site.hasPrefix("http") ? site : "https://" + site), url.host() != nil else {
-            throw TaskSourceError("“\(site)” isn’t a Jira site’s address, such as https://acme.atlassian.net.")
-        }
-        self.site = url
+        self.site = try Self.siteURL(site)
         self.jql = jql
         let credentials = Data("\(email):\(token ?? "")".utf8).base64EncodedString()
-        client = JSONClient(base: url, headers: ["Authorization": "Basic \(credentials)"], transport: transport, name: "Jira") { status in
+        client = JSONClient(base: self.site, headers: ["Authorization": "Basic \(credentials)"], transport: transport, name: "Jira") { status in
             status == 401 || status == 403 ? " Check the email and the Jira API token in Settings." : ""
         }
     }
 
     private static let fields = "summary,description,status"
 
+    static func siteURL(_ site: String) throws -> URL {
+        guard let url = URL(string: site.hasPrefix("http") ? site : "https://" + site), url.host() != nil else {
+            throw TaskSourceError("“\(site)” isn’t a Jira site’s address, such as https://acme.atlassian.net.")
+        }
+        return url
+    }
+
     /// The query with done issues left out; its own ORDER BY goes last.
-    var openQuery: String {
+    var openQuery: String { Self.openQuery(jql) }
+
+    static func openQuery(_ jql: String) -> String {
         var query = jql.trimmingCharacters(in: .whitespacesAndNewlines)
         var order = ""
         if let range = query.range(of: "order by", options: [.caseInsensitive, .backwards]) {

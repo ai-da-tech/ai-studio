@@ -90,7 +90,7 @@ public enum MCPCatalog {
     }
 
     static let atlassian = MCPPreset(
-        id: "atlassian", name: "Atlassian", summary: "Jira and Confluence Cloud, read-only, with atlassian-mcp. Fill in one product or both.",
+        id: "atlassian", name: "Atlassian", summary: "Jira and Confluence Cloud with atlassian-mcp: 43 read-only tools, plus Jira comments and status changes when allowed. Fill in one product or both.",
         category: .work, needs: "atlassian-mcp", docs: URL(string: "https://github.com/rtmo0/mcp-atlassian")!,
         fields: [
             .init("command", "atlassian-mcp binary", placeholder: "~/.cargo/bin/atlassian-mcp", default: "atlassian-mcp", required: true),
@@ -100,11 +100,12 @@ public enum MCPCatalog {
             .init("CONFLUENCE_URL", "Confluence URL", placeholder: "https://site.atlassian.net/wiki"),
             .init("CONFLUENCE_USERNAME", "Confluence user", placeholder: "you@example.com"),
             .init("CONFLUENCE_API_TOKEN", "Confluence API token", kind: .secret),
+            .init("READ_ONLY_MODE", "Allow Jira comments and status changes", kind: .toggle(value: "false")),
         ]
     ) { values in
         .stdio(
             command: values["command"] ?? "atlassian-mcp", args: ["stdio"],
-            env: environment(values, ["JIRA_URL", "JIRA_USERNAME", "JIRA_API_TOKEN", "CONFLUENCE_URL", "CONFLUENCE_USERNAME", "CONFLUENCE_API_TOKEN"])
+            env: environment(values, ["JIRA_URL", "JIRA_USERNAME", "JIRA_API_TOKEN", "CONFLUENCE_URL", "CONFLUENCE_USERNAME", "CONFLUENCE_API_TOKEN", "READ_ONLY_MODE"])
         )
     }
 

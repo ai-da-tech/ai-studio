@@ -1,4 +1,5 @@
 import Foundation
+import MCPKit
 import Secrets
 import Store
 
@@ -12,9 +13,21 @@ public enum TaskSourceSync {
 
     public static func run(
         _ source: TaskSourceConfig, project: Project.ID, tasks: TaskStore,
-        vault: any SecretVault = KeychainVault(), transport: @escaping HTTPTransport = urlSessionTransport
+        vault: any SecretVault = KeychainVault(), transport: @escaping HTTPTransport = urlSessionTransport,
+        atlassianMCP: URL? = AtlassianMCP.installed()
     ) async throws -> SourceSyncResult {
-        let reader = try reader(for: source, vault: vault, transport: transport)
+        let reader = try reader(for: source, vault: vault, transport: transport, atlassianMCP: atlassianMCP)
+        do {
+            let result = try await sync(with: reader, source: source, project: project, tasks: tasks)
+            await reader.close()
+            return result
+        } catch {
+            await reader.close()
+            throw error
+        }
+    }
+
+    static func sync(with reader: any ItemReader, source: TaskSourceConfig, project: Project.ID, tasks: TaskStore) async throws -> SourceSyncResult {
         var items = try await reader.open()
         let listed = Set(items.map(\.reference))
         for (reference, task) in try tasks.tasks(from: source.id, in: project) where task.status != .done && !listed.contains(reference) {
@@ -28,7 +41,8 @@ public enum TaskSourceSync {
         return try tasks.sync(items, from: source, in: project)
     }
 
-    static func reader(for source: TaskSourceConfig, vault: any SecretVault, transport: @escaping HTTPTransport) throws -> any ItemReader {
+    /// `atlassianMCP` is the atlassian-mcp program Jira sources go through; nil for Jira's REST API.
+    static func reader(for source: TaskSourceConfig, vault: any SecretVault, transport: @escaping HTTPTransport, atlassianMCP: URL? = nil) throws -> any ItemReader {
         func secret(_ account: String) -> String? { ((try? vault.read(account)) ?? nil).flatMap { $0.isEmpty ? nil : $0 } }
         switch source.kind {
         case .githubIssues(let repository):
@@ -44,6 +58,15 @@ public enum TaskSourceSync {
         case .jira(let site, let email, let jql):
             guard let token = secret(jiraTokenAccount(site: site, email: email)) else {
                 throw TaskSourceError("Add the Jira API token for \(email) in Edit Project.")
+            }
+            // Through atlassian-mcp where it is installed; Jira's REST API directly otherwise.
+            if let executable = atlassianMCP {
+                let url = try JiraIssues.siteURL(site)
+                let connection = AtlassianMCP.connection(executable: executable, site: url, email: email, token: token)
+                return JiraMCPIssues(site: url, jql: jql, call: { tool, arguments in
+                    try await connection.connect(timeout: .seconds(30))
+                    return try await connection.call(tool, arguments: arguments)
+                }, stop: { await connection.stop() })
             }
             return try JiraIssues(site: site, email: email, token: token, jql: jql, transport: transport)
         }

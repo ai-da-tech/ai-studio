@@ -17,7 +17,7 @@ struct TaskSourcesSection: View {
                     .foregroundStyle(.secondary)
             }
             ForEach($draft.taskSources) { $source in
-                TaskSourceRow(source: $source, agentIDs: draft.chosenAgentIDs) {
+                TaskSourceRow(source: $source, agentIDs: draft.chosenAgentIDs, mcpServers: draft.mcpServers) {
                     draft.taskSources.removeAll { $0.id == source.id }
                 }
             }
@@ -58,6 +58,8 @@ struct TaskSourcesSection: View {
 private struct TaskSourceRow: View {
     @Binding var source: TaskSourceConfig
     let agentIDs: [String]
+    /// The project's MCP servers, whose Atlassian one may hold this account's token.
+    let mcpServers: [MCPServerConfig]
     let remove: () -> Void
     @State private var jiraToken = ""
     @State private var jiraTokenNote: String?
@@ -113,9 +115,16 @@ private struct TaskSourceRow: View {
                 Button("Save Token", action: saveJiraToken)
                     .disabled(jiraToken.isEmpty || site.isEmpty || email.isEmpty)
             }
+            if !hasJiraToken, let shared = AtlassianSetup.jiraToken(in: mcpServers, site: site, email: email) {
+                Button("Use the Atlassian MCP Server’s Token") {
+                    jiraToken = shared
+                    saveJiraToken()
+                }
+            }
             if let jiraTokenNote {
                 Text(verbatim: jiraTokenNote).font(.caption).foregroundStyle(.secondary)
             }
+            AtlassianMCPStatus(purpose: "issues are read through it")
         }
     }
 

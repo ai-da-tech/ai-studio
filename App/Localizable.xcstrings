@@ -6407,6 +6407,106 @@
           }
         }
       }
+    },
+    "Building from source; this takes a few minutes…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собираю из исходников, это займёт несколько минут…"
+          }
+        }
+      }
+    },
+    "Downloading…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачиваю…"
+          }
+        }
+      }
+    },
+    "Downloads its release for this Mac, or builds it from source with Rust": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивает релиз для этого Mac или собирает из исходников с помощью Rust"
+          }
+        }
+      }
+    },
+    "Install": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить"
+          }
+        }
+      }
+    },
+    "Looking for a release…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищу релиз…"
+          }
+        }
+      }
+    },
+    "Use the Atlassian MCP Server’s Token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Взять токен из MCP-сервера Atlassian"
+          }
+        }
+      }
+    },
+    "agents get its Jira and Confluence tools": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "агенты получают его инструменты Jira и Confluence"
+          }
+        }
+      }
+    },
+    "atlassian-mcp is installed — %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "atlassian-mcp установлен — %@"
+          }
+        }
+      }
+    },
+    "atlassian-mcp isn’t installed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "atlassian-mcp не установлен"
+          }
+        }
+      }
+    },
+    "issues are read through it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "задачи читаются через него"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
