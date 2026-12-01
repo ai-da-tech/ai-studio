@@ -34,6 +34,8 @@ let package = Package(
         .library(name: "AgentClients", targets: ["AgentClients"]),
         // Task sources: trackers whose items become a project's tasks — GitHub issues first.
         .library(name: "TaskSources", targets: ["TaskSources"]),
+        // Updating AI Studio from its GitHub releases: checked, verified and swapped in.
+        .library(name: "Updates", targets: ["Updates"]),
         .executable(name: "studio-render-icons", targets: ["RenderIcons"])
     ],
     dependencies: [
@@ -57,6 +59,7 @@ let package = Package(
         .target(name: "Debugging", dependencies: ["AgentKit", "Environments", "Running"]),
         .target(name: "AgentClients", dependencies: ["AgentKit", "Environments"]),
         .target(name: "TaskSources", dependencies: ["Store", "Secrets", "AgentKit", "MCPKit"]),
+        .target(name: "Updates"),
         .executableTarget(name: "RenderIcons"),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
@@ -70,6 +73,7 @@ let package = Package(
         .testTarget(name: "DebuggingTests", dependencies: ["Debugging", "Environments", "AgentKit", "Running"], exclude: ["fake_js_debug.py"]),
         .testTarget(name: "TaskSourcesTests", dependencies: ["TaskSources", "Store", "Secrets", "AgentKit"]),
         .testTarget(name: "RunningTests", dependencies: ["Running", "Environments", "AgentKit"]),
+        .testTarget(name: "UpdatesTests", dependencies: ["Updates"]),
         .testTarget(name: "StoreTests", dependencies: ["Store", .product(name: "GRDB", package: "GRDB.swift")])
     ]
 )

@@ -13,6 +13,16 @@ struct StudioApp: App {
         }
         .defaultSize(width: 1240, height: 780)
         .windowResizability(.contentMinSize)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                CheckForUpdatesButton()
+            }
+        }
+
+        Window("Software Update", id: "updates") {
+            SoftwareUpdateView(update: appDelegate.softwareUpdate)
+        }
+        .windowResizability(.contentSize)
 
         Settings {
             SettingsView()
@@ -23,6 +33,18 @@ struct StudioApp: App {
         } label: {
             Image(nsImage: StudioGlyph.menuBar)
                 .accessibilityLabel("AI Studio")
+        }
+    }
+}
+
+/// "Check for Updates…" in the app menu: opens the Software Update window, which looks.
+private struct CheckForUpdatesButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Check for Updates…") {
+            openWindow(id: "updates")
+            NSApp.activate()
         }
     }
 }
@@ -58,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let projects: ProjectList
     let workspaces: TaskWorkspaces
     let chats: ChatList
+    let softwareUpdate = SoftwareUpdate()
     let automations: Automations
 
     override init() {
@@ -87,6 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        softwareUpdate.checkInBackground()
         if UserDefaults.standard.bool(forKey: DockPresence.defaultsKey) { DockPresence.apply() }
         if AppTheme.current != .system { AppTheme.apply() }
         #if DEBUG

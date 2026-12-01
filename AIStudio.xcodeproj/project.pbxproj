@@ -18,6 +18,7 @@
 		AA00000000000000000000F2 /* Debugging in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000F3 /* Debugging */; };
 		AA00000000000000000000F4 /* AgentClients in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000F5 /* AgentClients */; };
 		AA00000000000000000000F6 /* TaskSources in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000F7 /* TaskSources */; };
+		AA00000000000000000000F8 /* Updates in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000F9 /* Updates */; };
 		AA00000000000000000000EC /* Orchestration in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000ED /* Orchestration */; };
 		AA00000000000000000000EE /* MCPKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000EF /* MCPKit */; };
 /* End PBXBuildFile section */
@@ -54,6 +55,7 @@
 				AA00000000000000000000F2 /* Debugging in Frameworks */,
 				AA00000000000000000000F4 /* AgentClients in Frameworks */,
 				AA00000000000000000000F6 /* TaskSources in Frameworks */,
+				AA00000000000000000000F8 /* Updates in Frameworks */,
 				AA00000000000000000000EC /* Orchestration in Frameworks */,
 				AA00000000000000000000EE /* MCPKit in Frameworks */,
 				AA00000000000000000000E2 /* Providers in Frameworks */,
@@ -110,6 +112,7 @@
 				AA00000000000000000000F3 /* Debugging */,
 				AA00000000000000000000F5 /* AgentClients */,
 				AA00000000000000000000F7 /* TaskSources */,
+				AA00000000000000000000F9 /* Updates */,
 				AA00000000000000000000ED /* Orchestration */,
 				AA00000000000000000000EF /* MCPKit */,
 				AA00000000000000000000E3 /* Providers */,
@@ -336,6 +339,10 @@
 		AA00000000000000000000F7 /* TaskSources */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TaskSources;
+		};
+		AA00000000000000000000F9 /* Updates */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Updates;
 		};
 		AA00000000000000000000ED /* Orchestration */ = {
 			isa = XCSwiftPackageProductDependency;

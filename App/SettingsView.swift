@@ -208,6 +208,7 @@ private struct PermissionSettings: View {
 /// The theme, and whether AI Studio has a Dock icon at all.
 private struct AppearanceSettings: View {
     @AppStorage(DockPresence.defaultsKey) private var hidesFromDock = false
+    @AppStorage(SoftwareUpdate.automaticKey) private var checksForUpdates = true
     @AppStorage(AppTheme.defaultsKey) private var theme = AppTheme.system.rawValue
 
     var body: some View {
@@ -230,6 +231,11 @@ private struct AppearanceSettings: View {
                     .onChange(of: hidesFromDock) { DockPresence.apply() }
             } footer: {
                 Text("AI Studio stays in the menu bar; open its window from there.")
+            }
+            Section {
+                Toggle("Check for updates automatically", isOn: $checksForUpdates)
+            } footer: {
+                Text("Once a day, from AI Studio’s releases on GitHub. Nothing is installed until you say so, and only a release signed like this copy.")
             }
         }
         .formStyle(.grouped)

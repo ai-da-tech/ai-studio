@@ -1,0 +1,47 @@
+name: Release
+
+# A tag such as v0.2.0 builds AI Studio, signs it with the certificate in the STUDIO_SIGNING_P12 secret (see
+# scripts/make-signing-identity.sh) and publishes the archive and its checksum, which installed copies update from.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select the newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+
+      - name: Signing keychain
+        env:
+          P12: ${{ secrets.STUDIO_SIGNING_P12 }}
+          P12_PASSWORD: ${{ secrets.STUDIO_SIGNING_P12_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          security create-keychain -p studio-ci "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p studio-ci "$keychain"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k studio-ci "$keychain" >/dev/null
+          rm "$RUNNER_TEMP/signing.p12"
+          echo "STUDIO_SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "STUDIO_SIGNING_KEYCHAIN_PASSWORD=studio-ci" >> "$GITHUB_ENV"
+
+      - name: Build, sign and pack
+        run: bash scripts/release.sh "${GITHUB_REF_NAME}"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --title "AI Studio $version" --generate-notes \
+            "build/release/AIStudio-$version.zip" "build/release/AIStudio-$version.zip.sha256"

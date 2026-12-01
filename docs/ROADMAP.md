@@ -177,7 +177,7 @@ Calendar and Shortcuts triggers — done: "before a calendar event" (so many min
 ## Stage 7 — Release (1 week)
 
 - Developer ID signing, notarization, disk image.
-- Self-update from GitHub releases (ported from Siri+) or Sparkle.
+- Self-update from GitHub releases (ported from Siri+) or Sparkle. — done, written anew (Siri+ isn't on this Mac): module `Updates` reads the latest release (the GitHub token from Settings while the repository is private), downloads `AIStudio-<version>.zip`, checks it against its `.sha256` and the app in it against this copy's designated requirement (the same certificate), and swaps it in after AI Studio quits; "Check for Updates…" in the app menu, a daily check that can be turned off in Settings → Appearance, nothing installed without "Install and Reopen". `scripts/release.sh <version>` builds, signs and packs a release, and refuses an ad-hoc one; `.github/workflows/release.yml` does it on a `v*` tag with the `STUDIO_SIGNING_P12` secrets. Checked end to end on real builds with a throwaway certificate (`LiveUpdateTests`, `STUDIO_UPDATE_E2E`): a 0.1.0 copy became 0.1.1, an ad-hoc copy refused it. Not yet: a real release on GitHub.
 - README, landing page, short video.
 
 ## Not in the first release

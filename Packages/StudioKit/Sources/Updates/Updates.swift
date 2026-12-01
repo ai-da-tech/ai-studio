@@ -1,0 +1,194 @@
+import CryptoKit
+import Foundation
+import Security
+
+public typealias UpdateTransport = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+
+public let urlSessionUpdateTransport: UpdateTransport = { request in
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard let http = response as? HTTPURLResponse else { throw UpdateError("GitHub sent no HTTP answer.") }
+    return (data, http)
+}
+
+public struct UpdateError: LocalizedError, Equatable {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+    public var errorDescription: String? { message }
+}
+
+/// A version such as 0.2.0 or v1.10, compared part by part as numbers.
+public struct AppVersion: Comparable, Sendable, CustomStringConvertible {
+    public let parts: [Int]
+
+    public init?(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespaces).drop { $0 == "v" || $0 == "V" }
+        // A pre-release's suffix (0.2.0-beta) isn't compared; such tags aren't offered (see `latest`).
+        let core = trimmed.split(separator: "-").first ?? ""
+        let parts = core.split(separator: ".").map { Int($0) }
+        guard !parts.isEmpty, !parts.contains(nil) else { return nil }
+        self.parts = parts.compactMap { $0 }
+    }
+
+    public static func < (lhs: AppVersion, rhs: AppVersion) -> Bool {
+        for index in 0..<max(lhs.parts.count, rhs.parts.count) {
+            let left = index < lhs.parts.count ? lhs.parts[index] : 0
+            let right = index < rhs.parts.count ? rhs.parts[index] : 0
+            if left != right { return left < right }
+        }
+        return false
+    }
+
+    public static func == (lhs: AppVersion, rhs: AppVersion) -> Bool { !(lhs < rhs) && !(rhs < lhs) }
+
+    public var description: String { parts.map(String.init).joined(separator: ".") }
+}
+
+/// A release of AI Studio that can be installed: its version, notes, and the app's archive with its checksum.
+public struct AppRelease: Sendable, Equatable {
+    public let version: AppVersion
+    public let tag: String
+    public let notes: String
+    public let page: URL?
+    /// The archive's API url, which a private repository's token can download.
+    public let archive: URL
+    public let checksum: URL
+
+    /// `AIStudio-<version>.zip` and `AIStudio-<version>.zip.sha256`, as scripts/release.sh makes them.
+    public static func archiveName(_ version: AppVersion) -> String { "AIStudio-\(version).zip" }
+}
+
+/// Finds and installs newer releases of AI Studio from a GitHub repository.
+public struct AppUpdater: Sendable {
+    public let repository: String
+    let token: String?
+    let transport: UpdateTransport
+    let api: URL
+
+    public init(repository: String = "ai-da-tech/ai-studio", token: String?, transport: @escaping UpdateTransport = urlSessionUpdateTransport,
+                api: URL = URL(string: "https://api.github.com")!) {
+        self.repository = repository
+        self.token = token.flatMap { $0.isEmpty ? nil : $0 }
+        self.transport = transport
+        self.api = api
+    }
+
+    private func request(_ url: URL, accept: String = "application/vnd.github+json") -> URLRequest {
+        var request = URLRequest(url: url)
+        request.setValue(accept, forHTTPHeaderField: "Accept")
+        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        return request
+    }
+
+    /// The newest published release with an archive, when it is newer than `current`; nil when AI Studio is up to date.
+    public func newer(than current: AppVersion) async throws -> AppRelease? {
+        let (data, response) = try await transport(request(api.appending(path: "repos/\(repository)/releases/latest")))
+        switch response.statusCode {
+        case 200: break
+        case 404:
+            throw UpdateError(token == nil
+                ? "No releases found. A private repository needs a GitHub token in Settings → GitHub."
+                : "No releases found in \(repository).")
+        case 401, 403: throw UpdateError("GitHub refused the token in Settings → GitHub.")
+        default: throw UpdateError("GitHub answered \(response.statusCode).")
+        }
+        guard let release = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw UpdateError("GitHub sent something other than a release.") }
+        return try Self.release(from: release).flatMap { $0.version > current ? $0 : nil }
+    }
+
+    static func release(from json: [String: Any]) throws -> AppRelease? {
+        guard json["draft"] as? Bool != true, json["prerelease"] as? Bool != true,
+              let tag = json["tag_name"] as? String, let version = AppVersion(tag) else { return nil }
+        let assets = json["assets"] as? [[String: Any]] ?? []
+        func asset(_ name: String) -> URL? {
+            (assets.first { $0["name"] as? String == name }?["url"] as? String).flatMap(URL.init(string:))
+        }
+        let name = AppRelease.archiveName(version)
+        guard let archive = asset(name), let checksum = asset(name + ".sha256") else {
+            throw UpdateError("Release \(tag) has no \(name) with its .sha256.")
+        }
+        return AppRelease(version: version, tag: tag, notes: json["body"] as? String ?? "",
+                          page: (json["html_url"] as? String).flatMap(URL.init(string:)), archive: archive, checksum: checksum)
+    }
+
+    /// Downloads the release, checks its archive against its SHA-256, unpacks it and checks that the app in it is
+    /// signed as `installed` is (the same certificate). Returns the new app, in a folder of its own.
+    public func download(_ release: AppRelease, matching installed: URL) async throws -> URL {
+        let (sums, sumsAnswer) = try await transport(request(release.checksum, accept: "application/octet-stream"))
+        guard sumsAnswer.statusCode == 200, let expected = String(decoding: sums, as: UTF8.self).split(whereSeparator: \.isWhitespace).first.map(String.init),
+              expected.count == 64 else { throw UpdateError("The release’s checksum couldn’t be read.") }
+        let (archive, archiveAnswer) = try await transport(request(release.archive, accept: "application/octet-stream"))
+        guard archiveAnswer.statusCode == 200 else { throw UpdateError("The download failed (\(archiveAnswer.statusCode)).") }
+        guard Self.sha256(archive) == expected.lowercased() else { throw UpdateError("The download doesn’t match the release’s checksum; nothing was installed.") }
+
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ai-studio-update-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let zip = folder.appending(path: AppRelease.archiveName(release.version))
+        try archive.write(to: zip)
+        try Self.run("/usr/bin/ditto", ["-x", "-k", zip.path(percentEncoded: false), folder.appending(path: "app").path(percentEncoded: false)])
+        let apps = (try? FileManager.default.contentsOfDirectory(at: folder.appending(path: "app"), includingPropertiesForKeys: nil)) ?? []
+        guard let app = apps.first(where: { $0.pathExtension == "app" }) else { throw UpdateError("The archive holds no app.") }
+        try Self.verify(app, signedLike: installed)
+        return app
+    }
+
+    static func sha256(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The new app's signature is valid and meets the installed app's designated requirement: the same
+    /// certificate, so a download that someone else built and signed is refused.
+    public static func verify(_ app: URL, signedLike installed: URL) throws {
+        var installedCode: SecStaticCode?
+        var newCode: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(installed as CFURL, [], &installedCode) == errSecSuccess, let installedCode,
+              SecStaticCodeCreateWithPath(app as CFURL, [], &newCode) == errSecSuccess, let newCode else {
+            throw UpdateError("The apps’ signatures couldn’t be read.")
+        }
+        var requirement: SecRequirement?
+        guard SecCodeCopyDesignatedRequirement(installedCode, [], &requirement) == errSecSuccess, let requirement else {
+            throw UpdateError("This copy of AI Studio isn’t signed, so an update can’t be checked against it.")
+        }
+        let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate)
+        let status = SecStaticCodeCheckValidity(newCode, flags, requirement)
+        guard status == errSecSuccess else {
+            throw UpdateError("The update isn’t signed like this copy of AI Studio (\(status)); nothing was installed.")
+        }
+    }
+
+    /// Swaps the new app in for the installed one once AI Studio (`pid`) has quit, keeping the old one in the
+    /// Trash's place of the temporary folder, and opens it. The script runs on after AI Studio quits.
+    @discardableResult
+    public static func install(_ app: URL, replacing installed: URL, after pid: Int32, reopen: Bool = true) throws -> Process {
+        let old = app.deletingLastPathComponent().deletingLastPathComponent().appending(path: "previous.app")
+        let script = """
+        while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
+        mv \(quote(installed)) \(quote(old)) && mv \(quote(app)) \(quote(installed)) || mv \(quote(old)) \(quote(installed))
+        xattr -dr com.apple.quarantine \(quote(installed)) 2>/dev/null
+        \(reopen ? "open \(quote(installed))" : "")
+        """
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", script]
+        try process.run()
+        return process
+    }
+
+    static func quote(_ url: URL) -> String {
+        "'" + url.path(percentEncoded: false).replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    static func run(_ tool: String, _ arguments: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(filePath: tool)
+        process.arguments = arguments
+        let errors = Pipe()
+        process.standardError = errors
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            throw UpdateError("\(URL(filePath: tool).lastPathComponent) failed: \(message.trimmingCharacters(in: .whitespacesAndNewlines))")
+        }
+    }
+}
