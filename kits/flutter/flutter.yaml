@@ -1,0 +1,14 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: Flutter and Dart for AI Studio
+description: The stable Flutter SDK with Dart, so Dart programs and Flutter tests run and debug in the sandbox (it has no device to show an app on).
+provides: ["ai-studio-flutter@1"]
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          - pub.dev:443
+          - pub.dartlang.org:443
+          - storage.googleapis.com:443
