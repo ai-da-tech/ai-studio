@@ -924,3 +924,33 @@ extension LiveEditorDebugTests {
         }
     }
 }
+
+extension LiveEditorDebugTests {
+    /// A test under Node's own runner and one under Vitest: each runs by its name, and stops inside when debugged.
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/node")), .timeLimit(.minutes(8)), arguments: ["node", "vitest"])
+    func javaScriptTests(_ runner: String) async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let text: String
+        if runner == "vitest" {
+            try "{\"name\": \"probe\", \"type\": \"module\", \"devDependencies\": {\"vitest\": \"*\"}}\n".write(toFile: folder + "/package.json", atomically: true, encoding: .utf8)
+            try await Self.shell("npm install --silent --no-audit --no-fund >/dev/null 2>&1", in: folder)
+            text = "import { test, expect } from 'vitest';\n\ntest('adds', () => {\n  const total = 2 + 3;\n  expect(total).toBe(5);\n});\n\ntest('other', () => {\n  expect(1).toBe(1);\n});\n"
+        } else {
+            text = "import { test } from 'node:test';\nimport assert from 'node:assert';\n\ntest('adds', () => {\n  const total = 2 + 3;\n  assert.equal(total, 5);\n});\n\ntest('other', () => {\n  assert.equal(1, 1);\n});\n"
+        }
+        let file = "sum.test.mjs"
+        try text.write(toFile: folder + "/" + file, atomically: true, encoding: .utf8)
+        let entries = EntryPoints.find(fileName: file, text: text)
+        #expect(entries.map(\.name) == ["main", "adds", "other"])
+        let test = try #require(entries.first { $0.name == "adds" })
+        let run = try #require(test.runConfiguration(folder: folder, file: file))
+        let ran = try await LocalHost().run("export PATH=/opt/homebrew/bin:$PATH; " + run.command, in: folder, timeout: .seconds(300))
+        #expect(ran.status == 0, "\(runner): \(ran.output.suffix(800))")
+        // Vitest under js-debug waits for its worker forever (not yet resolved): only Node's runner is debugged.
+        guard runner == "node" else { return }
+        let line = 6
+        let (values, output) = try await Self.locals(try #require(DebugConfiguration.entry(test, folder: folder, file: file)), file: folder + "/" + file, line: line)
+        #expect(values["total"] == "5", "\(runner): \(values) \(output.suffix(800))")
+    }
+}

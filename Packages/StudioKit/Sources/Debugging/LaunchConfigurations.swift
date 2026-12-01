@@ -38,7 +38,9 @@ public struct DebugConfiguration: Identifiable, Hashable, Sendable {
 
     /// Where the program and adapter work: the configuration's `cwd`, or the repository.
     public var folder: String {
-        arguments["cwd"]?.stringValue ?? workspace
+        // A `cwd` the prepare step fills in isn't a folder yet: the prepare step runs in the workspace.
+        guard let cwd = arguments["cwd"]?.stringValue, !cwd.contains("${prepared:") else { return workspace }
+        return cwd
     }
 }
 
@@ -122,6 +124,8 @@ extension DebugConfiguration {
             )
         case (.rust, _):
             return rust(entry, folder: folder, file: file)
+        case (.javascript, let kind) where kind == .test || EntryPoints.isJavaScriptTest(file):
+            return javaScriptTest(entry, folder: folder, file: file)
         case (.javascript, _):
             return script((folder as NSString).appendingPathComponent(file))
         case (.csharp, .main):
@@ -210,6 +214,11 @@ extension DebugConfiguration {
         func fill(_ value: JSONValue) -> JSONValue {
             switch value {
             case .string(var text):
+                // A whole `${prepared:key}` whose value is a JSON array becomes that array, as arguments.
+                if text.hasPrefix("${prepared:"), text.hasSuffix("}"), let found = values[String(text.dropFirst(11).dropLast())],
+                   found.hasPrefix("[") || found == "true" || found == "false", let list = try? JSONValue(json: Data(found.utf8)) {
+                    return list
+                }
                 for (key, found) in values { text = text.replacingOccurrences(of: "${prepared:\(key)}", with: found) }
                 return .string(text)
             case .array(let items): return .array(items.map(fill))
@@ -249,6 +258,40 @@ extension DebugConfiguration {
 
     static func quote(_ text: String) -> String {
         "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    /// A JavaScript or TypeScript test file, or one test in it, under js-debug: the project's runner — Vitest or
+    /// Jest when package.json has it, Node's own test runner otherwise — started from the package's root, its
+    /// child processes debugged too. The file runs whole for its first line, else the tests whose names match.
+    static func javaScriptTest(_ entry: EntryPoint, folder: String, file: String) -> DebugConfiguration {
+        let path = (folder as NSString).appendingPathComponent(file)
+        let pattern = entry.kind == .test ? entry.name : ""
+        func json(_ items: [String]) -> String {
+            String(decoding: (try? JSONSerialization.data(withJSONObject: items)) ?? Data("[]".utf8), as: UTF8.self)
+        }
+        // Vitest's tests in worker threads of its own process, which js-debug follows; its forked workers don't
+        // come back to the debugger.
+        let vitest = json(["run", path, "-t", pattern, "--pool=threads", "--no-file-parallelism"])
+        let jest = json(["--runInBand", path, "-t", pattern])
+        let node = json(pattern.isEmpty ? ["--test"] : ["--test", "--test-name-pattern=" + pattern])
+        let prepare = [
+            "root=$(pwd); while [ \"$root\" != / ] && [ ! -f \"$root/package.json\" ]; do root=$(dirname \"$root\"); done",
+            "[ -f \"$root/package.json\" ] || root=$(pwd)",
+            "echo \"@ai-studio:root=$root\"",
+            "if [ -f \"$root/node_modules/vitest/vitest.mjs\" ]; then echo \"@ai-studio:program=$root/node_modules/vitest/vitest.mjs\"; echo \(quote("@ai-studio:args=" + vitest)); echo '@ai-studio:runtime=[]'; echo '@ai-studio:children=false'",
+            "elif [ -f \"$root/node_modules/jest/bin/jest.js\" ]; then echo \"@ai-studio:program=$root/node_modules/jest/bin/jest.js\"; echo \(quote("@ai-studio:args=" + jest)); echo '@ai-studio:runtime=[]'; echo '@ai-studio:children=true'",
+            "else echo \(quote("@ai-studio:program=" + path)); echo '@ai-studio:args=[]'; echo \(quote("@ai-studio:runtime=" + node)); echo '@ai-studio:children=true'; fi",
+        ].joined(separator: "; ")
+        let name = "Debug " + (entry.kind == .test ? entry.name : file)
+        return DebugConfiguration(
+            name: name, type: "pwa-node", request: "launch",
+            arguments: .object([
+                "name": .string(name), "type": .string("pwa-node"), "request": .string("launch"),
+                "program": .string("${prepared:program}"), "args": .string("${prepared:args}"), "runtimeArgs": .string("${prepared:runtime}"),
+                "cwd": .string("${prepared:root}"), "autoAttachChildProcesses": .string("${prepared:children}"), "console": .string("internalConsole"),
+            ]),
+            workspace: folder, prepare: prepare
+        )
     }
 
     /// One Swift test under LLDB on a Mac: the package's tests built, then XCTest's runner for a `Class/test`

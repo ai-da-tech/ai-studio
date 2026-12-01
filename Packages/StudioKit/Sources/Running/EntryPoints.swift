@@ -146,9 +146,25 @@ public enum EntryPoints {
 
     /// A JavaScript or TypeScript file as a program Node runs, from its first line of code; tests (`*.test.ts`,
     /// `*.spec.js`) and declarations are left to their runners.
+    /// A JavaScript or TypeScript test file by its name: `*.test.ts`, `*.spec.js`…
+    public static func isJavaScriptTest(_ fileName: String) -> Bool {
+        let lower = fileName.lowercased()
+        return lower.contains(".test.") || lower.contains(".spec.")
+    }
+
     private static func javaScript(_ lines: [String], fileName: String) -> [EntryPoint] {
         let lower = fileName.lowercased()
-        guard !lower.contains(".test."), !lower.contains(".spec."), !lower.hasSuffix(".d.ts") else { return [] }
+        guard !lower.hasSuffix(".d.ts") else { return [] }
+        if isJavaScriptTest(fileName) || lines.contains(where: { $0.contains("'node:test'") || $0.contains("\"node:test\"") }) {
+            // The file as a whole from its first line, then each test by its name.
+            var found = [EntryPoint(line: 1, kind: .main, name: "main", language: .javascript)]
+            for (index, line) in lines.enumerated() {
+                if let match = line.firstMatch(of: /^\s*(?:test|it)(?:\.only)?\s*\(\s*(['"`])(.+?)\1/) {
+                    found.append(EntryPoint(line: index + 1, kind: .test, name: String(match.2), language: .javascript))
+                }
+            }
+            return found
+        }
         guard let first = lines.firstIndex(where: { line in
             let t = line.trimmingCharacters(in: .whitespaces)
             return !t.isEmpty && !t.hasPrefix("//") && !t.hasPrefix("/*") && !t.hasPrefix("*") && !t.hasPrefix("#!") && !t.hasPrefix("import ") && !t.hasPrefix("\"use ")
@@ -231,7 +247,8 @@ extension EntryPoint {
         case (.make, _): Self.make(file: file, target: name)
         case (.csharp, .main): Self.fromDotnetProject("dotnet run --project \"$proj\"")
         case (.csharp, _): Self.fromDotnetProject("dotnet test \"$proj\" --filter \(RunConfiguration.quote("FullyQualifiedName~\(name)"))")
-        // Node runs TypeScript itself from 22.18.
+        // Node runs TypeScript itself from 22.18; tests go to the project's runner.
+        case (.javascript, _) where EntryPoints.isJavaScriptTest(file) || kind == .test: Self.javaScriptTest(file, name: kind == .test ? name : nil)
         case (.javascript, _): "node \(RunConfiguration.quote(file))"
         case (.swift, .main): Self.fromSwiftPackage(file, package: "swift run \"$target\"", script: "swift \(RunConfiguration.quote(file))")
         case (.swift, _): Self.fromSwiftPackage(file, package: "swift test --filter \(RunConfiguration.quote(name))", script: "echo 'Swift tests run in a package with Package.swift.' >&2; exit 1")
@@ -269,6 +286,21 @@ extension EntryPoint {
             "if [ -z \"$device\" ] && [ -d web ] && [ ! -d android ] && [ ! -d ios ]; then device='-d chrome'; fi",
             "testDevice=; case \"$rel\" in integration_test/*) testDevice=$device;; esac",
             "if grep -qE '^[[:space:]]+sdk:[[:space:]]*flutter' pubspec.yaml 2>/dev/null; then \(flutter); else \(dart); fi",
+        ].joined(separator: "; ")
+    }
+
+    /// A test file's runner from its package's root: Vitest or Jest when installed, Node's own otherwise.
+    static func javaScriptTest(_ file: String, name: String?) -> String {
+        let filter = name.map { " -t \(RunConfiguration.quote($0))" } ?? ""
+        let pattern = name.map { " --test-name-pattern=\(RunConfiguration.quote($0))" } ?? ""
+        return [
+            "here=$(pwd); root=$here",
+            "while [ \"$root\" != / ] && [ ! -f \"$root/package.json\" ]; do root=$(dirname \"$root\"); done",
+            "[ -f \"$root/package.json\" ] || root=$here",
+            "test_file=\"$here\"/\(RunConfiguration.quote(file)); cd \"$root\"",
+            "if [ -f node_modules/vitest/vitest.mjs ]; then npx vitest run \"$test_file\"\(filter)",
+            "elif [ -f node_modules/jest/bin/jest.js ]; then npx jest --runInBand \"$test_file\"\(filter)",
+            "else node --test\(pattern) \"$test_file\"; fi",
         ].joined(separator: "; ")
     }
 
