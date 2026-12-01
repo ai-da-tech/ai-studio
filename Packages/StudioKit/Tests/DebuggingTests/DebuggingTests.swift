@@ -742,3 +742,72 @@ extension LiveEditorDebugTests {
         }
     }
 }
+
+extension LiveEditorDebugTests {
+    /// Conditions, logpoints, changing a value and stopping on a raised exception, under debugpy.
+    @Test(.timeLimit(.minutes(5)))
+    func conditionsLogpointsValuesAndExceptions() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let text = """
+        def run():
+            total = 0
+            for i in range(5):
+                doubled = i * 2
+                total += doubled
+            print('total', total)
+            try:
+                raise ValueError('caught on purpose')
+            except ValueError:
+                pass
+
+        if __name__ == '__main__':
+            run()
+
+        """
+        let file = folder + "/loop.py"
+        try text.write(toFile: file, atomically: true, encoding: .utf8)
+        let entry = try #require(EntryPoints.find(fileName: "loop.py", text: text).first)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: folder, file: "loop.py"))
+        let breakpoints = [file: [
+            SourceBreakpoint(line: 5, condition: "i == 3"),
+            SourceBreakpoint(line: 4, logMessage: "step {i}"),
+        ]]
+        let session = try await DebugSession.start(configuration, on: LocalHost(), onMac: true, sourceBreakpoints: breakpoints, exceptions: ["raised"])
+        #expect(await session.exceptionFilters.map(\.filter).contains("raised"))
+        let (conditions, logPoints, setVariable) = (await session.supportsConditions, await session.supportsLogPoints, await session.supportsSetVariable)
+        #expect(conditions && logPoints && setVariable)
+
+        var output = ""
+        func nextStop() async -> (thread: Int, reason: String)? {
+            for await event in session.events {
+                if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+                if event.name == "stopped" { return (event.body["threadId"]?.intValue ?? 1, event.body["reason"]?.stringValue ?? "") }
+                if event.name == "terminated" { return nil }
+            }
+            return nil
+        }
+        let first = try #require(await nextStop())
+        let top = try #require(try await session.stackTrace(thread: first.thread).first)
+        #expect(top.line == 5)
+        let locals = try #require(try await session.scopes(frame: top.id).first)
+        let values = try await session.variables(locals.reference)
+        #expect(values.first { $0.name == "i" }?.value == "3", "\(values)")
+        // Changed while stopped: the program goes on with it.
+        #expect(try await session.setVariable("doubled", to: "100", in: locals.reference) == "100")
+        #expect(try await session.evaluate("doubled", frame: top.id, context: "watch") == "100")
+        try await session.step(.continue, thread: first.thread)
+
+        let raised = try #require(await nextStop())
+        #expect(raised.reason == "exception", "\(raised)")
+        try await session.step(.continue, thread: raised.thread)
+        for await event in session.events {
+            if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+            if event.name == "terminated" { break }
+        }
+        await session.stop()
+        // 0+2+4+100+8: the changed value counted; the logpoint printed each step without stopping.
+        #expect(output.contains("total 114"), "\(output)")
+        #expect(output.contains("step 0") && output.contains("step 4"), "\(output)")
+    }
+}

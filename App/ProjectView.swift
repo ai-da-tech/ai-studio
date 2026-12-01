@@ -167,6 +167,16 @@ struct ProjectView: View {
             if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.string(forKey: "StudioMode") == nil { taskID = workspace.tasks.first(where: { $0.assignee == "lead" })?.id }
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = fileRoots.first {
                 treeSelection = root.appending(path: path)
+                // `-StudioDemoBreakpoints YES` marks lines 3–6 of that file with each kind of breakpoint.
+                if UserDefaults.standard.bool(forKey: "StudioDemoBreakpoints") {
+                    let file = root.appending(path: path).path(percentEncoded: false)
+                    let debugger = workspace.debugger
+                    debugger.setBreakpoint(file, line: 3, enabled: true)
+                    debugger.edit(file, line: 4, condition: "total > 4")
+                    debugger.edit(file, line: 5, logMessage: "total is {total}")
+                    debugger.setBreakpoint(file, line: 8, enabled: true)
+                    debugger.setEnabled(false, file, line: 8)
+                }
             }
             // `-StudioPanel changes|project` picks the side panel; `-StudioDiff <path in the main repository>`
             // shows that file's diff.

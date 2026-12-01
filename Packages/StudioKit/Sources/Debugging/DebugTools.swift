@@ -83,6 +83,14 @@ public protocol DebugController: Sendable {
     func step(_ step: DebugSession.Step, session: String?) async throws
     func evaluate(_ expression: String, session: String?) async throws -> String
     func stop(_ session: String?) async
+    /// Sets a breakpoint that stops only when `condition` holds, or logs `logMessage` instead of stopping.
+    func setBreakpoint(_ path: String, line: Int, condition: String?, logMessage: String?) async
+}
+
+extension DebugController {
+    public func setBreakpoint(_ path: String, line: Int, condition: String?, logMessage: String?) async {
+        await setBreakpoint(path, line: line, enabled: true)
+    }
 }
 
 /// The agent's debugging tools: start a session at breakpoints, see where it stopped and the values there,
@@ -223,6 +231,8 @@ private struct SetBreakpoint: AgentKit.Tool {
                 "path": ("string", "The file."),
                 "line": ("integer", "The line, from 1."),
                 "enabled": ("boolean", "False clears it; true when left out."),
+                "condition": ("string", "Stop only when this expression, in the program's language, is true."),
+                "log_message": ("string", "Log this to the debug console instead of stopping; {expression} is replaced by its value."),
             ], required: ["path", "line"]),
             risk: .write
         )
@@ -233,7 +243,13 @@ private struct SetBreakpoint: AgentKit.Tool {
         guard let line = arguments["line"]?.intValue, line > 0 else { throw DebugToolError("The line must be a number from 1.") }
         let enabled = arguments["enabled"] != .bool(false)
         let resolved = tools.resolve(path)
-        await tools.controller.setBreakpoint(resolved, line: line, enabled: enabled)
+        let condition = arguments["condition"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        let logMessage = arguments["log_message"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        if enabled, condition != nil || logMessage != nil {
+            await tools.controller.setBreakpoint(resolved, line: line, condition: condition, logMessage: logMessage)
+        } else {
+            await tools.controller.setBreakpoint(resolved, line: line, enabled: enabled)
+        }
         let lines = await tools.controller.breakpoints()[resolved] ?? []
         return ToolResult("Breakpoints in \(resolved): " + (lines.isEmpty ? "none" : lines.map(String.init).joined(separator: ", ")) + ".")
     }

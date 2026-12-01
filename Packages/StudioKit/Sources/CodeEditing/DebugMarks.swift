@@ -11,6 +11,23 @@ public final class DebugMarks {
     public var breakpoints: Set<Int> = [] {
         didSet { if breakpoints != oldValue { overlay?.needsDisplay = true } }
     }
+
+    /// How a breakpoint differs from a plain one, drawn so.
+    public enum Kind: Sendable {
+        /// Stops only when its condition or hit count holds: a dot with a bar.
+        case conditional
+        /// Logs instead of stopping: a diamond.
+        case log
+        /// Kept but off: a ring.
+        case disabled
+    }
+
+    public var kinds: [Int: Kind] = [:] {
+        didSet { if kinds != oldValue { overlay?.needsDisplay = true } }
+    }
+
+    /// The menu for a breakpoint's dot, on a right click or Control-click.
+    public var breakpointMenu: (Int) -> NSMenu? = { _ in nil }
     /// The one-based line where the program stopped in this file.
     public var executionLine: Int? {
         didSet { if executionLine != oldValue { showExecution(scroll: true) } }
@@ -175,8 +192,17 @@ final class BreakpointOverlay: NSView {
         needsDisplay = true
     }
 
+    override func rightMouseDown(with event: NSEvent) {
+        guard let marks, let line = line(at: event), let menu = marks.breakpointMenu(line) else { return super.rightMouseDown(with: event) }
+        NSMenu.popUpContextMenu(menu, with: event, for: self)
+    }
+
     override func mouseDown(with event: NSEvent) {
         guard let marks, let line = line(at: event) else { return }
+        if event.modifierFlags.contains(.control), let menu = marks.breakpointMenu(line) {
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            return
+        }
         // The green triangle at the left opens its menu; the rest of the gutter sets breakpoints.
         if marks.entryLines.contains(line), convert(event.locationInWindow, from: nil).x < 19, let menu = marks.entryMenu(line) {
             NSMenu.popUpContextMenu(menu, with: event, for: self)
@@ -213,9 +239,32 @@ final class BreakpointOverlay: NSView {
             DebugMarks.breakpointColor.withAlphaComponent(0.3).setFill()
             NSBezierPath(ovalIn: dot).fill()
         }
-        DebugMarks.breakpointColor.setFill()
         for line in marks.breakpoints {
-            if let dot = rect(for: line), dot.intersects(dirtyRect) { NSBezierPath(ovalIn: dot).fill() }
+            guard let dot = rect(for: line), dot.intersects(dirtyRect) else { continue }
+            switch marks.kinds[line] {
+            case .disabled?:
+                DebugMarks.breakpointColor.setStroke()
+                let ring = NSBezierPath(ovalIn: dot.insetBy(dx: 1, dy: 1))
+                ring.lineWidth = 1.5
+                ring.stroke()
+            case .log?:
+                DebugMarks.breakpointColor.setFill()
+                let diamond = NSBezierPath()
+                diamond.move(to: NSPoint(x: dot.midX, y: dot.minY))
+                diamond.line(to: NSPoint(x: dot.maxX, y: dot.midY))
+                diamond.line(to: NSPoint(x: dot.midX, y: dot.maxY))
+                diamond.line(to: NSPoint(x: dot.minX, y: dot.midY))
+                diamond.close()
+                diamond.fill()
+            case .conditional?:
+                DebugMarks.breakpointColor.setFill()
+                NSBezierPath(ovalIn: dot).fill()
+                NSColor.white.setFill()
+                NSBezierPath(rect: NSRect(x: dot.minX + 3, y: dot.midY - 0.75, width: dot.width - 6, height: 1.5)).fill()
+            case nil:
+                DebugMarks.breakpointColor.setFill()
+                NSBezierPath(ovalIn: dot).fill()
+            }
         }
         if let line = marks.executionLine, let dot = rect(for: line) {
             // An arrow pointing at the line, over the dot if there is one.

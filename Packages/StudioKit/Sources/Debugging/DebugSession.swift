@@ -32,6 +32,32 @@ public struct DebugVariable: Identifiable, Hashable, Sendable {
     public var id: String { "\(name)#\(reference)#\(value)" }
 }
 
+/// A breakpoint as the user set it: a line, and optionally a condition, a hit count, or a message to log
+/// instead of stopping (a logpoint; `{expression}` in it is filled in by the adapter).
+public struct SourceBreakpoint: Hashable, Sendable, Codable {
+    public var line: Int
+    public var condition: String?
+    public var hitCondition: String?
+    public var logMessage: String?
+
+    public init(line: Int, condition: String? = nil, hitCondition: String? = nil, logMessage: String? = nil) {
+        self.line = line
+        self.condition = condition
+        self.hitCondition = hitCondition
+        self.logMessage = logMessage
+    }
+}
+
+/// An exception breakpoint an adapter offers: "Raised Exceptions", "Uncaught Exceptions"…
+public struct ExceptionFilter: Hashable, Sendable, Identifiable {
+    public let filter: String
+    public let label: String
+    public let description: String?
+    /// Whether the adapter turns it on by default.
+    public let isDefault: Bool
+    public var id: String { filter }
+}
+
 public struct DebugBreakpoint: Hashable, Sendable {
     public let line: Int
     public let verified: Bool
@@ -57,7 +83,9 @@ public actor DebugSession {
     private let reconnect: (@Sendable () async throws -> any DAPChannel)?
     private var server: RunningCommand?
     private var capabilities: JSONValue = .null
-    private var breakpoints: [String: [Int]] = [:]
+    private var breakpoints: [String: [SourceBreakpoint]] = [:]
+    /// The exception filters turned on; nil until the user picks, which leaves the adapter's defaults.
+    private var exceptions: [String]?
     private var initializedClients: Set<ObjectIdentifier> = []
     private var initializing: [ObjectIdentifier: CheckedContinuation<Void, any Error>] = [:]
     private var launchFailures: [ObjectIdentifier: any Error] = [:]
@@ -90,6 +118,15 @@ public actor DebugSession {
     /// program run.
     public static func start(
         _ configuration: DebugConfiguration, on host: any ProjectHost, onMac: Bool, breakpoints: [String: [Int]]
+    ) async throws -> DebugSession {
+        try await start(configuration, on: host, onMac: onMac, sourceBreakpoints: breakpoints.mapValues { $0.map { SourceBreakpoint(line: $0) } })
+    }
+
+    /// As `start(_:on:onMac:breakpoints:)`, with conditions and logpoints, and the exception filters to turn on
+    /// (nil for the adapter's defaults).
+    public static func start(
+        _ configuration: DebugConfiguration, on host: any ProjectHost, onMac: Bool, sourceBreakpoints breakpoints: [String: [SourceBreakpoint]],
+        exceptions: [String]? = nil
     ) async throws -> DebugSession {
         var configuration = configuration
         // Native programs on Linux go to GDB where it has its DAP server (14 and later): LLDB's server fails in
@@ -141,7 +178,7 @@ public actor DebugSession {
         let session = DebugSession(configuration: configuration, channel: channel, server: server, reconnect: reconnect)
         await session.forwardEvents(serverLog: serverLog)
         do {
-            try await session.begin(breakpoints: breakpoints)
+            try await session.begin(breakpoints: breakpoints, exceptions: exceptions)
         } catch {
             // Give the output a moment to arrive; it usually says why.
             try? await Task.sleep(for: .milliseconds(300))
@@ -237,13 +274,14 @@ public actor DebugSession {
         initializing.removeValue(forKey: id)?.resume(throwing: error)
     }
 
-    private func begin(breakpoints: [String: [Int]]) async throws {
+    private func begin(breakpoints: [String: [SourceBreakpoint]], exceptions: [String]?) async throws {
         self.breakpoints = breakpoints
+        self.exceptions = exceptions
         try await begin(root, request: configuration.request, arguments: DebugAdapters.requestArguments(configuration), breakpoints: breakpoints)
     }
 
     /// `initialize`, `launch` or `attach`, the breakpoints, `configurationDone` — on the root or a child.
-    private func begin(_ client: DAPClient, request: String, arguments: JSONValue, breakpoints: [String: [Int]]) async throws {
+    private func begin(_ client: DAPClient, request: String, arguments: JSONValue, breakpoints: [String: [SourceBreakpoint]]) async throws {
         let id = ObjectIdentifier(client)
         let capabilities = try await client.request("initialize", .object([
             "clientID": .string("ai-studio"), "clientName": .string("AI Studio"),
@@ -259,11 +297,12 @@ public actor DebugSession {
             do { _ = try await launchResult.value } catch { self.failLaunch(id, error) }
         }
         try await waitForInitialized(id)
-        for (path, lines) in breakpoints where !lines.isEmpty {
-            _ = try? await setBreakpoints(path, lines: lines, on: client)
+        for (path, list) in breakpoints where !list.isEmpty {
+            _ = try? await setBreakpoints(path, list, on: client, capabilities: capabilities)
         }
         if capabilities["exceptionBreakpointFilters"] != nil {
-            _ = try? await client.request("setExceptionBreakpoints", .object(["filters": .array([])]))
+            let filters = exceptions ?? Self.exceptionFilters(capabilities).filter(\.isDefault).map(\.filter)
+            _ = try? await client.request("setExceptionBreakpoints", .object(["filters": .array(filters.map { .string($0) })]))
         }
         if capabilities["supportsConfigurationDoneRequest"] == .bool(true) {
             try await client.request("configurationDone")
@@ -286,22 +325,67 @@ public actor DebugSession {
 
     @discardableResult
     public func setBreakpoints(_ path: String, lines: [Int]) async throws -> [DebugBreakpoint] {
-        breakpoints[path] = lines.isEmpty ? nil : lines
-        return try await setBreakpoints(path, lines: lines, on: client)
+        try await setBreakpoints(path, lines.map { SourceBreakpoint(line: $0) })
     }
 
-    private func setBreakpoints(_ path: String, lines: [Int], on client: DAPClient) async throws -> [DebugBreakpoint] {
+    @discardableResult
+    public func setBreakpoints(_ path: String, _ list: [SourceBreakpoint]) async throws -> [DebugBreakpoint] {
+        breakpoints[path] = list.isEmpty ? nil : list
+        return try await setBreakpoints(path, list, on: client, capabilities: capabilities)
+    }
+
+    private func setBreakpoints(_ path: String, _ list: [SourceBreakpoint], on client: DAPClient, capabilities: JSONValue) async throws -> [DebugBreakpoint] {
+        // Conditions, hit counts and log messages only where the adapter says it takes them.
+        func supports(_ key: String) -> Bool { capabilities[key] == .bool(true) }
+        let items: [JSONValue] = list.map { breakpoint in
+            var item: [String: JSONValue] = ["line": .number(Double(breakpoint.line))]
+            if let condition = breakpoint.condition, !condition.isEmpty, supports("supportsConditionalBreakpoints") { item["condition"] = .string(condition) }
+            if let hits = breakpoint.hitCondition, !hits.isEmpty, supports("supportsHitConditionalBreakpoints") { item["hitCondition"] = .string(hits) }
+            if let message = breakpoint.logMessage, !message.isEmpty, supports("supportsLogPoints") { item["logMessage"] = .string(message) }
+            return .object(item)
+        }
         let body = try await client.request("setBreakpoints", .object([
             "source": .object(["path": .string(path), "name": .string((path as NSString).lastPathComponent)]),
-            "breakpoints": .array(lines.map { .object(["line": .number(Double($0))]) }),
-            "lines": .array(lines.map { .number(Double($0)) }),
+            "breakpoints": .array(items),
+            "lines": .array(list.map { .number(Double($0.line)) }),
         ]))
         return (body["breakpoints"]?.arrayValue ?? []).enumerated().map { index, item in
             DebugBreakpoint(
-                line: item["line"]?.intValue ?? (index < lines.count ? lines[index] : 0),
+                line: item["line"]?.intValue ?? (index < list.count ? list[index].line : 0),
                 verified: item["verified"] == .bool(true), message: item["message"]?.stringValue
             )
         }
+    }
+
+    /// The exception breakpoints the adapter offers.
+    public var exceptionFilters: [ExceptionFilter] { Self.exceptionFilters(capabilities) }
+
+    static func exceptionFilters(_ capabilities: JSONValue) -> [ExceptionFilter] {
+        (capabilities["exceptionBreakpointFilters"]?.arrayValue ?? []).compactMap { item in
+            guard let filter = item["filter"]?.stringValue else { return nil }
+            return ExceptionFilter(filter: filter, label: item["label"]?.stringValue ?? filter, description: item["description"]?.stringValue,
+                                   isDefault: item["default"] == .bool(true))
+        }
+    }
+
+    /// Which of the adapter's own features it has: conditions, hit counts, logpoints, changing values.
+    public var supportsConditions: Bool { capabilities["supportsConditionalBreakpoints"] == .bool(true) }
+    public var supportsHitConditions: Bool { capabilities["supportsHitConditionalBreakpoints"] == .bool(true) }
+    public var supportsLogPoints: Bool { capabilities["supportsLogPoints"] == .bool(true) }
+    public var supportsSetVariable: Bool { capabilities["supportsSetVariable"] == .bool(true) }
+
+    /// Turns on these exception filters, by their `filter` names; the rest go off.
+    public func setExceptionBreakpoints(_ filters: [String]) async throws {
+        exceptions = filters
+        _ = try await client.request("setExceptionBreakpoints", .object(["filters": .array(filters.map { .string($0) })]))
+    }
+
+    /// Sets a variable in a scope or structure (`container` is its reference); returns the value as the adapter shows it.
+    public func setVariable(_ name: String, to value: String, in container: Int) async throws -> String {
+        let body = try await client.request("setVariable", .object([
+            "variablesReference": .number(Double(container)), "name": .string(name), "value": .string(value),
+        ]))
+        return body["value"]?.stringValue ?? value
     }
 
     public func threads() async throws -> [DebugThread] {
@@ -347,8 +431,8 @@ public actor DebugSession {
     }
 
     /// Evaluates an expression in a frame, as the debug console does.
-    public func evaluate(_ expression: String, frame: Int?) async throws -> String {
-        var arguments: [String: JSONValue] = ["expression": .string(expression), "context": .string("repl")]
+    public func evaluate(_ expression: String, frame: Int?, context: String = "repl") async throws -> String {
+        var arguments: [String: JSONValue] = ["expression": .string(expression), "context": .string(context)]
         if let frame { arguments["frameId"] = .number(Double(frame)) }
         return try await client.request("evaluate", .object(arguments))["result"]?.stringValue ?? ""
     }

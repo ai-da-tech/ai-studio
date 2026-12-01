@@ -9027,6 +9027,226 @@
           }
         }
       }
+    },
+    "Add an expression to watch": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить выражение для наблюдения"
+          }
+        }
+      }
+    },
+    "An expression in the program's language, such as count > 10.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выражение на языке программы, например count > 10."
+          }
+        }
+      }
+    },
+    "An expression in the program's language.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выражение на языке программы."
+          }
+        }
+      }
+    },
+    "As the debugger reads it: 5, or >= 5 for some.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как его понимает отладчик: 5, а для некоторых >= 5."
+          }
+        }
+      }
+    },
+    "Choose a configuration next to the ladybug in the bar above. Click a line number to set a breakpoint; right-click it for a condition or a log message.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите конфигурацию рядом с жуком на панели выше. Щёлкните номер строки, чтобы поставить точку останова; правый щелчок по ней — условие или сообщение в лог."
+          }
+        }
+      }
+    },
+    "Condition…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Условие…"
+          }
+        }
+      }
+    },
+    "Copy Value": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать значение"
+          }
+        }
+      }
+    },
+    "Debug configurations come from .vscode/launch.json. Click a line number to set a breakpoint; right-click it for a condition or a log message.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конфигурации отладки берутся из .vscode/launch.json. Щёлкните номер строки, чтобы поставить точку останова; правый щелчок по ней — условие или сообщение в лог."
+          }
+        }
+      }
+    },
+    "Disable Breakpoint": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключить точку останова"
+          }
+        }
+      }
+    },
+    "Enable Breakpoint": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включить точку останова"
+          }
+        }
+      }
+    },
+    "Hit Count…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Число срабатываний…"
+          }
+        }
+      }
+    },
+    "Log Message…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщение в лог…"
+          }
+        }
+      }
+    },
+    "Log instead of stopping": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Писать в лог вместо остановки"
+          }
+        }
+      }
+    },
+    "New value of %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новое значение %@"
+          }
+        }
+      }
+    },
+    "Printed to the debug console each time; {expression} is replaced by its value.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выводится в консоль отладки каждый раз; {выражение} заменяется его значением."
+          }
+        }
+      }
+    },
+    "Remove Breakpoint": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить точку останова"
+          }
+        }
+      }
+    },
+    "Set Value…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задать значение…"
+          }
+        }
+      }
+    },
+    "Stop on exceptions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Останавливаться на исключениях"
+          }
+        }
+      }
+    },
+    "Stop only when this is true": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Останавливаться, только когда это истинно"
+          }
+        }
+      }
+    },
+    "Stop watching": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перестать наблюдать"
+          }
+        }
+      }
+    },
+    "Stop when hit this many times": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Останавливаться после стольких срабатываний"
+          }
+        }
+      }
+    },
+    "Watch": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Наблюдение"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -1,4 +1,5 @@
 import AgentKit
+import AppKit
 import CodeEditing
 import Debugging
 import Environments
@@ -17,6 +18,17 @@ final class ProjectDebugger {
     var shownSessionID: DebugRun.ID?
     /// One-based lines by file path on the host.
     private(set) var breakpoints: [String: Set<Int>] = [:]
+    /// Conditions, hit counts and log messages, by file and line; a line without one stops every time.
+    private(set) var details: [String: [Int: SourceBreakpoint]] = [:]
+    /// Breakpoints kept but not passed to the debugger.
+    private(set) var disabled: [String: Set<Int>] = [:]
+    /// Expressions shown with their values at every stop.
+    var watches: [String] {
+        didSet {
+            UserDefaults.standard.set(watches, forKey: "Watches.\(projectKey)")
+            for run in sessions where run.isLive { run.watches = watches }
+        }
+    }
     var chosenName: String? {
         didSet { UserDefaults.standard.set(chosenName, forKey: "ChosenDebug.\(projectKey)") }
     }
@@ -33,6 +45,14 @@ final class ProjectDebugger {
         if let saved = UserDefaults.standard.dictionary(forKey: "Breakpoints.\(projectKey)") as? [String: [Int]] {
             breakpoints = saved.mapValues(Set.init)
         }
+        if let data = UserDefaults.standard.data(forKey: "BreakpointDetails.\(projectKey)"),
+           let saved = try? JSONDecoder().decode([String: [SourceBreakpoint]].self, from: data) {
+            details = saved.mapValues { Dictionary($0.map { ($0.line, $0) }, uniquingKeysWith: { $1 }) }
+        }
+        if let saved = UserDefaults.standard.dictionary(forKey: "DisabledBreakpoints.\(projectKey)") as? [String: [Int]] {
+            disabled = saved.mapValues(Set.init)
+        }
+        watches = UserDefaults.standard.stringArray(forKey: "Watches.\(projectKey)") ?? []
     }
 
     var hasConfigurations: Bool { !configurations.isEmpty }
@@ -71,30 +91,130 @@ final class ProjectDebugger {
         if let existing = marks[path] { return existing }
         let new = DebugMarks()
         new.breakpoints = breakpoints[path] ?? []
+        new.kinds = kinds(in: path)
         new.executionLine = executionLine(in: path)
         new.toggle = { [weak self] line in self?.toggleBreakpoint(path, line: line) }
+        new.breakpointMenu = { [weak self] line in self?.menu(for: path, line: line) }
         marks[path] = new
         return new
     }
 
     func toggleBreakpoint(_ path: String, line: Int) {
         var lines = breakpoints[path] ?? []
-        if lines.contains(line) { lines.remove(line) } else { lines.insert(line) }
+        if lines.contains(line) {
+            lines.remove(line)
+            // A breakpoint taken away takes its condition and its off switch with it.
+            details[path]?[line] = nil
+            disabled[path]?.remove(line)
+        } else {
+            lines.insert(line)
+        }
         breakpoints[path] = lines.isEmpty ? nil : lines
-        marks[path]?.breakpoints = lines
-        UserDefaults.standard.set(breakpoints.mapValues { Array($0).sorted() }, forKey: "Breakpoints.\(projectKey)")
+        changedBreakpoints(in: path)
+    }
+
+    /// A breakpoint's condition, hit count or log message, made or changed; empty text takes it away.
+    func edit(_ path: String, line: Int, condition: String? = nil, hitCondition: String? = nil, logMessage: String? = nil) {
+        var breakpoint = details[path]?[line] ?? SourceBreakpoint(line: line)
+        func clean(_ text: String?) -> String? { text.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 } }
+        if let condition { breakpoint.condition = clean(condition) }
+        if let hitCondition { breakpoint.hitCondition = clean(hitCondition) }
+        if let logMessage { breakpoint.logMessage = clean(logMessage) }
+        let plain = breakpoint.condition == nil && breakpoint.hitCondition == nil && breakpoint.logMessage == nil
+        details[path, default: [:]][line] = plain ? nil : breakpoint
+        breakpoints[path, default: []].insert(line)
+        changedBreakpoints(in: path)
+    }
+
+    func setEnabled(_ enabled: Bool, _ path: String, line: Int) {
+        if enabled { disabled[path]?.remove(line) } else { disabled[path, default: []].insert(line) }
+        changedBreakpoints(in: path)
+    }
+
+    func isEnabled(_ path: String, line: Int) -> Bool { !(disabled[path]?.contains(line) ?? false) }
+
+    func detail(_ path: String, line: Int) -> SourceBreakpoint? { details[path]?[line] }
+
+    /// The file's breakpoints as the debugger takes them: the ones turned on, with their conditions.
+    private func sourceBreakpoints(in path: String) -> [SourceBreakpoint] {
+        (breakpoints[path] ?? []).sorted().filter { isEnabled(path, line: $0) }.map { details[path]?[$0] ?? SourceBreakpoint(line: $0) }
+    }
+
+    private func kinds(in path: String) -> [Int: DebugMarks.Kind] {
+        var kinds: [Int: DebugMarks.Kind] = [:]
+        for line in breakpoints[path] ?? [] {
+            if !isEnabled(path, line: line) { kinds[line] = .disabled }
+            else if details[path]?[line]?.logMessage != nil { kinds[line] = .log }
+            else if details[path]?[line] != nil { kinds[line] = .conditional }
+        }
+        return kinds
+    }
+
+    /// Saves the file's breakpoints, redraws its marks and passes them to the running sessions.
+    private func changedBreakpoints(in path: String) {
+        for key in Array(details.keys) where details[key]?.isEmpty ?? true { details[key] = nil }
+        for key in Array(disabled.keys) where disabled[key]?.isEmpty ?? true { disabled[key] = nil }
+        marks[path]?.breakpoints = breakpoints[path] ?? []
+        marks[path]?.kinds = kinds(in: path)
+        let defaults = UserDefaults.standard
+        defaults.set(breakpoints.mapValues { Array($0).sorted() }, forKey: "Breakpoints.\(projectKey)")
+        defaults.set(try? JSONEncoder().encode(details.mapValues { Array($0.values) }), forKey: "BreakpointDetails.\(projectKey)")
+        defaults.set(disabled.mapValues { Array($0).sorted() }, forKey: "DisabledBreakpoints.\(projectKey)")
         for run in sessions where run.isLive {
-            run.setBreakpoints(host is LocalHost ? real(path) : path, lines: Array(lines).sorted())
+            run.setBreakpoints(host is LocalHost ? real(path) : path, sourceBreakpoints(in: path))
         }
     }
 
+    /// The menu of a breakpoint's dot: its condition, hit count and log message, off and on, away.
+    private func menu(for path: String, line: Int) -> NSMenu? {
+        guard breakpoints[path]?.contains(line) == true else { return nil }
+        let current = details[path]?[line]
+        let menu = NSMenu()
+        menu.addItem(ClosureMenuItem(String(localized: "Condition…")) { [weak self] in
+            if let text = TextPrompt.ask(String(localized: "Stop only when this is true"), detail: String(localized: "An expression in the program's language, such as count > 10."), value: current?.condition ?? "") {
+                self?.edit(path, line: line, condition: text)
+            }
+        })
+        menu.addItem(ClosureMenuItem(String(localized: "Hit Count…")) { [weak self] in
+            if let text = TextPrompt.ask(String(localized: "Stop when hit this many times"), detail: String(localized: "As the debugger reads it: 5, or >= 5 for some."), value: current?.hitCondition ?? "") {
+                self?.edit(path, line: line, hitCondition: text)
+            }
+        })
+        menu.addItem(ClosureMenuItem(String(localized: "Log Message…")) { [weak self] in
+            if let text = TextPrompt.ask(String(localized: "Log instead of stopping"), detail: String(localized: "Printed to the debug console each time; {expression} is replaced by its value."), value: current?.logMessage ?? "") {
+                self?.edit(path, line: line, logMessage: text)
+            }
+        })
+        menu.addItem(.separator())
+        let enabled = isEnabled(path, line: line)
+        menu.addItem(ClosureMenuItem(enabled ? String(localized: "Disable Breakpoint") : String(localized: "Enable Breakpoint")) { [weak self] in
+            self?.setEnabled(!enabled, path, line: line)
+        })
+        menu.addItem(ClosureMenuItem(String(localized: "Remove Breakpoint")) { [weak self] in self?.toggleBreakpoint(path, line: line) })
+        return menu
+    }
+
+    /// The exception filters chosen for an adapter type; nil leaves its defaults.
+    func exceptions(for type: String) -> [String]? {
+        UserDefaults.standard.stringArray(forKey: "Exceptions.\(projectKey).\(type)")
+    }
+
+    func setExceptions(_ filters: [String], for type: String) {
+        UserDefaults.standard.set(filters, forKey: "Exceptions.\(projectKey).\(type)")
+    }
+
     func clearBreakpoints() {
-        for path in breakpoints.keys { marks[path]?.breakpoints = [] }
+        for path in breakpoints.keys {
+            marks[path]?.breakpoints = []
+            marks[path]?.kinds = [:]
+        }
         let paths = Array(breakpoints.keys)
         breakpoints = [:]
-        UserDefaults.standard.removeObject(forKey: "Breakpoints.\(projectKey)")
+        details = [:]
+        disabled = [:]
+        for key in ["Breakpoints", "BreakpointDetails", "DisabledBreakpoints"] { UserDefaults.standard.removeObject(forKey: "\(key).\(projectKey)") }
         for run in sessions where run.isLive {
-            for path in paths { run.setBreakpoints(path, lines: []) }
+            for path in paths { run.setBreakpoints(host is LocalHost ? real(path) : path, []) }
         }
     }
 
@@ -115,9 +235,9 @@ final class ProjectDebugger {
         return String(cString: resolved)
     }
 
-    /// Breakpoints as the debugger takes them: real paths on this Mac.
-    private var breakpointsForDebugger: [String: [Int]] {
-        Dictionary(breakpoints.map { (host is LocalHost ? real($0.key) : $0.key, Array($0.value).sorted()) }, uniquingKeysWith: { $0 + $1 })
+    /// Breakpoints as the debugger takes them: real paths on this Mac, the ones turned on, with their conditions.
+    private var breakpointsForDebugger: [String: [SourceBreakpoint]] {
+        Dictionary(breakpoints.keys.map { (host is LocalHost ? real($0) : $0, sourceBreakpoints(in: $0)) }, uniquingKeysWith: { $0 + $1 })
     }
 
     /// Moves the arrow to the shown session's selected frame, and brings its file forward under the name the
@@ -222,9 +342,11 @@ final class ProjectDebugger {
         }
         let run = DebugRun(configuration: configuration, name: configuration.name)
         run.changed = { [weak self] in self?.locationChanged() }
+        run.watches = watches
+        run.exceptionsChanged = { [weak self] filters in self?.setExceptions(filters, for: configuration.type) }
         sessions.append(run)
         shownSessionID = run.id
-        run.start(on: host, breakpoints: breakpointsForDebugger)
+        run.start(on: host, breakpoints: breakpointsForDebugger, exceptions: exceptions(for: configuration.type))
         return run
     }
 
@@ -272,6 +394,17 @@ final class DebugRun: Identifiable {
     private(set) var frames: [DebugFrame] = []
     private(set) var selectedFrame: DebugFrame?
     private(set) var scopes: [VariableNode] = []
+    /// The exception breakpoints the adapter offers, and those turned on.
+    private(set) var exceptionFilters: [ExceptionFilter] = []
+    private(set) var enabledExceptions: Set<String> = []
+    var exceptionsChanged: ([String]) -> Void = { _ in }
+    /// Whether values can be changed while paused.
+    private(set) var canSetValues = false
+    /// The watched expressions, and their values at the selected frame.
+    var watches: [String] = [] {
+        didSet { if watches != oldValue { Task { await refreshWatches() } } }
+    }
+    private(set) var watchValues: [String: String] = [:]
     /// How many times the program has stopped, so an agent's step can wait for the next stop.
     private(set) var stops = 0
     private var session: DebugSession?
@@ -306,14 +439,17 @@ final class DebugRun: Identifiable {
         append("\(message)\n")
     }
 
-    func start(on host: any ProjectHost, breakpoints: [String: [Int]]) {
+    func start(on host: any ProjectHost, breakpoints: [String: [SourceBreakpoint]], exceptions: [String]?) {
         guard let configuration else { return }
         append(String(localized: "Starting “\(configuration.name)”…") + "\n")
         Task {
             do {
                 isLocal = host is LocalHost
-                let session = try await DebugSession.start(configuration, on: host, onMac: host is LocalHost, breakpoints: breakpoints)
+                let session = try await DebugSession.start(configuration, on: host, onMac: host is LocalHost, sourceBreakpoints: breakpoints, exceptions: exceptions)
                 self.session = session
+                exceptionFilters = await session.exceptionFilters
+                enabledExceptions = Set(exceptions ?? exceptionFilters.filter(\.isDefault).map(\.filter))
+                canSetValues = await session.supportsSetVariable
                 if state == .starting { state = .running }
                 for await event in session.events { await handle(event) }
                 if isLive { state = .ended }
@@ -391,6 +527,7 @@ final class DebugRun: Identifiable {
         let found = (try? await session.scopes(frame: frame.id)) ?? []
         scopes = found.map { VariableNode(name: $0.name, value: "", type: nil, reference: $0.reference, session: session, expanded: !$0.expensive) }
         for scope in scopes where scope.isExpanded { await scope.load() }
+        await refreshWatches()
     }
 
     func step(_ step: DebugSession.Step) {
@@ -462,9 +599,50 @@ final class DebugRun: Identifiable {
         return DebugSnapshot(status: agentStatus, thread: thread, frames: frames, scopes: scopes, console: console)
     }
 
-    func setBreakpoints(_ path: String, lines: [Int]) {
+    func setBreakpoints(_ path: String, _ list: [SourceBreakpoint]) {
         guard let session else { return }
-        Task { _ = try? await session.setBreakpoints(path, lines: lines) }
+        Task { _ = try? await session.setBreakpoints(path, list) }
+    }
+
+    /// Turns an exception filter on or off, for this session and the next of its kind.
+    func setException(_ filter: String, on: Bool) {
+        if on { enabledExceptions.insert(filter) } else { enabledExceptions.remove(filter) }
+        let filters = exceptionFilters.map(\.filter).filter(enabledExceptions.contains)
+        exceptionsChanged(filters)
+        guard let session else { return }
+        Task {
+            do { try await session.setExceptionBreakpoints(filters) } catch { append(error.localizedDescription + "\n") }
+        }
+    }
+
+    /// Changes a variable while paused; the scopes are read again, as other values may follow from it.
+    func setValue(_ node: VariableNode, to value: String) {
+        guard let session, node.container > 0 else { return }
+        Task {
+            do {
+                node.value = try await session.setVariable(node.name, to: value, in: node.container)
+                await refreshWatches()
+            } catch {
+                append(error.localizedDescription + "\n")
+            }
+        }
+    }
+
+    /// Evaluates the watches at the selected frame; an error shows in place of the value.
+    func refreshWatches() async {
+        guard let session, isStopped else {
+            watchValues = [:]
+            return
+        }
+        var values: [String: String] = [:]
+        for expression in watches {
+            do {
+                values[expression] = try await session.evaluate(expression, frame: selectedFrame?.id, context: "watch")
+            } catch {
+                values[expression] = "⚠︎ " + error.localizedDescription
+            }
+        }
+        watchValues = values
     }
 
     /// Flutter's hot reload: the changed code goes into the running app, which keeps its state.
@@ -529,20 +707,23 @@ final class DebugRun: Identifiable {
 final class VariableNode: Identifiable {
     let id = UUID()
     let name: String
-    let value: String
+    var value: String
     let type: String?
     let reference: Int
+    /// The scope's or structure's reference it is in, which `setVariable` takes; 0 for a scope.
+    let container: Int
     private(set) var children: [VariableNode]?
     var isExpanded: Bool
     private let session: DebugSession
 
-    init(name: String, value: String, type: String?, reference: Int, session: DebugSession, expanded: Bool = false) {
+    init(name: String, value: String, type: String?, reference: Int, session: DebugSession, expanded: Bool = false, container: Int = 0) {
         self.name = name
         self.value = value
         self.type = type
         self.reference = reference
         self.session = session
         self.isExpanded = expanded
+        self.container = container
     }
 
     var hasChildren: Bool { reference > 0 }
@@ -550,7 +731,7 @@ final class VariableNode: Identifiable {
     func load() async {
         guard hasChildren, children == nil else { return }
         let variables = (try? await session.variables(reference)) ?? []
-        children = variables.map { VariableNode(name: $0.name, value: $0.value, type: $0.type, reference: $0.reference, session: session) }
+        children = variables.map { VariableNode(name: $0.name, value: $0.value, type: $0.type, reference: $0.reference, session: session, container: reference) }
     }
 }
 
@@ -588,6 +769,10 @@ struct AgentDebugController: DebugController {
 
     @MainActor func setBreakpoint(_ path: String, line: Int, enabled: Bool) async {
         debugger.setBreakpoint(path, line: line, enabled: enabled)
+    }
+
+    @MainActor func setBreakpoint(_ path: String, line: Int, condition: String?, logMessage: String?) async {
+        debugger.edit(path, line: line, condition: condition ?? "", logMessage: logMessage ?? "")
     }
 
     @MainActor func step(_ step: DebugSession.Step, session: String?) async throws {

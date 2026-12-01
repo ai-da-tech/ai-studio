@@ -77,7 +77,7 @@ struct DebugPanel: View {
                     FramesList(run: run)
                         .frame(width: 250)
                     Rectangle().fill(StudioColor.hairline).frame(width: 1)
-                    VariablesList(run: run)
+                    VariablesList(debugger: debugger, run: run)
                         .frame(minWidth: 220)
                     Rectangle().fill(StudioColor.hairline).frame(width: 1)
                     DebugConsole(run: run)
@@ -88,8 +88,8 @@ struct DebugPanel: View {
             VStack(spacing: 8) {
                 Image(systemName: "ladybug").font(.title2).foregroundStyle(.tertiary)
                 note(debugger.hasConfigurations
-                     ? "Choose a configuration next to the ladybug in the bar above. Click a line number to set a breakpoint."
-                     : "Debug configurations come from .vscode/launch.json. Click a line number to set a breakpoint.")
+                     ? "Choose a configuration next to the ladybug in the bar above. Click a line number to set a breakpoint; right-click it for a condition or a log message."
+                     : "Debug configurations come from .vscode/launch.json. Click a line number to set a breakpoint; right-click it for a condition or a log message.")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -118,6 +118,23 @@ private struct DebugToolbar: View {
             }
             Spacer(minLength: 8)
             Text(verbatim: stateText).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            if !run.exceptionFilters.isEmpty {
+                Menu {
+                    ForEach(run.exceptionFilters) { filter in
+                        Toggle(isOn: Binding(get: { run.enabledExceptions.contains(filter.filter) }, set: { run.setException(filter.filter, on: $0) })) {
+                            Text(verbatim: filter.label)
+                        }
+                        .help(Text(verbatim: filter.description ?? filter.label))
+                    }
+                } label: {
+                    Image(systemName: run.enabledExceptions.isEmpty ? "exclamationmark.triangle" : "exclamationmark.triangle.fill")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Stop on exceptions")
+                .accessibilityLabel("Stop on exceptions")
+            }
             Group {
                 if run.isStopped {
                     control("play.fill", "Resume (F9)", key: KeyEquivalent(Character(UnicodeScalar(NSF9FunctionKey)!)), modifiers: []) { run.step(.continue) }
@@ -226,17 +243,52 @@ private struct FramesList: View {
 }
 
 private struct VariablesList: View {
+    let debugger: ProjectDebugger
     let run: DebugRun
+    @State private var newWatch = ""
 
     var body: some View {
         List {
+            Section("Watch") {
+                ForEach(debugger.watches, id: \.self) { expression in
+                    HStack(spacing: 6) {
+                        Text(verbatim: expression)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(StudioColor.accent)
+                        if let value = run.watchValues[expression] {
+                            Text(verbatim: "= " + value)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(value.hasPrefix("⚠︎") ? AnyShapeStyle(StudioColor.failure) : AnyShapeStyle(.primary))
+                                .lineLimit(1)
+                                .textSelection(.enabled)
+                        }
+                        Spacer(minLength: 4)
+                        Button {
+                            debugger.watches.removeAll { $0 == expression }
+                        } label: {
+                            Image(systemName: "xmark").font(.caption2)
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Stop watching")
+                        .accessibilityLabel("Stop watching")
+                    }
+                }
+                TextField("Add an expression to watch", text: $newWatch)
+                    .font(.caption.monospaced())
+                    .textFieldStyle(.plain)
+                    .onSubmit {
+                        let expression = newWatch.trimmingCharacters(in: .whitespaces)
+                        if !expression.isEmpty, !debugger.watches.contains(expression) { debugger.watches.append(expression) }
+                        newWatch = ""
+                    }
+            }
             if run.scopes.isEmpty {
                 Text(run.isStopped ? "No variables." : "Variables show when the program pauses.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             ForEach(run.scopes) { scope in
-                VariableRow(node: scope, isScope: true)
+                VariableRow(node: scope, run: run, isScope: true)
             }
         }
         .listStyle(.sidebar)
@@ -246,6 +298,7 @@ private struct VariablesList: View {
 
 private struct VariableRow: View {
     let node: VariableNode
+    let run: DebugRun
     var isScope = false
 
     var body: some View {
@@ -255,7 +308,7 @@ private struct VariableRow: View {
                 if open { Task { await node.load() } }
             })) {
                 if let children = node.children {
-                    ForEach(children) { VariableRow(node: $0) }
+                    ForEach(children) { VariableRow(node: $0, run: run) }
                 } else {
                     ProgressView().controlSize(.mini)
                 }
@@ -288,6 +341,20 @@ private struct VariableRow: View {
             }
         }
         .help(Text(verbatim: node.value))
+        .contextMenu {
+            if !isScope {
+                Button("Copy Value") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(node.value, forType: .string)
+                }
+                Button("Set Value…") {
+                    if let value = TextPrompt.ask(String(localized: "New value of \(node.name)"), detail: String(localized: "An expression in the program's language."), value: node.value) {
+                        run.setValue(node, to: value)
+                    }
+                }
+                .disabled(!run.canSetValues || !run.isStopped || node.container == 0)
+            }
+        }
     }
 }
 
