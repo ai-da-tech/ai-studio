@@ -2,7 +2,7 @@
 import PackageDescription
 
 // AI Studio's core, kept apart from the app so it builds and tests without it.
-// Modules are added as their roadmap stage starts (docs/ROADMAP.md): Sensors.
+// Modules are added as their roadmap stage starts (docs/ROADMAP.md).
 let package = Package(
     name: "StudioKit",
     platforms: [.macOS(.v26)],
@@ -36,6 +36,8 @@ let package = Package(
         .library(name: "TaskSources", targets: ["TaskSources"]),
         // Updating AI Studio from its GitHub releases: checked, verified and swapped in.
         .library(name: "Updates", targets: ["Updates"]),
+        // Calls: what is said on this Mac's microphone and by the others, transcribed on the Mac.
+        .library(name: "Calls", targets: ["Calls"]),
         .executable(name: "studio-render-icons", targets: ["RenderIcons"])
     ],
     dependencies: [
@@ -60,6 +62,7 @@ let package = Package(
         .target(name: "AgentClients", dependencies: ["AgentKit", "Environments"]),
         .target(name: "TaskSources", dependencies: ["Store", "Secrets", "AgentKit", "MCPKit"]),
         .target(name: "Updates"),
+        .target(name: "Calls"),
         .executableTarget(name: "RenderIcons"),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
@@ -74,6 +77,7 @@ let package = Package(
         .testTarget(name: "TaskSourcesTests", dependencies: ["TaskSources", "Store", "Secrets", "AgentKit"]),
         .testTarget(name: "RunningTests", dependencies: ["Running", "Environments", "AgentKit"]),
         .testTarget(name: "UpdatesTests", dependencies: ["Updates"]),
+        .testTarget(name: "CallsTests", dependencies: ["Calls"]),
         .testTarget(name: "StoreTests", dependencies: ["Store", .product(name: "GRDB", package: "GRDB.swift")])
     ]
 )

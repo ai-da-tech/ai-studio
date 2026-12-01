@@ -8757,6 +8757,256 @@
           }
         }
       }
+    },
+    "Add an API key for %@ in Settings to sum up calls.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте API-ключ для %@ в Настройках, чтобы подводить итоги звонков."
+          }
+        }
+      }
+    },
+    "Call on %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Звонок %@"
+          }
+        }
+      }
+    },
+    "Calls": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Звонки"
+          }
+        }
+      }
+    },
+    "Delete Call": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить звонок"
+          }
+        }
+      }
+    },
+    "Hear": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слушать"
+          }
+        }
+      }
+    },
+    "Language": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Язык"
+          }
+        }
+      }
+    },
+    "Me": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Я"
+          }
+        }
+      }
+    },
+    "Me and the others": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Меня и собеседников"
+          }
+        }
+      }
+    },
+    "No calls yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Звонков пока нет"
+          }
+        }
+      }
+    },
+    "Nothing was heard.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего не услышано."
+          }
+        }
+      }
+    },
+    "Others": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собеседники"
+          }
+        }
+      }
+    },
+    "Record Call": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записать звонок"
+          }
+        }
+      }
+    },
+    "Record a Call": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записать звонок"
+          }
+        }
+      }
+    },
+    "Recording": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Идёт запись"
+          }
+        }
+      }
+    },
+    "Start recording when a call begins: what you say and what the others say turn into text here, on this Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начните запись, когда начнётся звонок: ваши слова и слова собеседников превратятся в текст здесь, на этом Mac."
+          }
+        }
+      }
+    },
+    "Stop Recording the Call": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить запись звонка"
+          }
+        }
+      }
+    },
+    "Sum Up": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подвести итог"
+          }
+        }
+      }
+    },
+    "Sum Up Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подвести итог заново"
+          }
+        }
+      }
+    },
+    "Summary": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Итог"
+          }
+        }
+      }
+    },
+    "The default agent reads the transcript and writes what came of the call. The transcript goes to its model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент по умолчанию читает расшифровку и пишет итог звонка. Расшифровка отправляется его модели."
+          }
+        }
+      }
+    },
+    "The microphone only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только микрофон"
+          }
+        }
+      }
+    },
+    "The others are what this Mac plays — the call app or a browser tab. It needs Screen & System Audio Recording permission.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собеседники — это то, что воспроизводит Mac: приложение звонка или вкладка браузера. Нужно разрешение «Запись экрана и системного звука»."
+          }
+        }
+      }
+    },
+    "Transcribed on this Mac; only the summary asks a model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расшифровка на этом Mac; только итог обращается к модели"
+          }
+        }
+      }
+    },
+    "Transcript": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расшифровка"
+          }
+        }
+      }
+    },
+    "When the call ends, the default agent sums it up.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда звонок закончится, агент по умолчанию подведёт итог."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

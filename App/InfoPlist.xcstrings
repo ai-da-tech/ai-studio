@@ -7,13 +7,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "AI Studio listens while you dictate to its agents."
+            "value": "AI Studio listens while you dictate to its agents, and to calls you record, transcribing them on this Mac."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "AI Studio слушает, пока вы диктуете агентам."
+            "value": "AI Studio слушает, пока вы диктуете агентам, и звонки, которые вы записываете, — расшифровывая их на этом Mac."
           }
         }
       }

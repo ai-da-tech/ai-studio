@@ -21,7 +21,7 @@
             <key>CFBundleURLSchemes</key><array><string>ai-studio</string></array>
         </dict>
     </array>
-    <key>NSMicrophoneUsageDescription</key><string>AI Studio listens while you dictate to its agents.</string>
+    <key>NSMicrophoneUsageDescription</key><string>AI Studio listens while you dictate to its agents, and to calls you record, transcribing them on this Mac.</string>
     <key>NSSpeechRecognitionUsageDescription</key><string>AI Studio turns what you dictate into text for its agents.</string>
     <key>NSCalendarsFullAccessUsageDescription</key><string>AI Studio’s agents read your calendar and add events when you ask them to.</string>
     <key>NSRemindersFullAccessUsageDescription</key><string>AI Studio’s agents read your reminders, add them and tick them off when you ask them to.</string>

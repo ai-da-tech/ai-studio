@@ -1,0 +1,49 @@
+@preconcurrency import AVFoundation
+@testable import Calls
+import Foundation
+import Testing
+
+/// Speech that `say` makes, read back through the transcriber in chunks as a microphone gives them.
+private func transcribe(_ text: String, voice: String, locale: String) async throws -> String {
+    let file = FileManager.default.temporaryDirectory.appending(path: "speech-\(UUID().uuidString).aiff")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let say = Process()
+    say.executableURL = URL(filePath: "/usr/bin/say")
+    say.arguments = ["-v", voice, "-o", file.path(percentEncoded: false), text]
+    try say.run()
+    say.waitUntilExit()
+
+    let transcriber = try await StreamTranscriber.make(speaker: .others, locale: Locale(identifier: locale))
+    let collected = Task {
+        var final: [String] = []
+        for await heard in transcriber.heard where heard.isFinal && !heard.text.isEmpty { final.append(heard.text) }
+        return final.joined(separator: " ")
+    }
+    let audio = try AVAudioFile(forReading: file)
+    while audio.framePosition < audio.length {
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: 4096) else { break }
+        try audio.read(into: buffer)
+        if buffer.frameLength == 0 { break }
+        transcriber.append(buffer)
+    }
+    await transcriber.finish()
+    return await collected.value
+}
+
+private func words(_ text: String) -> Set<String> {
+    Set(text.lowercased().split { !$0.isLetter }.map(String.init))
+}
+
+@Suite(.serialized) struct StreamTranscriberTests {
+    @Test(.timeLimit(.minutes(5)))
+    func englishSpeechBecomesText() async throws {
+        let text = try await transcribe("The release is ready. Please review the pull request before Friday.", voice: "Samantha", locale: "en-US")
+        #expect(words(text).isSuperset(of: ["release", "ready", "review", "request", "friday"]), "\(text)")
+    }
+
+    @Test(.timeLimit(.minutes(5)))
+    func russianSpeechBecomesText() async throws {
+        let text = try await transcribe("Релиз готов. Проверьте, пожалуйста, изменения до пятницы.", voice: "Milena", locale: "ru-RU")
+        #expect(words(text).isSuperset(of: ["релиз", "готов", "пятницы"]), "\(text)")
+    }
+}

@@ -33,6 +33,7 @@ public final class StudioDatabase: Sendable {
     public var chats: ChatStore { ChatStore(writer: writer) }
     public var automations: AutomationStore { AutomationStore(writer: writer) }
     public var usage: UsageStore { UsageStore(writer: writer) }
+    public var meetings: MeetingStore { MeetingStore(writer: writer) }
 
     private static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
@@ -186,6 +187,25 @@ public final class StudioDatabase: Sendable {
                 table.column("inputTokens", .integer).notNull()
                 table.column("outputTokens", .integer).notNull()
                 table.column("at", .datetime).notNull().indexed()
+            }
+        }
+        migrator.registerMigration("v13: meetings") { db in
+            try db.create(table: Meeting.databaseTableName) { table in
+                table.primaryKey("id", .blob)
+                table.column("title", .text).notNull()
+                table.column("startedAt", .datetime).notNull().indexed()
+                table.column("endedAt", .datetime)
+                table.column("locale", .text).notNull()
+                table.column("summary", .text).notNull()
+                table.column("projectID", .blob).references(Project.databaseTableName, onDelete: .setNull)
+            }
+            try db.create(table: MeetingLine.databaseTableName) { table in
+                table.primaryKey("id", .blob)
+                table.column("meetingID", .blob).notNull().indexed().references(Meeting.databaseTableName, onDelete: .cascade)
+                table.column("speaker", .text).notNull()
+                table.column("text", .text).notNull()
+                table.column("start", .double).notNull()
+                table.column("end", .double).notNull()
             }
         }
         return migrator

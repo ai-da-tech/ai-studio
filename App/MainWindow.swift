@@ -6,7 +6,7 @@ import SwiftUI
 /// A section of the main window. Projects and their tasks are listed after Inbox.
 /// Feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case inbox, feed, automations, agents, tools
+    case inbox, feed, calls, automations, agents, tools
 
     var id: Self { self }
 
@@ -17,6 +17,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         switch self {
         case .inbox: "Inbox"
         case .feed: "Feed"
+        case .calls: "Calls"
         case .automations: "Automations"
         case .agents: "Agents"
         case .tools: "Tools"
@@ -28,6 +29,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         switch self {
         case .inbox: "Inbox"
         case .feed: "Feed"
+        case .calls: "Calls"
         case .automations: "Automations"
         case .agents: "Agents"
         case .tools: "Tools"
@@ -38,6 +40,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         switch self {
         case .inbox: "tray"
         case .feed: "list.bullet.rectangle"
+        case .calls: "phone.and.waveform"
         case .automations: "clock.arrow.2.circlepath"
         case .agents: "person.2"
         case .tools: "wrench.and.screwdriver"
@@ -66,6 +69,7 @@ struct MainWindow: View {
     let workspaces: TaskWorkspaces
     let chats: ChatList
     let automations: Automations
+    let calls: CallRecorder
     @State private var selection: SidebarSelection = .section(.inbox)
     @State private var showsSidebar = true
     @State private var showsNewProject = false
@@ -207,6 +211,10 @@ struct MainWindow: View {
         // A chat chosen in Spotlight opens here.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             if let id = ChatSpotlight.chatID(from: activity), chats.chat(id) != nil { selection = .chat(id) }
+            if let id = MeetingSpotlight.meetingID(from: activity) {
+                calls.selected = id
+                selection = .section(.calls)
+            }
         }
         .onChange(of: chats.chats) {
             if case .chat(let id) = selection, chats.chat(id) == nil { selection = .section(.inbox) }
@@ -225,6 +233,8 @@ struct MainWindow: View {
             FeedView(automations: automations) { project, task in selection = .task(project.id, task.id) } openChat: { chat in selection = .chat(chat.id) }
         case .section(.automations):
             AutomationsPage(automations: automations, projects: projects)
+        case .section(.calls):
+            CallsPage(calls: calls)
         case .chat(let id):
             if let chat = chats.chat(id) {
                 ChatPage(chat: chat, list: chats)
@@ -313,6 +323,7 @@ private struct Sidebar: View {
                 Section {
                     row(.inbox)
                     row(.feed)
+                    row(.calls)
                 }
                 Section {
                     ForEach(chats.chats) { chat in

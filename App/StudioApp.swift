@@ -9,7 +9,7 @@ struct StudioApp: App {
 
     var body: some Scene {
         Window("AI Studio", id: "main") {
-            MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces, chats: appDelegate.chats, automations: appDelegate.automations)
+            MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces, chats: appDelegate.chats, automations: appDelegate.automations, calls: appDelegate.calls)
         }
         .defaultSize(width: 1240, height: 780)
         .windowResizability(.contentMinSize)
@@ -58,6 +58,16 @@ private struct StatusMenu: View {
         // Stage 5 (docs/ROADMAP.md) fills this with running agents and the approval queue.
         Text("No agents running")
         Divider()
+        if let calls = AppDelegate.current?.calls {
+            Button(calls.isRecording ? "Stop Recording the Call" : "Record a Call") {
+                calls.toggle()
+                if calls.isRecording {
+                    openWindow(id: "main")
+                    NSApp.activate()
+                }
+            }
+            Divider()
+        }
         Button("Open AI Studio") {
             openWindow(id: "main")
             NSApp.activate()
@@ -82,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let chats: ChatList
     let softwareUpdate = SoftwareUpdate()
     let automations: Automations
+    let calls: CallRecorder
 
     override init() {
         do {
@@ -97,6 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             chats = ChatList(store: database.chats)
             chats.usage = database.usage
             automations = Automations(store: database.automations, projects: projects, workspaces: workspaces, chats: chats)
+            calls = CallRecorder(store: database.meetings)
             // Secrets saved before they went to the keychain move there once.
             _ = try? database.projects.moveSecretsToVault()
         } catch {
@@ -104,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             workspaces = TaskWorkspaces(store: nil, vault: KeychainVault())
             chats = ChatList(store: nil)
             automations = Automations(store: nil, projects: projects, workspaces: workspaces, chats: chats)
+            calls = CallRecorder(store: nil)
         }
         super.init()
         Self.current = self
@@ -206,6 +219,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             prompt: "Look at my calendar and reminders for today and say what to do first."
         ))
         try database.automations.record(AutomationRun(automationID: morning.id, startedAt: .now.addingTimeInterval(-7200), outcome: .started, reason: "Scheduled", chatID: chat.id))
+        let standUp = try database.meetings.add(Meeting(title: "Team stand-up", startedAt: .now.addingTimeInterval(-5400), locale: "en_US"))
+        for (speaker, text, at) in [("others", "Morning. The release build is green, but the sandbox network page still needs a review.", 3.0),
+                                    ("me", "I'll look at it after this call and leave comments by noon.", 11.0),
+                                    ("others", "Good. Also, Jira sync: status moves every turn, which floods the watchers.", 19.0),
+                                    ("me", "That's fixed: only a status that holds for ninety seconds goes to the tracker.", 27.0),
+                                    ("others", "Then let's ship on Friday.", 36.0)] {
+            try database.meetings.append(MeetingLine(meetingID: standUp.id, speaker: speaker, text: text, start: at, end: at + 6))
+        }
+        var summed = standUp
+        summed.endedAt = standUp.startedAt.addingTimeInterval(45)
+        summed.summary = "**Summary**\n- The release build is green; shipping is planned for Friday.\n\n**Decisions**\n- Ship on Friday.\n\n**Action items**\n- Me: review the sandbox network page and comment by noon.\n\n**Open questions**\n- None."
+        try database.meetings.update(summed)
         try database.automations.add(Automation(
             name: "Prepare for the stand-up", trigger: .beforeEvent(minutes: 10, titleContains: "stand-up"), projectID: project.id, agentID: "dev",
             prompt: "Say what changed in the project since yesterday's stand-up and what is blocked."
