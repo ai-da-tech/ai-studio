@@ -1,0 +1,125 @@
+import AgentKit
+import Environments
+import Foundation
+@testable import LanguageServers
+import Testing
+
+@Suite struct LSPFramerTests {
+    @Test func messagesAcrossReadsAndNoiseBefore() throws {
+        var framer = LSPFramer()
+        let body = #"{"jsonrpc":"2.0","id":1,"result":{"ok":true}}"#
+        let whole = "Content-Length: \(body.utf8.count)\r\n\r\n" + body
+        #expect(framer.append(Data("starting up\r\n\r\n".utf8)).isEmpty)
+        let half = whole.utf8.count / 2
+        #expect(framer.append(Data(whole.utf8.prefix(half))).isEmpty)
+        let messages = framer.append(Data(whole.utf8.dropFirst(half)))
+        #expect(messages.first?["result"]?["ok"] == .bool(true))
+    }
+
+    @Test func serversByFile() {
+        #expect(LanguageServerSpec.forFile("main.go")?.spec.id == "go")
+        #expect(LanguageServerSpec.forFile("App.tsx")?.languageID == "typescriptreact")
+        #expect(LanguageServerSpec.forFile("lib.rs")?.spec.id == "rust")
+        #expect(LanguageServerSpec.forFile("notes.md") == nil)
+    }
+}
+
+/// Real language servers on this Mac, where they are installed.
+@Suite(.serialized) struct LiveLanguageServerTests {
+    struct Probe {
+        let files: [String: String]
+        let file: String
+        /// Text with an error in it, for diagnostics.
+        let broken: String
+        /// Where completion is asked (0-based line and column) and a label it should offer.
+        let complete: (LSPPosition, String)
+        /// A use of a function, and the line (0-based) where it is declared.
+        let definition: (LSPPosition, Int)
+        let setup: String?
+    }
+
+    static let probes: [String: Probe] = [
+        "go": Probe(files: ["go.mod": "module probe\n\ngo 1.22\n"], file: "main.go",
+                    broken: "package main\n\nimport \"fmt\"\n\nfunc greet() string { return \"hi\" }\n\nfunc main() {\n\tfmt.Println(greet())\n\tvar count int = \"x\"\n\tfmt.\n}\n",
+                    complete: (LSPPosition(line: 9, character: 5), "Println"), definition: (LSPPosition(line: 7, character: 14), 4), setup: nil),
+        "c": Probe(files: [:], file: "main.c",
+                   broken: "#include <stdio.h>\n\nstatic int greet(void) { return 1; }\n\nint main(void) {\n    printf(\"%d\", greet());\n    int count = undeclared;\n    pri\n    return 0;\n}\n",
+                   complete: (LSPPosition(line: 7, character: 7), "printf"), definition: (LSPPosition(line: 5, character: 20), 2), setup: nil),
+        "dart": Probe(files: ["pubspec.yaml": "name: probe\nenvironment:\n  sdk: ^3.0.0\n"], file: "bin/main.dart",
+                      broken: "String greet() => 'hi';\n\nvoid main() {\n  print(greet());\n  int count = 'x';\n  final text = 'a';\n  text.\n}\n",
+                      complete: (LSPPosition(line: 6, character: 7), "length"), definition: (LSPPosition(line: 3, character: 9), 0), setup: "dart pub get >/dev/null 2>&1"),
+        "rust": Probe(files: [:], file: "src/main.rs",
+                      broken: "fn greet() -> String { String::from(\"hi\") }\n\nfn main() {\n    println!(\"{}\", greet());\n    let count: i32 = \"x\";\n    let text = String::new();\n    text.\n}\n",
+                      complete: (LSPPosition(line: 6, character: 9), "len"), definition: (LSPPosition(line: 3, character: 20), 0),
+                      setup: "cargo init --quiet --name probe . 2>/dev/null; true"),
+        "swift": Probe(files: [:], file: "main.swift",
+                       broken: "func greet() -> String { \"hi\" }\n\nprint(greet())\nlet count: Int = \"x\"\nlet text = \"a\"\ntext.\n",
+                       complete: (LSPPosition(line: 5, character: 5), "count"), definition: (LSPPosition(line: 2, character: 7), 0), setup: nil),
+    ]
+
+    static func folder() throws -> String {
+        let url = FileManager.default.temporaryDirectory.appending(path: "lsp-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return String(cString: realpath(url.path(percentEncoded: false), nil))
+    }
+
+    @Test(.timeLimit(.minutes(5)), arguments: ["go", "c", "dart", "rust", "swift"])
+    func diagnosticsCompletionAndDefinitions(_ language: String) async throws {
+        let probe = try #require(Self.probes[language])
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        for (name, text) in probe.files { try text.write(toFile: folder + "/" + name, atomically: true, encoding: .utf8) }
+        if let setup = probe.setup {
+            let ran = try await LocalHost().run(setup, in: folder, timeout: .seconds(300))
+            #expect(ran.status == 0, "\(ran.output)")
+        }
+        let path = folder + "/" + probe.file
+        try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try probe.broken.write(toFile: path, atomically: true, encoding: .utf8)
+        let (spec, languageID) = try #require(LanguageServerSpec.forFile(probe.file))
+        let server: LanguageServer
+        do {
+            server = try await LanguageServer.start(spec, root: folder, on: LocalHost())
+        } catch where "\(error)".contains("unavailable for the active toolchain") || "\(error)".contains("No ") {
+            // Not installed here (rustup's rust-analyzer without the component): nothing to check.
+            return
+        }
+        let errors = Task {
+            for await published in server.diagnostics where published.path == path && published.items.contains(where: { $0.severity == .error }) {
+                return published.items
+            }
+            return []
+        }
+        await server.open(path, languageID: languageID, text: probe.broken)
+        let found = try await withThrowingTaskGroup(of: [LSPDiagnostic].self) { group in
+            group.addTask { await errors.value }
+            group.addTask { try await Task.sleep(for: .seconds(90)); return [] }
+            let first = try await group.next() ?? []
+            group.cancelAll()
+            return first
+        }
+        #expect(!found.isEmpty, "\(language): no error diagnostics")
+
+        // Servers index a moment before they answer well; completion is asked a few times.
+        var labels: [String] = []
+        for _ in 0..<10 {
+            labels = (try? await server.completion(path, at: probe.complete.0))?.map(\.label) ?? []
+            if labels.contains(where: { $0.hasPrefix(probe.complete.1) }) { break }
+            try await Task.sleep(for: .seconds(2))
+        }
+        #expect(labels.contains { $0.hasPrefix(probe.complete.1) }, "\(language): \(labels.prefix(20))")
+        let targets = try await server.definition(path, at: probe.definition.0)
+        #expect(targets.first?.range.start.line == probe.definition.1, "\(language): \(targets)")
+        await server.stop()
+    }
+
+    @Test func aMissingServerSaysSo() async throws {
+        let spec = LanguageServerSpec(id: "none", title: "Nothing", languages: [:], roots: [], commands: ["ai-studio-no-such-server"], install: nil)
+        do {
+            _ = try await LanguageServer.start(spec, root: "/tmp", on: LocalHost())
+            Issue.record("started")
+        } catch {
+            #expect(error.localizedDescription.contains("No Nothing language server"), "\(error)")
+        }
+    }
+}

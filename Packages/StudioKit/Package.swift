@@ -38,6 +38,8 @@ let package = Package(
         .library(name: "Updates", targets: ["Updates"]),
         // Calls: what is said on this Mac's microphone and by the others, transcribed on the Mac.
         .library(name: "Calls", targets: ["Calls"]),
+        // Language servers (LSP): completion, hover, definitions and diagnostics, on the project's host.
+        .library(name: "LanguageServers", targets: ["LanguageServers"]),
         .executable(name: "studio-render-icons", targets: ["RenderIcons"])
     ],
     dependencies: [
@@ -63,6 +65,7 @@ let package = Package(
         .target(name: "TaskSources", dependencies: ["Store", "Secrets", "AgentKit", "MCPKit"]),
         .target(name: "Updates"),
         .target(name: "Calls"),
+        .target(name: "LanguageServers", dependencies: ["AgentKit", "Environments"]),
         .executableTarget(name: "RenderIcons"),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
@@ -78,6 +81,7 @@ let package = Package(
         .testTarget(name: "RunningTests", dependencies: ["Running", "Environments", "AgentKit"]),
         .testTarget(name: "UpdatesTests", dependencies: ["Updates"]),
         .testTarget(name: "CallsTests", dependencies: ["Calls"]),
+        .testTarget(name: "LanguageServersTests", dependencies: ["LanguageServers", "Environments", "AgentKit"]),
         .testTarget(name: "StoreTests", dependencies: ["Store", .product(name: "GRDB", package: "GRDB.swift")])
     ]
 )
