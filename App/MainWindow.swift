@@ -10,6 +10,10 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
+    /// Calls are hidden for now (decided 2026-12-01): the section, its menu bar item and ⌘K leave it out;
+    /// `-StudioCalls YES` shows them again.
+    static var showsCalls: Bool { UserDefaults.standard.bool(forKey: "StudioCalls") }
+
     /// Sections the user works in, then sections that set AI Studio up.
     static let setup: [Self] = [.automations, .agents, .tools]
 
@@ -211,7 +215,7 @@ struct MainWindow: View {
         // A chat chosen in Spotlight opens here.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             if let id = ChatSpotlight.chatID(from: activity), chats.chat(id) != nil { selection = .chat(id) }
-            if let id = MeetingSpotlight.meetingID(from: activity) {
+            if SidebarItem.showsCalls, let id = MeetingSpotlight.meetingID(from: activity) {
                 calls.selected = id
                 selection = .section(.calls)
             }
@@ -269,7 +273,7 @@ struct MainWindow: View {
         for project in projects.projects {
             items.append(PaletteItem(id: "new-task-\(project.id)", title: String(localized: "New Task in \(project.name)…"), subtitle: "", symbol: "plus.circle") { newTaskProject = project })
         }
-        for item in SidebarItem.allCases {
+        for item in SidebarItem.allCases where item != .calls || SidebarItem.showsCalls {
             items.append(PaletteItem(id: "section-\(item.rawValue)", title: String(localized: item.paletteTitle), subtitle: String(localized: "Section"), symbol: item.symbol) { selection = .section(item) })
         }
         for chat in chats.chats {
@@ -323,7 +327,7 @@ private struct Sidebar: View {
                 Section {
                     row(.inbox)
                     row(.feed)
-                    row(.calls)
+                    if SidebarItem.showsCalls { row(.calls) }
                 }
                 Section {
                     ForEach(chats.chats) { chat in

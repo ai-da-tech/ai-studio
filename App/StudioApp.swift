@@ -58,7 +58,7 @@ private struct StatusMenu: View {
         // Stage 5 (docs/ROADMAP.md) fills this with running agents and the approval queue.
         Text("No agents running")
         Divider()
-        if let calls = AppDelegate.current?.calls {
+        if SidebarItem.showsCalls, let calls = AppDelegate.current?.calls {
             Button(calls.isRecording ? "Stop Recording the Call" : "Record a Call") {
                 calls.toggle()
                 if calls.isRecording {
