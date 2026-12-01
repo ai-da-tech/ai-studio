@@ -8,7 +8,7 @@ public struct EntryPoint: Hashable, Sendable {
     }
 
     public enum Language: Hashable, Sendable {
-        case go, python, rust, c, make, dart
+        case go, python, rust, c, make, dart, swift, javascript
     }
 
     /// One-based.
@@ -33,10 +33,12 @@ public enum EntryPoints {
         if isMakefile(fileName) { return make(lines) }
         switch (fileName as NSString).pathExtension.lowercased() {
         case "go": return go(lines, isTestFile: fileName.hasSuffix("_test.go"))
-        case "py": return python(lines)
+        case "py": return python(lines, isTestFile: isPythonTest(fileName))
         case "rs": return rust(lines)
         case "c", "cc", "cpp", "cxx", "m", "mm": return c(lines)
         case "dart": return dart(lines, isTestFile: fileName.hasSuffix("_test.dart"))
+        case "swift" where fileName != "Package.swift": return swift(lines, fileName: fileName)
+        case "js", "mjs", "cjs", "ts", "mts", "cts": return javaScript(lines, fileName: fileName)
         default: return []
         }
     }
@@ -61,11 +63,34 @@ public enum EntryPoints {
         return found
     }
 
-    private static func python(_ lines: [String]) -> [EntryPoint] {
-        lines.enumerated().compactMap { index, line in
-            line.firstMatch(of: /^if\s+__name__\s*==\s*["']__main__["']\s*:/) != nil
-                ? EntryPoint(line: index + 1, kind: .main, name: "__main__", language: .python) : nil
+    /// pytest's test files: `test_*.py` and `*_test.py`.
+    static func isPythonTest(_ fileName: String) -> Bool {
+        fileName.hasSuffix(".py") && (fileName.hasPrefix("test_") || fileName.hasSuffix("_test.py"))
+    }
+
+    /// `if __name__ == "__main__":`, and in a test file pytest's tests: `def test_…` at the top and in `Test…`
+    /// classes, named as pytest takes them (`TestCart::test_total`).
+    private static func python(_ lines: [String], isTestFile: Bool) -> [EntryPoint] {
+        var found: [EntryPoint] = []
+        var testClass: String?
+        for (index, line) in lines.enumerated() {
+            if line.firstMatch(of: /^if\s+__name__\s*==\s*["']__main__["']\s*:/) != nil {
+                found.append(EntryPoint(line: index + 1, kind: .main, name: "__main__", language: .python))
+                continue
+            }
+            guard isTestFile else { continue }
+            if let match = line.firstMatch(of: /^class\s+(Test\w*)\s*[(:]/) {
+                testClass = String(match.1)
+            } else if let match = line.firstMatch(of: /^(?:async\s+)?def\s+(test\w*)\s*\(/) {
+                testClass = nil
+                found.append(EntryPoint(line: index + 1, kind: .test, name: String(match.1), language: .python))
+            } else if let testClass, let match = line.firstMatch(of: /^\s+(?:async\s+)?def\s+(test\w*)\s*\(/) {
+                found.append(EntryPoint(line: index + 1, kind: .test, name: testClass + "::" + String(match.1), language: .python))
+            } else if line.first.map({ !$0.isWhitespace && $0 != "#" && $0 != "@" && $0 != ")" }) == true {
+                testClass = nil
+            }
         }
+        return found
     }
 
     private static func rust(_ lines: [String]) -> [EntryPoint] {
@@ -83,6 +108,51 @@ public enum EntryPoints {
             if !trimmed.hasPrefix("#") && !trimmed.isEmpty { testAttribute = false }
         }
         return found
+    }
+
+    /// A Swift program's start — `@main`, or `main.swift`'s top-level code — and its tests: XCTest's `test…`
+    /// methods (`Class/test`) and Swift Testing's `@Test` functions.
+    private static func swift(_ lines: [String], fileName: String) -> [EntryPoint] {
+        var found: [EntryPoint] = []
+        var testCase: String?
+        var marked = false
+        for (index, line) in lines.enumerated() {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if line.firstMatch(of: /^@main\b/) != nil {
+                found.append(EntryPoint(line: index + 1, kind: .main, name: "main", language: .swift))
+            } else if let match = line.firstMatch(of: /^(?:final\s+)?class\s+(\w+)\s*:\s*(?:\w+\s*,\s*)*XCTestCase\b/) {
+                testCase = String(match.1)
+            } else if let testCase, let match = line.firstMatch(of: /^\s+(?:@\w+\s+)*func\s+(test\w*)\s*\(\s*\)/) {
+                found.append(EntryPoint(line: index + 1, kind: .test, name: "\(testCase)/\(match.1)", language: .swift))
+            } else if trimmed.hasPrefix("@Test") {
+                if let match = trimmed.firstMatch(of: /\bfunc\s+(\w+)\s*\(/) {
+                    found.append(EntryPoint(line: index + 1, kind: .test, name: String(match.1), language: .swift))
+                } else {
+                    marked = true
+                    continue
+                }
+            } else if marked, let match = trimmed.firstMatch(of: /^(?:@\w+(?:\([^)]*\))?\s+)*(?:\w+\s+)*func\s+(\w+)\s*\(/) {
+                found.append(EntryPoint(line: index, kind: .test, name: String(match.1), language: .swift))
+            }
+            if !trimmed.isEmpty && !trimmed.hasPrefix("@") { marked = false }
+        }
+        if fileName == "main.swift", !found.contains(where: { $0.kind == .main }),
+           let first = lines.firstIndex(where: { let t = $0.trimmingCharacters(in: .whitespaces); return !t.isEmpty && !t.hasPrefix("//") && !t.hasPrefix("import ") }) {
+            found.insert(EntryPoint(line: first + 1, kind: .main, name: "main", language: .swift), at: 0)
+        }
+        return found
+    }
+
+    /// A JavaScript or TypeScript file as a program Node runs, from its first line of code; tests (`*.test.ts`,
+    /// `*.spec.js`) and declarations are left to their runners.
+    private static func javaScript(_ lines: [String], fileName: String) -> [EntryPoint] {
+        let lower = fileName.lowercased()
+        guard !lower.contains(".test."), !lower.contains(".spec."), !lower.hasSuffix(".d.ts") else { return [] }
+        guard let first = lines.firstIndex(where: { line in
+            let t = line.trimmingCharacters(in: .whitespaces)
+            return !t.isEmpty && !t.hasPrefix("//") && !t.hasPrefix("/*") && !t.hasPrefix("*") && !t.hasPrefix("#!") && !t.hasPrefix("import ") && !t.hasPrefix("\"use ")
+        }) else { return [] }
+        return [EntryPoint(line: first + 1, kind: .main, name: "main", language: .javascript)]
     }
 
     private static func c(_ lines: [String]) -> [EntryPoint] {
@@ -119,11 +189,16 @@ extension EntryPoint {
         case (.go, .main): Self.fromGoModuleRoot("go run \"$pkg\"")
         case (.go, .test): "go test -run \(RunConfiguration.quote("^\(name)$")) -v ."
         case (.go, .benchmark): "go test -run '^$' -bench \(RunConfiguration.quote("^\(name)$")) -benchmem ."
-        case (.python, _): Self.python(RunConfiguration.quote(file))
+        case (.python, .main): Self.python(RunConfiguration.quote(file))
+        case (.python, _): Self.python("-m pytest " + RunConfiguration.quote("\(file)::\(name)") + " -q")
         case (.rust, .main): "cargo run\(Self.cargoTarget(folder: folder, file: file))"
         case (.rust, _): "cargo test\(Self.cargoTestTarget(folder: folder, file: file)) \(RunConfiguration.quote(name)) -- --nocapture"
         case (.c, _): Self.compile(file, flags: "-g -O0")
         case (.make, _): Self.make(file: file, target: name)
+        // Node runs TypeScript itself from 22.18.
+        case (.javascript, _): "node \(RunConfiguration.quote(file))"
+        case (.swift, .main): Self.fromSwiftPackage(file, package: "swift run \"$target\"", script: "swift \(RunConfiguration.quote(file))")
+        case (.swift, _): Self.fromSwiftPackage(file, package: "swift test --filter \(RunConfiguration.quote(name))", script: "echo 'Swift tests run in a package with Package.swift.' >&2; exit 1")
         case (.dart, .main) where Self.isDartTest(file):
             Self.fromDartPackage(file, flutter: "flutter test $testDevice \"$rel\"", dart: "dart test \"$rel\"")
         case (.dart, .main):
@@ -161,6 +236,16 @@ extension EntryPoint {
         ].joined(separator: "; ")
     }
 
+    /// A Swift file's commands: in a SwiftPM package — the nearest Package.swift above — from its root, with
+    /// `$target` the target the file is in (`Sources/<target>/…`); a lone file as a script.
+    package static func fromSwiftPackage(_ file: String, package: String, script: String) -> String {
+        [
+            "here=$(pwd); root=$here",
+            "while [ \"$root\" != / ] && [ ! -f \"$root/Package.swift\" ]; do root=$(dirname \"$root\"); done",
+            "if [ -f \"$root/Package.swift\" ]; then rel=\"${here#\"$root\"/}\"; target=$(printf %s \"$rel\" | cut -d/ -f2); cd \"$root\"; \(package); else \(script); fi",
+        ].joined(separator: "; ")
+    }
+
     /// A file `flutter test` and `dart test` run: `*_test.dart`.
     static func isDartTest(_ file: String) -> Bool {
         file.hasSuffix("_test.dart")
@@ -180,7 +265,7 @@ extension EntryPoint {
 
     /// Cargo's flag for the binary a file is: `src/bin/x.rs` or `src/bin/x/main.rs` is `--bin x`,
     /// `examples/x.rs` is `--example x`; the package's own binary needs none.
-    static func cargoTarget(folder: String, file: String) -> String {
+    package static func cargoTarget(folder: String, file: String) -> String {
         let stem = (file as NSString).deletingPathExtension
         let parent = (folder as NSString).lastPathComponent
         let grandparent = ((folder as NSString).deletingLastPathComponent as NSString).lastPathComponent
@@ -193,7 +278,7 @@ extension EntryPoint {
     /// Cargo's flag for the test target a file is: an integration test in `tests/x.rs` is `--test x`, others
     /// are in the targets above. Tests are matched by name: `--exact` would need the module path —
     /// `tests::adds` for `adds` in `mod tests` — and without it ran nothing.
-    static func cargoTestTarget(folder: String, file: String) -> String {
+    package static func cargoTestTarget(folder: String, file: String) -> String {
         if (folder as NSString).lastPathComponent == "tests" {
             return " --test \(RunConfiguration.quote((file as NSString).deletingPathExtension))"
         }
@@ -294,7 +379,7 @@ extension EntryPoint {
         case (.go, .main): "func main()"
         case (.rust, .main): "fn main()"
         case (.c, .main), (.dart, .main): "main()"
-        case (.python, _): "if __name__ == \"__main__\""
+        case (.python, .main): "if __name__ == \"__main__\""
         default: title
         }
     }
@@ -306,6 +391,8 @@ extension EntryPoint {
         case .rust: .cargo
         case .c, .make: .make
         case .dart: .flutter
+        case .swift: .swift
+        case .javascript: .npm
         }
     }
 }

@@ -466,3 +466,168 @@ import Testing
         await session.stop()
     }
 }
+
+/// The editor's Debug for Python, C++ and Rust on this Mac's real tools: built where it must be, stopped at the
+/// breakpoint, locals with their values as people read them.
+@Suite(.serialized) struct LiveEditorDebugTests {
+    static func folder() throws -> String {
+        let url = FileManager.default.temporaryDirectory.appending(path: "dap-editor-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return String(cString: realpath(url.path(percentEncoded: false), nil))
+    }
+
+    /// Stops at `line` and returns the locals of the top frame by name, with the output so far.
+    static func locals(_ configuration: DebugConfiguration, file: String, line: Int) async throws -> (values: [String: String], output: String) {
+        let session = try await DebugSession.start(configuration, on: LocalHost(), onMac: true, breakpoints: [file: [line]])
+        var thread: Int?
+        var output = ""
+        for await event in session.events {
+            if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+            if event.name == "stopped", event.body["reason"]?.stringValue != "entry" {
+                thread = event.body["threadId"]?.intValue
+                break
+            }
+            if event.name == "terminated" { break }
+        }
+        let stopped = try #require(thread, "never stopped: \(output.suffix(3000))")
+        let top = try #require(try await session.stackTrace(thread: stopped).first)
+        #expect(top.line == line, "stopped at \(top.line) in \(top.path ?? "?")")
+        var values: [String: String] = [:]
+        for scope in try await session.scopes(frame: top.id).prefix(2) {
+            for variable in try await session.variables(scope.reference) where values[variable.name] == nil { values[variable.name] = variable.value }
+        }
+        await session.stop()
+        return (values, output)
+    }
+
+    static func shell(_ command: String, in folder: String) async throws {
+        let result = try await LocalHost().run(command, in: folder, timeout: .seconds(600))
+        #expect(result.status == 0, "\(command): \(result.output.suffix(1500))")
+    }
+
+    @Test(.timeLimit(.minutes(5)))
+    func pythonMainUnderTheProjectsPython() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let text = "def greet(name):\n    message = 'hello ' + name\n    return message\n\nif __name__ == '__main__':\n    count = 3\n    print(greet('ann'), count)\n"
+        try text.write(toFile: folder + "/app.py", atomically: true, encoding: .utf8)
+        let entry = try #require(EntryPoints.find(fileName: "app.py", text: text).first)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: folder, file: "app.py"))
+        let (values, _) = try await Self.locals(configuration, file: folder + "/app.py", line: 3)
+        #expect(values["message"] == "'hello ann'", "\(values)")
+    }
+
+    @Test(.timeLimit(.minutes(8)))
+    func aPytestTestInTheProjectsVenv() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try await Self.shell("python3 -m venv .venv && .venv/bin/python -m pip install --quiet --disable-pip-version-check pytest", in: folder)
+        let text = "class TestCart:\n    def test_total(self):\n        prices = [2, 3]\n        total = sum(prices)\n        assert total == 5\n"
+        try text.write(toFile: folder + "/test_cart.py", atomically: true, encoding: .utf8)
+        let entry = try #require(EntryPoints.find(fileName: "test_cart.py", text: text).first)
+        #expect(entry.name == "TestCart::test_total")
+        let run = try #require(entry.runConfiguration(folder: folder, file: "test_cart.py"))
+        let ran = try await LocalHost().run(run.command, in: folder, timeout: .seconds(120))
+        #expect(ran.status == 0 && ran.output.contains("1 passed"), "\(ran.output)")
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: folder, file: "test_cart.py"))
+        let (values, _) = try await Self.locals(configuration, file: folder + "/test_cart.py", line: 5)
+        #expect(values["total"] == "5", "\(values)")
+    }
+
+    @Test(.timeLimit(.minutes(3)))
+    func cPlusPlusIsBuiltThenDebugged() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let text = "#include <iostream>\n#include <string>\n\nint main() {\n    std::string name = \"ann\";\n    int count = 3;\n    std::cout << name << count << std::endl;\n    return 0;\n}\n"
+        try text.write(toFile: folder + "/main.cpp", atomically: true, encoding: .utf8)
+        let entry = try #require(EntryPoints.find(fileName: "main.cpp", text: text).first)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: folder, file: "main.cpp"))
+        let (values, _) = try await Self.locals(configuration, file: folder + "/main.cpp", line: 7)
+        #expect(values["count"] == "3", "\(values)")
+        #expect(values["name"]?.contains("ann") == true, "\(values)")
+    }
+
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/cargo")), .timeLimit(.minutes(5)))
+    func rustMainAndTestWithRustsFormatters() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try await Self.shell("cargo init --quiet --name probe .", in: folder)
+        let text = """
+        fn label(count: usize) -> String {
+            let name = String::from("ann");
+            let items = vec![1, 2, 3];
+            format!("{name} {count} {}", items.len())
+        }
+
+        fn main() {
+            println!("{}", label(3));
+        }
+
+        #[cfg(test)]
+        mod tests {
+            #[test]
+            fn labels() {
+                let text = super::label(2);
+                assert_eq!(text, "ann 2 3");
+            }
+        }
+
+        """
+        try text.write(toFile: folder + "/src/main.rs", atomically: true, encoding: .utf8)
+        let found = EntryPoints.find(fileName: "main.rs", text: text)
+        let main = try #require(found.first { $0.kind == .main })
+        let (values, _) = try await Self.locals(try #require(DebugConfiguration.entry(main, folder: folder + "/src", file: "main.rs")), file: folder + "/src/main.rs", line: 4)
+        #expect(values["name"]?.contains("ann") == true, "\(values)")
+        #expect(values["items"]?.contains("size=3") == true || values["items"]?.contains("3") == true, "\(values)")
+
+        let test = try #require(found.first { $0.kind == .test })
+        let (inTest, _) = try await Self.locals(try #require(DebugConfiguration.entry(test, folder: folder + "/src", file: "main.rs")), file: folder + "/src/main.rs", line: 4)
+        #expect(inTest["count"] == "2", "\(inTest)")
+    }
+}
+
+extension LiveEditorDebugTests {
+    @Test(.timeLimit(.minutes(8)))
+    func swiftPackageMainAndALoneScript() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try await Self.shell("swift package init --type executable --name Probe >/dev/null", in: folder)
+        let text = "@main\nstruct Probe {\n    static func main() {\n        let name = \"ann\"\n        let count = 3\n        print(name, count)\n    }\n}\n"
+        let sources = folder + "/Sources/Probe"
+        try? FileManager.default.removeItem(atPath: sources + "/Probe.swift")
+        try? FileManager.default.removeItem(atPath: sources + "/main.swift")
+        try text.write(toFile: sources + "/App.swift", atomically: true, encoding: .utf8)
+        let entry = try #require(EntryPoints.find(fileName: "App.swift", text: text).first)
+        #expect(entry.kind == .main && entry.language == .swift)
+        let run = try #require(entry.runConfiguration(folder: sources, file: "App.swift"))
+        let ran = try await LocalHost().run(run.command, in: sources, timeout: .seconds(600))
+        #expect(ran.status == 0 && ran.output.contains("ann 3"), "\(ran.output.suffix(800))")
+        let (values, _) = try await Self.locals(try #require(DebugConfiguration.entry(entry, folder: sources, file: "App.swift")), file: sources + "/App.swift", line: 6)
+        #expect(values["name"]?.contains("ann") == true && values["count"] == "3", "\(values)")
+
+        // A lone file: compiled with swiftc.
+        let lone = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: lone) }
+        let script = "let items = [1, 2, 3]\nlet total = items.reduce(0, +)\nprint(total)\n"
+        try script.write(toFile: lone + "/main.swift", atomically: true, encoding: .utf8)
+        let start = try #require(EntryPoints.find(fileName: "main.swift", text: script).first)
+        let (top, _) = try await Self.locals(try #require(DebugConfiguration.entry(start, folder: lone, file: "main.swift")), file: lone + "/main.swift", line: 3)
+        #expect(top["total"] == "6", "\(top)")
+    }
+}
+
+extension LiveEditorDebugTests {
+    /// JavaScript and TypeScript under the real js-debug, fetched into the cache the first time.
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/node")), .timeLimit(.minutes(5)))
+    func javaScriptAndTypeScriptUnderJSDebug() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try "function greet(name) {\n  const message = 'hello ' + name;\n  return message;\n}\nconsole.log(greet('ann'));\n".write(toFile: folder + "/app.js", atomically: true, encoding: .utf8)
+        let (js, jsOutput) = try await Self.locals(try #require(DebugConfiguration.script(folder + "/app.js")), file: folder + "/app.js", line: 3)
+        #expect(js["message"]?.contains("hello ann") == true, "\(js) \(jsOutput.suffix(800))")
+
+        try "function total(items: number[]): number {\n  const sum = items.reduce((a, b) => a + b, 0);\n  return sum;\n}\nconsole.log(total([1, 2, 3]));\n".write(toFile: folder + "/sum.ts", atomically: true, encoding: .utf8)
+        let (ts, tsOutput) = try await Self.locals(try #require(DebugConfiguration.script(folder + "/sum.ts")), file: folder + "/sum.ts", line: 3)
+        #expect(ts["sum"] == "6", "\(ts) \(tsOutput.suffix(800))")
+    }
+}

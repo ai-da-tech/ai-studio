@@ -15,6 +15,9 @@ public struct DebugConfiguration: Identifiable, Hashable, Sendable {
     public let preLaunchTask: String?
     /// The repository's folder on the host.
     public let workspace: String
+    /// A shell command run in `folder` before the adapter starts, such as building the program with debug
+    /// information; AI Studio's own, not launch.json's. A failure stops the session with its output.
+    public let prepare: String?
 
     public var id: String { name }
 
@@ -23,13 +26,14 @@ public struct DebugConfiguration: Identifiable, Hashable, Sendable {
         hasher.combine(type)
     }
 
-    public init(name: String, type: String, request: String, arguments: JSONValue, preLaunchTask: String? = nil, workspace: String) {
+    public init(name: String, type: String, request: String, arguments: JSONValue, preLaunchTask: String? = nil, workspace: String, prepare: String? = nil) {
         self.name = name
         self.type = type
         self.request = request
         self.arguments = arguments
         self.preLaunchTask = preLaunchTask
         self.workspace = workspace
+        self.prepare = prepare
     }
 
     /// Where the program and adapter work: the configuration's `cwd`, or the repository.
@@ -99,8 +103,41 @@ extension DebugConfiguration {
         case (.go, .benchmark):
             fields = ["type": .string("go"), "request": .string("launch"), "mode": .string("test"), "program": .string(folder),
                       "args": .array([.string("-test.run"), .string("^$"), .string("-test.bench"), .string("^\(entry.name)$")])]
+        case (.python, .main):
+            fields = ["type": .string("python"), "request": .string("launch"), "program": .string((folder as NSString).appendingPathComponent(file)), "cwd": .string(folder),
+                      "console": .string("internalConsole"), "justMyCode": .bool(true)]
         case (.python, _):
-            fields = ["type": .string("python"), "request": .string("launch"), "program": .string((folder as NSString).appendingPathComponent(file)), "cwd": .string(folder)]
+            // One pytest test, `file.py::Class::test`, as the Testing view runs it.
+            fields = ["type": .string("python"), "request": .string("launch"), "module": .string("pytest"), "cwd": .string(folder),
+                      "args": .array([.string("\(file)::\(entry.name)"), .string("-q"), .string("-p"), .string("no:cacheprovider")]),
+                      "console": .string("internalConsole"), "justMyCode": .bool(false)]
+        case (.c, .main):
+            // Built with debug information next to nothing of the project's, then run under LLDB.
+            let program = Self.debugBinary(folder: folder, file: file)
+            let name = "Debug " + entry.title
+            return DebugConfiguration(
+                name: name, type: "lldb", request: "launch",
+                arguments: .object(["name": .string(name), "type": .string("lldb"), "request": .string("launch"), "program": .string(program), "cwd": .string(folder)]),
+                workspace: folder, prepare: "mkdir -p \(Self.debugFolder) && " + Self.compiler(file) + " -g -O0 \(quote(file)) -o \(quote(program))"
+            )
+        case (.rust, _):
+            return rust(entry, folder: folder, file: file)
+        case (.javascript, _):
+            return script((folder as NSString).appendingPathComponent(file))
+        case (.swift, .main):
+            // The package's product built for debugging (a lone file compiled), linked to a stable path, under LLDB.
+            let program = Self.debugBinary(folder: folder, file: file)
+            let build = EntryPoint.fromSwiftPackage(
+                file,
+                package: "swift build --product \"$target\" && ln -sf \"$(swift build --show-bin-path)/$target\" \(quote(program))",
+                script: "swiftc -g -Onone \(quote(file)) -o \(quote(program))"
+            )
+            let name = "Debug " + entry.title
+            return DebugConfiguration(
+                name: name, type: "lldb", request: "launch",
+                arguments: .object(["name": .string(name), "type": .string("lldb"), "request": .string("launch"), "program": .string(program), "cwd": .string(folder)]),
+                workspace: folder, prepare: "mkdir -p \(Self.debugFolder) && { \(build); }"
+            )
         case (.dart, _):
             // From the package root, as `flutter run` and `flutter test` want it; a test by its description.
             let root = dartPackageRoot(folder)
@@ -127,7 +164,7 @@ extension DebugConfiguration {
         guard type == "dart", request == "launch", let device, !device.isEmpty, case .object(var fields) = arguments,
               fields["deviceId"] == nil else { return self }
         fields["deviceId"] = .string(device)
-        return DebugConfiguration(name: name, type: type, request: request, arguments: .object(fields), preLaunchTask: preLaunchTask, workspace: workspace)
+        return DebugConfiguration(name: name, type: type, request: request, arguments: .object(fields), preLaunchTask: preLaunchTask, workspace: workspace, prepare: prepare)
     }
 
     /// The device a Flutter app on this Mac goes to without a choice, as its Run does: the desktop where the app
@@ -139,6 +176,66 @@ extension DebugConfiguration {
         if has("macos") { return "macos" }
         if has("web"), !has("android"), !has("ios") { return "chrome" }
         return nil
+    }
+}
+
+extension DebugConfiguration {
+    /// Where programs built for debugging go: a folder every host has.
+    static let debugFolder = "/tmp/ai-studio-debug"
+
+    /// A stable path for the file's debug build, the same each time so its breakpoints and the binary match.
+    static func debugBinary(folder: String, file: String) -> String {
+        var hash: UInt64 = 5381
+        for byte in (folder + "/" + file).utf8 { hash = (hash &* 33) ^ UInt64(byte) }
+        return debugFolder + "/" + (file as NSString).deletingPathExtension + "-" + String(hash % 0xFFFFFF, radix: 16)
+    }
+
+    /// The compiler a C-family file builds with, as Run does: C++ and Objective-C don't link under plain `cc`.
+    static func compiler(_ file: String) -> String {
+        switch (file as NSString).pathExtension.lowercased() {
+        case "cc", "cpp", "cxx": "c++"
+        case "mm": "c++ -fobjc-arc -framework Foundation"
+        case "m": "cc -fobjc-arc -framework Foundation"
+        default: "cc"
+        }
+    }
+
+    static func quote(_ text: String) -> String {
+        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    /// A Rust main or test under LLDB. Cargo builds it with debug information and says, as JSON, where the
+    /// binary of this very file went (the target directory may be a workspace's); it is linked to a stable
+    /// path, and Rust's own LLDB formatters (`String`, `Vec`, `Option`…) are loaded from the toolchain.
+    static func rust(_ entry: EntryPoint, folder: String, file: String) -> DebugConfiguration {
+        let program = debugBinary(folder: folder, file: file) + (entry.kind == .main ? "" : "-test")
+        let commands = program + ".lldb"
+        // `src/main.rs`, `bin/tool.rs`, `tests/api.rs`: how cargo's `src_path` ends for this file.
+        let tail = (folder as NSString).lastPathComponent + "/" + file
+        let build = entry.kind == .main
+            ? "cargo build" + EntryPoint.cargoTarget(folder: folder, file: file)
+            : "cargo test --no-run" + EntryPoint.cargoTestTarget(folder: folder, file: file)
+        // The build profile's `test` (after `overflow_checks`) tells the test binary from the program; the
+        // target's own `test` field only says it can be tested.
+        let pick = "grep -F \(quote("/" + tail + "\"")) | grep -E '\"overflow_checks\":[a-z]+,\"test\":\(entry.kind == .main ? "false" : "true")'"
+        let prepare = [
+            "mkdir -p \(debugFolder)",
+            "out=$(\(build) --message-format=json-render-diagnostics) || exit 1",
+            "exe=$(printf '%s\\n' \"$out\" | \(pick) | sed -n 's/.*\"executable\":\"\\([^\"]*\\)\".*/\\1/p' | tail -1)",
+            "[ -n \"$exe\" ] || { echo 'cargo built no binary for \(file)' >&2; exit 1; }",
+            "ln -sf \"$exe\" \(quote(program))",
+            "root=$(rustc --print sysroot 2>/dev/null)",
+            "if [ -n \"$root\" ] && [ -f \"$root/lib/rustlib/etc/lldb_lookup.py\" ]; then printf 'command script import \"%s/lib/rustlib/etc/lldb_lookup.py\"\\ncommand source -s 1 \"%s/lib/rustlib/etc/lldb_commands\"\\n' \"$root\" \"$root\" > \(quote(commands)); else : > \(quote(commands)); fi",
+        ].joined(separator: "; ")
+        var fields: [String: JSONValue] = [
+            "type": .string("lldb"), "request": .string("launch"), "program": .string(program), "cwd": .string(folder),
+            "initCommands": .array([.string("command source -s 1 \(commands)")]),
+        ]
+        // A test binary runs the tests whose names hold this one, one thread, output shown.
+        if entry.kind != .main { fields["args"] = .array([.string(entry.name), .string("--nocapture"), .string("--test-threads=1")]) }
+        let name = "Debug " + entry.title
+        fields["name"] = .string(name)
+        return DebugConfiguration(name: name, type: "lldb", request: "launch", arguments: .object(fields), workspace: folder, prepare: prepare)
     }
 }
 

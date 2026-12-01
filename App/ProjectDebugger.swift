@@ -172,8 +172,12 @@ final class ProjectDebugger {
         guard let entry else {
             throw HostFailure(function.map { "\(fileName) has no test or function “\($0)” to debug." } ?? "\(fileName) has no main or test to debug.")
         }
-        guard let configuration = DebugConfiguration.entry(entry, folder: (file as NSString).deletingLastPathComponent, file: fileName) else {
-            throw HostFailure("AI Studio can debug Go, Python, Dart, JavaScript and TypeScript files this way; for others, a launch.json configuration.")
+        guard var configuration = DebugConfiguration.entry(entry, folder: (file as NSString).deletingLastPathComponent, file: fileName) else {
+            throw HostFailure("AI Studio can debug Go, Python, Rust, C, C++, Objective-C, Swift, Dart, Flutter, JavaScript and TypeScript files this way; for others, a launch.json configuration.")
+        }
+        // A Flutter app needs a device named, as the editor's Debug gives it.
+        if entry.language == .dart, entry.kind == .main, host is LocalHost {
+            configuration = configuration.on(flutterDevice: DebugConfiguration.defaultFlutterDevice(packageRoot: configuration.workspace))
         }
         return begin(configuration)
     }

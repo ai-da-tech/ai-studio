@@ -94,6 +94,14 @@ public actor DebugSession {
         let start = try DebugAdapters.start(for: configuration, onMac: onMac)
         var server: RunningCommand?
         var serverLog = ""
+        if let prepare = configuration.prepare {
+            let built = try await host.run(prepare, in: configuration.folder, timeout: .seconds(900))
+            let output = String(built.output.suffix(6000))
+            guard built.status == 0, !built.timedOut else {
+                throw DAPError(String(localized: "The build before debugging failed:") + "\n" + output)
+            }
+            serverLog = output.isEmpty || output.hasSuffix("\n") ? output : output + "\n"
+        }
         let channel: any DAPChannel
         var reconnect: (@Sendable () async throws -> any DAPChannel)?
         switch start {

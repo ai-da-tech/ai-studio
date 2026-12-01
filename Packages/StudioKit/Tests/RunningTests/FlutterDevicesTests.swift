@@ -55,3 +55,29 @@ import Testing
         #expect(try run("STUDIO_FLUTTER_DEVICE=68CC86E3; ") == "flutter -d 68CC86E3")
     }
 }
+
+@Suite struct MoreEntryPointTests {
+    @Test func swiftMainsAndTests() {
+        let xc = "import XCTest\n\nfinal class CartTests: XCTestCase {\n    func testTotal() {\n    }\n    func helper() {}\n}\n"
+        #expect(EntryPoints.find(fileName: "CartTests.swift", text: xc).map(\.name) == ["CartTests/testTotal"])
+        let testing = "import Testing\n\n@Test func adds() {}\n\n@Test(\"subtracts\")\nfunc subtracts() async throws {}\n"
+        #expect(EntryPoints.find(fileName: "MathTests.swift", text: testing).map(\.name) == ["adds", "subtracts"])
+        #expect(EntryPoints.find(fileName: "App.swift", text: "@main\nstruct App {}\n").map(\.kind) == [.main])
+        #expect(EntryPoints.find(fileName: "main.swift", text: "import Foundation\n\nprint(1)\n").map(\.line) == [3])
+        #expect(EntryPoints.find(fileName: "Package.swift", text: "@main\n").isEmpty)
+    }
+
+    @Test func pytestTestsByTheirIDs() {
+        let text = "import pytest\n\ndef test_top():\n    pass\n\nclass TestCart:\n    def test_total(self):\n        pass\n    def helper(self):\n        pass\n\ndef helper():\n    pass\n"
+        #expect(EntryPoints.find(fileName: "test_cart.py", text: text).map(\.name) == ["test_top", "TestCart::test_total"])
+        #expect(EntryPoints.find(fileName: "cart.py", text: text).isEmpty)
+    }
+
+    @Test func javaScriptFilesRunUnderNode() throws {
+        let entry = try #require(EntryPoints.find(fileName: "tool.ts", text: "import fs from 'node:fs';\n\nconsole.log(1);\n").first)
+        #expect(entry.line == 3 && entry.language == .javascript)
+        #expect(entry.runConfiguration(folder: "/w", file: "tool.ts")?.command == "node 'tool.ts'")
+        #expect(EntryPoints.find(fileName: "tool.test.ts", text: "test()\n").isEmpty)
+        #expect(EntryPoints.find(fileName: "types.d.ts", text: "declare const x: number\n").isEmpty)
+    }
+}

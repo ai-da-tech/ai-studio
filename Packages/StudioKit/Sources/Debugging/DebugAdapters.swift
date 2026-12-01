@@ -35,7 +35,7 @@ public enum DebugAdapters {
                     port: try port(connect?["port"] ?? arguments["port"])
                 )
             }
-            return .stdio(command: "python3 -m debugpy.adapter")
+            return .stdio(command: pythonAdapter)
         case "lldb", "lldb-dap", "codelldb", "cppdbg", "swift":
             return .stdio(command: onMac ? "xcrun lldb-dap" : "lldb-dap")
         case "dart":
@@ -62,6 +62,19 @@ public enum DebugAdapters {
         let script = "if grep -qE '^[[:space:]]+sdk:[[:space:]]*flutter' pubspec.yaml 2>/dev/null; then exec flutter debug_adapter\(mode); else exec dart debug_adapter\(mode); fi"
         return "sh -c '" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
+
+    /// debugpy's adapter under the project's Python — the nearest `.venv` or `venv` above the folder, as Run
+    /// picks it — so the program it starts has the project's packages. Where that Python has no debugpy, a copy
+    /// is installed once into `~/.cache/ai-studio/debugpy` for it.
+    static let pythonAdapter: String = {
+        let script = [
+            "py=python3; d=$(pwd)",
+            "while [ \"$d\" != / ]; do for v in .venv venv; do if [ -x \"$d/$v/bin/python\" ]; then py=\"$d/$v/bin/python\"; break 2; fi; done; d=$(dirname \"$d\"); done",
+            "if ! \"$py\" -c 'import debugpy' 2>/dev/null; then cache=\"${XDG_CACHE_HOME:-$HOME/.cache}/ai-studio/debugpy\"; if [ ! -d \"$cache/debugpy\" ]; then \"$py\" -m pip install --quiet --disable-pip-version-check --target \"$cache\" debugpy >&2 || exit 1; fi; export PYTHONPATH=\"$cache${PYTHONPATH:+:$PYTHONPATH}\"; fi",
+            "exec \"$py\" -m debugpy.adapter",
+        ].joined(separator: "; ")
+        return "sh -c '" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }()
 
     /// Node, Chrome and Edge configurations, old names and new; js-debug runs them all.
     static func isJavaScript(_ type: String) -> Bool {
