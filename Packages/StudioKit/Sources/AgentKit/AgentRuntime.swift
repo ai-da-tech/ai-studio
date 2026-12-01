@@ -105,7 +105,7 @@ public struct AgentRuntime: Sendable {
         guard let tool = available.first(where: { $0.spec.name == call.name }) else {
             return ToolResult("There is no tool named \(call.name).", isError: true)
         }
-        guard await gate.decide(call, spec: tool.spec) == .allow else {
+        guard await gate.decide(call, spec: tool.spec(for: call.arguments)) == .allow else {
             emit(.toolDenied(call))
             return ToolResult("The user declined this action.", isError: true)
         }

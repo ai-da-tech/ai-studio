@@ -36,6 +36,25 @@ public struct HostTools: Sendable {
         return path.isEmpty || path == "." ? root : (root as NSString).appendingPathComponent(path)
     }
 
+    /// Whether reading `path` asks first: past the project's folders on this Mac or an SSH host — where the user's
+    /// keys and other projects are — or a private path inside them. A sandbox holds only the project, so it doesn't.
+    func readsPrivately(_ path: String) -> Bool {
+        guard place != .sandbox else { return false }
+        let resolved = resolve(path)
+        guard !resolved.hasPrefix("~") else { return true }
+        var standard = (resolved as NSString).standardizingPath
+        if place == .local {
+            standard = URL(filePath: standard).resolvingSymlinksInPath().path(percentEncoded: false)
+            if isPrivatePath(URL(filePath: standard)) { return true }
+        }
+        let inside = folders.contains { folder in
+            var folder = (folder as NSString).standardizingPath
+            if place == .local { folder = URL(filePath: folder).resolvingSymlinksInPath().path(percentEncoded: false) }
+            return standard == folder || standard.hasPrefix(folder.hasSuffix("/") ? folder : folder + "/")
+        }
+        return !inside
+    }
+
     var whereText: String {
         switch place {
         case .local: "on this Mac"
@@ -69,12 +88,18 @@ private struct ReadFile: AgentKit.Tool {
         )
     }
 
+    func spec(for arguments: JSONValue) -> ToolSpec {
+        guard tools.readsPrivately(arguments["path"]?.stringValue ?? ".") else { return spec }
+        return spec.with(risk: .external, note: "It is outside the project's folders or may hold secrets, so the user is asked.")
+    }
+
     func call(_ arguments: JSONValue) async throws -> ToolResult {
         let path = tools.resolve(try string(arguments, "path"))
         let text = String(decoding: try await tools.host.read(path), as: UTF8.self)
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        let start = max((arguments["offset"]?.numberValue.map(Int.init) ?? 1) - 1, 0)
-        let count = arguments["limit"]?.numberValue.map(Int.init) ?? 2000
+        // Held to sane values: a negative limit would make an upside-down range, which stops the app.
+        let start = min(max((arguments["offset"]?.intValue ?? 1) - 1, 0), Int(Int32.max))
+        let count = min(max(arguments["limit"]?.intValue ?? 2000, 1), 100_000)
         guard start < max(lines.count, 1) else { return ToolResult("The file has \(lines.count) lines.") }
         let slice = lines[start..<min(start + count, lines.count)]
         var result = slice.enumerated().map { "\(start + $0.offset + 1)\t\($0.element)" }.joined(separator: "\n")
@@ -92,6 +117,11 @@ private struct ListFiles: AgentKit.Tool {
             inputSchema: schema([("path", "string", "The folder; leave out for the main repository.")], required: []),
             risk: .read
         )
+    }
+
+    func spec(for arguments: JSONValue) -> ToolSpec {
+        guard tools.readsPrivately(arguments["path"]?.stringValue ?? ".") else { return spec }
+        return spec.with(risk: .external, note: "It is outside the project's folders or may hold secrets, so the user is asked.")
     }
 
     func call(_ arguments: JSONValue) async throws -> ToolResult {
@@ -184,7 +214,7 @@ private struct RunShell: AgentKit.Tool {
     func call(_ arguments: JSONValue) async throws -> ToolResult {
         let command = try string(arguments, "command")
         let folder = tools.resolve(arguments["folder"]?.stringValue ?? ".")
-        let seconds = min(max(arguments["timeout_seconds"]?.numberValue.map(Int.init) ?? 120, 1), 1800)
+        let seconds = min(max(arguments["timeout_seconds"]?.intValue ?? 120, 1), 1800)
         let result = try await tools.host.run(command, in: folder, timeout: .seconds(seconds))
         var text = clippedOutput(result.output)
         if result.timedOut { text += "\n[stopped after \(seconds) s]" }

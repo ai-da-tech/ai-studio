@@ -58,6 +58,16 @@ public enum JSONValue: Sendable, Equatable, Codable {
         if case .number(let value) = self { value } else { nil }
     }
 
+    /// The number as an Int, rounded toward zero and held within ±2^53 (JSON's exact integers); nil for NaN or
+    /// anything but a number. `Int(_:)` would stop the app on a model's 1e20, and the bound leaves room for the
+    /// `+ 1`s and `- 1`s around such numbers without overflowing.
+    public var intValue: Int? {
+        guard let value = numberValue, !value.isNaN else { return nil }
+        return Int(min(max(value, -Self.intBound), Self.intBound))
+    }
+
+    static let intBound = 9_007_199_254_740_992.0
+
     /// Parses JSON text.
     public init(json data: Data) throws {
         self = try JSONDecoder().decode(JSONValue.self, from: data)

@@ -107,10 +107,10 @@ public actor ACPConnection {
         case (let method?, _):
             sink.yield(Notification(method: method, params: message["params"] ?? .null))
         case (nil, let id?):
-            guard let number = id.numberValue.map(Int.init), let continuation = waiting.removeValue(forKey: number) else { return }
+            guard let number = id.intValue, let continuation = waiting.removeValue(forKey: number) else { return }
             if let error = message["error"] {
                 continuation.resume(throwing: RemoteError(
-                    code: error["code"]?.numberValue.map(Int.init) ?? -32603,
+                    code: error["code"]?.intValue ?? -32603,
                     message: error["message"]?.stringValue ?? "The agent returned an error."
                 ))
             } else {

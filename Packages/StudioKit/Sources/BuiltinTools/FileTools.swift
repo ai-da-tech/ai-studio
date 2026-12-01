@@ -16,6 +16,11 @@ public struct ReadFileTool: Tool {
 
     public init() {}
 
+    public func spec(for arguments: JSONValue) -> ToolSpec {
+        guard let path = arguments["path"]?.stringValue, isPrivatePath(resolvePath(path)) else { return spec }
+        return spec.with(risk: .external, note: "This file may hold secrets, so the user is asked.")
+    }
+
     public func call(_ arguments: JSONValue) async throws -> ToolResult {
         let url = resolvePath(try arguments.string("path"))
         var isDirectory: ObjCBool = false
@@ -31,7 +36,7 @@ public struct ReadFileTool: Tool {
         }
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         let offset = max(1, arguments.optionalInt("offset") ?? 1)
-        let limit = max(1, arguments.optionalInt("limit") ?? 2000)
+        let limit = min(max(1, arguments.optionalInt("limit") ?? 2000), 100_000)
         guard offset <= lines.count else {
             return ToolResult("The file has \(lines.count) lines; offset \(offset) is past the end.", isError: true)
         }
@@ -57,6 +62,11 @@ public struct ListFilesTool: Tool {
     )
 
     public init() {}
+
+    public func spec(for arguments: JSONValue) -> ToolSpec {
+        guard let path = arguments["path"]?.stringValue, isPrivatePath(resolvePath(path)) else { return spec }
+        return spec.with(risk: .external, note: "This folder may hold secrets, so the user is asked.")
+    }
 
     public func call(_ arguments: JSONValue) async throws -> ToolResult {
         let url = resolvePath(arguments.optionalString("path") ?? "~")

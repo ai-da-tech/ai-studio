@@ -64,6 +64,8 @@ final class SoftwareUpdate {
         state = .installing(release)
         do {
             let installed = Bundle.main.bundleURL
+            // Before downloading: a copy that can't be replaced says so rather than quitting for nothing.
+            try AppUpdater.checkReplaceable(installed)
             let app = try await updater.download(release, matching: installed)
             try AppUpdater.install(app, replacing: installed, after: ProcessInfo.processInfo.processIdentifier)
             NSApp.terminate(nil)

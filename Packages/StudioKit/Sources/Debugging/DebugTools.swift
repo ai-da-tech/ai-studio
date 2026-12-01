@@ -230,7 +230,7 @@ private struct SetBreakpoint: AgentKit.Tool {
 
     func call(_ arguments: JSONValue) async throws -> ToolResult {
         guard let path = arguments["path"]?.stringValue, !path.isEmpty else { throw DebugToolError("Missing argument: path.") }
-        guard let line = arguments["line"]?.numberValue.map(Int.init), line > 0 else { throw DebugToolError("The line must be a number from 1.") }
+        guard let line = arguments["line"]?.intValue, line > 0 else { throw DebugToolError("The line must be a number from 1.") }
         let enabled = arguments["enabled"] != .bool(false)
         let resolved = tools.resolve(path)
         await tools.controller.setBreakpoint(resolved, line: line, enabled: enabled)
@@ -263,7 +263,7 @@ private struct StartDebugging: AgentKit.Tool {
         } else {
             throw DebugToolError("Give a configuration's name, or a file.")
         }
-        let wait = min(max(arguments["wait_seconds"]?.numberValue.map(Int.init) ?? 60, 1), 600)
+        let wait = min(max(arguments["wait_seconds"]?.intValue ?? 60, 1), 600)
         let name = try await tools.controller.start(target)
         return try await tools.settle(name, after: 0, seconds: wait)
     }
@@ -309,7 +309,7 @@ private struct DebugStep: AgentKit.Tool {
         let name = session(arguments)
         guard let before = await tools.controller.status(name) else { return ToolResult("There is no debug session.", isError: true) }
         try await tools.controller.step(step, session: name)
-        let wait = min(max(arguments["wait_seconds"]?.numberValue.map(Int.init) ?? 15, 1), 600)
+        let wait = min(max(arguments["wait_seconds"]?.intValue ?? 15, 1), 600)
         return try await tools.settle(before.name, after: before.stops, seconds: wait)
     }
 }

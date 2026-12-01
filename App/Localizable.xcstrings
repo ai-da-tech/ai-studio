@@ -7038,16 +7038,6 @@
         }
       }
     },
-    "Reading runs on its own. Changing things and reaching outside ask first, until you allow a tool for an agent; the shell and screenshots ask every time. “Allow Everything” under the message field lifts the questions for a project or the chats. An MCP server’s tools show once its project is open.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Чтение выполняется само. Изменения и выход наружу сначала спрашивают, пока вы не разрешите инструмент агенту; терминал и скриншоты спрашивают каждый раз. «Разрешить всё» под полем ввода снимает вопросы для проекта или чатов. Инструменты MCP-сервера видны, когда его проект открыт."
-          }
-        }
-      }
-    },
     "Replace Key…": {
       "localizations": {
         "ru": {
@@ -8284,6 +8274,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Эта копия: %@"
+          }
+        }
+      }
+    },
+    "Reading the project runs on its own; reading past its folders or where secrets live (~/.ssh, .env…) asks. Changing things and reaching outside ask first, until you allow a tool for an agent; the shell and screenshots ask every time. “Allow Everything” under the message field lifts the questions for a project or the chats. An MCP server’s tools show once its project is open.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтение проекта идёт само; чтение за его пределами и там, где лежат секреты (~/.ssh, .env…), спрашивает. Изменения и обращения наружу спрашивают, пока вы не разрешите инструмент агенту; терминал и снимки экрана спрашивают каждый раз. «Разрешить всё» под полем ввода снимает вопросы для проекта или чатов. Инструменты MCP-сервера видны, когда его проект открыт."
           }
         }
       }

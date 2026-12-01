@@ -120,7 +120,7 @@ struct ToolsPage: View {
     }
 
     private var note: some View {
-        Text("Reading runs on its own. Changing things and reaching outside ask first, until you allow a tool for an agent; the shell and screenshots ask every time. “Allow Everything” under the message field lifts the questions for a project or the chats. An MCP server’s tools show once its project is open.")
+        Text("Reading the project runs on its own; reading past its folders or where secrets live (~/.ssh, .env…) asks. Changing things and reaching outside ask first, until you allow a tool for an agent; the shell and screenshots ask every time. “Allow Everything” under the message field lifts the questions for a project or the chats. An MCP server’s tools show once its project is open.")
             .font(.caption)
             .foregroundStyle(.secondary)
     }

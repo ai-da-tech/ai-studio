@@ -141,8 +141,8 @@ struct OpenAIStreamDecoder {
             throw ProviderError.api(type: error["type"]?.stringValue ?? "error", message: error["message"]?.stringValue ?? event.data)
         }
         // With include_usage the counts come in a last chunk of their own.
-        if let counts = json["usage"], let input = counts["prompt_tokens"]?.numberValue {
-            usage = TokenUsage(input: Int(input), output: counts["completion_tokens"]?.numberValue.map(Int.init) ?? 0)
+        if let counts = json["usage"], let input = counts["prompt_tokens"]?.intValue {
+            usage = TokenUsage(input: input, output: counts["completion_tokens"]?.intValue ?? 0)
         }
         guard let choice = json["choices"]?.arrayValue?.first else { return [] }
         var events: [ModelEvent] = []
@@ -151,7 +151,7 @@ struct OpenAIStreamDecoder {
             events.append(.text(fragment))
         }
         for piece in choice["delta"]?["tool_calls"]?.arrayValue ?? [] {
-            let index = piece["index"]?.numberValue.map(Int.init) ?? 0
+            let index = piece["index"]?.intValue ?? 0
             var call = calls[index] ?? (id: "", name: "", arguments: "")
             if let id = piece["id"]?.stringValue { call.id = id }
             if let name = piece["function"]?["name"]?.stringValue { call.name += name }

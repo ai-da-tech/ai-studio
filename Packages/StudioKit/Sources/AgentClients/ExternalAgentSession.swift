@@ -190,12 +190,12 @@ public actor ExternalAgentSession {
         case "fs/read_text_file":
             let path = try absolute(params["path"]?.stringValue)
             let text = String(decoding: try await host.read(path), as: UTF8.self)
-            let line = params["line"]?.numberValue.map(Int.init)
-            let limit = params["limit"]?.numberValue.map(Int.init)
+            let line = params["line"]?.intValue
+            let limit = params["limit"]?.intValue
             guard line != nil || limit != nil else { return .object(["content": .string(text)]) }
             let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
             let start = max((line ?? 1) - 1, 0)
-            let end = limit.map { min(start + $0, lines.count) } ?? lines.count
+            let end = limit.map { start + min(max($0, 0), max(lines.count - start, 0)) } ?? lines.count
             return .object(["content": .string(start < end ? lines[start..<end].joined(separator: "\n") : "")])
         case "fs/write_text_file":
             let path = try absolute(params["path"]?.stringValue)
@@ -275,7 +275,7 @@ public actor ExternalAgentSession {
         let cwd = params["cwd"]?.stringValue ?? folder
         let running = host.start(exports + line, in: cwd)
         let id = "term-\(UUID().uuidString.prefix(8))"
-        terminals[id] = Terminal(command: running, limit: params["outputByteLimit"]?.numberValue.map(Int.init) ?? 1_000_000)
+        terminals[id] = Terminal(command: running, limit: min(max(params["outputByteLimit"]?.intValue ?? 1_000_000, 1_000), 50_000_000))
         Task {
             for await event in running.events {
                 switch event {

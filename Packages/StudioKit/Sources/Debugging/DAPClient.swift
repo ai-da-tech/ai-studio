@@ -83,7 +83,7 @@ public actor DAPClient {
     private func handle(_ message: JSONValue) async {
         switch message["type"]?.stringValue {
         case "response":
-            guard let number = message["request_seq"]?.numberValue.map(Int.init) else { return }
+            guard let number = message["request_seq"]?.intValue else { return }
             let result: Result<JSONValue, any Error> = message["success"] == .bool(true)
                 ? .success(message["body"] ?? .null)
                 : .failure(DAPError(Self.errorText(message)))

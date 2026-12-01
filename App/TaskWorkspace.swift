@@ -38,6 +38,8 @@ final class TaskWorkspace {
     /// Whether the task sources are being read now, and what went wrong the last time, by source.
     private(set) var isSyncing = false
     private(set) var sourceErrors: [TaskSourceConfig.ID: String] = [:]
+    /// Counts each task's status changes in AI Studio, so only the last of a quick run of them reaches its tracker.
+    @ObservationIgnored private var statusChanges: [ProjectTask.ID: Int] = [:]
     private(set) var lastSync: Date?
     private let store: TaskStore?
     let vault: any SecretVault
@@ -166,7 +168,9 @@ final class TaskWorkspace {
     func setStatus(_ status: TaskStatus, of task: ProjectTask, inTracker: Bool = true) {
         let changed = (self.task(task.id)?.status ?? task.status) != status
         perform { try $0.setStatus(status, of: task.id) }
-        if changed, inTracker { pushStatus(status, of: task) }
+        guard changed else { return }
+        statusChanges[task.id, default: 0] += 1
+        if inTracker { pushStatus(status, of: task) }
     }
 
     /// Moves the task's item in its tracker for the new status, in the background; what happened goes to the
@@ -179,7 +183,13 @@ final class TaskWorkspace {
         let settings = TrackerSyncSettings.load(for: origin.source.id)
         guard settings.isOn, TrackerSyncSettings.statuses.contains(status) else { return }
         let vault = vault
+        let id = task.id
+        let change = statusChanges[id]
         Task {
+            // An agent's turn goes running → review and back each time; only a status that holds is sent, so the
+            // tracker's history and its watchers aren't flooded. A tracker already there takes no step.
+            try? await Task.sleep(for: Self.trackerSettle)
+            guard statusChanges[id] == change, self.task(id)?.status == status else { return }
             do {
                 if let moved = try await TaskSourceReport.push(status, reference: origin.reference, source: origin.source, settings: settings, vault: vault) {
                     record(TaskEntry(taskID: task.id, kind: .movedInTracker(tracker: moved.tracker, state: moved.outcome.name)))
@@ -190,6 +200,9 @@ final class TaskWorkspace {
             }
         }
     }
+
+    /// How long a status must hold before the tracker hears of it.
+    static let trackerSettle: Duration = .seconds(90)
 
     /// Creates an item for the task in the source's tracker and ties the task to it.
     func createInTracker(_ task: ProjectTask, source: TaskSourceConfig) async throws {

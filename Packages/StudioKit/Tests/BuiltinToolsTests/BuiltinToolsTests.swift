@@ -203,3 +203,15 @@ final class FakeCalendarStore: CalendarStore, @unchecked Sendable {
         }
     }
 }
+
+@Test func chatsAskBeforeReadingWhereSecretsLive() {
+    let read = ReadFileTool()
+    func risk(_ path: String) -> ToolRisk { read.spec(for: .object(["path": .string(path)])).risk }
+    #expect(risk("~/.ssh/id_ed25519") == .external)
+    #expect(risk("~/.aws/credentials") == .external)
+    #expect(risk("~/Library/Keychains/login.keychain-db") == .external)
+    #expect(risk("~/Projects/app/.env") == .external)
+    #expect(risk("~/Documents/notes.txt") == .read)
+    #expect(risk("/etc/hosts") == .read)
+    #expect(ListFilesTool().spec(for: .object(["path": .string("~/.config")])).risk == .external)
+}

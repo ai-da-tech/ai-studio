@@ -281,7 +281,7 @@ public actor DebugSession {
         ]))
         return (body["breakpoints"]?.arrayValue ?? []).enumerated().map { index, item in
             DebugBreakpoint(
-                line: item["line"]?.numberValue.map(Int.init) ?? (index < lines.count ? lines[index] : 0),
+                line: item["line"]?.intValue ?? (index < lines.count ? lines[index] : 0),
                 verified: item["verified"] == .bool(true), message: item["message"]?.stringValue
             )
         }
@@ -289,25 +289,25 @@ public actor DebugSession {
 
     public func threads() async throws -> [DebugThread] {
         try await client.request("threads")["threads"]?.arrayValue?.compactMap { item in
-            item["id"]?.numberValue.map { DebugThread(id: Int($0), name: item["name"]?.stringValue ?? "") }
+            item["id"]?.intValue.map { DebugThread(id: $0, name: item["name"]?.stringValue ?? "") }
         } ?? []
     }
 
     public func stackTrace(thread: Int, levels: Int = 64) async throws -> [DebugFrame] {
         let body = try await client.request("stackTrace", .object(["threadId": .number(Double(thread)), "startFrame": .number(0), "levels": .number(Double(levels))]))
         return (body["stackFrames"]?.arrayValue ?? []).compactMap { item in
-            guard let id = item["id"]?.numberValue else { return nil }
+            guard let id = item["id"]?.intValue else { return nil }
             return DebugFrame(
-                id: Int(id), name: item["name"]?.stringValue ?? "", path: item["source"]?["path"]?.stringValue,
-                line: item["line"]?.numberValue.map(Int.init) ?? 0, column: item["column"]?.numberValue.map(Int.init) ?? 0
+                id: id, name: item["name"]?.stringValue ?? "", path: item["source"]?["path"]?.stringValue,
+                line: item["line"]?.intValue ?? 0, column: item["column"]?.intValue ?? 0
             )
         }
     }
 
     public func scopes(frame: Int) async throws -> [DebugScope] {
         try await client.request("scopes", .object(["frameId": .number(Double(frame))]))["scopes"]?.arrayValue?.compactMap { item in
-            guard let name = item["name"]?.stringValue, let reference = item["variablesReference"]?.numberValue else { return nil }
-            return DebugScope(name: name, reference: Int(reference), expensive: item["expensive"] == .bool(true))
+            guard let name = item["name"]?.stringValue, let reference = item["variablesReference"]?.intValue else { return nil }
+            return DebugScope(name: name, reference: reference, expensive: item["expensive"] == .bool(true))
         } ?? []
     }
 
@@ -316,7 +316,7 @@ public actor DebugSession {
             guard let name = item["name"]?.stringValue else { return nil }
             return DebugVariable(
                 name: name, value: item["value"]?.stringValue ?? "", type: item["type"]?.stringValue,
-                reference: item["variablesReference"]?.numberValue.map(Int.init) ?? 0
+                reference: item["variablesReference"]?.intValue ?? 0
             )
         } ?? []
     }

@@ -97,3 +97,9 @@ private func release(_ tag: String, prerelease: Bool = false) -> [String: Any] {
         }
     }
 }
+
+@Test func aCopyThatCantBeReplacedIsToldBeforeQuitting() throws {
+    #expect(throws: UpdateError.self) { try AppUpdater.checkReplaceable(URL(filePath: "/private/var/folders/x/AppTranslocation/ABC/d/AIStudio.app")) }
+    #expect(throws: UpdateError.self) { try AppUpdater.checkReplaceable(URL(filePath: "/System/Applications/AIStudio.app")) }
+    try AppUpdater.checkReplaceable(FileManager.default.temporaryDirectory.appending(path: "AIStudio.app"))
+}

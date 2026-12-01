@@ -108,7 +108,7 @@ private struct StartRun: AgentKit.Tool {
     func call(_ arguments: JSONValue) async throws -> ToolResult {
         let name = try name(arguments)
         try await tools.controller.start(name)
-        let wait = min(max(arguments["wait_seconds"]?.numberValue.map(Int.init) ?? 30, 1), 600)
+        let wait = min(max(arguments["wait_seconds"]?.intValue ?? 30, 1), 600)
         let deadline = ContinuousClock.now + .seconds(wait)
         while ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(300))

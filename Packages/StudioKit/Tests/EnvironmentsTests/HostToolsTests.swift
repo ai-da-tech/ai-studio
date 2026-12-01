@@ -141,3 +141,30 @@ func aRealSSHHostRunsListsReadsAndWrites() async throws {
         #expect(await ProjectInstructions.load(from: LocalHost(), folders: [bare.path]) == nil)
     }
 }
+
+@Test func readingPastTheProjectOrItsSecretsAsksFirst() throws {
+    let root = try folder()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let tool = tools(at: root)
+    func risk(_ name: String, _ path: String) -> ToolRisk { tool[name]!.spec(for: .object(["path": .string(path)])).risk }
+    #expect(risk("read_file", "src/main.swift") == .read)
+    #expect(risk("read_file", root.appending(path: "src/main.swift").path(percentEncoded: false)) == .read)
+    #expect(risk("list_files", ".") == .read)
+    #expect(risk("read_file", "~/.ssh/id_ed25519") == .external)
+    #expect(risk("read_file", "/etc/hosts") == .external)
+    #expect(risk("read_file", "../../etc/hosts") == .external)
+    #expect(risk("list_files", "/") == .external)
+    #expect(risk("read_file", ".env") == .external)
+    // A sandbox holds only the project.
+    let sandbox = HostTools(host: LocalHost(), place: .sandbox, folders: ["/project"]).all.first { $0.spec.name == "read_file" }!
+    #expect(sandbox.spec(for: .object(["path": .string("/etc/hosts")])).risk == .read)
+}
+
+@Test func aModelsOddNumbersDontStopTheApp() async throws {
+    let root = try folder()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let read = tools(at: root)["read_file"]!
+    for (offset, limit) in [(1.0, -5.0), (-1e300, 1e300), (1e300, 2.0), (2.0, .nan)] {
+        _ = try await read.call(.object(["path": .string("src/main.swift"), "offset": .number(offset), "limit": .number(limit)]))
+    }
+}

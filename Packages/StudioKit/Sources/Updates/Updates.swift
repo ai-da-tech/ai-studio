@@ -160,6 +160,7 @@ public struct AppUpdater: Sendable {
     /// Trash's place of the temporary folder, and opens it. The script runs on after AI Studio quits.
     @discardableResult
     public static func install(_ app: URL, replacing installed: URL, after pid: Int32, reopen: Bool = true) throws -> Process {
+        try checkReplaceable(installed)
         let old = app.deletingLastPathComponent().deletingLastPathComponent().appending(path: "previous.app")
         let script = """
         while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
@@ -172,6 +173,18 @@ public struct AppUpdater: Sendable {
         process.arguments = ["-c", script]
         try process.run()
         return process
+    }
+
+    /// The installed app can be swapped where it is: not run from macOS's read-only copy of a downloaded app
+    /// (App Translocation), and in a folder the user can write to. Checked before AI Studio quits.
+    public static func checkReplaceable(_ installed: URL) throws {
+        let path = installed.path(percentEncoded: false)
+        if path.contains("/AppTranslocation/") {
+            throw UpdateError("AI Studio runs from a temporary copy macOS made. Move it to Applications, open it from there, then update.")
+        }
+        guard FileManager.default.isWritableFile(atPath: installed.deletingLastPathComponent().path(percentEncoded: false)) else {
+            throw UpdateError("AI Studio can’t replace itself in \(installed.deletingLastPathComponent().path(percentEncoded: false)); move it to a folder you can write to.")
+        }
     }
 
     static func quote(_ url: URL) -> String {

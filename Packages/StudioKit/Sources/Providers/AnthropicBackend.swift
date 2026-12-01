@@ -121,7 +121,7 @@ struct AnthropicStreamDecoder {
         let json = try JSONValue(json: Data(event.data.utf8))
         switch json["type"]?.stringValue {
         case "content_block_start":
-            guard let index = json["index"]?.numberValue.map(Int.init), let block = json["content_block"]?.objectValue else { return [] }
+            guard let index = json["index"]?.intValue, let block = json["content_block"]?.objectValue else { return [] }
             switch block["type"]?.stringValue {
             case "text":
                 let text = block["text"]?.stringValue ?? ""
@@ -134,7 +134,7 @@ struct AnthropicStreamDecoder {
             }
             return []
         case "content_block_delta":
-            guard let index = json["index"]?.numberValue.map(Int.init), let delta = json["delta"], let block = blocks[index] else { return [] }
+            guard let index = json["index"]?.intValue, let delta = json["delta"], let block = blocks[index] else { return [] }
             switch (block, delta["type"]?.stringValue) {
             case (.text(let text), "text_delta"):
                 let fragment = delta["text"]?.stringValue ?? ""
@@ -156,14 +156,14 @@ struct AnthropicStreamDecoder {
             // Input, counting what the prompt cache read and wrote.
             if let counts = json["message"]?["usage"] {
                 usage.input = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"]
-                    .compactMap { counts[$0]?.numberValue.map(Int.init) }.reduce(0, +)
-                usage.output = counts["output_tokens"]?.numberValue.map(Int.init) ?? 0
+                    .compactMap { counts[$0]?.intValue }.reduce(0, +)
+                usage.output = counts["output_tokens"]?.intValue ?? 0
                 hasUsage = true
             }
             return []
         case "message_delta":
             if let reason = json["delta"]?["stop_reason"]?.stringValue { stopReason = Self.stopReason(reason) }
-            if let output = json["usage"]?["output_tokens"]?.numberValue.map(Int.init) {
+            if let output = json["usage"]?["output_tokens"]?.intValue {
                 usage.output = output
                 hasUsage = true
             }

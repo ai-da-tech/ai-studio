@@ -36,6 +36,11 @@ public struct ToolSpec: Sendable, Equatable, Codable {
         self.risk = risk
         self.alwaysAsks = alwaysAsks
     }
+
+    /// The same tool at another risk, for one call.
+    public func with(risk: ToolRisk, note: String? = nil) -> ToolSpec {
+        ToolSpec(name: name, description: note.map { description + " " + $0 } ?? description, inputSchema: inputSchema, risk: risk, alwaysAsks: alwaysAsks)
+    }
 }
 
 public struct ToolResult: Sendable, Equatable, Codable {
@@ -51,5 +56,12 @@ public struct ToolResult: Sendable, Equatable, Codable {
 /// Something the agent can do: a built-in action, an MCP server's tool or another agent.
 public protocol Tool: Sendable {
     var spec: ToolSpec { get }
+    /// The spec the permission gate judges this call by: a tool whose risk depends on its arguments, such as
+    /// reading past the project's folders, raises it here. The tool's own `spec` by default.
+    func spec(for arguments: JSONValue) -> ToolSpec
     func call(_ arguments: JSONValue) async throws -> ToolResult
+}
+
+extension Tool {
+    public func spec(for arguments: JSONValue) -> ToolSpec { spec }
 }

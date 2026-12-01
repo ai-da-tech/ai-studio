@@ -124,7 +124,7 @@ public enum DebugAdapters {
     }
 
     private static func port(_ value: JSONValue?) throws -> Int {
-        if let number = value?.numberValue { return Int(number) }
+        if let number = value?.intValue, (1...65535).contains(number) { return number }
         if let text = value?.stringValue, let number = Int(text) { return number }
         throw DAPError(String(localized: "The configuration has no port to attach to."))
     }

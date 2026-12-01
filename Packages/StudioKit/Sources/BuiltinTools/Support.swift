@@ -31,8 +31,23 @@ extension JSONValue {
     }
 
     func optionalInt(_ key: String) -> Int? {
-        self[key]?.numberValue.map(Int.init)
+        self[key]?.intValue
     }
+}
+
+/// Where secrets usually live: hidden files and folders in the home folder (`~/.ssh`, `~/.aws`, `~/.config`…),
+/// `.env` files anywhere, the keychains. Reading them asks first, so an agent talked into it by something it
+/// read can't pass a key on without the user seeing.
+package func isPrivatePath(_ url: URL) -> Bool {
+    let path = url.resolvingSymlinksInPath().standardizedFileURL.path(percentEncoded: false)
+    let home = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path(percentEncoded: false)
+    let name = url.lastPathComponent.lowercased()
+    if name == ".env" || name.hasPrefix(".env.") || name == ".netrc" || name.hasSuffix(".pem") || name.hasSuffix(".p12") || name.hasSuffix(".keychain-db") { return true }
+    guard path.hasPrefix(home.hasSuffix("/") ? home : home + "/") else { return false }
+    let inside = path.dropFirst(home.count).split(separator: "/")
+    if inside.first?.hasPrefix(".") == true { return true }
+    if inside.starts(with: ["Library", "Keychains"]) || inside.starts(with: ["Library", "Application Support", "AI Studio Signing"]) { return true }
+    return false
 }
 
 /// A path as the model writes it: `~` is the home folder, and a relative path starts there too.
