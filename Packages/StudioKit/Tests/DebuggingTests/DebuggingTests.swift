@@ -631,3 +631,31 @@ extension LiveEditorDebugTests {
         #expect(ts["sum"] == "6", "\(ts) \(tsOutput.suffix(800))")
     }
 }
+
+extension LiveEditorDebugTests {
+    /// A C# program runs, and the debug build names its .dll for netcoredbg. netcoredbg itself runs only with
+    /// `STUDIO_NETCOREDBG=1`, after its download has been allowed.
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/dotnet")), .timeLimit(.minutes(8)))
+    func cSharpRunsAndItsDebugBuildNamesTheProgram() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try await Self.shell("dotnet new console -n Probe -o . --force >/dev/null", in: folder)
+        let text = "var name = \"ann\";\nvar count = 3;\nConsole.WriteLine($\"{name} {count}\");\n"
+        try text.write(toFile: folder + "/Program.cs", atomically: true, encoding: .utf8)
+        let entry = try #require(EntryPoints.find(fileName: "Program.cs", text: text).first)
+        let run = try #require(entry.runConfiguration(folder: folder, file: "Program.cs"))
+        let ran = try await LocalHost().run(run.command, in: folder, timeout: .seconds(600))
+        #expect(ran.status == 0 && ran.output.contains("ann 3"), "\(ran.output.suffix(800))")
+
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: folder, file: "Program.cs"))
+        let built = try await LocalHost().run(try #require(configuration.prepare), in: folder, timeout: .seconds(600))
+        #expect(built.status == 0, "\(built.output.suffix(800))")
+        let filled = configuration.filled(fromPrepared: built.output)
+        let program = try #require(filled.arguments["program"]?.stringValue)
+        #expect(program.hasSuffix("/Probe.dll") && FileManager.default.fileExists(atPath: program), "\(program)")
+
+        guard ProcessInfo.processInfo.environment["STUDIO_NETCOREDBG"] != nil else { return }
+        let (values, output) = try await Self.locals(configuration, file: folder + "/Program.cs", line: 3)
+        #expect(values["name"]?.contains("ann") == true && values["count"] == "3", "\(values) \(output.suffix(800))")
+    }
+}

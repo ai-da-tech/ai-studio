@@ -91,6 +91,7 @@ public actor DebugSession {
     public static func start(
         _ configuration: DebugConfiguration, on host: any ProjectHost, onMac: Bool, breakpoints: [String: [Int]]
     ) async throws -> DebugSession {
+        var configuration = configuration
         let start = try DebugAdapters.start(for: configuration, onMac: onMac)
         var server: RunningCommand?
         var serverLog = ""
@@ -101,6 +102,7 @@ public actor DebugSession {
                 throw DAPError(String(localized: "The build before debugging failed:") + "\n" + output)
             }
             serverLog = output.isEmpty || output.hasSuffix("\n") ? output : output + "\n"
+            configuration = configuration.filled(fromPrepared: built.output)
         }
         let channel: any DAPChannel
         var reconnect: (@Sendable () async throws -> any DAPChannel)?

@@ -124,6 +124,18 @@ extension DebugConfiguration {
             return rust(entry, folder: folder, file: file)
         case (.javascript, _):
             return script((folder as NSString).appendingPathComponent(file))
+        case (.csharp, .main):
+            // Built in Debug; MSBuild says where the program went, and netcoredbg runs that .dll under dotnet.
+            let prepare = EntryPoint.fromDotnetProject(
+                "dotnet build \"$proj\" -c Debug -nologo -v q || exit 1; echo \"@ai-studio:program=$(dotnet msbuild \"$proj\" -getProperty:TargetPath -p:Configuration=Debug)\""
+            )
+            let name = "Debug " + entry.title
+            return DebugConfiguration(
+                name: name, type: "coreclr", request: "launch",
+                arguments: .object(["name": .string(name), "type": .string("coreclr"), "request": .string("launch"),
+                                    "program": .string(Self.preparedProgram), "cwd": .string(folder), "stopAtEntry": .bool(false)]),
+                workspace: folder, prepare: prepare
+            )
         case (.swift, .main):
             // The package's product built for debugging (a lone file compiled), linked to a stable path, under LLDB.
             let program = Self.debugBinary(folder: folder, file: file)
@@ -180,6 +192,25 @@ extension DebugConfiguration {
 }
 
 extension DebugConfiguration {
+    /// What a `prepare` step names for the launch, in place of this text in the arguments: a build's output
+    /// path that only the build knows, as .NET's.
+    static let preparedProgram = "${prepared:program}"
+
+    /// The arguments with what the prepare step said filled in: its line `@ai-studio:program=<path>`.
+    func filled(fromPrepared output: String) -> DebugConfiguration {
+        guard let line = output.split(whereSeparator: \.isNewline).last(where: { $0.hasPrefix("@ai-studio:program=") }) else { return self }
+        let program = String(line.dropFirst("@ai-studio:program=".count)).trimmingCharacters(in: .whitespaces)
+        func fill(_ value: JSONValue) -> JSONValue {
+            switch value {
+            case .string(let text): .string(text.replacingOccurrences(of: Self.preparedProgram, with: program))
+            case .array(let items): .array(items.map(fill))
+            case .object(let fields): .object(fields.mapValues(fill))
+            default: value
+            }
+        }
+        return DebugConfiguration(name: name, type: type, request: request, arguments: fill(arguments), preLaunchTask: preLaunchTask, workspace: workspace, prepare: prepare)
+    }
+
     /// Where programs built for debugging go: a folder every host has.
     static let debugFolder = "/tmp/ai-studio-debug"
 

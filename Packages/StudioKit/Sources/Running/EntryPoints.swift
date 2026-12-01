@@ -8,7 +8,7 @@ public struct EntryPoint: Hashable, Sendable {
     }
 
     public enum Language: Hashable, Sendable {
-        case go, python, rust, c, make, dart, swift, javascript
+        case go, python, rust, c, make, dart, swift, javascript, csharp
     }
 
     /// One-based.
@@ -39,6 +39,7 @@ public enum EntryPoints {
         case "dart": return dart(lines, isTestFile: fileName.hasSuffix("_test.dart"))
         case "swift" where fileName != "Package.swift": return swift(lines, fileName: fileName)
         case "js", "mjs", "cjs", "ts", "mts", "cts": return javaScript(lines, fileName: fileName)
+        case "cs": return csharp(lines, fileName: fileName)
         default: return []
         }
     }
@@ -155,6 +156,39 @@ public enum EntryPoints {
         return [EntryPoint(line: first + 1, kind: .main, name: "main", language: .javascript)]
     }
 
+    /// A C# program's `Main`, or `Program.cs`'s top-level statements; and its tests — xUnit's `[Fact]` and
+    /// `[Theory]`, NUnit's `[Test]` and `[TestCase]`, MSTest's `[TestMethod]` — named `Class.Method`.
+    private static func csharp(_ lines: [String], fileName: String) -> [EntryPoint] {
+        var found: [EntryPoint] = []
+        var className: String?
+        var marked = false
+        for (index, line) in lines.enumerated() {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let match = trimmed.firstMatch(of: /^(?:(?:public|internal|private|sealed|static|abstract|partial)\s+)*class\s+(\w+)/) {
+                className = String(match.1)
+            }
+            if trimmed.firstMatch(of: /\bstatic\s+(?:async\s+)?(?:void|int|Task(?:<int>)?)\s+Main\s*\(/) != nil {
+                found.append(EntryPoint(line: index + 1, kind: .main, name: "Main", language: .csharp))
+            } else if trimmed.firstMatch(of: /^\[(?:Fact|Theory|Test|TestCase|TestMethod)\b/) != nil {
+                marked = true
+                continue
+            } else if marked, let match = trimmed.firstMatch(of: /^(?:\[.*\]\s*)*(?:(?:public|private|internal|protected|async|static|virtual)\s+)+(?:[\w<>\[\],?]+)\s+(\w+)\s*\(/) {
+                found.append(EntryPoint(line: index + 1, kind: .test, name: (className.map { $0 + "." } ?? "") + String(match.1), language: .csharp))
+            }
+            if !trimmed.isEmpty && !trimmed.hasPrefix("[") { marked = false }
+        }
+        // Top-level statements: Program.cs whose first code isn't a namespace, a type or a using.
+        if fileName == "Program.cs", !found.contains(where: { $0.kind == .main }),
+           let first = lines.firstIndex(where: { line in
+               let t = line.trimmingCharacters(in: .whitespaces)
+               return !t.isEmpty && !t.hasPrefix("//") && !t.hasPrefix("using ") && !t.hasPrefix("#")
+           }),
+           lines[first].trimmingCharacters(in: .whitespaces).firstMatch(of: /^(?:namespace|(?:public\s+|internal\s+)?(?:static\s+)?(?:class|record|struct|interface|enum))\b/) == nil {
+            found.insert(EntryPoint(line: first + 1, kind: .main, name: "Main", language: .csharp), at: 0)
+        }
+        return found
+    }
+
     private static func c(_ lines: [String]) -> [EntryPoint] {
         lines.enumerated().compactMap { index, line in
             line.firstMatch(of: /^(?:int|void)\s+main\s*\(/) != nil
@@ -195,6 +229,8 @@ extension EntryPoint {
         case (.rust, _): "cargo test\(Self.cargoTestTarget(folder: folder, file: file)) \(RunConfiguration.quote(name)) -- --nocapture"
         case (.c, _): Self.compile(file, flags: "-g -O0")
         case (.make, _): Self.make(file: file, target: name)
+        case (.csharp, .main): Self.fromDotnetProject("dotnet run --project \"$proj\"")
+        case (.csharp, _): Self.fromDotnetProject("dotnet test \"$proj\" --filter \(RunConfiguration.quote("FullyQualifiedName~\(name)"))")
         // Node runs TypeScript itself from 22.18.
         case (.javascript, _): "node \(RunConfiguration.quote(file))"
         case (.swift, .main): Self.fromSwiftPackage(file, package: "swift run \"$target\"", script: "swift \(RunConfiguration.quote(file))")
@@ -233,6 +269,16 @@ extension EntryPoint {
             "if [ -z \"$device\" ] && [ -d web ] && [ ! -d android ] && [ ! -d ios ]; then device='-d chrome'; fi",
             "testDevice=; case \"$rel\" in integration_test/*) testDevice=$device;; esac",
             "if grep -qE '^[[:space:]]+sdk:[[:space:]]*flutter' pubspec.yaml 2>/dev/null; then \(flutter); else \(dart); fi",
+        ].joined(separator: "; ")
+    }
+
+    /// A C# file's commands with `$proj`, the nearest `.csproj` above it.
+    package static func fromDotnetProject(_ command: String) -> String {
+        [
+            "d=$(pwd); proj=",
+            "while [ \"$d\" != / ]; do proj=$(ls \"$d\"/*.csproj 2>/dev/null | head -1); [ -n \"$proj\" ] && break; d=$(dirname \"$d\"); done",
+            "[ -n \"$proj\" ] || { echo 'No .csproj above this file.' >&2; exit 1; }",
+            command,
         ].joined(separator: "; ")
     }
 
@@ -393,6 +439,7 @@ extension EntryPoint {
         case .dart: .flutter
         case .swift: .swift
         case .javascript: .npm
+        case .csharp: .dotnet
         }
     }
 }

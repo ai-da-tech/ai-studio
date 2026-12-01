@@ -41,7 +41,7 @@ public enum DebugAdapters {
         case "dart":
             return .stdio(command: dartAdapter(arguments))
         case "coreclr":
-            return .stdio(command: "netcoredbg --interpreter=vscode")
+            return .stdio(command: NetCoreDbg.command)
         default:
             throw DAPError(String(localized: "AI Studio can’t debug “\(configuration.type)” configurations yet."))
         }
@@ -140,6 +140,41 @@ public enum DebugAdapters {
         if let number = value?.intValue, (1...65535).contains(number) { return number }
         if let text = value?.stringValue, let number = Int(text) { return number }
         throw DAPError(String(localized: "The configuration has no port to attach to."))
+    }
+}
+
+/// Samsung's open-source .NET debugger, which speaks DAP (`--interpreter=vscode`); Microsoft's vsdbg may only
+/// be used inside Microsoft's own products. The one on the host's PATH, else a pinned release fetched once into
+/// a cache folder and checked against its SHA-256.
+public enum NetCoreDbg {
+    public static let version = "3.2.0-1092"
+    /// The release's archive for each host, and its SHA-256 as taken when the version was pinned.
+    static let archives: [(platform: String, file: String, sha256: String)] = [
+        ("Darwin arm64", "netcoredbg-osx-arm64.zip", "f4fa33b3ff874910cc184b4bb3b9c56d0abdf5c6521cee0b144d7c6e4a6e59ea"),
+        ("Linux x86_64", "netcoredbg-linux-amd64.tar.gz", "080eb3b2d2152465f599d3b33d1ee6e747794e11cc0a3773ec689f5e5f2c5afa"),
+        ("Linux aarch64", "netcoredbg-linux-arm64.tar.gz", "065ff49badec8a695dbea2de6ab6a330c774a191e426a217ab8cc05250627ccb"),
+    ]
+
+    static var command: String {
+        let folder = "\"${XDG_CACHE_HOME:-$HOME/.cache}/ai-studio/netcoredbg-\(version)\""
+        let cases = archives.map { archive in
+            "'\(archive.platform)') file=\(archive.file); sum=\(archive.sha256);;"
+        }.joined(separator: " ")
+        let script = [
+            "if command -v netcoredbg >/dev/null; then exec netcoredbg --interpreter=vscode; fi",
+            "dir=\(folder)",
+            "if [ ! -x \"$dir/netcoredbg/netcoredbg\" ]; then",
+            "case \"$(uname -s) $(uname -m)\" in \(cases) *) echo \"There is no netcoredbg for $(uname -s) $(uname -m); install one on the PATH.\" >&2; exit 1;; esac",
+            "echo \"Fetching netcoredbg \(version)…\" >&2; mkdir -p \"$dir\" && tmp=\"$dir/$file\"",
+            "curl -fsSL \"https://github.com/Samsung/netcoredbg/releases/download/\(version)/$file\" -o \"$tmp\" || exit 1",
+            "got=$( (shasum -a 256 \"$tmp\" 2>/dev/null || sha256sum \"$tmp\") | cut -d' ' -f1)",
+            "if [ \"$got\" != \"$sum\" ]; then rm -f \"$tmp\"; echo 'The netcoredbg download doesn’t match its checksum.' >&2; exit 1; fi",
+            "case \"$file\" in *.zip) unzip -qo \"$tmp\" -d \"$dir\" -x '__MACOSX/*';; *) tar -xzf \"$tmp\" -C \"$dir\";; esac || exit 1",
+            "rm -f \"$tmp\"; chmod +x \"$dir/netcoredbg/netcoredbg\"",
+            "fi",
+            "exec \"$dir/netcoredbg/netcoredbg\" --interpreter=vscode",
+        ].joined(separator: "\n")
+        return "sh -c '" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 }
 

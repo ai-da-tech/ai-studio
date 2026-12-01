@@ -81,3 +81,14 @@ import Testing
         #expect(EntryPoints.find(fileName: "types.d.ts", text: "declare const x: number\n").isEmpty)
     }
 }
+
+@Suite struct CSharpEntryPointTests {
+    @Test func mainsTopLevelStatementsAndTests() {
+        let classic = "namespace App;\n\npublic static class Program\n{\n    public static async Task<int> Main(string[] args)\n    {\n        return 0;\n    }\n}\n"
+        #expect(EntryPoints.find(fileName: "Program.cs", text: classic).map(\.line) == [5])
+        let topLevel = "using System;\n\nvar name = \"ann\";\nConsole.WriteLine(name);\n"
+        #expect(EntryPoints.find(fileName: "Program.cs", text: topLevel).map(\.line) == [3])
+        let tests = "public class CartTests\n{\n    [Fact]\n    public void Totals()\n    {\n    }\n\n    [Theory]\n    [InlineData(1)]\n    public async Task Adds(int x)\n    {\n    }\n\n    public void Helper() {}\n}\n"
+        #expect(EntryPoints.find(fileName: "CartTests.cs", text: tests).map(\.name) == ["CartTests.Totals", "CartTests.Adds"])
+    }
+}
