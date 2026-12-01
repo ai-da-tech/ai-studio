@@ -9247,6 +9247,46 @@
           }
         }
       }
+    },
+    "Run to Line %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнить до строки %lld"
+          }
+        }
+      }
+    },
+    "Add Conditional Breakpoint…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить условную точку…"
+          }
+        }
+      }
+    },
+    "Add Logpoint…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить лог-точку…"
+          }
+        }
+      }
+    },
+    "Restart (⇧⌘F5)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перезапустить (⇧⌘F5)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

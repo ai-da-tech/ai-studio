@@ -167,9 +167,25 @@ final class ProjectDebugger {
 
     /// The menu of a breakpoint's dot: its condition, hit count and log message, off and on, away.
     private func menu(for path: String, line: Int) -> NSMenu? {
-        guard breakpoints[path]?.contains(line) == true else { return nil }
-        let current = details[path]?[line]
         let menu = NSMenu()
+        if let run = shownSession, run.isStopped {
+            menu.addItem(ClosureMenuItem(String(localized: "Run to Line \(line)")) { [weak self] in self?.runToLine(path, line: line) })
+            menu.addItem(.separator())
+        }
+        guard breakpoints[path]?.contains(line) == true else {
+            menu.addItem(ClosureMenuItem(String(localized: "Add Conditional Breakpoint…")) { [weak self] in
+                if let text = TextPrompt.ask(String(localized: "Stop only when this is true"), detail: String(localized: "An expression in the program's language, such as count > 10."), value: ""), !text.isEmpty {
+                    self?.edit(path, line: line, condition: text)
+                }
+            })
+            menu.addItem(ClosureMenuItem(String(localized: "Add Logpoint…")) { [weak self] in
+                if let text = TextPrompt.ask(String(localized: "Log instead of stopping"), detail: String(localized: "Printed to the debug console each time; {expression} is replaced by its value."), value: ""), !text.isEmpty {
+                    self?.edit(path, line: line, logMessage: text)
+                }
+            })
+            return menu
+        }
+        let current = details[path]?[line]
         menu.addItem(ClosureMenuItem(String(localized: "Condition…")) { [weak self] in
             if let text = TextPrompt.ask(String(localized: "Stop only when this is true"), detail: String(localized: "An expression in the program's language, such as count > 10."), value: current?.condition ?? "") {
                 self?.edit(path, line: line, condition: text)
@@ -192,6 +208,23 @@ final class ProjectDebugger {
         })
         menu.addItem(ClosureMenuItem(String(localized: "Remove Breakpoint")) { [weak self] in self?.toggleBreakpoint(path, line: line) })
         return menu
+    }
+
+    /// Goes on until the shown session reaches the line: a breakpoint there for one stop, then the file's own
+    /// breakpoints again.
+    func runToLine(_ path: String, line: Int) {
+        guard let run = shownSession, run.isStopped else { return }
+        let target = host is LocalHost ? real(path) : path
+        let own = sourceBreakpoints(in: path)
+        run.setBreakpoints(target, own.filter { $0.line != line } + [SourceBreakpoint(line: line)])
+        run.afterNextStop = { run.setBreakpoints(target, own) }
+        run.step(.continue)
+    }
+
+    /// Starts the session's configuration again, from the beginning.
+    func restart(_ run: DebugRun) {
+        guard let configuration = run.configuration else { return }
+        begin(configuration)
     }
 
     /// The exception filters chosen for an adapter type; nil leaves its defaults.
@@ -398,6 +431,8 @@ final class DebugRun: Identifiable {
     private(set) var exceptionFilters: [ExceptionFilter] = []
     private(set) var enabledExceptions: Set<String> = []
     var exceptionsChanged: ([String]) -> Void = { _ in }
+    /// Done once at the next stop or end, as putting back the breakpoints a Run to Line changed.
+    var afterNextStop: (() -> Void)?
     /// Whether values can be changed while paused.
     private(set) var canSetValues = false
     /// The watched expressions, and their values at the selected frame.
@@ -467,7 +502,14 @@ final class DebugRun: Identifiable {
             if category != "telemetry", let text = event.body["output"]?.stringValue { append(text) }
         case "stopped":
             let thread = event.body["threadId"]?.intValue
+            // Dart pauses an isolate as it exits; the program is over, so it goes on rather than waiting.
+            if event.body["reason"]?.stringValue == "exit", let session {
+                try? await session.step(.continue, thread: thread ?? 1)
+                return
+            }
             state = .stopped(reason: event.body["description"]?.stringValue ?? event.body["reason"]?.stringValue ?? "")
+            afterNextStop?()
+            afterNextStop = nil
             stops += 1
             await refresh(thread: thread)
         case "continued":

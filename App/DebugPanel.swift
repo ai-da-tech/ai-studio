@@ -157,6 +157,8 @@ private struct DebugToolbar: View {
                 if run.vmServiceURI != nil, run.isLocal, run.isLive {
                     control("wrench.and.screwdriver", "Open DevTools", key: nil) { run.openDevTools() }
                 }
+                control("arrow.clockwise", "Restart (⇧⌘F5)", key: KeyEquivalent(Character(UnicodeScalar(NSF5FunctionKey)!)), modifiers: [.command, .shift]) { debugger.restart(run) }
+                    .disabled(run.configuration == nil)
                 control("stop.fill", "Stop (⌘F2)", key: KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!)), modifiers: [.command]) { run.stop() }
                     .disabled(!run.isLive)
                     .foregroundStyle(run.isLive ? StudioColor.failure : Color.secondary)

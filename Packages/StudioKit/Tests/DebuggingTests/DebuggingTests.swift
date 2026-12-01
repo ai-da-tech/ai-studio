@@ -811,3 +811,79 @@ extension LiveEditorDebugTests {
         #expect(output.contains("step 0") && output.contains("step 4"), "\(output)")
     }
 }
+
+extension LiveEditorDebugTests {
+    struct LoopProbe {
+        let file: String
+        let text: String
+        let setup: String?
+        /// The line inside the loop, where `i` is in scope.
+        let line: Int
+        let condition: String
+        let log: String
+    }
+
+    static let loops: [String: LoopProbe] = [
+        "go": LoopProbe(file: "main.go", text: "package main\n\nimport \"fmt\"\n\nfunc main() {\n\ttotal := 0\n\tfor i := 0; i < 5; i++ {\n\t\ttotal += i\n\t}\n\tfmt.Println(\"total\", total)\n}\n",
+                        setup: "printf 'module probe\\n\\ngo 1.22\\n' > go.mod", line: 8, condition: "i == 3", log: "step {i}"),
+        "node": LoopProbe(file: "loop.js", text: "let total = 0;\nfor (let i = 0; i < 5; i++) {\n  total += i;\n}\nconsole.log('total', total);\n",
+                          setup: nil, line: 3, condition: "i === 3", log: "step {i}"),
+        "cpp": LoopProbe(file: "main.cpp", text: "#include <cstdio>\n\nint main() {\n    int total = 0;\n    for (int i = 0; i < 5; i++) {\n        total += i;\n    }\n    std::printf(\"total %d\\n\", total);\n    return 0;\n}\n",
+                         setup: nil, line: 6, condition: "i == 3", log: "step {i}"),
+        "rust": LoopProbe(file: "main.rs", text: "fn main() {\n    let mut total = 0;\n    for i in 0..5 {\n        total += i;\n    }\n    println!(\"total {total}\");\n}\n",
+                          setup: "mv main.rs /tmp/ais-probe-main.rs && cargo init --quiet --name probe . && mv /tmp/ais-probe-main.rs src/main.rs", line: 4, condition: "i == 3", log: "step {i}"),
+        "dart": LoopProbe(file: "main.dart", text: "void main() {\n  var total = 0;\n  for (var i = 0; i < 5; i++) {\n    total += i;\n  }\n  print('total $total');\n}\n",
+                          setup: nil, line: 4, condition: "i == 3", log: "step {i}"),
+    ]
+
+    /// A condition stops at the third pass and a logpoint prints every pass without stopping, for each
+    /// debugger on this Mac.
+    @Test(.timeLimit(.minutes(10)), arguments: ["go", "node", "cpp", "rust", "dart"])
+    func conditionsAndLogpointsEverywhere(_ language: String) async throws {
+        let probe = try #require(Self.loops[language])
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try probe.text.write(toFile: folder + "/" + probe.file, atomically: true, encoding: .utf8)
+        if let setup = probe.setup { try await Self.shell(setup, in: folder) }
+        let place = language == "rust" ? folder + "/src" : folder
+        let entry = try #require(EntryPoints.find(fileName: probe.file, text: probe.text).first)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: place, file: probe.file))
+        let file = place + "/" + probe.file
+        // The logpoint one line above the condition's when it can be, on the same line otherwise.
+        let session = try await DebugSession.start(configuration, on: LocalHost(), onMac: true, sourceBreakpoints: [file: [
+            SourceBreakpoint(line: probe.line, condition: probe.condition),
+        ]])
+        var output = ""
+        var stopped: Int?
+        for await event in session.events {
+            if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+            if event.name == "stopped", event.body["reason"]?.stringValue != "entry" { stopped = event.body["threadId"]?.intValue ?? 1; break }
+            if event.name == "terminated" { break }
+        }
+        let thread = try #require(stopped, "\(language) never stopped: \(output.suffix(1500))")
+        let top = try #require(try await session.stackTrace(thread: thread).first)
+        var values: [String: String] = [:]
+        for scope in try await session.scopes(frame: top.id) where !scope.expensive {
+            for variable in try await session.variables(scope.reference) where values[variable.name] == nil { values[variable.name] = variable.value }
+        }
+        #expect(values["i"] == "3", "\(language): \(values)")
+        // Now the condition goes and a logpoint takes its place: the rest runs without stopping, logging.
+        try await session.setBreakpoints(file, [SourceBreakpoint(line: probe.line, logMessage: probe.log)])
+        try await session.step(.continue, thread: thread)
+        var stoppedAgain = false
+        for await event in session.events {
+            if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+            // Dart pauses an isolate as it exits, which the app resumes.
+            if event.name == "stopped", event.body["reason"]?.stringValue == "exit" {
+                try await session.step(.continue, thread: event.body["threadId"]?.intValue ?? 1)
+                continue
+            }
+            if event.name == "stopped" { stoppedAgain = true; output += "[stopped: \(event.body)]"; break }
+            if event.name == "terminated" || event.name == "exited" { break }
+        }
+        await session.stop()
+        let logs = await session.supportsLogPoints
+        #expect(!stoppedAgain, "\(language) stopped at the logpoint (adapter says logpoints: \(logs)): \(output.suffix(600))")
+        #expect(output.contains("step 4"), "\(language): \(output.suffix(800))")
+    }
+}
