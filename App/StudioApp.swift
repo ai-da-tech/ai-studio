@@ -177,6 +177,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             prompt: "Look at my calendar and reminders for today and say what to do first."
         ))
         try database.automations.record(AutomationRun(automationID: morning.id, startedAt: .now.addingTimeInterval(-7200), outcome: .started, reason: "Scheduled", chatID: chat.id))
+        try database.automations.add(Automation(
+            name: "Prepare for the stand-up", trigger: .beforeEvent(minutes: 10, titleContains: "stand-up"), projectID: project.id, agentID: "dev",
+            prompt: "Say what changed in the project since yesterday's stand-up and what is blocked."
+        ))
+        try database.automations.add(Automation(
+            name: "Focus: deep work", trigger: .shortcut, projectID: nil, agentID: "default",
+            prompt: "Mute what can wait and list the two most important things for the next two hours."
+        ))
         let review = try database.tasks.add(ProjectTask(projectID: project.id, title: "Review new commits · 3 new commits on main", details: "Review the new commits.", source: .automation(id: commits.id, run: UUID())))
         try database.tasks.handOff(review.id, to: "review", note: "")
         try database.tasks.append(TaskEntry(taskID: review.id, kind: .turn(agentID: "review", prompt: "Review the new commits.", answer: "Two of the three commits are fine. In “Diffs can be accepted”, revert() of a renamed file restores the old path but leaves the index entry of the new one when it was staged; add `git rm --cached` first.", steps: ["shell git log", "shell git diff"], error: nil)))

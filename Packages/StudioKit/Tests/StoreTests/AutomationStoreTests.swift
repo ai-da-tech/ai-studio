@@ -69,3 +69,37 @@ private func date(_ text: String) -> Date {
     morning.lastRunAt = date("2026-11-30 09:01")
     #expect(morning.decide(now: date("2026-11-30 15:00"), runsToday: 1, calendar: lisbon) == .wait)
 }
+
+@Test func eventTriggersRunOnceBeforeEachFittingEvent() throws {
+    let made = date("2026-11-30 08:00")
+    var standUp = Automation(name: "Prepare", trigger: .beforeEvent(minutes: 10, titleContains: "stand-up"), projectID: nil,
+                             agentID: "default", prompt: "Prepare notes.", createdAt: made)
+    let events = [
+        Automation.Upcoming(key: "a@1", title: "Lunch", start: date("2026-11-30 12:00")),
+        Automation.Upcoming(key: "b@1", title: "Team Stand-up", start: date("2026-11-30 10:00")),
+        Automation.Upcoming(key: "b@2", title: "Team Stand-up", start: date("2026-12-01 10:00")),
+    ]
+    #expect(standUp.dueEvent(in: events, now: date("2026-11-30 09:49"), runsToday: 0) == nil)
+    #expect(standUp.dueEvent(in: events, now: date("2026-11-30 09:50"), runsToday: 0)?.key == "b@1")
+    standUp.lastCommit = "b@1"
+    #expect(standUp.dueEvent(in: events, now: date("2026-11-30 09:55"), runsToday: 1) == nil)
+    // Long after it started: let go.
+    standUp.lastCommit = nil
+    #expect(standUp.dueEvent(in: events, now: date("2026-11-30 10:30"), runsToday: 0) == nil)
+    #expect(standUp.dueEvent(in: events, now: date("2026-11-30 09:55"), runsToday: 24) == nil)
+    // Any title when empty; a schedule's decision leaves it to the calendar.
+    let any = Automation(name: "Any", trigger: .beforeEvent(minutes: 5, titleContains: ""), projectID: nil, agentID: "default", prompt: "", createdAt: made)
+    #expect(any.dueEvent(in: events, now: date("2026-11-30 11:56"), runsToday: 0)?.key == "a@1")
+    #expect(any.decide(now: date("2026-11-30 11:56"), runsToday: 0) == .wait)
+    let shortcut = Automation(name: "S", trigger: .shortcut, projectID: nil, agentID: "default", prompt: "", createdAt: made)
+    #expect(shortcut.decide(now: date("2026-11-30 11:56"), runsToday: 0) == .wait)
+    #expect(shortcut.dueEvent(in: events, now: date("2026-11-30 11:56"), runsToday: 0) == nil)
+}
+
+@Test func newTriggersAreKept() throws {
+    let database = try StudioDatabase()
+    let saved = try database.automations.add(Automation(name: "E", trigger: .beforeEvent(minutes: 15, titleContains: "Review"), projectID: nil, agentID: "default", prompt: "p"))
+    try database.automations.add(Automation(name: "S", trigger: .shortcut, projectID: nil, agentID: "default", prompt: "p"))
+    let all = try database.automations.all()
+    #expect(all.map(\.trigger) == [saved.trigger, .shortcut])
+}

@@ -1,4 +1,5 @@
 import AgentKit
+import BuiltinTools
 import Environments
 import Foundation
 import Observation
@@ -13,6 +14,9 @@ final class Automations {
     private(set) var automations: [Automation] = []
     private(set) var runs: [AutomationRun] = []
     private(set) var errorMessage: String?
+    /// Why the calendar couldn't be read for an event trigger.
+    private(set) var calendarError: String?
+    @ObservationIgnored private let calendar = EventKitStore()
     private let store: AutomationStore?
     private let projects: ProjectList
     private let workspaces: TaskWorkspaces
@@ -74,8 +78,16 @@ final class Automations {
         checking = true
         defer { checking = false }
         let today = Calendar.current.startOfDay(for: now)
+        let upcoming = await upcomingEvents(now: now)
         for automation in automations where automation.isEnabled {
             let runsToday = (try? store.runCount(of: automation.id, since: today)) ?? 0
+            if case .beforeEvent = automation.trigger {
+                let seen = upcoming.map { Automation.Upcoming(key: $0.id, title: $0.title, start: $0.start) }
+                if let due = automation.dueEvent(in: seen, now: now, runsToday: runsToday), let event = upcoming.first(where: { $0.id == due.key }) {
+                    await run(automation, head: nil, event: event, scheduled: true)
+                }
+                continue
+            }
             var head: (commit: String, branch: String)?
             if case .newCommits(let branch) = automation.trigger {
                 guard let place = place(of: automation) else { continue }
@@ -90,9 +102,33 @@ final class Automations {
         }
     }
 
-    /// Runs it now, whatever its trigger says; a commit trigger takes the commits since it last looked.
+    /// The calendar's timed events of the next hours, when an event trigger is on; asked for access the first
+    /// time. Empty when there is none or the calendar may not be read.
+    private func upcomingEvents(now: Date) async -> [CalendarEvent] {
+        let lead = automations.compactMap { automation -> Int? in
+            if automation.isEnabled, case .beforeEvent(let minutes, _) = automation.trigger { minutes } else { nil }
+        }.max()
+        guard let lead else { return [] }
+        do {
+            let events = try await calendar.events(from: now.addingTimeInterval(-10 * 60), to: now.addingTimeInterval(Double(lead + 5) * 60))
+            calendarError = nil
+            return events.filter { !$0.isAllDay }
+        } catch {
+            calendarError = error.localizedDescription
+            return []
+        }
+    }
+
+    /// Runs it now, whatever its trigger says; a commit trigger takes the commits since it last looked, an event
+    /// trigger the next event that fits.
     func runNow(_ automation: Automation) {
         Task {
+            if case .beforeEvent(_, let titleContains) = automation.trigger {
+                let events = (try? await calendar.events(from: .now, to: .now.addingTimeInterval(24 * 3600))) ?? []
+                let next = events.filter { !$0.isAllDay && (titleContains.isEmpty || $0.title.localizedCaseInsensitiveContains(titleContains)) }.min { $0.start < $1.start }
+                await run(automation, head: nil, event: next)
+                return
+            }
             var head: (String, String)?
             if case .newCommits(let branch) = automation.trigger, let place = place(of: automation),
                let found = try? await GitCommits.head(of: branch, in: place.folder, on: place.host) {
@@ -103,7 +139,7 @@ final class Automations {
     }
 
     /// `scheduled`: started by its trigger, not by the user; then it waits while its last task is still open.
-    private func run(_ automation: Automation, head: (commit: String, branch: String)?, scheduled: Bool = false) async {
+    private func run(_ automation: Automation, head: (commit: String, branch: String)?, event: CalendarEvent? = nil, scheduled: Bool = false, fromShortcut: Bool = false) async {
         let runID = UUID()
         // The previous review not done yet: no second task beside it. The commit it saw stays, so the next run,
         // once that task is done, takes every commit since.
@@ -135,6 +171,12 @@ final class Automations {
                 context = "\n\nThe branch \(head.branch) is at \(short)."
             }
         }
+        if let event {
+            reason = event.title.isEmpty ? String(localized: "Calendar event") : event.title
+            context = "\n\n" + Self.describe(event)
+        } else if fromShortcut {
+            reason = String(localized: "From Shortcuts")
+        }
         let question = automation.prompt + context
         var record = AutomationRun(id: runID, automationID: automation.id, outcome: .started, reason: reason)
         if let projectID = automation.projectID {
@@ -153,7 +195,7 @@ final class Automations {
                 return
             }
             record.taskID = task.id
-            perform { try $0.record(record, lastCommit: head?.commit) }
+            perform { try $0.record(record, lastCommit: head?.commit ?? event?.id) }
             let agent = workspace.agents.first { $0.id == automation.agentID } ?? workspace.agents[0]
             workspace.handOff(task, to: agent, note: question)
         } else {
@@ -163,8 +205,23 @@ final class Automations {
                 record.outcome = .failed
                 record.error = chats.errorMessage
             }
-            perform { try $0.record(record, lastCommit: head?.commit) }
+            perform { try $0.record(record, lastCommit: head?.commit ?? event?.id) }
         }
+    }
+
+    /// The event as the agent reads it.
+    static func describe(_ event: CalendarEvent) -> String {
+        var lines = ["The calendar event: \(event.title)",
+                     "When: \(event.start.formatted(date: .abbreviated, time: .shortened)) – \(event.end.formatted(date: .omitted, time: .shortened)) (calendar \(event.calendar))"]
+        if let location = event.location, !location.isEmpty { lines.append("Where: \(location)") }
+        if !event.attendees.isEmpty { lines.append("Invited: " + event.attendees.joined(separator: ", ")) }
+        if let notes = event.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty { lines.append("Notes:\n" + String(notes.prefix(4000))) }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Run by Shortcuts' “Run Automation”, whatever its trigger, beside a task of an earlier run still open.
+    func runFromShortcut(_ automation: Automation) async {
+        await run(automation, head: nil, fromShortcut: true)
     }
 
     /// Where a project automation's commits are: the main repository on the project's host.

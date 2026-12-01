@@ -163,6 +163,8 @@ One environment per project; files, shell and git tools run through it, so agent
 
 Done so far: automations (`Automation`, `AutomationRun` in `Store`) with a schedule (every N minutes, or a time on chosen weekdays) or new commits on a branch of the project's main repository (`GitCommits` on the project's host; the first look only remembers the head); a daily limit; checked every minute while AI Studio is open. A run is a task in its project given to the automation's agent — with the new commits' log and range for a commit trigger — so it goes through approvals, the Inbox and the diff; without a project it is a chat. Automations page (a ready-made "Review new commits" per project, editor, on/off, run now, the last runs) and the Feed (each run, its task's status and the agent's last words). Notifications when an automation's task finishes or waits for the user. Not yet: calendar, Focus and Shortcuts triggers; Claude Code as a sub-agent; a live run with a real model.
 
+Calendar and Shortcuts triggers — done: "before a calendar event" (so many minutes before events whose title fits, all-day ones left out; the agent gets the event's title, time, place, notes and who is invited; each occurrence once, through EventKit) and "from Shortcuts" (the "Run Automation" App Intent with the automation as an entity, also in Siri's phrases); Focus, places and the rest come through Shortcuts' own automations running that action rather than a Focus filter of our own. Checked with tests and the app's intent metadata; not yet run from a real Shortcuts automation or before a real event.
+
 **Done when** new commits get reviewed on their own and the result lands in the feed.
 
 ## Stage 6 — Apple integration (1–1.5 weeks)

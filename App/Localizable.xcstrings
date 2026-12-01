@@ -7897,6 +7897,156 @@
           }
         }
       }
+    },
+    "%lld min before each event": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "За %lld мин до каждого события"
+          }
+        }
+      }
+    },
+    "%lld min before it starts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "За %lld мин до начала"
+          }
+        }
+      }
+    },
+    "%lld min before “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "За %1$lld мин до «%2$@»"
+          }
+        }
+      }
+    },
+    "Any event when empty": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пусто — любое событие"
+          }
+        }
+      }
+    },
+    "Before a calendar event": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перед событием в календаре"
+          }
+        }
+      }
+    },
+    "Calendar event": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Событие календаря"
+          }
+        }
+      }
+    },
+    "From Shortcuts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из Команд"
+          }
+        }
+      }
+    },
+    "Run Automation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить автоматизацию"
+          }
+        }
+      }
+    },
+    "Runs one of AI Studio’s automations now: its agent gets a task in the project, or a chat.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускает автоматизацию AI Studio сейчас: её агент получает задачу в проекте или чат."
+          }
+        }
+      }
+    },
+    "Runs when a shortcut runs it with the “Run Automation” action — in Shortcuts’ own automations too: when a Focus turns on, at a place, when an app opens.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускается, когда её запускает команда действием «Запустить автоматизацию», в том числе автоматизации самих Команд: при включении фокуса, в каком-то месте, при открытии приложения."
+          }
+        }
+      }
+    },
+    "Started “%@”.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» запущена."
+          }
+        }
+      }
+    },
+    "That automation is gone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этой автоматизации больше нет."
+          }
+        }
+      }
+    },
+    "The agent gets the event: its title, time, place, notes and who is invited. All-day events are left out.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент получает событие: название, время, место, заметки и приглашённых. События на весь день не учитываются."
+          }
+        }
+      }
+    },
+    "Title contains": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В названии есть"
+          }
+        }
+      }
+    },
+    "Work agents do on their own: on a schedule, when commits land, before an event or from Shortcuts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работа, которую агенты делают сами: по расписанию, при новых коммитах, перед событием или из Команд"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -27,6 +27,8 @@ struct StudioShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AskStudioIntent(), phrases: ["Ask \(.applicationName)", "Ask \(.applicationName) a question"],
                     shortTitle: "Ask", systemImageName: "sparkle")
+        AppShortcut(intent: RunAutomationIntent(), phrases: ["Run an automation in \(.applicationName)", "Run \(\.$automation) in \(.applicationName)"],
+                    shortTitle: "Run Automation", systemImageName: "bolt")
     }
 }
 
@@ -69,5 +71,51 @@ enum QuickAsk {
             reply.error = error.localizedDescription
         }
         return reply
+    }
+}
+
+/// An automation, as Shortcuts lists and picks them.
+struct AutomationEntity: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Automation"
+    static let defaultQuery = AutomationQuery()
+
+    let id: UUID
+    let name: String
+
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+}
+
+struct AutomationQuery: EntityQuery {
+    @MainActor
+    func entities(for identifiers: [UUID]) async throws -> [AutomationEntity] {
+        all().filter { identifiers.contains($0.id) }
+    }
+
+    @MainActor
+    func suggestedEntities() async throws -> [AutomationEntity] { all() }
+
+    @MainActor
+    private func all() -> [AutomationEntity] {
+        (AppDelegate.current?.automations.automations ?? []).map { AutomationEntity(id: $0.id, name: $0.name) }
+    }
+}
+
+/// Runs an automation now, as its trigger would: its task in the project, or its chat. Shortcuts' own
+/// automations start it on a Focus, at a place or at a time.
+struct RunAutomationIntent: AppIntent {
+    static let title: LocalizedStringResource = "Run Automation"
+    static let description = IntentDescription("Runs one of AI Studio’s automations now: its agent gets a task in the project, or a chat.")
+    static let openAppWhenRun = false
+
+    @Parameter(title: "Automation")
+    var automation: AutomationEntity
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard let automations = AppDelegate.current?.automations, let found = automations.automation(automation.id) else {
+            throw QuickAskFailure(String(localized: "That automation is gone."))
+        }
+        await automations.runFromShortcut(found)
+        return .result(dialog: IntentDialog(stringLiteral: String(localized: "Started “\(found.name)”.")))
     }
 }

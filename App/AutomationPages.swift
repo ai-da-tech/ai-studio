@@ -102,10 +102,10 @@ struct AutomationsPage: View {
     @State private var editing: Automation?
 
     var body: some View {
-        SectionPage(title: "Automations", subtitle: "Work agents do on their own: on a schedule or when commits land") {
+        SectionPage(title: "Automations", subtitle: "Work agents do on their own: on a schedule, when commits land, before an event or from Shortcuts") {
             VStack(spacing: 0) {
                 HStack {
-                    if let error = automations.errorMessage {
+                    if let error = automations.errorMessage ?? automations.calendarError {
                         Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure)
                     }
                     Spacer()
@@ -218,6 +218,8 @@ extension Automation.Trigger {
         case .every: "timer"
         case .daily: "calendar.badge.clock"
         case .newCommits: "arrow.triangle.branch"
+        case .beforeEvent: "calendar"
+        case .shortcut: "square.2.layers.3d"
         }
     }
 
@@ -230,6 +232,11 @@ extension Automation.Trigger {
                 : " " + weekdays.sorted().map { Calendar.current.shortWeekdaySymbols[$0 - 1] }.joined(separator: ", "))
         case .newCommits(let branch):
             branch.isEmpty ? String(localized: "New commits on the current branch") : String(localized: "New commits on \(branch)")
+        case .beforeEvent(let minutes, let titleContains):
+            titleContains.isEmpty ? String(localized: "\(minutes) min before each event")
+                : String(localized: "\(minutes) min before “\(titleContains)”")
+        case .shortcut:
+            String(localized: "From Shortcuts")
         }
     }
 }
@@ -240,7 +247,7 @@ private struct AutomationSheet: View {
     let projects: ProjectList
     let finish: (Automation?) -> Void
 
-    private enum Kind: Hashable { case every, daily, commits }
+    private enum Kind: Hashable { case every, daily, commits, event, shortcut }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -262,6 +269,8 @@ private struct AutomationSheet: View {
                         Text("Every few minutes").tag(Kind.every)
                         Text("At a time of day").tag(Kind.daily)
                         if automation.projectID != nil { Text("When new commits land").tag(Kind.commits) }
+                        Text("Before a calendar event").tag(Kind.event)
+                        Text("From Shortcuts").tag(Kind.shortcut)
                     }
                     switch automation.trigger {
                     case .every(let minutes):
@@ -291,6 +300,17 @@ private struct AutomationSheet: View {
                     case .newCommits(let branch):
                         TextField("Branch", text: Binding(get: { branch }, set: { automation.trigger = .newCommits(branch: $0.trimmingCharacters(in: .whitespaces)) }),
                                   prompt: Text("The current branch when empty"))
+                    case .beforeEvent(let minutes, let titleContains):
+                        Stepper(value: Binding(get: { minutes }, set: { automation.trigger = .beforeEvent(minutes: $0, titleContains: titleContains) }), in: 0...240, step: 5) {
+                            Text("\(minutes) min before it starts")
+                        }
+                        TextField("Title contains", text: Binding(get: { titleContains }, set: { automation.trigger = .beforeEvent(minutes: minutes, titleContains: $0) }),
+                                  prompt: Text("Any event when empty"))
+                        Text("The agent gets the event: its title, time, place, notes and who is invited. All-day events are left out.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    case .shortcut:
+                        Text("Runs when a shortcut runs it with the “Run Automation” action — in Shortcuts’ own automations too: when a Focus turns on, at a place, when an app opens.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Stepper(value: $automation.dailyLimit, in: 1...200) {
                         Text("At most \(automation.dailyLimit) runs a day")
@@ -332,6 +352,8 @@ private struct AutomationSheet: View {
                 case .every: .every
                 case .daily: .daily
                 case .newCommits: .commits
+                case .beforeEvent: .event
+                case .shortcut: .shortcut
                 }
             },
             set: { kind in
@@ -339,6 +361,8 @@ private struct AutomationSheet: View {
                 case .every: automation.trigger = .every(minutes: 60)
                 case .daily: automation.trigger = .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6])
                 case .commits: automation.trigger = .newCommits(branch: "")
+                case .event: automation.trigger = .beforeEvent(minutes: 10, titleContains: "")
+                case .shortcut: automation.trigger = .shortcut
                 }
             }
         )

@@ -12,6 +12,11 @@ public struct Automation: Identifiable, Hashable, Sendable, Codable {
         case daily(hour: Int, minute: Int, weekdays: Set<Int>)
         /// New commits on a branch of the project's main repository (its current branch when empty).
         case newCommits(branch: String)
+        /// `minutes` before a calendar event starts, of events whose title contains `titleContains` (any when
+        /// empty); all-day events are left out.
+        case beforeEvent(minutes: Int, titleContains: String)
+        /// Only when Shortcuts runs it, or Run Now: Shortcuts' own automations start it on a Focus, a place, a time.
+        case shortcut
     }
 
     public var id: UUID
@@ -27,7 +32,7 @@ public struct Automation: Identifiable, Hashable, Sendable, Codable {
     /// Runs a day at most.
     public var dailyLimit: Int
     public var createdAt: Date
-    /// When it last ran, and the last commit it saw, to know when it is due again.
+    /// When it last ran, and the last commit — or calendar event — it saw, to know when it is due again.
     public var lastRunAt: Date?
     public var lastCommit: String?
 
@@ -179,9 +184,38 @@ extension Automation.Trigger {
                 date = next
             }
             return nil
-        case .newCommits:
+        case .newCommits, .beforeEvent, .shortcut:
             return nil
         }
+    }
+}
+
+extension Automation {
+    /// A calendar event as an event trigger sees it; `key` tells one occurrence of a repeating event from another.
+    public struct Upcoming: Sendable, Equatable {
+        public let key: String
+        public let title: String
+        public let start: Date
+
+        public init(key: String, title: String, start: Date) {
+            self.key = key
+            self.title = title
+            self.start = start
+        }
+    }
+
+    /// The event an event trigger runs for now: the earliest whose time has come (`minutes` before its start, not
+    /// yet started more than five minutes ago), whose title fits, other than the one it last ran for. Events seen
+    /// after they started — AI Studio opened late — are let go.
+    public func dueEvent(in events: [Upcoming], now: Date = .now, runsToday: Int) -> Upcoming? {
+        guard isEnabled, case .beforeEvent(let minutes, let titleContains) = trigger, runsToday < dailyLimit else { return nil }
+        let filter = titleContains.trimmingCharacters(in: .whitespaces)
+        return events
+            .filter { filter.isEmpty || $0.title.localizedCaseInsensitiveContains(filter) }
+            .filter { $0.key != lastCommit && $0.start.addingTimeInterval(-Double(max(minutes, 0)) * 60) <= now && now < $0.start.addingTimeInterval(5 * 60) }
+            // Not before the automation was made.
+            .filter { $0.start > createdAt }
+            .min { $0.start < $1.start }
     }
 }
 
@@ -207,6 +241,9 @@ extension Automation {
         case .every:
             guard let next = trigger.nextDate(after: lastRunAt, now: now, calendar: calendar), next <= now, runsToday < dailyLimit else { return .wait }
             return .run(commit: nil)
+        case .beforeEvent, .shortcut:
+            // Decided with the calendar's events (`dueEvent`), or only run from outside.
+            return .wait
         case .daily:
             // Never run yet: the first time after it was made, not one in the past.
             guard let next = trigger.nextDate(after: lastRunAt ?? createdAt, now: now, calendar: calendar), next <= now, runsToday < dailyLimit else { return .wait }

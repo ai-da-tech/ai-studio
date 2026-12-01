@@ -26,6 +26,31 @@
           }
         }
       }
+    },
+    "Run an automation in ${applicationName}": {
+      "localizations": {
+        "ru": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Запусти автоматизацию в ${applicationName}",
+              "Запустить автоматизацию в ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Run ${automation} in ${applicationName}": {
+      "localizations": {
+        "ru": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Запусти ${automation} в ${applicationName}"
+            ]
+          }
+        }
+      }
     }
   }
 }

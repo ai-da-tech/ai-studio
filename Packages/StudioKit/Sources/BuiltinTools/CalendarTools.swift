@@ -10,6 +10,11 @@ public struct CalendarEvent: Sendable, Equatable {
     public let isAllDay: Bool
     public let calendar: String
     public let location: String?
+    /// EventKit's id of this occurrence, with its start: a repeating event's occurrences share the item's id.
+    public var id: String = ""
+    public var notes: String?
+    /// Who else is invited, by name or address.
+    public var attendees: [String] = []
 
     public init(title: String, start: Date, end: Date, isAllDay: Bool = false, calendar: String, location: String? = nil) {
         self.title = title
@@ -309,8 +314,12 @@ public final class EventKitStore: CalendarStore, @unchecked Sendable {
     }
 
     private static func event(_ event: EKEvent) -> CalendarEvent {
-        CalendarEvent(title: event.title ?? "", start: event.startDate, end: event.endDate, isAllDay: event.isAllDay,
-                      calendar: event.calendar?.title ?? "", location: event.location)
+        var found = CalendarEvent(title: event.title ?? "", start: event.startDate, end: event.endDate, isAllDay: event.isAllDay,
+                                  calendar: event.calendar?.title ?? "", location: event.location)
+        found.id = "\(event.calendarItemIdentifier)@\(Int(event.startDate.timeIntervalSince1970))"
+        found.notes = event.notes
+        found.attendees = (event.attendees ?? []).compactMap { $0.name ?? $0.url.absoluteString.replacingOccurrences(of: "mailto:", with: "") }
+        return found
     }
 
     private static func reminder(_ reminder: EKReminder) -> Reminder {
