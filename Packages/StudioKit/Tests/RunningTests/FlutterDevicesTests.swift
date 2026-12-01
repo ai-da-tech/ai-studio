@@ -77,7 +77,8 @@ import Testing
         let entry = try #require(EntryPoints.find(fileName: "tool.ts", text: "import fs from 'node:fs';\n\nconsole.log(1);\n").first)
         #expect(entry.line == 3 && entry.language == .javascript)
         #expect(entry.runConfiguration(folder: "/w", file: "tool.ts")?.command == "node 'tool.ts'")
-        #expect(EntryPoints.find(fileName: "tool.test.ts", text: "test()\n").isEmpty)
+        // A test file runs whole, and each named test by itself.
+        #expect(EntryPoints.find(fileName: "tool.test.ts", text: "test('adds', () => {})\n").map(\.name) == ["main", "adds"])
         #expect(EntryPoints.find(fileName: "types.d.ts", text: "declare const x: number\n").isEmpty)
     }
 }
