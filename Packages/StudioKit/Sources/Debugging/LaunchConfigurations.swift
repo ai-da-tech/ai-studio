@@ -150,6 +150,8 @@ extension DebugConfiguration {
                 arguments: .object(["name": .string(name), "type": .string("lldb"), "request": .string("launch"), "program": .string(program), "cwd": .string(folder)]),
                 workspace: folder, prepare: "mkdir -p \(Self.debugFolder) && { \(build); }"
             )
+        case (.swift, _):
+            return swiftTest(entry, folder: folder, file: file)
         case (.dart, _):
             // From the package root, as `flutter run` and `flutter test` want it; a test by its description.
             let root = dartPackageRoot(folder)
@@ -196,16 +198,23 @@ extension DebugConfiguration {
     /// path that only the build knows, as .NET's.
     static let preparedProgram = "${prepared:program}"
 
-    /// The arguments with what the prepare step said filled in: its line `@ai-studio:program=<path>`.
+    /// The arguments with what the prepare step said filled in: each line `@ai-studio:<key>=<value>` it printed
+    /// takes the place of `${prepared:<key>}`.
     func filled(fromPrepared output: String) -> DebugConfiguration {
-        guard let line = output.split(whereSeparator: \.isNewline).last(where: { $0.hasPrefix("@ai-studio:program=") }) else { return self }
-        let program = String(line.dropFirst("@ai-studio:program=".count)).trimmingCharacters(in: .whitespaces)
+        var values: [String: String] = [:]
+        for line in output.split(whereSeparator: \.isNewline) where line.hasPrefix("@ai-studio:") {
+            let pair = line.dropFirst("@ai-studio:".count).split(separator: "=", maxSplits: 1)
+            if pair.count == 2 { values[String(pair[0])] = String(pair[1]).trimmingCharacters(in: .whitespaces) }
+        }
+        guard !values.isEmpty else { return self }
         func fill(_ value: JSONValue) -> JSONValue {
             switch value {
-            case .string(let text): .string(text.replacingOccurrences(of: Self.preparedProgram, with: program))
-            case .array(let items): .array(items.map(fill))
-            case .object(let fields): .object(fields.mapValues(fill))
-            default: value
+            case .string(var text):
+                for (key, found) in values { text = text.replacingOccurrences(of: "${prepared:\(key)}", with: found) }
+                return .string(text)
+            case .array(let items): return .array(items.map(fill))
+            case .object(let fields): return .object(fields.mapValues(fill))
+            default: return value
             }
         }
         return DebugConfiguration(name: name, type: type, request: request, arguments: fill(arguments), preLaunchTask: preLaunchTask, workspace: workspace, prepare: prepare)
@@ -240,6 +249,37 @@ extension DebugConfiguration {
 
     static func quote(_ text: String) -> String {
         "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    /// One Swift test under LLDB on a Mac: the package's tests built, then XCTest's runner for a `Class/test`
+    /// method, or SwiftPM's helper for a Swift Testing function — the bundle's path and Xcode's frameworks come
+    /// from the build.
+    static func swiftTest(_ entry: EntryPoint, folder: String, file: String) -> DebugConfiguration {
+        let isXCTest = entry.name.contains("/")
+        let build = EntryPoint.fromSwiftPackage(file, package: [
+            "swift build --build-tests || exit 1",
+            "bin=$(swift build --show-bin-path)",
+            "bundle=$(ls -d \"$bin\"/*.xctest 2>/dev/null | head -1)",
+            "[ -n \"$bundle\" ] || { echo 'No test bundle was built.' >&2; exit 1; }",
+            "echo \"@ai-studio:bundle=$bundle\"",
+            "echo \"@ai-studio:binary=$bundle/Contents/MacOS/$(basename \"$bundle\" .xctest)\"",
+            "echo \"@ai-studio:xctest=$(xcrun --find xctest)\"",
+            "echo \"@ai-studio:helper=$(dirname \"$(xcrun --find swift)\")/../libexec/swift/pm/swiftpm-testing-helper\"",
+            "echo \"@ai-studio:platform=$(xcode-select -p)/Platforms/MacOSX.platform/Developer\"",
+        ].joined(separator: "; "), script: "echo 'Swift tests run in a package with Package.swift.' >&2; exit 1")
+        var fields: [String: JSONValue] = ["type": .string("lldb"), "request": .string("launch"), "cwd": .string(folder)]
+        if isXCTest {
+            fields["program"] = .string("${prepared:xctest}")
+            fields["args"] = .array([.string("-XCTest"), .string(entry.name), .string("${prepared:bundle}")])
+        } else {
+            fields["program"] = .string("${prepared:helper}")
+            fields["args"] = .array([.string("--test-bundle-path"), .string("${prepared:binary}"), .string("--testing-library"), .string("swift-testing"),
+                                     .string("--filter"), .string(entry.name)])
+            fields["env"] = .object(["DYLD_FRAMEWORK_PATH": .string("${prepared:platform}/Library/Frameworks"), "DYLD_LIBRARY_PATH": .string("${prepared:platform}/usr/lib")])
+        }
+        let name = "Debug " + entry.title
+        fields["name"] = .string(name)
+        return DebugConfiguration(name: name, type: "lldb", request: "launch", arguments: .object(fields), workspace: folder, prepare: build)
     }
 
     /// A Rust main or test under LLDB. Cargo builds it with debug information and says, as JSON, where the

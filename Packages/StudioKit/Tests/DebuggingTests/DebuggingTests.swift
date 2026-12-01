@@ -887,3 +887,40 @@ extension LiveEditorDebugTests {
         #expect(output.contains("step 4"), "\(language): \(output.suffix(800))")
     }
 }
+
+extension LiveEditorDebugTests {
+    /// A Swift Testing function and an XCTest method of a package, each debugged by itself.
+    @Test(.timeLimit(.minutes(8)))
+    func swiftTestsOfBothKinds() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try await Self.shell("swift package init --type library --name Calc >/dev/null", in: folder)
+        let text = """
+        import Testing
+        import XCTest
+        @testable import Calc
+
+        @Test func adds() {
+            let total = 2 + 3
+            print("total", total)
+            #expect(total == 5)
+        }
+
+        final class LegacyTests: XCTestCase {
+            func testMultiplies() {
+                let product = 2 * 3
+                XCTAssertEqual(product, 6)
+            }
+        }
+
+        """
+        let tests = folder + "/Tests/CalcTests"
+        try text.write(toFile: tests + "/CalcTests.swift", atomically: true, encoding: .utf8)
+        let entries = EntryPoints.find(fileName: "CalcTests.swift", text: text)
+        for (name, line, local, value) in [("adds", 7, "total", "5"), ("LegacyTests/testMultiplies", 14, "product", "6")] {
+            let entry = try #require(entries.first { $0.name == name })
+            let (values, output) = try await Self.locals(try #require(DebugConfiguration.entry(entry, folder: tests, file: "CalcTests.swift")), file: tests + "/CalcTests.swift", line: line)
+            #expect(values[local] == value, "\(name): \(values) \(output.suffix(600))")
+        }
+    }
+}
