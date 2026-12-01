@@ -9287,6 +9287,16 @@
           }
         }
       }
+    },
+    "No language server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет сервера языка"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

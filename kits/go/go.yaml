@@ -2,7 +2,7 @@
 schemaVersion: "3"
 kind: mixin
 displayName: Go and Delve for AI Studio
-description: The Go toolchain and the Delve debugger, so AI Studio runs and debugs Go programs in the sandbox.
+description: The Go toolchain, the Delve debugger and gopls, so AI Studio runs, debugs and completes Go in the sandbox.
 provides: ["ai-studio-go@1"]
 capabilities:
   - type: com.docker.sandbox/network-policy@1

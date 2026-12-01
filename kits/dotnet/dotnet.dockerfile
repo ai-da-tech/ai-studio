@@ -10,11 +10,14 @@ RUN case "$(uname -m)" in \
     && echo "$sum  /tmp/netcoredbg.tgz" | sha256sum -c - \
     && mkdir -p /out/lib /out/bin && tar -xzf /tmp/netcoredbg.tgz -C /out/lib \
     && ln -s /usr/share/dotnet/dotnet /out/bin/dotnet \
+    && dotnet tool install --tool-path /out/tools csharp-ls --version 0.28.0 \
+    && ln -s /usr/local/lib/dotnet-tools/csharp-ls /out/bin/csharp-ls \
     && ln -s /usr/local/lib/netcoredbg/netcoredbg /out/bin/netcoredbg
 
 FROM scratch
 COPY --from=build /usr/share/dotnet /usr/share/dotnet
 COPY --from=build /out/lib/netcoredbg /usr/local/lib/netcoredbg
+COPY --from=build /out/tools /usr/local/lib/dotnet-tools
 COPY --from=build /out/bin/ /usr/local/bin/
 # The sandbox has no ICU; debugging doesn't need cultures.
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \

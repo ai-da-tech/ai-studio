@@ -209,6 +209,13 @@ struct ProjectView: View {
                 files.open(url)
                 activeTab = .file(url)
             }
+            let debugger = workspace.debugger
+            workspace.languages.reveal = { path, line in
+                let url = URL(filePath: path)
+                files.open(url)
+                activeTab = .file(url)
+                debugger.marks(for: path).reveal(line: line + 1)
+            }
         }
         .task(id: project) { await loadRoots() }
         .onChange(of: treeSelection) { _, url in
@@ -240,6 +247,7 @@ struct ProjectView: View {
     private func forceClose(_ url: URL) {
         guard let index = files.urls.firstIndex(of: url) else { return }
         files.close(url)
+        workspace.languages.closed(url)
         if activeTab == .file(url) {
             activeTab = files.urls.isEmpty ? .tasks : .file(files.urls[min(index, files.urls.count - 1)])
         }
@@ -281,7 +289,7 @@ struct ProjectView: View {
                 FileViewer(
                     url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url),
                     editorLink: EditorLink.url(path: url.path(percentEncoded: false), line: workspace.debugger.marks(for: url.path(percentEncoded: false)).executionLine, environment: project.environment),
-                    entryActions: { entryActions(url, $0) }, flutter: workspace.flutter
+                    entryActions: { entryActions(url, $0) }, flutter: workspace.flutter, languages: workspace.languages
                 )
             }
             if activeTab == .diff, let shown = workspace.changes.shown {
@@ -363,7 +371,12 @@ struct ProjectView: View {
         let host = ProjectHosts.host(for: project)
         files.host = host
         let debugger = workspace.debugger
-        files.saved = { debugger.saved($0) }
+        let languages = workspace.languages
+        languages.host = host
+        files.saved = {
+            debugger.saved($0)
+            languages.saved($0)
+        }
         var folders = ProjectHosts.folders(of: project)
         guard !folders.isEmpty else {
             fileRoots = []
@@ -379,6 +392,7 @@ struct ProjectView: View {
             }
             _ = try await host.list(folders[0])
             fileRoots = folders.map { URL(filePath: $0, directoryHint: .isDirectory) }
+            languages.folders = folders
             rootsError = nil
             workspace.changes.configure(host: host, roots: folders)
             await workspace.runs.reload(host: host, folders: folders)

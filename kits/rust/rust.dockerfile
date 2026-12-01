@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 FROM rust:1 AS build
-RUN mkdir -p /out/bin && for tool in cargo rustc rustup rustfmt rust-lldb rust-gdb; do \
+RUN rustup component add rust-analyzer \
+    && mkdir -p /out/bin && for tool in cargo rustc rustup rustfmt rust-lldb rust-gdb rust-analyzer; do \
       [ -e /usr/local/cargo/bin/$tool ] && ln -s /usr/local/cargo/bin/$tool /out/bin/$tool; done; true
 
 FROM scratch

@@ -26,6 +26,14 @@ public final class DebugMarks {
         didSet { if kinds != oldValue { overlay?.needsDisplay = true } }
     }
 
+    /// Lines with a problem: the worst one's severity and every message, marked at the gutter's right edge and
+    /// told when the pointer rests there.
+    public var problems: [Int: (EditorProblem.Severity, String)] = [:] {
+        didSet { overlay?.needsDisplay = true }
+    }
+    static let errorColor = NSColor(srgbRed: 0.93, green: 0.33, blue: 0.33, alpha: 1)
+    static let warningColor = NSColor(srgbRed: 0.90, green: 0.66, blue: 0.20, alpha: 1)
+
     /// The menu for a breakpoint's dot, on a right click or Control-click.
     public var breakpointMenu: (Int) -> NSMenu? = { _ in nil }
     /// The one-based line where the program stopped in this file.
@@ -47,6 +55,20 @@ public final class DebugMarks {
 
     public init() {}
 
+    /// A one-based line to put the cursor on and bring into view, as for a definition; kept until the editor is there.
+    private var pendingReveal: Int?
+
+    public func reveal(line: Int) {
+        guard let controller, let position = controller.textView.layoutManager.textLineForIndex(line - 1) else {
+            pendingReveal = line
+            return
+        }
+        pendingReveal = nil
+        let range = NSRange(location: position.range.location, length: 0)
+        controller.setCursorPositions([CursorPosition(range: range)], scrollToVisible: true)
+        controller.textView.scrollToRange(range, center: true)
+    }
+
     fileprivate func install(in controller: TextViewController) {
         // The marks outlive an editor: a file's tab reopened, or shown again, gets a new one. The overlay of the
         // old editor goes, or the new one would never get its own — no breakpoints, no Run marks.
@@ -65,6 +87,9 @@ public final class DebugMarks {
         }
         followGutter()
         showExecution(scroll: true)
+        if let line = pendingReveal {
+            Task { @MainActor [weak self] in self?.reveal(line: line) }
+        }
     }
 
     private weak var gutter: GutterView?
@@ -184,7 +209,12 @@ final class BreakpointOverlay: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         let line = line(at: event)
-        if line != hoverLine { hoverLine = line; needsDisplay = true }
+        if line != hoverLine {
+            hoverLine = line
+            needsDisplay = true
+            // A problem's messages, where its mark is.
+            toolTip = line.flatMap { marks?.problems[$0]?.1 }
+        }
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -265,6 +295,14 @@ final class BreakpointOverlay: NSView {
                 DebugMarks.breakpointColor.setFill()
                 NSBezierPath(ovalIn: dot).fill()
             }
+        }
+        // Problems: a short bar at the gutter's right edge, red for errors, amber for warnings.
+        for (line, problem) in marks.problems {
+            guard let dot = rect(for: line) else { continue }
+            let bar = NSRect(x: 0, y: dot.minY - 1, width: 2.5, height: dot.height + 2)
+            guard bar.intersects(dirtyRect) else { continue }
+            (problem.0 == .error ? DebugMarks.errorColor : DebugMarks.warningColor).setFill()
+            NSBezierPath(roundedRect: bar, xRadius: 1.5, yRadius: 1.5).fill()
         }
         if let line = marks.executionLine, let dot = rect(for: line) {
             // An arrow pointing at the line, over the dot if there is one.

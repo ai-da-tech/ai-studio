@@ -10,6 +10,7 @@ public struct CodeEditorView: View {
     let url: URL
     let isEditable: Bool
     let marks: DebugMarks?
+    let language: EditorLanguage?
     @State private var state = SourceEditorState()
     @Environment(\.colorScheme) private var colorScheme
     // Settings → Editor.
@@ -27,11 +28,14 @@ public struct CodeEditorView: View {
     @AppStorage(EditorSettings.Key.bracketEmphasis) private var bracketEmphasis = EditorSettings.Defaults.bracketEmphasis
 
     /// `marks` shows breakpoints and where the program stopped, and reports clicks in the gutter.
-    public init(text: Binding<String>, url: URL, isEditable: Bool = true, marks: DebugMarks? = nil) {
+    /// `language` brings a language server's completions, definitions and problems.
+    public init(text: Binding<String>, url: URL, isEditable: Bool = true, marks: DebugMarks? = nil, language: EditorLanguage? = nil) {
         _text = text
         self.url = url
         self.isEditable = isEditable
         self.marks = marks
+        self.language = language
+        language?.marks = marks
     }
 
     public var body: some View {
@@ -57,11 +61,14 @@ public struct CodeEditorView: View {
                     showMinimap: showMinimap,
                     showReformattingGuide: columnGuide > 0,
                     showFoldingRibbon: showFolding,
-                    invisibleCharactersConfiguration: InvisibleCharactersConfiguration(showSpaces: showInvisibles, showTabs: showInvisibles, showLineEndings: false)
+                    invisibleCharactersConfiguration: InvisibleCharactersConfiguration(showSpaces: showInvisibles, showTabs: showInvisibles, showLineEndings: false),
+                    codeSuggestionTriggerCharacters: language?.triggerCharacters ?? []
                 )
             ),
             state: $state,
-            coordinators: marks.map { [DebugMarksCoordinator(marks: $0)] } ?? []
+            coordinators: (marks.map { [DebugMarksCoordinator(marks: $0)] } ?? []) + (language.map { [EditorLanguageCoordinator(language: $0)] } ?? []),
+            completionDelegate: language,
+            jumpToDefinitionDelegate: language
         )
         // Views stopped clipping their contents by default in macOS 14; the editor's gutter and overscroll
         // would otherwise draw over the views above it. A layer mask keeps everything, minimap included, inside.

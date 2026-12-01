@@ -52,6 +52,16 @@ import Testing
                       broken: "fn greet() -> String { String::from(\"hi\") }\n\nfn main() {\n    println!(\"{}\", greet());\n    let count: i32 = \"x\";\n    let text = String::new();\n    text.\n}\n",
                       complete: (LSPPosition(line: 6, character: 9), "len"), definition: (LSPPosition(line: 3, character: 20), 0),
                       setup: "cargo init --quiet --name probe . 2>/dev/null; true"),
+        "python": Probe(files: [:], file: "app.py",
+                        broken: "def greet() -> str:\n    return 'hi'\n\nprint(greet())\ncount: int = 'x'\ntext = 'a'\ntext.\n",
+                        complete: (LSPPosition(line: 6, character: 5), "upper"), definition: (LSPPosition(line: 3, character: 7), 0), setup: nil),
+        "typescript": Probe(files: [:], file: "app.ts",
+                            broken: "function greet(): string { return 'hi'; }\n\nconsole.log(greet());\nconst count: number = 'x';\nconst text = 'a';\ntext.\n",
+                            complete: (LSPPosition(line: 5, character: 5), "length"), definition: (LSPPosition(line: 2, character: 13), 0), setup: nil),
+        "csharp": Probe(files: [:], file: "Program.cs",
+                        broken: "static string Greet() => \"hi\";\n\nConsole.WriteLine(Greet());\nint count = \"x\";\nvar text = \"a\";\ntext.\n",
+                        complete: (LSPPosition(line: 5, character: 5), "Length"), definition: (LSPPosition(line: 2, character: 19), 0),
+                        setup: "dotnet new console -n Probe -o . --force >/dev/null 2>&1 && rm -f Program.cs"),
         "swift": Probe(files: [:], file: "main.swift",
                        broken: "func greet() -> String { \"hi\" }\n\nprint(greet())\nlet count: Int = \"x\"\nlet text = \"a\"\ntext.\n",
                        complete: (LSPPosition(line: 5, character: 5), "count"), definition: (LSPPosition(line: 2, character: 7), 0), setup: nil),
@@ -121,5 +131,51 @@ import Testing
         } catch {
             #expect(error.localizedDescription.contains("No Nothing language server"), "\(error)")
         }
+    }
+}
+
+/// The same, inside a sandbox made with AI Studio's kits, when `STUDIO_LSP_SANDBOX` names it.
+@Suite(.serialized) struct LiveSandboxLanguageServerTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"] != nil), .timeLimit(.minutes(20)),
+          arguments: ["go", "python", "typescript", "rust", "c", "csharp"])
+    func serversInTheSandbox(_ language: String) async throws {
+        let host = SandboxHost(name: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"]!)
+        let probe = try #require(LiveLanguageServerTests.probes[language])
+        let folder = "/tmp/ais-lsp/\(language)"
+        _ = try await host.run("rm -rf \(folder) && mkdir -p \(folder)", in: "/tmp", timeout: .seconds(30))
+        for (name, text) in probe.files { try await host.write(Data(text.utf8), to: folder + "/" + name) }
+        if let setup = probe.setup {
+            let ran = try await host.run(setup, in: folder, timeout: .seconds(600))
+            #expect(ran.status == 0, "\(language): \(ran.output.suffix(600))")
+        }
+        let path = folder + "/" + probe.file
+        try await host.write(Data(probe.broken.utf8), to: path)
+        let (spec, languageID) = try #require(LanguageServerSpec.forFile(probe.file))
+        let server = try await LanguageServer.start(spec, root: folder, on: host)
+        let errors = Task {
+            for await published in server.diagnostics where published.path == path && published.items.contains(where: { $0.severity == .error }) {
+                return published.items
+            }
+            return []
+        }
+        await server.open(path, languageID: languageID, text: probe.broken)
+        let found = try await withThrowingTaskGroup(of: [LSPDiagnostic].self) { group in
+            group.addTask { await errors.value }
+            group.addTask { try await Task.sleep(for: .seconds(180)); return [] }
+            let first = try await group.next() ?? []
+            group.cancelAll()
+            return first
+        }
+        #expect(!found.isEmpty, "\(language): no error diagnostics")
+        var labels: [String] = []
+        for _ in 0..<20 {
+            labels = (try? await server.completion(path, at: probe.complete.0))?.map(\.label) ?? []
+            if labels.contains(where: { $0.hasPrefix(probe.complete.1) }) { break }
+            try await Task.sleep(for: .seconds(3))
+        }
+        #expect(labels.contains { $0.hasPrefix(probe.complete.1) }, "\(language): \(labels.prefix(20))")
+        let targets = try await server.definition(path, at: probe.definition.0)
+        #expect(targets.first?.range.start.line == probe.definition.1, "\(language): \(targets)")
+        await server.stop()
     }
 }

@@ -25,7 +25,7 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
                            languages: ["ts": "typescript", "mts": "typescript", "cts": "typescript", "tsx": "typescriptreact",
                                        "js": "javascript", "mjs": "javascript", "cjs": "javascript", "jsx": "javascriptreact"],
                            roots: ["tsconfig.json", "jsconfig.json", "package.json"],
-                           commands: ["typescript-language-server --stdio"], install: "npm install -g typescript typescript-language-server"),
+                           commands: ["typescript-language-server --stdio"], install: "npm install -g typescript@6 typescript-language-server"),
         LanguageServerSpec(id: "rust", title: "Rust (rust-analyzer)", languages: ["rs": "rust"], roots: ["Cargo.toml"],
                            commands: ["rust-analyzer"], install: "rustup component add rust-analyzer"),
         LanguageServerSpec(id: "swift", title: "Swift (SourceKit-LSP)", languages: ["swift": "swift"], roots: ["Package.swift"],
@@ -37,7 +37,7 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
         LanguageServerSpec(id: "dart", title: "Dart and Flutter", languages: ["dart": "dart"], roots: ["pubspec.yaml"],
                            commands: ["dart language-server --protocol=lsp --client-id=ai-studio"], install: nil),
         LanguageServerSpec(id: "csharp", title: "C# (csharp-ls)", languages: ["cs": "csharp"], roots: ["*.sln", "*.csproj"],
-                           commands: ["csharp-ls"], install: "dotnet tool install --global csharp-ls"),
+                           commands: ["csharp-ls"], install: "dotnet tool install --global csharp-ls --version 0.28.0"),
     ]
 
     /// The server and the LSP language id for a file, by its extension.

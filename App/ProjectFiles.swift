@@ -1,5 +1,6 @@
 import AppKit
 import CodeEditing
+import LanguageServers
 import Environments
 import Observation
 import Running
@@ -253,6 +254,8 @@ struct FileViewer: View {
     var entryActions: ((EntryPoint) -> [EntryAction])?
     /// The project's Flutter devices, for the device menu over a Flutter app's file.
     var flutter: FlutterTargets?
+    /// The project's language servers, for completions, definitions and problems.
+    var languages: ProjectLanguages?
     @State private var editorProblem: String?
     @State private var showsHistory = false
 
@@ -294,6 +297,9 @@ struct FileViewer: View {
                         .font(.caption)
                         .foregroundStyle(StudioColor.failure)
                         .lineLimit(1)
+                }
+                if let languages, let (spec, _) = LanguageServerSpec.forFile(url.lastPathComponent) {
+                    LanguageStatus(spec: spec, languages: languages, problems: languages.problems[url.path(percentEncoded: false)] ?? [])
                 }
                 if let editorProblem {
                     Text(verbatim: editorProblem)
@@ -355,11 +361,13 @@ struct FileViewer: View {
             case nil:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .text(let buffer)?:
-                CodeEditorView(text: Binding(get: { buffer.text }, set: { buffer.text = $0 }), url: url, marks: marks)
-                    // The gutter's Run, Debug and Profile marks follow the text.
+                CodeEditorView(text: Binding(get: { buffer.text }, set: { buffer.text = $0 }), url: url, marks: marks,
+                               language: languages?.editor(for: url, text: buffer.text))
+                    // The gutter's Run, Debug and Profile marks follow the text, and the language server hears of it.
                     .task(id: buffer.text) {
                         try? await Task.sleep(for: .milliseconds(300))
                         marks?.entryLines = Set(EntryPoints.find(fileName: url.lastPathComponent, text: buffer.text).map(\.line))
+                        languages?.changed(url, text: buffer.text)
                     }
             case .image(let image)?:
                 ScrollView([.vertical, .horizontal]) {
@@ -429,6 +437,61 @@ private struct EntryBar<Trailing: View>: View {
         case .debug: "Debug"
         case .release: "Release"
         case .profile: "Profile"
+        }
+    }
+}
+
+/// The file's language server in its header: its problems once it runs, or that there is none and how to get one.
+private struct LanguageStatus: View {
+    let spec: LanguageServerSpec
+    let languages: ProjectLanguages
+    let problems: [EditorProblem]
+    @State private var installing = false
+
+    var body: some View {
+        switch languages.status[spec.id] {
+        case .running?:
+            let errors = problems.filter { $0.severity == .error }.count
+            let warnings = problems.filter { $0.severity == .warning }.count
+            HStack(spacing: 6) {
+                if errors > 0 { Label("\(errors)", systemImage: "xmark.circle.fill").foregroundStyle(StudioColor.failure) }
+                if warnings > 0 { Label("\(warnings)", systemImage: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.waiting) }
+                if errors == 0 && warnings == 0 { Image(systemName: "checkmark.circle").foregroundStyle(StudioColor.success) }
+            }
+            .font(.caption)
+            .help(Text(verbatim: problems.isEmpty ? spec.title : problems.prefix(12).map { "\($0.start.line + 1): \($0.message)" }.joined(separator: "\n")))
+        case .starting?:
+            HStack(spacing: 4) {
+                ProgressView().controlSize(.mini)
+                Text(verbatim: spec.title).font(.caption).foregroundStyle(.tertiary)
+            }
+        case .missing(let install)?:
+            HStack(spacing: 6) {
+                Text("No language server").font(.caption).foregroundStyle(.secondary)
+                if install != nil {
+                    if installing {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Button("Install") {
+                            installing = true
+                            Task {
+                                await languages.install(spec.id)
+                                installing = false
+                            }
+                        }
+                        .controlSize(.mini)
+                        .help(Text(verbatim: install ?? ""))
+                    }
+                }
+            }
+            .help(Text(verbatim: spec.title))
+        case .failed(let message)?:
+            Image(systemName: "exclamationmark.octagon")
+                .font(.caption)
+                .foregroundStyle(StudioColor.failure)
+                .help(Text(verbatim: spec.title + ": " + message))
+        case nil:
+            EmptyView()
         }
     }
 }

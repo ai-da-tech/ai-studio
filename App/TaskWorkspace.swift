@@ -32,6 +32,8 @@ final class TaskWorkspace {
     let debugger: ProjectDebugger
     /// Where the project's Flutter apps run and debug.
     let flutter: FlutterTargets
+    /// Completions, definitions and problems from the project's language servers.
+    let languages = ProjectLanguages()
     /// What has changed in its repositories, read again after each agent's turn.
     let changes = ProjectChanges()
     private(set) var tasks: [ProjectTask] = []
