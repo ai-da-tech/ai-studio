@@ -38,3 +38,15 @@ import Testing
     #expect(folders[0].contains("AI Studio/Checkouts/ai-studio-b-") && folders[0].hasSuffix("/b"))
     #expect(folders[1] == "/tmp/docs")
 }
+
+/// A file past the command line's limit goes into a real sandbox and comes back the same, when
+/// `STUDIO_SBX_SANDBOX` names one.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_SBX_SANDBOX"] != nil), .timeLimit(.minutes(3)))
+func aLargeFileGoesIntoTheSandboxWhole() async throws {
+    let host = SandboxHost(name: ProcessInfo.processInfo.environment["STUDIO_SBX_SANDBOX"]!)
+    var data = Data(count: 3_000_000)
+    for index in data.indices { data[index] = UInt8.random(in: 0...255) }
+    let path = "/tmp/studio-large-\(UUID().uuidString)/file.bin"
+    try await host.write(data, to: path)
+    #expect(try await host.read(path) == data)
+}

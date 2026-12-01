@@ -40,9 +40,9 @@ public enum DockerSandboxes {
     }
 
     /// Runs `sbx` without prompts, with the tools' folders on its PATH.
-    package static func run(_ arguments: [String], timeout: Duration = .seconds(120), input: Data? = nil) async throws -> ProcessOutput {
+    package static func run(_ arguments: [String], timeout: Duration = .seconds(120), input: Data? = nil, limit: Int = 50_000) async throws -> ProcessOutput {
         guard let executable else { throw Failure(output: String(localized: "Docker Sandboxes (sbx) isn’t installed on this Mac.")) }
-        return try await ProcessRunner.run(executable, ["--no-input"] + arguments, environment: ["PATH": ProcessRunner.toolPath], timeout: timeout, limit: 50_000, input: input)
+        return try await ProcessRunner.run(executable, ["--no-input"] + arguments, environment: ["PATH": ProcessRunner.toolPath], timeout: timeout, limit: limit, input: input)
     }
 
     /// Whether sbx keeps a secret for `service` (`anthropic`, `openai`…): names only, never values.

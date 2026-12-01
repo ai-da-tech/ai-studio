@@ -110,6 +110,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Writing to a program that has quit — an adapter, an MCP server, sbx — fails with EPIPE instead of
+        // ending AI Studio.
+        signal(SIGPIPE, SIG_IGN)
         softwareUpdate.checkInBackground()
         if UserDefaults.standard.bool(forKey: DockPresence.defaultsKey) { DockPresence.apply() }
         if AppTheme.current != .system { AppTheme.apply() }

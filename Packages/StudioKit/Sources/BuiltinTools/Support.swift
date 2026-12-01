@@ -196,6 +196,8 @@ package enum ProcessRunner {
                 do {
                     try process.run()
                     if let inputPipe, let input {
+                        // A program that quits before reading it all would otherwise end this one with SIGPIPE.
+                        _ = fcntl(inputPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
                         // What the program reads, then the end of it.
                         try? inputPipe.fileHandleForWriting.write(contentsOf: input)
                         try? inputPipe.fileHandleForWriting.close()

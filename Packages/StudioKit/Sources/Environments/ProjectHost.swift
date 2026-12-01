@@ -176,8 +176,8 @@ public struct SSHHost: ProjectHost {
         options + [host, "--", "sh -lc " + Shell.quote(Shell.toolPath + command)]
     }
 
-    private func ssh(_ command: String, timeout: Duration, limit: Int = 100_000) async throws -> ProcessOutput {
-        try await ProcessRunner.run("/usr/bin/ssh", arguments(for: command), environment: environment, timeout: timeout, limit: limit)
+    private func ssh(_ command: String, timeout: Duration, limit: Int = 100_000, input: Data? = nil) async throws -> ProcessOutput {
+        try await ProcessRunner.run("/usr/bin/ssh", arguments(for: command), environment: environment, timeout: timeout, limit: limit, input: input)
     }
 
     public func run(_ command: String, in folder: String, timeout: Duration) async throws -> CommandOutput {
@@ -195,11 +195,10 @@ public struct SSHHost: ProjectHost {
     }
 
     public func write(_ data: Data, to path: String) async throws {
-        let encoded = data.base64EncodedString()
+        // On standard input, as base64: any size and any bytes, where the command line holds about 1 MB.
         let folder = (path as NSString).deletingLastPathComponent
-        let command = "mkdir -p \(Shell.quote(folder)) && printf %s \(Shell.quote(encoded)) | base64 -d > \(Shell.quote(path))"
-        guard encoded.count < 900_000 else { throw HostFailure("The file is too large to write over SSH this way (\(data.count) bytes).") }
-        let result = try await ssh(command, timeout: .seconds(120))
+        let command = "mkdir -p \(Shell.quote(folder)) && base64 -d > \(Shell.quote(path))"
+        let result = try await ssh(command, timeout: .seconds(300), input: data.base64EncodedData(options: [.lineLength76Characters, .endLineWithLineFeed]))
         guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
 
@@ -250,19 +249,24 @@ public struct SandboxHost: ProjectHost {
     }
 
     public func read(_ path: String) async throws -> Data {
-        let result = try await DockerSandboxes.run(arguments(for: "base64 < \(Shell.quote(path))"), timeout: .seconds(120))
-        guard result.status == 0, let data = Data(base64Encoded: result.output.filter { !$0.isWhitespace }) else {
+        // The whole file: the 50 KB a command's output is cut to would leave base64 that doesn't decode.
+        let result = try await DockerSandboxes.run(arguments(for: "base64 < \(Shell.quote(path))"), timeout: .seconds(120), limit: 50_000_000)
+        // sbx says so when it starts a stopped sandbox first; only base64's own lines are the file.
+        let encoded = result.output.split(whereSeparator: \.isNewline).filter { line in
+            line.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "+" || $0 == "/" || $0 == "=") }
+        }.joined()
+        guard result.status == 0, let data = Data(base64Encoded: encoded) else {
             throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         return data
     }
 
     public func write(_ data: Data, to path: String) async throws {
-        let encoded = data.base64EncodedString()
-        guard encoded.count < 900_000 else { throw HostFailure("The file is too large to write into the sandbox this way (\(data.count) bytes).") }
+        // On standard input (`exec -i`), as base64: any size, where the command line holds about 1 MB.
         let folder = (path as NSString).deletingLastPathComponent
-        let command = "mkdir -p \(Shell.quote(folder)) && printf %s \(Shell.quote(encoded)) | base64 -d > \(Shell.quote(path))"
-        let result = try await DockerSandboxes.run(arguments(for: command), timeout: .seconds(120))
+        let command = "mkdir -p \(Shell.quote(folder)) && base64 -d > \(Shell.quote(path))"
+        let result = try await DockerSandboxes.run(["exec", "-i"] + arguments(for: command).dropFirst(), timeout: .seconds(300),
+                                                   input: data.base64EncodedData(options: [.lineLength76Characters, .endLineWithLineFeed]))
         guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
 

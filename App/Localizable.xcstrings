@@ -8727,6 +8727,36 @@
           }
         }
       }
+    },
+    "Hot reload a Flutter app on saving": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Горячая перезагрузка Flutter-приложения при сохранении"
+          }
+        }
+      }
+    },
+    "While a Flutter app is being debugged, saving a Dart file reloads it in the running app.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока Flutter-приложение отлаживается, сохранение Dart-файла перезагружает его в запущенном приложении."
+          }
+        }
+      }
+    },
+    "Flutter": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flutter"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

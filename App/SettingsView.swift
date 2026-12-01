@@ -304,6 +304,7 @@ private struct EditorSettingsView: View {
     @AppStorage(EditorSettings.Key.showInvisibles) private var showInvisibles = false
     @AppStorage(EditorSettings.Key.columnGuide) private var columnGuide = EditorSettings.Defaults.columnGuide
     @AppStorage(EditorSettings.Key.bracketEmphasis) private var bracketEmphasis = EditorSettings.Defaults.bracketEmphasis
+    @AppStorage(ProjectDebugger.hotReloadOnSaveKey) private var hotReloadOnSave = true
     @State private var families: [String] = []
 
     var body: some View {
@@ -370,6 +371,13 @@ private struct EditorSettingsView: View {
             Section("Beside the text") {
                 Toggle("Minimap", isOn: $showMinimap)
                 Toggle("Code folding", isOn: $showFolding)
+            }
+            Section {
+                Toggle("Hot reload a Flutter app on saving", isOn: $hotReloadOnSave)
+            } header: {
+                Text("Flutter")
+            } footer: {
+                Text("While a Flutter app is being debugged, saving a Dart file reloads it in the running app.")
             }
             Section {
                 Button("Restore Defaults") {
