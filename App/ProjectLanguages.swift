@@ -19,8 +19,9 @@ final class ProjectLanguages {
 
     /// By language id (`go`, `python`…).
     private(set) var status: [String: Status] = [:]
-    /// Each open file's problems, by path.
+    /// Each open file's problems, by path: its main server's and its linters' together.
     private(set) var problems: [String: [EditorProblem]] = [:]
+    @ObservationIgnored private var problemsBySource: [String: [String: [EditorProblem]]] = [:]
 
     @ObservationIgnored var host: any ProjectHost = LocalHost()
     /// The repositories' folders on the host, the last stop when looking for a file's project root.
@@ -53,7 +54,16 @@ final class ProjectLanguages {
             let found = (try? await server.definition(path, at: LSPPosition(line: line, character: character))) ?? []
             return found.map { EditorLocation(path: $0.path, line: $0.range.start.line, character: $0.range.start.character) }
         }
+        language.hover = { line, character in
+            guard let server = await server.value else { return nil }
+            return try? await server.hover(path, at: LSPPosition(line: line, character: character))
+        }
         language.open = { [weak self] location in self?.reveal(location.path, location.line) }
+        // Linters beside it, such as Ruff for Python: their problems only.
+        for linter in LanguageServerSpec.linters(for: url.lastPathComponent) {
+            let lint = self.server(linter, for: path)
+            Task { await lint.value?.open(path, languageID: languageID, text: text) }
+        }
         sent[path] = text
         Task { [weak language] in
             guard let server = await server.value else { return }
@@ -68,8 +78,32 @@ final class ProjectLanguages {
         let path = url.path(percentEncoded: false)
         guard editors[path] != nil, sent[path] != text, let (spec, _) = LanguageServerSpec.forFile(url.lastPathComponent) else { return }
         sent[path] = text
-        let server = self.server(spec, for: path)
-        Task { await server.value?.change(path, text: text) }
+        for each in [spec] + LanguageServerSpec.linters(for: url.lastPathComponent) {
+            let server = self.server(each, for: path)
+            Task { await server.value?.change(path, text: text) }
+        }
+    }
+
+    /// The file formatted by its server; nil when it has no formatter or nothing changed.
+    func format(_ url: URL, text: String, tabSize: Int, insertSpaces: Bool) async -> String? {
+        let path = url.path(percentEncoded: false)
+        guard let (spec, _) = LanguageServerSpec.forFile(url.lastPathComponent), let server = await server(spec, for: path).value, await server.formats else { return nil }
+        changed(url, text: text)
+        guard let edits = try? await server.format(path, tabSize: tabSize, insertSpaces: insertSpaces), !edits.isEmpty else { return nil }
+        let formatted = LSPTextEdit.apply(edits, to: text)
+        return formatted == text ? nil : formatted
+    }
+
+    /// The edits that rename the symbol at a position, by file path; an error says why there are none.
+    func rename(_ url: URL, at position: (line: Int, character: Int), to name: String) async throws -> [String: [LSPTextEdit]] {
+        let path = url.path(percentEncoded: false)
+        guard let (spec, _) = LanguageServerSpec.forFile(url.lastPathComponent), let server = await server(spec, for: path).value else {
+            throw LSPError(String(localized: "No language server runs for this file."))
+        }
+        guard await server.renames else { throw LSPError(String(localized: "This language's server can't rename.")) }
+        let edits = try await server.rename(path, at: LSPPosition(line: position.line, character: position.character), to: name)
+        guard !edits.isEmpty else { throw LSPError(String(localized: "There is no symbol to rename here.")) }
+        return edits
     }
 
     func saved(_ url: URL) {
@@ -83,8 +117,10 @@ final class ProjectLanguages {
         let path = url.path(percentEncoded: false)
         guard editors.removeValue(forKey: path) != nil, let (spec, _) = LanguageServerSpec.forFile(url.lastPathComponent) else { return }
         sent[path] = nil
-        let server = self.server(spec, for: path)
-        Task { await server.value?.close(path) }
+        for each in [spec] + LanguageServerSpec.linters(for: url.lastPathComponent) {
+            let server = self.server(each, for: path)
+            Task { await server.value?.close(path) }
+        }
     }
 
     /// Sets up a missing server with its install command, then tries again.
@@ -125,17 +161,20 @@ final class ProjectLanguages {
         if let running = servers[key] { return running }
         let host = host
         // Asked while the editor draws; the status changes after.
-        Task { [weak self] in if self?.status[spec.id] == nil { self?.status[spec.id] = .starting } }
+        Task { [weak self] in if !spec.isLinter, self?.status[spec.id] == nil { self?.status[spec.id] = .starting } }
         let task = Task<LanguageServer?, Never> { [weak self] in
             do {
                 let server = try await LanguageServer.start(spec, root: root, on: host)
-                self?.status[spec.id] = .running
+                if !spec.isLinter { self?.status[spec.id] = .running }
                 self?.follow(server)
                 return server
             } catch {
                 let message = error.localizedDescription
-                self?.status[spec.id] = message.contains("No ") && message.contains("language server") || message.contains("unavailable")
-                    ? .missing(install: spec.install) : .failed(message)
+                // A linter that isn't there is simply left out; the main server's status is what shows.
+                if !spec.isLinter {
+                    self?.status[spec.id] = message.contains("No ") && message.contains("language server") || message.contains("unavailable")
+                        ? .missing(install: spec.install) : .failed(message)
+                }
                 return nil
             }
         }
@@ -152,8 +191,10 @@ final class ProjectLanguages {
                                   message: item.source.map { "\(item.message) (\($0))" } ?? item.message)
                 }
                 guard let self else { return }
-                self.problems[published.path] = list
-                self.editors[published.path]?.problems = list
+                self.problemsBySource[published.path, default: [:]][server.spec.id] = list
+                let all = (self.problemsBySource[published.path] ?? [:]).sorted { $0.key < $1.key }.flatMap(\.value)
+                self.problems[published.path] = all
+                self.editors[published.path]?.problems = all
             }
         }
     }

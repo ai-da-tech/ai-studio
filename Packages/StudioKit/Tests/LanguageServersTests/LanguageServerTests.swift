@@ -179,3 +179,69 @@ import Testing
         await server.stop()
     }
 }
+
+extension LiveLanguageServerTests {
+    /// gopls formats a file and renames a function across the files that use it.
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: NSHomeDirectory() + "/.go/bin/gopls") || FileManager.default.isExecutableFile(atPath: NSHomeDirectory() + "/go/bin/gopls")),
+          .timeLimit(.minutes(3)))
+    func formatsAndRenames() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try "module probe\n\ngo 1.22\n".write(toFile: folder + "/go.mod", atomically: true, encoding: .utf8)
+        let main = "package main\n\nfunc main(){\nprintln(greet( \"ann\" ))\n}\n"
+        let other = "package main\n\nfunc greet(name string) string { return \"hi \" + name }\n"
+        try main.write(toFile: folder + "/main.go", atomically: true, encoding: .utf8)
+        try other.write(toFile: folder + "/greet.go", atomically: true, encoding: .utf8)
+        let (spec, languageID) = try #require(LanguageServerSpec.forFile("main.go"))
+        let server = try await LanguageServer.start(spec, root: folder, on: LocalHost())
+        await server.open(folder + "/main.go", languageID: languageID, text: main)
+        await server.open(folder + "/greet.go", languageID: languageID, text: other)
+        let (formats, renames) = (await server.formats, await server.renames)
+        #expect(formats && renames)
+
+        let about = try await server.hover(folder + "/main.go", at: LSPPosition(line: 3, character: 9))
+        #expect(about?.contains("func greet(name string) string") == true, "\(about ?? "nil")")
+
+        let formatted = LSPTextEdit.apply(try await server.format(folder + "/main.go", tabSize: 4, insertSpaces: false), to: main)
+        #expect(formatted == "package main\n\nfunc main() {\n\tprintln(greet(\"ann\"))\n}\n", "\(formatted)")
+
+        var renamed: [String: [LSPTextEdit]] = [:]
+        for _ in 0..<10 {
+            renamed = (try? await server.rename(folder + "/greet.go", at: LSPPosition(line: 2, character: 6), to: "welcome")) ?? [:]
+            if renamed.count == 2 { break }
+            try await Task.sleep(for: .seconds(1))
+        }
+        #expect(Set(renamed.keys) == [folder + "/main.go", folder + "/greet.go"], "\(renamed)")
+        #expect(LSPTextEdit.apply(renamed[folder + "/main.go"] ?? [], to: main).contains("welcome( \"ann\" )"))
+        #expect(LSPTextEdit.apply(renamed[folder + "/greet.go"] ?? [], to: other).contains("func welcome(name string)"))
+        await server.stop()
+    }
+}
+
+extension LiveSandboxLanguageServerTests {
+    /// Ruff, the linter beside Python's server, reports an unused import.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"] != nil), .timeLimit(.minutes(5)))
+    func ruffLintsInTheSandbox() async throws {
+        let host = SandboxHost(name: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"]!)
+        let folder = "/tmp/ais-lsp/ruff"
+        _ = try await host.run("rm -rf \(folder) && mkdir -p \(folder)", in: "/tmp", timeout: .seconds(30))
+        let text = "import os\n\nprint('hi')\n"
+        try await host.write(Data(text.utf8), to: folder + "/app.py")
+        let spec = try #require(LanguageServerSpec.linters(for: "app.py").first)
+        let server = try await LanguageServer.start(spec, root: folder, on: host)
+        let found = Task {
+            for await published in server.diagnostics where !published.items.isEmpty { return published.items }
+            return []
+        }
+        await server.open(folder + "/app.py", languageID: "python", text: text)
+        let items = try await withThrowingTaskGroup(of: [LSPDiagnostic].self) { group in
+            group.addTask { await found.value }
+            group.addTask { try await Task.sleep(for: .seconds(60)); return [] }
+            let first = try await group.next() ?? []
+            group.cancelAll()
+            return first
+        }
+        #expect(items.contains { $0.message.contains("os") && $0.source?.lowercased().contains("ruff") == true }, "\(items)")
+        await server.stop()
+    }
+}

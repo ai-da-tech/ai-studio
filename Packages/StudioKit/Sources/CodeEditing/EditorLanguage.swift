@@ -72,6 +72,8 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     /// Completions at a 0-based line and UTF-16 column.
     public var complete: (Int, Int) async -> [EditorCompletion] = { _, _ in [] }
     public var define: (Int, Int) async -> [EditorLocation] = { _, _ in [] }
+    /// What the server says about the code at a position: its type, signature, documentation.
+    public var hover: (Int, Int) async -> String? = { _, _ in nil }
     /// Opens a definition, in this file or another.
     public var open: (EditorLocation) -> Void = { _ in }
     /// The file's problems; underlined, and marked by their lines through `marks`.
@@ -87,6 +89,26 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
 
 
     public init() {}
+
+    /// The cursor's 0-based line and UTF-16 column, for renaming the symbol there.
+    public var cursor: (line: Int, character: Int)? {
+        guard let controller, let offset = controller.cursorPositions.first?.range.location else { return nil }
+        return Self.lineAndCharacter(of: offset, in: controller.text as NSString)
+    }
+
+    /// The text at a point of the text view, as a hover shows it: the problems there, then the server's word.
+    func hoverText(at offset: Int) async -> String? {
+        guard let controller else { return nil }
+        let text = controller.text as NSString
+        guard offset < text.length else { return nil }
+        let (line, character) = Self.lineAndCharacter(of: offset, in: text)
+        let here = problems.filter { problem in
+            (problem.start.line, problem.start.character) <= (line, character) && (line, character) <= (problem.end.line, max(problem.end.character, problem.start.character + 1))
+        }.map(\.message)
+        let said = await hover(line, character)
+        let parts = here + [said].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n\n—\n\n")
+    }
 
     // MARK: Completion
 
@@ -226,6 +248,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
             return (NSRange(location: start, length: max(end - start, 0)), problem.severity == .error ? DebugMarks.errorColor : DebugMarks.warningColor)
         }
         layer.textView = textView
+        layer.language = self
         layer.frame = textView.bounds
         layer.needsDisplay = true
     }
@@ -298,9 +321,70 @@ final class EditorLanguageCoordinator: @preconcurrency TextViewCoordinator {
 final class ProblemUnderlines: NSView {
     var marks: [(NSRange, NSColor)] = []
     weak var textView: TextView?
+    weak var language: EditorLanguage?
+    private var rest: Task<Void, Never>?
+    private var popover: NSPopover?
+    private var shownOffset: Int?
 
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    // MARK: Hover
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        rest?.cancel()
+        guard let textView, let layout = textView.layoutManager else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        guard let offset = layout.textOffsetAtPoint(point), let rect = layout.rectForOffset(offset),
+              abs(rect.midY - point.y) < rect.height, point.x <= (layout.rectForOffset(max(offset, 1)).map { $0.maxX + 40 } ?? point.x) else {
+            close()
+            return
+        }
+        if let shownOffset, abs(shownOffset - offset) <= 2 { return }
+        close()
+        // Resting the pointer half a second asks; moving on forgets it.
+        rest = Task { @MainActor [weak self] in
+            guard (try? await Task.sleep(for: .milliseconds(500))) != nil, let self, let language = self.language,
+                  let text = await language.hoverText(at: offset), !Task.isCancelled else { return }
+            self.show(text, at: rect, offset: offset)
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        rest?.cancel()
+        close()
+    }
+
+    private func show(_ text: String, at rect: NSRect, offset: Int) {
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        label.isSelectable = true
+        label.preferredMaxLayoutWidth = 520
+        let size = label.sizeThatFits(NSSize(width: 520, height: 400))
+        label.frame = NSRect(x: 10, y: 8, width: min(size.width, 520), height: min(size.height, 400))
+        let content = NSViewController()
+        content.view = NSView(frame: NSRect(x: 0, y: 0, width: label.frame.width + 20, height: label.frame.height + 16))
+        content.view.addSubview(label)
+        let popover = NSPopover()
+        popover.contentViewController = content
+        popover.behavior = .semitransient
+        popover.animates = false
+        popover.show(relativeTo: rect, of: self, preferredEdge: .maxY)
+        self.popover = popover
+        shownOffset = offset
+    }
+
+    private func close() {
+        popover?.close()
+        popover = nil
+        shownOffset = nil
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let layout = textView?.layoutManager else { return }

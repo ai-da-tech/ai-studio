@@ -15,12 +15,16 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
     public let commands: [String]
     /// A command that installs a server where none is found.
     public let install: String?
+    /// Only its problems are taken, beside the language's main server: a linter such as Ruff.
+    public var isLinter = false
 
     public static let all: [LanguageServerSpec] = [
         LanguageServerSpec(id: "go", title: "Go (gopls)", languages: ["go": "go"], roots: ["go.work", "go.mod"],
                            commands: ["gopls"], install: "go install golang.org/x/tools/gopls@latest"),
         LanguageServerSpec(id: "python", title: "Python (Pyright)", languages: ["py": "python", "pyi": "python"], roots: ["pyproject.toml", "setup.py", "requirements.txt"],
                            commands: ["basedpyright-langserver --stdio", "pyright-langserver --stdio", "pylsp"], install: "npm install -g pyright"),
+        LanguageServerSpec(id: "ruff", title: "Ruff", languages: ["py": "python", "pyi": "python"], roots: ["pyproject.toml", "ruff.toml", ".ruff.toml"],
+                           commands: ["ruff server"], install: "pip install --user ruff", isLinter: true),
         LanguageServerSpec(id: "typescript", title: "TypeScript and JavaScript",
                            languages: ["ts": "typescript", "mts": "typescript", "cts": "typescript", "tsx": "typescriptreact",
                                        "js": "javascript", "mjs": "javascript", "cjs": "javascript", "jsx": "javascriptreact"],
@@ -40,11 +44,17 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
                            commands: ["csharp-ls"], install: "dotnet tool install --global csharp-ls --version 0.28.0"),
     ]
 
-    /// The server and the LSP language id for a file, by its extension.
+    /// The main server and the LSP language id for a file, by its extension.
     public static func forFile(_ name: String) -> (spec: LanguageServerSpec, languageID: String)? {
         let ext = (name as NSString).pathExtension.lowercased()
-        for spec in all { if let id = spec.languages[ext] { return (spec, id) } }
+        for spec in all where !spec.isLinter { if let id = spec.languages[ext] { return (spec, id) } }
         return nil
+    }
+
+    /// Linters that also look at the file, beside its main server.
+    public static func linters(for name: String) -> [LanguageServerSpec] {
+        let ext = (name as NSString).pathExtension.lowercased()
+        return all.filter { $0.isLinter && $0.languages[ext] != nil }
     }
 
     /// Runs the first of `commands` the host has, or says none is there (exit 127).
@@ -87,6 +97,41 @@ public struct LSPRange: Sendable, Equatable, Hashable {
     public let end: LSPPosition
 }
 
+/// A change to a file's text: `range` (LSP positions) becomes `text`.
+public struct LSPTextEdit: Sendable, Equatable {
+    public let range: LSPRange
+    public let text: String
+
+    public init(range: LSPRange, text: String) {
+        self.range = range
+        self.text = text
+    }
+
+    /// The text with the edits made, latest position first so earlier ones keep their places.
+    public static func apply(_ edits: [LSPTextEdit], to text: String) -> String {
+        let source = text as NSString
+        let result = NSMutableString(string: text)
+        func offset(_ position: LSPPosition) -> Int {
+            var line = 0
+            var index = 0
+            while line < position.line && index < source.length {
+                if source.character(at: index) == 10 { line += 1 }
+                index += 1
+            }
+            var end = index
+            while end < source.length && source.character(at: end) != 10 { end += 1 }
+            return min(index + position.character, end)
+        }
+        let ordered = edits.sorted { ($0.range.start.line, $0.range.start.character) > ($1.range.start.line, $1.range.start.character) }
+        for edit in ordered {
+            let start = offset(edit.range.start)
+            let end = max(offset(edit.range.end), start)
+            result.replaceCharacters(in: NSRange(location: start, length: end - start), with: edit.text)
+        }
+        return result as String
+    }
+}
+
 public struct LSPLocation: Sendable, Equatable {
     public let path: String
     public let range: LSPRange
@@ -104,7 +149,7 @@ public struct LSPDiagnostic: Sendable, Equatable, Hashable {
 /// One language server for one root folder on the project's host: documents opened and changed as the editor
 /// has them, and what it knows about them asked for.
 public actor LanguageServer {
-    public let spec: LanguageServerSpec
+    public nonisolated let spec: LanguageServerSpec
     public let root: String
     private let connection: LSPConnection
     private var versions: [String: Int] = [:]
@@ -244,6 +289,43 @@ public actor LanguageServer {
                   let range = Self.range(item["range"] ?? item["targetSelectionRange"] ?? .null) else { return nil }
             return LSPLocation(path: Self.path(uri), range: range)
         }
+    }
+
+    /// The edits that format the whole file, as the language's formatter would.
+    public func format(_ path: String, tabSize: Int, insertSpaces: Bool) async throws -> [LSPTextEdit] {
+        let result = try await connection.request("textDocument/formatting", .object([
+            "textDocument": .object(["uri": .string(Self.uri(path))]),
+            "options": .object(["tabSize": .number(Double(tabSize)), "insertSpaces": .bool(insertSpaces)]),
+        ]), timeout: .seconds(60))
+        return (result.arrayValue ?? []).compactMap(Self.edit)
+    }
+
+    public var formats: Bool { capabilities["documentFormattingProvider"].map { $0 != .bool(false) && $0 != .null } ?? false }
+    public var renames: Bool { capabilities["renameProvider"].map { $0 != .bool(false) && $0 != .null } ?? false }
+
+    /// Renames the symbol at a position everywhere the server knows it: the edits by file path.
+    public func rename(_ path: String, at position: LSPPosition, to name: String) async throws -> [String: [LSPTextEdit]] {
+        var params = Self.at(path, position)
+        if case .object(var fields) = params {
+            fields["newName"] = .string(name)
+            params = .object(fields)
+        }
+        let result = try await connection.request("textDocument/rename", params, timeout: .seconds(60))
+        var edits: [String: [LSPTextEdit]] = [:]
+        // `changes` by URI, or `documentChanges` as TextDocumentEdits.
+        if let changes = result["changes"]?.objectValue {
+            for (uri, list) in changes { edits[Self.path(uri), default: []] += (list.arrayValue ?? []).compactMap(Self.edit) }
+        }
+        for change in result["documentChanges"]?.arrayValue ?? [] {
+            guard let uri = change["textDocument"]?["uri"]?.stringValue else { continue }
+            edits[Self.path(uri), default: []] += (change["edits"]?.arrayValue ?? []).compactMap(Self.edit)
+        }
+        return edits
+    }
+
+    static func edit(_ value: JSONValue) -> LSPTextEdit? {
+        guard let range = value["range"].flatMap(range), let text = value["newText"]?.stringValue else { return nil }
+        return LSPTextEdit(range: range, text: text)
     }
 
     public func stop() async {

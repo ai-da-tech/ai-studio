@@ -259,6 +259,39 @@ struct FileViewer: View {
     @State private var editorProblem: String?
     @State private var showsHistory = false
 
+    /// The file as its language's formatter has it, in the editor: Undo takes it back.
+    private func format(_ languages: ProjectLanguages) async {
+        guard let buffer = files.buffer(url) else { return }
+        let defaults = UserDefaults.standard
+        let tab = defaults.object(forKey: EditorSettings.Key.tabWidth) as? Int ?? EditorSettings.Defaults.tabWidth
+        if let formatted = await languages.format(url, text: buffer.text, tabSize: tab, insertSpaces: !defaults.bool(forKey: EditorSettings.Key.indentWithTabs)) {
+            buffer.text = formatted
+        }
+    }
+
+    /// Renames the symbol at the cursor in every file the server says: open files change in their editors,
+    /// the rest on the host.
+    private func rename(_ languages: ProjectLanguages) async {
+        guard let buffer = files.buffer(url), let cursor = languages.editor(for: url, text: buffer.text)?.cursor,
+              let name = TextPrompt.ask(String(localized: "Rename the symbol"), detail: String(localized: "Every use the language server knows of changes too."), value: ""),
+              !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        do {
+            let edits = try await languages.rename(url, at: cursor, to: name.trimmingCharacters(in: .whitespaces))
+            for (path, list) in edits {
+                let file = URL(filePath: path)
+                if let open = files.buffer(file) {
+                    open.text = LSPTextEdit.apply(list, to: open.text)
+                } else {
+                    let data = try await files.host.read(path)
+                    try await files.host.write(Data(LSPTextEdit.apply(list, to: String(decoding: data, as: UTF8.self)).utf8), to: path)
+                }
+            }
+            editorProblem = nil
+        } catch {
+            editorProblem = error.localizedDescription
+        }
+    }
+
     /// Where a Flutter app's file is: its package on this Mac, or its folder on another host when it imports Flutter.
     private var flutterPlace: (folder: String, localRoot: URL?)? {
         if files.host is LocalHost {
@@ -300,6 +333,18 @@ struct FileViewer: View {
                 }
                 if let languages, let (spec, _) = LanguageServerSpec.forFile(url.lastPathComponent) {
                     LanguageStatus(spec: spec, languages: languages, problems: languages.problems[url.path(percentEncoded: false)] ?? [])
+                    if languages.status[spec.id] == .running {
+                        Button { Task { await format(languages) } } label: { Image(systemName: "text.alignleft") }
+                            .buttonStyle(.borderless)
+                            .keyboardShortcut("f", modifiers: [.shift, .option])
+                            .help("Format the file (⇧⌥F)")
+                            .accessibilityLabel("Format the file")
+                        Button { Task { await rename(languages) } } label: { Image(systemName: "character.cursor.ibeam") }
+                            .buttonStyle(.borderless)
+                            .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!)), modifiers: [])
+                            .help("Rename the symbol at the cursor everywhere (F2)")
+                            .accessibilityLabel("Rename symbol")
+                    }
                 }
                 if let editorProblem {
                     Text(verbatim: editorProblem)

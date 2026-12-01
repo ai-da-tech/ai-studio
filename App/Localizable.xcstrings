@@ -9297,6 +9297,96 @@
           }
         }
       }
+    },
+    "Format the file (⇧⌥F)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отформатировать файл (⇧⌥F)"
+          }
+        }
+      }
+    },
+    "Format the file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отформатировать файл"
+          }
+        }
+      }
+    },
+    "Rename the symbol at the cursor everywhere (F2)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовать символ под курсором везде (F2)"
+          }
+        }
+      }
+    },
+    "Rename symbol": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовать символ"
+          }
+        }
+      }
+    },
+    "Rename the symbol": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовать символ"
+          }
+        }
+      }
+    },
+    "Every use the language server knows of changes too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все места, о которых знает сервер языка, тоже изменятся."
+          }
+        }
+      }
+    },
+    "No language server runs for this file.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для этого файла не запущен сервер языка."
+          }
+        }
+      }
+    },
+    "This language's server can't rename.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер этого языка не умеет переименовывать."
+          }
+        }
+      }
+    },
+    "There is no symbol to rename here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь нет символа для переименования."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
