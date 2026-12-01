@@ -321,6 +321,11 @@ public actor DebugSession {
         } ?? []
     }
 
+    /// A request of the adapter's own, such as Flutter's `hotReload` and `hotRestart`.
+    public func custom(_ command: String, _ arguments: JSONValue = .object([:])) async throws {
+        _ = try await client.request(command, arguments, timeout: .seconds(120))
+    }
+
     /// Evaluates an expression in a frame, as the debug console does.
     public func evaluate(_ expression: String, frame: Int?) async throws -> String {
         var arguments: [String: JSONValue] = ["expression": .string(expression), "context": .string("repl")]

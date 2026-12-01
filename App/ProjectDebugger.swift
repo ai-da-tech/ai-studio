@@ -231,6 +231,14 @@ final class ProjectDebugger {
         locationChanged()
     }
 
+    static let hotReloadOnSaveKey = "flutter.hotReloadOnSave"
+
+    /// A Dart file saved: Flutter apps being debugged take a hot reload, unless turned off.
+    func saved(_ url: URL) {
+        guard url.pathExtension == "dart", UserDefaults.standard.object(forKey: Self.hotReloadOnSaveKey) as? Bool ?? true else { return }
+        for run in sessions where run.isLive && run.isFlutterApp { run.hotReload() }
+    }
+
     func show(_ run: DebugRun) {
         shownSessionID = run.id
         locationChanged()
@@ -263,6 +271,13 @@ final class DebugRun: Identifiable {
     /// How many times the program has stopped, so an agent's step can wait for the next stop.
     private(set) var stops = 0
     private var session: DebugSession?
+    /// The Dart VM service of a Dart or Flutter program, which DevTools connects to.
+    private(set) var vmServiceURI: String?
+    /// A Flutter app, started: it takes hot reload and hot restart.
+    private(set) var isFlutterApp = false
+    /// Whether the program runs on this Mac, where DevTools can open in the browser.
+    private(set) var isLocal = true
+    private var devTools: Process?
     /// Called when the place shown — the selected frame — changes.
     var changed: () -> Void = {}
 
@@ -292,6 +307,7 @@ final class DebugRun: Identifiable {
         append(String(localized: "Starting “\(configuration.name)”…") + "\n")
         Task {
             do {
+                isLocal = host is LocalHost
                 let session = try await DebugSession.start(configuration, on: host, onMac: host is LocalHost, breakpoints: breakpoints)
                 self.session = session
                 if state == .starting { state = .running }
@@ -310,19 +326,26 @@ final class DebugRun: Identifiable {
             let category = event.body["category"]?.stringValue
             if category != "telemetry", let text = event.body["output"]?.stringValue { append(text) }
         case "stopped":
-            let thread = event.body["threadId"]?.numberValue.map(Int.init)
+            let thread = event.body["threadId"]?.intValue
             state = .stopped(reason: event.body["description"]?.stringValue ?? event.body["reason"]?.stringValue ?? "")
             stops += 1
             await refresh(thread: thread)
         case "continued":
             state = .running
             clearStop()
+        case "dart.debuggerUris":
+            vmServiceURI = event.body["vmServiceUri"]?.stringValue
+        case "flutter.appStarted":
+            isFlutterApp = true
         case "terminated", "exited":
-            if event.name == "exited", let code = event.body["exitCode"]?.numberValue {
-                append(String(localized: "The program exited with status \(Int(code)).") + "\n")
+            if event.name == "exited", let code = event.body["exitCode"]?.intValue {
+                append(String(localized: "The program exited with status \(code).") + "\n")
             }
             if event.name == "terminated" {
                 state = .ended
+                isFlutterApp = false
+                devTools?.terminate()
+                devTools = nil
                 clearStop()
             }
         default:
@@ -440,7 +463,47 @@ final class DebugRun: Identifiable {
         Task { _ = try? await session.setBreakpoints(path, lines: lines) }
     }
 
+    /// Flutter's hot reload: the changed code goes into the running app, which keeps its state.
+    func hotReload() {
+        flutter("hotReload", String(localized: "Hot reload…"))
+    }
+
+    /// Flutter's hot restart: the app starts over with the changed code, losing its state.
+    func hotRestart() {
+        flutter("hotRestart", String(localized: "Hot restart…"))
+    }
+
+    private func flutter(_ command: String, _ note: String) {
+        guard let session, isFlutterApp else { return }
+        append(note + "\n")
+        Task {
+            do { try await session.custom(command) } catch { append(error.localizedDescription + "\n") }
+        }
+    }
+
+    /// DevTools for the program, in the browser: `dart devtools` connected to its VM service, kept until the
+    /// session ends.
+    func openDevTools() {
+        guard let vmServiceURI, isLocal else { return }
+        devTools?.terminate()
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/zsh")
+        // A login shell, so Flutter's dart is on the PATH as in Terminal.
+        process.arguments = ["-lc", "exec dart devtools \"$0\"", vmServiceURI]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            devTools = process
+            append(String(localized: "DevTools opens in the browser.") + "\n")
+        } catch {
+            append(error.localizedDescription + "\n")
+        }
+    }
+
     func stop() {
+        devTools?.terminate()
+        devTools = nil
         guard let session else {
             if isLive { state = .ended }
             return

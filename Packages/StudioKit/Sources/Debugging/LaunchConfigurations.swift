@@ -120,6 +120,28 @@ extension DebugConfiguration {
     }
 }
 
+extension DebugConfiguration {
+    /// A Dart or Flutter launch on a chosen device: Flutter's adapter refuses to pick one itself when several are
+    /// connected (this Mac and Chrome already are). Other configurations, and attaches, stay as they are.
+    public func on(flutterDevice device: String?) -> DebugConfiguration {
+        guard type == "dart", request == "launch", let device, !device.isEmpty, case .object(var fields) = arguments,
+              fields["deviceId"] == nil else { return self }
+        fields["deviceId"] = .string(device)
+        return DebugConfiguration(name: name, type: type, request: request, arguments: .object(fields), preLaunchTask: preLaunchTask, workspace: workspace)
+    }
+
+    /// The device a Flutter app on this Mac goes to without a choice, as its Run does: the desktop where the app
+    /// has a `macos` folder, Chrome for an app only for the web; nil leaves it to Flutter.
+    public static func defaultFlutterDevice(packageRoot: String) -> String? {
+        let manager = FileManager.default
+        func has(_ folder: String) -> Bool { manager.fileExists(atPath: (packageRoot as NSString).appendingPathComponent(folder)) }
+        guard manager.fileExists(atPath: (packageRoot as NSString).appendingPathComponent("pubspec.yaml")) else { return nil }
+        if has("macos") { return "macos" }
+        if has("web"), !has("android"), !has("ios") { return "chrome" }
+        return nil
+    }
+}
+
 /// A Dart file's package root by the layout every Dart package has: the folder above its last `lib`, `bin`,
 /// `test`, `integration_test`, `tool`, `benchmark` or `example` folder; the file's folder when it has none.
 func dartPackageRoot(_ folder: String) -> String {

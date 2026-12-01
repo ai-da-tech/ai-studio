@@ -430,3 +430,39 @@ import Testing
         try await Self.stops(configuration, file: folder + "/test/count_test.dart", line: 6, local: "count")
     }
 }
+
+/// A real Flutter app on this Mac's desktop under Flutter's adapter, as the editor's Debug starts it: it starts,
+/// takes a hot reload and a hot restart, and gives the VM service DevTools connects to. Slow (a macOS build), so
+/// only with `STUDIO_FLUTTER_APP=1`.
+@Suite struct FlutterAppDebugTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_FLUTTER_APP"] != nil), .timeLimit(.minutes(10)))
+    func aFlutterAppHotReloads() async throws {
+        let parent = FileManager.default.temporaryDirectory.appending(path: "flutter-app-\(UUID().uuidString)").path(percentEncoded: false)
+        try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: parent) }
+        let created = try await LocalHost().run("flutter create --platforms=macos --empty --project-name probe app", in: parent, timeout: .seconds(300))
+        #expect(created.status == 0, "\(created.output.suffix(800))")
+        let root = parent + "/app"
+        let entry = EntryPoint(line: 1, kind: .main, name: "main", language: .dart)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: root + "/lib", file: "main.dart"))
+            .on(flutterDevice: DebugConfiguration.defaultFlutterDevice(packageRoot: root))
+        #expect(configuration.arguments["deviceId"]?.stringValue == "macos")
+
+        let session = try await DebugSession.start(configuration, on: LocalHost(), onMac: true, breakpoints: [:])
+        var serviceURI: String?
+        var started = false
+        var console = ""
+        for await event in session.events {
+            if event.name == "output" { console += event.body["output"]?.stringValue ?? "" }
+            if event.name == "dart.debuggerUris" { serviceURI = event.body["vmServiceUri"]?.stringValue }
+            if event.name == "flutter.appStarted" { started = true }
+            if event.name == "terminated" { break }
+            if started && serviceURI != nil { break }
+        }
+        #expect(started, "\(console.suffix(1500))")
+        #expect(serviceURI?.hasPrefix("ws://") == true || serviceURI?.hasPrefix("http://") == true)
+        try await session.custom("hotReload")
+        try await session.custom("hotRestart")
+        await session.stop()
+    }
+}

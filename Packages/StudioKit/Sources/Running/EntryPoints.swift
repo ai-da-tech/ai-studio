@@ -153,7 +153,8 @@ extension EntryPoint {
             "if [ ! -f \"$root/pubspec.yaml\" ]; then root=$here; fi",
             "if [ \"$here\" = \"$root\" ]; then rel=\(RunConfiguration.quote(file)); else rel=\"${here#\"$root\"/}\"/\(RunConfiguration.quote(file)); fi",
             "cd \"$root\"",
-            "device=; case \"$(uname)\" in Darwin) [ -d macos ] && device='-d macos';; Linux) [ -d linux ] && device='-d linux';; esac",
+            // The device the user chose, else this computer's desktop where the app has it.
+            "device=; if [ -n \"${STUDIO_FLUTTER_DEVICE:-}\" ]; then device=\"-d $STUDIO_FLUTTER_DEVICE\"; else case \"$(uname)\" in Darwin) [ -d macos ] && device='-d macos';; Linux) [ -d linux ] && device='-d linux';; esac; fi",
             "if [ -z \"$device\" ] && [ -d web ] && [ ! -d android ] && [ ! -d ios ]; then device='-d chrome'; fi",
             "testDevice=; case \"$rel\" in integration_test/*) testDevice=$device;; esac",
             "if grep -qE '^[[:space:]]+sdk:[[:space:]]*flutter' pubspec.yaml 2>/dev/null; then \(flutter); else \(dart); fi",

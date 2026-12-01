@@ -131,6 +131,15 @@ private struct DebugToolbar: View {
                     .disabled(!run.isStopped)
                 control("arrow.up.to.line", "Step Out (⇧F8)", key: KeyEquivalent(Character(UnicodeScalar(NSF8FunctionKey)!)), modifiers: [.shift]) { run.step(.stepOut) }
                     .disabled(!run.isStopped)
+                if run.isFlutterApp {
+                    Divider().frame(height: 14)
+                    control("bolt.fill", "Hot Reload (⌥⌘R)", key: "r", modifiers: [.command, .option]) { run.hotReload() }
+                        .foregroundStyle(StudioColor.waiting)
+                    control("arrow.counterclockwise", "Hot Restart (⇧⌥⌘R)", key: "r", modifiers: [.command, .option, .shift]) { run.hotRestart() }
+                }
+                if run.vmServiceURI != nil, run.isLocal, run.isLive {
+                    control("wrench.and.screwdriver", "Open DevTools", key: nil) { run.openDevTools() }
+                }
                 control("stop.fill", "Stop (⌘F2)", key: KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!)), modifiers: [.command]) { run.stop() }
                     .disabled(!run.isLive)
                     .foregroundStyle(run.isLive ? StudioColor.failure : Color.secondary)

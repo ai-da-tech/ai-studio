@@ -142,15 +142,18 @@ final class OpenFiles {
     private(set) var contents: [URL: Content] = [:]
     /// Where the files are read from and saved to; set to the project's host when its page opens.
     var host: any ProjectHost = LocalHost()
+    /// Told of each file saved, such as for Flutter's hot reload.
+    var saved: (URL) -> Void = { _ in }
 
     func open(_ url: URL) {
         if !urls.contains(url) { urls.append(url) }
         guard contents[url] == nil else { return }
         let host = host
+        let saved: (URL) -> Void = { [weak self] in self?.saved($0) }
         Task {
             let read = await Self.read(url, from: host)
             contents[url] = switch read {
-            case .text(let text): .text(FileBuffer(url: url, text: text, host: host))
+            case .text(let text): .text(FileBuffer(url: url, text: text, host: host, didSave: saved))
             case .image(let data): NSImage(data: data).map { .image($0) } ?? .unreadable(String(localized: "The image can’t be read."))
             case .binary(let size): .binary(size: size)
             case .unreadable(let message): .unreadable(message)
@@ -207,12 +210,14 @@ final class FileBuffer {
     private(set) var savedText: String
     private(set) var errorMessage: String?
     private let host: any ProjectHost
+    private let didSave: (URL) -> Void
 
-    init(url: URL, text: String, host: any ProjectHost) {
+    init(url: URL, text: String, host: any ProjectHost, didSave: @escaping (URL) -> Void = { _ in }) {
         self.url = url
         self.text = text
         self.savedText = text
         self.host = host
+        self.didSave = didSave
     }
 
     var isDirty: Bool { text != savedText }
@@ -225,6 +230,7 @@ final class FileBuffer {
             try await host.write(Data(saving.utf8), to: url.path(percentEncoded: false))
             savedText = saving
             errorMessage = nil
+            didSave(url)
             return true
         } catch {
             errorMessage = error.localizedDescription
@@ -245,8 +251,19 @@ struct FileViewer: View {
     var editorLink: URL?
     /// Run, Debug, Release and Profile for an entry point of the file.
     var entryActions: ((EntryPoint) -> [EntryAction])?
+    /// The project's Flutter devices, for the device menu over a Flutter app's file.
+    var flutter: FlutterTargets?
     @State private var editorProblem: String?
     @State private var showsHistory = false
+
+    /// Where a Flutter app's file is: its package on this Mac, or its folder on another host when it imports Flutter.
+    private var flutterPlace: (folder: String, localRoot: URL?)? {
+        if files.host is LocalHost {
+            return flutterPackageRoot(of: url).map { ($0.path(percentEncoded: false), $0) }
+        }
+        guard case .text(let buffer)? = files.contents[url], buffer.text.contains("package:flutter/") else { return nil }
+        return (url.deletingLastPathComponent().path(percentEncoded: false), nil)
+    }
 
     /// The program's main of the file, else its first test or benchmark: what the bar over the file runs.
     private var entry: EntryPoint? {
@@ -258,7 +275,11 @@ struct FileViewer: View {
     var body: some View {
         VStack(spacing: 0) {
             if let entry, let actions = entryActions?(entry), !actions.isEmpty {
-                EntryBar(entry: entry, actions: actions)
+                EntryBar(entry: entry, actions: actions) {
+                    if let flutter, url.pathExtension == "dart", let place = flutterPlace {
+                        FlutterDeviceMenu(targets: flutter, folder: place.folder, host: files.host, localRoot: place.localRoot)
+                    }
+                }
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
             }
             HStack(spacing: 8) {
@@ -376,9 +397,10 @@ enum ExternalEditor {
 
 /// Over a file that can be run by itself — a program's main, a test: Run, Debug, Release and Profile, as
 /// go-runner puts them over a Go main.
-private struct EntryBar: View {
+private struct EntryBar<Trailing: View>: View {
     let entry: EntryPoint
     let actions: [EntryAction]
+    @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
         HStack(spacing: 6) {
@@ -395,6 +417,7 @@ private struct EntryBar: View {
                 .font(.caption.monospaced())
                 .foregroundStyle(.secondary)
             Spacer()
+            trailing()
         }
         .padding(.horizontal, 12)
         .frame(height: 32)

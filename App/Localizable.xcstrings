@@ -8557,6 +8557,176 @@
           }
         }
       }
+    },
+    " (simulator)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (симулятор)"
+          }
+        }
+      }
+    },
+    "Android in Android Studio": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android в Android Studio"
+          }
+        }
+      }
+    },
+    "Android in Android Studio (not installed)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android в Android Studio (не установлена)"
+          }
+        }
+      }
+    },
+    "Automatic": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматически"
+          }
+        }
+      }
+    },
+    "Automatic (desktop or Chrome)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматически (рабочий стол или Chrome)"
+          }
+        }
+      }
+    },
+    "DevTools opens in the browser.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DevTools открываются в браузере."
+          }
+        }
+      }
+    },
+    "Devices": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устройства"
+          }
+        }
+      }
+    },
+    "Hot Reload (⌥⌘R)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Горячая перезагрузка (⌥⌘R)"
+          }
+        }
+      }
+    },
+    "Hot Restart (⇧⌥⌘R)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Горячий перезапуск (⇧⌥⌘R)"
+          }
+        }
+      }
+    },
+    "Hot reload…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Горячая перезагрузка…"
+          }
+        }
+      }
+    },
+    "Hot restart…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Горячий перезапуск…"
+          }
+        }
+      }
+    },
+    "Look for Devices Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти устройства снова"
+          }
+        }
+      }
+    },
+    "Open DevTools": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть DevTools"
+          }
+        }
+      }
+    },
+    "Open the Native Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть нативный проект"
+          }
+        }
+      }
+    },
+    "The device Flutter runs and debugs the app on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устройство, на котором Flutter запускает и отлаживает приложение"
+          }
+        }
+      }
+    },
+    "iOS in Xcode": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS в Xcode"
+          }
+        }
+      }
+    },
+    "macOS in Xcode": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS в Xcode"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

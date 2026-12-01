@@ -271,7 +271,7 @@ struct ProjectView: View {
                 FileViewer(
                     url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url),
                     editorLink: EditorLink.url(path: url.path(percentEncoded: false), line: workspace.debugger.marks(for: url.path(percentEncoded: false)).executionLine, environment: project.environment),
-                    entryActions: { entryActions(url, $0) }
+                    entryActions: { entryActions(url, $0) }, flutter: workspace.flutter
                 )
             }
             if activeTab == .diff, let shown = workspace.changes.shown {
@@ -320,20 +320,28 @@ struct ProjectView: View {
         let file = url.lastPathComponent
         let folder = url.deletingLastPathComponent().path(percentEncoded: false)
         var actions: [EntryAction] = []
-        if let run = entry.runConfiguration(folder: folder, file: file) {
+        // A Flutter app goes to the device chosen over the file; debugging needs one named when several are there.
+        let device = url.pathExtension == "dart" ? workspace.flutter.chosen : nil
+        func onDevice(_ run: RunConfiguration) -> RunConfiguration {
+            device.map { run.setting([FlutterDevices.deviceVariable: $0]) } ?? run
+        }
+        if let run = entry.runConfiguration(folder: folder, file: file).map(onDevice) {
             actions.append(EntryAction(kind: .run, title: String(localized: "Run ‘\(entry.title)’"), symbol: "play.fill") { runs.run(run) })
         }
-        if let debug = DebugConfiguration.entry(entry, folder: folder, file: file) {
+        if var debug = DebugConfiguration.entry(entry, folder: folder, file: file) {
+            if url.pathExtension == "dart", entry.kind == .main {
+                debug = debug.on(flutterDevice: device ?? (project.environment.kind == .local ? DebugConfiguration.defaultFlutterDevice(packageRoot: debug.workspace) : nil))
+            }
             actions.append(EntryAction(kind: .debug, title: String(localized: "Debug ‘\(entry.title)’"), symbol: "ladybug.fill") {
                 runs.panelTab = .debug
                 runs.showsPanel = true
                 debugger.debug(debug)
             })
         }
-        if let release = entry.releaseConfiguration(folder: folder, file: file) {
+        if let release = entry.releaseConfiguration(folder: folder, file: file).map(onDevice) {
             actions.append(EntryAction(kind: .release, title: String(localized: "Run Release ‘\(entry.title)’"), symbol: "bolt.fill") { runs.run(release) })
         }
-        if let profile = entry.profileConfiguration(folder: folder, file: file) {
+        if let profile = entry.profileConfiguration(folder: folder, file: file).map(onDevice) {
             actions.append(EntryAction(kind: .profile, title: String(localized: "Profile ‘\(entry.title)’"), symbol: "speedometer") { runs.run(profile) })
         }
         return actions
@@ -344,6 +352,8 @@ struct ProjectView: View {
     private func loadRoots() async {
         let host = ProjectHosts.host(for: project)
         files.host = host
+        let debugger = workspace.debugger
+        files.saved = { debugger.saved($0) }
         var folders = ProjectHosts.folders(of: project)
         guard !folders.isEmpty else {
             fileRoots = []

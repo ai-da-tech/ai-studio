@@ -30,6 +30,8 @@ final class TaskWorkspace {
     let runs: ProjectRuns
     /// Its launch.json configurations, breakpoints and debug sessions.
     let debugger: ProjectDebugger
+    /// Where the project's Flutter apps run and debug.
+    let flutter: FlutterTargets
     /// What has changed in its repositories, read again after each agent's turn.
     let changes = ProjectChanges()
     private(set) var tasks: [ProjectTask] = []
@@ -66,6 +68,7 @@ final class TaskWorkspace {
         self.mcp = ProjectMCP(servers: project.mcpServers, workingDirectory: project.localFolders.first, vault: vault)
         self.runs = ProjectRuns(projectID: project.id)
         self.debugger = ProjectDebugger(projectID: project.id)
+        self.flutter = FlutterTargets(projectID: project.id)
         self.vault = vault
         Task { [weak self] in
             while !Task.isCancelled {
