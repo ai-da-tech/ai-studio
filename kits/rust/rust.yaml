@@ -1,0 +1,15 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: Rust for AI Studio
+description: The stable Rust toolchain; with the native kit for the linker and LLDB.
+provides: ["ai-studio-rust@1"]
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          - crates.io:443
+          - index.crates.io:443
+          - static.crates.io:443
+          - static.rust-lang.org:443

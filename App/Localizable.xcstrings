@@ -9007,6 +9007,26 @@
           }
         }
       }
+    },
+    "AI Studio's kits for the project's languages go into the sandbox when it is made. A sandbox made before has none of them: remove it and create it again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Наборы AI Studio для языков проекта ставятся в песочницу при её создании. В песочнице, созданной раньше, их нет: удалите её и создайте заново."
+          }
+        }
+      }
+    },
+    "Run and debug: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск и отладка: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

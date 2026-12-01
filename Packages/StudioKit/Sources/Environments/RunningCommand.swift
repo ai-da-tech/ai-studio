@@ -155,7 +155,9 @@ extension SandboxHost {
         let name = name
         return RunningCommand(
             executable: executable,
-            arguments: ["--no-input", "exec", "-t", name, "sh", "-lc", Shell.toolPath + "echo $$ > \(pidFile) && cd \(Shell.quote(folder)) && \(script)"],
+            // `-i`, not `-t`: without a terminal on this side, sbx 0.54 holds a `-t` exec's output back and gives
+            // up after 30 s ("inspect exec: context deadline exceeded"). Python prints at once all the same.
+            arguments: ["--no-input", "exec", "-i", name, "sh", "-lc", Shell.toolPath + "export PYTHONUNBUFFERED=1; echo $$ > \(pidFile) && cd \(Shell.quote(folder)) && \(script)"],
             environment: ["PATH": ProcessRunner.toolPath],
             remoteStop: {
                 let kill = "p=$(cat \(pidFile) 2>/dev/null) && { kill -TERM -- -$p 2>/dev/null || kill -TERM $p; sleep 2; kill -KILL -- -$p 2>/dev/null; }; rm -f \(pidFile)"

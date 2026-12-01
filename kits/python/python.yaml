@@ -1,0 +1,13 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: Python debugging for AI Studio
+description: debugpy where AI Studio's Python adapter looks for it, so the first debug session needn't fetch it.
+provides: ["ai-studio-python@1"]
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          - pypi.org:443
+          - files.pythonhosted.org:443

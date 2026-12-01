@@ -1,4 +1,4 @@
-import Environments
+@testable import Environments
 import Foundation
 import Store
 import Testing
@@ -49,4 +49,54 @@ func aLargeFileGoesIntoTheSandboxWhole() async throws {
     let path = "/tmp/studio-large-\(UUID().uuidString)/file.bin"
     try await host.write(data, to: path)
     #expect(try await host.read(path) == data)
+}
+
+/// The kits AI Studio carries are the repository's kits/, byte for byte (scripts/embed-kits.py).
+@Test func theCarriedKitsAreTheRepositorys() throws {
+    let kits = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../kits").standardized
+    let names = try FileManager.default.contentsOfDirectory(atPath: kits.path(percentEncoded: false)).filter { !$0.hasPrefix(".") }.sorted()
+    #expect(names == SandboxKits.files.keys.sorted())
+    #expect(Set(names) == Set(SandboxKits.all.map(\.name)))
+    for name in names {
+        for file in try FileManager.default.contentsOfDirectory(atPath: kits.appending(path: name).path(percentEncoded: false)) {
+            #expect(SandboxKits.files[name]?[file] == (try String(contentsOf: kits.appending(path: "\(name)/\(file)"), encoding: .utf8)), "\(name)/\(file) differs: run scripts/embed-kits.py")
+        }
+    }
+}
+
+@Test func aProjectGetsTheKitsItsFilesNeed() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "kits-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    for path in ["svc/go.mod", "web/package.json", "tools/crate/Cargo.toml", "node_modules/x/setup.py"] {
+        let file = root.appending(path: path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "".write(to: file, atomically: true, encoding: .utf8)
+    }
+    #expect(SandboxKits.needed(in: [root]).map(\.name) == ["go", "node", "native", "rust"])
+    let written = try SandboxKits.install(SandboxKits.needed(in: [root]), into: root.appending(path: "out"))
+    #expect(FileManager.default.fileExists(atPath: written[0].appending(path: "go.dockerfile").path(percentEncoded: false)))
+    #expect(!DockerSandboxes.pathWithoutDocker.split(separator: ":").contains { FileManager.default.isExecutableFile(atPath: "\($0)/docker") })
+}
+
+/// A project's sandbox made by AI Studio with the kits its files need, when `STUDIO_KIT_CREATE` is set: its
+/// toolchains are there, then it is removed.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_KIT_CREATE"] != nil), .timeLimit(.minutes(40)))
+func aProjectsSandboxComesWithItsKits() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "kit-project-\(UUID().uuidString.prefix(6))")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try "module probe\n\ngo 1.22\n".write(to: folder.appending(path: "go.mod"), atomically: true, encoding: .utf8)
+    try "print('hi')\n".write(to: folder.appending(path: "tool.py"), atomically: true, encoding: .utf8)
+    let database = try StudioDatabase()
+    var project = try database.projects.addLocal(folder: folder)
+    project.environment = .sandbox(kit: "shell")
+    let sandbox = ProjectSandbox(project: project)
+    try await sandbox.create()
+    do {
+        let tools = try await sandbox.exec(["sh", "-lc", "go version && dlv version | head -1 && ls /usr/local/lib/ai-studio"], timeout: .seconds(120))
+        #expect(tools.contains("go version") && tools.contains("Delve") && tools.contains("debugpy"), "\(tools)")
+    } catch {
+        Issue.record(error)
+    }
+    try await sandbox.remove()
 }

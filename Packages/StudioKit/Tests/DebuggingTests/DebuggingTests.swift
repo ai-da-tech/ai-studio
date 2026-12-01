@@ -659,3 +659,78 @@ extension LiveEditorDebugTests {
         #expect(values["name"]?.contains("ann") == true && values["count"] == "3", "\(values) \(output.suffix(800))")
     }
 }
+
+/// The editor's Debug inside a sandbox made with AI Studio's kits (`kits/`), for each language named in
+/// `STUDIO_KIT_LANGUAGES` (go, python, node, dotnet, rust, flutter) in the sandbox `STUDIO_KIT_SANDBOX`.
+@Suite(.serialized) struct LiveKitDebugTests {
+    struct Probe {
+        let folder: String
+        let file: String
+        let files: [String: String]
+        let setup: String?
+        let line: Int
+        let local: String
+        let value: String
+    }
+
+    static let probes: [String: Probe] = [
+        "go": Probe(folder: "/tmp/ais-kit/go", file: "main.go",
+                    files: ["main.go": "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tcount := 3\n\tfmt.Println(\"hello\", count)\n}\n", "go.mod": "module probe\n\ngo 1.22\n"],
+                    setup: nil, line: 7, local: "count", value: "3"),
+        "python": Probe(folder: "/tmp/ais-kit/python", file: "app.py",
+                        files: ["app.py": "def total(prices):\n    result = sum(prices)\n    return result\n\nif __name__ == '__main__':\n    print(total([3, 4]))\n"],
+                        setup: nil, line: 3, local: "result", value: "7"),
+        "node": Probe(folder: "/tmp/ais-kit/node", file: "sum.ts",
+                      files: ["sum.ts": "function total(items: number[]): number {\n  const sum = items.reduce((a, b) => a + b, 0);\n  return sum;\n}\nconsole.log(total([1, 2, 3]));\n"],
+                      setup: nil, line: 3, local: "sum", value: "6"),
+        "dotnet": Probe(folder: "/tmp/ais-kit/dotnet", file: "Program.cs",
+                        files: ["Program.cs": "var name = \"ann\";\nvar count = 3;\nConsole.WriteLine($\"{name} {count}\");\n"],
+                        setup: "dotnet new console -n Probe -o . --force >/dev/null && printf 'var name = \"ann\";\\nvar count = 3;\\nConsole.WriteLine($\"{name} {count}\");\\n' > Program.cs",
+                        line: 3, local: "count", value: "3"),
+        "c": Probe(folder: "/tmp/ais-kit/c", file: "main.cpp",
+                   files: ["main.cpp": "#include <cstdio>\n\nint main() {\n    int count = 3;\n    std::printf(\"%d\\n\", count);\n    return 0;\n}\n"],
+                   setup: nil, line: 5, local: "count", value: "3"),
+        "rust": Probe(folder: "/tmp/ais-kit/rust/src", file: "main.rs",
+                      files: [:], setup: "cd .. && cargo init --quiet --name probe . && printf 'fn main() {\\n    let count = 3;\\n    println!(\"{count}\");\\n}\\n' > src/main.rs",
+                      line: 3, local: "count", value: "3"),
+    ]
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_KIT_SANDBOX"] != nil), .timeLimit(.minutes(20)))
+    func eachLanguageDebugsInTheSandbox() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        let host = SandboxHost(name: environment["STUDIO_KIT_SANDBOX"]!)
+        let languages = (environment["STUDIO_KIT_LANGUAGES"] ?? "go").split(separator: ",").map(String.init)
+        for language in languages {
+            let probe = try #require(Self.probes[language], "no probe for \(language)")
+            _ = try await host.run("rm -rf /tmp/ais-kit/\(language) && mkdir -p \(probe.folder)", in: "/tmp", timeout: .seconds(30))
+            for (name, text) in probe.files { try await host.write(Data(text.utf8), to: probe.folder + "/" + name) }
+            if let setup = probe.setup {
+                let done = try await host.run(setup, in: probe.folder, timeout: .seconds(600))
+                #expect(done.status == 0, "\(language) setup: \(done.output.suffix(1000))")
+            }
+            let text = String(decoding: try await host.read(probe.folder + "/" + probe.file), as: UTF8.self)
+            let entry = try #require(EntryPoints.find(fileName: probe.file, text: text).first { $0.kind == .main }, "\(language): no entry")
+            let configuration = try #require(DebugConfiguration.entry(entry, folder: probe.folder, file: probe.file))
+            let session = try await DebugSession.start(configuration, on: host, onMac: false, breakpoints: [probe.folder + "/" + probe.file: [probe.line]])
+            var thread: Int?
+            var output = ""
+            for await event in session.events {
+                if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+                if event.name == "stopped", event.body["reason"]?.stringValue != "entry" { thread = event.body["threadId"]?.intValue; break }
+                if event.name == "terminated" { break }
+            }
+            guard let stopped = thread else {
+                Issue.record("\(language) never stopped: \(output.suffix(2000))")
+                await session.stop()
+                continue
+            }
+            let top = try #require(try await session.stackTrace(thread: stopped).first)
+            var values: [String: String] = [:]
+            for scope in try await session.scopes(frame: top.id) where !scope.expensive {
+                for variable in try await session.variables(scope.reference) where values[variable.name] == nil { values[variable.name] = variable.value }
+            }
+            #expect(top.line == probe.line && values[probe.local] == probe.value, "\(language): line \(top.line), \(values)")
+            await session.stop()
+        }
+    }
+}

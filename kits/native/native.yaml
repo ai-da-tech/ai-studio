@@ -1,0 +1,6 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: C, C++ and LLDB for AI Studio
+description: Clang to build C-family programs (and link Rust's) and LLDB's DAP server.
+provides: ["ai-studio-native@1"]

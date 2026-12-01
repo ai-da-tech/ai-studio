@@ -42,7 +42,15 @@ public enum DockerSandboxes {
     /// Runs `sbx` without prompts, with the tools' folders on its PATH.
     package static func run(_ arguments: [String], timeout: Duration = .seconds(120), input: Data? = nil, limit: Int = 50_000) async throws -> ProcessOutput {
         guard let executable else { throw Failure(output: String(localized: "Docker Sandboxes (sbx) isn’t installed on this Mac.")) }
-        return try await ProcessRunner.run(executable, ["--no-input"] + arguments, environment: ["PATH": ProcessRunner.toolPath], timeout: timeout, limit: limit, input: input)
+        return try await ProcessRunner.run(executable, ["--no-input"] + arguments, environment: ["PATH": pathWithoutDocker], timeout: timeout, limit: limit, input: input)
+    }
+
+    /// The tools' PATH without the folders that hold `docker`: with a docker CLI on its PATH, sbx builds a kit
+    /// with it and needs Docker Desktop running; without one it builds in its own builder sandbox.
+    static var pathWithoutDocker: String {
+        ProcessRunner.toolPath.split(separator: ":").filter { folder in
+            !FileManager.default.isExecutableFile(atPath: "\(folder)/docker")
+        }.joined(separator: ":")
     }
 
     /// Whether sbx keeps a secret for `service` (`anthropic`, `openai`…): names only, never values.
@@ -208,11 +216,16 @@ public struct ProjectSandbox: Sendable {
         }
         guard let main = folders.first else { throw DockerSandboxes.Failure(output: String(localized: "The project has no repository.")) }
         let isRepository = FileManager.default.fileExists(atPath: main.appending(path: ".git").path)
-        progress(String(localized: "Creating the sandbox…"))
+        // The languages' toolchains and debuggers, by the project's files; sbx builds them the first time.
+        let kits = SandboxKits.needed(in: folders)
+        let kitFolders = try SandboxKits.install(kits)
+        progress(kits.isEmpty ? String(localized: "Creating the sandbox…")
+                 : String(localized: "Creating the sandbox with \(kits.map(\.title).formatted(.list(type: .and)))… The first time takes a while."))
         try await DockerSandboxes.checked(
-            ["create", "--name", name, "--no-progress"] + (isRepository ? ["--clone"] : []) + [kit]
+            ["create", "--name", name, "--no-progress"] + (isRepository ? ["--clone"] : [])
+                + kitFolders.flatMap { ["--kit", $0.path(percentEncoded: false)] } + [kit]
                 + folders.map { $0.path(percentEncoded: false) },
-            timeout: .seconds(1800)
+            timeout: .seconds(3600)
         )
     }
 

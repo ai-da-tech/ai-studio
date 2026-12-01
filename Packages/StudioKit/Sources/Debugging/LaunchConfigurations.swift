@@ -211,6 +211,13 @@ extension DebugConfiguration {
         return DebugConfiguration(name: name, type: type, request: request, arguments: fill(arguments), preLaunchTask: preLaunchTask, workspace: workspace, prepare: prepare)
     }
 
+    /// The same configuration for another adapter type, such as GDB in place of LLDB on Linux.
+    func retyped(_ type: String) -> DebugConfiguration {
+        var fields = arguments.objectValue ?? [:]
+        fields["type"] = .string(type)
+        return DebugConfiguration(name: name, type: type, request: request, arguments: .object(fields), preLaunchTask: preLaunchTask, workspace: workspace, prepare: prepare)
+    }
+
     /// Where programs built for debugging go: a folder every host has.
     static let debugFolder = "/tmp/ai-studio-debug"
 

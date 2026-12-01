@@ -38,6 +38,8 @@ public enum DebugAdapters {
             return .stdio(command: pythonAdapter)
         case "lldb", "lldb-dap", "codelldb", "cppdbg", "swift":
             return .stdio(command: onMac ? "xcrun lldb-dap" : "lldb-dap")
+        case "gdb":
+            return .stdio(command: gdbAdapter)
         case "dart":
             return .stdio(command: dartAdapter(arguments))
         case "coreclr":
@@ -63,6 +65,20 @@ public enum DebugAdapters {
         return "sh -c '" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
+    /// The configurations LLDB debugs: C-family, Rust, Swift.
+    static let nativeTypes: Set<String> = ["lldb", "lldb-dap", "codelldb", "cppdbg", "swift"]
+
+    /// GDB's own DAP server (GDB 14 and later), which Linux hosts use for native programs: LLDB's server fails in
+    /// a sandbox's VM. Rust's pretty printers load from its toolchain when there is one.
+    static let gdbAdapter: String = {
+        let script = [
+            "root=$(rustc --print sysroot 2>/dev/null)",
+            "if [ -n \"$root\" ] && [ -d \"$root/lib/rustlib/etc\" ]; then exec gdb -q -i dap -iex 'set debuginfod enabled off' -iex \"add-auto-load-safe-path $root/lib/rustlib/etc\" --directory=\"$root/lib/rustlib/etc\"; fi",
+            "exec gdb -q -i dap -iex 'set debuginfod enabled off'",
+        ].joined(separator: "; ")
+        return "sh -c '" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }()
+
     /// debugpy's adapter under the project's Python — the nearest `.venv` or `venv` above the folder, as Run
     /// picks it — so the program it starts has the project's packages. Where that Python has no debugpy, a copy
     /// is installed once into `~/.cache/ai-studio/debugpy` for it.
@@ -70,7 +86,8 @@ public enum DebugAdapters {
         let script = [
             "py=python3; d=$(pwd)",
             "while [ \"$d\" != / ]; do for v in .venv venv; do if [ -x \"$d/$v/bin/python\" ]; then py=\"$d/$v/bin/python\"; break 2; fi; done; d=$(dirname \"$d\"); done",
-            "if ! \"$py\" -c 'import debugpy' 2>/dev/null; then cache=\"${XDG_CACHE_HOME:-$HOME/.cache}/ai-studio/debugpy\"; if [ ! -d \"$cache/debugpy\" ]; then \"$py\" -m pip install --quiet --disable-pip-version-check --target \"$cache\" debugpy >&2 || exit 1; fi; export PYTHONPATH=\"$cache${PYTHONPATH:+:$PYTHONPATH}\"; fi",
+            // A sandbox made with AI Studio's python kit has it in /usr/local/lib/ai-studio.
+            "if ! \"$py\" -c 'import debugpy' 2>/dev/null; then cache=\"${XDG_CACHE_HOME:-$HOME/.cache}/ai-studio/debugpy\"; [ -d /usr/local/lib/ai-studio/debugpy/debugpy ] && cache=/usr/local/lib/ai-studio/debugpy; if [ ! -d \"$cache/debugpy\" ]; then \"$py\" -m pip install --quiet --disable-pip-version-check --target \"$cache\" debugpy >&2 || exit 1; fi; export PYTHONPATH=\"$cache${PYTHONPATH:+:$PYTHONPATH}\"; fi",
             "exec \"$py\" -m debugpy.adapter",
         ].joined(separator: "; ")
         return "sh -c '" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"
@@ -86,6 +103,7 @@ public enum DebugAdapters {
         if let modern = JSDebug.types[type] { return modern }
         return switch type {
         case "lldb", "codelldb", "cppdbg", "swift": "lldb-dap"
+        case "gdb": "gdb"
         case "debugpy": "python"
         default: type
         }
@@ -113,10 +131,16 @@ public enum DebugAdapters {
                 }
             }
         case "lldb", "codelldb", "cppdbg", "swift":
+            // Turning ASLR off for the program fails in containers ("Sending vRun packet failed"); it only makes
+            // addresses repeat between runs, so it stays on unless the configuration says otherwise.
+            if configuration.request == "launch", fields["disableASLR"] == nil { fields["disableASLR"] = .bool(false) }
             // lldb-dap takes `env` as "NAME=value" strings.
             if let env = fields["env"]?.objectValue {
                 fields["env"] = .array(env.sorted { $0.key < $1.key }.map { .string("\($0.key)=\($0.value.stringValue ?? "")") })
             }
+        case "gdb":
+            // GDB's names: no LLDB commands or ASLR switch; `env` stays an object.
+            for key in ["initCommands", "preRunCommands", "disableASLR", "type"] { fields[key] = nil }
         case "dart":
             if fields["cwd"] == nil { fields["cwd"] = .string(configuration.workspace) }
         case let type where isJavaScript(type):
@@ -198,8 +222,11 @@ public enum JSDebug {
     static var serverCommand: String {
         let folder = "\"${XDG_CACHE_HOME:-$HOME/.cache}/ai-studio/js-debug-\(version)\""
         let server = "\(folder)/js-debug/src/dapDebugServer.js"
+        // A sandbox made with AI Studio's node kit has it in /usr/local/lib/ai-studio.
+        let kit = "/usr/local/lib/ai-studio/js-debug-\(version)/js-debug/src/dapDebugServer.js"
         return """
         command -v node >/dev/null || { echo "Node isn’t installed on this host; js-debug needs it." >&2; exit 1; }; \
+        [ -f \(kit) ] && exec node \(kit) 0 127.0.0.1; \
         [ -f \(server) ] || { echo "Fetching js-debug \(version)…"; mkdir -p \(folder) && curl -fsSL \(download) | tar -xz -C \(folder) || exit 1; }; \
         exec node \(server) 0 127.0.0.1
         """

@@ -92,6 +92,13 @@ public actor DebugSession {
         _ configuration: DebugConfiguration, on host: any ProjectHost, onMac: Bool, breakpoints: [String: [Int]]
     ) async throws -> DebugSession {
         var configuration = configuration
+        // Native programs on Linux go to GDB where it has its DAP server (14 and later): LLDB's server fails in
+        // a sandbox's VM, and GDB is Linux's own debugger.
+        if !onMac, DebugAdapters.nativeTypes.contains(configuration.type), configuration.request == "launch",
+           let probe = try? await host.run("gdb --version 2>/dev/null | head -1", in: "/", timeout: .seconds(20)),
+           let major = probe.output.firstMatch(of: /GNU gdb .*?\b(\d+)\.\d+/).flatMap({ Int($0.1) }), major >= 14 {
+            configuration = configuration.retyped("gdb")
+        }
         let start = try DebugAdapters.start(for: configuration, onMac: onMac)
         var server: RunningCommand?
         var serverLog = ""
@@ -317,7 +324,10 @@ public actor DebugSession {
     public func scopes(frame: Int) async throws -> [DebugScope] {
         try await client.request("scopes", .object(["frameId": .number(Double(frame))]))["scopes"]?.arrayValue?.compactMap { item in
             guard let name = item["name"]?.stringValue, let reference = item["variablesReference"]?.intValue else { return nil }
-            return DebugScope(name: name, reference: reference, expensive: item["expensive"] == .bool(true))
+            // Registers open only when asked, as VS Code does: reading them all can fail (GDB in a VM on an M4,
+            // whose SME registers the VM won't give) and they are seldom what is looked for.
+            let registers = item["presentationHint"]?.stringValue == "registers" || name == "Registers"
+            return DebugScope(name: name, reference: reference, expensive: item["expensive"] == .bool(true) || registers)
         } ?? []
     }
 

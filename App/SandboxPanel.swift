@@ -49,6 +49,17 @@ struct SandboxPanel: View {
             }
             .font(.caption.monospaced())
             .foregroundStyle(.secondary)
+            let kits = SandboxKits.needed(in: sandbox.hostFolders)
+            if !kits.isEmpty {
+                Label {
+                    Text("Run and debug: \(kits.map(\.title).formatted(.list(type: .and)))")
+                } icon: {
+                    Image(systemName: "hammer")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .help("AI Studio's kits for the project's languages go into the sandbox when it is made. A sandbox made before has none of them: remove it and create it again.")
+            }
             if let error {
                 Text(verbatim: error)
                     .font(.caption.monospaced())
