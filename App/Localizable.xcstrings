@@ -8047,6 +8047,106 @@
           }
         }
       }
+    },
+    "%@ has no agent @%@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В «%1$@» нет агента @%2$@."
+          }
+        }
+      }
+    },
+    "Adds a task to a project of AI Studio and gives it to one of its agents, who starts on it at once. Anything it wants to change asks you in AI Studio.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавляет задачу в проект AI Studio и отдаёт её агенту проекта — он сразу берётся за неё. Всё, что он захочет изменить, спросит у вас в AI Studio."
+          }
+        }
+      }
+    },
+    "Gave it to @%@ in %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отдано @%1$@ в «%2$@»."
+          }
+        }
+      }
+    },
+    "Give ${task} to ${agent} in ${project}": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отдать ${task} агенту ${agent} в ${project}"
+          }
+        }
+      }
+    },
+    "Give a Task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дать задачу"
+          }
+        }
+      }
+    },
+    "Give a Task to an Agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дать задачу агенту"
+          }
+        }
+      }
+    },
+    "Its handle without @, such as dev; the project’s first agent when left out.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя без @, например dev; если не указано — первый агент проекта."
+          }
+        }
+      }
+    },
+    "Task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задача"
+          }
+        }
+      }
+    },
+    "That project is gone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этого проекта больше нет."
+          }
+        }
+      }
+    },
+    "What should be done?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что нужно сделать?"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -51,6 +51,31 @@
           }
         }
       }
+    },
+    "Give a task in ${applicationName}": {
+      "localizations": {
+        "ru": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Дай задачу в ${applicationName}",
+              "Поставь задачу в ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Give a task to ${project} in ${applicationName}": {
+      "localizations": {
+        "ru": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Дай задачу проекту ${project} в ${applicationName}"
+            ]
+          }
+        }
+      }
     }
   }
 }

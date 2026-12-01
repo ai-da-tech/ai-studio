@@ -29,6 +29,8 @@ struct StudioShortcuts: AppShortcutsProvider {
                     shortTitle: "Ask", systemImageName: "sparkle")
         AppShortcut(intent: RunAutomationIntent(), phrases: ["Run an automation in \(.applicationName)", "Run \(\.$automation) in \(.applicationName)"],
                     shortTitle: "Run Automation", systemImageName: "bolt")
+        AppShortcut(intent: GiveTaskIntent(), phrases: ["Give a task in \(.applicationName)", "Give a task to \(\.$project) in \(.applicationName)"],
+                    shortTitle: "Give a Task", systemImageName: "person.badge.plus")
     }
 }
 
@@ -117,5 +119,81 @@ struct RunAutomationIntent: AppIntent {
         }
         await automations.runFromShortcut(found)
         return .result(dialog: IntentDialog(stringLiteral: String(localized: "Started “\(found.name)”.")))
+    }
+}
+
+/// A project, as Shortcuts lists and picks them.
+struct ProjectEntity: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Project"
+    static let defaultQuery = ProjectQuery()
+
+    let id: UUID
+    let name: String
+
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+}
+
+struct ProjectQuery: EntityQuery {
+    @MainActor
+    func entities(for identifiers: [UUID]) async throws -> [ProjectEntity] {
+        all().filter { identifiers.contains($0.id) }
+    }
+
+    @MainActor
+    func suggestedEntities() async throws -> [ProjectEntity] { all() }
+
+    @MainActor
+    private func all() -> [ProjectEntity] {
+        (AppDelegate.current?.projects.projects ?? []).map { ProjectEntity(id: $0.id, name: $0.name) }
+    }
+}
+
+/// The agents' handles of every project, for the agent's menu.
+struct AgentHandles: DynamicOptionsProvider {
+    @MainActor
+    func results() async throws -> [String] {
+        guard let delegate = AppDelegate.current else { return [] }
+        var seen = Set<String>()
+        return delegate.projects.projects.flatMap { delegate.workspaces.workspace(for: $0).agents.map(\.id) }.filter { seen.insert($0).inserted }
+    }
+}
+
+/// Gives a project's agent a new task, as "Hand Off…" in the app does: it starts at once, and what it wants to
+/// change asks in AI Studio's Inbox.
+struct GiveTaskIntent: AppIntent {
+    static let title: LocalizedStringResource = "Give a Task to an Agent"
+    static let description = IntentDescription("Adds a task to a project of AI Studio and gives it to one of its agents, who starts on it at once. Anything it wants to change asks you in AI Studio.")
+    static let openAppWhenRun = false
+
+    @Parameter(title: "Task", requestValueDialog: "What should be done?")
+    var task: String
+
+    @Parameter(title: "Project")
+    var project: ProjectEntity
+
+    @Parameter(title: "Agent", description: "Its handle without @, such as dev; the project’s first agent when left out.", optionsProvider: AgentHandles())
+    var agent: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Give \(\.$task) to \(\.$agent) in \(\.$project)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard let delegate = AppDelegate.current, let found = delegate.projects.project(project.id) else {
+            throw QuickAskFailure(String(localized: "That project is gone."))
+        }
+        let workspace = delegate.workspaces.workspace(for: found)
+        let handle = agent?.trimmingCharacters(in: CharacterSet(charactersIn: "@ "))
+        guard let profile = handle.flatMap({ handle in workspace.agents.first { $0.id == handle } }) ?? (handle == nil || handle == "" ? workspace.agents.first : nil) else {
+            throw QuickAskFailure(String(localized: "\(found.name) has no agent @\(handle ?? "").") )
+        }
+        let text = task.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = text.split(separator: "\n").first.map { String($0.prefix(100)) } ?? text
+        guard let created = workspace.create(title: title, details: text) else {
+            throw QuickAskFailure(workspace.errorMessage ?? String(localized: "The task couldn’t be made."))
+        }
+        workspace.handOff(created, to: profile, note: text)
+        return .result(dialog: IntentDialog(stringLiteral: String(localized: "Gave it to @\(profile.id) in \(found.name).")))
     }
 }
