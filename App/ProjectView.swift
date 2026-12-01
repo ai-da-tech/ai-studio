@@ -20,6 +20,7 @@ struct ProjectView: View {
     let edit: () -> Void
     let newTask: () -> Void
     @State private var panel = Panel.files
+    @State private var showsNetwork = false
     @State private var files = OpenFiles()
     /// The repositories' folders on the project's host, as the file panel shows them.
     @State private var fileRoots: [URL] = []
@@ -105,6 +106,13 @@ struct ProjectView: View {
             }
             .frame(height: 36)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                .sheet(isPresented: $showsNetwork) {
+                    if let sandbox = project.networkSandbox {
+                        SandboxNetworkSheet(sandbox: sandbox, watch: workspace.network) { showsNetwork = false }
+                    }
+                }
+            SandboxApprovalBar(watch: workspace.network) { showsNetwork = true }
+            Rectangle().fill(.clear).frame(height: 0)
                 .confirmationDialog(closingTitle, isPresented: Binding(get: { !closing.isEmpty }, set: { if !$0 { closing = [] } })) {
                     Button(closing.count > 1 ? "Save All" : "Save") {
                         let saving = closing
@@ -141,6 +149,8 @@ struct ProjectView: View {
             #if DEBUG
             // `-StudioMode editor` opens in that mode, for screenshots.
             if let forced = UserDefaults.standard.string(forKey: "StudioMode").flatMap(Mode.init) { mode = forced }
+            // `-StudioNetwork YES` opens the sandbox's network window.
+            if UserDefaults.standard.bool(forKey: "StudioNetwork") { showsNetwork = true }
             #endif
         }
         .onChange(of: project.id) { mode = Mode(rawValue: UserDefaults.standard.string(forKey: Mode.key(project.id)) ?? "") ?? .agents }
@@ -424,7 +434,7 @@ struct ProjectView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         EnvironmentCard(project: project, projects: projects)
                         if project.environment.kind == .sandbox {
-                            SandboxPanel(project: project)
+                            SandboxPanel(project: project, waiting: workspace.network.approvals.count) { showsNetwork = true }
                         }
                         ChipGroup(title: "Agents", items: project.team.isEmpty ? project.agentIDs.map { "@\($0)" } : project.team.map { "@\($0.handle)" + ($0.isCoordinator ? " ★" : "") }, empty: "No agents")
                         MCPStatusList(servers: project.mcpServers, mcp: workspace.mcp)

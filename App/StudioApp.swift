@@ -149,6 +149,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             configured.team[0].priceInput = 1.25
             configured.team[0].priceOutput = 10
         }
+        // `-StudioDemoSandbox <name>` runs the demo project in that sbx sandbox, to check its network views.
+        if UserDefaults.standard.string(forKey: "StudioDemoSandbox") != nil { configured.environment = .sandbox(kit: "shell") }
         configured.taskSources = [
             TaskSourceConfig(kind: .githubIssues(repository: "ai-da-tech/ai-studio"), labels: ["ai-studio"], handTo: "dev"),
             TaskSourceConfig(kind: .githubPullRequests(repository: "ai-da-tech/ai-studio", waitingFor: .review), handTo: "review"),

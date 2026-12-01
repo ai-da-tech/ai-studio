@@ -44,6 +44,8 @@ final class TaskWorkspace {
     private let store: TaskStore?
     let vault: any SecretVault
     private var syncLoop: Task<Void, Never>?
+    /// The sandbox's blocked requests waiting for the user, when the project runs in one.
+    let network = SandboxNetworkWatch()
     private var sessions: [ProjectTask.ID: AgentSession] = [:]
     private var watched: Set<ProjectTask.ID> = []
     /// Reports for `@lead` that wait while it is busy, by goal.
@@ -65,6 +67,17 @@ final class TaskWorkspace {
         self.runs = ProjectRuns(projectID: project.id)
         self.debugger = ProjectDebugger(projectID: project.id)
         self.vault = vault
+        Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                self.network.sandbox = self.project.networkSandbox
+                #if DEBUG
+                if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.string(forKey: "StudioDemoSandbox") == nil { return }
+                #endif
+                await self.network.refresh()
+                try? await Task.sleep(for: SandboxNetworkWatch.interval)
+            }
+        }
         guard let store else { return }
         // The demo's sample tasks show as running, with nobody behind them.
         if !UserDefaults.standard.bool(forKey: "StudioDemo") { _ = try? store.interruptRunning(in: project.id) }

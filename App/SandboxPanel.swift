@@ -7,6 +7,9 @@ import SwiftUI
 /// and the actions that fit — start the daemon, create, start, stop or remove the sandbox.
 struct SandboxPanel: View {
     let project: Project
+    /// Blocked requests waiting for an answer.
+    var waiting = 0
+    var openNetwork: () -> Void = {}
     @State private var daemon: DockerSandboxes.Status?
     @State private var state: ProjectSandbox.State?
     @State private var busy: String?
@@ -32,6 +35,17 @@ struct SandboxPanel: View {
             HStack(spacing: 14) {
                 Label { Text(verbatim: sandbox.name) } icon: { Image(systemName: "shippingbox") }
                 Label { Text(verbatim: sandbox.kit) } icon: { Image(systemName: "puzzlepiece.extension") }
+                Spacer()
+                Button(action: openNetwork) {
+                    Label {
+                        Text(waiting > 0 ? "Network · \(waiting) waiting" : "Network")
+                    } icon: {
+                        Image(systemName: waiting > 0 ? "network.badge.shield.half.filled" : "network")
+                    }
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(waiting > 0 ? StudioColor.waiting : StudioColor.accent)
+                .help("What the sandbox may reach, and what it tried")
             }
             .font(.caption.monospaced())
             .foregroundStyle(.secondary)
