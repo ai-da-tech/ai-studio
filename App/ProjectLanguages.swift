@@ -64,6 +64,7 @@ final class ProjectLanguages {
         }
         language.open = { [weak self] location in self?.reveal(location.path, location.line) }
         language.fixes = { [weak self] line, character in await self?.fixes(path, line: line, character: character) ?? [] }
+        language.sync = { [weak self] text in await self?.sync(url, text: text) }
         // Linters beside it, such as Ruff for Python: their problems only.
         for linter in LanguageServerSpec.linters(for: url.lastPathComponent) {
             let lint = self.server(linter, for: path)
@@ -76,6 +77,16 @@ final class ProjectLanguages {
             await server.open(path, languageID: languageID, text: text)
         }
         return language
+    }
+
+    /// Sends the text now and waits until the servers have it, before a question about it.
+    func sync(_ url: URL, text: String) async {
+        let path = url.path(percentEncoded: false)
+        guard editors[path] != nil, sent[path] != text, let (spec, _) = LanguageServerSpec.forFile(url.lastPathComponent) else { return }
+        sent[path] = text
+        for each in [spec] + LanguageServerSpec.linters(for: url.lastPathComponent) {
+            await server(each, for: path).value?.change(path, text: text)
+        }
     }
 
     /// The editor's text changed; a moment's pause has passed.

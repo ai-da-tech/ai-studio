@@ -89,6 +89,9 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     public var hover: (Int, Int) async -> String? = { _, _ in nil }
     /// Fixes for what is at a 0-based line and column: their titles, and what applies each.
     public var fixes: (Int, Int) async -> [EditorFix] = { _, _ in [] }
+    /// Brings the server up to the editor's text before a question: typing sends it only after a pause, and a
+    /// completion asked on the old text answers for the old text.
+    public var sync: (String) async -> Void = { _ in }
     /// Opens a definition, in this file or another.
     public var open: (EditorLocation) -> Void = { _ in }
     /// The file's problems; underlined, and marked by their lines through `marks`.
@@ -115,6 +118,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     public func showFixesAtCursor() {
         guard let controller, let cursor, let offset = controller.cursorPositions.first?.range.location else { return }
         Task {
+            await sync(controller.text)
             let found = await fixes(cursor.line, cursor.character)
             let menu = NSMenu()
             if found.isEmpty {
@@ -151,6 +155,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         let here = problems.filter { problem in
             (problem.start.line, problem.start.character) <= (line, character) && (line, character) <= (problem.end.line, max(problem.end.character, problem.start.character + 1))
         }.map(\.message)
+        await sync(controller.text)
         let said = await hover(line, character)
         let parts = here + [said].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: "\n\n—\n\n")
@@ -166,6 +171,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         let offset = min(cursorPosition.range.location, text.length)
         let start = Self.wordStart(in: text, before: offset)
         let (line, character) = Self.lineAndCharacter(of: offset, in: text)
+        await sync(textView.text)
         offered = await complete(line, character)
         anchor = start
         let items = filtered(prefix: text.substring(with: NSRange(location: start, length: offset - start)))
@@ -246,6 +252,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     public func queryLinks(forRange range: NSRange, textView: TextViewController) async -> [JumpToDefinitionLink]? {
         controller = textView
         let (line, character) = Self.lineAndCharacter(of: range.location, in: textView.text as NSString)
+        await sync(textView.text)
         let found = await define(line, character)
         guard !found.isEmpty else { return nil }
         return found.map { location in

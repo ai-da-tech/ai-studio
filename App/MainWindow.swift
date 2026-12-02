@@ -321,8 +321,24 @@ private struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Color.clear.frame(height: 44)
-            SidebarBrand(hide: hide)
+            // The top row beside the window's buttons: the round glass button that hides the panel, as Photos has.
+            HStack {
+                Spacer()
+                Button(action: hide) {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 15, weight: .medium))
+                        .frame(width: 34, height: 34)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: Circle())
+                .help("Hide the sidebar (⌃⌘S)")
+                .accessibilityLabel("Hide the sidebar")
+            }
+            .padding(.top, 6)
+            .padding(.trailing, 10)
+            .frame(height: 46, alignment: .top)
+            SidebarBrand()
             List(selection: Binding($selection)) {
                 Section {
                     row(.inbox)
@@ -587,7 +603,6 @@ private struct ActivityCard: View {
 
 /// The product's name atop the sidebar: by day on a card of the ai-da sky, by night plain, as JetBrains' own.
 private struct SidebarBrand: View {
-    let hide: () -> Void
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -606,13 +621,6 @@ private struct SidebarBrand: View {
             Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                 .font(.caption2)
                 .foregroundStyle(onSky ? AnyShapeStyle(.white.opacity(0.75)) : AnyShapeStyle(.tertiary))
-            Button(action: hide) {
-                Image(systemName: "sidebar.left")
-                    .foregroundStyle(onSky ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
-            }
-            .buttonStyle(.borderless)
-            .help("Hide the sidebar (⌃⌘S)")
-            .accessibilityLabel("Hide the sidebar")
         }
         .padding(.horizontal, onSky ? 12 : 16)
         .padding(.vertical, onSky ? 11 : 0)

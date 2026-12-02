@@ -60,15 +60,6 @@ struct ProjectView: View {
                 }
                 Spacer(minLength: 8)
                 HStack(spacing: 8) {
-                    Picker("Mode", selection: $mode) {
-                        Label("Agents", systemImage: "person.2").tag(Mode.agents)
-                        Label("Editor", systemImage: "chevron.left.forwardslash.chevron.right").tag(Mode.editor)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelStyle(.iconOnly)
-                    .labelsHidden()
-                    .fixedSize()
-                    .help("Agents: tasks and the chat with agents. Editor: files, runs and the debugger.")
                     RunControls(runs: workspace.runs)
                     DebugControls(debugger: workspace.debugger, runs: workspace.runs)
                     ControlGroupBox {
@@ -146,7 +137,8 @@ struct ProjectView: View {
         #if DEBUG
         // `-StudioOpenFile <path in the project>` opens that file's tab, for screenshots.
         .onAppear {
-            mode = Mode(rawValue: UserDefaults.standard.string(forKey: Mode.key(project.id)) ?? "") ?? .agents
+            // The Agents/Editor switch went (2026-12-02): a project shows its tasks, files open beside them.
+            mode = .agents
             #if DEBUG
             // `-StudioMode editor` opens in that mode, for screenshots.
             if let forced = UserDefaults.standard.string(forKey: "StudioMode").flatMap(Mode.init) { mode = forced }
@@ -154,7 +146,7 @@ struct ProjectView: View {
             if UserDefaults.standard.bool(forKey: "StudioNetwork") { showsNetwork = true }
             #endif
         }
-        .onChange(of: project.id) { mode = Mode(rawValue: UserDefaults.standard.string(forKey: Mode.key(project.id)) ?? "") ?? .agents }
+        .onChange(of: project.id) { mode = .agents }
         .onChange(of: mode) { _, mode in
             UserDefaults.standard.set(mode.rawValue, forKey: Mode.key(project.id))
             // The Editor has no tasks tab: show an open file if there is one.
