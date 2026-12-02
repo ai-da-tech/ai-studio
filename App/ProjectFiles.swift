@@ -302,10 +302,16 @@ struct FileViewer: View {
     /// Previewed files shown as their source, to edit.
     @State private var sourceShown: Set<URL> = []
 
-    /// Markdown shows as a page first; its source is a switch away.
-    private var isPreviewable: Bool {
-        ["md", "markdown", "mdown", "mkd"].contains(url.pathExtension.lowercased())
+    private enum Preview { case markdown, swagger }
+
+    /// Markdown and Swagger/OpenAPI descriptions show as pages first; their source is a switch away.
+    private var preview: Preview? {
+        if ["md", "markdown", "mdown", "mkd"].contains(url.pathExtension.lowercased()) { return .markdown }
+        if let text = files.buffer(url)?.text, OpenAPISpec.isSpec(fileName: url.lastPathComponent, text: text) { return .swagger }
+        return nil
     }
+
+    private var isPreviewable: Bool { preview != nil }
 
     /// The file as its language's formatter has it, in the editor: Undo takes it back.
     private func format(_ languages: ProjectLanguages) async {
@@ -467,8 +473,10 @@ struct FileViewer: View {
             switch files.contents[url] {
             case nil:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .text(let buffer)? where isPreviewable && !sourceShown.contains(url):
+            case .text(let buffer)? where preview == .markdown && !sourceShown.contains(url):
                 MarkdownPreview(text: buffer.text, file: url, host: files.host, open: openFile)
+            case .text(let buffer)? where preview == .swagger && !sourceShown.contains(url):
+                SwaggerPreview(text: buffer.text, file: url)
             case .text(let buffer)?:
                 CodeEditorView(text: Binding(get: { buffer.text }, set: { buffer.text = $0 }), url: url, marks: marks,
                                language: languages?.editor(for: url, text: buffer.text))

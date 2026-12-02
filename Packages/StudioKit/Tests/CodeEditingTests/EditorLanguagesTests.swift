@@ -59,3 +59,20 @@ func filesGetTheirLanguage(path: String, expected: String) {
         #expect(html.contains("<img src=\"img/logo.png\" alt=\"logo\">"))
     }
 }
+
+@Suite struct OpenAPISpecTests {
+    @Test func knowsDescriptionsByTheirStart() {
+        #expect(OpenAPISpec.isSpec(fileName: "api.yaml", text: "# Users\nopenapi: 3.1.0\ninfo:\n  title: Users\n"))
+        #expect(OpenAPISpec.isSpec(fileName: "swagger.yml", text: "swagger: \"2.0\"\n"))
+        #expect(OpenAPISpec.isSpec(fileName: "api.json", text: "{\n  \"openapi\": \"3.0.3\",\n  \"info\": {}\n}"))
+        #expect(!OpenAPISpec.isSpec(fileName: "config.yaml", text: "name: app\nopenapi_enabled: true\n"))
+        #expect(!OpenAPISpec.isSpec(fileName: "package.json", text: "{\"name\": \"x\"}"))
+        #expect(!OpenAPISpec.isSpec(fileName: "notes.md", text: "openapi: 3"))
+    }
+
+    @Test func theDescriptionCantCloseTheScript() {
+        let page = OpenAPISpec.page("openapi: 3.0.0\ninfo:\n  description: \"</script><b>\"\n", fileName: "api.yaml", bundle: "var SwaggerUIBundle;", css: "")
+        #expect(!page.contains("\"</script><b>"))
+        #expect(page.contains("application/yaml"))
+    }
+}
