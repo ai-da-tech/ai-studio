@@ -297,12 +297,16 @@ struct ProjectView: View {
             if case .file(let url) = activeTab {
                 FileViewer(
                     url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url),
-                    editorLink: EditorLink.url(path: url.path(percentEncoded: false), line: workspace.debugger.marks(for: url.path(percentEncoded: false)).executionLine, environment: project.environment),
-                    entryActions: { entryActions(url, $0) }, flutter: workspace.flutter, languages: workspace.languages
+                    editorTarget: EditorTarget(path: url.path(percentEncoded: false), line: workspace.debugger.marks(for: url.path(percentEncoded: false)).executionLine, environment: project.environment),
+                    entryActions: { entryActions(url, $0) }, flutter: workspace.flutter, languages: workspace.languages,
+                    openFile: { file in
+                        files.open(file)
+                        activeTab = .file(file)
+                    }
                 )
             }
             if activeTab == .diff, let shown = workspace.changes.shown {
-                DiffView(shown: shown, editorLink: shown.file.kind == .deleted ? nil : EditorLink.url(
+                DiffView(shown: shown, editorTarget: shown.file.kind == .deleted ? nil : EditorTarget(
                     path: (shown.root as NSString).appendingPathComponent(shown.file.path),
                     line: shown.diff?.lines.first { $0.kind == .added }?.newNumber, environment: project.environment
                 ), open: shown.file.kind == .deleted ? nil : {

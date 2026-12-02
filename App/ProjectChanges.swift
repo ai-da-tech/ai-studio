@@ -269,8 +269,8 @@ struct ChangesPanel: View {
 /// A file's diff against HEAD: removed lines red, added green, each with its old and new numbers.
 struct DiffView: View {
     let shown: ProjectChanges.Shown
-    /// ai-editor at the first changed line.
-    let editorLink: URL?
+    /// The file at its first changed line, for the editor chosen in Settings.
+    let editorTarget: EditorTarget?
     let open: (() -> Void)?
     var changes: ProjectChanges?
     /// Sends a note about the file to the task's agent; nil without a task to send it to, or while it works.
@@ -315,11 +315,7 @@ struct DiffView: View {
                             .help("Open File")
                             .accessibilityLabel("Open File")
                     }
-                    if let editorLink {
-                        Button { editorProblem = ExternalEditor.open(editorLink) } label: { Image(systemName: "chevron.left.forwardslash.chevron.right") }
-                            .help("Open in ai-editor")
-                            .accessibilityLabel("Open in ai-editor")
-                    }
+                    ExternalEditorButton(target: editorTarget, problem: $editorProblem)
                     if changes != nil, let sendBack {
                         Button { writesNote = true } label: { Image(systemName: "arrowshape.turn.up.left") }
                             .help("Send back: ask the task’s agent to change this file")

@@ -287,8 +287,8 @@ struct FileViewer: View {
     let files: OpenFiles
     /// Breakpoints and the debugger's stop in this file.
     var marks: DebugMarks?
-    /// Opens the file in ai-editor; nil where it can't reach the file, as in a sandbox.
-    var editorLink: URL?
+    /// The file for the editor chosen in Settings → Editor.
+    var editorTarget: EditorTarget?
     /// Run, Debug, Release and Profile for an entry point of the file.
     var entryActions: ((EntryPoint) -> [EntryAction])?
     /// The project's Flutter devices, for the device menu over a Flutter app's file.
@@ -297,6 +297,15 @@ struct FileViewer: View {
     var languages: ProjectLanguages?
     @State private var editorProblem: String?
     @State private var showsHistory = false
+    /// Opens another of the project's files in its tab, as a link in a Markdown page does.
+    var openFile: (URL) -> Void = { _ in }
+    /// Previewed files shown as their source, to edit.
+    @State private var sourceShown: Set<URL> = []
+
+    /// Markdown shows as a page first; its source is a switch away.
+    private var isPreviewable: Bool {
+        ["md", "markdown", "mdown", "mkd"].contains(url.pathExtension.lowercased())
+    }
 
     /// The file as its language's formatter has it, in the editor: Undo takes it back.
     private func format(_ languages: ProjectLanguages) async {
@@ -402,6 +411,19 @@ struct FileViewer: View {
                         .lineLimit(1)
                 }
                 Spacer()
+                if isPreviewable {
+                    Picker("View", selection: Binding(
+                        get: { sourceShown.contains(url) },
+                        set: { if $0 { sourceShown.insert(url) } else { sourceShown.remove(url) } }
+                    )) {
+                        Image(systemName: "eye").tag(false).help("Preview")
+                        Image(systemName: "pencil").tag(true).help("Edit the source")
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .controlSize(.small)
+                }
                 Button { showsHistory = true } label: { Image(systemName: "clock.arrow.circlepath") }
                     .buttonStyle(.borderless)
                     .help("History: the commits that changed this file")
@@ -413,16 +435,7 @@ struct FileViewer: View {
                     // `-StudioHistory YES` opens the open file's history, for screenshots.
                     .task { if UserDefaults.standard.bool(forKey: "StudioHistory") { try? await Task.sleep(for: .seconds(1)); showsHistory = true } }
                     #endif
-                if let editorLink {
-                    Button {
-                        editorProblem = ExternalEditor.open(editorLink)
-                    } label: {
-                        Image(systemName: "chevron.left.forwardslash.chevron.right")
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Open in ai-editor")
-                    .accessibilityLabel("Open in ai-editor")
-                }
+                ExternalEditorButton(target: editorTarget, problem: $editorProblem)
                 if let buffer = files.buffer(url) {
                     Button("Save") { Task { await buffer.save() } }
                         .controlSize(.small)
@@ -454,6 +467,8 @@ struct FileViewer: View {
             switch files.contents[url] {
             case nil:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .text(let buffer)? where isPreviewable && !sourceShown.contains(url):
+                MarkdownPreview(text: buffer.text, file: url, host: files.host, open: openFile)
             case .text(let buffer)?:
                 CodeEditorView(text: Binding(get: { buffer.text }, set: { buffer.text = $0 }), url: url, marks: marks,
                                language: languages?.editor(for: url, text: buffer.text))
@@ -482,18 +497,6 @@ struct FileViewer: View {
         let path = url.path(percentEncoded: false)
         let base = root.path(percentEncoded: false)
         return path.hasPrefix(base) ? String(path.dropFirst(base.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/")) : path
-    }
-}
-
-/// ai-editor, the code editor next door (Gram), reached through its `gram://` links.
-enum ExternalEditor {
-    /// Opens the link; says why not when no app takes `gram://` links.
-    @MainActor static func open(_ link: URL) -> String? {
-        guard NSWorkspace.shared.urlForApplication(toOpen: link) != nil else {
-            return String(localized: "ai-editor isn’t installed: no app opens gram:// links.")
-        }
-        NSWorkspace.shared.open(link)
-        return nil
     }
 }
 

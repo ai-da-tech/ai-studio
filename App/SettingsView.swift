@@ -306,7 +306,9 @@ private struct EditorSettingsView: View {
     @AppStorage(EditorSettings.Key.bracketEmphasis) private var bracketEmphasis = EditorSettings.Defaults.bracketEmphasis
     @AppStorage(ProjectDebugger.hotReloadOnSaveKey) private var hotReloadOnSave = true
     @AppStorage(EditorSettings.Key.formatOnSave) private var formatOnSave = false
+    @AppStorage(ExternalEditor.key) private var externalEditor = ""
     @State private var families: [String] = []
+    @State private var editors: [ExternalEditor.App] = []
 
     var body: some View {
         Form {
@@ -372,6 +374,25 @@ private struct EditorSettingsView: View {
             Section("Beside the text") {
                 Toggle("Minimap", isOn: $showMinimap)
                 Toggle("Code folding", isOn: $showFolding)
+            }
+            Section {
+                Picker("Open files in", selection: $externalEditor) {
+                    Text("Only AI Studio").tag("")
+                    if !editors.isEmpty { Divider() }
+                    ForEach(editors) { app in
+                        Label {
+                            Text(verbatim: app.name)
+                        } icon: {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path(percentEncoded: false)))
+                        }
+                        .tag(app.id)
+                    }
+                }
+                .task { editors = ExternalEditor.installed }
+            } header: {
+                Text("Another editor")
+            } footer: {
+                Text("A button over each file and diff opens it there; editors with links open it at the line. Only the editors installed on this Mac are listed.")
             }
             Section {
                 Toggle("Format on save", isOn: $formatOnSave)

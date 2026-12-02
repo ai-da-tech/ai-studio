@@ -9467,6 +9467,96 @@
           }
         }
       }
+    },
+    "Open files in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывать файлы в"
+          }
+        }
+      }
+    },
+    "Open in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в %@"
+          }
+        }
+      }
+    },
+    "Preview": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просмотр"
+          }
+        }
+      }
+    },
+    "Another editor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другой редактор"
+          }
+        }
+      }
+    },
+    "A button over each file and diff opens it there; editors with links open it at the line. Only the editors installed on this Mac are listed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кнопка над каждым файлом и изменением открывает его там; редакторы со ссылками открывают на нужной строке. В списке только редакторы, установленные на этом Mac."
+          }
+        }
+      }
+    },
+    "Edit the source": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Править исходник"
+          }
+        }
+      }
+    },
+    "ai-editor can’t reach this file.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ai-editor не может открыть этот файл."
+          }
+        }
+      }
+    },
+    "View": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид"
+          }
+        }
+      }
+    },
+    "Only AI Studio": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только AI Studio"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

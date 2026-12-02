@@ -42,3 +42,20 @@ func filesGetTheirLanguage(path: String, expected: String) {
         #expect(EditorLanguage.ranked(items, typed: "xyz").isEmpty)
     }
 }
+
+@Suite struct MarkdownHTMLTests {
+    @Test func blocksAndInlineStyles() {
+        let html = MarkdownHTML.body("# Title\n\nSome *soft* and **bold** `code` [link](docs/a.md).\n\n- one\n- two\n\n1. first\n\n> quoted\n\n```swift\nlet a = 1 < 2\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n---\n\n![logo](img/logo.png)\n")
+        #expect(html.contains("<h1>Title</h1>"))
+        #expect(html.contains("<em>soft</em>") && html.contains("<strong>bold</strong>") && html.contains("<code>code</code>"))
+        #expect(html.contains("<a href=\"docs/a.md\">link</a>"))
+        #expect(html.contains("<ul>\n<li><p>one</p>") || html.contains("<ul><li><p>one</p>"), "\(html)")
+        #expect(html.contains("<ol>"))
+        #expect(html.contains("<blockquote><p>quoted</p>"))
+        #expect(html.contains("<pre><code class=\"language-swift\">let a = 1 &lt; 2"))
+        #expect(html.contains("<thead><tr><th>A</th><th>B</th></tr></thead>"), "\(html)")
+        #expect(html.contains("<td>1</td><td>2</td>"))
+        #expect(html.contains("<hr>"))
+        #expect(html.contains("<img src=\"img/logo.png\" alt=\"logo\">"))
+    }
+}
