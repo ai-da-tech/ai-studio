@@ -173,6 +173,31 @@ import Testing
         #expect(EntryPoints.find(fileName: "a.c", text: "#include <stdio.h>\nint main(void) { return 0; }\n").map(\.line) == [2])
     }
 
+    @Test func javaMainsAndJUnitTests() {
+        let app = "package demo.app;\n\nimport java.util.List;\n\npublic final class Main {\n    public static void main(String[] args) {\n        System.out.println(List.of(1));\n    }\n}\n"
+        #expect(EntryPoints.find(fileName: "Main.java", text: app) == [EntryPoint(line: 6, kind: .main, name: "demo.app.Main", language: .java)])
+        // Java 21's instance main, in a file whose class is implicit.
+        #expect(EntryPoints.find(fileName: "Hello.java", text: "void main() {\n    System.out.println(1);\n}\n").map(\.name) == ["Hello"])
+        let tests = EntryPoints.find(fileName: "MathTest.java", text: "class MathTest {\n    @Test\n    void adds() {}\n\n    @ParameterizedTest\n    @ValueSource(ints = {1})\n    public void many(int n) {}\n\n    void helper() {}\n}\n")
+        #expect(tests.map(\.name) == ["MathTest#adds", "MathTest#many"])
+        let run = tests[0].runConfiguration(folder: "/w/src/test/java", file: "MathTest.java")?.script ?? ""
+        #expect(run.contains("mvn -q test -Dtest='MathTest#adds'") && run.contains("$gradle test --tests 'MathTest.adds'"))
+    }
+
+    /// A lone Java file runs through Java's source launcher, with Homebrew's OpenJDK where macOS has only its stub.
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/opt/openjdk/bin/java")))
+    func aLoneJavaFileRuns() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "java-\(UUID().uuidString.prefix(8))").path(percentEncoded: false)
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let text = "public class Hello {\n    public static void main(String[] args) {\n        System.out.println(\"hello \" + (2 + 3));\n    }\n}\n"
+        try text.write(toFile: folder + "/Hello.java", atomically: true, encoding: .utf8)
+        let entry = try #require(EntryPoints.find(fileName: "Hello.java", text: text).first)
+        let run = try #require(entry.runConfiguration(folder: folder, file: "Hello.java"))
+        let ran = try await LocalHost().run(run.script, in: folder, timeout: .seconds(120))
+        #expect(ran.status == 0 && ran.output.contains("hello 5"), "\(ran.output)")
+    }
+
     @Test func makefileTargetsAreEntryPoints() {
         let text = "APP := x\nexport GOFLAGS:=-mod=mod\n.PHONY: build\nbuild: deps\n\tgo build ./...\n\nproto-dart test: build\n%.o: %.c\n"
         let found = EntryPoints.find(fileName: "Makefile", text: text)

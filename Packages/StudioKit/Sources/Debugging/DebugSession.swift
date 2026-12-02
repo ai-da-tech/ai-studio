@@ -1,6 +1,7 @@
 import AgentKit
 import Environments
 import Foundation
+import LanguageServers
 import Synchronization
 
 public struct DebugThread: Identifiable, Hashable, Sendable {
@@ -138,6 +139,7 @@ public actor DebugSession {
         }
         let start = try DebugAdapters.start(for: configuration, onMac: onMac)
         var server: RunningCommand?
+        var languageServer: LanguageServer?
         var serverLog = ""
         if let prepare = configuration.prepare {
             let built = try await host.run(prepare, in: configuration.folder, timeout: .seconds(900))
@@ -174,8 +176,20 @@ public actor DebugSession {
         case .connect(let address, let port):
             channel = try await connect(to: address, port: port, on: host)
             reconnect = { try await connect(to: address, port: port, on: host) }
+        case .java:
+            serverLog += String(localized: "Starting Java’s language server, which imports and builds the project…") + "\n"
+            let started = try await JavaDebugging.start(configuration, on: host)
+            languageServer = started.server
+            configuration = started.configuration
+            do {
+                channel = try await connect(to: "127.0.0.1", port: started.port, on: host)
+            } catch {
+                await started.server.stop()
+                throw error
+            }
         }
         let session = DebugSession(configuration: configuration, channel: channel, server: server, reconnect: reconnect)
+        await session.keep(languageServer)
         await session.forwardEvents(serverLog: serverLog)
         do {
             try await session.begin(breakpoints: breakpoints, exceptions: exceptions)
@@ -464,6 +478,15 @@ public actor DebugSession {
         root.close()
         server?.stop()
         server = nil
+        await languageServer?.stop()
+        languageServer = nil
+    }
+
+    /// A language server the adapter lives in, as Java's: it goes when the session does.
+    private var languageServer: LanguageServer?
+
+    private func keep(_ server: LanguageServer?) {
+        languageServer = server
     }
 
     private func withTimeout<T: Sendable>(_ limit: Duration, _ work: @escaping @Sendable () async throws -> T) async throws -> T {

@@ -8,7 +8,7 @@ public struct EntryPoint: Hashable, Sendable {
     }
 
     public enum Language: Hashable, Sendable {
-        case go, python, rust, c, make, dart, swift, javascript, csharp
+        case go, python, rust, c, make, dart, swift, javascript, csharp, java
     }
 
     /// One-based.
@@ -40,6 +40,7 @@ public enum EntryPoints {
         case "swift" where fileName != "Package.swift": return swift(lines, fileName: fileName)
         case "js", "mjs", "cjs", "ts", "mts", "cts": return javaScript(lines, fileName: fileName)
         case "cs": return csharp(lines, fileName: fileName)
+        case "java": return java(lines, fileName: fileName)
         default: return []
         }
     }
@@ -205,6 +206,34 @@ public enum EntryPoints {
         return found
     }
 
+    /// A Java class's `main` — `static void main(String[] args)`, or Java 21's `void main()` — named by the class
+    /// with its package, as Java starts it; and JUnit's `@Test` methods, named `Class#method`.
+    private static func java(_ lines: [String], fileName: String) -> [EntryPoint] {
+        var found: [EntryPoint] = []
+        var package: String?
+        var className: String?
+        var marked = false
+        let fileClass = (fileName as NSString).deletingPathExtension
+        func qualified(_ name: String) -> String { package.map { "\($0).\(name)" } ?? name }
+        for (index, line) in lines.enumerated() {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let match = trimmed.firstMatch(of: /^package\s+([\w.]+)\s*;/) { package = String(match.1) }
+            if className == nil, let match = trimmed.firstMatch(of: /^(?:(?:public|final|abstract)\s+)*(?:class|record|enum|interface)\s+(\w+)/) {
+                className = String(match.1)
+            }
+            if trimmed.firstMatch(of: /^(?:(?:public|protected|static|final)\s+)*void\s+main\s*\(\s*(?:(?:final\s+)?String\s*(?:\[\s*\]|\.\.\.)\s*\w+)?\s*\)/) != nil {
+                found.append(EntryPoint(line: index + 1, kind: .main, name: qualified(className ?? fileClass), language: .java))
+            } else if trimmed.firstMatch(of: /^@(?:Test|ParameterizedTest|RepeatedTest)\b/) != nil {
+                marked = true
+                continue
+            } else if marked, let match = trimmed.firstMatch(of: /^(?:@\w+(?:\(.*\))?\s*)*(?:(?:public|protected|private|static|final)\s+)*void\s+(\w+)\s*\(/) {
+                found.append(EntryPoint(line: index + 1, kind: .test, name: "\(className ?? fileClass)#\(match.1)", language: .java))
+            }
+            if !trimmed.isEmpty && !trimmed.hasPrefix("@") { marked = false }
+        }
+        return found
+    }
+
     private static func c(_ lines: [String]) -> [EntryPoint] {
         lines.enumerated().compactMap { index, line in
             line.firstMatch(of: /^(?:int|void)\s+main\s*\(/) != nil
@@ -245,6 +274,11 @@ extension EntryPoint {
         case (.rust, _): "cargo test\(Self.cargoTestTarget(folder: folder, file: file)) \(RunConfiguration.quote(name)) -- --nocapture"
         case (.c, _): Self.compile(file, flags: "-g -O0")
         case (.make, _): Self.make(file: file, target: name)
+        case (.java, .main): Self.fromJavaProject(maven: "mvn -q compile exec:java -Dexec.mainClass=\(RunConfiguration.quote(name))", gradle: "$gradle -q run",
+                                                  plain: "java \(RunConfiguration.quote(file))")
+        case (.java, _): Self.fromJavaProject(maven: "mvn -q test -Dtest=\(RunConfiguration.quote(name)) -Dsurefire.failIfNoSpecifiedTests=false",
+                                              gradle: "$gradle test --tests \(RunConfiguration.quote(name.replacingOccurrences(of: "#", with: ".")))",
+                                              plain: "echo 'JUnit tests run in a Maven or Gradle project.' >&2; exit 1")
         case (.csharp, .main): Self.fromDotnetProject("dotnet run --project \"$proj\"")
         case (.csharp, _): Self.fromDotnetProject("dotnet test \"$proj\" --filter \(RunConfiguration.quote("FullyQualifiedName~\(name)"))")
         // Node runs TypeScript itself from 22.18; tests go to the project's runner.
@@ -305,6 +339,23 @@ extension EntryPoint {
     }
 
     /// A C# file's commands with `$proj`, the nearest `.csproj` above it.
+    /// A Java file's commands: from the nearest Maven or Gradle project above (Gradle's wrapper when it has one,
+    /// as `$gradle`); a lone file through Java's source launcher.
+    package static func fromJavaProject(maven: String, gradle: String, plain: String) -> String {
+        [
+            javaFinder,
+            "root=$(pwd)",
+            "while [ \"$root\" != / ] && [ ! -f \"$root/pom.xml\" ] && [ ! -f \"$root/build.gradle\" ] && [ ! -f \"$root/build.gradle.kts\" ]; do root=$(dirname \"$root\"); done",
+            "if [ -f \"$root/pom.xml\" ]; then cd \"$root\" && \(maven)",
+            "elif [ -f \"$root/build.gradle\" ] || [ -f \"$root/build.gradle.kts\" ]; then cd \"$root\"; gradle=gradle; [ -x ./gradlew ] && gradle=./gradlew; \(gradle)",
+            "else \(plain); fi",
+        ].joined(separator: "\n")
+    }
+
+    /// Where `java` doesn't run — macOS's stub before a JDK is registered — Homebrew's OpenJDK goes first on the
+    /// PATH and becomes JAVA_HOME, for Maven and Gradle too.
+    package static let javaFinder = "if ! java -version >/dev/null 2>&1; then for h in /opt/homebrew/opt/openjdk /usr/local/opt/openjdk /opt/homebrew/opt/openjdk@21 /usr/local/opt/openjdk@21; do if [ -x \"$h/bin/java\" ]; then export PATH=\"$h/bin:$PATH\" JAVA_HOME=\"$h/libexec/openjdk.jdk/Contents/Home\"; [ -d \"$JAVA_HOME\" ] || export JAVA_HOME=\"$h\"; break; fi; done; fi"
+
     package static func fromDotnetProject(_ command: String) -> String {
         [
             "d=$(pwd); proj=",
@@ -456,7 +507,7 @@ extension EntryPoint {
         switch (language, kind) {
         case (.go, .main): "func main()"
         case (.rust, .main): "fn main()"
-        case (.c, .main), (.dart, .main): "main()"
+        case (.c, .main), (.dart, .main), (.java, .main): "main()"
         case (.python, .main): "if __name__ == \"__main__\""
         default: title
         }
@@ -472,6 +523,7 @@ extension EntryPoint {
         case .swift: .swift
         case .javascript: .npm
         case .csharp: .dotnet
+        case .java: .java
         }
     }
 }

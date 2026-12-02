@@ -926,6 +926,20 @@ extension LiveEditorDebugTests {
 }
 
 extension LiveEditorDebugTests {
+    /// A lone Java file under java-debug in Eclipse's language server, which is fetched the first time (about
+    /// 50 MB): stopped at the breakpoint with its locals. `STUDIO_JAVA_LIVE=1` runs it.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_JAVA_LIVE"] != nil), .timeLimit(.minutes(10)))
+    func javaMainStops() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let text = "public class Hello {\n    static String greet(String name) {\n        String message = \"hello \" + name;\n        return message;\n    }\n\n    public static void main(String[] args) {\n        int count = 3;\n        System.out.println(greet(\"ann\") + count);\n    }\n}\n"
+        try text.write(toFile: folder + "/Hello.java", atomically: true, encoding: .utf8)
+        let entry = try #require(EntryPoints.find(fileName: "Hello.java", text: text).first)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: folder, file: "Hello.java"))
+        let (values, output) = try await Self.locals(configuration, file: folder + "/Hello.java", line: 4)
+        #expect(values["message"] == "\"hello ann\"", "\(values) \(output.suffix(1500))")
+    }
+
     /// A test under Node's own runner and one under Vitest: each runs by its name, and stops inside when debugged.
     @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/node")), .timeLimit(.minutes(8)), arguments: ["node", "vitest"])
     func javaScriptTests(_ runner: String) async throws {
@@ -951,5 +965,18 @@ extension LiveEditorDebugTests {
         let line = 6
         let (values, output) = try await Self.locals(try #require(DebugConfiguration.entry(test, folder: folder, file: file)), file: folder + "/" + file, line: line)
         #expect(values["total"] == "5", "\(runner): \(values) \(output.suffix(800))")
+    }
+}
+
+@Suite struct JavaDebugConfigurationTests {
+    @Test func aMainGoesToJavasDebuggerThroughItsLanguageServer() throws {
+        let entry = EntryPoint(line: 6, kind: .main, name: "demo.app.Main", language: .java)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: "/w/src/main/java/demo/app", file: "Main.java"))
+        #expect(configuration.type == "java")
+        #expect(configuration.arguments["mainClass"] == .string("demo.app.Main"))
+        #expect(configuration.arguments["file"] == .string("/w/src/main/java/demo/app/Main.java"))
+        #expect(try DebugAdapters.start(for: configuration, onMac: true) == .java)
+        // Its tests run, but debugging them waits for java-test.
+        #expect(DebugConfiguration.entry(EntryPoint(line: 3, kind: .test, name: "MathTest#adds", language: .java), folder: "/w", file: "MathTest.java") == nil)
     }
 }

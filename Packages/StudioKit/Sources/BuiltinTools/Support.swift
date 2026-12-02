@@ -138,11 +138,12 @@ package enum ProcessRunner {
     /// Where Homebrew and other package managers put command-line tools; apps started from the Dock don't have it.
     /// Language tools installed per user come first: Go's, Cargo's, pip's, .NET's and Flutter's folders in the home
     /// folder (Flutter cloned to `~/flutter` or `~/development/flutter`, or chosen with fvm). Homebrew's rustup
-    /// keeps `cargo` and `rustc` in its own keg, off Homebrew's `bin`.
+    /// keeps `cargo` and `rustc` in its own keg, off Homebrew's `bin`, and its OpenJDK `java`.
     package static let toolPath: String = {
         let home = NSHomeDirectory()
         let personal = ["go/bin", ".go/bin", ".cargo/bin", ".local/bin", ".dotnet/tools", ".pub-cache/bin", "flutter/bin", "development/flutter/bin", "fvm/default/bin"].map { "\(home)/\($0)" }
-        let brew = ["/opt/homebrew/bin", "/opt/homebrew/opt/rustup/bin", "/usr/local/bin", "/usr/local/opt/rustup/bin"]
+        // Homebrew's OpenJDK stays in its keg too, and /usr/bin/java is only a stub until a JDK is registered.
+        let brew = ["/opt/homebrew/bin", "/opt/homebrew/opt/rustup/bin", "/opt/homebrew/opt/openjdk/bin", "/usr/local/bin", "/usr/local/opt/rustup/bin", "/usr/local/opt/openjdk/bin"]
         return (personal + brew + ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]).joined(separator: ":")
     }()
 

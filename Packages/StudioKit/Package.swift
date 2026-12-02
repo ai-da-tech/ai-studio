@@ -60,7 +60,7 @@ let package = Package(
         .target(name: "MCPKit", dependencies: ["AgentKit", "Store", .product(name: "MCP", package: "swift-sdk")]),
         .target(name: "CodeEditing", dependencies: [.product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),
         .target(name: "Running", dependencies: ["AgentKit", "Environments"]),
-        .target(name: "Debugging", dependencies: ["AgentKit", "Environments", "Running"]),
+        .target(name: "Debugging", dependencies: ["AgentKit", "Environments", "Running", "LanguageServers"]),
         .target(name: "AgentClients", dependencies: ["AgentKit", "Environments"]),
         .target(name: "TaskSources", dependencies: ["Store", "Secrets", "AgentKit", "MCPKit"]),
         .target(name: "Updates"),

@@ -140,6 +140,15 @@ extension DebugConfiguration {
                                     "program": .string(Self.preparedProgram), "cwd": .string(folder), "stopAtEntry": .bool(false)]),
                 workspace: folder, prepare: prepare
             )
+        case (.java, .main):
+            // Eclipse's language server imports the project above the file, builds it and finds its class path.
+            let name = "Debug " + entry.title
+            return DebugConfiguration(
+                name: name, type: "java", request: "launch",
+                arguments: .object(["name": .string(name), "type": .string("java"), "request": .string("launch"),
+                                    "mainClass": .string(entry.name), "file": .string((folder as NSString).appendingPathComponent(file))]),
+                workspace: folder
+            )
         case (.swift, .main):
             // The package's product built for debugging (a lone file compiled), linked to a stable path, under LLDB.
             let program = Self.debugBinary(folder: folder, file: file)

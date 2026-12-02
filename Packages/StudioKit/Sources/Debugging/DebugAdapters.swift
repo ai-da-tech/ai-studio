@@ -9,6 +9,8 @@ public enum AdapterStart: Equatable, Sendable {
     case server(command: String)
     /// Already running and listening, as a program started under a debugger in a container.
     case connect(address: String, port: Int)
+    /// Java's debugger, which Eclipse's language server starts and resolves the program for.
+    case java
 }
 
 public enum DebugAdapters {
@@ -44,6 +46,8 @@ public enum DebugAdapters {
             return .stdio(command: dartAdapter(arguments))
         case "coreclr":
             return .stdio(command: NetCoreDbg.command)
+        case "java":
+            return .java
         default:
             throw DAPError(String(localized: "AI Studio can’t debug “\(configuration.type)” configurations yet."))
         }

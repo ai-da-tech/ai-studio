@@ -20,6 +20,10 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
     /// The settings it asks for through `workspace/configuration`, as its editor extension would send them;
     /// `${root}` and `${rootURI}` are the project root's.
     public var settings: JSONValue? = nil
+    /// A script that starts the server, in place of trying `commands`: one that fetches it first, as JDT LS.
+    public var launch: String? = nil
+    /// `initializationOptions` of `initialize`.
+    public var initializationOptions: JSONValue? = nil
 
     public static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
     public func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -66,6 +70,9 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
                            commands: ["dart language-server --protocol=lsp --client-id=ai-studio"], install: nil),
         LanguageServerSpec(id: "csharp", title: "C# (csharp-ls)", languages: ["cs": "csharp"], roots: ["*.sln", "*.csproj"],
                            commands: ["csharp-ls"], install: "dotnet tool install --global csharp-ls --version 0.28.0"),
+        LanguageServerSpec(id: "java", title: "Java (Eclipse JDT LS)", languages: ["java": "java"],
+                           roots: ["pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", ".project"],
+                           commands: [], install: nil, launch: JDTLS.script, initializationOptions: JDTLS.initializationOptions),
     ]
 
     /// The main server and the LSP language id for a file, by its extension.
@@ -83,6 +90,7 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
 
     /// Runs the first of `commands` the host has, or says none is there (exit 127).
     var launchScript: String {
+        if let launch { return launch }
         let tries = commands.map { command -> String in
             let program = command.split(separator: " ").first.map(String.init) ?? command
             let check = program == "xcrun" ? "xcrun --find \(command.split(separator: " ")[1]) >/dev/null 2>&1" : "command -v \(program) >/dev/null 2>&1"
@@ -243,6 +251,7 @@ public actor LanguageServer {
             "processId": .number(Double(ProcessInfo.processInfo.processIdentifier)),
             "clientInfo": .object(["name": .string("AI Studio")]),
             "rootUri": .string(rootURI), "rootPath": .string(root),
+            "initializationOptions": spec.initializationOptions ?? .null,
             "workspaceFolders": .array([.object(["uri": .string(rootURI), "name": .string((root as NSString).lastPathComponent)])]),
             "capabilities": .object([
                 "textDocument": .object([
@@ -267,8 +276,12 @@ public actor LanguageServer {
         await connection.notify("initialized", .object([:]))
         let sink = diagnosticSink
         Task { [connection] in
-            for await note in connection.notifications where note.method == "textDocument/publishDiagnostics" {
-                guard let uri = note.params["uri"]?.stringValue else { continue }
+            for await note in connection.notifications {
+                if note.method == "language/status", let type = note.params["type"]?.stringValue {
+                    self.status(type, note.params["message"]?.stringValue ?? "")
+                    continue
+                }
+                guard note.method == "textDocument/publishDiagnostics", let uri = note.params["uri"]?.stringValue else { continue }
                 let items = (note.params["diagnostics"]?.arrayValue ?? []).compactMap(Self.diagnostic)
                 sink.yield((path: Self.path(uri), items: items))
             }
@@ -408,6 +421,41 @@ public actor LanguageServer {
                                  edits: Self.workspaceEdit(item["edit"] ?? .null), command: item["command"])
         }
         return actions.sorted { ($0.kind?.hasPrefix("quickfix") == true ? 0 : 1, $0.isPreferred ? 0 : 1) < ($1.kind?.hasPrefix("quickfix") == true ? 0 : 1, $1.isPreferred ? 0 : 1) }
+    }
+
+    /// Runs a command of the server's own (`workspace/executeCommand`) and gives its result.
+    public func execute(_ name: String, _ arguments: [JSONValue] = [], timeout: Duration = .seconds(60)) async throws -> JSONValue {
+        try await connection.request("workspace/executeCommand", .object(["command": .string(name), "arguments": .array(arguments)]), timeout: timeout)
+    }
+
+    // MARK: Readiness
+
+    /// What JDT LS last said of itself (`language/status`): "Starting", "ProjectStatus", "ServiceReady", "Error"…
+    public private(set) var lastStatus: (type: String, message: String)?
+    private var readyWaiters: [CheckedContinuation<Void, any Error>] = []
+    private var isReady = false
+
+    private func status(_ type: String, _ message: String) {
+        lastStatus = (type, message)
+        if type == "ServiceReady" {
+            isReady = true
+            for waiter in readyWaiters { waiter.resume() }
+            readyWaiters = []
+        } else if type == "Error" {
+            for waiter in readyWaiters { waiter.resume(throwing: LSPError(message)) }
+            readyWaiters = []
+        }
+    }
+
+    /// Waits until a server that reports its state, as JDT LS does, has imported the project.
+    public func waitUntilReady(timeout: Duration) async throws {
+        if isReady { return }
+        let expiry = Task { [weak self] in
+            try await Task.sleep(for: timeout)
+            await self?.status("Error", String(localized: "The language server didn’t finish importing the project in time."))
+        }
+        defer { expiry.cancel() }
+        try await withCheckedThrowingContinuation { readyWaiters.append($0) }
     }
 
     /// Runs a code action's command on the server; its edits come back through `workspace/applyEdit`.
