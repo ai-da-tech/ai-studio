@@ -284,3 +284,36 @@ extension LiveLanguageServerTests {
         await server.stop()
     }
 }
+
+extension LiveSandboxLanguageServerTests {
+    /// ESLint, the linter beside the TypeScript server, reports what the project's own config says.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"] != nil), .timeLimit(.minutes(8)))
+    func eslintLintsInTheSandbox() async throws {
+        let host = SandboxHost(name: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"]!)
+        let folder = "/tmp/ais-lsp/eslint"
+        _ = try await host.run("rm -rf \(folder) && mkdir -p \(folder)", in: "/tmp", timeout: .seconds(30))
+        try await host.write(Data("{\"name\": \"probe\", \"type\": \"module\", \"devDependencies\": {\"eslint\": \"^9\"}}\n".utf8), to: folder + "/package.json")
+        try await host.write(Data("export default [{ rules: { 'no-unused-vars': 'error' } }];\n".utf8), to: folder + "/eslint.config.mjs")
+        let installed = try await host.run("npm install --silent --no-audit --no-fund 2>&1 | tail -3", in: folder, timeout: .seconds(600))
+        #expect(installed.status == 0, "\(installed.output)")
+        let text = "const unused = 1;\nconsole.log('hi');\n"
+        try await host.write(Data(text.utf8), to: folder + "/app.js")
+        let spec = try #require(LanguageServerSpec.linters(for: "app.js").first { $0.id == "eslint" })
+        let server = try await LanguageServer.start(spec, root: folder, on: host)
+        let found = Task {
+            for await published in server.diagnostics where !published.items.isEmpty { return published.items }
+            return []
+        }
+        await server.open(folder + "/app.js", languageID: "javascript", text: text)
+        let items = try await withThrowingTaskGroup(of: [LSPDiagnostic].self) { group in
+            group.addTask { await found.value }
+            group.addTask { try await Task.sleep(for: .seconds(120)); return [] }
+            let first = try await group.next() ?? []
+            group.cancelAll()
+            return first
+        }
+        let log = await server.log.suffix(800)
+        #expect(items.contains { $0.message.contains("unused") && $0.source?.lowercased().contains("eslint") == true }, "\(items) \(log)")
+        await server.stop()
+    }
+}

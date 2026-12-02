@@ -7,7 +7,8 @@ RUN mkdir -p /out/cache/js-debug-$JS_DEBUG /out/bin \
     && ln -s ../lib/node_modules/npm/bin/npm-cli.js /out/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /out/bin/npx \
     && cp /usr/local/bin/node /out/bin/node \
-    && npm install -g typescript@6 typescript-language-server \
+    && npm install -g typescript@6 typescript-language-server vscode-langservers-extracted \
+    && ln -s ../lib/node_modules/vscode-langservers-extracted/bin/vscode-eslint-language-server /out/bin/vscode-eslint-language-server \
     && ln -s ../lib/node_modules/typescript/bin/tsc /out/bin/tsc
 
 FROM scratch

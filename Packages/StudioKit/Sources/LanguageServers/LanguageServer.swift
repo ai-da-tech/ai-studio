@@ -17,6 +17,12 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
     public let install: String?
     /// Only its problems are taken, beside the language's main server: a linter such as Ruff.
     public var isLinter = false
+    /// The settings it asks for through `workspace/configuration`, as its editor extension would send them;
+    /// `${root}` and `${rootURI}` are the project root's.
+    public var settings: JSONValue? = nil
+
+    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    public func hash(into hasher: inout Hasher) { hasher.combine(id) }
 
     public static let all: [LanguageServerSpec] = [
         LanguageServerSpec(id: "go", title: "Go (gopls)", languages: ["go": "go"], roots: ["go.work", "go.mod"],
@@ -25,6 +31,24 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
                            commands: ["basedpyright-langserver --stdio", "pyright-langserver --stdio", "pylsp"], install: "npm install -g pyright"),
         LanguageServerSpec(id: "ruff", title: "Ruff", languages: ["py": "python", "pyi": "python"], roots: ["pyproject.toml", "ruff.toml", ".ruff.toml"],
                            commands: ["ruff server"], install: "pip install --user ruff", isLinter: true),
+        LanguageServerSpec(id: "eslint", title: "ESLint",
+                           languages: ["ts": "typescript", "mts": "typescript", "cts": "typescript", "tsx": "typescriptreact",
+                                       "js": "javascript", "mjs": "javascript", "cjs": "javascript", "jsx": "javascriptreact"],
+                           roots: ["eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts", ".eslintrc.json", ".eslintrc.js", ".eslintrc.cjs", "package.json"],
+                           commands: ["vscode-eslint-language-server --stdio"], install: "npm install -g vscode-langservers-extracted", isLinter: true,
+                           settings: .object([
+                               "validate": .string("on"), "packageManager": .string("npm"), "useESLintClass": .bool(false),
+                               "experimental": .object(["useFlatConfig": .bool(false)]),
+                               "codeActionOnSave": .object(["enable": .bool(false), "mode": .string("all")]),
+                               "format": .bool(false), "quiet": .bool(false), "onIgnoredFiles": .string("off"), "options": .object([:]),
+                               "rulesCustomizations": .array([]), "run": .string("onType"), "problems": .object(["shortenToSingleLine": .bool(false)]),
+                               "nodePath": .null, "workingDirectory": .object(["mode": .string("location")]),
+                               "workspaceFolder": .object(["uri": .string("${rootURI}"), "name": .string("${root}")]),
+                               "codeAction": .object([
+                                   "disableRuleComment": .object(["enable": .bool(true), "location": .string("separateLine"), "commentStyle": .string("line")]),
+                                   "showDocumentation": .object(["enable": .bool(true)]),
+                               ]),
+                           ])),
         LanguageServerSpec(id: "typescript", title: "TypeScript and JavaScript",
                            languages: ["ts": "typescript", "mts": "typescript", "cts": "typescript", "tsx": "typescriptreact",
                                        "js": "javascript", "mjs": "javascript", "cjs": "javascript", "jsx": "javascriptreact"],
@@ -211,6 +235,10 @@ public actor LanguageServer {
 
     private func initialize() async throws {
         let rootURI = Self.uri(root)
+        if let settings = spec.settings {
+            let filled = Self.fill(settings, root: root, rootURI: rootURI)
+            await connection.onConfiguration { _ in filled }
+        }
         capabilities = try await connection.request("initialize", .object([
             "processId": .number(Double(ProcessInfo.processInfo.processIdentifier)),
             "clientInfo": .object(["name": .string("AI Studio")]),
@@ -228,6 +256,7 @@ public actor LanguageServer {
                     )])])]),
                     "definition": .object(["linkSupport": .bool(false)]),
                     "publishDiagnostics": .object(["relatedInformation": .bool(false)]),
+                    "diagnostic": .object(["dynamicRegistration": .bool(false)]),
                 ]),
                 "workspace": .object(["workspaceFolders": .bool(true), "configuration": .bool(true), "applyEdit": .bool(true)]),
                 "window": .object(["workDoneProgress": .bool(false)]),
@@ -254,6 +283,22 @@ public actor LanguageServer {
         await connection.notify("textDocument/didOpen", .object(["textDocument": .object([
             "uri": .string(Self.uri(path)), "languageId": .string(languageID), "version": .number(1), "text": .string(text),
         ])]))
+        pull(path)
+    }
+
+    /// Whether the server gives problems when asked (`textDocument/diagnostic`) rather than sending them.
+    private var pullsDiagnostics: Bool { capabilities["diagnosticProvider"].map { $0 != .null } ?? false }
+
+    /// Asks for the file's problems and passes them on as if the server had sent them.
+    private func pull(_ path: String) {
+        guard pullsDiagnostics else { return }
+        let version = versions[path]
+        Task {
+            guard let result = try? await connection.request("textDocument/diagnostic", .object(["textDocument": .object(["uri": .string(Self.uri(path))])]), timeout: .seconds(60)),
+                  versions[path] == version else { return }
+            let items = (result["items"]?.arrayValue ?? []).compactMap(Self.diagnostic)
+            if result["kind"]?.stringValue != "unchanged" { diagnosticSink.yield((path: path, items: items)) }
+        }
     }
 
     /// The whole new text: servers take full syncs, and files are small enough.
@@ -264,6 +309,7 @@ public actor LanguageServer {
             "textDocument": .object(["uri": .string(Self.uri(path)), "version": .number(Double(version))]),
             "contentChanges": .array([.object(["text": .string(text)])]),
         ]))
+        pull(path)
     }
 
     public func save(_ path: String) async {
@@ -434,6 +480,16 @@ public actor LanguageServer {
         if let text = value["value"]?.stringValue { return text }
         if let list = value.arrayValue { return list.compactMap { text($0) }.joined(separator: "\n\n") }
         return nil
+    }
+
+    /// The settings with the project root put in.
+    static func fill(_ value: JSONValue, root: String, rootURI: String) -> JSONValue {
+        switch value {
+        case .string(let text): .string(text.replacingOccurrences(of: "${rootURI}", with: rootURI).replacingOccurrences(of: "${root}", with: root))
+        case .array(let items): .array(items.map { fill($0, root: root, rootURI: rootURI) })
+        case .object(let fields): .object(fields.mapValues { fill($0, root: root, rootURI: rootURI) })
+        default: value
+        }
     }
 
     static func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }

@@ -24,6 +24,13 @@ public actor LSPConnection {
         applyEdit = handler
     }
 
+    /// What `workspace/configuration` answers for each item asked: the server's settings, or null.
+    private var settings: @Sendable (JSONValue) -> JSONValue = { _ in .null }
+
+    public func onConfiguration(_ handler: @escaping @Sendable (JSONValue) -> JSONValue) {
+        settings = handler
+    }
+
     /// Notifications from the server: `textDocument/publishDiagnostics`, `window/logMessage`…
     public nonisolated let notifications: AsyncStream<(method: String, params: JSONValue)>
     private let sink: AsyncStream<(method: String, params: JSONValue)>.Continuation
@@ -59,7 +66,7 @@ public actor LSPConnection {
             if let id {
                 // The server asks: settings, progress tokens, registrations — answered so it goes on.
                 let result: JSONValue = switch method {
-                case "workspace/configuration": .array((message["params"]?["items"]?.arrayValue ?? []).map { _ in .null })
+                case "workspace/configuration": .array((message["params"]?["items"]?.arrayValue ?? []).map(settings))
                 case "workspace/workspaceFolders": .array([])
                 default: .null
                 }
