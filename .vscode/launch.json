@@ -3,6 +3,15 @@
         {
             "type": "swift",
             "request": "launch",
+            "name": "AI Studio.app (build and debug)",
+            "program": "${workspaceFolder:ai-studio}/build/Build/Products/Debug/AIStudio.app/Contents/MacOS/AIStudio",
+            "args": [],
+            "cwd": "${workspaceFolder:ai-studio}",
+            "preLaunchTask": "Build AI Studio.app"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:ai-studio}/Packages/StudioKit",
             "name": "Debug studio-render-icons (Packages/StudioKit)",
