@@ -245,3 +245,42 @@ extension LiveSandboxLanguageServerTests {
         await server.stop()
     }
 }
+
+extension LiveLanguageServerTests {
+    /// gopls offers to add a missing import; its edits, or its command's applyEdit, add it.
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: NSHomeDirectory() + "/.go/bin/gopls") || FileManager.default.isExecutableFile(atPath: NSHomeDirectory() + "/go/bin/gopls")),
+          .timeLimit(.minutes(3)))
+    func aQuickFixAddsTheImport() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try "module probe\n\ngo 1.22\n".write(toFile: folder + "/go.mod", atomically: true, encoding: .utf8)
+        let text = "package main\n\nfunc main() {\n\tprintln(strings.ToUpper(\"x\"))\n}\n"
+        let path = folder + "/main.go"
+        try text.write(toFile: path, atomically: true, encoding: .utf8)
+        let (spec, languageID) = try #require(LanguageServerSpec.forFile("main.go"))
+        let server = try await LanguageServer.start(spec, root: folder, on: LocalHost())
+        let applied = AsyncStream.makeStream(of: [String: [LSPTextEdit]].self)
+        await server.onApplyEdit { edits in
+            applied.continuation.yield(edits)
+            return true
+        }
+        let problems = Task {
+            for await published in server.diagnostics where published.path == path && !published.items.isEmpty { return published.items }
+            return []
+        }
+        await server.open(path, languageID: languageID, text: text)
+        let found = await problems.value
+        let problem = try #require(found.first { $0.message.contains("strings") }, "\(found)")
+        let actions = try await server.codeActions(path, range: problem.range, problems: [problem])
+        let fix = try #require(actions.first { $0.title.localizedCaseInsensitiveContains("import") }, "\(actions.map(\.title))")
+        var edits = fix.edits
+        if edits.isEmpty, let command = fix.command {
+            async let made = applied.stream.first { _ in true }
+            try await server.run(command)
+            edits = await made ?? [:]
+        }
+        let fixed = LSPTextEdit.apply(edits[path] ?? [], to: text)
+        #expect(fixed.contains("import \"strings\""), "\(fix.title): \(fixed)")
+        await server.stop()
+    }
+}

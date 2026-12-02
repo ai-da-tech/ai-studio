@@ -22,6 +22,10 @@ final class ProjectLanguages {
     /// Each open file's problems, by path: its main server's and its linters' together.
     private(set) var problems: [String: [EditorProblem]] = [:]
     @ObservationIgnored private var problemsBySource: [String: [String: [EditorProblem]]] = [:]
+    /// The same as each server sent them, with their rule codes, for asking it for fixes.
+    @ObservationIgnored private var diagnostics: [String: [String: (server: LanguageServer, items: [LSPDiagnostic])]] = [:]
+    /// Makes edits by file path: open files in their editors, the rest on the host; set by the project's view.
+    @ObservationIgnored var apply: ([String: [LSPTextEdit]]) async -> Bool = { _ in false }
 
     @ObservationIgnored var host: any ProjectHost = LocalHost()
     /// The repositories' folders on the host, the last stop when looking for a file's project root.
@@ -59,6 +63,7 @@ final class ProjectLanguages {
             return try? await server.hover(path, at: LSPPosition(line: line, character: character))
         }
         language.open = { [weak self] location in self?.reveal(location.path, location.line) }
+        language.fixes = { [weak self] line, character in await self?.fixes(path, line: line, character: character) ?? [] }
         // Linters beside it, such as Ruff for Python: their problems only.
         for linter in LanguageServerSpec.linters(for: url.lastPathComponent) {
             let lint = self.server(linter, for: path)
@@ -82,6 +87,32 @@ final class ProjectLanguages {
             let server = self.server(each, for: path)
             Task { await server.value?.change(path, text: text) }
         }
+    }
+
+    /// Fixes from each server with a problem at the position — the language's server and its linters — the
+    /// preferred first.
+    private func fixes(_ path: String, line: Int, character: Int) async -> [EditorFix] {
+        var found: [EditorFix] = []
+        let here = LSPPosition(line: line, character: character)
+        for (_, entry) in diagnostics[path] ?? [:] {
+            let at = entry.items.filter { item in
+                (item.range.start.line, item.range.start.character) <= (line, character) && (line, character) <= (item.range.end.line, max(item.range.end.character, item.range.start.character + 1))
+            }
+            let range = at.first?.range ?? LSPRange(start: here, end: here)
+            let server = entry.server
+            guard let actions = try? await server.codeActions(path, range: range, problems: at) else { continue }
+            for action in actions {
+                found.append(EditorFix(title: action.title, isPreferred: action.isPreferred) { [weak self] in
+                    if !action.edits.isEmpty { _ = await self?.apply(action.edits) }
+                    if let command = action.command { try? await server.run(command) }
+                })
+            }
+        }
+        return found.sorted { $0.isPreferred && !$1.isPreferred }
+    }
+
+    private func applyFromServer(_ edits: [String: [LSPTextEdit]]) async -> Bool {
+        await apply(edits)
     }
 
     /// The file formatted by its server; nil when it has no formatter or nothing changed.
@@ -167,6 +198,8 @@ final class ProjectLanguages {
                 let server = try await LanguageServer.start(spec, root: root, on: host)
                 if !spec.isLinter { self?.status[spec.id] = .running }
                 self?.follow(server)
+                // A command's edits come back as the server's own request.
+                await server.onApplyEdit { [weak self] edits in await self?.applyFromServer(edits) ?? false }
                 return server
             } catch {
                 let message = error.localizedDescription
@@ -192,6 +225,7 @@ final class ProjectLanguages {
                 }
                 guard let self else { return }
                 self.problemsBySource[published.path, default: [:]][server.spec.id] = list
+                self.diagnostics[published.path, default: [:]][server.spec.id] = (server, published.items)
                 let all = (self.problemsBySource[published.path] ?? [:]).sorted { $0.key < $1.key }.flatMap(\.value)
                 self.problems[published.path] = all
                 self.editors[published.path]?.problems = all

@@ -95,6 +95,10 @@ public struct LSPPosition: Sendable, Equatable, Hashable {
 public struct LSPRange: Sendable, Equatable, Hashable {
     public let start: LSPPosition
     public let end: LSPPosition
+    public init(start: LSPPosition, end: LSPPosition) {
+        self.start = start
+        self.end = end
+    }
 }
 
 /// A change to a file's text: `range` (LSP positions) becomes `text`.
@@ -132,18 +136,31 @@ public struct LSPTextEdit: Sendable, Equatable {
     }
 }
 
+/// A fix or refactoring the server offers for a range: its edits, a command the server runs, or both.
+public struct LSPCodeAction: Sendable, Equatable {
+    public let title: String
+    /// `quickfix`, `refactor.extract`, `source.organizeImports`…
+    public let kind: String?
+    public let isPreferred: Bool
+    public let edits: [String: [LSPTextEdit]]
+    /// A command to run on the server after the edits; it may send its own edits back.
+    public let command: JSONValue?
+}
+
 public struct LSPLocation: Sendable, Equatable {
     public let path: String
     public let range: LSPRange
 }
 
-public struct LSPDiagnostic: Sendable, Equatable, Hashable {
+public struct LSPDiagnostic: Sendable, Equatable {
     public enum Severity: Int, Sendable { case error = 1, warning, information, hint }
     public let range: LSPRange
     public let severity: Severity
     public let message: String
     /// Who said it: `compiler`, `staticcheck`, `ruff`…
     public let source: String?
+    /// The rule or error code as the server gave it, passed back when asking for fixes.
+    public var code: JSONValue? = nil
 }
 
 /// One language server for one root folder on the project's host: documents opened and changed as the editor
@@ -206,10 +223,13 @@ public actor LanguageServer {
                         "snippetSupport": .bool(false), "documentationFormat": .array([.string("plaintext"), .string("markdown")]),
                     ])]),
                     "hover": .object(["contentFormat": .array([.string("plaintext"), .string("markdown")])]),
+                    "codeAction": .object(["codeActionLiteralSupport": .object(["codeActionKind": .object(["valueSet": .array(
+                        ["quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports"].map { .string($0) }
+                    )])])]),
                     "definition": .object(["linkSupport": .bool(false)]),
                     "publishDiagnostics": .object(["relatedInformation": .bool(false)]),
                 ]),
-                "workspace": .object(["workspaceFolders": .bool(true), "configuration": .bool(true)]),
+                "workspace": .object(["workspaceFolders": .bool(true), "configuration": .bool(true), "applyEdit": .bool(true)]),
                 "window": .object(["workDoneProgress": .bool(false)]),
             ]),
         ]), timeout: .seconds(120))["capabilities"] ?? .null
@@ -311,14 +331,55 @@ public actor LanguageServer {
             params = .object(fields)
         }
         let result = try await connection.request("textDocument/rename", params, timeout: .seconds(60))
-        var edits: [String: [LSPTextEdit]] = [:]
-        // `changes` by URI, or `documentChanges` as TextDocumentEdits.
-        if let changes = result["changes"]?.objectValue {
-            for (uri, list) in changes { edits[Self.path(uri), default: []] += (list.arrayValue ?? []).compactMap(Self.edit) }
+        return Self.workspaceEdit(result)
+    }
+
+    /// Fixes and refactorings for a range, given the problems there; quick fixes first.
+    public func codeActions(_ path: String, range: LSPRange, problems: [LSPDiagnostic]) async throws -> [LSPCodeAction] {
+        func position(_ value: LSPPosition) -> JSONValue { .object(["line": .number(Double(value.line)), "character": .number(Double(value.character))]) }
+        func rangeJSON(_ value: LSPRange) -> JSONValue { .object(["start": position(value.start), "end": position(value.end)]) }
+        let diagnostics: [JSONValue] = problems.map { problem in
+            var item: [String: JSONValue] = ["range": rangeJSON(problem.range), "severity": .number(Double(problem.severity.rawValue)), "message": .string(problem.message)]
+            if let source = problem.source { item["source"] = .string(source) }
+            if let code = problem.code { item["code"] = code }
+            return .object(item)
         }
-        for change in result["documentChanges"]?.arrayValue ?? [] {
+        let result = try await connection.request("textDocument/codeAction", .object([
+            "textDocument": .object(["uri": .string(Self.uri(path))]), "range": rangeJSON(range),
+            "context": .object(["diagnostics": .array(diagnostics)]),
+        ]), timeout: .seconds(30))
+        let actions: [LSPCodeAction] = (result.arrayValue ?? []).compactMap { item in
+            guard let title = item["title"]?.stringValue else { return nil }
+            // A bare Command, or a CodeAction with an edit and maybe a command.
+            if item["command"]?.stringValue != nil {
+                return LSPCodeAction(title: title, kind: nil, isPreferred: false, edits: [:], command: item)
+            }
+            return LSPCodeAction(title: title, kind: item["kind"]?.stringValue, isPreferred: item["isPreferred"] == .bool(true),
+                                 edits: Self.workspaceEdit(item["edit"] ?? .null), command: item["command"])
+        }
+        return actions.sorted { ($0.kind?.hasPrefix("quickfix") == true ? 0 : 1, $0.isPreferred ? 0 : 1) < ($1.kind?.hasPrefix("quickfix") == true ? 0 : 1, $1.isPreferred ? 0 : 1) }
+    }
+
+    /// Runs a code action's command on the server; its edits come back through `workspace/applyEdit`.
+    public func run(_ command: JSONValue) async throws {
+        guard let name = command["command"]?.stringValue else { return }
+        _ = try await connection.request("workspace/executeCommand", .object(["command": .string(name), "arguments": command["arguments"] ?? .array([])]), timeout: .seconds(60))
+    }
+
+    /// Edits the server asks the editor to make (`workspace/applyEdit`), by file path; answered true when done.
+    public func onApplyEdit(_ handler: @escaping @Sendable ([String: [LSPTextEdit]]) async -> Bool) async {
+        await connection.onApplyEdit { edit in await handler(Self.workspaceEdit(edit)) }
+    }
+
+    /// A WorkspaceEdit's text edits by file path: `changes`, or `documentChanges`.
+    static func workspaceEdit(_ value: JSONValue) -> [String: [LSPTextEdit]] {
+        var edits: [String: [LSPTextEdit]] = [:]
+        if let changes = value["changes"]?.objectValue {
+            for (uri, list) in changes { edits[path(uri), default: []] += (list.arrayValue ?? []).compactMap(edit) }
+        }
+        for change in value["documentChanges"]?.arrayValue ?? [] {
             guard let uri = change["textDocument"]?["uri"]?.stringValue else { continue }
-            edits[Self.path(uri), default: []] += (change["edits"]?.arrayValue ?? []).compactMap(Self.edit)
+            edits[path(uri), default: []] += (change["edits"]?.arrayValue ?? []).compactMap(edit)
         }
         return edits
     }
@@ -363,7 +424,7 @@ public actor LanguageServer {
     static func diagnostic(_ value: JSONValue) -> LSPDiagnostic? {
         guard let range = value["range"].flatMap(range), let message = value["message"]?.stringValue else { return nil }
         return LSPDiagnostic(range: range, severity: LSPDiagnostic.Severity(rawValue: value["severity"]?.intValue ?? 1) ?? .error,
-                             message: message, source: value["source"]?.stringValue)
+                             message: message, source: value["source"]?.stringValue, code: value["code"])
     }
 
     /// MarkupContent, a MarkedString, a list of them, or plain text.

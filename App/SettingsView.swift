@@ -305,6 +305,7 @@ private struct EditorSettingsView: View {
     @AppStorage(EditorSettings.Key.columnGuide) private var columnGuide = EditorSettings.Defaults.columnGuide
     @AppStorage(EditorSettings.Key.bracketEmphasis) private var bracketEmphasis = EditorSettings.Defaults.bracketEmphasis
     @AppStorage(ProjectDebugger.hotReloadOnSaveKey) private var hotReloadOnSave = true
+    @AppStorage(EditorSettings.Key.formatOnSave) private var formatOnSave = false
     @State private var families: [String] = []
 
     var body: some View {
@@ -371,6 +372,13 @@ private struct EditorSettingsView: View {
             Section("Beside the text") {
                 Toggle("Minimap", isOn: $showMinimap)
                 Toggle("Code folding", isOn: $showFolding)
+            }
+            Section {
+                Toggle("Format on save", isOn: $formatOnSave)
+            } header: {
+                Text("Language servers")
+            } footer: {
+                Text("Completions, definitions and problems come from each language's server on the project's host. Saving formats the file with its server's formatter (gofmt, rustfmt, clang-format…) when this is on.")
             }
             Section {
                 Toggle("Hot reload a Flutter app on saving", isOn: $hotReloadOnSave)

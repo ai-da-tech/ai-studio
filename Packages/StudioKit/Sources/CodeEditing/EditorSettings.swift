@@ -15,6 +15,8 @@ public enum EditorSettings {
         public static let showFolding = "editor.showFolding"
         public static let showInvisibles = "editor.showInvisibles"
         public static let columnGuide = "editor.columnGuide"
+        /// Format with the language server's formatter on saving.
+        public static let formatOnSave = "editor.formatOnSave"
         public static let bracketEmphasis = "editor.bracketEmphasis"
     }
 

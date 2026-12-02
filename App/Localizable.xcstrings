@@ -9387,6 +9387,56 @@
           }
         }
       }
+    },
+    "Fixes at the cursor (⌥⏎)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправления у курсора (⌥⏎)"
+          }
+        }
+      }
+    },
+    "Fixes at the cursor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправления у курсора"
+          }
+        }
+      }
+    },
+    "Format on save": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Форматировать при сохранении"
+          }
+        }
+      }
+    },
+    "Language servers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Серверы языков"
+          }
+        }
+      }
+    },
+    "Completions, definitions and problems come from each language's server on the project's host. Saving formats the file with its server's formatter (gofmt, rustfmt, clang-format…) when this is on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дополнения, определения и проблемы приходят от сервера каждого языка на хосте проекта. Если включено, при сохранении файл форматируется форматтером сервера (gofmt, rustfmt, clang-format…)."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

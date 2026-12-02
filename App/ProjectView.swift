@@ -5,6 +5,7 @@ import Debugging
 import Environments
 import Running
 import MCPKit
+import LanguageServers
 import Store
 import StudioArt
 import SwiftUI
@@ -210,6 +211,22 @@ struct ProjectView: View {
                 activeTab = .file(url)
             }
             let debugger = workspace.debugger
+            workspace.languages.apply = { edits in
+                do {
+                    for (path, list) in edits {
+                        let url = URL(filePath: path)
+                        if let open = files.buffer(url) {
+                            open.text = LSPTextEdit.apply(list, to: open.text)
+                        } else {
+                            let data = try await files.host.read(path)
+                            try await files.host.write(Data(LSPTextEdit.apply(list, to: String(decoding: data, as: UTF8.self)).utf8), to: path)
+                        }
+                    }
+                    return true
+                } catch {
+                    return false
+                }
+            }
             workspace.languages.reveal = { path, line in
                 let url = URL(filePath: path)
                 files.open(url)
@@ -376,6 +393,12 @@ struct ProjectView: View {
         files.saved = {
             debugger.saved($0)
             languages.saved($0)
+        }
+        files.beforeSave = { url, text in
+            let defaults = UserDefaults.standard
+            guard defaults.bool(forKey: EditorSettings.Key.formatOnSave) else { return nil }
+            let tab = defaults.object(forKey: EditorSettings.Key.tabWidth) as? Int ?? EditorSettings.Defaults.tabWidth
+            return await languages.format(url, text: text, tabSize: tab, insertSpaces: !defaults.bool(forKey: EditorSettings.Key.indentWithTabs))
         }
         var folders = ProjectHosts.folders(of: project)
         guard !folders.isEmpty else {

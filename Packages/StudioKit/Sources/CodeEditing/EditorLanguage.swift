@@ -21,6 +21,19 @@ public struct EditorCompletion: Sendable, Equatable {
     }
 }
 
+/// A quick fix or refactoring the server offers, and what makes it.
+public struct EditorFix: Sendable {
+    public let title: String
+    public let isPreferred: Bool
+    public let apply: @Sendable @MainActor () async -> Void
+
+    public init(title: String, isPreferred: Bool, apply: @escaping @Sendable @MainActor () async -> Void) {
+        self.title = title
+        self.isPreferred = isPreferred
+        self.apply = apply
+    }
+}
+
 /// A place in a file: 0-based line and UTF-16 column, as language servers count.
 public struct EditorLocation: Sendable, Equatable {
     public let path: String
@@ -74,6 +87,8 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     public var define: (Int, Int) async -> [EditorLocation] = { _, _ in [] }
     /// What the server says about the code at a position: its type, signature, documentation.
     public var hover: (Int, Int) async -> String? = { _, _ in nil }
+    /// Fixes for what is at a 0-based line and column: their titles, and what applies each.
+    public var fixes: (Int, Int) async -> [EditorFix] = { _, _ in [] }
     /// Opens a definition, in this file or another.
     public var open: (EditorLocation) -> Void = { _ in }
     /// The file's problems; underlined, and marked by their lines through `marks`.
@@ -94,6 +109,37 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     public var cursor: (line: Int, character: Int)? {
         guard let controller, let offset = controller.cursorPositions.first?.range.location else { return nil }
         return Self.lineAndCharacter(of: offset, in: controller.text as NSString)
+    }
+
+    /// Shows the fixes for the cursor's place as a menu at the cursor (⌥⏎).
+    public func showFixesAtCursor() {
+        guard let controller, let cursor, let offset = controller.cursorPositions.first?.range.location else { return }
+        Task {
+            let found = await fixes(cursor.line, cursor.character)
+            let menu = NSMenu()
+            if found.isEmpty {
+                let none = NSMenuItem(title: String(localized: "No fixes here"), action: nil, keyEquivalent: "")
+                none.isEnabled = false
+                menu.addItem(none)
+            }
+            for fix in found { menu.addItem(FixMenuItem(fix)) }
+            let textView = controller.textView!
+            let rect = textView.layoutManager.rectForOffset(offset) ?? .zero
+            menu.popUp(positioning: nil, at: NSPoint(x: rect.minX, y: rect.maxY + 2), in: textView)
+        }
+    }
+
+    /// The fixes at a text offset, as the hover lists them.
+    func fixes(at offset: Int) async -> [EditorFix] {
+        guard let controller else { return [] }
+        let text = controller.text as NSString
+        guard offset < text.length else { return [] }
+        let (line, character) = Self.lineAndCharacter(of: offset, in: text)
+        // Only where there is a problem: elsewhere refactorings would crowd every hover.
+        guard problems.contains(where: { problem in
+            (problem.start.line, problem.start.character) <= (line, character) && (line, character) <= (problem.end.line, max(problem.end.character, problem.start.character + 1))
+        }) else { return [] }
+        return await fixes(line, character)
     }
 
     /// The text at a point of the text view, as a hover shows it: the problems there, then the server's word.
@@ -352,7 +398,9 @@ final class ProblemUnderlines: NSView {
         rest = Task { @MainActor [weak self] in
             guard (try? await Task.sleep(for: .milliseconds(500))) != nil, let self, let language = self.language,
                   let text = await language.hoverText(at: offset), !Task.isCancelled else { return }
-            self.show(text, at: rect, offset: offset)
+            let fixes = await language.fixes(at: offset)
+            guard !Task.isCancelled else { return }
+            self.show(text, fixes: fixes, at: rect, offset: offset)
         }
     }
 
@@ -361,16 +409,29 @@ final class ProblemUnderlines: NSView {
         close()
     }
 
-    private func show(_ text: String, at rect: NSRect, offset: Int) {
+    private func show(_ text: String, fixes: [EditorFix], at rect: NSRect, offset: Int) {
         let label = NSTextField(wrappingLabelWithString: text)
         label.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         label.isSelectable = true
         label.preferredMaxLayoutWidth = 520
         let size = label.sizeThatFits(NSSize(width: 520, height: 400))
-        label.frame = NSRect(x: 10, y: 8, width: min(size.width, 520), height: min(size.height, 400))
+        // The fixes as buttons under the text, at most five.
+        let buttons = fixes.prefix(5).map { fix -> NSButton in
+            let button = FixButton(fix) { [weak self] in self?.close() }
+            button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            button.sizeToFit()
+            return button
+        }
+        let buttonHeight: CGFloat = buttons.isEmpty ? 0 : CGFloat(buttons.count) * 24 + 6
+        let width = max(min(size.width, 520), buttons.map(\.frame.width).max() ?? 0)
         let content = NSViewController()
-        content.view = NSView(frame: NSRect(x: 0, y: 0, width: label.frame.width + 20, height: label.frame.height + 16))
+        content.view = NSView(frame: NSRect(x: 0, y: 0, width: width + 20, height: min(size.height, 400) + 16 + buttonHeight))
+        label.frame = NSRect(x: 10, y: 8 + buttonHeight, width: min(size.width, 520), height: min(size.height, 400))
         content.view.addSubview(label)
+        for (index, button) in buttons.enumerated() {
+            button.frame.origin = NSPoint(x: 8, y: 6 + CGFloat(buttons.count - 1 - index) * 24)
+            content.view.addSubview(button)
+        }
         let popover = NSPopover()
         popover.contentViewController = content
         popover.behavior = .semitransient
@@ -405,5 +466,47 @@ final class ProblemUnderlines: NSView {
                 wave.stroke()
             }
         }
+    }
+}
+
+/// A fix as a button in the hover; it closes the hover as it applies.
+final class FixButton: NSButton {
+    private let fix: EditorFix
+    private let done: () -> Void
+
+    init(_ fix: EditorFix, done: @escaping () -> Void) {
+        self.fix = fix
+        self.done = done
+        super.init(frame: .zero)
+        title = "💡 " + fix.title
+        bezelStyle = .inline
+        target = self
+        action = #selector(run)
+    }
+
+    required init?(coder: NSCoder) { fatalError("Not made from a nib") }
+
+    @objc private func run() {
+        let fix = fix
+        done()
+        Task { @MainActor in await fix.apply() }
+    }
+}
+
+/// A fix as a menu item, for ⌥⏎.
+final class FixMenuItem: NSMenuItem {
+    private let fix: EditorFix
+
+    init(_ fix: EditorFix) {
+        self.fix = fix
+        super.init(title: fix.title, action: #selector(run), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("Not made from a nib") }
+
+    @objc private func run() {
+        let fix = fix
+        Task { @MainActor in await fix.apply() }
     }
 }

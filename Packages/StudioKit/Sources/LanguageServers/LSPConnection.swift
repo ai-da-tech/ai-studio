@@ -17,6 +17,13 @@ public actor LSPConnection {
     private var nextID = 1
     private var pending: [Int: CheckedContinuation<JSONValue, any Error>] = [:]
     private var closed = false
+    /// Answers the server's `workspace/applyEdit`, as a code action's command asks: true when the edit was made.
+    private var applyEdit: (@Sendable (JSONValue) async -> Bool)?
+
+    public func onApplyEdit(_ handler: @escaping @Sendable (JSONValue) async -> Bool) {
+        applyEdit = handler
+    }
+
     /// Notifications from the server: `textDocument/publishDiagnostics`, `window/logMessage`…
     public nonisolated let notifications: AsyncStream<(method: String, params: JSONValue)>
     private let sink: AsyncStream<(method: String, params: JSONValue)>.Continuation
@@ -40,6 +47,15 @@ public actor LSPConnection {
     private func receive(_ message: JSONValue) {
         let id = message["id"]?.intValue
         if let method = message["method"]?.stringValue {
+            if let id, method == "workspace/applyEdit" {
+                let edit = message["params"]?["edit"] ?? .null
+                let handler = applyEdit
+                Task {
+                    let applied = await handler?(edit) ?? false
+                    self.write(.object(["jsonrpc": .string("2.0"), "id": .number(Double(id)), "result": .object(["applied": .bool(applied)])]))
+                }
+                return
+            }
             if let id {
                 // The server asks: settings, progress tokens, registrations — answered so it goes on.
                 let result: JSONValue = switch method {

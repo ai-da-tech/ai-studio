@@ -145,16 +145,19 @@ final class OpenFiles {
     var host: any ProjectHost = LocalHost()
     /// Told of each file saved, such as for Flutter's hot reload.
     var saved: (URL) -> Void = { _ in }
+    /// The text to save in place of the editor's, as a formatter makes it; nil keeps it.
+    var beforeSave: (URL, String) async -> String? = { _, _ in nil }
 
     func open(_ url: URL) {
         if !urls.contains(url) { urls.append(url) }
         guard contents[url] == nil else { return }
         let host = host
         let saved: (URL) -> Void = { [weak self] in self?.saved($0) }
+        let beforeSave: (URL, String) async -> String? = { [weak self] url, text in await self?.beforeSave(url, text) }
         Task {
             let read = await Self.read(url, from: host)
             contents[url] = switch read {
-            case .text(let text): .text(FileBuffer(url: url, text: text, host: host, didSave: saved))
+            case .text(let text): .text(FileBuffer(url: url, text: text, host: host, didSave: saved, beforeSave: beforeSave))
             case .image(let data): NSImage(data: data).map { .image($0) } ?? .unreadable(String(localized: "The image can’t be read."))
             case .binary(let size): .binary(size: size)
             case .unreadable(let message): .unreadable(message)
@@ -212,13 +215,15 @@ final class FileBuffer {
     private(set) var errorMessage: String?
     private let host: any ProjectHost
     private let didSave: (URL) -> Void
+    private let beforeSave: (URL, String) async -> String?
 
-    init(url: URL, text: String, host: any ProjectHost, didSave: @escaping (URL) -> Void = { _ in }) {
+    init(url: URL, text: String, host: any ProjectHost, didSave: @escaping (URL) -> Void = { _ in }, beforeSave: @escaping (URL, String) async -> String? = { _, _ in nil }) {
         self.url = url
         self.text = text
         self.savedText = text
         self.host = host
         self.didSave = didSave
+        self.beforeSave = beforeSave
     }
 
     var isDirty: Bool { text != savedText }
@@ -226,6 +231,8 @@ final class FileBuffer {
     /// Writes the editor's text through the project's host; returns whether it was saved.
     @discardableResult
     func save() async -> Bool {
+        // Formatted first when Settings → Editor says so; the editor shows what was saved.
+        if let formatted = await beforeSave(url, text) { text = formatted }
         let saving = text
         do {
             try await host.write(Data(saving.utf8), to: url.path(percentEncoded: false))
@@ -339,6 +346,11 @@ struct FileViewer: View {
                             .keyboardShortcut("f", modifiers: [.shift, .option])
                             .help("Format the file (⇧⌥F)")
                             .accessibilityLabel("Format the file")
+                        Button { languages.editor(for: url, text: files.buffer(url)?.text ?? "")?.showFixesAtCursor() } label: { Image(systemName: "lightbulb") }
+                            .buttonStyle(.borderless)
+                            .keyboardShortcut(.return, modifiers: [.option])
+                            .help("Fixes at the cursor (⌥⏎)")
+                            .accessibilityLabel("Fixes at the cursor")
                         Button { Task { await rename(languages) } } label: { Image(systemName: "character.cursor.ibeam") }
                             .buttonStyle(.borderless)
                             .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!)), modifiers: [])
