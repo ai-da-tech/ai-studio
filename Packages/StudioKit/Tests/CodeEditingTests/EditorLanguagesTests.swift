@@ -1,5 +1,5 @@
 import CodeEditLanguages
-import CodeEditing
+@testable import CodeEditing
 import Foundation
 import Testing
 
@@ -27,4 +27,18 @@ func filesGetTheirLanguage(path: String, expected: String) {
 
 @Test func aShebangNamesTheLanguageOfAFileWithoutExtension() {
     #expect(language("bin/tool", "#!/usr/bin/env python3\nprint('hi')\n") == "python")
+}
+
+@Suite struct CompletionRankingTests {
+    static func item(_ label: String) -> EditorCompletion {
+        EditorCompletion(label: label, detail: nil, documentation: nil, insert: label, kind: 3)
+    }
+
+    @Test func prefixThenContainsThenLettersInOrder() {
+        let items = ["Fprintln", "Sprint", "Println", "Print", "Errorf"].map(Self.item)
+        #expect(EditorLanguage.ranked(items, typed: "pri").map(\.label) == ["Println", "Print", "Fprintln", "Sprint"])
+        #expect(EditorLanguage.ranked(items, typed: "prl").map(\.label) == ["Println", "Fprintln"])
+        #expect(EditorLanguage.ranked(items, typed: "").count == 5)
+        #expect(EditorLanguage.ranked(items, typed: "xyz").isEmpty)
+    }
 }

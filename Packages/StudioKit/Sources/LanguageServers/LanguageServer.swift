@@ -327,7 +327,11 @@ public actor LanguageServer {
 
     public func completion(_ path: String, at position: LSPPosition) async throws -> [LSPCompletion] {
         let result = try await connection.request("textDocument/completion", Self.at(path, position))
-        let items = result.arrayValue ?? result["items"]?.arrayValue ?? []
+        // In the server's order of relevance: its `sortText`, else the label; the answer itself is in no order.
+        let items = (result.arrayValue ?? result["items"]?.arrayValue ?? []).enumerated()
+            .map { (key: $1["sortText"]?.stringValue ?? $1["label"]?.stringValue ?? "", index: $0, item: $1) }
+            .sorted { ($0.key, $0.index) < ($1.key, $1.index) }
+            .map(\.item)
         return items.compactMap { item in
             // clangd marks completions that add an #include with a bullet, and pads the others to line up.
             guard let raw = item["label"]?.stringValue else { return nil }

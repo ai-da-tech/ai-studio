@@ -346,6 +346,11 @@ struct FileViewer: View {
                             .keyboardShortcut("f", modifiers: [.shift, .option])
                             .help("Format the file (⇧⌥F)")
                             .accessibilityLabel("Format the file")
+                        Button { languages.editor(for: url, text: files.buffer(url)?.text ?? "")?.showCompletions() } label: { Image(systemName: "text.badge.plus") }
+                            .buttonStyle(.borderless)
+                            .keyboardShortcut(.space, modifiers: [.option])
+                            .help("Completions at the cursor (⌥Space or Esc)")
+                            .accessibilityLabel("Completions at the cursor")
                         Button { languages.editor(for: url, text: files.buffer(url)?.text ?? "")?.showFixesAtCursor() } label: { Image(systemName: "lightbulb") }
                             .buttonStyle(.borderless)
                             .keyboardShortcut(.return, modifiers: [.option])

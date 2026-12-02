@@ -9437,6 +9437,26 @@
           }
         }
       }
+    },
+    "Completions at the cursor (⌥Space or Esc)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Варианты дополнения у курсора (⌥Пробел или Esc)"
+          }
+        }
+      }
+    },
+    "Completions at the cursor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Варианты дополнения у курсора"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

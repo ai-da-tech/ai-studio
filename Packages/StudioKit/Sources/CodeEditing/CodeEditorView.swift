@@ -12,6 +12,7 @@ public struct CodeEditorView: View {
     let marks: DebugMarks?
     let language: EditorLanguage?
     @State private var state = SourceEditorState()
+    @State private var coordinators = Coordinators()
     @Environment(\.colorScheme) private var colorScheme
     // Settings → Editor.
     @AppStorage(EditorSettings.Key.fontName) private var fontName = ""
@@ -66,7 +67,7 @@ public struct CodeEditorView: View {
                 )
             ),
             state: $state,
-            coordinators: (marks.map { [DebugMarksCoordinator(marks: $0)] } ?? []) + (language.map { [EditorLanguageCoordinator(language: $0)] } ?? []),
+            coordinators: coordinators.for(marks: marks, language: language),
             completionDelegate: language,
             jumpToDefinitionDelegate: language
         )
@@ -85,6 +86,19 @@ public struct CodeEditorView: View {
         case .underline: .underline(color: color)
         case .none: nil
         }
+    }
+}
+
+/// The editor's coordinators. CodeEdit keeps them weakly, so the view holds them for as long as it shows its file.
+@MainActor
+private final class Coordinators {
+    private var marks: DebugMarksCoordinator?
+    private var language: EditorLanguageCoordinator?
+
+    func `for`(marks: DebugMarks?, language: EditorLanguage?) -> [any TextViewCoordinator] {
+        if self.marks?.marks !== marks { self.marks = marks.map(DebugMarksCoordinator.init) }
+        if self.language?.language !== language { self.language = language.map(EditorLanguageCoordinator.init) }
+        return [self.marks as (any TextViewCoordinator)?, self.language].compactMap { $0 }
     }
 }
 

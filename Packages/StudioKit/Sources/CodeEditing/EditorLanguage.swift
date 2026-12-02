@@ -115,6 +115,18 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     }
 
     /// Shows the fixes for the cursor's place as a menu at the cursor (⌥⏎).
+    /// Opens the completions at the cursor, as Escape does in the editor. ⌃Space does too, but macOS usually
+    /// takes it to switch the keyboard's language before the editor sees it. The editor's way to open them is
+    /// its own, so this hands it an Escape key.
+    public func showCompletions() {
+        guard let controller, let window = controller.view.window else { return }
+        window.makeFirstResponder(controller.textView)
+        guard let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                            windowNumber: window.windowNumber, context: nil, characters: "\u{1b}",
+                                            charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) else { return }
+        NSApp.postEvent(escape, atStart: false)
+    }
+
     public func showFixesAtCursor() {
         guard let controller, let cursor, let offset = controller.cursorPositions.first?.range.location else { return }
         Task {
@@ -174,9 +186,14 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         await sync(textView.text)
         offered = await complete(line, character)
         anchor = start
-        let items = filtered(prefix: text.substring(with: NSRange(location: start, length: offset - start)))
+        // Typing goes on while the server answers: filter by what is there now.
+        let now = textView.text as NSString
+        let cursor = min(textView.cursorPositions.first?.range.location ?? offset, now.length)
+        let typed = cursor >= start ? now.substring(with: NSRange(location: start, length: cursor - start)) : ""
+        guard typed.allSatisfy(Self.isWord) else { return nil }
+        let items = filtered(prefix: typed)
         guard !items.isEmpty else { return nil }
-        return (cursorPosition, items)
+        return (CursorPosition(range: NSRange(location: start, length: 0)), items)
     }
 
     public func completionOnCursorMove(textView: TextViewController, cursorPosition: CursorPosition) -> [CodeSuggestionEntry]? {
@@ -206,10 +223,26 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
 
     /// The offered completions that begin with what was typed, case aside; those that only contain it after.
     private func filtered(prefix: String) -> [CodeSuggestionEntry] {
-        let lower = prefix.lowercased()
-        let starting = offered.filter { lower.isEmpty || $0.label.lowercased().hasPrefix(lower) }
-        let containing = lower.isEmpty ? [] : offered.filter { !$0.label.lowercased().hasPrefix(lower) && $0.label.lowercased().contains(lower) }
-        return (starting + containing).prefix(200).map { Suggestion(completion: $0) }
+        Self.ranked(offered, typed: prefix).prefix(200).map { Suggestion(completion: $0) }
+    }
+
+    /// Servers match loosely ("prl" finds Println): those that begin with what was typed, then contain it, then
+    /// have its letters in order — from the first one, then anywhere; case aside, in the server's order within each.
+    nonisolated static func ranked(_ items: [EditorCompletion], typed: String) -> [EditorCompletion] {
+        let lower = typed.lowercased()
+        func rank(_ label: String) -> Int? {
+            let label = label.lowercased()
+            if lower.isEmpty || label.hasPrefix(lower) { return 0 }
+            if label.contains(lower) { return 1 }
+            var rest = Substring(lower)
+            for character in label where character == rest.first { rest = rest.dropFirst() }
+            guard rest.isEmpty else { return nil }
+            return label.first == lower.first ? 2 : 3
+        }
+        return items.enumerated()
+            .compactMap { index, item in rank(item.label).map { (rank: $0, index: index, item: item) } }
+            .sorted { ($0.rank, $0.index) < ($1.rank, $1.index) }
+            .map(\.item)
     }
 
     struct Suggestion: CodeSuggestionEntry {
@@ -289,7 +322,9 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
             layer = existing
         } else {
             layer = ProblemUnderlines(frame: textView.bounds)
-            layer.autoresizingMask = [.width, .height]
+            // Sized by hand as the text changes: constraints from an autoresizing mask would ask the window for
+            // another layout pass each time the text view grows, and AppKit stops a window that keeps asking.
+            layer.translatesAutoresizingMaskIntoConstraints = false
             textView.addSubview(layer)
             underlines = layer
         }
@@ -302,7 +337,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         }
         layer.textView = textView
         layer.language = self
-        layer.frame = textView.bounds
+        if layer.frame != textView.bounds { layer.frame = textView.bounds }
         layer.needsDisplay = true
     }
 
@@ -361,6 +396,43 @@ final class EditorLanguageCoordinator: @preconcurrency TextViewCoordinator {
     func controllerDidAppear(controller: TextViewController) {
         language.controller = controller
         language.showProblems()
+        #if DEBUG
+        // `-StudioDemoType <line>:<text>` types the text, key by key, at the end of a 1-based line, for screenshots.
+        if let demo = UserDefaults.standard.string(forKey: "StudioDemoType"), let colon = demo.firstIndex(of: ":"), let line = Int(demo[..<colon]) {
+            let typed = String(demo[demo.index(after: colon)...])
+            Task { @MainActor [weak controller] in
+                try? await Task.sleep(for: .seconds(5))
+                guard let controller, let lineRange = controller.textView.layoutManager.textLineForIndex(line - 1)?.range else { return }
+                let end = lineRange.location + (controller.text as NSString).substring(with: lineRange).trimmingCharacters(in: .newlines).utf16.count
+                controller.view.window?.makeFirstResponder(controller.textView)
+                controller.setCursorPositions([CursorPosition(range: NSRange(location: end, length: 0))])
+                // "⏎" presses Return, after a pause for the completions; the rest is typed quickly, as people do.
+                for character in typed {
+                    if character == "⏎", let window = controller.view.window {
+                        try? await Task.sleep(for: .seconds(2))
+                        if let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                      windowNumber: window.windowNumber, context: nil, characters: "\r",
+                                                      charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) {
+                            NSApp.postEvent(key, atStart: false)
+                        }
+                    } else {
+                        controller.textView.insertText(String(character))
+                    }
+                    try? await Task.sleep(for: .milliseconds(90))
+                }
+                FileHandle.standardError.write("StudioDemoType: \((controller.text as NSString).substring(with: controller.textView.layoutManager.textLineForIndex(line - 1)?.range ?? NSRange()))\n".data(using: .utf8)!)
+                // `-StudioDemoSnapshot <folder>` draws the app's visible windows there as PNGs once typed.
+                guard let folder = UserDefaults.standard.string(forKey: "StudioDemoSnapshot") else { return }
+                try? await Task.sleep(for: .seconds(3))
+                for (index, window) in NSApp.windows.enumerated() where window.isVisible {
+                    guard let view = window.contentView?.superview ?? window.contentView,
+                          let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
+                    view.cacheDisplay(in: view.bounds, to: bitmap)
+                    try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "window-\(index).png"))
+                }
+            }
+        }
+        #endif
     }
 
     func textViewDidChangeText(controller: TextViewController) {
@@ -381,6 +453,25 @@ final class ProblemUnderlines: NSView {
 
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    private var resizing: (any NSObjectProtocol)?
+
+    /// Keeps to the text view's size, after the layout pass that changed it.
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        if let resizing { NotificationCenter.default.removeObserver(resizing) }
+        resizing = nil
+        guard let superview else { return }
+        superview.postsFrameChangedNotifications = true
+        resizing = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: superview, queue: .main) { [weak self] _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, let bounds = self.superview?.bounds, self.frame != bounds else { return }
+                    self.frame = bounds
+                }
+            }
+        }
+    }
 
     // MARK: Hover
 

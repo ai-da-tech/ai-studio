@@ -83,7 +83,9 @@ public final class DebugMarks {
         self.gutter = gutter
         gutter.postsFrameChangedNotifications = true
         frameObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: gutter, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.followGutter() }
+            // After the layout pass that moved the gutter: setting a frame inside it asks for another pass, and
+            // AppKit stops the window when the passes outnumber its views.
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.followGutter() } }
         }
         followGutter()
         showExecution(scroll: true)
@@ -100,7 +102,7 @@ public final class DebugMarks {
         guard let gutter, let overlay else { return }
         var frame = gutter.frame
         frame.size.width = max(frame.width - 22, 10)
-        overlay.frame = frame
+        if overlay.frame != frame { overlay.frame = frame }
         overlay.needsDisplay = true
     }
 
