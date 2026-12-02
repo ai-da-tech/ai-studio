@@ -218,7 +218,13 @@ public actor DebugSession {
         for await event in client.events {
             if event.name == "initialized" { markInitialized(id) }
             if event.name == "output", let text = event.body["output"]?.stringValue { remember(text) }
-            // A child's end is the program's; the root then ends too.
+            // A child's end — a worker thread, one of a runner's processes — isn't the program's: the requests go
+            // back to the session before it, and the root says when everything has ended.
+            if event.name == "terminated", let index = children.firstIndex(where: { ObjectIdentifier($0) == id }) {
+                children.remove(at: index).close()
+                if ObjectIdentifier(self.client) == id { self.client = children.last ?? root }
+                continue
+            }
             sink.yield(event)
         }
     }
@@ -242,7 +248,10 @@ public actor DebugSession {
     private func startChild(_ arguments: JSONValue) async {
         guard let reconnect else { return }
         do {
-            let child = DAPClient(channel: try await reconnect())
+            // A child can have children of its own: a Node process's worker threads (Vitest runs its tests in them).
+            let child = DAPClient(channel: try await reconnect()) { [weak self] command, arguments in
+                await self?.reverse(command, arguments)
+            }
             children.append(child)
             Task { await self.forward(child) }
             // The program's own session takes the requests from now on — already when it first stops, which can

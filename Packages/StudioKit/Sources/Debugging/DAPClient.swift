@@ -77,10 +77,12 @@ public actor DAPClient {
 
     private func write(_ message: [String: JSONValue]) throws {
         let body = try JSONEncoder().encode(JSONValue.object(message))
+        if ProcessInfo.processInfo.environment["STUDIO_DAP_TRACE"] != nil { FileHandle.standardError.write(Data("TRACE \(ObjectIdentifier(self).hashValue % 1000) -> ".utf8) + body.prefix(600) + Data("\n".utf8)) }
         try channel.send(Data("Content-Length: \(body.count)\r\n\r\n".utf8) + body)
     }
 
     private func handle(_ message: JSONValue) async {
+        if ProcessInfo.processInfo.environment["STUDIO_DAP_TRACE"] != nil, let body = try? JSONEncoder().encode(message) { FileHandle.standardError.write(Data("TRACE \(ObjectIdentifier(self).hashValue % 1000) <- ".utf8) + body.prefix(600) + Data("\n".utf8)) }
         switch message["type"]?.stringValue {
         case "response":
             guard let number = message["request_seq"]?.intValue else { return }

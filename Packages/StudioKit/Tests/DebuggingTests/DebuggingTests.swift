@@ -948,7 +948,6 @@ extension LiveEditorDebugTests {
         let ran = try await LocalHost().run("export PATH=/opt/homebrew/bin:$PATH; " + run.command, in: folder, timeout: .seconds(300))
         #expect(ran.status == 0, "\(runner): \(ran.output.suffix(800))")
         // Vitest under js-debug waits for its worker forever (not yet resolved): only Node's runner is debugged.
-        guard runner == "node" else { return }
         let line = 6
         let (values, output) = try await Self.locals(try #require(DebugConfiguration.entry(test, folder: folder, file: file)), file: folder + "/" + file, line: line)
         #expect(values["total"] == "5", "\(runner): \(values) \(output.suffix(800))")
