@@ -38,7 +38,8 @@ enum JavaDebugging {
                 guard let port = try await server.execute("vscode.java.startDebugSession").intValue else {
                     throw DAPError(String(localized: "Java’s debugger didn’t start."))
                 }
-                return Started(server: server, port: port, configuration: configuration)
+                fields["file"] = nil
+                return Started(server: server, port: port, configuration: configuration.with(arguments: .object(fields)))
             }
             var mainClass = fields["mainClass"]?.stringValue
             var projectName = fields["projectName"]?.stringValue
@@ -75,9 +76,7 @@ enum JavaDebugging {
             if fields["cwd"] == nil { fields["cwd"] = .string(root) }
             if fields["console"] == nil || fields["console"]?.stringValue != "internalConsole" { fields["console"] = .string("internalConsole") }
             fields["file"] = nil
-            let filled = DebugConfiguration(name: configuration.name, type: configuration.type, request: configuration.request, arguments: .object(fields),
-                                            preLaunchTask: configuration.preLaunchTask, workspace: configuration.workspace, prepare: configuration.prepare)
-            return Started(server: server, port: port, configuration: filled)
+            return Started(server: server, port: port, configuration: configuration.with(arguments: .object(fields)))
         } catch {
             let said = await server.log.trimmingCharacters(in: .whitespacesAndNewlines)
             await server.stop()

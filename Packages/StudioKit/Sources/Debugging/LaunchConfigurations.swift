@@ -18,6 +18,10 @@ public struct DebugConfiguration: Identifiable, Hashable, Sendable {
     /// A shell command run in `folder` before the adapter starts, such as building the program with debug
     /// information; AI Studio's own, not launch.json's. A failure stops the session with its output.
     public let prepare: String?
+    /// A shell command started in `folder` after `prepare` and kept for the session, such as a test runner whose
+    /// JVM waits for the debugger to join; AI Studio's own. The adapter starts once it prints `@ai-studio:ready`;
+    /// its lines `@ai-studio:<key>=<value>` before that fill `${prepared:<key>}`, and its output goes to the console.
+    public let background: String?
 
     public var id: String { name }
 
@@ -26,7 +30,8 @@ public struct DebugConfiguration: Identifiable, Hashable, Sendable {
         hasher.combine(type)
     }
 
-    public init(name: String, type: String, request: String, arguments: JSONValue, preLaunchTask: String? = nil, workspace: String, prepare: String? = nil) {
+    public init(name: String, type: String, request: String, arguments: JSONValue, preLaunchTask: String? = nil, workspace: String, prepare: String? = nil,
+                background: String? = nil) {
         self.name = name
         self.type = type
         self.request = request
@@ -34,6 +39,13 @@ public struct DebugConfiguration: Identifiable, Hashable, Sendable {
         self.preLaunchTask = preLaunchTask
         self.workspace = workspace
         self.prepare = prepare
+        self.background = background
+    }
+
+    /// The same configuration with other arguments, and another adapter type.
+    func with(arguments: JSONValue, type: String? = nil) -> DebugConfiguration {
+        DebugConfiguration(name: name, type: type ?? self.type, request: request, arguments: arguments, preLaunchTask: preLaunchTask, workspace: workspace,
+                           prepare: prepare, background: background)
     }
 
     /// Where the program and adapter work: the configuration's `cwd`, or the repository.
@@ -149,6 +161,8 @@ extension DebugConfiguration {
                                     "mainClass": .string(entry.name), "file": .string((folder as NSString).appendingPathComponent(file))]),
                 workspace: folder
             )
+        case (.java, _):
+            return javaTest(entry, folder: folder, file: file)
         case (.swift, .main):
             // The package's product built for debugging (a lone file compiled), linked to a stable path, under LLDB.
             let program = Self.debugBinary(folder: folder, file: file)
@@ -191,7 +205,7 @@ extension DebugConfiguration {
         guard type == "dart", request == "launch", let device, !device.isEmpty, case .object(var fields) = arguments,
               fields["deviceId"] == nil else { return self }
         fields["deviceId"] = .string(device)
-        return DebugConfiguration(name: name, type: type, request: request, arguments: .object(fields), preLaunchTask: preLaunchTask, workspace: workspace, prepare: prepare)
+        return with(arguments: .object(fields))
     }
 
     /// The device a Flutter app on this Mac goes to without a choice, as its Run does: the desktop where the app
@@ -223,9 +237,10 @@ extension DebugConfiguration {
         func fill(_ value: JSONValue) -> JSONValue {
             switch value {
             case .string(var text):
-                // A whole `${prepared:key}` whose value is a JSON array becomes that array, as arguments.
+                // A whole `${prepared:key}` whose value is a JSON array, a flag or a number becomes that value, as
+                // arguments or a port.
                 if text.hasPrefix("${prepared:"), text.hasSuffix("}"), let found = values[String(text.dropFirst(11).dropLast())],
-                   found.hasPrefix("[") || found == "true" || found == "false", let list = try? JSONValue(json: Data(found.utf8)) {
+                   found.hasPrefix("[") || found == "true" || found == "false" || Int(found) != nil, let list = try? JSONValue(json: Data(found.utf8)) {
                     return list
                 }
                 for (key, found) in values { text = text.replacingOccurrences(of: "${prepared:\(key)}", with: found) }
@@ -235,14 +250,14 @@ extension DebugConfiguration {
             default: return value
             }
         }
-        return DebugConfiguration(name: name, type: type, request: request, arguments: fill(arguments), preLaunchTask: preLaunchTask, workspace: workspace, prepare: prepare)
+        return with(arguments: fill(arguments))
     }
 
     /// The same configuration for another adapter type, such as GDB in place of LLDB on Linux.
     func retyped(_ type: String) -> DebugConfiguration {
         var fields = arguments.objectValue ?? [:]
         fields["type"] = .string(type)
-        return DebugConfiguration(name: name, type: type, request: request, arguments: .object(fields), preLaunchTask: preLaunchTask, workspace: workspace, prepare: prepare)
+        return with(arguments: .object(fields), type: type)
     }
 
     /// Where programs built for debugging go: a folder every host has.
@@ -267,6 +282,37 @@ extension DebugConfiguration {
 
     static func quote(_ text: String) -> String {
         "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    /// A JUnit test, `Class#method`, run as its Run runs it — by Maven's Surefire or Gradle's test task — in a JVM that
+    /// waits for the debugger on a port picked here; java-debug joins it once it listens. Surefire keeps the JVM's
+    /// own word on where it listens to itself, so the port is watched for instead.
+    static func javaTest(_ entry: EntryPoint, folder: String, file: String) -> DebugConfiguration {
+        let name = "Debug " + entry.title
+        let gradleName = entry.name.replacingOccurrences(of: "#", with: ".")
+        let runner = EntryPoint.fromJavaProject(
+            maven: "mvn test -Dtest=\(quote(entry.name)) -Dsurefire.failIfNoSpecifiedTests=false -DforkCount=1 -Dmaven.surefire.debug=\"$debug\" &",
+            gradle: "init=$(mktemp -d)/debug.gradle; printf '%s\\n' \"allprojects { tasks.withType(Test).configureEach { jvmArgs('$debug'); maxParallelForks = 1 } }\" > \"$init\"; "
+                + "$gradle test --tests \(quote(gradleName)) --init-script \"$init\" &",
+            plain: "echo 'JUnit tests debug in a Maven or Gradle project.' >&2; exit 1"
+        )
+        let background = [
+            "port=$(( $(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % 30000 + 30000 ))",
+            "debug=\"-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=localhost:$port\"",
+            runner,
+            "pid=$!",
+            "while kill -0 $pid 2>/dev/null; do",
+            "  if { ss -ltn 2>/dev/null || netstat -an 2>/dev/null; } | grep \"[.:]$port[[:space:]]\" | grep -q LISTEN; then echo \"@ai-studio:port=$port\"; echo @ai-studio:ready; break; fi",
+            "  sleep 1",
+            "done",
+            "wait $pid",
+        ].joined(separator: "\n")
+        return DebugConfiguration(
+            name: name, type: "java", request: "attach",
+            arguments: .object(["name": .string(name), "type": .string("java"), "request": .string("attach"), "hostName": .string("localhost"),
+                                "port": .string("${prepared:port}"), "file": .string((folder as NSString).appendingPathComponent(file))]),
+            workspace: folder, background: background
+        )
     }
 
     /// A JavaScript or TypeScript test file, or one test in it, under js-debug: the project's runner — Vitest or

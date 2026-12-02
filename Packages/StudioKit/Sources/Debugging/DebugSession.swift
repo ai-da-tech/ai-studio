@@ -150,45 +150,75 @@ public actor DebugSession {
             serverLog = output.isEmpty || output.hasSuffix("\n") ? output : output + "\n"
             configuration = configuration.filled(fromPrepared: built.output)
         }
-        let channel: any DAPChannel
+        var background: RunningCommand?
+        var opened: (any DAPChannel)?
         var reconnect: (@Sendable () async throws -> any DAPChannel)?
-        switch start {
-        case .stdio(let command):
-            channel = try ProcessChannel(host.launch(command, in: configuration.folder))
-        case .server(let command):
-            let running = host.start(command, in: configuration.folder)
-            server = running
-            var port: Int?
-            var iterator = running.events.makeAsyncIterator()
-            let deadline = ContinuousClock.now + .seconds(60)
-            while port == nil, ContinuousClock.now < deadline, let event = await iterator.next() {
-                switch event {
-                case .output(let text):
-                    serverLog += text
-                    port = DebugAdapters.listeningPort(in: serverLog)
-                case .exited, .failed:
-                    throw DAPError(serverLog.isEmpty ? String(localized: "The debug adapter stopped at once.") : serverLog)
+        // The program to join starts once the adapter is up — Java's after its server has imported the project, as Gradle's
+        // import would wait for the build the program holds — and goes if the debugging doesn't come.
+        do {
+            switch start {
+            case .stdio(let command):
+                opened = try ProcessChannel(host.launch(command, in: configuration.folder))
+            case .server(let command):
+                let running = host.start(command, in: configuration.folder)
+                server = running
+                var port: Int?
+                var iterator = running.events.makeAsyncIterator()
+                let deadline = ContinuousClock.now + .seconds(60)
+                while port == nil, ContinuousClock.now < deadline, let event = await iterator.next() {
+                    switch event {
+                    case .output(let text):
+                        serverLog += text
+                        port = DebugAdapters.listeningPort(in: serverLog)
+                    case .exited, .failed:
+                        throw DAPError(serverLog.isEmpty ? String(localized: "The debug adapter stopped at once.") : serverLog)
+                    }
                 }
+                guard let port else { running.stop(); throw DAPError(String(localized: "The debug adapter didn’t say where it listens.\n\(serverLog)")) }
+                opened = try await connect(to: "127.0.0.1", port: port, on: host)
+                reconnect = { try await connect(to: "127.0.0.1", port: port, on: host) }
+            case .connect(let address, let port):
+                opened = try await connect(to: address, port: port, on: host)
+                reconnect = { try await connect(to: address, port: port, on: host) }
+            case .java:
+                serverLog += String(localized: "Starting Java’s language server, which imports and builds the project…") + "\n"
+                let started = try await JavaDebugging.start(configuration, on: host)
+                languageServer = started.server
+                configuration = started.configuration
+                opened = try await connect(to: "127.0.0.1", port: started.port, on: host)
             }
-            guard let port else { running.stop(); throw DAPError(String(localized: "The debug adapter didn’t say where it listens.\n\(serverLog)")) }
-            channel = try await connect(to: "127.0.0.1", port: port, on: host)
-            reconnect = { try await connect(to: "127.0.0.1", port: port, on: host) }
-        case .connect(let address, let port):
-            channel = try await connect(to: address, port: port, on: host)
-            reconnect = { try await connect(to: address, port: port, on: host) }
-        case .java:
-            serverLog += String(localized: "Starting Java’s language server, which imports and builds the project…") + "\n"
-            let started = try await JavaDebugging.start(configuration, on: host)
-            languageServer = started.server
-            configuration = started.configuration
-            do {
-                channel = try await connect(to: "127.0.0.1", port: started.port, on: host)
-            } catch {
-                await started.server.stop()
-                throw error
+            if let command = configuration.background {
+                let running = host.start(command, in: configuration.folder)
+                background = running
+                var said = ""
+                var ready = false
+                var iterator = running.events.makeAsyncIterator()
+                let deadline = ContinuousClock.now + .seconds(900)
+                waiting: while ContinuousClock.now < deadline, let event = await iterator.next() {
+                    switch event {
+                    case .output(let text):
+                        said += text
+                        if said.contains("@ai-studio:ready") { ready = true; break waiting }
+                    case .exited, .failed:
+                        break waiting
+                    }
+                }
+                guard ready else {
+                    running.stop()
+                    throw DAPError(String(localized: "The program to debug ended before the debugger could join it:") + "\n" + String(said.suffix(6000)))
+                }
+                configuration = configuration.filled(fromPrepared: said)
+                serverLog += said.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix("@ai-studio:") }.joined(separator: "\n")
             }
+        } catch {
+            background?.stop()
+            server?.stop()
+            await languageServer?.stop()
+            opened?.close()
+            throw error
         }
-        let session = DebugSession(configuration: configuration, channel: channel, server: server, reconnect: reconnect)
+        guard let channel = opened else { throw DAPError(String(localized: "The debug adapter didn’t start.")) }
+        let session = DebugSession(configuration: configuration, channel: channel, server: server ?? background, reconnect: reconnect)
         await session.keep(languageServer)
         await session.forwardEvents(serverLog: serverLog)
         do {

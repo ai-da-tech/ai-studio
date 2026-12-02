@@ -705,6 +705,15 @@ extension LiveEditorDebugTests {
                        files: ["Main.java": "package demo;\n\npublic class Main {\n    public static void main(String[] args) {\n        int count = 3;\n        System.out.println(count);\n    }\n}\n"],
                        setup: "printf '<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion><groupId>demo</groupId><artifactId>app</artifactId><version>1.0</version><properties><maven.compiler.release>21</maven.compiler.release></properties></project>\\n' > /tmp/ais-kit/maven/pom.xml",
                        line: 6, local: "count", value: "3"),
+        "junit": Probe(folder: "/tmp/ais-kit/junit/src/test/java/demo", file: "MathTest.java",
+                       files: ["MathTest.java": "package demo;\n\nimport static org.junit.jupiter.api.Assertions.assertEquals;\n\nimport org.junit.jupiter.api.Test;\n\nclass MathTest {\n    @Test\n    void adds() {\n        int count = 3;\n        assertEquals(3, count);\n    }\n}\n"],
+                       setup: "printf '<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion><groupId>demo</groupId><artifactId>app</artifactId><version>1.0</version><properties><maven.compiler.release>21</maven.compiler.release></properties><dependencies><dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.11.4</version><scope>test</scope></dependency></dependencies><build><plugins><plugin><artifactId>maven-surefire-plugin</artifactId><version>3.5.2</version></plugin></plugins></build></project>\\n' > /tmp/ais-kit/junit/pom.xml",
+                       line: 11, local: "count", value: "3"),
+        // Gradle isn't in the Java kit: this one wants `gradle` on the sandbox's PATH.
+        "gradle": Probe(folder: "/tmp/ais-kit/gradle/src/test/java/demo", file: "MathTest.java",
+                        files: ["MathTest.java": "package demo;\n\nimport static org.junit.jupiter.api.Assertions.assertEquals;\n\nimport org.junit.jupiter.api.Test;\n\nclass MathTest {\n    @Test\n    void adds() {\n        int count = 3;\n        assertEquals(3, count);\n    }\n}\n"],
+                        setup: "printf 'plugins { java }\\nrepositories { mavenCentral() }\\ndependencies {\\n    testImplementation(\"org.junit.jupiter:junit-jupiter:5.11.4\")\\n    testRuntimeOnly(\"org.junit.platform:junit-platform-launcher\")\\n}\\ntasks.test { useJUnitPlatform() }\\n' > /tmp/ais-kit/gradle/build.gradle.kts && printf 'rootProject.name = \"probe\"\\n' > /tmp/ais-kit/gradle/settings.gradle.kts",
+                        line: 11, local: "count", value: "3"),
         "rust": Probe(folder: "/tmp/ais-kit/rust/src", file: "main.rs",
                       files: [:], setup: "cd .. && cargo init --quiet --name probe . && printf 'fn main() {\\n    let count = 3;\\n    println!(\"{count}\");\\n}\\n' > src/main.rs",
                       line: 3, local: "count", value: "3"),
@@ -724,7 +733,9 @@ extension LiveEditorDebugTests {
                 #expect(done.status == 0, "\(language) setup: \(done.output.suffix(1000))")
             }
             let text = String(decoding: try await host.read(probe.folder + "/" + probe.file), as: UTF8.self)
-            let entry = try #require(EntryPoints.find(fileName: probe.file, text: text).first { $0.kind == .main }, "\(language): no entry")
+            // A program's main, else the file's first test.
+            let entries = EntryPoints.find(fileName: probe.file, text: text)
+            let entry = try #require(entries.first { $0.kind == .main } ?? entries.first { $0.kind == .test }, "\(language): no entry")
             let configuration = try #require(DebugConfiguration.entry(entry, folder: probe.folder, file: probe.file))
             let session = try await DebugSession.start(configuration, on: host, onMac: false, breakpoints: [probe.folder + "/" + probe.file: [probe.line]])
             var thread: Int?
@@ -983,7 +994,22 @@ extension LiveEditorDebugTests {
         #expect(configuration.arguments["mainClass"] == .string("demo.app.Main"))
         #expect(configuration.arguments["file"] == .string("/w/src/main/java/demo/app/Main.java"))
         #expect(try DebugAdapters.start(for: configuration, onMac: true) == .java)
-        // Its tests run, but debugging them waits for java-test.
-        #expect(DebugConfiguration.entry(EntryPoint(line: 3, kind: .test, name: "MathTest#adds", language: .java), folder: "/w", file: "MathTest.java") == nil)
+    }
+
+    @Test func aJUnitTestIsJoinedWhereItsJVMWaits() throws {
+        let entry = EntryPoint(line: 9, kind: .test, name: "MathTest#adds", language: .java)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: "/w/src/test/java/demo", file: "MathTest.java"))
+        #expect(configuration.type == "java")
+        #expect(configuration.request == "attach")
+        #expect(try DebugAdapters.start(for: configuration, onMac: true) == .java)
+        let background = try #require(configuration.background)
+        #expect(background.contains("mvn test -Dtest="), "\(background)")
+        #expect(background.contains("MathTest#adds") && background.contains("--tests") && background.contains("MathTest.adds"))
+        #expect(background.contains("suspend=y"))
+        // The port the runner says becomes a number.
+        let joined = configuration.filled(fromPrepared: "[INFO] T E S T S\n@ai-studio:port=41234\n@ai-studio:ready\n")
+        #expect(joined.arguments["port"] == .number(41234))
+        #expect(joined.arguments["hostName"] == .string("localhost"))
+        #expect(joined.background == background)
     }
 }

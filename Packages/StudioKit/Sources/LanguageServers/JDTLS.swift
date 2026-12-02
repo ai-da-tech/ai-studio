@@ -51,6 +51,9 @@ public enum JDTLS {
             "mkdir -p /tmp/ai-studio-java && cp -f \"$plugin\" \(debugBundle) 2>/dev/null",
             "case \"$(uname -s) $(uname -m)\" in Darwin\\ arm64) conf=config_mac_arm;; Darwin*) conf=config_mac;; Linux\\ aarch64|Linux\\ arm64) conf=config_linux_arm;; *) conf=config_linux;; esac",
             "data=\"$cache/jdtls-data/$(pwd | cksum | cut -d' ' -f1)\"; mkdir -p \"$data\"",
+            // A Gradle project without a wrapper imports with the Gradle installed here, as it builds; otherwise the
+            // server fetches the version its Tooling API was made with.
+            "if [ -z \"$GRADLE_HOME\" ] && g=$(command -v gradle 2>/dev/null); then g=$(readlink -f \"$g\" 2>/dev/null || echo \"$g\"); h=$(dirname \"$(dirname \"$g\")\"); [ -d \"$h/libexec/lib\" ] && h=\"$h/libexec\"; [ -d \"$h/lib\" ] && export GRADLE_HOME=\"$h\"; fi",
             "launcher=$(ls \"$dir\"/plugins/org.eclipse.equinox.launcher_*.jar | head -1)",
             // OSGi writes to its configuration area: the release's is shared and read-only (it may be a kit's, owned
             // by root), cascading to one of the user's — as JDT LS's own wrapper script does it.
