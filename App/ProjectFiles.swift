@@ -15,6 +15,8 @@ struct FileTree: View {
     let host: any ProjectHost
     let isLocal: Bool
     @Binding var selection: URL?
+    /// The row the list has selected, by click or arrow keys; a file there is opened.
+    @State private var highlight: URL?
     @State private var expanded: Set<URL> = []
     @State private var children: [URL: [FileEntry]] = [:]
     /// The file whose git history is shown.
@@ -24,7 +26,7 @@ struct FileTree: View {
     static let skipped: Set<String> = [".git", ".DS_Store", "node_modules", ".build", "DerivedData", ".swiftpm", "build", "dist", "target", ".gradle", ".idea", "Pods", "__pycache__", ".venv"]
 
     var body: some View {
-        List(selection: $selection) {
+        List(selection: $highlight) {
             ForEach(rows, id: \.entry.url) { row in
                 HStack(spacing: 4) {
                     if row.entry.isFolder {
@@ -42,17 +44,47 @@ struct FileTree: View {
                 }
                 .padding(.leading, CGFloat(row.depth) * 14)
                 .contentShape(Rectangle())
-                .onTapGesture { open(row.entry) }
+                // Beside the list's own selection, which keeps it focused for the arrow keys: a click opens or
+                // closes a folder.
+                .simultaneousGesture(TapGesture().onEnded { if row.entry.isFolder { toggle(row.entry.url) } })
                 .tag(row.entry.url)
-                .contextMenu {
-                    if !row.entry.isFolder {
-                        Button("History…", systemImage: "clock.arrow.circlepath") { history = row.entry.url }
-                    }
-                    if isLocal {
-                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([row.entry.url]) }
-                    }
+            }
+        }
+        .contextMenu(forSelectionType: URL.self) { urls in
+            if let url = urls.first, let entry = rows.first(where: { $0.entry.url == url })?.entry {
+                if !entry.isFolder {
+                    Button("History…", systemImage: "clock.arrow.circlepath") { history = url }
+                }
+                if isLocal {
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 }
             }
+        } primaryAction: { urls in
+            // Return or a double click: a folder opens or closes.
+            if let url = urls.first, rows.first(where: { $0.entry.url == url })?.entry.isFolder == true { toggle(url) }
+        }
+        .onKeyPress(.rightArrow) {
+            guard let url = highlight, isFolder(url), !expanded.contains(url) else { return .ignored }
+            toggle(url)
+            return .handled
+        }
+        .onKeyPress(.leftArrow) {
+            guard let url = highlight else { return .ignored }
+            if isFolder(url), expanded.contains(url) {
+                toggle(url)
+            } else if let parent = rows.first(where: { $0.entry.url.standardizedFileURL.path == url.deletingLastPathComponent().standardizedFileURL.path })?.entry.url {
+                // On a file or a closed folder: up to the folder it is in.
+                highlight = parent
+            } else {
+                return .ignored
+            }
+            return .handled
+        }
+        .onChange(of: highlight) { _, url in
+            if let url, !isFolder(url), url != selection { selection = url }
+        }
+        .onChange(of: selection, initial: true) { _, url in
+            if let url, url != highlight { highlight = url }
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
@@ -93,16 +125,16 @@ struct FileTree: View {
         return result
     }
 
-    private func open(_ entry: FileEntry) {
-        if entry.isFolder {
-            if expanded.contains(entry.url) {
-                expanded.remove(entry.url)
-            } else {
-                expanded.insert(entry.url)
-                if children[entry.url] == nil { load(entry.url) }
-            }
+    private func isFolder(_ url: URL) -> Bool {
+        rows.first { $0.entry.url == url }?.entry.isFolder ?? false
+    }
+
+    private func toggle(_ folder: URL) {
+        if expanded.contains(folder) {
+            expanded.remove(folder)
         } else {
-            selection = entry.url
+            expanded.insert(folder)
+            if children[folder] == nil { load(folder) }
         }
     }
 

@@ -106,7 +106,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     private var anchor: Int?
 
 
-    public init() {}
+    public init() { SuggestionHighlight.install() }
 
     /// The cursor's 0-based line and UTF-16 column, for renaming the symbol there.
     public var cursor: (line: Int, character: Int)? {
@@ -408,11 +408,13 @@ final class EditorLanguageCoordinator: @preconcurrency TextViewCoordinator {
                 controller.setCursorPositions([CursorPosition(range: NSRange(location: end, length: 0))])
                 // "⏎" presses Return, after a pause for the completions; the rest is typed quickly, as people do.
                 for character in typed {
-                    if character == "⏎", let window = controller.view.window {
+                    let keys: [Character: (String, UInt16)] = ["⏎": ("\r", 36), "↓": ("\u{F701}", 125), "↑": ("\u{F700}", 126)]
+                    if let (characters, code) = keys[character], let window = controller.view.window {
                         try? await Task.sleep(for: .seconds(2))
-                        if let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                      windowNumber: window.windowNumber, context: nil, characters: "\r",
-                                                      charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) {
+                        if let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: code == 36 ? [] : [.numericPad, .function],
+                                                      timestamp: ProcessInfo.processInfo.systemUptime,
+                                                      windowNumber: window.windowNumber, context: nil, characters: characters,
+                                                      charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) {
                             NSApp.postEvent(key, atStart: false)
                         }
                     } else {
