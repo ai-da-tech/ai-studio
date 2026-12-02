@@ -1,0 +1,17 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: Java, Maven and JDT LS for AI Studio
+description: Temurin's JDK 25, Maven, and Eclipse's Java language server with java-debug, which AI Studio debugs through.
+provides: ["ai-studio-java@1"]
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          - repo.maven.apache.org:443
+          - repo1.maven.org:443
+          - services.gradle.org:443
+          - downloads.gradle.org:443
+          - plugins.gradle.org:443
+          - plugins-artifacts.gradle.org:443

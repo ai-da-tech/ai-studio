@@ -62,6 +62,9 @@ import Testing
                         broken: "static string Greet() => \"hi\";\n\nConsole.WriteLine(Greet());\nint count = \"x\";\nvar text = \"a\";\ntext.\n",
                         complete: (LSPPosition(line: 5, character: 5), "Length"), definition: (LSPPosition(line: 2, character: 19), 0),
                         setup: "dotnet new console -n Probe -o . --force >/dev/null 2>&1 && rm -f Program.cs"),
+        "java": Probe(files: [:], file: "App.java",
+                      broken: "public class App {\n    static String greet() { return \"hi\"; }\n\n    public static void main(String[] args) {\n        System.out.println(greet());\n        int count = \"x\";\n        String text = \"a\";\n        text.\n    }\n}\n",
+                      complete: (LSPPosition(line: 7, character: 13), "length"), definition: (LSPPosition(line: 4, character: 28), 1), setup: nil),
         "swift": Probe(files: [:], file: "main.swift",
                        broken: "func greet() -> String { \"hi\" }\n\nprint(greet())\nlet count: Int = \"x\"\nlet text = \"a\"\ntext.\n",
                        complete: (LSPPosition(line: 5, character: 5), "count"), definition: (LSPPosition(line: 2, character: 7), 0), setup: nil),
@@ -73,7 +76,7 @@ import Testing
         return String(cString: realpath(url.path(percentEncoded: false), nil))
     }
 
-    @Test(.timeLimit(.minutes(5)), arguments: ["go", "c", "dart", "rust", "swift"])
+    @Test(.timeLimit(.minutes(5)), arguments: ["go", "c", "dart", "rust", "swift"] + (ProcessInfo.processInfo.environment["STUDIO_JAVA_LIVE"] != nil ? ["java"] : []))
     func diagnosticsCompletionAndDefinitions(_ language: String) async throws {
         let probe = try #require(Self.probes[language])
         let folder = try Self.folder()
@@ -137,7 +140,7 @@ import Testing
 /// The same, inside a sandbox made with AI Studio's kits, when `STUDIO_LSP_SANDBOX` names it.
 @Suite(.serialized) struct LiveSandboxLanguageServerTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"] != nil), .timeLimit(.minutes(20)),
-          arguments: ["go", "python", "typescript", "rust", "c", "csharp"])
+          arguments: ["go", "python", "typescript", "rust", "c", "csharp", "java"])
     func serversInTheSandbox(_ language: String) async throws {
         let host = SandboxHost(name: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"]!)
         let probe = try #require(LiveLanguageServerTests.probes[language])

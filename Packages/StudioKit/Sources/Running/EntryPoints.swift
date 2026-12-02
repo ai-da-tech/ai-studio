@@ -206,7 +206,7 @@ public enum EntryPoints {
         return found
     }
 
-    /// A Java class's `main` — `static void main(String[] args)`, or Java 21's `void main()` — named by the class
+    /// A Java class's `main` — `static void main(String[] args)`, or the instance `void main()` of Java 21 and later — named by the class
     /// with its package, as Java starts it; and JUnit's `@Test` methods, named `Class#method`.
     private static func java(_ lines: [String], fileName: String) -> [EntryPoint] {
         var found: [EntryPoint] = []
