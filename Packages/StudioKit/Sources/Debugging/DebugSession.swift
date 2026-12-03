@@ -186,6 +186,12 @@ public actor DebugSession {
                 languageServer = started.server
                 configuration = started.configuration
                 opened = try await connect(to: "127.0.0.1", port: started.port, on: host)
+            case .kotlin:
+                serverLog += String(localized: "Starting Kotlin’s language server, which imports the project…") + "\n"
+                let started = try await KotlinDebugging.start(configuration, on: host)
+                languageServer = started.server
+                configuration = started.configuration
+                opened = try await connect(to: "127.0.0.1", port: started.port, on: host)
             }
             if let command = configuration.background {
                 let running = host.start(command, in: configuration.folder)

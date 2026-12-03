@@ -11,6 +11,8 @@ public enum AdapterStart: Equatable, Sendable {
     case connect(address: String, port: Int)
     /// Java's debugger, which Eclipse's language server starts and resolves the program for.
     case java
+    /// Kotlin's, which JetBrains' language server starts; it builds and runs the program itself.
+    case kotlin
 }
 
 public enum DebugAdapters {
@@ -48,6 +50,10 @@ public enum DebugAdapters {
             return .stdio(command: NetCoreDbg.command)
         case "java":
             return .java
+        // VS Code's Kotlin extension names its configurations `intellij_jvm` (formerly `intellij_debugger`) and
+        // `intellij_gradle`.
+        case "kotlin", "intellij_jvm", "intellij_debugger", "intellij_gradle":
+            return .kotlin
         default:
             throw DAPError(String(localized: "AI Studio can’t debug “\(configuration.type)” configurations yet."))
         }

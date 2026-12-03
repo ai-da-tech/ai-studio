@@ -52,6 +52,10 @@ public actor LSPConnection {
     }
 
     private func receive(_ message: JSONValue) {
+        // `STUDIO_LSP_TRACE=1` prints what the server says, for finding out how a server behaves.
+        if ProcessInfo.processInfo.environment["STUDIO_LSP_TRACE"] != nil, let body = try? JSONEncoder().encode(message) {
+            FileHandle.standardError.write(Data("LSP <- ".utf8) + body.prefix(400) + Data("\n".utf8))
+        }
         let id = message["id"]?.intValue
         if let method = message["method"]?.stringValue {
             if let id, method == "workspace/applyEdit" {
@@ -71,6 +75,8 @@ public actor LSPConnection {
                 default: .null
                 }
                 write(.object(["jsonrpc": .string("2.0"), "id": .number(Double(id)), "result": result]))
+                // Asking for problems again is the editor's to do; it hears of it as a notification.
+                if method == "workspace/diagnostic/refresh" { sink.yield((method: method, params: .null)) }
             } else {
                 sink.yield((method: method, params: message["params"] ?? .null))
             }

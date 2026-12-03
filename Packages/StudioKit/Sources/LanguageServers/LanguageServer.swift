@@ -73,6 +73,9 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
         LanguageServerSpec(id: "java", title: "Java (Eclipse JDT LS)", languages: ["java": "java"],
                            roots: ["pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", ".project"],
                            commands: [], install: nil, launch: JDTLS.script, initializationOptions: JDTLS.initializationOptions),
+        LanguageServerSpec(id: "kotlin", title: "Kotlin (JetBrains Kotlin LSP)", languages: ["kt": "kotlin", "kts": "kotlin"],
+                           roots: ["settings.gradle.kts", "settings.gradle", "build.gradle.kts", "build.gradle", "pom.xml"],
+                           commands: [], install: nil, launch: KotlinLSP.script),
     ]
 
     /// The main server and the LSP language id for a file, by its extension.
@@ -267,8 +270,9 @@ public actor LanguageServer {
                     "publishDiagnostics": .object(["relatedInformation": .bool(false)]),
                     "diagnostic": .object(["dynamicRegistration": .bool(false)]),
                 ]),
-                "workspace": .object(["workspaceFolders": .bool(true), "configuration": .bool(true), "applyEdit": .bool(true)]),
-                "window": .object(["workDoneProgress": .bool(false)]),
+                "workspace": .object(["workspaceFolders": .bool(true), "configuration": .bool(true), "applyEdit": .bool(true),
+                                      "diagnostics": .object(["refreshSupport": .bool(true)])]),
+                "window": .object(["workDoneProgress": .bool(true)]),
             ]),
         ]), timeout: .seconds(120))["capabilities"] ?? .null
         let triggers = capabilities["completionProvider"]?["triggerCharacters"]?.arrayValue?.compactMap(\.stringValue) ?? []
@@ -279,6 +283,15 @@ public actor LanguageServer {
             for await note in connection.notifications {
                 if note.method == "language/status", let type = note.params["type"]?.stringValue {
                     self.status(type, note.params["message"]?.stringValue ?? "")
+                    continue
+                }
+                if note.method == "$/progress", let token = note.params["token"].flatMap({ $0.stringValue ?? $0.intValue.map(String.init) }), let kind = note.params["value"]?["kind"]?.stringValue {
+                    self.progress(token, kind: kind, title: note.params["value"]?["title"]?.stringValue)
+                    continue
+                }
+                // A server that has imported the project, as Kotlin's, asks for its problems to be pulled again.
+                if note.method == "workspace/diagnostic/refresh" {
+                    self.pullAll()
                     continue
                 }
                 guard note.method == "textDocument/publishDiagnostics", let uri = note.params["uri"]?.stringValue else { continue }
@@ -312,6 +325,11 @@ public actor LanguageServer {
             let items = (result["items"]?.arrayValue ?? []).compactMap(Self.diagnostic)
             if result["kind"]?.stringValue != "unchanged" { diagnosticSink.yield((path: path, items: items)) }
         }
+    }
+
+    /// Pulls every open file's problems again.
+    private func pullAll() {
+        for path in versions.keys { pull(path) }
     }
 
     /// The whole new text: servers take full syncs, and files are small enough.
@@ -456,6 +474,50 @@ public actor LanguageServer {
         }
         defer { expiry.cancel() }
         try await withCheckedThrowingContinuation { readyWaiters.append($0) }
+    }
+
+    /// Work the server reports (`$/progress`) under way, by token, with its title; and the titles of work done.
+    private var working: [String: String] = [:]
+    private var finished: Set<String> = []
+    private var progressWaiters: [CheckedContinuation<Void, Never>] = []
+
+    private func progress(_ token: String, kind: String, title: String?) {
+        switch kind {
+        case "begin": working[token] = title ?? ""
+        case "end": if let title = working.removeValue(forKey: token) { finished.insert(title) }
+        default: return
+        }
+        for waiter in progressWaiters { waiter.resume() }
+        progressWaiters = []
+    }
+
+    /// Waits until the server has finished work it reports under `title` — Kotlin's server says "Importing" — and
+    /// has no other work under way for a moment, as indexing what it imported.
+    public func waitUntilFinished(_ title: String, timeout: Duration) async throws {
+        let deadline = ContinuousClock.now + timeout
+        while true {
+            if finished.contains(title), working.isEmpty {
+                // Quiet for a second: one piece of work often starts as another ends.
+                try await Task.sleep(for: .seconds(1))
+                if working.isEmpty { return }
+                continue
+            }
+            guard ContinuousClock.now < deadline else {
+                throw LSPError(String(localized: "The language server didn’t finish importing the project in time."))
+            }
+            // Woken by the next progress, or after a while to look at the clock.
+            let tick = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(5))
+                await self?.wakeProgressWaiters()
+            }
+            await withCheckedContinuation { progressWaiters.append($0) }
+            tick.cancel()
+        }
+    }
+
+    private func wakeProgressWaiters() {
+        for waiter in progressWaiters { waiter.resume() }
+        progressWaiters = []
     }
 
     /// Runs a code action's command on the server; its edits come back through `workspace/applyEdit`.

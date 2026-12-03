@@ -714,6 +714,15 @@ extension LiveEditorDebugTests {
                         files: ["MathTest.java": "package demo;\n\nimport static org.junit.jupiter.api.Assertions.assertEquals;\n\nimport org.junit.jupiter.api.Test;\n\nclass MathTest {\n    @Test\n    void adds() {\n        int count = 3;\n        assertEquals(3, count);\n    }\n}\n"],
                         setup: "printf 'plugins { java }\\nrepositories { mavenCentral() }\\ndependencies {\\n    testImplementation(\"org.junit.jupiter:junit-jupiter:5.11.4\")\\n    testRuntimeOnly(\"org.junit.platform:junit-platform-launcher\")\\n}\\ntasks.test { useJUnitPlatform() }\\n' > /tmp/ais-kit/gradle/build.gradle.kts && printf 'rootProject.name = \"probe\"\\n' > /tmp/ais-kit/gradle/settings.gradle.kts",
                         line: 11, local: "count", value: "3"),
+        // Kotlin in a Gradle project, with the kotlin kit.
+        "kotlin": Probe(folder: "/tmp/ais-kit/kotlin/src/main/kotlin/demo", file: "main.kt",
+                        files: ["main.kt": "package demo\n\nfun main() {\n    val count = 3\n    println(count)\n}\n"],
+                        setup: "printf 'plugins {\\n    kotlin(\"jvm\") version \"2.3.0\"\\n    application\\n}\\nrepositories { mavenCentral() }\\ndependencies { testImplementation(kotlin(\"test\")) }\\napplication { mainClass = \"demo.MainKt\" }\\ntasks.test { useJUnitPlatform() }\\n' > /tmp/ais-kit/kotlin/build.gradle.kts && printf 'rootProject.name = \"probe\"\\n' > /tmp/ais-kit/kotlin/settings.gradle.kts",
+                        line: 5, local: "count", value: "3"),
+        "kotlin-test": Probe(folder: "/tmp/ais-kit/kotlin-test/src/test/kotlin/demo", file: "MathTest.kt",
+                             files: ["MathTest.kt": "package demo\n\nimport kotlin.test.Test\nimport kotlin.test.assertEquals\n\nclass MathTest {\n    @Test\n    fun adds() {\n        val count = 3\n        assertEquals(3, count)\n    }\n}\n"],
+                             setup: "printf 'plugins {\\n    kotlin(\"jvm\") version \"2.3.0\"\\n    application\\n}\\nrepositories { mavenCentral() }\\ndependencies { testImplementation(kotlin(\"test\")) }\\napplication { mainClass = \"demo.MainKt\" }\\ntasks.test { useJUnitPlatform() }\\n' > /tmp/ais-kit/kotlin-test/build.gradle.kts && printf 'rootProject.name = \"probe\"\\n' > /tmp/ais-kit/kotlin-test/settings.gradle.kts",
+                             line: 10, local: "count", value: "3"),
         "rust": Probe(folder: "/tmp/ais-kit/rust/src", file: "main.rs",
                       files: [:], setup: "cd .. && cargo init --quiet --name probe . && printf 'fn main() {\\n    let count = 3;\\n    println!(\"{count}\");\\n}\\n' > src/main.rs",
                       line: 3, local: "count", value: "3"),
@@ -994,6 +1003,20 @@ extension LiveEditorDebugTests {
         #expect(configuration.arguments["mainClass"] == .string("demo.app.Main"))
         #expect(configuration.arguments["file"] == .string("/w/src/main/java/demo/app/Main.java"))
         #expect(try DebugAdapters.start(for: configuration, onMac: true) == .java)
+    }
+
+    @Test func kotlinGoesToTheKotlinServersDebugger() throws {
+        let main = try #require(DebugConfiguration.entry(EntryPoint(line: 3, kind: .main, name: "demo.MainKt", language: .kotlin), folder: "/w/src/main/kotlin/demo", file: "main.kt"))
+        #expect(main.type == "kotlin" && main.request == "launch")
+        #expect(main.arguments["mainClass"] == .string("demo.MainKt"))
+        #expect(main.arguments["file"] == .string("/w/src/main/kotlin/demo/main.kt"))
+        #expect(try DebugAdapters.start(for: main, onMac: true) == .kotlin)
+        let test = try #require(DebugConfiguration.entry(EntryPoint(line: 5, kind: .test, name: "MathTest#adds", language: .kotlin), folder: "/w/src/test/kotlin", file: "MathTest.kt"))
+        #expect(test.type == "kotlin" && test.request == "attach" && test.background?.contains("suspend=y") == true)
+        // VS Code's Kotlin configurations.
+        for type in ["intellij_jvm", "intellij_gradle"] {
+            #expect(try DebugAdapters.start(for: DebugConfiguration(name: "k", type: type, request: "launch", arguments: .object([:]), workspace: "/w"), onMac: true) == .kotlin)
+        }
     }
 
     @Test func aJUnitTestIsJoinedWhereItsJVMWaits() throws {

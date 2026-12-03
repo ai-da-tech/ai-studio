@@ -1,0 +1,19 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: Kotlin language server for AI Studio
+description: JetBrains' Kotlin language server with its debugger and its own Java runtime, beside the java kit's JDK, Maven and Gradle.
+provides: ["ai-studio-kotlin@1"]
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          - repo.maven.apache.org:443
+          - repo1.maven.org:443
+          - services.gradle.org:443
+          - downloads.gradle.org:443
+          - plugins.gradle.org:443
+          - plugins-artifacts.gradle.org:443
+          - cache-redirector.jetbrains.com:443
+          - packages.jetbrains.team:443

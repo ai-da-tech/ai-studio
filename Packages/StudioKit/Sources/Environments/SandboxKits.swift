@@ -19,7 +19,8 @@ public enum SandboxKits {
         Kit(name: "native", title: "C, C++, GDB and LLDB", needs: []),
         Kit(name: "rust", title: "Rust", needs: ["native"]),
         Kit(name: "flutter", title: "Flutter and Dart", needs: []),
-        Kit(name: "java", title: "Java, Maven and JDT LS", needs: []),
+        Kit(name: "java", title: "Java, Maven, Gradle and JDT LS", needs: []),
+        Kit(name: "kotlin", title: "Kotlin language server", needs: ["java"]),
     ]
 
     /// The kits a project needs by the files in its repositories, two folders deep, in `all`'s order.
@@ -39,6 +40,7 @@ public enum SandboxKits {
                 case lower == "cargo.toml", ext == "rs": names.insert("rust")
                 case lower == "pubspec.yaml", ext == "dart": names.insert("flutter")
                 case lower == "pom.xml", lower == "build.gradle", lower == "build.gradle.kts", ext == "java": names.insert("java")
+                case ext == "kt": names.insert("kotlin")
                 case lower == "cmakelists.txt", ["c", "cc", "cpp", "cxx", "h", "hpp"].contains(ext): names.insert("native")
                 default: break
                 }

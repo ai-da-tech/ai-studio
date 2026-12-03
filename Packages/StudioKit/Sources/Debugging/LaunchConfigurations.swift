@@ -163,6 +163,17 @@ extension DebugConfiguration {
             )
         case (.java, _):
             return javaTest(entry, folder: folder, file: file)
+        case (.kotlin, .main):
+            // JetBrains' Kotlin server imports the project above the file, builds the main class's module and runs it.
+            let name = "Debug " + entry.title
+            return DebugConfiguration(
+                name: name, type: "kotlin", request: "launch",
+                arguments: .object(["name": .string(name), "type": .string("kotlin"), "request": .string("launch"),
+                                    "mainClass": .string(entry.name), "file": .string((folder as NSString).appendingPathComponent(file))]),
+                workspace: folder
+            )
+        case (.kotlin, _):
+            return javaTest(entry, folder: folder, file: file, type: "kotlin")
         case (.swift, .main):
             // The package's product built for debugging (a lone file compiled), linked to a stable path, under LLDB.
             let program = Self.debugBinary(folder: folder, file: file)
@@ -287,7 +298,8 @@ extension DebugConfiguration {
     /// A JUnit test, `Class#method`, run as its Run runs it — by Maven's Surefire or Gradle's test task — in a JVM that
     /// waits for the debugger on a port picked here; java-debug joins it once it listens. Surefire keeps the JVM's
     /// own word on where it listens to itself, so the port is watched for instead.
-    static func javaTest(_ entry: EntryPoint, folder: String, file: String) -> DebugConfiguration {
+    /// Kotlin's tests run the same way, joined by Kotlin's debugger (`type`).
+    static func javaTest(_ entry: EntryPoint, folder: String, file: String, type: String = "java") -> DebugConfiguration {
         let name = "Debug " + entry.title
         let gradleName = entry.name.replacingOccurrences(of: "#", with: ".")
         let runner = EntryPoint.fromJavaProject(
@@ -308,8 +320,8 @@ extension DebugConfiguration {
             "wait $pid",
         ].joined(separator: "\n")
         return DebugConfiguration(
-            name: name, type: "java", request: "attach",
-            arguments: .object(["name": .string(name), "type": .string("java"), "request": .string("attach"), "hostName": .string("localhost"),
+            name: name, type: type, request: "attach",
+            arguments: .object(["name": .string(name), "type": .string(type), "request": .string("attach"), "hostName": .string("localhost"),
                                 "port": .string("${prepared:port}"), "file": .string((folder as NSString).appendingPathComponent(file))]),
             workspace: folder, background: background
         )

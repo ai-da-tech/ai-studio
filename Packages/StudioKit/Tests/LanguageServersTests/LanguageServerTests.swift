@@ -65,6 +65,13 @@ import Testing
         "java": Probe(files: [:], file: "App.java",
                       broken: "public class App {\n    static String greet() { return \"hi\"; }\n\n    public static void main(String[] args) {\n        System.out.println(greet());\n        int count = \"x\";\n        String text = \"a\";\n        text.\n    }\n}\n",
                       complete: (LSPPosition(line: 7, character: 13), "length"), definition: (LSPPosition(line: 4, character: 28), 1), setup: nil),
+        // A Gradle project: Kotlin's server imports only those and Maven's.
+        "kotlin": Probe(files: ["settings.gradle.kts": "rootProject.name = \"probe\"\n",
+                                "build.gradle.kts": "plugins {\n    kotlin(\"jvm\") version \"2.3.0\"\n}\nrepositories { mavenCentral() }\n"],
+                        file: "src/main/kotlin/App.kt",
+                        broken: "fun greet(): String = \"hi\"\n\nfun main() {\n    println(greet())\n    val count: Int = \"x\"\n    val text = \"a\"\n    text.\n}\n",
+                        complete: (LSPPosition(line: 6, character: 9), "length"), definition: (LSPPosition(line: 3, character: 12), 0),
+                        setup: "mkdir -p src/main/kotlin"),
         "swift": Probe(files: [:], file: "main.swift",
                        broken: "func greet() -> String { \"hi\" }\n\nprint(greet())\nlet count: Int = \"x\"\nlet text = \"a\"\ntext.\n",
                        complete: (LSPPosition(line: 5, character: 5), "count"), definition: (LSPPosition(line: 2, character: 7), 0), setup: nil),
@@ -140,7 +147,7 @@ import Testing
 /// The same, inside a sandbox made with AI Studio's kits, when `STUDIO_LSP_SANDBOX` names it.
 @Suite(.serialized) struct LiveSandboxLanguageServerTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"] != nil), .timeLimit(.minutes(20)),
-          arguments: ["go", "python", "typescript", "rust", "c", "csharp", "java"])
+          arguments: ["go", "python", "typescript", "rust", "c", "csharp", "java", "kotlin"])
     func serversInTheSandbox(_ language: String) async throws {
         let host = SandboxHost(name: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"]!)
         let probe = try #require(LiveLanguageServerTests.probes[language])

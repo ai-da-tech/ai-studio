@@ -91,7 +91,7 @@ func symbol(_ source: RunConfiguration.Source?) -> String {
     case .vscode: "curlybraces.square"
     case .make: "hammer"
     case .npm: "shippingbox"
-    case .go, .cargo, .dotnet, .swift, .python, .dart, .flutter, .java: "chevron.left.forwardslash.chevron.right"
+    case .go, .cargo, .dotnet, .swift, .python, .dart, .flutter, .java, .kotlin: "chevron.left.forwardslash.chevron.right"
     case nil: "play"
     }
 }

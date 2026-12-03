@@ -184,6 +184,20 @@ import Testing
         #expect(run.contains("mvn -q test -Dtest='MathTest#adds'") && run.contains("$gradle test --tests 'MathTest.adds'"))
     }
 
+    @Test func kotlinMainsAndTests() {
+        let app = "@file:JvmName(\"App\")\npackage demo.app\n\nfun main(args: Array<String>) {\n    println(args.size)\n}\n"
+        #expect(EntryPoints.find(fileName: "app.kt", text: app) == [EntryPoint(line: 4, kind: .main, name: "demo.app.App", language: .kotlin)])
+        // The file's class by its name; a main inside a class isn't the file's.
+        #expect(EntryPoints.find(fileName: "main.kt", text: "suspend fun main() {}\nclass X {\n    fun main() {}\n}\n").map(\.name) == ["MainKt"])
+        let tests = EntryPoints.find(fileName: "MathTest.kt", text: "class MathTest {\n    @Test\n    fun adds() {}\n\n    @Test fun `adds two numbers`() {}\n\n    @ParameterizedTest\n    @ValueSource(ints = [1])\n    fun many(n: Int) {}\n\n    fun helper() {}\n}\n")
+        #expect(tests.map(\.name) == ["MathTest#adds", "MathTest#adds two numbers", "MathTest#many"])
+        #expect(tests.map(\.line) == [3, 5, 9])
+        let run = tests[0].runConfiguration(folder: "/w/src/test/kotlin", file: "MathTest.kt")?.script ?? ""
+        #expect(run.contains("mvn -q test -Dtest='MathTest#adds'") && run.contains("$gradle test --tests 'MathTest.adds'"))
+        let main = EntryPoints.find(fileName: "app.kt", text: app)[0].runConfiguration(folder: "/w", file: "app.kt")?.script ?? ""
+        #expect(main.contains("exec.mainClass='demo.app.App'") && main.contains("kotlinc 'app.kt' -include-runtime"))
+    }
+
     /// A lone Java file runs through Java's source launcher, with Homebrew's OpenJDK where macOS has only its stub.
     @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/opt/openjdk/bin/java")))
     func aLoneJavaFileRuns() async throws {

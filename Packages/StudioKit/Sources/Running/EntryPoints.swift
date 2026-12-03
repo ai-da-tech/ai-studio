@@ -8,7 +8,7 @@ public struct EntryPoint: Hashable, Sendable {
     }
 
     public enum Language: Hashable, Sendable {
-        case go, python, rust, c, make, dart, swift, javascript, csharp, java
+        case go, python, rust, c, make, dart, swift, javascript, csharp, java, kotlin
     }
 
     /// One-based.
@@ -41,6 +41,7 @@ public enum EntryPoints {
         case "js", "mjs", "cjs", "ts", "mts", "cts": return javaScript(lines, fileName: fileName)
         case "cs": return csharp(lines, fileName: fileName)
         case "java": return java(lines, fileName: fileName)
+        case "kt": return kotlin(lines, fileName: fileName)
         default: return []
         }
     }
@@ -234,6 +235,44 @@ public enum EntryPoints {
         return found
     }
 
+    /// Kotlin's top-level `fun main`, named as the JVM starts it: the file's class — `MainKt` for `main.kt`, or its
+    /// `@file:JvmName` — with its package; and JUnit's or kotlin.test's `@Test` functions, `Class#name`, a backticked
+    /// name as it is.
+    private static func kotlin(_ lines: [String], fileName: String) -> [EntryPoint] {
+        var found: [EntryPoint] = []
+        var package: String?
+        var className: String?
+        var marked = false
+        let base = (fileName as NSString).deletingPathExtension
+        var fileClass = base.prefix(1).uppercased() + base.dropFirst() + "Kt"
+        func qualified(_ name: String) -> String { package.map { "\($0).\(name)" } ?? name }
+        for (index, line) in lines.enumerated() {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let match = trimmed.firstMatch(of: /^package\s+([\w.]+)/) { package = String(match.1) }
+            if let match = trimmed.firstMatch(of: /^@file:JvmName\(\s*"(\w+)"\s*\)/) { fileClass = String(match.1) }
+            if className == nil, let match = trimmed.firstMatch(of: /^(?:(?:public|internal|open|abstract|data|sealed|final|private)\s+)*(?:class|object)\s+(\w+)/) {
+                className = String(match.1)
+            }
+            if line.firstMatch(of: /^(?:(?:public|internal)\s+)?(?:suspend\s+)?fun\s+main\s*\(/) != nil {
+                found.append(EntryPoint(line: index + 1, kind: .main, name: qualified(fileClass), language: .kotlin))
+                continue
+            }
+            var rest = Substring(trimmed)
+            if let match = rest.firstMatch(of: /^@(?:Test|ParameterizedTest|RepeatedTest)\b(?:\([^)]*\))?\s*/) {
+                marked = true
+                rest = rest[match.range.upperBound...]
+            }
+            if marked, let match = rest.firstMatch(of: /^(?:@\w+(?:\([^)]*\))?\s*)*(?:(?:public|internal|open|override|suspend)\s+)*fun\s+(?:`([^`]+)`|(\w+))\s*\(/) {
+                let name = match.1.map(String.init) ?? match.2.map(String.init) ?? ""
+                found.append(EntryPoint(line: index + 1, kind: .test, name: "\(className ?? fileClass)#\(name)", language: .kotlin))
+                marked = false
+                continue
+            }
+            if !rest.isEmpty && !rest.hasPrefix("@") { marked = false }
+        }
+        return found
+    }
+
     private static func c(_ lines: [String]) -> [EntryPoint] {
         lines.enumerated().compactMap { index, line in
             line.firstMatch(of: /^(?:int|void)\s+main\s*\(/) != nil
@@ -276,7 +315,9 @@ extension EntryPoint {
         case (.make, _): Self.make(file: file, target: name)
         case (.java, .main): Self.fromJavaProject(maven: "mvn -q compile exec:java -Dexec.mainClass=\(RunConfiguration.quote(name))", gradle: "$gradle -q run",
                                                   plain: "java \(RunConfiguration.quote(file))")
-        case (.java, _): Self.fromJavaProject(maven: "mvn -q test -Dtest=\(RunConfiguration.quote(name)) -Dsurefire.failIfNoSpecifiedTests=false",
+        case (.kotlin, .main): Self.fromJavaProject(maven: "mvn -q compile exec:java -Dexec.mainClass=\(RunConfiguration.quote(name))", gradle: "$gradle -q run",
+                                                    plain: Self.kotlinScript(file))
+        case (.java, _), (.kotlin, _): Self.fromJavaProject(maven: "mvn -q test -Dtest=\(RunConfiguration.quote(name)) -Dsurefire.failIfNoSpecifiedTests=false",
                                               gradle: "$gradle test --tests \(RunConfiguration.quote(name.replacingOccurrences(of: "#", with: ".")))",
                                               plain: "echo 'JUnit tests run in a Maven or Gradle project.' >&2; exit 1")
         case (.csharp, .main): Self.fromDotnetProject("dotnet run --project \"$proj\"")
@@ -350,6 +391,13 @@ extension EntryPoint {
             "elif [ -f \"$root/build.gradle\" ] || [ -f \"$root/build.gradle.kts\" ]; then cd \"$root\"; gradle=gradle; [ -x ./gradlew ] && gradle=./gradlew; \(gradle)",
             "else \(plain); fi",
         ].joined(separator: "\n")
+    }
+
+    /// A lone Kotlin file, compiled with `kotlinc` into a jar with Kotlin's runtime and run.
+    static func kotlinScript(_ file: String) -> String {
+        let jar = "/tmp/ai-studio-kotlin/" + (file as NSString).deletingPathExtension.replacingOccurrences(of: "/", with: "_") + ".jar"
+        return "command -v kotlinc >/dev/null || { echo 'A Kotlin file outside a Gradle or Maven project runs with kotlinc, which isn’t on this host.' >&2; exit 127; }; "
+            + "mkdir -p /tmp/ai-studio-kotlin && kotlinc \(RunConfiguration.quote(file)) -include-runtime -d \(RunConfiguration.quote(jar)) && java -jar \(RunConfiguration.quote(jar))"
     }
 
     /// Where `java` doesn't run — macOS's stub before a JDK is registered — Homebrew's OpenJDK goes first on the
@@ -508,6 +556,7 @@ extension EntryPoint {
         case (.go, .main): "func main()"
         case (.rust, .main): "fn main()"
         case (.c, .main), (.dart, .main), (.java, .main): "main()"
+        case (.kotlin, .main): "fun main()"
         case (.python, .main): "if __name__ == \"__main__\""
         default: title
         }
@@ -524,6 +573,7 @@ extension EntryPoint {
         case .javascript: .npm
         case .csharp: .dotnet
         case .java: .java
+        case .kotlin: .kotlin
         }
     }
 }
