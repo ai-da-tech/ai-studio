@@ -7,6 +7,20 @@ import Testing
     #expect(DockerSandboxes.parseDaemonStatus(Data(#"{"status": "running", "socket": "/x"}"#.utf8)) == .running)
     #expect(DockerSandboxes.parseDaemonStatus(Data(#"{"status": "stopped"}"#.utf8)) == .stopped(detail: "stopped"))
     if case .stopped = DockerSandboxes.parseDaemonStatus(Data("garbage".utf8)) {} else { Issue.record("garbage should read as stopped") }
+    // sbx 0.54 prints a box after the JSON when an update is out.
+    let banner = """
+    {
+      "status": "running",
+      "socket": "/Users/me/sandboxd.sock {x}"
+    }
+
+    ╭──────────────────────────────╮
+    │ Docker Sandboxes Update Available │
+    │ v0.54.0 → v0.55.0 [notes] │
+    ╰──────────────────────────────╯
+    """
+    #expect(DockerSandboxes.parseDaemonStatus(DockerSandboxes.jsonPart(of: banner)) == .running)
+    #expect(DockerSandboxes.jsonPart(of: "Note: x\n[{\"name\": \"a]\"}]\nUpdate [now]") == Data(#"[{"name": "a]"}]"#.utf8))
 }
 
 @Test func sandboxNamesAreWhatSbxAccepts() throws {

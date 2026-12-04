@@ -21,7 +21,7 @@ public enum DockerSandboxes {
         guard executable != nil else { return .notInstalled }
         do {
             let result = try await run(["daemon", "status", "--json"], timeout: .seconds(15))
-            return parseDaemonStatus(Data(result.output.utf8))
+            return parseDaemonStatus(jsonPart(of: result.output))
         } catch {
             return .stopped(detail: error.localizedDescription)
         }
@@ -32,6 +32,39 @@ public enum DockerSandboxes {
         let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         let status = (object?["status"] as? String)?.lowercased() ?? ""
         return status == "running" ? .running : .stopped(detail: status.isEmpty ? String(decoding: data, as: UTF8.self) : status)
+    }
+
+    /// The JSON in what sbx printed: the first whole object or array. sbx may print a notice before it, and after
+    /// it a box saying an update is available.
+    package static func jsonPart(of text: String) -> Data {
+        let characters = Array(text)
+        guard let start = characters.firstIndex(where: { $0 == "{" || $0 == "[" }) else { return Data(text.utf8) }
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for index in start..<characters.count {
+            let character = characters[index]
+            if inString {
+                if escaped { escaped = false } else if character == "\\" { escaped = true } else if character == "\"" { inString = false }
+                continue
+            }
+            switch character {
+            case "\"": inString = true
+            case "{", "[": depth += 1
+            case "}", "]":
+                depth -= 1
+                if depth == 0 { return Data(String(characters[start...index]).utf8) }
+            default: break
+            }
+        }
+        return Data(String(characters[start...]).utf8)
+    }
+
+    /// Runs an sbx command that answers in JSON, and gives the JSON.
+    package static func json(_ arguments: [String], timeout: Duration = .seconds(30)) async throws -> Data {
+        let result = try await run(arguments, timeout: timeout)
+        guard result.status == 0, !result.timedOut else { throw Failure(output: result.output) }
+        return jsonPart(of: result.output)
     }
 
     /// Starts `sandboxd`.
@@ -101,8 +134,8 @@ public enum DockerSandboxes {
 
     public static func prepareClaudeLogin() async throws {
         try await startDaemon()
-        let list = try await checked(["ls", "--json"], timeout: .seconds(20))
-        if ProjectSandbox.state(of: claudeLoginSandbox, inList: Data(list.utf8)) == .notCreated {
+        let list = try await json(["ls", "--json"], timeout: .seconds(20))
+        if ProjectSandbox.state(of: claudeLoginSandbox, inList: list) == .notCreated {
             try await checked(["create", "--name", claudeLoginSandbox, "--no-progress", "claude"], timeout: .seconds(900))
         }
     }
@@ -190,8 +223,7 @@ public struct ProjectSandbox: Sendable {
     }
 
     public func state() async throws -> State {
-        let output = try await DockerSandboxes.checked(["ls", "--json"], timeout: .seconds(15))
-        return Self.state(of: name, inList: Data(output.utf8))
+        Self.state(of: name, inList: try await DockerSandboxes.json(["ls", "--json"], timeout: .seconds(15)))
     }
 
     /// The sandbox's state in `sbx ls --json` output; read leniently, as the list's fields may grow.

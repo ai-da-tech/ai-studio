@@ -72,11 +72,11 @@ public enum SandboxManager {
     // MARK: Reading
 
     public static func overview() async throws -> Overview {
-        async let list = DockerSandboxes.checked(["ls", "--json"], timeout: .seconds(20))
-        async let disk = DockerSandboxes.checked(["df", "--json"], timeout: .seconds(60))
+        async let list = DockerSandboxes.json(["ls", "--json"], timeout: .seconds(20))
+        async let disk = DockerSandboxes.json(["df", "--json"], timeout: .seconds(60))
         let listed = try await list
-        let used = (try? await disk) ?? "{}"
-        return parse(list: Data(listed.utf8), disk: Data(used.utf8))
+        let used = (try? await disk) ?? Data("{}".utf8)
+        return parse(list: listed, disk: used)
     }
 
     package static func parse(list: Data, disk: Data) -> Overview {
@@ -108,7 +108,7 @@ public enum SandboxManager {
     }
 
     public static func details(_ name: String) async throws -> Details {
-        parseDetails(Data(try await DockerSandboxes.checked(["inspect", name, "--json"], timeout: .seconds(20)).utf8))
+        parseDetails(try await DockerSandboxes.json(["inspect", name, "--json"], timeout: .seconds(20)))
     }
 
     package static func parseDetails(_ data: Data) -> Details {
@@ -136,8 +136,7 @@ public enum SandboxManager {
 
     /// The stopped sandboxes `prune` would remove.
     public static func prunable() async throws -> [String] {
-        let output = try await DockerSandboxes.checked(["prune", "--dry-run", "--json"], timeout: .seconds(30))
-        return parsePrunable(Data(output.utf8))
+        parsePrunable(try await DockerSandboxes.json(["prune", "--dry-run", "--json"], timeout: .seconds(30)))
     }
 
     package static func parsePrunable(_ data: Data) -> [String] {

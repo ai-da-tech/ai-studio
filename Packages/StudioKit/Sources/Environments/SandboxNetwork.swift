@@ -86,10 +86,8 @@ public enum SandboxNetwork {
     private static func json(_ arguments: [String]) async throws -> Data {
         let result = try await DockerSandboxes.run(arguments, timeout: .seconds(30))
         guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        // sbx may print a notice before the JSON.
-        let text = result.output
-        guard let start = text.firstIndex(where: { $0 == "{" || $0 == "[" }) else { throw HostFailure("sbx sent no JSON: \(text.prefix(200))") }
-        return Data(text[start...].utf8)
+        guard result.output.contains(where: { $0 == "{" || $0 == "[" }) else { throw HostFailure("sbx sent no JSON: \(result.output.prefix(200))") }
+        return DockerSandboxes.jsonPart(of: result.output)
     }
 
     private static func run(_ arguments: [String]) async throws {
