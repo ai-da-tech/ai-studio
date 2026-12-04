@@ -179,10 +179,11 @@ public enum SandboxManager {
     }
 
     /// Empties the kit builder's build cache — its disk is 10 GB, and a kit fails to build when it is full. Kits
-    /// already made stay; the next new one builds from scratch.
+    /// already made stay; the next new one builds from scratch. The cache is the `default` builder's: pruning
+    /// `sbx-builder` or plain `docker builder prune` frees nothing.
     public static func clearBuilderCache() async throws {
         try await DockerSandboxes.checked(["exec", builder, "sh", "-c",
-                                           "docker builder prune -af >/dev/null; docker buildx prune --builder sbx-builder -af >/dev/null 2>&1; true"],
+                                           "docker buildx prune --builder default -af >/dev/null 2>&1; docker builder prune -af >/dev/null 2>&1; true"],
                                           timeout: .seconds(600))
     }
 
