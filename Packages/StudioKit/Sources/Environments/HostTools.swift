@@ -59,7 +59,7 @@ public struct HostTools: Sendable {
         switch place {
         case .local: "on this Mac"
         case .ssh: "on the project's SSH host"
-        case .sandbox: "in the project's Docker Sandbox"
+        case .sandbox: "in the project's sandbox"
         }
     }
 }

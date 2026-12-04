@@ -24,6 +24,7 @@ extension TaskWorkspace {
         case .local: String(localized: "on this Mac")
         case .ssh(let host, _): String(localized: "on \(host) over SSH")
         case .sandbox: String(localized: "inside the Docker Sandbox")
+        case .container: String(localized: "inside the Apple container")
         }
         var groups = [
             ToolCatalogGroup(id: "files", title: String(localized: "Files and shell"), subtitle: place,

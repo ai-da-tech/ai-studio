@@ -73,7 +73,7 @@ enum ExternalEditor {
         switch target.environment {
         case .local: true
         case .ssh: app.id == gram
-        case .sandbox: false
+        case .sandbox, .container: false
         }
     }
 

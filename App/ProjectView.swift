@@ -673,6 +673,9 @@ struct ProjectView: View {
                         if project.environment.kind == .sandbox {
                             SandboxPanel(project: project, waiting: workspace.network.approvals.count) { showsNetwork = true }
                         }
+                        if project.environment.kind == .container {
+                            ContainerPanel(project: project)
+                        }
                         ChipGroup(title: "Agents", items: project.team.isEmpty ? project.agentIDs.map { "@\($0)" } : project.team.map { "@\($0.handle)" + ($0.isCoordinator ? " ★" : "") }, empty: "No agents")
                         MCPStatusList(servers: project.mcpServers, mcp: workspace.mcp)
                         TaskSourcesStatus(workspace: workspace)
@@ -985,6 +988,7 @@ extension ProjectEnvironment {
         case .local: String(localized: "This Mac")
         case .ssh(let host, let login): "ssh · \(login?.user.map { "\($0)@" } ?? "")\(host)"
         case .sandbox(let kit): "sbx · \(kit.isEmpty ? "shell" : kit)"
+        case .container(let image): "container · \(image.isEmpty ? "ai-studio" : image)"
         }
     }
 
@@ -993,6 +997,7 @@ extension ProjectEnvironment {
         case .local: "This Mac"
         case .ssh: "SSH"
         case .sandbox: "Docker Sandbox"
+        case .container: "Apple Container"
         }
     }
 
@@ -1001,6 +1006,7 @@ extension ProjectEnvironment {
         case .local: "laptopcomputer"
         case .ssh: "server.rack"
         case .sandbox: "shippingbox"
+        case .container: "cube"
         }
     }
 }
@@ -1201,7 +1207,7 @@ private struct ProjectTitle: View {
         switch project.environment.kind {
         case .local: .secondary
         case .ssh: .orange
-        case .sandbox: StudioColor.accent
+        case .sandbox, .container: StudioColor.accent
         }
     }
 }

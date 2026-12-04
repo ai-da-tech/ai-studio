@@ -10607,6 +10607,276 @@
           }
         }
       }
+    },
+    "%@, the one installed in the container": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, установленный в контейнере"
+          }
+        }
+      }
+    },
+    "AI Studio's kits for the project's languages are built into its image when the container is made.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Наборы AI Studio для языков проекта встраиваются в его образ при создании контейнера."
+          }
+        }
+      }
+    },
+    "AI Studio’s, with the project’s languages": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Образ AI Studio с языками проекта"
+          }
+        }
+      }
+    },
+    "An Apple container: a lightweight Linux VM of its own with private clones of the repositories, so agents may run anything inside; their commits come back when you publish. Create it from the project’s page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнер Apple: отдельная лёгкая виртуальная машина Linux с приватными клонами репозиториев, так что агенты могут запускать внутри что угодно; их коммиты возвращаются при публикации. Создайте его на странице проекта."
+          }
+        }
+      }
+    },
+    "Apple Container": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнер Apple"
+          }
+        }
+      }
+    },
+    "Apple’s container services aren’t running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Службы контейнеров Apple не запущены"
+          }
+        }
+      }
+    },
+    "Apple’s container services aren’t running.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Службы контейнеров Apple не запущены."
+          }
+        }
+      }
+    },
+    "Apple’s container tool isn’t installed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инструмент container от Apple не установлен"
+          }
+        }
+      }
+    },
+    "Apple’s container tool isn’t installed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инструмент container от Apple не установлен."
+          }
+        }
+      }
+    },
+    "Apple’s container tool isn’t installed on this Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инструмент container от Apple не установлен на этом Mac."
+          }
+        }
+      }
+    },
+    "Apple’s containers are running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнеры Apple работают"
+          }
+        }
+      }
+    },
+    "Checking Apple’s containers…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяю контейнеры Apple…"
+          }
+        }
+      }
+    },
+    "Commits not published from it are lost. The project’s folder on this Mac is not touched.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неопубликованные из него коммиты пропадут. Папка проекта на этом Mac не изменится."
+          }
+        }
+      }
+    },
+    "Create Container": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать контейнер"
+          }
+        }
+      }
+    },
+    "Remove Container": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить контейнер"
+          }
+        }
+      }
+    },
+    "Remove the container %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить контейнер %@?"
+          }
+        }
+      }
+    },
+    "Start Containers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить контейнеры"
+          }
+        }
+      }
+    },
+    "The container is %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнер: %@"
+          }
+        }
+      }
+    },
+    "The container is running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнер работает"
+          }
+        }
+      }
+    },
+    "The container is stopped": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнер остановлен"
+          }
+        }
+      }
+    },
+    "The container isn’t created yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнер ещё не создан"
+          }
+        }
+      }
+    },
+    "inside the Apple container": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "внутри контейнера Apple"
+          }
+        }
+      }
+    },
+    "container failed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда container завершилась с ошибкой."
+          }
+        }
+      }
+    },
+    "Building the container’s image… The first time takes a while.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собираю образ контейнера… В первый раз это займёт время."
+          }
+        }
+      }
+    },
+    "Building the container’s image with %@… The first time takes a while.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собираю образ контейнера с %@… В первый раз это займёт время."
+          }
+        }
+      }
+    },
+    "Starting the container…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускаю контейнер…"
+          }
+        }
+      }
+    },
+    "Cloning the repositories into the container…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клонирую репозитории в контейнер…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

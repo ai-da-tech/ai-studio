@@ -3,7 +3,7 @@ import Foundation
 import Secrets
 import Store
 
-/// Where a project's files live and its commands run: this Mac, an SSH host or a Docker Sandbox. Agent tools,
+/// Where a project's files live and its commands run: this Mac, an SSH host, a Docker Sandbox or an Apple container. Agent tools,
 /// the file tree and the editor work through it, so they behave the same wherever the project is.
 public protocol ProjectHost: Sendable {
     /// Runs `command` in a login shell in `folder`.
@@ -46,6 +46,7 @@ public enum ProjectHosts {
         case .local: LocalHost()
         case .ssh(let host, let login): SSHHost(host: host, login: login, vault: vault)
         case .sandbox: SandboxHost(name: ProjectSandbox(project: project).name)
+        case .container: ContainerHost(name: ProjectContainer(project: project).name)
         }
     }
 
@@ -54,8 +55,8 @@ public enum ProjectHosts {
         switch project.environment {
         case .local, .ssh:
             project.repositories.map(\.path).filter { !$0.isEmpty }
-        case .sandbox:
-            // sbx mounts or clones workspaces at the paths they have on the Mac.
+        case .sandbox, .container:
+            // sbx mounts or clones workspaces at the paths they have on the Mac, and so does a container.
             ProjectSandbox(project: project).hostFolders.map { $0.path(percentEncoded: false) }
         }
     }

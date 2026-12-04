@@ -19,7 +19,7 @@ public enum EditorLink {
             authority += host
             if let port = login?.port { authority += ":\(port)" }
             return URL(string: "\(scheme)://ssh/\(authority)\(location)")
-        case .sandbox:
+        case .sandbox, .container:
             return nil
         }
     }

@@ -11,6 +11,7 @@ public enum HostTerminal {
         case is LocalHost: local(in: folder)
         case let remote as SSHHost: ssh(remote, in: folder)
         case let sandbox as SandboxHost: self.sandbox(sandbox.name, in: folder)
+        case let container as ContainerHost: self.container(container.name, in: folder)
         default: nil
         }
     }
@@ -33,6 +34,14 @@ public enum HostTerminal {
         let shell = folder.map { ["sh", "-c", "cd \(Shell.quote($0)) 2>/dev/null; exec bash -l"] } ?? ["bash", "-l"]
         return ProcessLaunch(executable: DockerSandboxes.executable ?? "sbx", arguments: ["exec", "-it", name] + shell,
                              environment: ["PATH": DockerSandboxes.pathWithoutDocker])
+    }
+
+    /// bash in an Apple container, in the folder if it has it. It must be running: the terminal starts it first.
+    public static func container(_ name: String, in folder: String? = nil) -> ProcessLaunch {
+        let start = folder.map { "cd \(Shell.quote($0)) 2>/dev/null; " } ?? ""
+        let executable = AppleContainers.executable ?? "container"
+        let script = "\(Shell.quote(executable)) start \(Shell.quote(name)) >/dev/null 2>&1; exec \(Shell.quote(executable)) exec --interactive --tty \(Shell.quote(name)) sh -c \(Shell.quote(start + "exec bash -l"))"
+        return ProcessLaunch(executable: "/bin/sh", arguments: ["-c", script], environment: ["PATH": ProcessRunner.toolPath])
     }
 
     /// The shell the user's account has, as Terminal starts it.

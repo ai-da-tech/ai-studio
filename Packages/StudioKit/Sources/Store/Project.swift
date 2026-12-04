@@ -85,9 +85,12 @@ public enum ProjectEnvironment: Hashable, Sendable, Codable {
     /// A Docker Sandbox (`sbx`): a microVM with private clones of the repositories, built from an sbx kit
     /// (`shell` when empty).
     case sandbox(kit: String)
+    /// An Apple container (`container`): a lightweight VM with private clones of the repositories, from an OCI
+    /// image (AI Studio's own, with kits for the project's languages, when empty).
+    case container(image: String)
 
     public enum Kind: String, CaseIterable, Sendable {
-        case local, ssh, sandbox
+        case local, ssh, sandbox, container
     }
 
     public var kind: Kind {
@@ -95,6 +98,15 @@ public enum ProjectEnvironment: Hashable, Sendable, Codable {
         case .local: .local
         case .ssh: .ssh
         case .sandbox: .sandbox
+        case .container: .container
+        }
+    }
+
+    /// A sandbox of either kind: the project's own copy in a VM, where agents may act freely.
+    public var isIsolated: Bool {
+        switch self {
+        case .sandbox, .container: true
+        case .local, .ssh: false
         }
     }
 }

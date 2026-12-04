@@ -121,7 +121,7 @@ final class ExternalAgents {
             throw HostFailure(String(localized: "\(agent.name) has no build for \(platform)."))
         }
         if !installed.contains("yes") || isNPX(agent) {
-            guard let script = agent.installScript(platform: platform, bringingNode: host is SandboxHost) else { throw HostFailure(String(localized: "\(agent.name) has no build for \(platform).")) }
+            guard let script = agent.installScript(platform: platform, bringingNode: host is SandboxHost || host is ContainerHost) else { throw HostFailure(String(localized: "\(agent.name) has no build for \(platform).")) }
             progress(String(localized: "Installing \(agent.name)…"))
             let result = try await host.run(script, in: folder, timeout: .seconds(900))
             guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
