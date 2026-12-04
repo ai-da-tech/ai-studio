@@ -6,7 +6,7 @@ import SwiftUI
 /// A section of the main window. Projects and their tasks are listed after Inbox.
 /// Feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case inbox, feed, calls, automations, agents, tools
+    case inbox, feed, calls, automations, agents, tools, sandboxes
 
     var id: Self { self }
 
@@ -15,7 +15,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     static var showsCalls: Bool { UserDefaults.standard.bool(forKey: "StudioCalls") }
 
     /// Sections the user works in, then sections that set AI Studio up.
-    static let setup: [Self] = [.automations, .agents, .tools]
+    static let setup: [Self] = [.automations, .agents, .tools, .sandboxes]
 
     var title: LocalizedStringKey {
         switch self {
@@ -25,6 +25,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .automations: "Automations"
         case .agents: "Agents"
         case .tools: "Tools"
+        case .sandboxes: "Sandboxes"
         }
     }
 
@@ -37,6 +38,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .automations: "Automations"
         case .agents: "Agents"
         case .tools: "Tools"
+        case .sandboxes: "Sandboxes"
         }
     }
 
@@ -48,6 +50,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .automations: "clock.arrow.2.circlepath"
         case .agents: "person.2"
         case .tools: "wrench.and.screwdriver"
+        case .sandboxes: "shippingbox"
         }
     }
 }
@@ -233,6 +236,8 @@ struct MainWindow: View {
             AgentsPage()
         case .section(.tools):
             ToolsPage(projects: projects, workspaces: workspaces)
+        case .section(.sandboxes):
+            SandboxesPage(projects: projects)
         case .section(.feed):
             FeedView(automations: automations) { project, task in selection = .task(project.id, task.id) } openChat: { chat in selection = .chat(chat.id) }
         case .section(.automations):

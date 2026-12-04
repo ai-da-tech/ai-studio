@@ -9557,6 +9557,526 @@
           }
         }
       }
+    },
+    "%@ unused": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не используются"
+          }
+        }
+      }
+    },
+    "%@ — its disk holds 10 GB": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — его диск вмещает 10 ГБ"
+          }
+        }
+      }
+    },
+    "%@, %@ agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, агент %@"
+          }
+        }
+      }
+    },
+    "%lld CPUs, %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Процессоров: %lld, %@"
+          }
+        }
+      }
+    },
+    "%lld sandboxes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песочниц: %lld"
+          }
+        }
+      }
+    },
+    "%lld sandboxes · %lld running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песочниц: %lld · запущено: %lld"
+          }
+        }
+      }
+    },
+    "Clear Cache": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить кэш"
+          }
+        }
+      }
+    },
+    "Clear the kit builder’s cache?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить кэш сборщика китов?"
+          }
+        }
+      }
+    },
+    "Clear…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить…"
+          }
+        }
+      }
+    },
+    "Copy Name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать имя"
+          }
+        }
+      }
+    },
+    "Created": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создана"
+          }
+        }
+      }
+    },
+    "Disk": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диск"
+          }
+        }
+      }
+    },
+    "Docker Sandboxes isn’t installed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Sandboxes не установлен"
+          }
+        }
+      }
+    },
+    "Docker Sandboxes on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Sandboxes на этом Mac"
+          }
+        }
+      }
+    },
+    "Everything inside goes with it: changes not taken to the Mac, installed tools, its network rules. The folders it was made from stay.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместе с ней удалится всё, что внутри: изменения, не перенесённые на Mac, установленные инструменты, её сетевые правила. Папки, из которых она создана, останутся."
+          }
+        }
+      }
+    },
+    "Fills as kits build; a full one fails the next.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Растёт по мере сборки китов; когда он заполнен, следующий кит не соберётся."
+          }
+        }
+      }
+    },
+    "Folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка"
+          }
+        }
+      }
+    },
+    "Folders": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папки"
+          }
+        }
+      }
+    },
+    "Frees about %@. An image a sandbox uses can’t go; sbx fetches or assembles an image again when a new sandbox needs it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Освободится около %@. Образ, который использует песочница, удалить нельзя; sbx снова загрузит или соберёт образ, когда он понадобится новой песочнице."
+          }
+        }
+      }
+    },
+    "Image": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Образ"
+          }
+        }
+      }
+    },
+    "Images…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Образы…"
+          }
+        }
+      }
+    },
+    "Images… %lld unused, %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Образы… %lld не используются, %@"
+          }
+        }
+      }
+    },
+    "Install it with Homebrew: brew install docker/tap/sbx": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установите его через Homebrew: brew install docker/tap/sbx"
+          }
+        }
+      }
+    },
+    "Kit builder cache": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кэш сборщика китов"
+          }
+        }
+      }
+    },
+    "Kits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Киты"
+          }
+        }
+      }
+    },
+    "Last Used": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовалась"
+          }
+        }
+      }
+    },
+    "Network policy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сетевая политика"
+          }
+        }
+      }
+    },
+    "No stopped sandbox can be removed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет остановленных песочниц для удаления."
+          }
+        }
+      }
+    },
+    "Open in Terminal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в Терминале"
+          }
+        }
+      }
+    },
+    "Own Size": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собственный размер"
+          }
+        }
+      }
+    },
+    "Remove %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить %@?"
+          }
+        }
+      }
+    },
+    "Remove %lld images?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить образы (%lld)?"
+          }
+        }
+      }
+    },
+    "Remove All Stopped": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить все остановленные"
+          }
+        }
+      }
+    },
+    "Remove Stopped…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить остановленные…"
+          }
+        }
+      }
+    },
+    "Remove every stopped sandbox": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить все остановленные песочницы"
+          }
+        }
+      }
+    },
+    "Remove the stopped sandboxes?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить остановленные песочницы?"
+          }
+        }
+      }
+    },
+    "Resources": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ресурсы"
+          }
+        }
+      }
+    },
+    "Sandbox Images": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Образы песочниц"
+          }
+        }
+      }
+    },
+    "Sandboxes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песочницы"
+          }
+        }
+      }
+    },
+    "Sandboxes and the kits they have stay. The next kit sbx builds starts from scratch, downloading what it needs again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песочницы и их киты останутся. Следующий кит sbx соберёт с нуля, заново загрузив всё нужное."
+          }
+        }
+      }
+    },
+    "Select Unused": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать неиспользуемые"
+          }
+        }
+      }
+    },
+    "Select a sandbox to see its details. Double-click opens a shell in Terminal.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите песочницу, чтобы увидеть подробности. Двойной щелчок открывает оболочку в Терминале."
+          }
+        }
+      }
+    },
+    "Show Folder in Finder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать папку в Finder"
+          }
+        }
+      }
+    },
+    "Start the Daemon": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить демон"
+          }
+        }
+      }
+    },
+    "Starts the builder to ask": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для проверки запускает сборщик"
+          }
+        }
+      }
+    },
+    "State": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Состояние"
+          }
+        }
+      }
+    },
+    "Terminal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Терминал"
+          }
+        }
+      }
+    },
+    "The sbx daemon isn’t running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Демон sbx не запущен"
+          }
+        }
+      }
+    },
+    "Used By": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используют"
+          }
+        }
+      }
+    },
+    "What sandboxes are made from": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из чего создаются песочницы"
+          }
+        }
+      }
+    },
+    "nothing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ничего"
+          }
+        }
+      }
+    },
+    "sbx’s kit builder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "сборщик китов sbx"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
