@@ -6,7 +6,7 @@ import Store
 
 /// The model servers AI Studio can talk to, and how each is set up.
 enum ProviderKind: String, CaseIterable, Identifiable {
-    case openAI, anthropic, gemini, deepSeek, openRouter, ollama, lmStudio, onDevice
+    case openAI, anthropic, gemini, grok, deepSeek, openRouter, ollama, lmStudio, onDevice
     /// Subscriptions, through the vendor's own command line on this Mac.
     case claudeSubscription, chatGPTSubscription
 
@@ -18,6 +18,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .openAI: "OpenAI"
         case .anthropic: "Anthropic"
         case .gemini: "Google Gemini"
+        case .grok: "xAI Grok"
         case .deepSeek: "DeepSeek"
         case .openRouter: "OpenRouter"
         case .ollama: "Ollama"
@@ -34,6 +35,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .openAI: "gpt-5"
         case .anthropic: AnthropicBackend.defaultModel
         case .gemini: "gemini-flash-latest"
+        case .grok: "grok-4.7"
         case .deepSeek: "deepseek-chat"
         case .openRouter: "anthropic/claude-opus-5-5"
         case .ollama: "llama3.1"
@@ -71,6 +73,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .anthropic: AnthropicBackend(apiKey: apiKey ?? "")
         case .openAI: OpenAICompatibleBackend(server: .openAI, apiKey: apiKey)
         case .gemini: OpenAICompatibleBackend(server: .gemini, apiKey: apiKey)
+        case .grok: OpenAICompatibleBackend(server: .xAI, apiKey: apiKey)
         case .deepSeek: OpenAICompatibleBackend(server: .deepSeek, apiKey: apiKey)
         case .openRouter: OpenAICompatibleBackend(server: .openRouter, apiKey: apiKey)
         case .ollama: OpenAICompatibleBackend(server: .ollama)

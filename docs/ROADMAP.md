@@ -49,7 +49,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 ## Stage 1 — Agent core (1.5–2 weeks) — in progress
 
-- [x] `Providers` module: tool calling for the Anthropic API and OpenAI-compatible servers (OpenAI, DeepSeek, Ollama, LM Studio, OpenRouter).
+- [x] `Providers` module: tool calling for the Anthropic API and OpenAI-compatible servers (OpenAI, DeepSeek, Ollama, LM Studio, OpenRouter, Gemini, xAI Grok — `api.x.ai/v1`, `grok-4.7` by default; live check with `XAI_API_KEY`).
 - [x] ChatGPT and Claude Code subscriptions — providers «Claude Pro/Max · Claude Code» and «ChatGPT Plus/Pro · Codex» (`SubscriptionBackend` in `AgentClients`): the vendor's own command line on this Mac, signed in as the user signed it in — AI Studio never reads or keeps the login. Text only, like the on-device model: Claude's tools are off, Codex reads an empty folder; the conversation goes in as one prompt. To work on a project with a subscription, Claude Code or Codex is the agent. Checked live: ChatGPT through Codex in a sandbox whose kit is signed in (`STUDIO_SUBSCRIPTION_SANDBOX=<sandbox>:codex`); Claude without a login says so. (Siri+ wasn't on this Mac, so this is written anew.)
 - [x] Permission UI: allow once, allow for the whole agent (revocable in Settings), or deny; the shell and screenshots ask every time.
 - [x] Built-in tools: files (read, Spotlight search), shell (always asks), clipboard, screenshot with text recognition, open app or link.

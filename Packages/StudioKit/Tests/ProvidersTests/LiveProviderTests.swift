@@ -43,3 +43,25 @@ struct LiveProviderTests {
         #expect(turn?.usage != nil)
     }
 }
+
+/// xAI's Grok: `XAI_API_KEY=… swift test --filter LiveGrokTests`.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["XAI_API_KEY"] != nil))
+struct LiveGrokTests {
+    private let backend = OpenAICompatibleBackend(server: .xAI, apiKey: ProcessInfo.processInfo.environment["XAI_API_KEY"])
+    private let model = ProcessInfo.processInfo.environment["XAI_MODEL"] ?? "grok-4.7"
+
+    @Test func grokAnswersAndCallsATool() async throws {
+        let weather = ToolSpec(
+            name: "get_weather", description: "The weather in a city.",
+            inputSchema: .object(["type": .string("object"), "properties": .object(["city": .object(["type": .string("string")])]), "required": .array([.string("city")])]),
+            risk: .read
+        )
+        var finished: ModelTurn?
+        for try await event in backend.stream(ModelRequest(model: model, system: "Use the tools.", messages: [.user("What is the weather in Moscow?")], tools: [weather], maxTokens: 400)) {
+            if case .finished(let turn) = event { finished = turn }
+        }
+        #expect(finished?.stopReason == .toolUse)
+        #expect(finished?.toolCalls.first?.name == "get_weather")
+        #expect((finished?.usage?.output ?? 0) > 0)
+    }
+}

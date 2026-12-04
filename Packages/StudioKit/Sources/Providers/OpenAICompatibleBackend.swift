@@ -31,6 +31,8 @@ public struct OpenAICompatibleBackend: ModelBackend {
         public static let lmStudio = Server(baseURL: URL(string: "http://localhost:1234/v1")!, reportsUsage: false)
         /// Google's Gemini through its OpenAI-compatible endpoint.
         public static let gemini = Server(baseURL: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")!)
+        /// xAI's Grok.
+        public static let xAI = Server(baseURL: URL(string: "https://api.x.ai/v1")!, outputLimitField: .maxCompletionTokens)
     }
 
     public let server: Server
