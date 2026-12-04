@@ -80,7 +80,7 @@ import Testing
     @Test func parsesTheRegistry() throws {
         let agents = try AgentCatalog.parse(Data(registry.utf8))
         #expect(agents.map(\.id) == ["claude-acp", "gemini", "goose"])
-        #expect(agents[1].command(platform: "darwin-aarch64") == "npx -y @google/gemini-cli@0.71.1 --acp")
+        #expect(agents[1].command(platform: "darwin-aarch64") == "env PATH=\"$HOME/.ai-studio/node/bin:$PATH\" npx -y @google/gemini-cli@0.71.1 --acp")
         #expect(agents[2].command(platform: "linux-x86_64") == "\"$HOME/.ai-studio/agents/goose/1.60.2/goose\" acp")
         #expect(agents[2].command(platform: "darwin-aarch64") == nil)
         let install = try #require(agents[2].installScript(platform: "linux-x86_64"))
@@ -89,6 +89,24 @@ import Testing
         #expect(install.contains("tar -xjf download"))
         #expect(agents[0].apiKeyVariable == "ANTHROPIC_API_KEY")
         #expect(agents[0].installScript(platform: "linux-x86_64")?.contains("npm cache add @agentclientprotocol/claude-agent-acp@0.110.0") == true)
+    }
+
+    @Test func nodeComesOnlyToASandboxOnLinux() throws {
+        let agent = try #require(AgentCatalog.builtIn.first { $0.id == "codex-acp" })
+        let sandbox = try #require(agent.installScript(platform: "linux-aarch64", bringingNode: true))
+        #expect(sandbox.contains("https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt"))
+        #expect(sandbox.contains("linux-arm64[.]tar[.]gz$"))
+        #expect(sandbox.contains("sha256sum -c line"))
+        let mac = try #require(agent.installScript(platform: "darwin-aarch64", bringingNode: true))
+        #expect(!mac.contains("nodejs.org"))
+        #expect(agent.installScript(platform: "linux-x86_64")?.contains("nodejs.org") == false)
+    }
+
+    @Test func keysInASandboxArePlaceholders() throws {
+        let codex = try #require(AgentCatalog.builtIn.first { $0.id == "codex-acp" })
+        #expect(codex.apiKeyVariable == "OPENAI_API_KEY" && codex.apiHost == "api.openai.com")
+        #expect(codex.keyPlaceholder == "ai-studio-codex-acp-key-placeholder")
+        #expect(AgentCatalog.builtIn.first { $0.id == "github-copilot-cli" }?.apiHost == nil)
     }
 
     @Test func platforms() {
@@ -256,4 +274,27 @@ func codexInASandbox() async throws {
     let text = updates.compactMap { if case .message(let text) = $0 { text } else { nil } }.joined()
     print("codex answered: \(text) — \(updates.last!)")
     #expect(!text.isEmpty)
+}
+
+/// An ACP agent installed and started in a Docker Sandbox, Node and all, as AI Studio does it:
+/// `STUDIO_ACP_SANDBOX=<sandbox>:<agent id>:<folder>`; it only connects, so no key or login is needed.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_ACP_SANDBOX"] != nil))
+struct LiveSandboxAgentTests {
+    @Test(.timeLimit(.minutes(10)))
+    func anAgentInstallsAndConnectsInASandbox() async throws {
+        let spec = ProcessInfo.processInfo.environment["STUDIO_ACP_SANDBOX"]!.split(separator: ":", maxSplits: 2).map(String.init)
+        let agent = try #require(AgentCatalog.builtIn.first { $0.id == spec[1] })
+        let host = SandboxHost(name: spec[0])
+        let uname = try await host.run("uname -sm", in: spec[2], timeout: .seconds(60)).output
+        let platform = try #require(AgentCatalog.platform(uname: uname), "\(uname)")
+        let install = try await host.run(try #require(agent.installScript(platform: platform, bringingNode: true)), in: spec[2], timeout: .seconds(600))
+        #expect(install.status == 0 && install.output.contains("ready"), "\(install.output)")
+        #expect(try await host.run(agent.checkScript(platform: platform), in: spec[2], timeout: .seconds(30)).output.contains("yes"))
+        let command = try #require(agent.command(platform: platform))
+        let session = try ExternalAgentSession(name: agent.name, launch: host.launch(command, in: spec[2]), host: host, folder: spec[2]) { _ in nil }
+        try await session.connect()
+        let info = await session.agentInfo, methods = await session.authMethods
+        #expect(info != nil || !methods.isEmpty, "\(String(describing: info))")
+        await session.close()
+    }
 }

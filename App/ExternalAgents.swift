@@ -121,15 +121,21 @@ final class ExternalAgents {
             throw HostFailure(String(localized: "\(agent.name) has no build for \(platform)."))
         }
         if !installed.contains("yes") || isNPX(agent) {
-            guard let script = agent.installScript(platform: platform) else { throw HostFailure(String(localized: "\(agent.name) has no build for \(platform).")) }
+            guard let script = agent.installScript(platform: platform, bringingNode: host is SandboxHost) else { throw HostFailure(String(localized: "\(agent.name) has no build for \(platform).")) }
             progress(String(localized: "Installing \(agent.name)…"))
             let result = try await host.run(script, in: folder, timeout: .seconds(900))
             guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
         }
-        guard let command = agent.command(platform: platform) else { throw HostFailure(String(localized: "\(agent.name) has no build for \(platform).")) }
+        guard var command = agent.command(platform: platform) else { throw HostFailure(String(localized: "\(agent.name) has no build for \(platform).")) }
+        // In a Docker Sandbox the key stays on the Mac with sbx: the agent holds a placeholder, which the sandbox's
+        // proxy replaces in its requests to its API.
+        if host is SandboxHost, let variable = agent.apiKeyVariable, let apiHost = agent.apiHost, let key = apiKey(for: agent) {
+            try await DockerSandboxes.setPlaceholderSecret(key, host: apiHost, variable: variable, placeholder: agent.keyPlaceholder)
+            command = "env \(variable)=\(agent.keyPlaceholder) " + command
+        }
         var launch = host.launch(command, in: folder)
         // An API key reaches the agent through its environment, on this Mac only: over SSH it would travel in a
-        // command line. Elsewhere the agent logs in its own way.
+        // command line. In a sandbox it is sbx's placeholder above; elsewhere the agent logs in its own way.
         if host is LocalHost, let variable = agent.apiKeyVariable, let key = apiKey(for: agent) {
             launch = ProcessLaunch(executable: launch.executable, arguments: launch.arguments, environment: launch.environment.merging([variable: key]) { _, new in new }, directory: launch.directory)
         }

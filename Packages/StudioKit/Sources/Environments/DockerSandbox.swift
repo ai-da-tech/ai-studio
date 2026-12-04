@@ -75,11 +75,17 @@ public enum DockerSandboxes {
     /// Keeps a Claude subscription token (from `claude setup-token`) for sandboxes: Claude Code reads
     /// `CLAUDE_CODE_OAUTH_TOKEN`, which holds the placeholder; the token goes in on standard input.
     public static func setClaudeToken(_ token: String) async throws {
-        _ = try? await run(["secret", "rm", "--placeholder", claudeTokenPlaceholder, "-f"], timeout: .seconds(30))
+        try await setPlaceholderSecret(token, host: "api.anthropic.com", variable: "CLAUDE_CODE_OAUTH_TOKEN", placeholder: claudeTokenPlaceholder)
+    }
+
+    /// Keeps `value` with sbx for requests to `host`: inside a sandbox `variable` holds `placeholder`, and the
+    /// sandbox's proxy swaps in the value on its way out. The value goes in on standard input and never enters a
+    /// sandbox; setting it again replaces the old one.
+    public static func setPlaceholderSecret(_ value: String, host: String, variable: String, placeholder: String) async throws {
+        _ = try? await run(["secret", "rm", "--placeholder", placeholder, "-f"], timeout: .seconds(30))
         let result = try await run([
-            "secret", "set-custom", "--host", "api.anthropic.com", "--env", "CLAUDE_CODE_OAUTH_TOKEN",
-            "--placeholder", claudeTokenPlaceholder, "--value-stdin",
-        ], timeout: .seconds(60), input: Data((token.trimmingCharacters(in: .whitespacesAndNewlines) + "\n").utf8))
+            "secret", "set-custom", "--host", host, "--env", variable, "--placeholder", placeholder, "--value-stdin",
+        ], timeout: .seconds(60), input: Data((value.trimmingCharacters(in: .whitespacesAndNewlines) + "\n").utf8))
         guard result.status == 0 else { throw Failure(output: result.output) }
     }
 

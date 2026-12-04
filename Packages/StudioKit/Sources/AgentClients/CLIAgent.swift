@@ -36,7 +36,8 @@ public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .claude:
             // Outside a sandbox the tools that need approval are refused, so Claude reads and answers.
-            let token = claudeToken.map { "CLAUDE_CODE_OAUTH_TOKEN=\($0) " } ?? ""
+            // Through `env`: hosts start a command with `exec`, which takes no assignments before it.
+            let token = claudeToken.map { "env CLAUDE_CODE_OAUTH_TOKEN=\($0) " } ?? ""
             return try ClaudeCodeSession(launch: host.launch(token + ClaudeCodeSession.command(skipPermissions: freely), in: folder))
         case .codex:
             return CodexSession(host: host, folder: folder, skipApprovals: freely)

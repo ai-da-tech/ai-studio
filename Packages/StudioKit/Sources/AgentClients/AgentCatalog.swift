@@ -38,6 +38,20 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
         }
     }
 
+    /// The API the key is for, where AI Studio knows it: in a Docker Sandbox the key stays on the Mac with sbx,
+    /// and the sandbox's proxy puts it into requests to this host in place of `keyPlaceholder`.
+    public var apiHost: String? {
+        switch id {
+        case "claude-acp": "api.anthropic.com"
+        case "codex-acp": "api.openai.com"
+        case "gemini": "generativelanguage.googleapis.com"
+        default: nil
+        }
+    }
+
+    /// What the agent holds for its key in a sandbox; fixed per agent, so a sandbox made earlier still matches.
+    public var keyPlaceholder: String { "ai-studio-\(id)-key-placeholder" }
+
     /// Where binary agents are unpacked on a host.
     public static let home = "$HOME/.ai-studio/agents"
 
@@ -53,9 +67,9 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
         }
         switch distribution {
         case .npx(let package, let args, let env):
-            return exports(env) + line(["npx", "-y", package] + args)
+            return "env PATH=\"\(Self.nodeFolder)/bin:$PATH\" " + exports(env) + line(["npx", "-y", package] + args)
         case .uvx(let package, let args, let env):
-            return exports(env) + line(["uvx", package] + args)
+            return (env.isEmpty ? "" : "env ") + exports(env) + line(["uvx", package] + args)
         case .binary(let platforms):
             guard let binary = platforms[platform] else { return nil }
             let path = "\(installFolder)/\(binary.command.hasPrefix("./") ? String(binary.command.dropFirst(2)) : binary.command)"
@@ -63,17 +77,36 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
         }
     }
 
+    /// Assignments for `env`: the hosts start a command with `exec`, which takes no assignments of its own.
     private func exports(_ env: [String: String]) -> String {
         env.sorted { $0.key < $1.key }.map { "\($0.key)='\($0.value)' " }.joined()
     }
 
+    /// Where Node is unpacked on a host that has none, when AI Studio may bring it (`bringingNode`).
+    public static let nodeFolder = "$HOME/.ai-studio/node"
+
+    /// Node's current long-term release line, from nodejs.org, which lists each build's SHA-256.
+    static let nodeRelease = "https://nodejs.org/dist/latest-v24.x"
+
     /// A shell script that installs the agent on a host of `platform`, or checks what it needs is there:
     /// Node for npx agents, uv for uvx ones; a binary is downloaded, checked against its SHA-256 and unpacked.
-    public func installScript(platform: String) -> String? {
+    /// With `bringingNode` (a Docker Sandbox) a Linux host without Node gets Node into `nodeFolder`, checked too.
+    public func installScript(platform: String, bringingNode: Bool = false) -> String? {
         switch distribution {
         case .npx(let package, _, _):
+            let missing = "{ echo 'Node.js (npx) is needed on this host.' >&2; exit 3; }"
+            var node = missing
+            if bringingNode, platform.hasPrefix("linux-") {
+                let arch = platform.hasSuffix("aarch64") ? "arm64" : "x64"
+                node = "{ cd \"$(mktemp -d)\" && curl -fsSL -o sums \(Self.nodeRelease)/SHASUMS256.txt"
+                    + " && grep -E ' node-v[0-9.]+-linux-\(arch)[.]tar[.]gz$' sums > line && name=\"$(awk '{print $2}' line)\""
+                    + " && curl -fsSL -o \"$name\" \"\(Self.nodeRelease)/$name\""
+                    + " && { sha256sum -c line >/dev/null || { echo 'The Node.js download does not match its checksum.' >&2; exit 4; }; }"
+                    + " && rm -rf \"\(Self.nodeFolder)\" && mkdir -p \"\(Self.nodeFolder)\" && tar -xzf \"$name\" -C \"\(Self.nodeFolder)\" --strip-components=1"
+                    + " && cd / || exit 5; }"
+            }
             // Into npm's cache only: nothing of the package runs until the agent starts.
-            return "command -v npx >/dev/null || { echo 'Node.js (npx) is needed on this host.' >&2; exit 3; }; npm cache add \(package) >/dev/null && echo ready"
+            return "export PATH=\"\(Self.nodeFolder)/bin:$PATH\"; command -v npx >/dev/null || \(node); command -v npx >/dev/null || \(missing); npm cache add \(package) >/dev/null && echo ready"
         case .uvx:
             return "command -v uvx >/dev/null || { echo 'uv (uvx) is needed on this host.' >&2; exit 3; }; echo ready"
         case .binary(let platforms):
@@ -101,7 +134,7 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
     /// Whether the agent is installed: a binary agent's command exists; npx and uvx agents need only their runner.
     public func checkScript(platform: String) -> String {
         switch distribution {
-        case .npx: "command -v npx >/dev/null && echo yes || echo no"
+        case .npx: "export PATH=\"\(Self.nodeFolder)/bin:$PATH\"; command -v npx >/dev/null && echo yes || echo no"
         case .uvx: "command -v uvx >/dev/null && echo yes || echo no"
         case .binary(let platforms):
             if let binary = platforms[platform] {
