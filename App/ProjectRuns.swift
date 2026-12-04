@@ -2,6 +2,7 @@ import Environments
 import Foundation
 import Observation
 import Running
+import Terminals
 
 /// What a project can run and what is running: the configurations found in its files, and a session per run
 /// with its output. Kept with the project's workspace, so switching projects leaves servers running.
@@ -13,16 +14,20 @@ final class ProjectRuns {
     private(set) var sessions: [RunSession] = []
     var shownSessionID: RunSession.ID?
     var showsPanel = false
-    /// What the bottom panel shows: runs or the debugger.
-    enum PanelTab: Hashable { case run, debug }
+    /// What the bottom panel shows: runs, the debugger or terminals.
+    enum PanelTab: Hashable { case run, debug, terminal }
     var panelTab = PanelTab.run
     /// The configuration the Run button runs, remembered per project.
     var chosenID: String? {
         didSet { UserDefaults.standard.set(chosenID, forKey: "ChosenRun.\(projectKey)") }
     }
 
+    /// Shells on the project's host, in the panel's Terminal tab.
+    let terminals = TerminalList()
+
     private let projectKey: String
     private var host: any ProjectHost = LocalHost()
+    private var folders: [String] = []
 
     init(projectID: UUID) {
         projectKey = projectID.uuidString
@@ -49,6 +54,7 @@ final class ProjectRuns {
     /// Looks for configurations again in the repositories' folders, as the host sees them.
     func reload(host: any ProjectHost, folders: [String]) async {
         self.host = host
+        self.folders = folders
         isLoading = true
         configurations = await RunDiscovery.discover(on: host, folders: folders)
         isLoading = false
@@ -66,6 +72,20 @@ final class ProjectRuns {
         showsPanel = true
         panelTab = .run
         session.start(on: host)
+    }
+
+    /// Shows the Terminal tab, with a shell open there.
+    func showTerminal() {
+        showsPanel = true
+        panelTab = .terminal
+        if terminals.sessions.isEmpty { openTerminal() }
+    }
+
+    /// Opens another shell on the project's host, in its first repository's folder.
+    func openTerminal() {
+        let folder = folders.first
+        guard let launch = HostTerminal.shell(on: host, in: folder) else { return }
+        terminals.open(name: folder.map { ($0 as NSString).lastPathComponent } ?? String(localized: "Terminal"), launch: launch)
     }
 
     func close(_ session: RunSession) {

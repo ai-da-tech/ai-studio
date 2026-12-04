@@ -40,13 +40,17 @@ let package = Package(
         .library(name: "Calls", targets: ["Calls"]),
         // Language servers (LSP): completion, hover, definitions and diagnostics, on the project's host.
         .library(name: "LanguageServers", targets: ["LanguageServers"]),
+        // Terminals inside AI Studio: a shell on this Mac, an SSH host or in a sandbox, in SwiftTerm's view.
+        .library(name: "Terminals", targets: ["Terminals"]),
         .executable(name: "studio-render-icons", targets: ["RenderIcons"])
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift", from: "7.0.0"),
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk", from: "0.12.1"),
         // A source editor on tree-sitter, with its languages: highlighting, folding, minimap, find and replace.
-        .package(url: "https://github.com/CodeEditApp/CodeEditSourceEditor", from: "0.15.2")
+        .package(url: "https://github.com/CodeEditApp/CodeEditSourceEditor", from: "0.15.2"),
+        // A terminal emulator (xterm, VT100) with an AppKit view over a pseudo-terminal.
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.99.5")
     ],
     targets: [
         .target(name: "AgentKit"),
@@ -66,6 +70,7 @@ let package = Package(
         .target(name: "Updates"),
         .target(name: "Calls"),
         .target(name: "LanguageServers", dependencies: ["AgentKit", "Environments"]),
+        .target(name: "Terminals", dependencies: ["Environments", .product(name: "SwiftTerm", package: "SwiftTerm")]),
         .executableTarget(name: "RenderIcons"),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),

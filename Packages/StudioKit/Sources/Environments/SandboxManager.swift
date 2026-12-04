@@ -186,11 +186,6 @@ public enum SandboxManager {
                                           timeout: .seconds(600))
     }
 
-    /// A shell inside, for Terminal.
-    public static func shellCommand(_ name: String) -> String {
-        "\(DockerSandboxes.executable ?? "sbx") exec -it \(name) bash"
-    }
-
     // MARK: Values
 
     private static func number(_ value: Any?) -> Int64? {

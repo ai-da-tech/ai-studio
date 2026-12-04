@@ -14,6 +14,7 @@
 		AA00000000000000000000E6 /* Store in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000E7 /* Store */; };
 		AA00000000000000000000E8 /* Environments in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000E9 /* Environments */; };
 		AA00000000000000000000EA /* CodeEditing in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000EB /* CodeEditing */; };
+		AA0000000000000000000100 /* Terminals in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000101 /* Terminals */; };
 		AA00000000000000000000F0 /* Running in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000F1 /* Running */; };
 		AA00000000000000000000F2 /* Debugging in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000F3 /* Debugging */; };
 		AA00000000000000000000F4 /* AgentClients in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000F5 /* AgentClients */; };
@@ -53,6 +54,7 @@
 				AA00000000000000000000E6 /* Store in Frameworks */,
 				AA00000000000000000000E8 /* Environments in Frameworks */,
 				AA00000000000000000000EA /* CodeEditing in Frameworks */,
+				AA0000000000000000000100 /* Terminals in Frameworks */,
 				AA00000000000000000000F0 /* Running in Frameworks */,
 				AA00000000000000000000F2 /* Debugging in Frameworks */,
 				AA00000000000000000000F4 /* AgentClients in Frameworks */,
@@ -112,6 +114,7 @@
 				AA00000000000000000000E7 /* Store */,
 				AA00000000000000000000E9 /* Environments */,
 				AA00000000000000000000EB /* CodeEditing */,
+				AA0000000000000000000101 /* Terminals */,
 				AA00000000000000000000F1 /* Running */,
 				AA00000000000000000000F3 /* Debugging */,
 				AA00000000000000000000F5 /* AgentClients */,
@@ -329,6 +332,10 @@
 		AA00000000000000000000EB /* CodeEditing */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CodeEditing;
+		};
+		AA0000000000000000000101 /* Terminals */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Terminals;
 		};
 		AA00000000000000000000F1 /* Running */ = {
 			isa = XCSwiftPackageProductDependency;

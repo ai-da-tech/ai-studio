@@ -78,6 +78,21 @@ struct ProjectView: View {
                             .foregroundStyle(.secondary)
                             .help(Text(verbatim: project.environment.summary + " — " + project.repositories.map(\.name).joined(separator: ", ")))
                             .accessibilityLabel(Text(verbatim: project.environment.summary))
+                        Button {
+                            withAnimation(.snappy) {
+                                if workspace.runs.showsPanel, workspace.runs.panelTab == .terminal {
+                                    workspace.runs.showsPanel = false
+                                } else {
+                                    workspace.runs.showTerminal()
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "terminal")
+                                .foregroundStyle(workspace.runs.showsPanel && workspace.runs.panelTab == .terminal ? StudioColor.accent : .secondary)
+                        }
+                        .keyboardShortcut("`", modifiers: .control)
+                        .help("Terminal (⌃`)")
+                        .accessibilityLabel("Terminal")
                         Button(action: edit) {
                             Image(systemName: "slider.horizontal.3")
                         }
@@ -158,6 +173,11 @@ struct ProjectView: View {
         .task(id: project.id) {
             try? await Task.sleep(for: .milliseconds(500))
             if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.string(forKey: "StudioMode") == nil { taskID = workspace.tasks.first(where: { $0.assignee == "lead" })?.id }
+            // `-StudioTerminal YES` opens the Terminal tab with a shell.
+            if UserDefaults.standard.bool(forKey: "StudioTerminal") {
+                try? await Task.sleep(for: .seconds(1))
+                workspace.runs.showTerminal()
+            }
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = fileRoots.first {
                 treeSelection = root.appending(path: path)
                 // `-StudioDemoBreakpoints YES` marks lines 3–6 of that file with each kind of breakpoint.

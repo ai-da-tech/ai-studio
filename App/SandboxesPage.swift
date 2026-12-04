@@ -3,19 +3,22 @@ import Environments
 import Store
 import StudioArt
 import SwiftUI
+import Terminals
 
-/// Every Docker Sandbox on this Mac, AI Studio's projects' and others: their state, size and folders, with start,
-/// stop, a shell in Terminal, the network, and removal; and the disk sbx takes — stopped sandboxes, unused images
-/// and the kit builder's cache to clear.
+/// Every Docker Sandbox on this Mac, AI Studio's projects' and others: a row each with its state, size and folder and
+/// its actions at hand — start or stop, a shell, the network, remove — and shells inside in terminal tabs under the
+/// list. Beside it the chosen one's details and the disk sbx takes: stopped sandboxes, unused images and the kit
+/// builder's cache to clear.
 struct SandboxesPage: View {
     let projects: ProjectList
-    @State private var model = SandboxesModel()
+    private let model = SandboxesModel.shared
     @State private var selection: SandboxManager.Sandbox.ID?
     @State private var removing: SandboxManager.Sandbox?
     @State private var pruning: [String]?
     @State private var clearingCache = false
     @State private var showsImages = false
     @State private var network: String?
+    @AppStorage("SandboxTerminalHeight") private var terminalHeight = 280.0
 
     var body: some View {
         SectionPage(title: "Sandboxes", subtitle: "Docker Sandboxes on this Mac") {
@@ -32,6 +35,7 @@ struct SandboxesPage: View {
                     Text(verbatim: detail)
                 } actions: {
                     Button("Start the Daemon") { Task { await model.startDaemon() } }
+                        .buttonStyle(.borderedProminent)
                         .disabled(model.busy.contains(""))
                 }
             case .running:
@@ -44,8 +48,10 @@ struct SandboxesPage: View {
             while !Task.isCancelled {
                 await model.refresh()
                 #if DEBUG
-                // `-StudioSandbox <name>` selects it, for screenshots of its details.
+                // `-StudioSandbox <name>` selects it, for screenshots of its details; `-StudioSandboxTerminal <name>`
+                // opens a shell in it.
                 if first, let name = UserDefaults.standard.string(forKey: "StudioSandbox") { selection = name }
+                if first, let name = UserDefaults.standard.string(forKey: "StudioSandboxTerminal") { openTerminal(name) }
                 if first { Self.snapshot() }
                 #endif
                 first = false
@@ -53,12 +59,18 @@ struct SandboxesPage: View {
             }
         }
         .confirmationDialog(removalTitle, isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { sandbox in
-            Button("Remove", role: .destructive) { Task { await model.remove(sandbox.name) } }
+            Button("Remove", role: .destructive) {
+                closeTerminals(sandbox.name)
+                Task { await model.remove(sandbox.name) }
+            }
         } message: { _ in
             Text("Everything inside goes with it: changes not taken to the Mac, installed tools, its network rules. The folders it was made from stay.")
         }
-        .confirmationDialog("Remove the stopped sandboxes?", isPresented: Binding(get: { pruning != nil }, set: { if !$0 { pruning = nil } }), presenting: pruning) { _ in
-            Button("Remove All Stopped", role: .destructive) { Task { await model.prune() } }
+        .confirmationDialog("Remove the stopped sandboxes?", isPresented: Binding(get: { pruning != nil }, set: { if !$0 { pruning = nil } }), presenting: pruning) { names in
+            Button("Remove All Stopped", role: .destructive) {
+                names.forEach(closeTerminals)
+                Task { await model.prune() }
+            }
         } message: { names in
             Text(verbatim: names.joined(separator: "\n"))
         }
@@ -79,20 +91,33 @@ struct SandboxesPage: View {
         removing.map { String(localized: "Remove \($0.name)?") } ?? ""
     }
 
-    @ViewBuilder private var content: some View {
-        VStack(spacing: 0) {
-            toolbar
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            table
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            HStack(alignment: .top, spacing: 0) {
-                details
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                Rectangle().fill(StudioColor.hairline).frame(width: 1)
-                disk
-                    .frame(width: 340, alignment: .topLeading)
+    private var content: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                toolbar
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                if model.sandboxes.isEmpty {
+                    ContentUnavailableView("No sandboxes", systemImage: "shippingbox",
+                                           description: Text("A project set to run in a Docker Sandbox makes its own when it opens."))
+                } else {
+                    list
+                }
+                if !model.terminals.sessions.isEmpty {
+                    BottomPanelHandle(height: $terminalHeight)
+                    terminals
+                        .frame(height: terminalHeight)
+                }
             }
-            .frame(height: 210)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Rectangle().fill(StudioColor.hairline).frame(width: 1)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    details
+                    Divider().padding(.horizontal, 14)
+                    disk
+                }
+            }
+            .frame(width: 320)
         }
     }
 
@@ -121,76 +146,113 @@ struct SandboxesPage: View {
                 Task { await model.refresh() }
             } label: {
                 Label("Refresh", systemImage: "arrow.clockwise")
+                    .labelStyle(.iconOnly)
             }
-            .labelStyle(.iconOnly)
             .help("Refresh")
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.bordered)
+        .controlSize(.small)
         .padding(.horizontal, 16)
-        .frame(height: 36)
+        .frame(height: 40)
     }
 
-    private var table: some View {
-        Table(model.sandboxes, selection: $selection) {
-            TableColumn("Name") { sandbox in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: sandbox.name).font(.body.monospaced())
-                    if let owner = owner(of: sandbox) {
-                        Text(verbatim: owner).font(.caption).foregroundStyle(.secondary)
-                    } else if sandbox.isBuilder {
-                        Text("sbx’s kit builder").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .width(min: 180, ideal: 260)
-            TableColumn("State") { sandbox in
-                HStack(spacing: 6) {
-                    if model.busy.contains(sandbox.name) {
-                        ProgressView().controlSize(.mini)
-                    } else {
-                        Circle().fill(sandbox.isRunning ? StudioColor.success : StudioColor.track).frame(width: 7, height: 7)
-                    }
-                    Text(verbatim: sandbox.status)
-                }
-            }
-            .width(min: 80, ideal: 90)
-            TableColumn("Size") { sandbox in
-                Text(sandbox.size.map { bytes($0) } ?? "—")
-                    .monospacedDigit()
-            }
-            .width(min: 60, ideal: 80)
-            TableColumn("Last Used") { sandbox in
-                if let used = sandbox.lastUsedAt {
-                    Text(used, format: .relative(presentation: .named))
-                } else {
-                    Text(verbatim: "—")
-                }
-            }
-            .width(min: 80, ideal: 110)
-            TableColumn("Folder") { sandbox in
-                Text(verbatim: sandbox.workspaces.first.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "—")
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .foregroundStyle(.secondary)
-                    .help(Text(verbatim: sandbox.workspaces.joined(separator: "\n")))
+    // MARK: List
+
+    private var list: some View {
+        List(selection: $selection) {
+            ForEach(model.sandboxes) { sandbox in
+                row(sandbox)
+                    .tag(sandbox.name)
+                    .contextMenu { menu(for: sandbox) }
             }
         }
-        .contextMenu(forSelectionType: SandboxManager.Sandbox.ID.self) { names in
-            if let name = names.first, let sandbox = model.sandboxes.first(where: { $0.name == name }) {
-                actions(for: sandbox)
-            }
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
+        .alternatingRowBackgrounds(.disabled)
+        .contextMenu(forSelectionType: SandboxManager.Sandbox.ID.self) { _ in
         } primaryAction: { names in
             if let name = names.first { openTerminal(name) }
         }
     }
 
-    @ViewBuilder private func actions(for sandbox: SandboxManager.Sandbox) -> some View {
+    private func row(_ sandbox: SandboxManager.Sandbox) -> some View {
+        HStack(spacing: 12) {
+            Group {
+                if model.busy.contains(sandbox.name) {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: sandbox.isBuilder ? "hammer.fill" : "shippingbox.fill")
+                        .font(.title3)
+                        .foregroundStyle(sandbox.isRunning ? StudioColor.success : Color.secondary)
+                }
+            }
+            .frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(verbatim: sandbox.name).font(.body.monospaced()).lineLimit(1)
+                    Text(verbatim: sandbox.status)
+                        .font(.caption2.weight(.medium))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(sandbox.isRunning ? StudioColor.success.opacity(0.18) : Color.secondary.opacity(0.15)))
+                        .foregroundStyle(sandbox.isRunning ? StudioColor.success : Color.secondary)
+                }
+                Text(verbatim: summary(of: sandbox))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(Text(verbatim: sandbox.workspaces.joined(separator: "\n")))
+            }
+            Spacer(minLength: 12)
+            HStack(spacing: 6) { rowButtons(for: sandbox) }
+                .disabled(model.busy.contains(sandbox.name))
+        }
+        .padding(.vertical, 5)
+    }
+
+    /// What a row says under the name: whose it is, its size, when it was last used, its folder.
+    private func summary(of sandbox: SandboxManager.Sandbox) -> String {
+        var parts: [String] = []
+        if let owner = owner(of: sandbox) { parts.append(owner) } else if sandbox.isBuilder { parts.append(String(localized: "sbx’s kit builder")) }
+        if let size = sandbox.size { parts.append(bytes(size)) }
+        if let used = sandbox.lastUsedAt { parts.append(String(localized: "used \(used.formatted(.relative(presentation: .named)))")) }
+        if let folder = sandbox.workspaces.first { parts.append((folder as NSString).abbreviatingWithTildeInPath) }
+        return parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder private func rowButtons(for sandbox: SandboxManager.Sandbox) -> some View {
+        if sandbox.isRunning {
+            iconButton("Stop", "stop.fill") { Task { await model.stop(sandbox.name) } }
+        } else {
+            iconButton("Start", "play.fill") { Task { await model.start(sandbox.name) } }
+        }
+        iconButton("Open a Terminal", "terminal") { openTerminal(sandbox.name) }
+        if !sandbox.isBuilder {
+            iconButton("Network…", "network") { network = sandbox.name }
+            iconButton("Remove…", "trash", tint: StudioColor.failure) { removing = sandbox }
+        }
+    }
+
+    private func iconButton(_ title: LocalizedStringKey, _ symbol: String, tint: Color? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .frame(width: 16, height: 14)
+                .foregroundStyle(tint ?? Color.primary)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .help(Text(title))
+        .accessibilityLabel(Text(title))
+    }
+
+    @ViewBuilder private func menu(for sandbox: SandboxManager.Sandbox) -> some View {
         if sandbox.isRunning {
             Button("Stop") { Task { await model.stop(sandbox.name) } }
         } else {
             Button("Start") { Task { await model.start(sandbox.name) } }
         }
-        Button("Open in Terminal") { openTerminal(sandbox.name) }
+        Button("Open a Terminal") { openTerminal(sandbox.name) }
         Button("Network…") { network = sandbox.name }
             .disabled(sandbox.isBuilder)
         if let folder = sandbox.workspaces.first {
@@ -205,21 +267,55 @@ struct SandboxesPage: View {
             .disabled(sandbox.isBuilder)
     }
 
+    // MARK: Terminals
+
+    private var terminals: some View {
+        VStack(spacing: 0) {
+            TerminalTabStrip(list: model.terminals) {
+                Button {
+                    for session in model.terminals.sessions { model.terminals.close(session) }
+                } label: {
+                    Image(systemName: "xmark.circle")
+                }
+                .help("Close every terminal")
+                .accessibilityLabel("Close every terminal")
+                .padding(.horizontal, 12)
+            }
+            .frame(height: 30)
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            if let session = model.terminals.shown {
+                TerminalPane(session: session)
+            }
+        }
+        .background(.quaternary.opacity(0.15))
+    }
+
+    /// A shell in the sandbox, in a tab under the list; sbx starts the sandbox if it is stopped.
+    private func openTerminal(_ name: String) {
+        let folder = model.sandboxes.first { $0.name == name }?.workspaces.first
+        model.terminals.open(name: name, launch: HostTerminal.sandbox(name, in: folder))
+        // Starting it shows in its row soon after.
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            await model.refresh()
+        }
+    }
+
+    /// Ends the shells in a sandbox about to go.
+    private func closeTerminals(_ name: String) {
+        for session in model.terminals.sessions where session.name == name { model.terminals.close(session) }
+    }
+
     // MARK: Details
 
     @ViewBuilder private var details: some View {
         if let name = selection, let sandbox = model.sandboxes.first(where: { $0.name == name }) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Text(verbatim: sandbox.name).font(.headline.monospaced())
-                    Spacer()
-                    HStack(spacing: 12) { actionButtons(for: sandbox) }
-                        .buttonStyle(.borderless)
-                        .disabled(model.busy.contains(sandbox.name))
-                }
+            VStack(alignment: .leading, spacing: 10) {
+                Text(verbatim: sandbox.name).font(.headline.monospaced()).textSelection(.enabled)
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 5) {
                     if let owner = owner(of: sandbox) { row("Project", owner) }
                     row("Agent", sandbox.agent)
+                    if let size = sandbox.size { row("Size", bytes(size)) }
                     if !sandbox.workspaces.isEmpty { row("Folders", sandbox.workspaces.joined(separator: "\n")) }
                     if let cpus = sandbox.cpus, let memory = sandbox.memoryMiB {
                         row("Resources", String(localized: "\(cpus) CPUs, \(bytes(Int64(memory) << 20, memory: true))"))
@@ -234,27 +330,15 @@ struct SandboxesPage: View {
                 }
                 .font(.caption)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
             .task(id: sandbox.name) { await model.loadDetails(sandbox.name) }
         } else {
-            Text("Select a sandbox to see its details. Double-click opens a shell in Terminal.")
+            Text("Select a sandbox to see its details. Double-click opens a shell in it.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
-        }
-    }
-
-    @ViewBuilder private func actionButtons(for sandbox: SandboxManager.Sandbox) -> some View {
-        if sandbox.isRunning {
-            Button { Task { await model.stop(sandbox.name) } } label: { Label("Stop", systemImage: "stop.fill") }
-        } else {
-            Button { Task { await model.start(sandbox.name) } } label: { Label("Start", systemImage: "play.fill") }
-        }
-        Button { openTerminal(sandbox.name) } label: { Label("Terminal", systemImage: "terminal") }
-        if !sandbox.isBuilder {
-            Button { network = sandbox.name } label: { Label("Network", systemImage: "network") }
-            Button(role: .destructive) { removing = sandbox } label: { Label("Remove", systemImage: "trash") }
-                .foregroundStyle(StudioColor.failure)
         }
     }
 
@@ -268,7 +352,7 @@ struct SandboxesPage: View {
     // MARK: Disk
 
     private var disk: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("Disk").font(.headline)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 4) {
                 ForEach(model.usage) { line in
@@ -290,26 +374,29 @@ struct SandboxesPage: View {
                       : String(localized: "Images… \(unused.count) unused, \(bytes(unused.reduce(0) { $0 + $1.uniqueSize }))"),
                       systemImage: "square.stack.3d.up")
             }
+            .disabled(model.images.isEmpty)
             Divider()
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Kit builder cache").font(.caption.weight(.medium))
-                    Text(model.builderCache.map { String(localized: "\($0) — its disk holds 10 GB") } ?? String(localized: "Fills as kits build; a full one fails the next."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Kit builder cache").font(.caption.weight(.medium))
+                Text(model.builderCache.map { String(localized: "\($0) — its disk holds 10 GB") } ?? String(localized: "Fills as kits build; a full one fails the next."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    if model.busy.contains(SandboxManager.builder + "-cache") {
+                        ProgressView().controlSize(.small)
+                    } else if model.builderCache == nil {
+                        Button("Check") { Task { await model.loadBuilderCache() } }
+                            .help("Starts the builder to ask")
+                    } else {
+                        Button("Clear…") { clearingCache = true }
+                    }
                 }
-                Spacer()
-                if model.busy.contains(SandboxManager.builder + "-cache") {
-                    ProgressView().controlSize(.small)
-                } else if model.builderCache == nil {
-                    Button("Check") { Task { await model.loadBuilderCache() } }
-                        .help("Starts the builder to ask")
-                } else {
-                    Button("Clear…") { clearingCache = true }
-                }
+                .disabled(!model.sandboxes.contains(where: \.isBuilder))
             }
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.bordered)
+        .controlSize(.small)
         .padding(14)
     }
 
@@ -328,25 +415,12 @@ struct SandboxesPage: View {
         return nil
     }
 
-    /// A shell inside, in a Terminal window: a `.command` file Terminal runs.
-    private func openTerminal(_ name: String) {
-        let file = FileManager.default.temporaryDirectory.appending(path: "ai-studio-sandbox-\(name).command")
-        let script = "#!/bin/sh\nclear\nexec \(SandboxManager.shellCommand(name))\n"
-        do {
-            try script.write(to: file, atomically: true, encoding: .utf8)
-            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path(percentEncoded: false))
-            NSWorkspace.shared.open(file)
-        } catch {
-            model.error = error.localizedDescription
-        }
-    }
-
     #if DEBUG
     /// `-StudioDemoSnapshot <folder>` saves its windows as `sandboxes-<n>.png` there once the page has loaded.
     private static func snapshot() {
         guard let folder = UserDefaults.standard.string(forKey: "StudioDemoSnapshot") else { return }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(5))
             for (index, window) in NSApp.windows.enumerated() where window.isVisible {
                 guard let view = window.contentView?.superview ?? window.contentView,
                       let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
@@ -367,6 +441,7 @@ struct SandboxesPage: View {
         }
     }
 }
+
 
 /// sbx's images: the agents' templates and the kits assembled for sandboxes. Unused ones can go; sbx assembles a
 /// kit's image again when a sandbox needs it.
@@ -429,6 +504,11 @@ private struct SandboxImagesSheet: View {
 
 @MainActor @Observable
 final class SandboxesModel {
+    /// One for the app, so the page's terminals keep running while another page shows.
+    static let shared = SandboxesModel()
+
+    /// Shells in sandboxes, in tabs under the list.
+    let terminals = TerminalList()
     private(set) var daemon: DockerSandboxes.Status?
     private(set) var sandboxes: [SandboxManager.Sandbox] = []
     private(set) var usage: [SandboxManager.Usage] = []

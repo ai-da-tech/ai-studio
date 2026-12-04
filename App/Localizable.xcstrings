@@ -10077,6 +10077,136 @@
           }
         }
       }
+    },
+    "A project set to run in a Docker Sandbox makes its own when it opens.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект, работающий в Docker Sandbox, создаёт свою песочницу при открытии."
+          }
+        }
+      }
+    },
+    "Close every terminal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть все терминалы"
+          }
+        }
+      }
+    },
+    "End the shell and close": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершить оболочку и закрыть"
+          }
+        }
+      }
+    },
+    "Hide the panel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть панель"
+          }
+        }
+      }
+    },
+    "New Terminal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый терминал"
+          }
+        }
+      }
+    },
+    "No sandboxes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песочниц нет"
+          }
+        }
+      }
+    },
+    "Open a Terminal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть терминал"
+          }
+        }
+      }
+    },
+    "Select a sandbox to see its details. Double-click opens a shell in it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите песочницу, чтобы увидеть подробности. Двойной щелчок открывает в ней оболочку."
+          }
+        }
+      }
+    },
+    "Start Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить снова"
+          }
+        }
+      }
+    },
+    "Start the shell again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить оболочку снова"
+          }
+        }
+      }
+    },
+    "Terminal (⌃`)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Терминал (⌃`)"
+          }
+        }
+      }
+    },
+    "used %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "использовалась %@"
+          }
+        }
+      }
+    },
+    "The shell ended.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оболочка завершилась."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

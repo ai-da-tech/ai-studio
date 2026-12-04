@@ -107,6 +107,7 @@ struct RunPanel: View {
                 Picker("Panel", selection: Binding(get: { runs.panelTab }, set: { runs.panelTab = $0 })) {
                     Image(systemName: "play.rectangle").tag(ProjectRuns.PanelTab.run).help("Run")
                     Image(systemName: "ladybug").tag(ProjectRuns.PanelTab.debug).help("Debug")
+                    Image(systemName: "terminal").tag(ProjectRuns.PanelTab.terminal).help("Terminal")
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -115,6 +116,8 @@ struct RunPanel: View {
                 .padding(.horizontal, 8)
                 if runs.panelTab == .debug {
                     Spacer()
+                } else if runs.panelTab == .terminal {
+                    TerminalTabStrip(list: runs.terminals, newShell: { runs.openTerminal() }) { EmptyView() }
                 } else {
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
@@ -145,8 +148,8 @@ struct RunPanel: View {
                 } label: {
                     Image(systemName: "chevron.down")
                 }
-                .help("Hide the run panel")
-                .accessibilityLabel("Hide the run panel")
+                .help("Hide the panel")
+                .accessibilityLabel("Hide the panel")
                 .padding(.horizontal, 12)
             }
             .buttonStyle(.borderless)
@@ -154,6 +157,13 @@ struct RunPanel: View {
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             if runs.panelTab == .debug {
                 DebugPanel(debugger: debugger)
+            } else if runs.panelTab == .terminal {
+                if let terminal = runs.terminals.shown {
+                    TerminalPane(session: terminal)
+                } else {
+                    Button("Open a Terminal") { runs.openTerminal() }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             } else if let session = runs.shownSession {
                 RunOutput(session: session)
             } else {
@@ -162,6 +172,9 @@ struct RunPanel: View {
             }
         }
         .background(.quaternary.opacity(0.15))
+        .onChange(of: runs.panelTab) {
+            if runs.panelTab == .terminal, runs.terminals.sessions.isEmpty { runs.openTerminal() }
+        }
     }
 
     private func tab(_ session: RunSession) -> some View {

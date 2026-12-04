@@ -127,7 +127,7 @@ struct MainWindow: View {
                     .frame(width: sidebarWidth)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(alignment: .trailing) { sidebarHandle }
-                    .padding(8)
+                    .padding(Sidebar.panelInset)
                     // The panel floats from the window's top edge and holds the window buttons, as macOS 26 sidebars do.
                     .ignoresSafeArea(.container, edges: .top)
                     .transition(.move(edge: .leading).combined(with: .opacity))
@@ -323,26 +323,32 @@ private struct Sidebar: View {
     let newTask: (Project) -> Void
     let hide: () -> Void
     @State private var collapsed: Set<Project.ID> = []
+    /// How far below the window's top edge its close, minimise and zoom buttons are centred.
+    @State private var windowButtonsCenter: CGFloat = 22
+    /// The gap between the window's top edge and the floating panel's.
+    static let panelInset: CGFloat = 8
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // The top row beside the window's buttons: the round glass button that hides the panel, as Photos has.
+            // An icon on the row of the window's buttons, centred on them wherever macOS puts them, as Finder has it.
             HStack {
                 Spacer()
                 Button(action: hide) {
                     Image(systemName: "sidebar.left")
-                        .font(.system(size: 15, weight: .medium))
-                        .frame(width: 34, height: 34)
-                        .contentShape(Circle())
+                        .font(.system(size: 15, weight: .regular))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 24)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: Circle())
+                .buttonStyle(.borderless)
                 .help("Hide the sidebar (⌃⌘S)")
                 .accessibilityLabel("Hide the sidebar")
+                .offset(y: windowButtonsCenter - Self.panelInset - 12)
             }
-            .padding(.top, 6)
-            .padding(.trailing, 10)
+            .padding(.trailing, 8)
             .frame(height: 46, alignment: .top)
+            .background(WindowButtonsProbe(center: $windowButtonsCenter))
             SidebarBrand()
             List(selection: Binding($selection)) {
                 Section {
@@ -636,5 +642,40 @@ private struct SidebarBrand: View {
         }
         .padding(.horizontal, onSky ? 10 : 0)
         .padding(.bottom, onSky ? 8 : 6)
+    }
+}
+
+/// Finds where the window's close, minimise and zoom buttons are centred, measured from the window's top edge, so
+/// what sits beside them can line up.
+private struct WindowButtonsProbe: NSViewRepresentable {
+    @Binding var center: CGFloat
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        // After the layout pass that measured it, not during it.
+        probe.report = { value in DispatchQueue.main.async { if abs(center - value) > 0.5 { center = value } } }
+        return probe
+    }
+
+    func updateNSView(_ probe: Probe, context: Context) {}
+
+    final class Probe: NSView {
+        var report: ((CGFloat) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            DispatchQueue.main.async { [weak self] in self?.measure() }
+        }
+
+        override func layout() {
+            super.layout()
+            measure()
+        }
+
+        private func measure() {
+            guard let window, let button = window.standardWindowButton(.closeButton) else { return }
+            let frame = button.convert(button.bounds, to: nil)
+            report?(window.frame.height - frame.midY)
+        }
     }
 }
