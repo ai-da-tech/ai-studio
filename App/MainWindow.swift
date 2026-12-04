@@ -126,18 +126,20 @@ struct MainWindow: View {
                     .frame(width: sidebarWidth)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(alignment: .trailing) { sidebarHandle }
-                    .background {
-                        // The panel's right edge, from the window's left: its own padding and width.
-                        TitlebarSidebarButton(trailingEdge: Sidebar.panelInset + sidebarWidth - 8) {
-                            withAnimation(.snappy) { showsSidebar = false }
-                        }
-                    }
                     .padding(Sidebar.panelInset)
                     // The panel floats from the window's top edge and holds the window buttons, as macOS 26 sidebars do.
                     .ignoresSafeArea(.container, edges: .top)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
             detail
+        }
+        // Outside the panel, so it goes the moment the panel starts to slide away and the toolbar's button
+        // takes its place — never both at once.
+        .background {
+            // The panel's right edge, from the window's left: its own padding and width.
+            TitlebarSidebarButton(visible: showsSidebar, trailingEdge: Sidebar.panelInset + sidebarWidth - 8) {
+                withAnimation(.snappy) { showsSidebar = false }
+            }
         }
         .navigationTitle(title)
         .toolbar(removing: .title)
@@ -645,6 +647,8 @@ private struct SidebarBrand: View {
 /// window's own buttons. It lives in the title bar beside them, as the title bar takes the clicks there, and is centred
 /// on them wherever macOS puts them. Gone with the panel.
 private struct TitlebarSidebarButton: NSViewRepresentable {
+    /// Whether the panel shows; the button is there only then.
+    let visible: Bool
     /// Where the button's right edge goes, from the window's left edge.
     let trailingEdge: CGFloat
     let action: () -> Void
@@ -656,14 +660,20 @@ private struct TitlebarSidebarButton: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.action = action
         coordinator.trailingEdge = trailingEdge
-        anchor.joined = { [weak coordinator] window in coordinator?.install(in: window) }
+        coordinator.visible = visible
+        anchor.joined = { [weak coordinator] window in
+            guard let coordinator, coordinator.visible else { return }
+            coordinator.install(in: window)
+        }
         return anchor
     }
 
     func updateNSView(_ anchor: NSView, context: Context) {
-        context.coordinator.action = action
-        context.coordinator.trailingEdge = trailingEdge
-        context.coordinator.install(in: anchor.window)
+        let coordinator = context.coordinator
+        coordinator.action = action
+        coordinator.trailingEdge = trailingEdge
+        coordinator.visible = visible
+        if visible { coordinator.install(in: anchor.window) } else { coordinator.remove() }
     }
 
     static func dismantleNSView(_ anchor: NSView, coordinator: Coordinator) {
@@ -682,6 +692,7 @@ private struct TitlebarSidebarButton: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject {
         var action: (() -> Void)?
+        var visible = true
         var trailingEdge: CGFloat = 0 {
             didSet { leading?.constant = trailingEdge - Self.size }
         }
