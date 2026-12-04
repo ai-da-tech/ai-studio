@@ -7053,7 +7053,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Запуски"
+            "value": "Запуск"
           }
         }
       }
@@ -10214,6 +10214,146 @@
           "stringUnit": {
             "state": "translated",
             "value": "Открыть терминал"
+          }
+        }
+      }
+    },
+    "A task’s chat with its agents shows here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь появится чат задачи с её агентами."
+          }
+        }
+      }
+    },
+    "Choose a Task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите задачу"
+          }
+        }
+      }
+    },
+    "Choose the task to talk about": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать задачу для разговора"
+          }
+        }
+      }
+    },
+    "Files on the left, the editor in the middle, the task’s chat on the right.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы слева, редактор по центру, чат задачи справа."
+          }
+        }
+      }
+    },
+    "IDE": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IDE"
+          }
+        }
+      }
+    },
+    "One Bar": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одна шапка"
+          }
+        }
+      }
+    },
+    "Project Layout": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раскладка проекта"
+          }
+        }
+      }
+    },
+    "Project Page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страница проекта"
+          }
+        }
+      }
+    },
+    "Show or hide the task’s chat (⌃⌘0)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать или скрыть чат задачи (⌃⌘0)"
+          }
+        }
+      }
+    },
+    "Switch between the task board and the code, with the task’s chat beside the code.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключение между доской задач и кодом; рядом с кодом — чат задачи."
+          }
+        }
+      }
+    },
+    "Task Board": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доска задач"
+          }
+        }
+      }
+    },
+    "Task chat": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чат задачи"
+          }
+        }
+      }
+    },
+    "Tasks and files as tabs, the files panel on the right.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задачи и файлы вкладками, панель файлов справа."
+          }
+        }
+      }
+    },
+    "Tasks | Code": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задачи | Код"
           }
         }
       }

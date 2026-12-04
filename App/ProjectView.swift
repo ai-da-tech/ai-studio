@@ -41,6 +41,9 @@ struct ProjectView: View {
     @State private var treeSelection: URL?
     @AppStorage("ShowsProjectPanel") private var showsPanel = true
     @AppStorage("RunPanelHeight") private var runPanelHeight = 220.0
+    @AppStorage(ProjectLayout.key) private var layout = ProjectLayout.unified
+    /// The task's chat beside the code, in Tasks | Code and IDE.
+    @AppStorage("ShowsProjectChat") private var showsChat = true
 
     private enum Panel: Hashable { case files, changes, project }
 
@@ -53,66 +56,14 @@ struct ProjectView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                TabBar(files: files, task: taskID.flatMap(workspace.task), showsTasks: mode == .agents, diff: workspace.changes.shown, active: $activeTab, close: close) {
+            if showsTabBar {
+                TabBar(files: files, task: layout == .unified ? taskID.flatMap(workspace.task) : nil, showsTasks: showsTasksTab, diff: workspace.changes.shown, active: $activeTab, close: close) {
                     workspace.changes.closeDiff()
                     if activeTab == .diff { activeTab = .tasks }
                 }
-                Spacer(minLength: 8)
-                HStack(spacing: 8) {
-                    RunControls(runs: workspace.runs)
-                    DebugControls(debugger: workspace.debugger, runs: workspace.runs)
-                    ControlGroupBox {
-                        Button {
-                            taskID = nil
-                            activeTab = .tasks
-                        } label: {
-                            Image(systemName: "rectangle.split.3x1")
-                                .foregroundStyle(taskID == nil && activeTab == .tasks ? StudioColor.accent : .secondary)
-                        }
-                        .keyboardShortcut("b", modifiers: [.command, .shift])
-                        .help("Task board (⇧⌘B)")
-                        .accessibilityLabel("Task board")
-                        // Where the project runs, as an icon; its name and repositories in the tooltip.
-                        Image(systemName: project.environment.symbol)
-                            .foregroundStyle(.secondary)
-                            .help(Text(verbatim: project.environment.summary + " — " + project.repositories.map(\.name).joined(separator: ", ")))
-                            .accessibilityLabel(Text(verbatim: project.environment.summary))
-                        Button {
-                            withAnimation(.snappy) {
-                                if workspace.runs.showsPanel, workspace.runs.panelTab == .terminal {
-                                    workspace.runs.showsPanel = false
-                                } else {
-                                    workspace.runs.showTerminal()
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "terminal")
-                                .foregroundStyle(workspace.runs.showsPanel && workspace.runs.panelTab == .terminal ? StudioColor.accent : .secondary)
-                        }
-                        .keyboardShortcut("`", modifiers: .control)
-                        .help("Terminal (⌃`)")
-                        .accessibilityLabel("Terminal")
-                        Button(action: edit) {
-                            Image(systemName: "slider.horizontal.3")
-                        }
-                        .help("Edit Project…")
-                        .accessibilityLabel("Edit Project…")
-                        Button {
-                            withAnimation(.snappy) { showsPanel.toggle() }
-                        } label: {
-                            Image(systemName: "sidebar.right")
-                                .foregroundStyle(showsPanel ? StudioColor.accent : .secondary)
-                        }
-                        .keyboardShortcut("0", modifiers: [.command, .option])
-                        .help("Show or hide the files panel (⌥⌘0)")
-                        .accessibilityLabel("Files panel")
-                    }
-                }
-                .padding(.trailing, 10)
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
             }
-            .frame(height: 36)
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            Rectangle().fill(.clear).frame(height: 0)
                 .sheet(isPresented: $showsNetwork) {
                     if let sandbox = project.networkSandbox {
                         SandboxNetworkSheet(sandbox: sandbox, watch: workspace.network) { showsNetwork = false }
@@ -139,16 +90,9 @@ struct ProjectView: View {
                 } message: {
                     Text("Your changes are lost if you don’t save them.")
                 }
-            if showsPanel {
-                RememberedSplit(storageKey: "ProjectPanelFraction", minLeading: 420, minTrailing: 240) {
-                    centerWithRuns
-                } trailing: {
-                    sidePanel
-                }
-            } else {
-                centerWithRuns
-            }
+            layoutBody
         }
+        .toolbar { projectToolbar }
         #if DEBUG
         // `-StudioOpenFile <path in the project>` opens that file's tab, for screenshots.
         .onAppear {
@@ -211,7 +155,12 @@ struct ProjectView: View {
             activeTab = .tasks
             treeSelection = nil
         }
-        .onChange(of: taskID) { activeTab = .tasks }
+        // In IDE the task's chat is beside the code; the tab stays.
+        .onChange(of: taskID) { if layout != .ide { activeTab = .tasks } }
+        // In Tasks | Code a file or a diff opened from anywhere shows on the Code side.
+        .onChange(of: activeTab) { _, tab in
+            if layout == .modes, tab != .tasks, mode == .agents { mode = .editor }
+        }
         .onChange(of: workspace.changes.shown?.file.path) { _, path in
             if path != nil { activeTab = .diff }
         }
@@ -301,9 +250,9 @@ struct ProjectView: View {
     private var center: some View {
         ZStack {
             Group {
-                if mode == .editor {
+                if layout == .modes, mode == .editor {
                     EditorHome(hasFiles: !files.urls.isEmpty)
-                } else if let id = taskID, let task = workspace.task(id) {
+                } else if layout != .ide, let id = taskID, let task = workspace.task(id) {
                     TaskDetail(task: task, workspace: workspace, open: { taskID = $0 })
                         .id(task.id)
                 } else if workspace.tasks.isEmpty {
@@ -312,9 +261,9 @@ struct ProjectView: View {
                     TaskBoard(workspace: workspace, open: { taskID = $0 }, newTask: newTask)
                 }
             }
-            .opacity(activeTab == .tasks ? 1 : 0)
-            .allowsHitTesting(activeTab == .tasks)
-            if case .file(let url) = activeTab {
+            .opacity(shownTab == .tasks ? 1 : 0)
+            .allowsHitTesting(shownTab == .tasks)
+            if case .file(let url) = shownTab {
                 FileViewer(
                     url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url),
                     editorTarget: EditorTarget(path: url.path(percentEncoded: false), line: workspace.debugger.marks(for: url.path(percentEncoded: false)).executionLine, environment: project.environment),
@@ -325,7 +274,7 @@ struct ProjectView: View {
                     }
                 )
             }
-            if activeTab == .diff, let shown = workspace.changes.shown {
+            if shownTab == .diff, let shown = workspace.changes.shown {
                 DiffView(shown: shown, editorTarget: shown.file.kind == .deleted ? nil : EditorTarget(
                     path: (shown.root as NSString).appendingPathComponent(shown.file.path),
                     line: shown.diff?.lines.first { $0.kind == .added }?.newNumber, environment: project.environment
@@ -457,6 +406,212 @@ struct ProjectView: View {
             fileRoots = []
             rootsError = error.localizedDescription
         }
+    }
+
+    // MARK: Layouts
+
+    /// What the middle shows: the open tab, but only tasks on the Tasks side of Tasks | Code.
+    private var shownTab: Tab {
+        layout == .modes && mode == .agents ? .tasks : activeTab
+    }
+
+    /// The tab bar shows in every layout but the Tasks side of Tasks | Code.
+    private var showsTabBar: Bool {
+        layout != .modes || mode == .editor
+    }
+
+    /// The first tab: the task or the board in One Bar, the board in IDE; Tasks | Code keeps tasks to its Tasks side.
+    private var showsTasksTab: Bool {
+        layout != .modes
+    }
+
+    @ViewBuilder private var layoutBody: some View {
+        switch layout {
+        case .unified:
+            if showsPanel {
+                RememberedSplit(storageKey: "ProjectPanelFraction", minLeading: 420, minTrailing: 240) {
+                    centerWithRuns
+                } trailing: {
+                    sidePanel
+                }
+            } else {
+                centerWithRuns
+            }
+        case .modes where mode == .agents:
+            centerWithRuns
+        case .modes, .ide:
+            if showsPanel {
+                RememberedSplit(storageKey: "ProjectTreeFraction", minLeading: 200, minTrailing: 560, defaultFraction: 0.8) {
+                    sidePanel
+                } trailing: {
+                    codeWithChat
+                }
+            } else {
+                codeWithChat
+            }
+        }
+    }
+
+    /// The editor with the runs under it, and the chosen task's chat beside it.
+    @ViewBuilder private var codeWithChat: some View {
+        if showsChat {
+            RememberedSplit(storageKey: "ProjectChatFraction", minLeading: 360, minTrailing: 300, defaultFraction: 0.34) {
+                centerWithRuns
+            } trailing: {
+                chatColumn
+            }
+        } else {
+            centerWithRuns
+        }
+    }
+
+    private var chosenTask: ProjectTask? { taskID.flatMap(workspace.task) }
+
+    /// The chosen task's chat, beside the code; without one, the tasks to choose from.
+    private var chatColumn: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Menu {
+                    Button("Task Board") { showBoard() }
+                    if !workspace.tasks.isEmpty { Divider() }
+                    ForEach(workspace.tasks) { task in
+                        Button { taskID = task.id } label: { Text(verbatim: task.title) }
+                    }
+                } label: {
+                    Label {
+                        if let task = chosenTask { Text(verbatim: task.title) } else { Text("Choose a Task") }
+                    } icon: {
+                        Image(systemName: "checklist")
+                    }
+                }
+                .menuStyle(.borderlessButton)
+                .help("Choose the task to talk about")
+                Spacer(minLength: 4)
+                Button(action: newTask) { Image(systemName: "plus") }
+                    .buttonStyle(.borderless)
+                    .help("New Task…")
+                    .accessibilityLabel("New Task…")
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            if let task = chosenTask {
+                TaskDetail(task: task, workspace: workspace, open: { taskID = $0 })
+                    .id(task.id)
+            } else if workspace.tasks.isEmpty {
+                VStack(spacing: 10) {
+                    note("A task’s chat with its agents shows here.")
+                    Button("New Task…", action: newTask)
+                        .controlSize(.small)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(workspace.tasks) { task in
+                    Button {
+                        taskID = task.id
+                    } label: {
+                        HStack {
+                            Text(verbatim: task.title).lineLimit(1)
+                            Spacer()
+                            Text(task.status.title).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .listStyle(.inset)
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    /// The task board: its own side in Tasks | Code, the first tab otherwise.
+    private func showBoard() {
+        taskID = nil
+        if layout == .modes { mode = .agents }
+        activeTab = .tasks
+    }
+
+    // MARK: Toolbar
+
+    /// The project's bar, on the line of the window's buttons: the project and where it runs, then what to run and
+    /// debug, then the panels.
+    @ToolbarContentBuilder private var projectToolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            HStack(spacing: 10) {
+                ProjectTitle(project: project)
+                if layout == .modes {
+                    Picker("View", selection: $mode) {
+                        Text("Tasks").tag(Mode.agents)
+                        Text("Code").tag(Mode.editor)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
+        }
+        .sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .primaryAction) {
+            HStack(spacing: 8) {
+                RunControls(runs: workspace.runs)
+                DebugControls(debugger: workspace.debugger, runs: workspace.runs)
+                ControlGroupBox {
+                    Button(action: showBoard) {
+                        Image(systemName: "rectangle.split.3x1")
+                            .foregroundStyle(taskID == nil && activeTab == .tasks && (layout != .modes || mode == .agents) ? StudioColor.accent : .secondary)
+                    }
+                    .keyboardShortcut("b", modifiers: [.command, .shift])
+                    .help("Task board (⇧⌘B)")
+                    .accessibilityLabel("Task board")
+                    Button {
+                        withAnimation(.snappy) {
+                            if workspace.runs.showsPanel, workspace.runs.panelTab == .terminal {
+                                workspace.runs.showsPanel = false
+                            } else {
+                                workspace.runs.showTerminal()
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "terminal")
+                            .foregroundStyle(workspace.runs.showsPanel && workspace.runs.panelTab == .terminal ? StudioColor.accent : .secondary)
+                    }
+                    .keyboardShortcut("`", modifiers: .control)
+                    .help("Terminal (⌃`)")
+                    .accessibilityLabel("Terminal")
+                    Button(action: edit) {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                    .help("Edit Project…")
+                    .accessibilityLabel("Edit Project…")
+                }
+                ControlGroupBox {
+                    Button {
+                        withAnimation(.snappy) { showsPanel.toggle() }
+                    } label: {
+                        Image(systemName: layout == .unified ? "sidebar.right" : "sidebar.left")
+                            .foregroundStyle(showsPanel ? StudioColor.accent : .secondary)
+                    }
+                    .keyboardShortcut("0", modifiers: [.command, .option])
+                    .help("Show or hide the files panel (⌥⌘0)")
+                    .accessibilityLabel("Files panel")
+                    if layout == .ide || (layout == .modes && mode == .editor) {
+                        Button {
+                            withAnimation(.snappy) { showsChat.toggle() }
+                        } label: {
+                            Image(systemName: "bubble.left.and.text.bubble.right")
+                                .foregroundStyle(showsChat ? StudioColor.accent : .secondary)
+                        }
+                        .keyboardShortcut("0", modifiers: [.command, .control])
+                        .help("Show or hide the task’s chat (⌃⌘0)")
+                        .accessibilityLabel("Task chat")
+                    }
+                }
+            }
+        }
+        .sharedBackgroundVisibility(.hidden)
     }
 
     private var sidePanel: some View {
@@ -692,8 +847,9 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
     private let leading: Leading
     private let trailing: Trailing
 
-    init(storageKey: String, minLeading: CGFloat, minTrailing: CGFloat, @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
-        _fraction = AppStorage(wrappedValue: 0.5, storageKey)
+    /// `defaultFraction`: the trailing pane's share until the user drags the divider.
+    init(storageKey: String, minLeading: CGFloat, minTrailing: CGFloat, defaultFraction: Double = 0.5, @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
+        _fraction = AppStorage(wrappedValue: defaultFraction, storageKey)
         self.minLeading = minLeading
         self.minTrailing = minTrailing
         self.leading = leading()
@@ -1005,5 +1161,38 @@ private struct EditorHome: View {
                 .frame(maxWidth: 380)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The project's name and where it runs, as a coloured badge: this Mac, an SSH host or a sandbox.
+private struct ProjectTitle: View {
+    let project: Project
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(verbatim: project.name)
+                .font(.headline)
+                .lineLimit(1)
+            // Not a Label: a toolbar shows a label's icon alone.
+            HStack(spacing: 4) {
+                Image(systemName: project.environment.symbol)
+                Text(verbatim: project.environment.summary).lineLimit(1)
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(tint.opacity(0.14), in: Capsule())
+        }
+        .fixedSize()
+        .help(Text(verbatim: project.environment.summary + " — " + project.repositories.map(\.name).joined(separator: ", ")))
+    }
+
+    private var tint: Color {
+        switch project.environment.kind {
+        case .local: .secondary
+        case .ssh: .orange
+        case .sandbox: StudioColor.accent
+        }
     }
 }

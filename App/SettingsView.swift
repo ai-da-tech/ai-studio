@@ -307,11 +307,21 @@ private struct EditorSettingsView: View {
     @AppStorage(ProjectDebugger.hotReloadOnSaveKey) private var hotReloadOnSave = true
     @AppStorage(EditorSettings.Key.formatOnSave) private var formatOnSave = false
     @AppStorage(ExternalEditor.key) private var externalEditor = ""
+    @AppStorage(ProjectLayout.key) private var projectLayout = ProjectLayout.unified
     @State private var families: [String] = []
     @State private var editors: [ExternalEditor.App] = []
 
     var body: some View {
         Form {
+            Section("Project Page") {
+                Picker("Layout", selection: $projectLayout) {
+                    ForEach(ProjectLayout.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Text(projectLayout.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Section("Font") {
                 Picker("Font", selection: $fontName) {
                     Text("SF Mono (system)").tag("")

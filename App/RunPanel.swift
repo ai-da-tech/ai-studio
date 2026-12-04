@@ -105,9 +105,9 @@ struct RunPanel: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Picker("Panel", selection: Binding(get: { runs.panelTab }, set: { runs.panelTab = $0 })) {
-                    Image(systemName: "play.rectangle").tag(ProjectRuns.PanelTab.run).help("Run")
-                    Image(systemName: "ladybug").tag(ProjectRuns.PanelTab.debug).help("Debug")
-                    Image(systemName: "terminal").tag(ProjectRuns.PanelTab.terminal).help("Terminal")
+                    Text("Runs").tag(ProjectRuns.PanelTab.run)
+                    Text("Debug").tag(ProjectRuns.PanelTab.debug)
+                    Text("Terminal").tag(ProjectRuns.PanelTab.terminal)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
