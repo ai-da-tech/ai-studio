@@ -102,6 +102,8 @@ private struct ProviderKeyRow: View {
                     } else {
                         Label("On this Mac, no key", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.secondary)
                     }
+                } else if let program = kind.subscription {
+                    Text("Signed in through \(program.name)").font(.caption).foregroundStyle(.secondary)
                 } else if !kind.needsKey {
                     Text("Local server, no key").font(.caption).foregroundStyle(.secondary)
                 } else if hasKey && !editing {
@@ -135,6 +137,11 @@ private struct ProviderKeyRow: View {
             }
             if let status {
                 Text(verbatim: status).font(.caption).foregroundStyle(.secondary)
+            }
+            if let program = kind.subscription {
+                Text("Your subscription, through \(program.name) on this Mac as you signed it in; AI Studio never sees the login. It talks but doesn’t use tools: to work on a project with it, choose \(program.name) as an agent.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             if kind == .onDevice {
                 Text("Free, private and offline. It talks but doesn’t use tools, so agents on it can’t act.")

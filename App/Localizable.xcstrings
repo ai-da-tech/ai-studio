@@ -10437,6 +10437,26 @@
           }
         }
       }
+    },
+    "Signed in through %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход через %@"
+          }
+        }
+      }
+    },
+    "Your subscription, through %@ on this Mac as you signed it in; AI Studio never sees the login. It talks but doesn’t use tools: to work on a project with it, choose %@ as an agent.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваша подписка — через %@ на этом Mac, с вашим входом в него; AI Studio логин не видит. Модель отвечает, но не пользуется инструментами: чтобы работать с ней над проектом, выберите %@ агентом."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -1,3 +1,4 @@
+import AgentClients
 import AgentKit
 import Foundation
 import Providers
@@ -6,6 +7,8 @@ import Store
 /// The model servers AI Studio can talk to, and how each is set up.
 enum ProviderKind: String, CaseIterable, Identifiable {
     case openAI, anthropic, gemini, deepSeek, openRouter, ollama, lmStudio, onDevice
+    /// Subscriptions, through the vendor's own command line on this Mac.
+    case claudeSubscription, chatGPTSubscription
 
     var id: Self { self }
 
@@ -20,6 +23,8 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .ollama: "Ollama"
         case .lmStudio: "LM Studio"
         case .onDevice: "Apple (on this Mac)"
+        case .claudeSubscription: "Claude Pro/Max · Claude Code"
+        case .chatGPTSubscription: "ChatGPT Plus/Pro · Codex"
         }
     }
 
@@ -34,12 +39,22 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .ollama: "llama3.1"
         case .lmStudio: "local-model"
         case .onDevice: "apple-on-device"
+        case .claudeSubscription, .chatGPTSubscription: SubscriptionBackend.defaultModel
         }
     }
 
-    /// Local servers run without a key.
+    /// Local servers and subscriptions run without a key.
     var needsKey: Bool {
-        self != .ollama && self != .lmStudio && self != .onDevice
+        ![.ollama, .lmStudio, .onDevice, .claudeSubscription, .chatGPTSubscription].contains(self)
+    }
+
+    /// The command line a subscription goes through.
+    var subscription: SubscriptionBackend.Program? {
+        switch self {
+        case .claudeSubscription: .claude
+        case .chatGPTSubscription: .codex
+        default: nil
+        }
     }
 
     var keychain: KeychainSecret {
@@ -61,6 +76,8 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .ollama: OpenAICompatibleBackend(server: .ollama)
         case .lmStudio: OpenAICompatibleBackend(server: .lmStudio)
         case .onDevice: FoundationModelsBackend()
+        case .claudeSubscription: SubscriptionBackend(.claude)
+        case .chatGPTSubscription: SubscriptionBackend(.codex)
         }
     }
 }
