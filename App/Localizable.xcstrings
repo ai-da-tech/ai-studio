@@ -10207,6 +10207,16 @@
           }
         }
       }
+    },
+    "Open Terminal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть терминал"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

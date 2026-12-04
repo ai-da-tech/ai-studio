@@ -121,12 +121,17 @@ struct MainWindow: View {
                     chats: chats,
                     newProject: { showsNewProject = true },
                     editProject: { editedProject = $0 },
-                    newTask: { newTaskProject = $0 },
-                    hide: { withAnimation(.snappy) { showsSidebar = false } }
+                    newTask: { newTaskProject = $0 }
                 )
                     .frame(width: sidebarWidth)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(alignment: .trailing) { sidebarHandle }
+                    .background {
+                        // The panel's right edge, from the window's left: its own padding and width.
+                        TitlebarSidebarButton(trailingEdge: Sidebar.panelInset + sidebarWidth - 8) {
+                            withAnimation(.snappy) { showsSidebar = false }
+                        }
+                    }
                     .padding(Sidebar.panelInset)
                     // The panel floats from the window's top edge and holds the window buttons, as macOS 26 sidebars do.
                     .ignoresSafeArea(.container, edges: .top)
@@ -137,9 +142,14 @@ struct MainWindow: View {
         .navigationTitle(title)
         .toolbar(removing: .title)
         .toolbar {
-            // While the sidebar shows, its own header hides it; the toolbar's button brings it back.
-            if !showsSidebar {
-                ToolbarItem(placement: .navigation) {
+            // Always there, so the title bar keeps one height and macOS lines the button up with the window's own
+            // buttons and passes it the clicks there.
+            // With the sidebar shown its own button hides it, at the panel's edge in the title bar (`TitlebarSidebarButton`);
+            // the empty item keeps the toolbar, so the window's buttons stay where they are.
+            ToolbarItem(placement: .navigation) {
+                if showsSidebar {
+                    Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
+                } else {
                     Button {
                         withAnimation(.snappy) { showsSidebar = true }
                     } label: {
@@ -148,6 +158,7 @@ struct MainWindow: View {
                     .help("Show the sidebar (⌃⌘S)")
                 }
             }
+            .sharedBackgroundVisibility(showsSidebar ? .hidden : .automatic)
         }
         .frame(minWidth: 760, minHeight: 480)
         .background {
@@ -321,34 +332,14 @@ private struct Sidebar: View {
     let newProject: () -> Void
     let editProject: (Project) -> Void
     let newTask: (Project) -> Void
-    let hide: () -> Void
     @State private var collapsed: Set<Project.ID> = []
-    /// How far below the window's top edge its close, minimise and zoom buttons are centred.
-    @State private var windowButtonsCenter: CGFloat = 22
     /// The gap between the window's top edge and the floating panel's.
     static let panelInset: CGFloat = 8
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // The top row beside the window's buttons: the round glass button that hides the panel, as Photos has.
-            // An icon on the row of the window's buttons, centred on them wherever macOS puts them, as Finder has it.
-            HStack {
-                Spacer()
-                Button(action: hide) {
-                    Image(systemName: "sidebar.left")
-                        .font(.system(size: 15, weight: .regular))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .help("Hide the sidebar (⌃⌘S)")
-                .accessibilityLabel("Hide the sidebar")
-                .offset(y: windowButtonsCenter - Self.panelInset - 12)
-            }
-            .padding(.trailing, 8)
-            .frame(height: 46, alignment: .top)
-            .background(WindowButtonsProbe(center: $windowButtonsCenter))
+            // Room for the window's buttons and the toolbar's sidebar button above the wordmark.
+            Color.clear.frame(height: 46)
             SidebarBrand()
             List(selection: Binding($selection)) {
                 Section {
@@ -383,6 +374,11 @@ private struct Sidebar: View {
                             ProjectLabel(project: project)
                                 .contextMenu {
                                     Button("Edit Project…") { editProject(project) }
+                                    // In the project's sandbox, on its SSH host or on this Mac — where the project is.
+                                    Button("Open Terminal") {
+                                        selection = .project(project.id)
+                                        workspaces.workspace(for: project).runs.showTerminal()
+                                    }
                                     if !project.localFolders.isEmpty {
                                         Button("Show in Finder") { projects.revealInFinder(project) }
                                     }
@@ -645,37 +641,86 @@ private struct SidebarBrand: View {
     }
 }
 
-/// Finds where the window's close, minimise and zoom buttons are centred, measured from the window's top edge, so
-/// what sits beside them can line up.
-private struct WindowButtonsProbe: NSViewRepresentable {
-    @Binding var center: CGFloat
+/// The round glass button that hides the sidebar, as Photos has it: at the panel's right edge on the line of the
+/// window's own buttons. It lives in the title bar beside them, as the title bar takes the clicks there, and is centred
+/// on them wherever macOS puts them. Gone with the panel.
+private struct TitlebarSidebarButton: NSViewRepresentable {
+    /// Where the button's right edge goes, from the window's left edge.
+    let trailingEdge: CGFloat
+    let action: () -> Void
 
-    func makeNSView(context: Context) -> Probe {
-        let probe = Probe()
-        // After the layout pass that measured it, not during it.
-        probe.report = { value in DispatchQueue.main.async { if abs(center - value) > 0.5 { center = value } } }
-        return probe
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSView {
+        let anchor = AnchorView()
+        let coordinator = context.coordinator
+        coordinator.action = action
+        coordinator.trailingEdge = trailingEdge
+        anchor.joined = { [weak coordinator] window in coordinator?.install(in: window) }
+        return anchor
     }
 
-    func updateNSView(_ probe: Probe, context: Context) {}
+    func updateNSView(_ anchor: NSView, context: Context) {
+        context.coordinator.action = action
+        context.coordinator.trailingEdge = trailingEdge
+        context.coordinator.install(in: anchor.window)
+    }
 
-    final class Probe: NSView {
-        var report: ((CGFloat) -> Void)?
+    static func dismantleNSView(_ anchor: NSView, coordinator: Coordinator) {
+        coordinator.remove()
+    }
 
+    /// Says when it is in a window.
+    final class AnchorView: NSView {
+        var joined: ((NSWindow?) -> Void)?
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            DispatchQueue.main.async { [weak self] in self?.measure() }
+            joined?(window)
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var action: (() -> Void)?
+        var trailingEdge: CGFloat = 0 {
+            didSet { leading?.constant = trailingEdge - Self.size }
+        }
+        private var glass: NSGlassEffectView?
+        private var leading: NSLayoutConstraint?
+        static let size: CGFloat = 30
+
+        func install(in window: NSWindow?) {
+            guard let window, let close = window.standardWindowButton(.closeButton), let bar = close.superview else { return }
+            if let glass, glass.superview === bar { return }
+            remove()
+            let symbol = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: String(localized: "Hide the sidebar"))?
+                .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
+            let button = NSButton(image: symbol ?? NSImage(), target: self, action: #selector(press))
+            button.isBordered = false
+            button.contentTintColor = .labelColor
+            button.toolTip = String(localized: "Hide the sidebar (⌃⌘S)")
+            let glass = NSGlassEffectView()
+            glass.cornerRadius = Self.size / 2
+            glass.contentView = button
+            glass.translatesAutoresizingMaskIntoConstraints = false
+            bar.addSubview(glass)
+            let leading = glass.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: trailingEdge - Self.size)
+            NSLayoutConstraint.activate([
+                glass.widthAnchor.constraint(equalToConstant: Self.size),
+                glass.heightAnchor.constraint(equalToConstant: Self.size),
+                glass.centerYAnchor.constraint(equalTo: close.centerYAnchor),
+                leading,
+            ])
+            self.glass = glass
+            self.leading = leading
         }
 
-        override func layout() {
-            super.layout()
-            measure()
+        func remove() {
+            glass?.removeFromSuperview()
+            glass = nil
+            leading = nil
         }
 
-        private func measure() {
-            guard let window, let button = window.standardWindowButton(.closeButton) else { return }
-            let frame = button.convert(button.bounds, to: nil)
-            report?(window.frame.height - frame.midY)
-        }
+        @objc private func press() { action?() }
     }
 }

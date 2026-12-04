@@ -2,6 +2,8 @@ import Environments
 import Foundation
 import Observation
 import Running
+import Secrets
+import Store
 import Terminals
 
 /// What a project can run and what is running: the configurations found in its files, and a session per run
@@ -27,7 +29,8 @@ final class ProjectRuns {
 
     private let projectKey: String
     private var host: any ProjectHost = LocalHost()
-    private var folders: [String] = []
+    private var terminalHost: any ProjectHost = LocalHost()
+    private var terminalFolder: String?
 
     init(projectID: UUID) {
         projectKey = projectID.uuidString
@@ -54,7 +57,6 @@ final class ProjectRuns {
     /// Looks for configurations again in the repositories' folders, as the host sees them.
     func reload(host: any ProjectHost, folders: [String]) async {
         self.host = host
-        self.folders = folders
         isLoading = true
         configurations = await RunDiscovery.discover(on: host, folders: folders)
         isLoading = false
@@ -81,10 +83,18 @@ final class ProjectRuns {
         if terminals.sessions.isEmpty { openTerminal() }
     }
 
-    /// Opens another shell on the project's host, in its first repository's folder.
+    /// Where the project's terminals open: in its sandbox, on its SSH host or on this Mac, in its first repository's
+    /// folder as that host sees it. Known from the project itself, so a terminal opened before anything has loaded
+    /// still goes to the right place.
+    func terminalTarget(_ project: Project, vault: any SecretVault) {
+        terminalHost = ProjectHosts.host(for: project, vault: vault)
+        terminalFolder = ProjectHosts.folders(of: project).first
+    }
+
+    /// Opens another shell on the project's host.
     func openTerminal() {
-        let folder = folders.first
-        guard let launch = HostTerminal.shell(on: host, in: folder) else { return }
+        let folder = terminalFolder
+        guard let launch = HostTerminal.shell(on: terminalHost, in: folder) else { return }
         terminals.open(name: folder.map { ($0 as NSString).lastPathComponent } ?? String(localized: "Terminal"), launch: launch)
     }
 

@@ -99,6 +99,7 @@ struct SandboxesPage: View {
                 if model.sandboxes.isEmpty {
                     ContentUnavailableView("No sandboxes", systemImage: "shippingbox",
                                            description: Text("A project set to run in a Docker Sandbox makes its own when it opens."))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     list
                 }
@@ -108,7 +109,7 @@ struct SandboxesPage: View {
                         .frame(height: terminalHeight)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             Rectangle().fill(StudioColor.hairline).frame(width: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {

@@ -21,6 +21,7 @@ final class TaskWorkspace {
     var project: Project {
         didSet {
             mcp.update(servers: project.mcpServers, workingDirectory: project.localFolders.first)
+            runs.terminalTarget(project, vault: vault)
             if project.taskSources != oldValue.taskSources { syncSources() }
         }
     }
@@ -72,6 +73,7 @@ final class TaskWorkspace {
         self.debugger = ProjectDebugger(projectID: project.id)
         self.flutter = FlutterTargets(projectID: project.id)
         self.vault = vault
+        runs.terminalTarget(project, vault: vault)
         Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
