@@ -6,25 +6,35 @@ import SwiftUI
 /// Calls and meetings: recording one, every one recorded, and what was said and came of it.
 struct CallsPage: View {
     let calls: CallRecorder
+    @AppStorage("ShowsMeetingList") private var showsList = true
 
     var body: some View {
         SectionPage(title: "Calls", subtitle: "Transcribed on this Mac; only the summary asks a model") {
             VStack(spacing: 0) {
                 RecordBar(calls: calls)
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                HStack(spacing: 0) {
-                    MeetingList(calls: calls)
-                        .frame(width: 280)
-                    Rectangle().fill(StudioColor.hairline).frame(width: 1)
-                    if let id = calls.selected ?? calls.meetings.first?.id, let meeting = calls.meetings.first(where: { $0.id == id }) {
-                        MeetingDetail(meeting: meeting, calls: calls)
-                            .id(meeting.id)
-                    } else {
-                        ContentUnavailableView("No calls yet", systemImage: "phone.and.waveform",
-                                               description: Text("Start recording when a call begins: what you say and what the others say turn into text here, on this Mac."))
+                if showsList {
+                    RememberedSplit(storageKey: "MeetingListFraction", minLeading: 220, minTrailing: 420, defaultFraction: 0.76) {
+                        MeetingList(calls: calls)
+                    } trailing: {
+                        detail
                     }
+                } else {
+                    detail
                 }
             }
+        } accessory: {
+            PanelToggle(side: .leading, shown: $showsList, help: "Show or hide the calls (⌥⌘0)")
+        }
+    }
+
+    @ViewBuilder private var detail: some View {
+        if let id = calls.selected ?? calls.meetings.first?.id, let meeting = calls.meetings.first(where: { $0.id == id }) {
+            MeetingDetail(meeting: meeting, calls: calls)
+                .id(meeting.id)
+        } else {
+            ContentUnavailableView("No calls yet", systemImage: "phone.and.waveform",
+                                   description: Text("Start recording when a call begins: what you say and what the others say turn into text here, on this Mac."))
         }
     }
 }

@@ -597,6 +597,15 @@ struct ProjectView: View {
                     .keyboardShortcut("0", modifiers: [.command, .option])
                     .help("Show or hide the files panel (⌥⌘0)")
                     .accessibilityLabel("Files panel")
+                    Button {
+                        withAnimation(.snappy) { workspace.runs.showsPanel.toggle() }
+                    } label: {
+                        Image(systemName: "rectangle.bottomthird.inset.filled")
+                            .foregroundStyle(workspace.runs.showsPanel ? StudioColor.accent : .secondary)
+                    }
+                    .keyboardShortcut("j")
+                    .help("Show or hide the bottom panel: runs, debugger and terminal (⌘J)")
+                    .accessibilityLabel("Bottom panel")
                     if layout == .ide || (layout == .modes && mode == .editor) {
                         Button {
                             withAnimation(.snappy) { showsChat.toggle() }

@@ -19,6 +19,9 @@ struct SandboxesPage: View {
     @State private var showsImages = false
     @State private var network: String?
     @AppStorage("SandboxTerminalHeight") private var terminalHeight = 280.0
+    @AppStorage("ShowsSandboxInspector") private var showsInspector = true
+    /// The terminals under the list, hidden without ending their shells.
+    @State private var showsTerminals = true
 
     var body: some View {
         SectionPage(title: "Sandboxes", subtitle: "Docker Sandboxes on this Mac") {
@@ -40,6 +43,10 @@ struct SandboxesPage: View {
                 }
             case .running:
                 content
+            }
+        } accessory: {
+            if model.daemon == .running {
+                PanelToggle(side: .trailing, shown: $showsInspector, help: "Show or hide the details and the disk (⌥⌘0)")
             }
         }
         .task {
@@ -91,34 +98,47 @@ struct SandboxesPage: View {
         removing.map { String(localized: "Remove \($0.name)?") } ?? ""
     }
 
-    private var content: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                toolbar
-                Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                if model.sandboxes.isEmpty {
-                    ContentUnavailableView("No sandboxes", systemImage: "shippingbox",
-                                           description: Text("A project set to run in a Docker Sandbox makes its own when it opens."))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    list
-                }
-                if !model.terminals.sessions.isEmpty {
-                    BottomPanelHandle(height: $terminalHeight)
-                    terminals
-                        .frame(height: terminalHeight)
-                }
+    @ViewBuilder private var content: some View {
+        if showsInspector {
+            RememberedSplit(storageKey: "SandboxInspectorFraction", minLeading: 460, minTrailing: 260, defaultFraction: 0.24) {
+                main
+            } trailing: {
+                inspector
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            Rectangle().fill(StudioColor.hairline).frame(width: 1)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    details
-                    Divider().padding(.horizontal, 14)
-                    disk
-                }
+        } else {
+            main
+        }
+    }
+
+    /// The list, with the terminals under it.
+    private var main: some View {
+        VStack(spacing: 0) {
+            toolbar
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            if model.sandboxes.isEmpty {
+                ContentUnavailableView("No sandboxes", systemImage: "shippingbox",
+                                       description: Text("A project set to run in a Docker Sandbox makes its own when it opens."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                list
             }
-            .frame(width: 320)
+            if !model.terminals.sessions.isEmpty, showsTerminals {
+                BottomPanelHandle(height: $terminalHeight)
+                terminals
+                    .frame(height: terminalHeight)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// The chosen sandbox's details and the disk sbx takes.
+    private var inspector: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                details
+                Divider().padding(.horizontal, 14)
+                disk
+            }
         }
     }
 
@@ -136,6 +156,15 @@ struct SandboxesPage: View {
             }
             Spacer()
             if model.busy.contains(SandboxesModel.everything) { ProgressView().controlSize(.small) }
+            if !model.terminals.sessions.isEmpty {
+                Button {
+                    withAnimation(.snappy) { showsTerminals.toggle() }
+                } label: {
+                    Label("Terminals \(model.terminals.sessions.count)", systemImage: "terminal")
+                }
+                .keyboardShortcut("j")
+                .help("Show or hide the terminals (⌘J)")
+            }
             Button {
                 Task { pruning = await model.prunable() }
             } label: {
@@ -274,6 +303,13 @@ struct SandboxesPage: View {
         VStack(spacing: 0) {
             TerminalTabStrip(list: model.terminals) {
                 Button {
+                    withAnimation(.snappy) { showsTerminals = false }
+                } label: {
+                    Image(systemName: "chevron.down")
+                }
+                .help("Hide the terminals; their shells keep running (⌘J)")
+                .accessibilityLabel("Hide the terminals")
+                Button {
                     for session in model.terminals.sessions { model.terminals.close(session) }
                 } label: {
                     Image(systemName: "xmark.circle")
@@ -295,6 +331,7 @@ struct SandboxesPage: View {
     private func openTerminal(_ name: String) {
         let folder = model.sandboxes.first { $0.name == name }?.workspaces.first
         model.terminals.open(name: name, launch: HostTerminal.sandbox(name, in: folder))
+        showsTerminals = true
         // Starting it shows in its row soon after.
         Task {
             try? await Task.sleep(for: .seconds(3))

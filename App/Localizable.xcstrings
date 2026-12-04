@@ -10357,6 +10357,86 @@
           }
         }
       }
+    },
+    "Bottom panel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нижняя панель"
+          }
+        }
+      }
+    },
+    "Hide the terminals": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть терминалы"
+          }
+        }
+      }
+    },
+    "Hide the terminals; their shells keep running (⌘J)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть терминалы; оболочки продолжат работать (⌘J)"
+          }
+        }
+      }
+    },
+    "Show or hide the bottom panel: runs, debugger and terminal (⌘J)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать или скрыть нижнюю панель: запуск, отладка и терминал (⌘J)"
+          }
+        }
+      }
+    },
+    "Show or hide the calls (⌥⌘0)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать или скрыть список звонков (⌥⌘0)"
+          }
+        }
+      }
+    },
+    "Show or hide the details and the disk (⌥⌘0)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать или скрыть подробности и диск (⌥⌘0)"
+          }
+        }
+      }
+    },
+    "Show or hide the terminals (⌘J)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать или скрыть терминалы (⌘J)"
+          }
+        }
+      }
+    },
+    "Terminals %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Терминалы: %lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
