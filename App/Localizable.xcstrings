@@ -10457,6 +10457,26 @@
           }
         }
       }
+    },
+    "Answers from what it is told, through %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отвечает по тому, что ему передали, через %@."
+          }
+        }
+      }
+    },
+    "When the coordinator asks it, %@ answers, reading the project itself; it changes nothing.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда координатор спрашивает его, отвечает %@: сам читает проект и ничего не меняет."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

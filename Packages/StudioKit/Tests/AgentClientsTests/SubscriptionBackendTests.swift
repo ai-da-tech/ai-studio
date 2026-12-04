@@ -127,3 +127,24 @@ import Testing
         try JSONValue(json: Data(json.utf8))
     }
 }
+
+/// A command-line agent asked as a colleague reads the project itself without changing it:
+/// `STUDIO_CLI_READER=<sandbox>:<claude|codex>:<folder with note.txt>`.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_CLI_READER"] != nil))
+struct LiveReaderTests {
+    @Test(.timeLimit(.minutes(5)))
+    func aColleagueReadsTheProjectAndChangesNothing() async throws {
+        let spec = ProcessInfo.processInfo.environment["STUDIO_CLI_READER"]!.split(separator: ":", maxSplits: 2).map(String.init)
+        let agent = try #require(CLIAgent(rawValue: spec[1]))
+        let host = SandboxHost(name: spec[0])
+        let session = try agent.session(on: host, in: spec[2], freely: false)
+        var said = ""
+        for await update in try await session.prompt("Read note.txt in this folder and tell me the code word in it. Don't change anything.") {
+            if case .message(let text) = update { said += text }
+        }
+        await session.close()
+        #expect(said.lowercased().contains("pelican"), "\(said)")
+        let listing = try await host.run("ls -A", in: spec[2], timeout: .seconds(30))
+        #expect(listing.output.split(separator: "\n").sorted() == ["note.txt"], "\(listing.output)")
+    }
+}

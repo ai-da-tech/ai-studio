@@ -134,7 +134,8 @@ final class AgentSession {
             profile.systemPrompt += "\n\nYou are @\(agent.id). The earlier answers in this conversation came from @\(lastAnswering); you take it over from here."
         }
         // `@lead` runs goals with task tools, so it isn't one to ask; nor are external agents.
-        let others = consultants().filter { $0.id != agent.id && $0.id != "lead" && !$0.model.hasPrefix("acp:") && !$0.model.hasPrefix("cli:") }
+        // Command-line agents answer a question too, reading the project; ACP ones keep to their own sessions.
+        let others = consultants().filter { $0.id != agent.id && $0.id != "lead" && !$0.model.hasPrefix("acp:") }
         var consulting: [any Tool] = []
         if !others.isEmpty, rules.canConsult, handOffsInARow < Self.handOffLimit {
             consulting.append(HandOffTool(agents: others.map(\.id)) { [weak self] handle, note in
@@ -210,6 +211,9 @@ final class AgentSession {
         let rules = policy(other)
         let (provider, model) = (rules.provider, rules.model)
         if rules.isPaid { try await approvePaidCall(to: other, rules: rules, question: question) }
+        if let program = Self.reader(for: other, rules: rules) {
+            return try await consultReading(program, other: other, question: question)
+        }
         let apiKey = try? provider.keychain.read()
         if provider.needsKey, (apiKey ?? "").isEmpty {
             throw HostFailure(String(localized: "Add an API key for \(provider.title) in Settings → Providers, or pick another provider there."))
@@ -234,6 +238,50 @@ final class AgentSession {
             if case .usage(let usage) = event { onUsage(other.id, provider, model, usage) }
         }
         return answer
+    }
+
+    /// The command line that answers for `other` by reading the project itself: a command-line agent, or a teammate
+    /// on a subscription that may use tools — Claude Code for Claude's, Codex for ChatGPT's.
+    static func reader(for other: AgentProfile, rules: AgentPolicy) -> CLIAgent? {
+        if let agent = ExternalAgents.shared.cliAgent(for: other) { return agent }
+        guard rules.tools != .none else { return nil }
+        switch rules.provider.subscription {
+        case .claude?: return .claude
+        case .codex?: return .codex
+        case nil: return nil
+        }
+    }
+
+    /// `ask_agent` answered by Claude Code or Codex in a session of its own on the project's host: it looks at the
+    /// code itself, and only reads — in a sandbox project too, so a colleague's look changes nothing.
+    private func consultReading(_ program: CLIAgent, other: AgentProfile, question: String) async throws -> String {
+        let place = try await cliPlace(program) { _ in }
+        let found = try await place.host.run("command -v \(program.program) >/dev/null && echo yes || echo no", in: place.folder, timeout: .seconds(60))
+        guard found.output.contains("yes") else {
+            throw HostFailure("\(program.name) isn’t on the project’s host, so @\(other.id) can’t answer; go on without it.")
+        }
+        var token: String?
+        if program == .claude, place.host is SandboxHost, await DockerSandboxes.hasClaudeToken() {
+            token = DockerSandboxes.claudeTokenPlaceholder
+        }
+        let session = try program.session(on: place.host, in: place.folder, freely: false, claudeToken: token)
+        var prompt = "You are @\(other.id)"
+        if !other.systemPrompt.isEmpty { prompt += ". " + other.systemPrompt }
+        prompt += "\n\nThe project is in \(place.folder). Read what you need there; don’t change anything."
+        if let briefing = briefing() { prompt += "\n\nThe task, in short:\n" + String(briefing.prefix(4_000)) }
+        prompt += "\n\n@\(agent.id) asks you this as a colleague; answer it fully, since your answer is all it gets:\n\n" + question
+        var said: [String] = []
+        do {
+            for await update in try await session.prompt(prompt) {
+                if case .message(let text) = update { said.append(text) }
+            }
+        } catch {
+            await session.close()
+            throw error
+        }
+        await session.close()
+        let answer = said.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return answer.isEmpty ? "@\(other.id) gave no answer." : answer
     }
 
     /// A paid teammate is called only with the user's yes, and not past its daily limit.

@@ -165,6 +165,13 @@ private struct TeamAgentSection: View {
             .help("Read and written; with both set, its spend shows in dollars")
             TextField("Instructions", text: $agent.role, prompt: Text("Who it is and how it works"), axis: .vertical)
                 .lineLimit(2...8)
+            if let program = ProviderKind(rawValue: agent.provider)?.subscription, !agent.isCoordinator {
+                Text(agent.tools == .none
+                     ? "Answers from what it is told, through \(program.name)."
+                     : "When the coordinator asks it, \(program.name) answers, reading the project itself; it changes nothing.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if let provider = ProviderKind(rawValue: agent.provider), provider.needsKey, ((try? provider.keychain.read()) ?? nil)?.isEmpty != false {
                 Text("Add an API key for \(provider.title) in Settings → Providers.")
                     .font(.caption)
