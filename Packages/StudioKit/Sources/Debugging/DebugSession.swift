@@ -234,7 +234,13 @@ public actor DebugSession {
             try? await Task.sleep(for: .milliseconds(300))
             let output = await session.recentOutput.trimmingCharacters(in: .whitespacesAndNewlines)
             await session.stop()
-            throw output.isEmpty ? error : DAPError(error.localizedDescription + "\n" + output)
+            var message = error.localizedDescription + (output.isEmpty ? "" : "\n" + output)
+            // LLDB's server crashes in the Linux VM of a Mac with SME (M4 and later): the VM advertises the
+            // registers but won't give them. GDB (the native kit) still stops and steps, without Swift's values.
+            if !onMac, configuration.type != "gdb", DebugAdapters.nativeTypes.contains(configuration.type) {
+                message += "\n\n" + String(localized: "LLDB can’t start programs in this Linux VM: on a Mac with an M4 or later chip its server crashes on registers the VM doesn’t give. C, C++ and Rust debug with GDB from the native kit; Swift stops and steps under GDB but its values don’t show — debug Swift on the Mac.")
+            }
+            throw DAPError(message)
         }
         return session
     }

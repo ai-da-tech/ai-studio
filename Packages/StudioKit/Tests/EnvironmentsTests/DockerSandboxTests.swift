@@ -67,12 +67,18 @@ func aLargeFileGoesIntoTheSandboxWhole() async throws {
 @Test func aProjectGetsTheKitsItsFilesNeed() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: "kits-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
-    for path in ["svc/go.mod", "web/package.json", "tools/crate/Cargo.toml", "node_modules/x/setup.py"] {
+    for path in ["svc/go.mod", "web/package.json", "tools/crate/Cargo.toml", "node_modules/x/setup.py", "lib/Package.swift"] {
         let file = root.appending(path: path)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try "".write(to: file, atomically: true, encoding: .utf8)
     }
-    #expect(SandboxKits.needed(in: [root]).map(\.name) == ["go", "node", "native", "rust"])
+    #expect(SandboxKits.needed(in: [root]).map(\.name) == ["go", "node", "native", "rust", "swift"])
+    // An app's Swift files alone don't call for the kit: it builds on the Mac.
+    let app = FileManager.default.temporaryDirectory.appending(path: "kits-app-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: app) }
+    try FileManager.default.createDirectory(at: app.appending(path: "App"), withIntermediateDirectories: true)
+    try "".write(to: app.appending(path: "App/ContentView.swift"), atomically: true, encoding: .utf8)
+    #expect(SandboxKits.needed(in: [app]).isEmpty)
     let written = try SandboxKits.install(SandboxKits.needed(in: [root]), into: root.appending(path: "out"))
     #expect(FileManager.default.fileExists(atPath: written[0].appending(path: "go.dockerfile").path(percentEncoded: false)))
     #expect(!DockerSandboxes.pathWithoutDocker.split(separator: ":").contains { FileManager.default.isExecutableFile(atPath: "\($0)/docker") })

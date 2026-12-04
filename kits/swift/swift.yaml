@@ -1,0 +1,13 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: Swift for AI Studio
+description: Swift.org's toolchain for Linux — swift build, run and test, SourceKit-LSP and LLDB's DAP server — so Swift packages build, run and debug in the sandbox (apps for Apple's platforms build on the Mac).
+provides: ["ai-studio-swift@1"]
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          - github.com:443
+          - download.swift.org:443

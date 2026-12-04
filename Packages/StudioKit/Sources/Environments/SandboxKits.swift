@@ -21,6 +21,7 @@ public enum SandboxKits {
         Kit(name: "flutter", title: "Flutter and Dart", needs: []),
         Kit(name: "java", title: "Java, Maven, Gradle and JDT LS", needs: []),
         Kit(name: "kotlin", title: "Kotlin language server", needs: ["java"]),
+        Kit(name: "swift", title: "Swift, SourceKit-LSP and LLDB", needs: []),
     ]
 
     /// The kits a project needs by the files in its repositories, two folders deep, in `all`'s order.
@@ -41,6 +42,8 @@ public enum SandboxKits {
                 case lower == "pubspec.yaml", ext == "dart": names.insert("flutter")
                 case lower == "pom.xml", lower == "build.gradle", lower == "build.gradle.kts", ext == "java": names.insert("java")
                 case ext == "kt": names.insert("kotlin")
+                // A package, not any .swift file: an app for Apple's platforms builds on the Mac, not in Linux.
+                case lower == "package.swift": names.insert("swift")
                 case lower == "cmakelists.txt", ["c", "cc", "cpp", "cxx", "h", "hpp"].contains(ext): names.insert("native")
                 default: break
                 }

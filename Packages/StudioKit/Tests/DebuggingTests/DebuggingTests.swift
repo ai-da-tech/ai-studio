@@ -661,7 +661,7 @@ extension LiveEditorDebugTests {
 }
 
 /// The editor's Debug inside a sandbox made with AI Studio's kits (`kits/`), for each language named in
-/// `STUDIO_KIT_LANGUAGES` (go, python, node, dotnet, rust, flutter) in the sandbox `STUDIO_KIT_SANDBOX`.
+/// `STUDIO_KIT_LANGUAGES` (go, python, node, dotnet, rust, flutter, swift…) in the sandbox `STUDIO_KIT_SANDBOX`.
 @Suite(.serialized) struct LiveKitDebugTests {
     struct Probe {
         let folder: String
@@ -723,6 +723,12 @@ extension LiveEditorDebugTests {
                              files: ["MathTest.kt": "package demo\n\nimport kotlin.test.Test\nimport kotlin.test.assertEquals\n\nclass MathTest {\n    @Test\n    fun adds() {\n        val count = 3\n        assertEquals(3, count)\n    }\n}\n"],
                              setup: "printf 'plugins {\\n    kotlin(\"jvm\") version \"2.3.0\"\\n    application\\n}\\nrepositories { mavenCentral() }\\ndependencies { testImplementation(kotlin(\"test\")) }\\napplication { mainClass = \"demo.MainKt\" }\\ntasks.test { useJUnitPlatform() }\\n' > /tmp/ais-kit/kotlin-test/build.gradle.kts && printf 'rootProject.name = \"probe\"\\n' > /tmp/ais-kit/kotlin-test/settings.gradle.kts",
                              line: 10, local: "count", value: "3"),
+        // A package's executable, with the swift kit; the value in a function, as main.swift's own are globals.
+        // It needs LLDB, whose server crashes in the VM of a Mac with SME (M4 and later): there it fails.
+        "swift": Probe(folder: "/tmp/ais-kit/swift/Sources/Probe", file: "main.swift",
+                       files: ["main.swift": "func run() {\n    let count = 3\n    print(count)\n}\nrun()\n"],
+                       setup: "printf '// swift-tools-version: 6.0\\nimport PackageDescription\\nlet package = Package(name: \"Probe\", targets: [.executableTarget(name: \"Probe\")])\\n' > /tmp/ais-kit/swift/Package.swift",
+                       line: 3, local: "count", value: "3"),
         "rust": Probe(folder: "/tmp/ais-kit/rust/src", file: "main.rs",
                       files: [:], setup: "cd .. && cargo init --quiet --name probe . && printf 'fn main() {\\n    let count = 3;\\n    println!(\"{count}\");\\n}\\n' > src/main.rs",
                       line: 3, local: "count", value: "3"),
