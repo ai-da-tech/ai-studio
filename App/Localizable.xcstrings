@@ -10477,6 +10477,136 @@
           }
         }
       }
+    },
+    "All": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все"
+          }
+        }
+      }
+    },
+    "Automations paused": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматизации на паузе"
+          }
+        }
+      }
+    },
+    "Automations run": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматизации работают"
+          }
+        }
+      }
+    },
+    "Notifications": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уведомления"
+          }
+        }
+      }
+    },
+    "Only what needs you": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только то, где нужны вы"
+          }
+        }
+      }
+    },
+    "Pause automations": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приостановить автоматизации"
+          }
+        }
+      }
+    },
+    "Pause automations and quiet AI Studio’s notifications while this Focus is on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приостановить автоматизации и приглушить уведомления AI Studio, пока включён этот режим фокусирования."
+          }
+        }
+      }
+    },
+    "Paused while the Focus is on; Run Now still works.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На паузе, пока включён режим фокусирования; «Запустить сейчас» работает."
+          }
+        }
+      }
+    },
+    "Scheduled, new-commit and calendar automations wait; running one by hand or from Shortcuts still works.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматизации по расписанию, по новым коммитам и по календарю ждут; запуск вручную и из «Команд» работает."
+          }
+        }
+      }
+    },
+    "Set AI Studio’s Focus": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фокусирование AI Studio"
+          }
+        }
+      }
+    },
+    "all notifications": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "все уведомления"
+          }
+        }
+      }
+    },
+    "no notifications": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "без уведомлений"
+          }
+        }
+      }
+    },
+    "only what needs you": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "только то, где нужны вы"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

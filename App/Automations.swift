@@ -74,7 +74,8 @@ final class Automations {
 
     /// Looks at every automation once and starts those that are due.
     func check(now: Date = .now) async {
-        guard let store, !checking else { return }
+        // A Focus that pauses automations holds what would start on its own; by hand and from Shortcuts still run.
+        guard let store, !checking, !FocusSettings.pausesAutomations else { return }
         checking = true
         defer { checking = false }
         let today = Calendar.current.startOfDay(for: now)
@@ -275,6 +276,7 @@ final class Automations {
 /// Notifications for what matters: an automation's work that finished or needs the user.
 enum Notifier {
     static func post(title: String, body: String, needsYou: Bool) {
+        guard FocusSettings.allows(needsYou: needsYou) else { return }
         let center = UNUserNotificationCenter.current()
         Task {
             guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }

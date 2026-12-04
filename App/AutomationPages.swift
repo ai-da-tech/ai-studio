@@ -100,6 +100,7 @@ struct AutomationsPage: View {
     let automations: Automations
     let projects: ProjectList
     @State private var editing: Automation?
+    @AppStorage("FocusPausesAutomations") private var pausedByFocus = false
 
     var body: some View {
         SectionPage(title: "Automations", subtitle: "Work agents do on their own: on a schedule, when commits land, before an event or from Shortcuts") {
@@ -107,6 +108,10 @@ struct AutomationsPage: View {
                 HStack {
                     if let error = automations.errorMessage ?? automations.calendarError {
                         Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure)
+                    } else if pausedByFocus {
+                        Label("Paused while the Focus is on; Run Now still works.", systemImage: "moon.fill")
+                            .font(.caption)
+                            .foregroundStyle(StudioColor.waiting)
                     }
                     Spacer()
                     Menu {
