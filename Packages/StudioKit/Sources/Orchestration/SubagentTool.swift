@@ -1,0 +1,143 @@
+import AgentKit
+import Foundation
+
+/// Subagents for any agent on any model: hands self-contained jobs to fresh runs of the same agent — a clean
+/// context each, the agent's own tools, the same permission gate — side by side, and gives back only their final
+/// reports, so the agent's own context stays small. A subagent reads only, unless its job says it changes files;
+/// it can't start subagents of its own.
+public struct SubagentTool: Tool {
+    public struct Job: Sendable, Equatable {
+        public let title: String
+        public let prompt: String
+        public let writes: Bool
+    }
+
+    /// How a subagent runs: the model behind the agent, its profile, its tools and its gate.
+    public struct Setup: Sendable {
+        public var backend: any ModelBackend
+        public var profile: AgentProfile
+        public var tools: [any Tool]
+        public var gate: any PermissionGate
+
+        public init(backend: any ModelBackend, profile: AgentProfile, tools: [any Tool], gate: any PermissionGate) {
+            self.backend = backend
+            self.profile = profile
+            self.tools = tools
+            self.gate = gate
+        }
+    }
+
+    /// At most this many jobs in one call.
+    public static let limit = 4
+    /// Tools a subagent never gets: no subagents of its own, no talking to the team.
+    static let held: Set<String> = ["run_subagents", "ask_agent", "hand_off"]
+
+    let setup: Setup
+    /// A subagent's steps, for the parent's transcript: each tool call named after its job.
+    let report: @Sendable (AgentEvent) -> Void
+    let onUsage: @Sendable (TokenUsage) -> Void
+
+    public init(_ setup: Setup, report: @escaping @Sendable (AgentEvent) -> Void = { _ in }, onUsage: @escaping @Sendable (TokenUsage) -> Void = { _ in }) {
+        self.setup = setup
+        self.report = report
+        self.onUsage = onUsage
+    }
+
+    public var spec: ToolSpec {
+        ToolSpec(
+            name: "run_subagents",
+            description: "Hand up to \(Self.limit) self-contained jobs to subagents that work at the same time, each a fresh copy of you with your tools and a clean context, and get back only their final reports. Use it to look in several places at once, research a question broadly, or do independent pieces of work, keeping your own context small; not for one quick step. A subagent can't see this conversation, so each prompt must say everything it needs and what to report. Subagents only read unless a job sets writes; give writing jobs separate files.",
+            inputSchema: .object([
+                "type": .string("object"),
+                "properties": .object([
+                    "jobs": .object([
+                        "type": .string("array"),
+                        "maxItems": .number(Double(Self.limit)),
+                        "items": .object([
+                            "type": .string("object"),
+                            "properties": .object([
+                                "title": .object(["type": .string("string"), "description": .string("A few words naming the job, shown to the user.")]),
+                                "prompt": .object(["type": .string("string"), "description": .string("The whole job: what to do, where, and what to report.")]),
+                                "writes": .object(["type": .string("boolean"), "description": .string("It changes files or runs commands that do; false by default.")]),
+                            ]),
+                            "required": .array([.string("title"), .string("prompt")]),
+                        ]),
+                    ]),
+                ]),
+                "required": .array([.string("jobs")]),
+            ]),
+            risk: .read
+        )
+    }
+
+    static func jobs(in arguments: JSONValue) throws -> [Job] {
+        let jobs = (arguments["jobs"]?.arrayValue ?? []).compactMap { item -> Job? in
+            guard let prompt = item["prompt"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !prompt.isEmpty else { return nil }
+            let title = item["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return Job(title: title.isEmpty ? String(prompt.prefix(40)) : title, prompt: prompt, writes: item["writes"] == .bool(true))
+        }
+        guard !jobs.isEmpty else { throw SubagentFailure("Give at least one job with a prompt.") }
+        guard jobs.count <= limit else { throw SubagentFailure("At most \(limit) jobs at a time; give the rest after these report.") }
+        return jobs
+    }
+
+    public func call(_ arguments: JSONValue) async throws -> ToolResult {
+        let jobs = try Self.jobs(in: arguments)
+        let reports = await withTaskGroup(of: (Int, String, Bool).self) { group in
+            for (index, job) in jobs.enumerated() {
+                group.addTask { await run(job, number: index + 1) }
+            }
+            var reports = Array(repeating: ("", false), count: jobs.count)
+            for await (index, text, failed) in group { reports[index - 1] = (text, failed) }
+            return reports
+        }
+        let text = zip(jobs, reports).map { job, report in
+            "## \(job.title)\(report.1 ? " (failed)" : "")\n\(report.0)"
+        }.joined(separator: "\n\n")
+        return ToolResult(text, isError: reports.allSatisfy(\.1))
+    }
+
+    /// One subagent to the end: its final words, or why it stopped.
+    private func run(_ job: Job, number: Int) async -> (Int, String, Bool) {
+        let tools = setup.tools.filter { !Self.held.contains($0.spec.name) && (job.writes || $0.spec.risk == .read) }
+        var profile = setup.profile
+        profile.systemPrompt += """
+
+
+        You are a subagent: another agent gave you one job and gets only your final message. Do the job with your \
+        tools, then report what you found or did — concise, specific, with paths and lines where they help. \
+        \(job.writes ? "You may change files for this job; keep to what it asks." : "Only read: don't change anything.")
+        """
+        let runtime = AgentRuntime(backend: setup.backend, tools: tools, gate: setup.gate)
+        var answer = ""
+        do {
+            for try await event in runtime.run(profile, messages: [.user(job.prompt)]) {
+                switch event {
+                case .toolStarted(let call): report(.toolStarted(Self.named(call, job, number)))
+                case .toolFinished(let call, let result): report(.toolFinished(Self.named(call, job, number), result))
+                case .toolDenied(let call): report(.toolDenied(Self.named(call, job, number)))
+                case .usage(let usage): onUsage(usage)
+                case .finished(let all): answer = all.last(where: { $0.role == .assistant })?.text ?? ""
+                case .text, .refused: break
+                }
+            }
+        } catch is CancellationError {
+            return (number, "Stopped.", true)
+        } catch {
+            return (number, "Stopped: \(error.localizedDescription)" + (answer.isEmpty ? "" : "\n\n" + answer), true)
+        }
+        let trimmed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (number, trimmed.isEmpty ? "No report." : trimmed, false)
+    }
+
+    /// A subagent's call as the parent's transcript shows it: under its job, with an id of its own.
+    static func named(_ call: ToolCall, _ job: Job, _ number: Int) -> ToolCall {
+        ToolCall(id: "sub\(number)-\(call.id)", name: "↳ \(job.title) · \(call.name)", arguments: call.arguments)
+    }
+}
+
+struct SubagentFailure: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}

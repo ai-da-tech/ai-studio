@@ -1,0 +1,105 @@
+import AgentKit
+import Foundation
+import Synchronization
+import Testing
+@testable import Orchestration
+
+/// A model that, given a job, calls `change` when the job asks for a change and `change` is offered, else `peek`;
+/// then reports the tool's result. It notes the tools each request offered and how many ran at once.
+private final class JobBackend: ModelBackend, Sendable {
+    let offered = Mutex<[[String]]>([])
+    let running = Mutex(0)
+    let mostAtOnce = Mutex(0)
+
+    func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                let names = request.tools.map(\.name)
+                offered.withLock { $0.append(names) }
+                let now = running.withLock { $0 += 1; return $0 }
+                mostAtOnce.withLock { $0 = max($0, now) }
+                try? await Task.sleep(for: .milliseconds(100))
+                running.withLock { $0 -= 1 }
+                let job = request.messages.first?.text ?? ""
+                if let result = request.messages.last?.parts.compactMap({ part -> ToolResult? in if case .toolResult(_, let result) = part { result } else { nil } }).first {
+                    continuation.yield(.finished(ModelTurn(parts: [.text("report: \(result.content)")], stopReason: .endTurn, usage: TokenUsage(input: 10, output: 2))))
+                } else {
+                    let tool = job.contains("change") && names.contains("change") ? "change" : "peek"
+                    let call = ToolCall(id: "c1", name: tool, arguments: .object(["path": .string(job)]))
+                    continuation.yield(.finished(ModelTurn(parts: [.toolCall(call)], stopReason: .toolUse, usage: TokenUsage(input: 5, output: 1))))
+                }
+                continuation.finish()
+            }
+        }
+    }
+}
+
+private struct NamedTool: Tool {
+    let spec: ToolSpec
+    init(_ name: String, _ risk: ToolRisk) { spec = ToolSpec(name: name, description: name, risk: risk) }
+    func call(_ arguments: JSONValue) async throws -> ToolResult {
+        ToolResult("\(spec.name) \(arguments["path"]?.stringValue ?? "")")
+    }
+}
+
+private struct Gate: PermissionGate {
+    let allows: Bool
+    func decide(_ call: ToolCall, spec: ToolSpec) async -> PermissionDecision { allows || spec.risk == .read ? .allow : .deny }
+}
+
+/// What a run reported: the steps' names and the tokens.
+private final class Recorder: Sendable {
+    let steps = Mutex<[String]>([])
+    let tokens = Mutex(0)
+}
+
+@Suite struct SubagentToolTests {
+    private func tool(_ backend: JobBackend, allows: Bool = true, recorder: Recorder = Recorder()) -> SubagentTool {
+        let setup = SubagentTool.Setup(
+            backend: backend, profile: AgentProfile(id: "dev", displayName: "Dev", systemPrompt: "You code.", model: "m"),
+            tools: [NamedTool("peek", .read), NamedTool("change", .write), NamedTool("ask_agent", .read), NamedTool("run_subagents", .read)],
+            gate: Gate(allows: allows)
+        )
+        return SubagentTool(setup, report: { event in
+            if case .toolStarted(let call) = event { recorder.steps.withLock { $0.append(call.name) } }
+        }, onUsage: { usage in recorder.tokens.withLock { $0 += usage.input + usage.output } })
+    }
+
+    @Test func jobsRunSideBySideAndReportInOrder() async throws {
+        let backend = JobBackend()
+        let recorder = Recorder()
+        let result = try await tool(backend, recorder: recorder).call(.object(["jobs": .array([
+            .object(["title": .string("Tests"), "prompt": .string("look at tests")]),
+            .object(["title": .string("Docs"), "prompt": .string("look at docs")]),
+            .object(["title": .string("Fix"), "prompt": .string("change main.go"), "writes": .bool(true)]),
+        ])]))
+        #expect(result.content == "## Tests\nreport: peek look at tests\n\n## Docs\nreport: peek look at docs\n\n## Fix\nreport: change change main.go")
+        #expect(!result.isError)
+        #expect(backend.mostAtOnce.withLock { $0 } >= 2)
+        #expect(Set(recorder.steps.withLock { $0 }) == ["↳ Tests · peek", "↳ Docs · peek", "↳ Fix · change"])
+        #expect(recorder.tokens.withLock { $0 } == 3 * 18)
+    }
+
+    @Test func onlyAWritingJobGetsWritingToolsAndNoneGetsSubagents() async throws {
+        let backend = JobBackend()
+        _ = try await tool(backend).call(.object(["jobs": .array([.object(["title": .string("Look"), "prompt": .string("change nothing")])])]))
+        _ = try await tool(backend).call(.object(["jobs": .array([.object(["title": .string("Edit"), "prompt": .string("change it"), "writes": .bool(true)])])]))
+        let offered = backend.offered.withLock { $0 }
+        #expect(offered.first == ["peek"])
+        #expect(offered.last == ["peek", "change"])
+    }
+
+    @Test func theGateStillDecides() async throws {
+        let result = try await tool(JobBackend(), allows: false).call(.object(["jobs": .array([
+            .object(["title": .string("Edit"), "prompt": .string("change it"), "writes": .bool(true)]),
+        ])]))
+        #expect(result.content == "## Edit\nreport: The user declined this action.")
+    }
+
+    @Test func jobsAreChecked() throws {
+        #expect(throws: (any Error).self) { try SubagentTool.jobs(in: .object(["jobs": .array([])])) }
+        let five = JSONValue.array((1...5).map { .object(["prompt": .string("job \($0)")]) })
+        #expect(throws: (any Error).self) { try SubagentTool.jobs(in: .object(["jobs": five])) }
+        #expect(try SubagentTool.jobs(in: .object(["jobs": .array([.object(["prompt": .string("a short job")])])])) == [SubagentTool.Job(title: "a short job", prompt: "a short job", writes: false)])
+    }
+}

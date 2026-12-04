@@ -148,13 +148,11 @@ final class AgentSession {
                 return try await self.consult(handle, question)
             })
         }
-        let runtime = AgentRuntime(
-            backend: provider.backend(apiKey: apiKey),
-            tools: rules.allowed(baseTools() + extraTools(agent)) + consulting,
-            gate: RiskPolicy { [weak self] call, spec in
-                await self?.decide(call, spec: spec) ?? .deny
-            }
-        )
+        let backend = provider.backend(apiKey: apiKey)
+        let tools = rules.allowed(baseTools() + extraTools(agent))
+        let gate = RiskPolicy { [weak self] call, spec in
+            await self?.decide(call, spec: spec) ?? .deny
+        }
         let conversation = messages + [.user(question)]
         turns.append(turn)
         let index = turns.count - 1
@@ -168,6 +166,24 @@ final class AgentSession {
                 if generation == conversationGeneration { loadedInstructions = .some(read) }
             }
             if case let text?? = loadedInstructions { profile.systemPrompt += "\n\n" + text }
+            // Subagents for any model that calls tools: fresh copies of this agent, their steps in this turn's
+            // transcript in the order they happen.
+            let (subagentEvents, subagentSink) = AsyncStream.makeStream(of: AgentEvent.self)
+            var subagents: [any Tool] = []
+            if Self.offersSubagents(provider: provider, tools: tools) {
+                subagents.append(SubagentTool(
+                    SubagentTool.Setup(backend: backend, profile: profile, tools: tools, gate: gate),
+                    report: { subagentSink.yield($0) },
+                    onUsage: { subagentSink.yield(.usage($0)) }
+                ))
+            }
+            Task {
+                for await event in subagentEvents {
+                    if case .usage(let usage) = event { onUsage(profile.id, provider, model, usage) } else { turns[index].transcript.apply(event) }
+                }
+            }
+            defer { subagentSink.finish() }
+            let runtime = AgentRuntime(backend: backend, tools: tools + subagents + consulting, gate: gate)
             do {
                 for try await event in runtime.run(profile, messages: conversation) {
                     turns[index].transcript.apply(event)
@@ -238,6 +254,12 @@ final class AgentSession {
             if case .usage(let usage) = event { onUsage(other.id, provider, model, usage) }
         }
         return answer
+    }
+
+    /// Subagents go to an agent with tools on a model that calls them; text-only ones (on this Mac, subscriptions)
+    /// would never use them.
+    static func offersSubagents(provider: ProviderKind, tools: [any AgentKit.Tool]) -> Bool {
+        !tools.isEmpty && provider != .onDevice && provider.subscription == nil
     }
 
     /// The command line that answers for `other` by reading the project itself: a command-line agent, or a teammate
@@ -421,7 +443,7 @@ final class AgentSession {
         if AllowAll.shared.isOn(scope) { return allowOnce?.id }
         if AgentGrants.tools(for: handle).contains(name) { return (allowAlways ?? allowOnce)?.id }
         let decision = await withCheckedContinuation { continuation in
-            approval = Approval(call: call, spec: spec, reply: continuation)
+            queue(Approval(call: call, spec: spec, reply: continuation))
         }
         guard decision == .allow else { return nil }
         return (AgentGrants.tools(for: handle).contains(name) ? (allowAlways ?? allowOnce) : allowOnce)?.id
@@ -434,12 +456,19 @@ final class AgentSession {
         task = nil
         // Not running first, so the denied request doesn't read as the agent going on.
         isRunning = false
-        resolve(.deny)
+        while approval != nil { resolve(.deny) }
+    }
+
+    /// Requests that come while one is shown — subagents working side by side — wait their turn.
+    private var waitingApprovals: [Approval] = []
+
+    private func queue(_ request: Approval) {
+        if approval == nil { approval = request } else { waitingApprovals.append(request) }
     }
 
     func resolve(_ choice: Choice) {
         guard let approval else { return }
-        self.approval = nil
+        self.approval = waitingApprovals.isEmpty ? nil : waitingApprovals.removeFirst()
         switch choice {
         case .once:
             approval.reply.resume(returning: .allow)
@@ -453,6 +482,9 @@ final class AgentSession {
         case .deny:
             approval.reply.resume(returning: .deny)
         }
+        // What waits and is now allowed — the same tool for this agent, or everything — goes on without asking.
+        guard choice != .deny, let next = self.approval, !next.spec.alwaysAsks, !next.spec.name.hasPrefix("ask_agent.@") else { return }
+        if AllowAll.shared.isOn(scope) || AgentGrants.tools(for: agent.id).contains(next.spec.name) { resolve(.once) }
     }
 
     /// Stops the run and forgets the conversation.
@@ -468,7 +500,7 @@ final class AgentSession {
         if !evenIfAllowed, AllowAll.shared.isOn(scope) { return .allow }
         if !spec.alwaysAsks, AgentGrants.tools(for: agent.id).contains(spec.name) { return .allow }
         return await withCheckedContinuation { continuation in
-            approval = Approval(call: call, spec: spec, reply: continuation)
+            queue(Approval(call: call, spec: spec, reply: continuation))
         }
     }
 }
