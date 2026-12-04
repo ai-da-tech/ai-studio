@@ -86,10 +86,16 @@ public actor ClaudeCodeSession: CodingAgentSession {
                 model = event["model"]?.stringValue
             }
         case "assistant":
+            // A subagent's messages (Claude's Agent tool) name the call that started it: its words are the work
+            // under that call, not the answer, and its tools show under it.
+            let fromSubagent = event["parent_tool_use_id"]?.stringValue != nil
             for block in event["message"]?["content"]?.arrayValue ?? [] {
                 switch block["type"]?.stringValue {
                 case "text":
-                    if let text = block["text"]?.stringValue, !text.isEmpty {
+                    guard let text = block["text"]?.stringValue, !text.isEmpty else { continue }
+                    if fromSubagent {
+                        updates?.yield(.thought(text))
+                    } else {
                         answered = true
                         updates?.yield(.message(text))
                     }
@@ -98,7 +104,8 @@ public actor ClaudeCodeSession: CodingAgentSession {
                 case "tool_use":
                     guard let id = block["id"]?.stringValue else { continue }
                     let name = block["name"]?.stringValue ?? "tool"
-                    updates?.yield(.tool(id: id, title: Self.title(name, block["input"] ?? .null), kind: name, status: "in_progress"))
+                    let title = Self.title(name, block["input"] ?? .null)
+                    updates?.yield(.tool(id: id, title: fromSubagent ? "↳ " + title : title, kind: name, status: "in_progress"))
                 default:
                     break
                 }

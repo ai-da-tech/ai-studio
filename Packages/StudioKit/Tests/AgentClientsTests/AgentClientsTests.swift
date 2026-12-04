@@ -113,6 +113,15 @@ import Testing
         if text == "fail":
             print(json.dumps({"type": "result", "subtype": "error_during_execution", "is_error": True, "result": "Not logged in · Please run /login"}), flush=True)
             continue
+        if text == "team":
+            print(json.dumps({"type": "assistant", "parent_tool_use_id": None, "message": {"content": [{"type": "tool_use", "id": "t2", "name": "Agent", "input": {"description": "Look at the tests"}}]}}), flush=True)
+            print(json.dumps({"type": "assistant", "parent_tool_use_id": "t2", "message": {"content": [{"type": "tool_use", "id": "t3", "name": "Read", "input": {"file_path": "/a/test.go"}}]}}), flush=True)
+            print(json.dumps({"type": "user", "parent_tool_use_id": "t2", "message": {"content": [{"type": "tool_result", "tool_use_id": "t3", "is_error": False}]}}), flush=True)
+            print(json.dumps({"type": "assistant", "parent_tool_use_id": "t2", "message": {"content": [{"type": "text", "text": "Two tests fail."}]}}), flush=True)
+            print(json.dumps({"type": "user", "parent_tool_use_id": None, "message": {"content": [{"type": "tool_result", "tool_use_id": "t2", "is_error": False}]}}), flush=True)
+            print(json.dumps({"type": "assistant", "parent_tool_use_id": None, "message": {"content": [{"type": "text", "text": "The subagent found two failing tests."}]}}), flush=True)
+            print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "done", "stop_reason": "end_turn"}), flush=True)
+            continue
         print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "git status"}}]}}), flush=True)
         print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "is_error": False}]}}), flush=True)
         print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "echo: " + text}]}}), flush=True)
@@ -136,6 +145,17 @@ import Testing
         var second = ""
         for await update in try await session.prompt("two") { if case .message(let text) = update { second += text } }
         #expect(second == "echo: two")
+        var team: [AgentUpdate] = []
+        for await update in try await session.prompt("team") { team.append(update) }
+        #expect(team == [
+            .tool(id: "t2", title: "Agent Look at the tests", kind: "Agent", status: "in_progress"),
+            .tool(id: "t3", title: "↳ Read test.go", kind: "Read", status: "in_progress"),
+            .tool(id: "t3", title: nil, kind: nil, status: "completed"),
+            .thought("Two tests fail."),
+            .tool(id: "t2", title: nil, kind: nil, status: "completed"),
+            .message("The subagent found two failing tests."),
+            .finished("end_turn"),
+        ])
         var failed: [AgentUpdate] = []
         for await update in try await session.prompt("fail") { failed.append(update) }
         #expect(failed == [.message("Not logged in · Please run /login"), .finished("error")])
