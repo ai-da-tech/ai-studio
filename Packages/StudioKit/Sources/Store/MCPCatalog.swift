@@ -66,11 +66,20 @@ public struct MCPPreset: Identifiable, Sendable {
 }
 
 public enum MCPCatalog {
-    public static let presets: [MCPPreset] = [github, gitlab, figma, atlassian, kubernetes, kafka, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
+    public static let presets: [MCPPreset] = [xcode, github, gitlab, figma, atlassian, kubernetes, kafka, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
 
     /// Environment variables from fields whose ids are the variable names.
     private static func environment(_ values: [String: String], _ names: [String]) -> [String: String] {
         names.reduce(into: [:]) { env, name in if let value = values[name] { env[name] = value } }
+    }
+
+    static let xcode = MCPPreset(
+        id: "xcode", name: "Xcode",
+        summary: "The open Xcode's own tools through Apple's bridge: build and test its project, read the build log and issues, render SwiftUI previews, search Apple's documentation. Xcode must be open with the project; the first time, Xcode asks you to let AI Studio in.",
+        category: .code, needs: "Xcode 26.3 or newer", docs: URL(string: "https://developer.apple.com/xcode/")!,
+        fields: []
+    ) { _ in
+        .stdio(command: "/usr/bin/xcrun", args: ["mcpbridge"], env: [:])
     }
 
     static let github = MCPPreset(
