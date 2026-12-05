@@ -110,7 +110,13 @@ final class AgentSession {
             return
         }
         if let agent = ExternalAgents.shared.cliAgent(for: self.agent) {
-            askExternal(question) { try await self.cliSession(agent, turn: self.turns.count - 1) }
+            // In a Docker Sandbox project it works in a sandbox of its own; on this Mac, an SSH host or an Apple
+            // container through its ACP adapter, which asks before it changes anything.
+            if let place = place(), !(place.host is SandboxHost), let adapter = ExternalAgents.shared.adapter(for: agent) {
+                askExternal(question) { try await self.externalSession(adapter) }
+            } else {
+                askExternal(question) { try await self.cliSession(agent, turn: self.turns.count - 1) }
+            }
             return
         }
         var turn = Turn(agentID: agent.id, question: question)
@@ -426,7 +432,7 @@ final class AgentSession {
             try await session.startSession()
         } catch let error as ACPConnection.RemoteError where error.needsAuthentication {
             await session.close()
-            throw HostFailure(String(localized: "\(agent.name) needs you to log in: open Agents, find it under External agents and choose Log In, or give it an API key."))
+            throw HostFailure(String(localized: "\(agent.name) needs you to log in: open Agents, choose Check on its card and log in, or give it an API key."))
         }
         external = session
         externalAgentID = handle

@@ -12,8 +12,8 @@ struct ExternalAgentsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Command-line agents").font(.title3.weight(.semibold))
-                Text("Their own command lines, nothing installed by AI Studio. In a Docker Sandbox project each gets its own sandbox of its kit over the same repositories and acts freely there; on this Mac or an SSH host it uses the one installed and only reads.")
+                Text("Claude and Codex").font(.title3.weight(.semibold))
+                Text("In a Docker Sandbox project each works in a sandbox of its own over the same repositories and acts freely there. On this Mac, an SSH host or an Apple container it runs through its ACP adapter, installed there when a task first goes to it, and asks before it changes anything.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -23,7 +23,7 @@ struct ExternalAgentsSection: View {
             Divider().padding(.vertical, 8)
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("External agents").font(.title3.weight(.semibold))
+                    Text("Other agents").font(.title3.weight(.semibold))
                     Text("Coding agents that speak the Agent Client Protocol. Each is installed on the project’s host — this Mac, an SSH host or a sandbox — when a task first goes to it.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -32,7 +32,7 @@ struct ExternalAgentsSection: View {
                 Button("Add Agent…") { showsCatalog = true }
             }
             if agents.added.isEmpty {
-                note("None added yet. Claude, Codex, Gemini CLI, GitHub Copilot, OpenCode and others are in the catalog.")
+                note("None added yet. Gemini CLI, GitHub Copilot, OpenCode and others are in the catalog.")
             }
             ForEach(agents.added) { agent in
                 ExternalAgentCard(agent: agent)
@@ -68,8 +68,13 @@ private struct CLIAgentCard: View {
                 AgentAvatar(agentID: agent.rawValue, size: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: "@\(agent.rawValue)").font(.headline)
-                    Text(verbatim: "\(agent.name) · sbx kit “\(agent.kit)”").font(.callout).foregroundStyle(.secondary)
+                    Text(verbatim: agent.name).font(.callout).foregroundStyle(.secondary)
                 }
+                Spacer()
+            }
+            HStack {
+                Text("In Docker Sandboxes").font(.callout.weight(.semibold))
+                Text(verbatim: "· sbx kit “\(agent.kit)”").font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 switch loggedIn {
                 case true?:
@@ -131,6 +136,12 @@ private struct CLIAgentCard: View {
             }
             if let failure {
                 Text(verbatim: failure).font(.caption).foregroundStyle(StudioColor.failure).textSelection(.enabled).lineLimit(4)
+            }
+            if let adapter = ExternalAgents.shared.adapter(for: agent) {
+                Divider()
+                Text("On this Mac, SSH hosts and Apple containers").font(.callout.weight(.semibold))
+                Text(verbatim: "\(adapter.name) \(adapter.version)").font(.caption).foregroundStyle(.secondary)
+                ExternalAgentDetails(agent: adapter)
             }
         }
         .padding(16)
@@ -214,15 +225,9 @@ private struct CLIAgentCard: View {
     }
 }
 
-/// An added agent: its handle, the API key it may use, and a check that starts it here and shows how it logs in.
+/// An added agent: its handle, and how it logs in.
 private struct ExternalAgentCard: View {
     let agent: ExternalAgent
-    @State private var key = ""
-    @State private var checking = false
-    @State private var status: String?
-    @State private var failure: String?
-    @State private var methods: [AgentAuthMethod] = []
-    @State private var session: ExternalAgentSession?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -233,8 +238,6 @@ private struct ExternalAgentCard: View {
                     Text(verbatim: "\(agent.name) \(agent.version)").font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Check") { Task { await check() } }
-                    .disabled(checking)
                 Menu {
                     Button("Remove", role: .destructive) { ExternalAgents.shared.remove(agent) }
                 } label: {
@@ -244,16 +247,40 @@ private struct ExternalAgentCard: View {
                 .fixedSize()
             }
             Text(verbatim: agent.description).font(.callout).foregroundStyle(.secondary).lineLimit(2)
-            if let variable = agent.apiKeyVariable {
-                HStack {
+            ExternalAgentDetails(agent: agent)
+        }
+        .padding(16)
+        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// An ACP agent's API key, and a check that starts it here and shows how it logs in.
+private struct ExternalAgentDetails: View {
+    let agent: ExternalAgent
+    @State private var key = ""
+    @State private var checking = false
+    @State private var status: String?
+    @State private var failure: String?
+    @State private var methods: [AgentAuthMethod] = []
+    @State private var session: ExternalAgentSession?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                if let variable = agent.apiKeyVariable {
                     SecureField(text: $key, prompt: Text(ExternalAgents.shared.apiKey(for: agent) == nil ? "Optional" : "Saved in the keychain")) {
                         Text(verbatim: variable)
                     }
                     .onSubmit { save() }
                     Button("Save") { save() }.disabled(key.isEmpty)
+                } else {
+                    Spacer()
                 }
-                .font(.callout)
+                Button("Check") { Task { await check() } }
+                    .disabled(checking)
+                    .help("Install and start it on this Mac, and see how it logs in")
             }
+            .font(.callout)
             if checking {
                 HStack(spacing: 6) { ProgressView().controlSize(.small); Text(verbatim: status ?? "").foregroundStyle(.secondary) }
                     .font(.caption)
@@ -275,8 +302,6 @@ private struct ExternalAgentCard: View {
                 }
             }
         }
-        .padding(16)
-        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .onDisappear { if let session { Task { await session.close() } } }
     }
 
@@ -342,11 +367,11 @@ private struct ExternalAgentCatalog: View {
     @State private var search = ""
 
     /// The well-known coding agents first, in this order; the rest by name.
-    private static let featured = ["claude-acp", "codex-acp", "gemini", "github-copilot-cli", "opencode", "qwen-code", "goose", "kiro"]
+    private static let featured = ["gemini", "github-copilot-cli", "opencode", "qwen-code", "goose", "kiro"]
 
     private var shown: [ExternalAgent] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
-        return agents.catalog
+        return agents.addable
             .filter { query.isEmpty || $0.name.lowercased().contains(query) || $0.description.lowercased().contains(query) || $0.id.contains(query) }
             .sorted { a, b in
                 let ra = Self.featured.firstIndex(of: a.id) ?? Int.max

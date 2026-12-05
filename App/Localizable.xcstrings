@@ -11047,6 +11047,106 @@
           }
         }
       }
+    },
+    "Claude and Codex": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude и Codex"
+          }
+        }
+      }
+    },
+    "%@, installed on the host; asks before it changes anything": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, ставится на хост; спрашивает, прежде чем что-то менять"
+          }
+        }
+      }
+    },
+    "%@, installed in the container; asks before it changes anything": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, ставится в контейнер; спрашивает, прежде чем что-то менять"
+          }
+        }
+      }
+    },
+    "Install and start it on this Mac, and see how it logs in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить и запустить на этом Mac и посмотреть, как он входит"
+          }
+        }
+      }
+    },
+    "Other agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другие агенты"
+          }
+        }
+      }
+    },
+    "In Docker Sandboxes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В Docker Sandboxes"
+          }
+        }
+      }
+    },
+    "None added yet. Gemini CLI, GitHub Copilot, OpenCode and others are in the catalog.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока не добавлено ни одного. Gemini CLI, GitHub Copilot, OpenCode и другие — в каталоге."
+          }
+        }
+      }
+    },
+    "%@ needs you to log in: open Agents, choose Check on its card and log in, or give it an API key.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ просит войти: откройте «Агенты», нажмите «Проверить» в его карточке и войдите или задайте ключ API."
+          }
+        }
+      }
+    },
+    "In a Docker Sandbox project each works in a sandbox of its own over the same repositories and acts freely there. On this Mac, an SSH host or an Apple container it runs through its ACP adapter, installed there when a task first goes to it, and asks before it changes anything.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В проекте с Docker Sandbox каждый работает в своей песочнице над теми же репозиториями и свободно действует в ней. На этом Mac, SSH-хосте или в Apple-контейнере он работает через свой ACP-адаптер, который ставится туда при первой задаче, и спрашивает, прежде чем что-то менять."
+          }
+        }
+      }
+    },
+    "On this Mac, SSH hosts and Apple containers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом Mac, SSH-хостах и в Apple-контейнерах"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

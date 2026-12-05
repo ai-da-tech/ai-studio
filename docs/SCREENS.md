@@ -48,8 +48,8 @@ Calls (звонки) скрыт решением от 2026-12-01; включае
 
 ### Agents (Агенты)
 1. **Встроенные агенты** — @default, @lead, @dev, @review, @architect, @devops. В карточке: модель («As in Settings» или своя), инструменты, лимиты.
-2. **Command-line agents** — @claude (Claude Code) и @codex (Codex). Здесь вход для песочниц: аккаунтом (Sign In with Claude / ChatGPT) или ключом API. Ключ хранит sbx, в песочницу он не попадает.
-3. **External agents** — агенты по Agent Client Protocol из ACP Registry (Add Agent…): Claude Agent, Codex, Gemini CLI, Copilot, OpenCode и другие. У каждого Check (запустить на Маке и узнать, как он входит), ключ API и Remove.
+2. **Claude and Codex** — одна карточка на @claude и на @codex. «In Docker Sandboxes»: вход для песочниц аккаунтом (Sign In with Claude / ChatGPT) или ключом API; ключ хранит sbx, в песочницу он не попадает, а агент работает в своей песочнице и действует свободно. «On this Mac, SSH hosts and Apple containers»: там агент работает через свой ACP-адаптер (Claude Agent, Codex из ACP Registry), который ставится на хост при первой задаче и спрашивает, прежде чем что-то менять; здесь его ключ API и Check (запустить на Маке и войти).
+3. **Other agents** — остальные агенты по Agent Client Protocol из ACP Registry (Add Agent…): Gemini CLI, Copilot, OpenCode и другие. У каждого ключ API, Check и Remove. Адаптеров Claude и Codex в каталоге нет — они уже в карточках выше.
 
 ### Tools (Инструменты)
 Выбор «где»: чаты на этом Маке или конкретный проект. Для выбранного места — инструменты группами (файлы и shell, запуски, отладка, этот Мак, MCP-серверы проекта, @lead). У каждого инструмента риск (read / write / external) и агенты, которым он разрешён без вопроса; «Ask Again Before Running» отзывает разрешение. Это единственное место, где видны и отзываются разрешения.
@@ -104,8 +104,9 @@ Calls (звонки) скрыт решением от 2026-12-01; включае
 | Модель по умолчанию и ключи провайдеров | Settings → Providers |
 | Своя модель встроенного агента | Agents → карточка агента |
 | Своя модель агента команды проекта | Edit Project → Agents |
-| Вход @claude / @codex для песочниц | Agents → Command-line agents |
-| ACP-агенты и их ключи | Agents → External agents |
+| @claude / @codex: вход для песочниц и ключ на Маке и SSH | Agents → карточка Claude / Codex |
+| Другие ACP-агенты и их ключи | Agents → Other agents |
+| Claude / ChatGPT как модель для чатов (подписка) | Settings → Providers |
 | Какие агенты работают в проекте | Edit Project → Agents |
 | Разрешения инструментов | Tools |
 | MCP-серверы и их секреты | Edit Project → MCP Servers |
@@ -119,9 +120,5 @@ Calls (звонки) скрыт решением от 2026-12-01; включае
 - Подпись MCP-серверов говорила, что агенты получат их «на этапе 2», хотя они уже работают.
 - Sandboxes показывал «демон sbx не запущен», когда sbx печатал строку лога перед ответом. Теперь лог пропускается, а потеря входа в Docker показывается кнопкой Sign In in Terminal….
 
-## Открытый вопрос: Claude и Codex в трёх местах
-1. Settings → Providers: Claude и Codex как подписка — модель для разговора, без инструментов.
-2. Agents → Command-line agents: @claude и @codex — CLI в своей песочнице.
-3. Agents → External agents: Claude Agent и Codex из ACP-каталога — @claude-acp и @codex-acp.
-
-Это три разных способа работы, но выглядят как дубли. Как их объединить — решение пользователя.
+## Claude и Codex — одно место
+Раньше Claude и Codex подключались в трёх местах: подписка в Settings → Providers, CLI-агенты @claude/@codex и их же ACP-адаптеры в каталоге (@claude-acp/@codex-acp). Теперь @claude и @codex — по одной карточке на странице Agents: в песочнице агент работает как CLI в своей песочнице, на Маке, по SSH и в Apple-контейнере — через ACP-адаптер. Адаптеры из каталога убраны; проекты, где были выбраны @claude-acp/@codex-acp, получают @claude/@codex. Подписка в Settings → Providers осталась — это модель для чатов, а не агент.

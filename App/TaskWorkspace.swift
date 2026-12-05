@@ -107,7 +107,8 @@ final class TaskWorkspace {
     /// lists them; `@default` when it has none.
     var agents: [AgentProfile] {
         if !project.team.isEmpty { return ProjectTeam.profiles(project.team) }
-        let chosen = (AgentProfile.builtIn + ExternalAgents.shared.profiles).filter { project.agentIDs.contains($0.id) }
+        let ids = Set(project.agentIDs.map(ExternalAgents.current))
+        let chosen = (AgentProfile.builtIn + ExternalAgents.shared.profiles).filter { ids.contains($0.id) }
         return chosen.isEmpty ? [.general] : chosen
     }
 

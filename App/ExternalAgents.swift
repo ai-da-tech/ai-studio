@@ -21,7 +21,8 @@ final class ExternalAgents {
     }
 
     private init() {
-        addedIDs = UserDefaults.standard.stringArray(forKey: "ExternalAgents") ?? []
+        // Claude's and Codex's adapters are part of @claude and @codex now, not agents of their own.
+        addedIDs = (UserDefaults.standard.stringArray(forKey: "ExternalAgents") ?? []).filter { !Self.adapterIDs.values.contains($0) }
         if let data = try? Data(contentsOf: Self.cacheURL), let agents = try? AgentCatalog.parse(data), !agents.isEmpty {
             catalog = agents
         }
@@ -62,8 +63,27 @@ final class ExternalAgents {
         addedIDs.removeAll { $0 == agent.id }
     }
 
-    /// The handle a project uses: `@gemini`, `@copilot`, `@claude-acp`… (`@claude` and `@codex` are the
-    /// command-line agents).
+    /// The registry's adapters of the command-line agents: @claude and @codex run through them outside a Docker
+    /// Sandbox, so the catalog doesn't offer them again.
+    static let adapterIDs: [CLIAgent: String] = [.claude: "claude-acp", .codex: "codex-acp"]
+
+    /// The ACP adapter a command-line agent runs through on this Mac, an SSH host or an Apple container.
+    func adapter(for agent: CLIAgent) -> ExternalAgent? {
+        guard let id = Self.adapterIDs[agent] else { return nil }
+        return catalog.first { $0.id == id } ?? AgentCatalog.builtIn.first { $0.id == id }
+    }
+
+    /// The registry's agents to add: all but the adapters @claude and @codex already are.
+    var addable: [ExternalAgent] {
+        catalog.filter { !Self.adapterIDs.values.contains($0.id) }
+    }
+
+    /// A project's agent id as it is now: `claude-acp` and `codex-acp` became `@claude` and `@codex`.
+    static func current(_ id: String) -> String {
+        Self.adapterIDs.first { $0.value == id }?.key.rawValue ?? id
+    }
+
+    /// The handle a project uses: `@gemini`, `@copilot`… (`@claude` and `@codex` are the command-line agents).
     static func handle(_ agent: ExternalAgent) -> String {
         switch agent.id {
         case "github-copilot-cli": "copilot"
