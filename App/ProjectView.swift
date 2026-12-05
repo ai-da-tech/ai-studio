@@ -612,6 +612,19 @@ struct ProjectView: View {
                     .accessibilityLabel("Edit Project…")
                 }
                 ControlGroupBox {
+                    Menu {
+                        Picker("Project Layout", selection: $layout) {
+                            ForEach(ProjectLayout.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
+                        Image(systemName: "rectangle.3.group")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Project layout: One Bar, Tasks | Code or IDE")
+                    .accessibilityLabel("Project layout")
                     Button {
                         withAnimation(.snappy) { showsPanel.toggle() }
                     } label: {

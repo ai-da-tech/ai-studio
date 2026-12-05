@@ -17,3 +17,13 @@ import Testing
     #expect(try database.usage.spend(ofProject: project, since: .now.addingTimeInterval(-60)).reduce(0) { $0 + $1.tokens } == 4868)
     #expect(try database.usage.spend(ofProject: project, since: .now.addingTimeInterval(60)).isEmpty)
 }
+
+@Test func aTasksTurnsComeInTheOrderTheyWereMade() throws {
+    let database = try StudioDatabase()
+    let task = UUID(), start = Date(timeIntervalSince1970: 1_800_000_000)
+    for (offset, model) in [(60.0, "b"), (0, "a"), (30, "c")] {
+        try database.usage.record(UsageRecord(taskID: task, agentID: "dev", provider: "openAI", model: model, inputTokens: 1, outputTokens: 1, at: start + offset))
+    }
+    try database.usage.record(UsageRecord(taskID: UUID(), agentID: "dev", provider: "openAI", model: "z", inputTokens: 1, outputTokens: 1))
+    #expect(try database.usage.records(ofTask: task).map(\.model) == ["a", "c", "b"])
+}

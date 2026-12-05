@@ -60,6 +60,11 @@ public struct UsageStore: Sendable {
         try totals(Column("taskID") == id)
     }
 
+    /// Each of a task's model turns, the earliest first: for its spend over time.
+    public func records(ofTask id: UUID) throws -> [UsageRecord] {
+        try writer.read { db in try UsageRecord.filter(Column("taskID") == id).order(Column("at")).fetchAll(db) }
+    }
+
     public func spend(ofChat id: UUID) throws -> [AgentSpend] {
         try totals(Column("chatID") == id)
     }

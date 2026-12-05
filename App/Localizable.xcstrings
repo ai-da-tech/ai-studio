@@ -11840,6 +11840,136 @@
           }
         }
       }
+    },
+    "Spend on this task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расход на задачу"
+          }
+        }
+      }
+    },
+    "%lld model turns": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ходов модели: %lld"
+          }
+        }
+      }
+    },
+    "By model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По моделям"
+          }
+        }
+      }
+    },
+    "Read": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитано"
+          }
+        }
+      }
+    },
+    "Written": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Написано"
+          }
+        }
+      }
+    },
+    "Over time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По времени"
+          }
+        }
+      }
+    },
+    "%@ read · %@ written": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ прочитано · %2$@ написано"
+          }
+        }
+      }
+    },
+    "Money shows where the team’s agents have prices: Edit Project → Team.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Деньги показываются, если у агентов команды есть цены: Edit Project → Team."
+          }
+        }
+      }
+    },
+    "The task’s tokens by model and over time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токены задачи по моделям и по времени"
+          }
+        }
+      }
+    },
+    "Project layout: One Bar, Tasks | Code or IDE": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид проекта: One Bar, Tasks | Code или IDE"
+          }
+        }
+      }
+    },
+    "Project layout": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид проекта"
+          }
+        }
+      }
+    },
+    "Tokens": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токены"
+          }
+        }
+      }
+    },
+    "Kind": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

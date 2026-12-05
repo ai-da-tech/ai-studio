@@ -155,6 +155,12 @@ final class TaskWorkspace {
         return (try? usage?.spend(ofTask: taskID)) ?? []
     }
 
+    /// A task's model turns one by one, the earliest first.
+    func usage(of taskID: ProjectTask.ID) -> [UsageRecord] {
+        _ = spendVersion
+        return (try? usage?.records(ofTask: taskID)) ?? []
+    }
+
     /// The project's spend this month, by agent and model.
     func monthSpend() -> [AgentSpend] {
         _ = spendVersion
