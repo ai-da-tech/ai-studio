@@ -331,11 +331,39 @@ private struct AppearanceSettings: View {
             }
             Section {
                 Toggle("Check for updates automatically", isOn: $checksForUpdates)
+                if let update = AppDelegate.current?.softwareUpdate { UpdateRow(update: update) }
             } footer: {
                 Text("Once a day, from AI Studio’s releases on GitHub. Nothing is installed until you say so, and only a release signed like this copy.")
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// This copy's version, what GitHub has, and the button that looks or installs.
+private struct UpdateRow: View {
+    let update: SoftwareUpdate
+
+    var body: some View {
+        LabeledContent {
+            switch update.state {
+            case .checking, .installing:
+                ProgressView().controlSize(.small)
+            case .available(let release):
+                Button("Install \(release.version.description) and Reopen") { Task { await update.install(release) } }
+                    .buttonStyle(.borderedProminent)
+            default:
+                Button("Check Now") { Task { await update.check() } }
+            }
+        } label: {
+            Text("AI Studio \(SoftwareUpdate.current?.description ?? "—")")
+            switch update.state {
+            case .upToDate: Text("Up to date")
+            case .available(let release): Text("\(release.version.description) is out")
+            case .failed(let message): Text(verbatim: message).foregroundStyle(StudioColor.failure)
+            default: EmptyView()
+            }
+        }
     }
 }
 

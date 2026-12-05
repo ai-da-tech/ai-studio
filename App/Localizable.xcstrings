@@ -12140,6 +12140,36 @@
           }
         }
       }
+    },
+    "Install %@ and Reopen": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить %@ и перезапустить"
+          }
+        }
+      }
+    },
+    "AI Studio %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio %@"
+          }
+        }
+      }
+    },
+    "%@ is out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вышла %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
