@@ -97,7 +97,7 @@ public enum DebugAdapters {
             "py=python3; d=$(pwd)",
             "while [ \"$d\" != / ]; do for v in .venv venv; do if [ -x \"$d/$v/bin/python\" ]; then py=\"$d/$v/bin/python\"; break 2; fi; done; d=$(dirname \"$d\"); done",
             // A sandbox made with AI Studio's python kit has it in /usr/local/lib/ai-studio.
-            "if ! \"$py\" -c 'import debugpy' 2>/dev/null; then cache=\"${XDG_CACHE_HOME:-$HOME/.cache}/ai-studio/debugpy\"; [ -d /usr/local/lib/ai-studio/debugpy/debugpy ] && cache=/usr/local/lib/ai-studio/debugpy; if [ ! -d \"$cache/debugpy\" ]; then \"$py\" -m pip install --quiet --disable-pip-version-check --target \"$cache\" debugpy >&2 || exit 1; fi; export PYTHONPATH=\"$cache${PYTHONPATH:+:$PYTHONPATH}\"; fi",
+            "if ! \"$py\" -c 'import debugpy' 2>/dev/null; then cache=\"${XDG_CACHE_HOME:-$HOME/.cache}/ai-studio/debugpy\"; [ -d /usr/local/lib/ai-studio/debugpy/debugpy ] && cache=/usr/local/lib/ai-studio/debugpy; if [ ! -d \"$cache/debugpy\" ]; then \"$py\" -m pip install --quiet --disable-pip-version-check --target \"$cache.part.$$\" debugpy >&2 || { rm -rf \"$cache.part.$$\"; exit 1; }; if [ -d \"$cache/debugpy\" ]; then rm -rf \"$cache.part.$$\"; else rm -rf \"$cache\"; mv \"$cache.part.$$\" \"$cache\" || exit 1; fi; fi; export PYTHONPATH=\"$cache${PYTHONPATH:+:$PYTHONPATH}\"; fi",
             "exec \"$py\" -m debugpy.adapter",
         ].joined(separator: "; ")
         return "sh -c '" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"
@@ -199,12 +199,14 @@ public enum NetCoreDbg {
             "dir=\(folder)",
             "if [ ! -x \"$dir/netcoredbg/netcoredbg\" ]; then",
             "case \"$(uname -s) $(uname -m)\" in \(cases) *) echo \"There is no netcoredbg for $(uname -s) $(uname -m); install one on the PATH.\" >&2; exit 1;; esac",
-            "echo \"Fetching netcoredbg \(version)…\" >&2; mkdir -p \"$dir\" && tmp=\"$dir/$file\"",
-            "curl -fsSL \"https://github.com/Samsung/netcoredbg/releases/download/\(version)/$file\" -o \"$tmp\" || exit 1",
+            // Into a folder of this process's own, moved into place whole, so two starts at once don't meet.
+            "echo \"Fetching netcoredbg \(version)…\" >&2; part=\"$dir.part.$$\"; mkdir -p \"$part\" && tmp=\"$part/$file\"",
+            "curl -fsSL \"https://github.com/Samsung/netcoredbg/releases/download/\(version)/$file\" -o \"$tmp\" || { rm -rf \"$part\"; exit 1; }",
             "got=$( (shasum -a 256 \"$tmp\" 2>/dev/null || sha256sum \"$tmp\") | cut -d' ' -f1)",
-            "if [ \"$got\" != \"$sum\" ]; then rm -f \"$tmp\"; echo 'The netcoredbg download doesn’t match its checksum.' >&2; exit 1; fi",
-            "case \"$file\" in *.zip) unzip -qo \"$tmp\" -d \"$dir\" -x '__MACOSX/*';; *) tar -xzf \"$tmp\" -C \"$dir\";; esac || exit 1",
-            "rm -f \"$tmp\"; chmod +x \"$dir/netcoredbg/netcoredbg\"",
+            "if [ \"$got\" != \"$sum\" ]; then rm -rf \"$part\"; echo 'The netcoredbg download doesn’t match its checksum.' >&2; exit 1; fi",
+            "case \"$file\" in *.zip) unzip -qo \"$tmp\" -d \"$part\" -x '__MACOSX/*';; *) tar -xzf \"$tmp\" -C \"$part\";; esac || { rm -rf \"$part\"; exit 1; }",
+            "rm -f \"$tmp\"; chmod +x \"$part/netcoredbg/netcoredbg\"",
+            "if [ -x \"$dir/netcoredbg/netcoredbg\" ]; then rm -rf \"$part\"; else rm -rf \"$dir\"; mv \"$part\" \"$dir\" || exit 1; fi",
             "fi",
             "exec \"$dir/netcoredbg/netcoredbg\" --interpreter=vscode",
         ].joined(separator: "\n")
@@ -237,7 +239,7 @@ public enum JSDebug {
         return """
         command -v node >/dev/null || { echo "Node isn’t installed on this host; js-debug needs it." >&2; exit 1; }; \
         [ -f \(kit) ] && exec node \(kit) 0 127.0.0.1; \
-        [ -f \(server) ] || { echo "Fetching js-debug \(version)…"; mkdir -p \(folder) && curl -fsSL \(download) | tar -xz -C \(folder) || exit 1; }; \
+        [ -f \(server) ] || { echo "Fetching js-debug \(version)…"; part=\(folder).part.$$; mkdir -p "$part" && curl -fsSL \(download) | tar -xz -C "$part" || { rm -rf "$part"; exit 1; }; if [ -f \(server) ]; then rm -rf "$part"; else rm -rf \(folder); mv "$part" \(folder) || exit 1; fi; }; \
         exec node \(server) 0 127.0.0.1
         """
     }

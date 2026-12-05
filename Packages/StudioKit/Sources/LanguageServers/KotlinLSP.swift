@@ -25,15 +25,16 @@ public enum KotlinLSP {
             "if [ ! -x \"$dir/bin/intellij-server\" ]; then",
             "case \"$(uname -s) $(uname -m)\" in \(cases) esac",
             "sum() { (shasum -a 256 \"$1\" 2>/dev/null || sha256sum \"$1\") | cut -d' ' -f1; }",
-            "echo 'Fetching the Kotlin language server \(version) (about 370 MB)…' >&2; mkdir -p \"$cache\" && tmp=\"$cache/$file\"",
+            "echo 'Fetching the Kotlin language server \(version) (about 370 MB)…' >&2; mkdir -p \"$cache\" && tmp=\"$cache/$file.$$\"",
             "curl -fsSL \"https://download.jetbrains.com/language-server/kotlin-server/\(version)/$file\" -o \"$tmp\" || exit 1",
             "if [ \"$(sum \"$tmp\")\" != \"$sum\" ]; then rm -f \"$tmp\"; echo 'The Kotlin language server download doesn’t match its checksum.' >&2; exit 1; fi",
-            "rm -rf \"$dir.part\" && mkdir -p \"$dir.part\" || exit 1",
-            "case \"$file\" in *.sit) unzip -q \"$tmp\" -d \"$dir.part\";; *) tar -xzf \"$tmp\" -C \"$dir.part\";; esac || exit 1",
+            // A folder of this process's own, moved into place whole: two starts at once each fetch.
+            "part=\"$dir.part.$$\"; rm -rf \"$part\" && mkdir -p \"$part\" || exit 1",
+            "case \"$file\" in *.sit) unzip -q \"$tmp\" -d \"$part\";; *) tar -xzf \"$tmp\" -C \"$part\";; esac || { rm -rf \"$part\" \"$tmp\"; exit 1; }",
             "rm -f \"$tmp\"",
             // The server's folder is the one above `bin/intellij-server`, however the archive nests it.
-            "found=$(find \"$dir.part\" -path '*/bin/intellij-server' | head -1); [ -n \"$found\" ] || { echo 'The Kotlin language server archive has no bin/intellij-server.' >&2; exit 1; }",
-            "rm -rf \"$dir\" && mv \"$(dirname \"$(dirname \"$found\")\")\" \"$dir\" && rm -rf \"$dir.part\" || exit 1",
+            "found=$(find \"$part\" -path '*/bin/intellij-server' | head -1); [ -n \"$found\" ] || { rm -rf \"$part\"; echo 'The Kotlin language server archive has no bin/intellij-server.' >&2; exit 1; }",
+            "if [ ! -x \"$dir/bin/intellij-server\" ]; then rm -rf \"$dir\" && mv \"$(dirname \"$(dirname \"$found\")\")\" \"$dir\" || exit 1; fi; rm -rf \"$part\"",
             "fi",
             "exec \"$dir/bin/intellij-server\" --stdio",
         ]
