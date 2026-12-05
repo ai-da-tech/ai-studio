@@ -139,9 +139,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         // A copy started for a screenshot leaves the real one's bot alone.
         let isScreenshotCopy = UserDefaults.standard.bool(forKey: "StudioDemo") || UserDefaults.standard.string(forKey: "StudioSection") != nil
-        if !isScreenshotCopy { TelegramGatewayService.shared.restart() }
+        if !isScreenshotCopy { MessengerService.shared.startAll() }
         #else
-        TelegramGatewayService.shared.restart()
+        MessengerService.shared.startAll()
         #endif
         #if DEBUG
         // `-StudioAppearance light|dark` overrides the system appearance, to check both themes.

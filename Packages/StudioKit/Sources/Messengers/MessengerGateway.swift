@@ -1,10 +1,11 @@
 import AgentKit
 import Foundation
 
-/// Agents answering in Telegram: messages from the chats the user allowed go to an agent, a conversation per
-/// chat, and its answer comes back. Changes are either declined or asked for with Allow and Deny buttons under a
-/// message; other chats are told their id, to allow them in AI Studio, and get nothing else.
-public actor TelegramGateway {
+/// Agents answering in a messenger, whichever it is: the engine given hears and writes, the agent given answers.
+/// Messages from the chats allowed go to the agent, a conversation per chat, and its answer comes back. Changes are
+/// either declined or asked for with Allow and Deny under a message. Other chats are reported, and told their id
+/// when they write directly to the bot — never in a group or server, where it would answer everyone.
+public actor MessengerGateway {
     public enum Status: Sendable, Equatable {
         case connecting
         case connected(bot: String)
@@ -14,80 +15,70 @@ public actor TelegramGateway {
     /// Runs the agent on a chat's conversation, the new message last, with `gate` deciding its tool calls.
     public typealias Agent = @Sendable (_ messages: [ModelMessage], _ gate: any PermissionGate) async throws -> AsyncThrowingStream<AgentEvent, any Error>
 
-    let bot: TelegramBot
-    let allowed: Set<Int64>
-    /// Whether a change is asked for in the chat; otherwise only reading is allowed.
+    let engine: any MessengerEngine
+    let allowed: Set<String>
     let asks: Bool
     let agent: Agent
     let onStatus: @Sendable (Status) -> Void
     /// A chat not allowed wrote: its id and who wrote, to offer allowing it.
-    let onStranger: @Sendable (Int64, String) -> Void
-    /// How long a change waits for Allow before it is declined.
+    let onStranger: @Sendable (String, String) -> Void
     let approvalWait: Duration
+    let retryWait: Duration
 
-    private var conversations: [Int64: [ModelMessage]] = [:]
-    private var busy: Set<Int64> = []
+    private var conversations: [String: [ModelMessage]] = [:]
+    private var busy: Set<String> = []
     private struct Approval {
-        let chat: Int64
-        let message: Int
+        let chat: String
+        let message: String
         let text: String
         let reply: CheckedContinuation<PermissionDecision, Never>
     }
     private var approvals: [String: Approval] = [:]
 
-    public init(bot: TelegramBot, allowed: Set<Int64>, asks: Bool, approvalWait: Duration = .seconds(600),
+    public init(engine: any MessengerEngine, allowed: Set<String>, asks: Bool,
+                approvalWait: Duration = .seconds(600), retryWait: Duration = .seconds(15),
                 onStatus: @escaping @Sendable (Status) -> Void = { _ in },
-                onStranger: @escaping @Sendable (Int64, String) -> Void = { _, _ in },
+                onStranger: @escaping @Sendable (String, String) -> Void = { _, _ in },
                 agent: @escaping Agent) {
-        self.bot = bot
+        self.engine = engine
         self.allowed = allowed
         self.asks = asks
         self.approvalWait = approvalWait
+        self.retryWait = retryWait
         self.onStatus = onStatus
         self.onStranger = onStranger
         self.agent = agent
     }
 
-    /// Takes the bot's updates until cancelled; a refused token stops it, other failures are tried again.
+    /// Hears the bot until cancelled; connects again when the messenger asks or fails, but not with a token it refuses.
     public func run() async {
-        var offset: Int?
-        var name: String?
-        var failing = false
+        var connected = false
         while !Task.isCancelled {
             do {
-                if name == nil {
+                if !connected {
                     onStatus(.connecting)
-                    name = try await bot.name()
-                    onStatus(.connected(bot: name!))
+                    onStatus(.connected(bot: try await engine.connect()))
+                    connected = true
                 }
-                let updates = try await bot.updates(after: offset)
-                for (id, update) in updates {
-                    offset = id + 1
-                    if let update { handle(update) }
-                }
-                if failing, let name {
-                    failing = false
-                    onStatus(.connected(bot: name))
-                }
+                for try await event in engine.events() { handle(event) }
             } catch {
                 if Task.isCancelled { break }
-                failing = true
-                let refused = (error as? TelegramError)?.code == 401
-                onStatus(.failed(refused ? "Telegram doesn’t know this token." : error.localizedDescription))
-                if refused { break }
-                try? await Task.sleep(for: .seconds(15))
+                connected = false
+                onStatus(.failed(error.localizedDescription))
+                if (error as? MessengerError)?.refused == true { break }
+                try? await Task.sleep(for: retryWait)
             }
         }
         for approval in approvals.values { approval.reply.resume(returning: .deny) }
         approvals = [:]
     }
 
-    func handle(_ update: TelegramUpdate) {
-        switch update {
-        case .message(let chat, let from, let text):
+    func handle(_ event: MessengerEvent) {
+        switch event {
+        case .message(let chat, let from, let text, let direct):
             guard allowed.contains(chat) else {
                 onStranger(chat, from)
-                say("AI Studio doesn’t answer this chat yet. To allow it, add the chat’s id \(chat) in AI Studio → Settings → Telegram.", to: chat)
+                if direct { say("AI Studio doesn’t answer this chat yet. To allow it, add the chat’s id \(chat) in AI Studio → Settings → Messengers.", to: chat) }
                 return
             }
             let command = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -102,34 +93,34 @@ public actor TelegramGateway {
                 busy.insert(chat)
                 Task { await answer(command, in: chat) }
             }
-        case .button(let id, let chat, _, let data):
+        case .button(let press, let chat, _, let data):
+            let engine = engine
+            Task { try? await engine.acknowledge(press) }
             let parts = data.split(separator: ":", maxSplits: 1).map(String.init)
-            guard parts.count == 2, let approval = approvals[parts[1]], approval.chat == chat else {
-                Task { try? await bot.answerButton(id, text: "This question is no longer open.") }
-                return
-            }
+            guard parts.count == 2, let approval = approvals[parts[1]], approval.chat == chat else { return }
             settle(parts[1], parts[0] == "allow" ? .allow : .deny)
-            Task { try? await bot.answerButton(id) }
         }
     }
 
-    private func say(_ text: String, to chat: Int64) {
-        Task { _ = try? await bot.send(text, to: chat) }
+    private func say(_ text: String, to chat: String) {
+        let engine = engine
+        Task { _ = try? await engine.send(text, to: chat) }
     }
 
-    func answer(_ text: String, in chat: Int64) async {
+    func answer(_ text: String, in chat: String) async {
         defer { busy.remove(chat) }
+        let engine = engine
         let typing = Task {
             while !Task.isCancelled {
-                try? await bot.typing(in: chat)
+                try? await engine.typing(in: chat)
                 try? await Task.sleep(for: .seconds(4))
             }
         }
         defer { typing.cancel() }
         let asks = asks
-        let gate = RiskPolicy(autoAllow: .read) { [weak self] call, spec in
+        let gate = RiskPolicy(autoAllow: .read) { [weak self] call, _ in
             guard asks, let self else { return .deny }
-            return await self.approve(call, spec: spec, in: chat)
+            return await self.approve(call, in: chat)
         }
         var reply = ""
         do {
@@ -143,19 +134,18 @@ public actor TelegramGateway {
             reply = "⚠︎ " + error.localizedDescription
         }
         typing.cancel()
-        for piece in TelegramBot.pieces(reply.isEmpty ? "(no answer)" : reply) {
-            _ = try? await bot.send(piece, to: chat)
+        for piece in engine.pieces(reply.isEmpty ? "(no answer)" : reply) {
+            _ = try? await engine.send(piece, to: chat)
         }
     }
 
     /// Asks in the chat whether `call` may run, and waits for Allow or Deny.
-    func approve(_ call: ToolCall, spec: ToolSpec, in chat: Int64) async -> PermissionDecision {
+    func approve(_ call: ToolCall, in chat: String) async -> PermissionDecision {
         let id = String(UUID().uuidString.prefix(8))
         let arguments = String(decoding: call.arguments.json(), as: UTF8.self)
-        let text = "The agent asks to run \(call.name):\n" + (arguments.count > 1_500 ? arguments.prefix(1_500) + " …" : arguments)
-        guard let message = try? await bot.send(text, to: chat, buttons: [[("Allow", "allow:" + id), ("Deny", "deny:" + id)]]) else {
-            return .deny
-        }
+        let text = "The agent asks to run \(call.name):\n" + (arguments.count > 1_200 ? arguments.prefix(1_200) + " …" : arguments)
+        let buttons = [MessengerButton("Allow", data: "allow:" + id), MessengerButton("Deny", data: "deny:" + id, style: .danger)]
+        guard let message = try? await engine.send(text, to: chat, buttons: buttons) else { return .deny }
         let wait = approvalWait
         let timeout = Task { [weak self] in
             try? await Task.sleep(for: wait)
@@ -171,6 +161,7 @@ public actor TelegramGateway {
         guard let approval = approvals.removeValue(forKey: id) else { return }
         approval.reply.resume(returning: decision)
         let note = decision == .allow ? "✓ Allowed" : "✕ Denied"
-        Task { try? await bot.edit(approval.message, in: approval.chat, text: approval.text + "\n\n" + note) }
+        let engine = engine
+        Task { try? await engine.edit(approval.message, in: approval.chat, text: approval.text + "\n\n" + note) }
     }
 }

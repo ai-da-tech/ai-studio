@@ -34,7 +34,7 @@ struct SettingsView: View {
                 case .skills: SkillsSettings()
                 case .editor: EditorSettingsView()
                 case .languages: LanguageSettings()
-                case .telegram: TelegramSettings()
+                case .messengers: MessengersSettings()
                 }
             }
             .navigationTitle(page.title)
@@ -45,7 +45,7 @@ struct SettingsView: View {
 
 /// A page of Settings; the one shown last opens next time, and a button that sends the user to one sets it first.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, projects, providers, memory, skills, editor, languages, telegram
+    case general, projects, providers, memory, skills, editor, languages, messengers
 
     static let key = "SettingsPage"
     var id: String { rawValue }
@@ -68,7 +68,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .general, .projects: .app
         case .providers, .memory, .skills: .agents
         case .editor, .languages: .code
-        case .telegram: .connections
+        case .messengers: .connections
         }
     }
 
@@ -81,7 +81,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .skills: "Skills"
         case .editor: "Editor"
         case .languages: "Languages"
-        case .telegram: "Telegram"
+        case .messengers: "Messengers"
         }
     }
 
@@ -94,7 +94,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .skills: "book.pages"
         case .editor: "character.cursor.ibeam"
         case .languages: "chevron.left.forwardslash.chevron.right"
-        case .telegram: "paperplane"
+        case .messengers: "bubble.left.and.bubble.right"
         }
     }
 

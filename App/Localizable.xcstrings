@@ -12507,6 +12507,146 @@
           }
         }
       }
+    },
+    "Messengers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мессенджеры"
+          }
+        }
+      }
+    },
+    "No messengers yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мессенджеров пока нет."
+          }
+        }
+      }
+    },
+    "Add Messenger": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить мессенджер"
+          }
+        }
+      }
+    },
+    "Connected": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключённые"
+          }
+        }
+      }
+    },
+    "Each bot passes messages from the chats you allow to the default agent while AI Studio runs, a conversation per chat; /new in the chat starts a new one. Several bots of one messenger can be connected — for different accounts, servers or people.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый бот передаёт сообщения из разрешённых чатов агенту по умолчанию, пока AI Studio запущена, отдельный разговор на каждый чат; /new в чате начинает новый. Можно подключить несколько ботов одного мессенджера — для разных аккаунтов, серверов или людей."
+          }
+        }
+      }
+    },
+    "Make a bot with @BotFather in Telegram and paste the token it gives. Write to the bot: it answers with your chat’s id, which shows up below to allow.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создайте бота через @BotFather в Telegram и вставьте выданный токен. Напишите боту: он ответит ID вашего чата, и тот появится ниже, чтобы его разрешить."
+          }
+        }
+      }
+    },
+    "In Discord’s Developer Portal make an application, then under Bot reset the token and paste it here, and turn on Message Content Intent. Invite the bot to your server (OAuth2 → URL Generator, scope “bot”, permissions to read and send messages). Allow a channel by its id, or write to the bot directly: it answers with the id.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В Discord Developer Portal создайте приложение, в разделе Bot сбросьте токен и вставьте его сюда, затем включите Message Content Intent. Пригласите бота на свой сервер (OAuth2 → URL Generator, scope «bot», права читать и отправлять сообщения). Разрешите канал по его ID или напишите боту в личку: он ответит ID."
+          }
+        }
+      }
+    },
+    "No token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет токена"
+          }
+        }
+      }
+    },
+    "Replace": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить"
+          }
+        }
+      }
+    },
+    "Paste the token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставьте токен"
+          }
+        }
+      }
+    },
+    "Answer messages": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отвечать на сообщения"
+          }
+        }
+      }
+    },
+    "Only these chats reach the agent. Someone else who writes to the bot directly is told their chat’s id; chats in groups and servers just show up here to allow.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "До агента доходят только эти чаты. Тому, кто пишет боту лично, он сообщает ID чата; чаты в группах и на серверах просто появляются здесь, чтобы их можно было разрешить."
+          }
+        }
+      }
+    },
+    "Remove this messenger?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить этот мессенджер?"
+          }
+        }
+      }
+    },
+    "The bot stops answering and its token is deleted from the keychain.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бот перестанет отвечать, а его токен будет удалён из связки ключей."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
