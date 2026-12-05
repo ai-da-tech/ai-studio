@@ -53,7 +53,7 @@ public final class DiscordEngine: MessengerEngine {
     public func events() -> AsyncThrowingStream<MessengerEvent, any Error> {
         AsyncThrowingStream { continuation in
             let socket = URLSession.shared.webSocketTask(with: Self.gateway)
-            let sequence = Mutex<Int?>(nil)
+            let sequence = SequenceNumber()
             let token = token
             let reading = Task {
                 var heartbeat: Task<Void, Never>?
@@ -68,20 +68,20 @@ public final class DiscordEngine: MessengerEngine {
                         @unknown default: continue
                         }
                         guard let payload = Messenger.object(Data(text.utf8)) else { continue }
-                        if case .number(let number)? = payload["s"] { sequence.withLock { $0 = Int(number) } }
+                        if case .number(let number)? = payload["s"] { sequence.value.withLock { $0 = Int(number) } }
                         switch payload["op"] {
                         case .number(10):
                             guard case .object(let hello)? = payload["d"], case .number(let interval)? = hello["heartbeat_interval"] else { continue }
                             heartbeat = Task {
                                 while !Task.isCancelled {
                                     try? await Task.sleep(for: .milliseconds(Int(interval)))
-                                    let beat = JSONValue.object(["op": .number(1), "d": sequence.withLock { $0 }.map { .number(Double($0)) } ?? .null])
+                                    let beat = JSONValue.object(["op": .number(1), "d": sequence.value.withLock { $0 }.map { .number(Double($0)) } ?? .null])
                                     try? await socket.send(.string(String(decoding: beat.json(), as: UTF8.self)))
                                 }
                             }
                             try await socket.send(.string(String(decoding: Self.identify(token: token).json(), as: UTF8.self)))
                         case .number(1):
-                            let beat = JSONValue.object(["op": .number(1), "d": sequence.withLock { $0 }.map { .number(Double($0)) } ?? .null])
+                            let beat = JSONValue.object(["op": .number(1), "d": sequence.value.withLock { $0 }.map { .number(Double($0)) } ?? .null])
                             try await socket.send(.string(String(decoding: beat.json(), as: UTF8.self)))
                         case .number(7), .number(9):
                             // Reconnect, or a session that can't go on: the gateway connects again.
@@ -171,4 +171,9 @@ public final class DiscordEngine: MessengerEngine {
     public func typing(in chat: String) async throws {
         try await call("POST", "/channels/\(chat)/typing")
     }
+}
+
+/// The last sequence number the gateway sent, shared by the reader and the heartbeat.
+private final class SequenceNumber: Sendable {
+    let value = Mutex<Int?>(nil)
 }
