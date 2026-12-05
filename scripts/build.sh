@@ -20,5 +20,5 @@ xcodebuild \
     build
 
 app="$project_dir/build/Build/Products/Debug/AIStudio.app"
-bash "$project_dir/scripts/sign.sh" "$app"
+bash "$project_dir/scripts/sign.sh" "$app" --debuggable
 printf '\nApp: %s\n' "$app"

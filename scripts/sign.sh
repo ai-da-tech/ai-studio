@@ -1,6 +1,9 @@
 #!/bin/bash
 # Signs AI Studio with the stable "AI Studio Local Signing" certificate:
-#   bash scripts/sign.sh path/to/AIStudio.app
+#   bash scripts/sign.sh path/to/AIStudio.app [--debuggable]
+#
+# --debuggable (Debug builds) adds get-task-allow, without which the hardened runtime keeps a debugger
+# (LLDB from VS Code or Xcode) from attaching; release copies go without it.
 #
 # macOS keeps microphone and screen-recording permissions for an app whose signature it recognises.
 # An ad-hoc signature changes with every build, so permissions would reset after each build and update;
@@ -8,7 +11,8 @@
 # Create the keychain once with scripts/make-signing-identity.sh.
 set -euo pipefail
 
-app="${1:?Usage: scripts/sign.sh <AIStudio.app>}"
+app="${1:?Usage: scripts/sign.sh <AIStudio.app> [--debuggable]}"
+debuggable="${2:-}"
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
 keychain="${STUDIO_SIGNING_KEYCHAIN:-$HOME/Library/Application Support/AI Studio Signing/signing.keychain-db}"
 password="${STUDIO_SIGNING_KEYCHAIN_PASSWORD:-studio-local}"
@@ -25,7 +29,15 @@ if [ -z "$identity" ]; then
     exit 0
 fi
 
+entitlements="$project_dir/Config/AIStudio.entitlements"
+if [ "$debuggable" = "--debuggable" ]; then
+    debug_entitlements="$(mktemp -t ai-studio-entitlements).plist"
+    trap 'rm -f "$debug_entitlements"' EXIT
+    cp "$entitlements" "$debug_entitlements"
+    /usr/libexec/PlistBuddy -c "Add :com.apple.security.get-task-allow bool true" "$debug_entitlements"
+    entitlements="$debug_entitlements"
+fi
 codesign --force --sign "$identity" --keychain "$keychain" --options runtime --timestamp=none \
-    --entitlements "$project_dir/Config/AIStudio.entitlements" "$app"
+    --entitlements "$entitlements" "$app"
 codesign --verify --deep --strict "$app"
 printf 'Signature: AI Studio Local Signing (%s)\n' "$identity"
