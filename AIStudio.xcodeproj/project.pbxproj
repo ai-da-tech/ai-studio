@@ -16,6 +16,7 @@
 		AA00000000000000000000EA /* CodeEditing in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000EB /* CodeEditing */; };
 		AA0000000000000000000100 /* Terminals in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000101 /* Terminals */; };
 		AA0000000000000000000102 /* LocalInference in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000103 /* LocalInference */; };
+		AA0000000000000000000104 /* Messengers in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000105 /* Messengers */; };
 		AA00000000000000000000F0 /* Running in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000F1 /* Running */; };
 		AA00000000000000000000F2 /* Debugging in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000F3 /* Debugging */; };
 		AA00000000000000000000F4 /* AgentClients in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000F5 /* AgentClients */; };
@@ -57,6 +58,7 @@
 				AA00000000000000000000EA /* CodeEditing in Frameworks */,
 				AA0000000000000000000100 /* Terminals in Frameworks */,
 				AA0000000000000000000102 /* LocalInference in Frameworks */,
+				AA0000000000000000000104 /* Messengers in Frameworks */,
 				AA00000000000000000000F0 /* Running in Frameworks */,
 				AA00000000000000000000F2 /* Debugging in Frameworks */,
 				AA00000000000000000000F4 /* AgentClients in Frameworks */,
@@ -118,6 +120,7 @@
 				AA00000000000000000000EB /* CodeEditing */,
 				AA0000000000000000000101 /* Terminals */,
 				AA0000000000000000000103 /* LocalInference */,
+				AA0000000000000000000105 /* Messengers */,
 				AA00000000000000000000F1 /* Running */,
 				AA00000000000000000000F3 /* Debugging */,
 				AA00000000000000000000F5 /* AgentClients */,
@@ -343,6 +346,10 @@
 		AA0000000000000000000103 /* LocalInference */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LocalInference;
+		};
+		AA0000000000000000000105 /* Messengers */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Messengers;
 		};
 		AA00000000000000000000F1 /* Running */ = {
 			isa = XCSwiftPackageProductDependency;

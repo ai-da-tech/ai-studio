@@ -12310,6 +12310,126 @@
           }
         }
       }
+    },
+    "Telegram": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram"
+          }
+        }
+      }
+    },
+    "Bot token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен бота"
+          }
+        }
+      }
+    },
+    "Answer messages in Telegram": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отвечать на сообщения в Telegram"
+          }
+        }
+      }
+    },
+    "Bot": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бот"
+          }
+        }
+      }
+    },
+    "Make a bot with @BotFather in Telegram and paste the token it gives. AI Studio takes the bot’s messages while it runs and passes them to the default agent, a conversation per chat; /new in the chat starts a new one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создайте бота через @BotFather в Telegram и вставьте выданный токен. Пока AI Studio запущена, она принимает сообщения бота и передаёт их агенту по умолчанию, отдельный разговор на каждый чат; /new в чате начинает новый."
+          }
+        }
+      }
+    },
+    "Chat ids": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ID чатов"
+          }
+        }
+      }
+    },
+    "Declined: the agent only reads": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отклоняются: агент только читает"
+          }
+        }
+      }
+    },
+    "Asked for in the chat with Allow and Deny": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашиваются в чате кнопками «Allow» и «Deny»"
+          }
+        }
+      }
+    },
+    "Who may write": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто может писать"
+          }
+        }
+      }
+    },
+    "Only these chats reach the agent. Anyone else who writes to the bot is told their chat’s id, and shows up here to allow.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "До агента доходят только эти чаты. Остальным, кто пишет боту, он сообщает ID их чата, и они появляются здесь, чтобы их можно было разрешить."
+          }
+        }
+      }
+    },
+    "Off": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключен"
+          }
+        }
+      }
+    },
+    "Answering as %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отвечает как %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

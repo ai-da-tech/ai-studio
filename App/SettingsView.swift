@@ -14,6 +14,7 @@ struct SettingsView: View {
             Tab("Providers", systemImage: "cpu") { ModelSettings() }
             Tab("Memory", systemImage: "brain") { MemorySettings() }
             Tab("Skills", systemImage: "book.pages") { SkillsSettings() }
+            Tab("Telegram", systemImage: "paperplane") { TelegramSettings() }
             Tab("Editor", systemImage: "character.cursor.ibeam") { EditorSettingsView() }
             Tab("Appearance", systemImage: "paintpalette") { AppearanceSettings() }
         }

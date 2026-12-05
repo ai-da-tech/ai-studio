@@ -137,6 +137,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if UserDefaults.standard.bool(forKey: DockPresence.defaultsKey) { DockPresence.apply() }
         if AppTheme.current != .system { AppTheme.apply() }
         #if DEBUG
+        // A copy started for a screenshot leaves the real one's bot alone.
+        let isScreenshotCopy = UserDefaults.standard.bool(forKey: "StudioDemo") || UserDefaults.standard.string(forKey: "StudioSection") != nil
+        if !isScreenshotCopy { TelegramGatewayService.shared.restart() }
+        #else
+        TelegramGatewayService.shared.restart()
+        #endif
+        #if DEBUG
         // `-StudioAppearance light|dark` overrides the system appearance, to check both themes.
         switch UserDefaults.standard.string(forKey: "StudioAppearance") {
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
