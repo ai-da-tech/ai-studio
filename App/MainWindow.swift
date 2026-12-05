@@ -6,7 +6,7 @@ import SwiftUI
 /// A section of the main window. Projects and their tasks are listed after Inbox.
 /// Feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case inbox, feed, chats, calls, automations, agents, tools, sandboxes
+    case inbox, feed, chats, calls, automations, agents, tools, containers, sandboxes
 
     var id: Self { self }
 
@@ -15,7 +15,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     static var showsCalls: Bool { UserDefaults.standard.bool(forKey: "StudioCalls") }
 
     /// Sections the user works in, then sections that set AI Studio up.
-    static let setup: [Self] = [.automations, .agents, .tools, .sandboxes]
+    static let setup: [Self] = [.automations, .agents, .tools, .containers, .sandboxes]
 
     var title: LocalizedStringKey {
         switch self {
@@ -26,6 +26,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .automations: "Automations"
         case .agents: "Agents"
         case .tools: "Tools"
+        case .containers: "Containers"
         case .sandboxes: "Sandboxes"
         }
     }
@@ -40,6 +41,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .automations: "Automations"
         case .agents: "Agents"
         case .tools: "Tools"
+        case .containers: "Containers"
         case .sandboxes: "Sandboxes"
         }
     }
@@ -53,6 +55,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .automations: "clock.arrow.2.circlepath"
         case .agents: "person.2"
         case .tools: "wrench.and.screwdriver"
+        case .containers: "cube.box"
         case .sandboxes: "shippingbox"
         }
     }
@@ -270,6 +273,8 @@ struct MainWindow: View {
             AgentsPage()
         case .section(.tools):
             ToolsPage(projects: projects, workspaces: workspaces)
+        case .section(.containers):
+            ContainersPage()
         case .section(.sandboxes):
             SandboxesPage(projects: projects)
         case .section(.feed):

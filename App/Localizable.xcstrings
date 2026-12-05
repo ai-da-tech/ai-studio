@@ -12927,6 +12927,176 @@
           }
         }
       }
+    },
+    "Containers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнеры"
+          }
+        }
+      }
+    },
+    "Images": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Образы"
+          }
+        }
+      }
+    },
+    "Volumes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тома"
+          }
+        }
+      }
+    },
+    "Docker settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки Docker"
+          }
+        }
+      }
+    },
+    "Running · %lld of %lld containers up": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает · запущено %lld из %lld контейнеров"
+          }
+        }
+      }
+    },
+    "The Docker Engine isn’t set up yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок Docker ещё не настроен."
+          }
+        }
+      }
+    },
+    "The Docker Engine is stopped.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок Docker остановлен."
+          }
+        }
+      }
+    },
+    "No containers. Start some with docker run or docker compose up.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнеров нет. Запустите их через docker run или docker compose up."
+          }
+        }
+      }
+    },
+    "Remove image": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить образ"
+          }
+        }
+      }
+    },
+    "Remove volume": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить том"
+          }
+        }
+      }
+    },
+    "Other containers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остальные контейнеры"
+          }
+        }
+      }
+    },
+    "Restart": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перезапустить"
+          }
+        }
+      }
+    },
+    "Shell inside": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Терминал внутри"
+          }
+        }
+      }
+    },
+    "Logs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Логи"
+          }
+        }
+      }
+    },
+    "Copy ID": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать ID"
+          }
+        }
+      }
+    },
+    "The container stops and is deleted; its volumes stay.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнер будет остановлен и удалён; его тома останутся."
+          }
+        }
+      }
+    },
+    "No output.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вывода нет."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
