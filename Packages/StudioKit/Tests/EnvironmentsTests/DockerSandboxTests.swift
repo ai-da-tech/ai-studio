@@ -1,4 +1,5 @@
 @testable import Environments
+import BuiltinTools
 import Foundation
 import Store
 import Testing
@@ -119,4 +120,29 @@ func aProjectsSandboxComesWithItsKits() async throws {
         Issue.record(error)
     }
     try await sandbox.remove()
+}
+
+/// A kit's tag is the one `scripts/kit-tag.py` gives the workflow, and the workflow publishes every kit.
+@Test func publishedKitsAreTheOnesCarried() async throws {
+    let root = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardized
+    for kit in SandboxKits.all {
+        let result = try await ProcessRunner.run("/usr/bin/python3", [root.appending(path: "scripts/kit-tag.py").path(percentEncoded: false), kit.name], timeout: .seconds(30))
+        #expect(result.output.trimmingCharacters(in: .whitespacesAndNewlines) == SandboxKits.tag(kit), "\(kit.name)")
+    }
+    let go = try #require(SandboxKits.all.first { $0.name == "go" })
+    #expect(SandboxKits.reference(go) == "docker.io/aidatech/ai-studio-go:\(SandboxKits.tag(go))")
+    let workflow = try String(contentsOf: root.appending(path: ".github/workflows/kits.yml"), encoding: .utf8)
+    let matrix = workflow.split(separator: "\n").first { $0.contains("kit: [") }.map(String.init) ?? ""
+    #expect(matrix.contains("[" + SandboxKits.all.map(\.name).sorted().joined(separator: ", ") + "]"), "\(matrix)")
+}
+
+/// A published kit is downloaded; one that isn't is built from its files.
+@Test func aSandboxGetsPublishedKitsAndBuildsTheRest() async throws {
+    let kits = SandboxKits.all.filter { ["go", "node"].contains($0.name) }
+    let root = FileManager.default.temporaryDirectory.appending(path: "kits-\(UUID().uuidString.prefix(6))")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let sources = try await SandboxKits.sources(for: kits) { $0.name == "go" }
+    #expect(sources.count == 2)
+    #expect(sources[0] == SandboxKits.reference(kits[0]))
+    #expect(sources[1].hasSuffix("/AI Studio/kits/node/"))
 }

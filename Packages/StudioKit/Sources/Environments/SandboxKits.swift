@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// AI Studio's sbx kits (`kits/` in the repository): mixins that put a language's toolchain and debugger into a
@@ -57,6 +58,50 @@ public enum SandboxKits {
         for folder in folders { look(folder, depth: 2) }
         for kit in all where names.contains(kit.name) { names.formUnion(kit.needs) }
         return all.filter { names.contains($0.name) }
+    }
+
+    // MARK: Published kits
+
+    /// Where the kits are published, built for arm64 and amd64 (`.github/workflows/kits.yml`).
+    public static let registry = "docker.io/aidatech"
+
+    /// The tag a kit is published under: SHA-256 over its files as AI Studio carries them, as
+    /// `scripts/kit-tag.py` computes it for the workflow — so a changed kit is a new tag.
+    public static func tag(_ kit: Kit) -> String {
+        var hash = SHA256()
+        for (name, text) in (files[kit.name] ?? [:]).sorted(by: { $0.key < $1.key }) {
+            hash.update(data: Data(name.utf8) + Data([0]) + Data(text.utf8) + Data([0]))
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined().prefix(12).description
+    }
+
+    /// The published kit: `docker.io/aidatech/ai-studio-go:<tag>`.
+    public static func reference(_ kit: Kit) -> String {
+        "\(registry)/ai-studio-\(kit.name):\(tag(kit))"
+    }
+
+    /// Whether Docker Hub has this very kit; false when it can't be asked.
+    public static func isPublished(_ kit: Kit, session: URLSession = .shared) async -> Bool {
+        let namespace = registry.split(separator: "/").last.map(String.init) ?? ""
+        guard let url = URL(string: "https://hub.docker.com/v2/namespaces/\(namespace)/repositories/ai-studio-\(kit.name)/tags/\(tag(kit))") else { return false }
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.httpMethod = "GET"
+        guard let (_, response) = try? await session.data(for: request) else { return false }
+        return (response as? HTTPURLResponse)?.statusCode == 200
+    }
+
+    /// What `sbx create --kit` gets for each kit: the published one where Docker Hub has it, so the sandbox
+    /// downloads it built; otherwise its files, which sbx builds in its builder.
+    public static func sources(for kits: [Kit], published: @Sendable (Kit) async -> Bool = { await isPublished($0) }) async throws -> [String] {
+        var sources: [String] = []
+        for kit in kits {
+            if await published(kit) {
+                sources.append(reference(kit))
+            } else {
+                sources += try install([kit]).map { $0.path(percentEncoded: false) }
+            }
+        }
+        return sources
     }
 
     /// `~/Library/Application Support/AI Studio/kits`.

@@ -254,17 +254,28 @@ public struct ProjectSandbox: Sendable {
         }
         guard let main = folders.first else { throw DockerSandboxes.Failure(output: String(localized: "The project has no repository.")) }
         let isRepository = FileManager.default.fileExists(atPath: main.appending(path: ".git").path)
-        // The languages' toolchains and debuggers, by the project's files; sbx builds them the first time.
+        // The languages' toolchains and debuggers, by the project's files: downloaded built where they are
+        // published, else built by sbx the first time.
         let kits = SandboxKits.needed(in: folders)
-        let kitFolders = try SandboxKits.install(kits)
+        let kitSources = try await SandboxKits.sources(for: kits)
         progress(kits.isEmpty ? String(localized: "Creating the sandbox…")
                  : String(localized: "Creating the sandbox with \(kits.map(\.title).formatted(.list(type: .and)))… The first time takes a while."))
-        try await DockerSandboxes.checked(
-            ["create", "--name", name, "--no-progress"] + (isRepository ? ["--clone"] : [])
-                + kitFolders.flatMap { ["--kit", $0.path(percentEncoded: false)] } + [kit]
-                + folders.map { $0.path(percentEncoded: false) },
-            timeout: .seconds(3600)
-        )
+        func create(_ sources: [String]) async throws {
+            try await DockerSandboxes.checked(
+                ["create", "--name", name, "--no-progress"] + (isRepository ? ["--clone"] : [])
+                    + sources.flatMap { ["--kit", $0] } + [kit]
+                    + folders.map { $0.path(percentEncoded: false) },
+                timeout: .seconds(3600)
+            )
+        }
+        do {
+            try await create(kitSources)
+        } catch where kitSources.contains(where: { $0.hasPrefix(SandboxKits.registry) }) {
+            // A published kit that won't come (the registry unreachable, a source sbx doesn't allow): the kits'
+            // own files instead.
+            _ = try? await DockerSandboxes.run(["rm", "--force", name], timeout: .seconds(120))
+            try await create(try SandboxKits.install(kits).map { $0.path(percentEncoded: false) })
+        }
     }
 
     /// Runs `command` inside, starting the sandbox first if it is stopped.
