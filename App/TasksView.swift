@@ -79,7 +79,7 @@ struct TaskDetail: View {
             header
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             ChatView(session: session, agents: workspace.agents, showsFinishedTurns: false, send: { workspace.ask($0, about: task) }) {
-                TaskTimeline(task: task, entries: workspace.entries[task.id] ?? [], subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open) { addingSubtask = true }
+                TaskTimeline(task: task, entries: workspace.entries[task.id] ?? [], subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace) { addingSubtask = true }
             }
         }
         .onAppear {
@@ -324,6 +324,8 @@ private struct TaskTimeline: View {
     /// The task this one is a subtask of.
     var parent: ProjectTask?
     var open: (ProjectTask.ID) -> Void = { _ in }
+    /// Where checkpoints are brought back from; without it they aren't shown.
+    var workspace: TaskWorkspace?
     var addSubtask: () -> Void = {}
 
     var body: some View {
@@ -434,6 +436,10 @@ private struct TaskTimeline: View {
                     } note: {
                         ""
                     }
+                case .checkpoint(let trees):
+                    if let workspace {
+                        CheckpointRow(trees: trees, at: entry.at, workspace: workspace)
+                    }
                 case .trackerComment(_, let author, let text):
                     EventRow(symbol: "text.bubble", tint: .secondary, at: entry.at) {
                         Text("\(Text(verbatim: author.isEmpty ? String(localized: "Someone") : author).fontWeight(.semibold)) commented in the tracker")
@@ -527,6 +533,84 @@ struct KeptTurn: View {
 }
 
 /// A hand-off or a status change: a quiet row with an icon, what happened, a note and when.
+/// Files as they were before the next turn, with a way to bring them back after looking at what that changes.
+private struct CheckpointRow: View {
+    let trees: [String: String]
+    let at: Date
+    let workspace: TaskWorkspace
+    @State private var changes: [String]?
+    @State private var showsChanges = false
+    @State private var restoring = false
+    @State private var problem: String?
+
+    var body: some View {
+        EventRow(symbol: "clock.arrow.circlepath", tint: .secondary, at: at) {
+            HStack(spacing: 8) {
+                Text("Files kept before the next turn")
+                Button("Restore…") {
+                    changes = nil
+                    showsChanges = true
+                    Task { changes = await workspace.filesChanged(since: trees) }
+                }
+                .buttonStyle(.link)
+                .disabled(restoring)
+                .popover(isPresented: $showsChanges, arrowEdge: .bottom) { confirmation }
+            }
+        } note: {
+            problem ?? ""
+        }
+    }
+
+    private var confirmation: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let changes {
+                if changes.isEmpty {
+                    Text("The files are as they were then.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Bring the files back as they were before this turn? These changes made since will be lost:")
+                        .fixedSize(horizontal: false, vertical: true)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(changes, id: \.self) { line in
+                                Text(verbatim: line.replacingOccurrences(of: "\t", with: "  "))
+                                    .font(.callout.monospaced())
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 220)
+                    HStack {
+                        Spacer()
+                        Button("Cancel") { showsChanges = false }
+                            .keyboardShortcut(.cancelAction)
+                        Button("Restore Files", role: .destructive) {
+                            showsChanges = false
+                            restoring = true
+                            Task {
+                                do {
+                                    try await workspace.restore(trees)
+                                    problem = nil
+                                } catch {
+                                    problem = error.localizedDescription
+                                }
+                                restoring = false
+                            }
+                        }
+                        .keyboardShortcut(.defaultAction)
+                    }
+                }
+            } else {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(14)
+        .frame(width: 380)
+    }
+}
+
 private struct EventRow<Title: View>: View {
     let symbol: String
     let tint: Color

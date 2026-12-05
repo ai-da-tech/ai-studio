@@ -311,6 +311,7 @@ final class TaskWorkspace {
             return try await self.cliPlace(agent, note: note)
         }
         let taskID = task.id
+        session.checkpoint = { [weak self] in await self?.checkpoint(taskID) }
         session.briefing = { [weak self] in
             guard let self, let task = self.task(taskID) else { return nil }
             return task.briefing(projectName: self.project.name, entries: self.entries[taskID] ?? [])
@@ -363,6 +364,41 @@ final class TaskWorkspace {
             }
         }
         if !isWaiting, current.status == .waiting, sessions[task.id]?.isRunning == true { setStatus(.running, of: current) }
+    }
+
+    /// Writes each repository's working copy as a git tree before an agent's turn, kept on the task to bring back.
+    private func checkpoint(_ taskID: ProjectTask.ID) async {
+        let host = ProjectHosts.host(for: project)
+        var trees: [String: String] = [:]
+        for folder in ProjectHosts.folders(of: project) {
+            if let tree = await Checkpoints.snapshot(folder, on: host) { trees[folder] = tree }
+        }
+        guard !trees.isEmpty else { return }
+        // A turn that changed nothing leaves the same trees: the checkpoint before it already keeps them.
+        let last = (entries[taskID] ?? perform({ try $0.entries(of: taskID) }) ?? []).last { if case .checkpoint = $0.kind { true } else { false } }
+        if case .checkpoint(let kept)? = last?.kind, kept == trees { return }
+        perform { try $0.append(TaskEntry(taskID: taskID, kind: .checkpoint(trees: trees))) }
+    }
+
+    /// What bringing back a checkpoint would change, per repository: `git diff --name-status` lines.
+    func filesChanged(since trees: [String: String]) async -> [String] {
+        let host = ProjectHosts.host(for: project)
+        var lines: [String] = []
+        let many = trees.count > 1
+        for (folder, tree) in trees.sorted(by: { $0.key < $1.key }) {
+            let name = (folder as NSString).lastPathComponent
+            for line in await Checkpoints.changes(since: tree, in: folder, on: host) ?? [] {
+                lines.append(many ? name + ": " + line : line)
+            }
+        }
+        return lines
+    }
+
+    /// Puts the project's files back as a checkpoint kept them.
+    func restore(_ trees: [String: String]) async throws {
+        let host = ProjectHosts.host(for: project)
+        for (folder, tree) in trees { try await Checkpoints.restore(tree, in: folder, on: host) }
+        changes.refresh()
     }
 
     private func keep(_ turn: AgentSession.Turn, of taskID: ProjectTask.ID) {

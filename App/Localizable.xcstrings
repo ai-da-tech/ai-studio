@@ -12260,6 +12260,56 @@
           }
         }
       }
+    },
+    "Files kept before the next turn": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы сохранены перед следующим ходом"
+          }
+        }
+      }
+    },
+    "Restore…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть…"
+          }
+        }
+      }
+    },
+    "The files are as they were then.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы такие же, какими были тогда."
+          }
+        }
+      }
+    },
+    "Bring the files back as they were before this turn? These changes made since will be lost:": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть файлы к виду до этого хода? Изменения, сделанные после, пропадут:"
+          }
+        }
+      }
+    },
+    "Restore Files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть файлы"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

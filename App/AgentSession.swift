@@ -97,6 +97,8 @@ final class AgentSession {
     var skills: () async -> [Skill] = { await Skills.onMac() }
     /// The project's commands around tool calls; none outside projects.
     var hooks: () -> (any ToolHooks)? = { nil }
+    /// Keeps the project's files as they are, to bring back later; awaited before each turn starts.
+    var checkpoint: () async -> Void = {}
     private var task: Task<Void, Never>?
     /// The external agent's ACP session, kept between turns so it remembers them.
     private var external: (any CodingAgentSession)?
@@ -182,6 +184,7 @@ final class AgentSession {
         task = Task {
             var answered = ""
             var finished = false
+            await checkpoint()
             if loadedInstructions == nil {
                 let read = await instructions()
                 if generation == conversationGeneration { loadedInstructions = .some(read) }
@@ -394,6 +397,7 @@ final class AgentSession {
         let briefing = external == nil ? briefing() : nil
         task = Task {
             do {
+                await checkpoint()
                 let session = try await start()
                 external = session
                 externalAgentID = self.agent.id
