@@ -1,0 +1,62 @@
+import Environments
+import Observation
+import SwiftUI
+
+/// The project's repositories as the Git tab shows them: branches, the operation waiting and its conflicts.
+/// Everything runs through `GitRepository` on the project's host.
+@MainActor
+@Observable
+final class ProjectGit {
+    private(set) var roots: [String] = []
+    var root: String? {
+        didSet { if oldValue != root { Task { await refresh() } } }
+    }
+    private(set) var branches: [GitBranch] = []
+    private(set) var defaultBranch: String?
+    private(set) var state = GitState()
+    /// What is running now, as a title; nil when idle.
+    private(set) var busy: String?
+    var error: String?
+    /// Called after anything that changes the working copy, so the Changes panel reads it again.
+    var changed: () -> Void = {}
+    private var host: (any ProjectHost)?
+
+    var repository: GitRepository? {
+        guard let host, let root else { return nil }
+        return GitRepository(root: root, host: host)
+    }
+
+    var removable: [GitBranch] { GitRepository.removable(branches, defaultBranch: defaultBranch) }
+
+    func configure(host: any ProjectHost, roots: [String]) {
+        self.host = host
+        self.roots = roots
+        if root == nil || !roots.contains(root ?? "") { root = roots.first } else { Task { await refresh() } }
+    }
+
+    func refresh() async {
+        guard let repository else { return }
+        do {
+            async let branches = repository.branches()
+            async let state = repository.state()
+            self.branches = try await branches
+            self.state = try await state
+            defaultBranch = try? await repository.defaultBranch()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Runs `action` on the repository, then reads everything again; a failure shows in the tab.
+    func perform(_ title: String, _ action: @escaping @Sendable (GitRepository) async throws -> Void) {
+        guard let repository, busy == nil else { return }
+        busy = title
+        error = nil
+        Task {
+            do { try await action(repository) } catch { self.error = error.localizedDescription }
+            busy = nil
+            await refresh()
+            changed()
+        }
+    }
+}

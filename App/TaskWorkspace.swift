@@ -37,6 +37,8 @@ final class TaskWorkspace {
     let languages = ProjectLanguages()
     /// What has changed in its repositories, read again after each agent's turn.
     let changes = ProjectChanges()
+    /// Its repositories' branches and the merge or rebase waiting, for the Git tab.
+    let git = ProjectGit()
     private(set) var tasks: [ProjectTask] = []
     private(set) var entries: [ProjectTask.ID: [TaskEntry]] = [:]
     private(set) var errorMessage: String?

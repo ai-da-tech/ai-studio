@@ -1,0 +1,461 @@
+import Foundation
+
+/// A branch, local or a remote's, with what JetBrains' Branches popup tells about it.
+public struct GitBranch: Hashable, Sendable, Identifiable {
+    /// `feature/x`, or `origin/feature/x` for a remote's.
+    public let name: String
+    public let isRemote: Bool
+    public let isCurrent: Bool
+    /// The branch it tracks, `origin/feature/x`.
+    public let upstream: String?
+    public let ahead: Int
+    public let behind: Int
+    /// It tracked a branch the remote no longer has: usually merged and deleted there.
+    public let upstreamGone: Bool
+    public let commit: String
+    public let subject: String
+    public let date: Date
+    /// Its commits are all in the default branch.
+    public var isMerged = false
+
+    public var id: String { (isRemote ? "remotes/" : "heads/") + name }
+
+    /// For a remote's branch: the remote and the branch's name there.
+    public var remoteParts: (remote: String, branch: String)? {
+        guard isRemote, let slash = name.firstIndex(of: "/") else { return nil }
+        return (String(name[..<slash]), String(name[name.index(after: slash)...]))
+    }
+
+    public init(name: String, isRemote: Bool, isCurrent: Bool, upstream: String?, ahead: Int, behind: Int, upstreamGone: Bool,
+                commit: String, subject: String, date: Date, isMerged: Bool = false) {
+        self.name = name
+        self.isRemote = isRemote
+        self.isCurrent = isCurrent
+        self.upstream = upstream
+        self.ahead = ahead
+        self.behind = behind
+        self.upstreamGone = upstreamGone
+        self.commit = commit
+        self.subject = subject
+        self.date = date
+        self.isMerged = isMerged
+    }
+}
+
+/// A merge, rebase, cherry-pick or revert that stopped and waits: on conflicts, or on a commit to edit.
+public enum GitOperation: String, Sendable, Equatable {
+    case merge, rebase, cherryPick, revert
+
+    var command: String {
+        switch self {
+        case .merge: "merge"
+        case .rebase: "rebase"
+        case .cherryPick: "cherry-pick"
+        case .revert: "revert"
+        }
+    }
+
+    /// Only a rebase, a cherry-pick and a revert can leave out the commit they stopped on.
+    public var canSkip: Bool { self != .merge }
+}
+
+/// The side a conflict is settled for, named as JetBrains IDEs name them: Yours is what the user had — in a
+/// rebase, their commit being replayed — Theirs is what came in.
+public enum ConflictSide: Sendable {
+    case yours, theirs
+}
+
+/// A conflicted file's three versions and what is in the working copy now; nil where a side has no file (added
+/// on one side, deleted on the other).
+public struct ConflictVersions: Sendable, Equatable {
+    public let base: String?
+    public let yours: String?
+    public let theirs: String?
+    public let working: String?
+
+    public init(base: String?, yours: String?, theirs: String?, working: String?) {
+        self.base = base
+        self.yours = yours
+        self.theirs = theirs
+        self.working = working
+    }
+}
+
+/// Where the repository is: the operation waiting, the files in conflict and — in a rebase — which commit of
+/// how many it stopped on.
+public struct GitState: Sendable, Equatable {
+    public var branch: String?
+    public var operation: GitOperation?
+    public var conflicts: [String] = []
+    /// The commit a rebase stopped on, `3 of 7`, and its subject.
+    public var step: (done: Int, total: Int)?
+    public var stoppedSubject: String?
+    /// The branch or commit being rebased onto or merged in.
+    public var incoming: String?
+
+    public init(branch: String? = nil, operation: GitOperation? = nil, conflicts: [String] = []) {
+        self.branch = branch
+        self.operation = operation
+        self.conflicts = conflicts
+    }
+
+    public static func == (lhs: GitState, rhs: GitState) -> Bool {
+        lhs.branch == rhs.branch && lhs.operation == rhs.operation && lhs.conflicts == rhs.conflicts
+            && lhs.step?.done == rhs.step?.done && lhs.step?.total == rhs.step?.total
+            && lhs.stoppedSubject == rhs.stoppedSubject && lhs.incoming == rhs.incoming
+    }
+}
+
+/// A commit as the interactive rebase lists it.
+public struct GitCommit: Hashable, Sendable, Identifiable {
+    public let hash: String
+    public let subject: String
+    public let author: String
+    public let date: Date
+    public var id: String { hash }
+
+    public init(hash: String, subject: String, author: String, date: Date) {
+        self.hash = hash
+        self.subject = subject
+        self.author = author
+        self.date = date
+    }
+}
+
+/// What an interactive rebase does with a commit.
+public enum RebaseAction: String, Sendable, CaseIterable {
+    case pick, reword, squash, fixup, drop
+}
+
+/// A line of an interactive rebase's plan, oldest commit first.
+public struct RebaseStep: Hashable, Sendable, Identifiable {
+    public var commit: GitCommit
+    public var action: RebaseAction
+    /// The new message for `reword`.
+    public var message: String?
+    public var id: String { commit.hash }
+
+    public init(commit: GitCommit, action: RebaseAction = .pick, message: String? = nil) {
+        self.commit = commit
+        self.action = action
+        self.message = message
+    }
+}
+
+/// A repository on a project's host, worked with as JetBrains IDEs do: branches with what can go, checkout,
+/// merge and rebase that put local changes aside and back, the operation that stopped and its conflicts.
+/// Every command goes through the host it is given, so it works the same on this Mac, over SSH and in a sandbox.
+public struct GitRepository: Sendable {
+    public let root: String
+    let host: any ProjectHost
+
+    public init(root: String, host: any ProjectHost) {
+        self.root = root
+        self.host = host
+    }
+
+    // MARK: Branches
+
+    static let branchFormat = ["%(refname)", "%(HEAD)", "%(upstream:short)", "%(upstream:track,nobracket)", "%(objectname)",
+                               "%(committerdate:unix)", "%(subject)"].joined(separator: "%00")
+
+    /// Local and remote branches, the current first, then by their last commit, newest first; each marked
+    /// merged when the default branch has all its commits.
+    public func branches() async throws -> [GitBranch] {
+        let refs = try await git("for-each-ref --format=\(Shell.quote(Self.branchFormat)) refs/heads refs/remotes")
+        var branches = Self.parseBranches(refs)
+        if let base = try? await defaultBranch() {
+            let merged = Set(Self.lines((try? await git("branch -a --merged \(Shell.quote(base)) --format='%(refname)'")) ?? ""))
+            for index in branches.indices {
+                let ref = (branches[index].isRemote ? "refs/remotes/" : "refs/heads/") + branches[index].name
+                branches[index].isMerged = merged.contains(ref)
+            }
+        }
+        return branches.sorted { ($0.isCurrent ? 1 : 0, $0.date) > ($1.isCurrent ? 1 : 0, $1.date) }
+    }
+
+    /// The branch work merges into: the remote's HEAD (`origin/main`), else a local main or master.
+    public func defaultBranch() async throws -> String {
+        if let remote = try? await git("symbolic-ref -q --short refs/remotes/origin/HEAD"), !remote.isEmpty {
+            return remote.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        for name in ["main", "master", "develop"] where (try? await git("rev-parse -q --verify refs/heads/\(name)")) != nil {
+            return name
+        }
+        throw HostFailure(String(localized: "The repository has no main or master branch."))
+    }
+
+    /// Local branches that can go: merged into the default branch, or tracking one the remote deleted. Never the
+    /// current branch or the default one.
+    public static func removable(_ branches: [GitBranch], defaultBranch: String?) -> [GitBranch] {
+        let base = defaultBranch.map { $0.hasPrefix("origin/") ? String($0.dropFirst("origin/".count)) : $0 }
+        return branches.filter { branch in
+            !branch.isRemote && !branch.isCurrent && branch.name != base && branch.name != defaultBranch
+                && !["main", "master", "develop"].contains(branch.name) && (branch.isMerged || branch.upstreamGone)
+        }
+    }
+
+    /// Deletes local branches; `force` for ones with commits the default branch hasn't (a squash-merged branch
+    /// looks like that). Returns what wasn't deleted, with git's reason.
+    public func deleteBranches(_ names: [String], force: Bool) async -> [(name: String, error: String)] {
+        var failed: [(String, String)] = []
+        for name in names {
+            do { _ = try await git("branch \(force ? "-D" : "-d") -- \(Shell.quote(name))") } catch { failed.append((name, error.localizedDescription)) }
+        }
+        return failed
+    }
+
+    /// Deletes branches on their remote (`origin/feature/x`).
+    public func deleteRemoteBranches(_ names: [String]) async -> [(name: String, error: String)] {
+        var failed: [(String, String)] = []
+        for name in names {
+            guard let slash = name.firstIndex(of: "/") else { continue }
+            let remote = String(name[..<slash]), branch = String(name[name.index(after: slash)...])
+            do { _ = try await git("push \(Shell.quote(remote)) --delete \(Shell.quote(branch))", timeout: .seconds(120)) } catch { failed.append((name, error.localizedDescription)) }
+        }
+        return failed
+    }
+
+    /// Fetches every remote and forgets the branches they deleted.
+    public func fetch() async throws {
+        _ = try await git("fetch --all --prune", timeout: .seconds(300))
+    }
+
+    /// Checks a branch out; a remote's as a new local branch tracking it. Local changes that would be overwritten
+    /// are put aside and brought back (JetBrains' Smart Checkout).
+    public func checkout(_ branch: GitBranch) async throws {
+        let target = branch.remoteParts.map { "-b \(Shell.quote($0.branch)) --track \(Shell.quote(branch.name))" } ?? Shell.quote(branch.name)
+        if (try? await git("checkout \(target)")) != nil { return }
+        _ = try await git("stash push --include-untracked -m 'AI Studio: checkout \(branch.name)'")
+        do {
+            _ = try await git("checkout \(target)")
+        } catch {
+            _ = try? await git("stash pop")
+            throw error
+        }
+        _ = try await git("stash pop")
+    }
+
+    public func newBranch(_ name: String, from start: String?) async throws {
+        _ = try await git("checkout -b \(Shell.quote(name))\(start.map { " " + Shell.quote($0) } ?? "")")
+    }
+
+    public func rename(_ branch: String, to name: String) async throws {
+        _ = try await git("branch -m \(Shell.quote(branch)) \(Shell.quote(name))")
+    }
+
+    /// Rebases the current branch onto `onto`, local changes put aside and back. Stopping on conflicts isn't an
+    /// error: `state()` then says what waits.
+    public func rebase(onto: String) async throws {
+        try await stoppable("rebase --autostash \(Shell.quote(onto))")
+    }
+
+    /// Merges `branch` into the current one, local changes put aside and back.
+    public func merge(_ branch: String) async throws {
+        try await stoppable("merge --autostash --no-edit \(Shell.quote(branch))")
+    }
+
+    /// Pulls the current branch's upstream by rebasing on it (JetBrains' Update Project).
+    public func update(rebasing: Bool = true) async throws {
+        try await stoppable("pull --autostash \(rebasing ? "--rebase" : "--no-rebase --no-edit")", timeout: .seconds(300))
+    }
+
+    // MARK: The operation in progress
+
+    public func state() async throws -> GitState {
+        let script = [
+            "g=$(git rev-parse --git-dir) || exit 1",
+            "echo \"branch=$(git symbolic-ref -q --short HEAD)\"",
+            "for f in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD; do [ -e \"$g/$f\" ] && echo \"op=$f\"; done",
+            "[ -f \"$g/rebase-merge/msgnum\" ] && echo \"step=$(cat \"$g/rebase-merge/msgnum\")/$(cat \"$g/rebase-merge/end\")\"",
+            "[ -f \"$g/rebase-apply/next\" ] && echo \"step=$(cat \"$g/rebase-apply/next\")/$(cat \"$g/rebase-apply/last\")\"",
+            "[ -f \"$g/rebase-merge/head-name\" ] && echo \"rebasing=$(sed 's#^refs/heads/##' \"$g/rebase-merge/head-name\")\"",
+            "[ -f \"$g/rebase-merge/onto\" ] && echo \"onto=$(git name-rev --name-only --no-undefined --exclude='tags/*' $(cat \"$g/rebase-merge/onto\") 2>/dev/null || cut -c1-8 \"$g/rebase-merge/onto\")\"",
+            "[ -f \"$g/MERGE_HEAD\" ] && echo \"onto=$(git name-rev --name-only --no-undefined $(cat \"$g/MERGE_HEAD\") 2>/dev/null)\"",
+            "[ -f \"$g/rebase-merge/stopped-sha\" ] && echo \"stopped=$(git log -1 --format=%s $(cat \"$g/rebase-merge/stopped-sha\") 2>/dev/null)\"",
+            "echo '@@'",
+            "git diff --name-only -z --diff-filter=U",
+        ].joined(separator: "\n")
+        return Self.parseState(try await git(raw: script))
+    }
+
+    /// The three versions of a conflicted file and the working copy, with Yours and Theirs as JetBrains names
+    /// them: in a rebase git's `--theirs` is the user's commit being replayed.
+    public func versions(of path: String, during operation: GitOperation?) async -> ConflictVersions {
+        func stage(_ number: Int) async -> String? {
+            guard let result = try? await host.run("git show :\(number):\(Shell.quote(path))", in: root, timeout: .seconds(60)), result.status == 0 else { return nil }
+            return result.output
+        }
+        let base = await stage(1), ours = await stage(2), theirs = await stage(3)
+        let working = (try? await host.read((root as NSString).appendingPathComponent(path))).map { String(decoding: $0, as: UTF8.self) }
+        let swapped = operation == .rebase
+        return ConflictVersions(base: base, yours: swapped ? theirs : ours, theirs: swapped ? ours : theirs, working: working)
+    }
+
+    /// Settles a conflicted file with one side whole; a side that deleted the file deletes it.
+    public func accept(_ side: ConflictSide, for paths: [String], during operation: GitOperation?) async throws {
+        let gitSide = (side == .yours) != (operation == .rebase) ? "--ours" : "--theirs"
+        let stage = gitSide == "--ours" ? 2 : 3
+        for path in paths {
+            let quoted = Shell.quote(path)
+            _ = try await git(raw: "if git cat-file -e :\(stage):\(quoted) 2>/dev/null; then git checkout \(gitSide) -- \(quoted) && git add -- \(quoted); else git rm -q -- \(quoted); fi")
+        }
+    }
+
+    /// Writes the merged text the user settled on and marks the file resolved.
+    public func resolve(_ path: String, with text: String) async throws {
+        try await host.write(Data(text.utf8), to: (root as NSString).appendingPathComponent(path))
+        try await markResolved([path])
+    }
+
+    public func markResolved(_ paths: [String]) async throws {
+        _ = try await git("add -- \(paths.map(Shell.quote).joined(separator: " "))")
+    }
+
+    /// Goes on with the operation once its conflicts are settled, keeping the messages git proposes.
+    public func continueOperation(_ operation: GitOperation) async throws {
+        try await stoppable("-c core.editor=true \(operation.command) --continue")
+    }
+
+    public func skip(_ operation: GitOperation) async throws {
+        guard operation.canSkip else { return }
+        try await stoppable("\(operation.command) --skip")
+    }
+
+    public func abort(_ operation: GitOperation) async throws {
+        _ = try await git("\(operation.command) --abort")
+    }
+
+    // MARK: Interactive rebase
+
+    /// The current branch's commits not in `base`, oldest first, for an interactive rebase.
+    public func commits(since base: String, limit: Int = 200) async throws -> [GitCommit] {
+        let output = try await git("log --reverse --max-count=\(limit) --format='%H%x00%an%x00%ct%x00%s' \(Shell.quote(base))..HEAD")
+        return Self.parseCommits(output)
+    }
+
+    /// Runs an interactive rebase of the commits after `base` with the plan given: git's editor for the plan is
+    /// replaced by the plan written beforehand, rewording by amending the message, squashes keep both messages.
+    public func rebaseInteractively(onto base: String, plan: [RebaseStep]) async throws {
+        let folder = try await git(raw: "mktemp -d").trimmingCharacters(in: .whitespacesAndNewlines)
+        var messages: [String: String] = [:]
+        for step in plan where step.action == .reword {
+            let file = "\(folder)/\(step.commit.hash).msg"
+            try await host.write(Data((step.message ?? step.commit.subject).utf8), to: file)
+            messages[step.commit.hash] = file
+        }
+        let todo = folder + "/todo"
+        try await host.write(Data(Self.todo(plan, messages: messages).utf8), to: todo)
+        // The folder stays in the host's temporary folder: a rebase that stops on a conflict still needs the
+        // messages of the commits after it.
+        try await stoppable("-c core.editor=true rebase -i --autostash \(Shell.quote(base))", environment: "GIT_SEQUENCE_EDITOR=\(Shell.quote("cp " + Shell.quote(todo)))")
+    }
+
+    /// The plan as git's todo list: `reword` becomes a pick and an amend with the new message, so no editor opens.
+    static func todo(_ plan: [RebaseStep], messages: [String: String]) -> String {
+        var lines: [String] = []
+        for step in plan {
+            let subject = step.commit.subject.replacingOccurrences(of: "\n", with: " ")
+            switch step.action {
+            case .reword:
+                lines.append("pick \(step.commit.hash) \(subject)")
+                if let file = messages[step.commit.hash] { lines.append("exec git commit --amend --allow-empty -q -F \(Shell.quote(file))") }
+            default:
+                lines.append("\(step.action.rawValue) \(step.commit.hash) \(subject)")
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    // MARK: Running git
+
+    /// Runs a git command that may stop for the user (conflicts): a stop leaves the repository in an operation,
+    /// which isn't an error; anything else that fails is.
+    private func stoppable(_ arguments: String, environment: String = "", timeout: Duration = .seconds(120)) async throws {
+        let result = try await host.run("\(environment.isEmpty ? "" : environment + " ")GIT_EDITOR=true git \(arguments)", in: root, timeout: timeout)
+        guard result.status != 0 else { return }
+        if let state = try? await state(), state.operation != nil { return }
+        throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    @discardableResult
+    private func git(_ arguments: String, timeout: Duration = .seconds(60)) async throws -> String {
+        try await git(raw: "GIT_EDITOR=true GIT_TERMINAL_PROMPT=0 git \(arguments)", timeout: timeout)
+    }
+
+    @discardableResult
+    private func git(raw command: String, timeout: Duration = .seconds(60)) async throws -> String {
+        let result = try await host.run(command, in: root, timeout: timeout)
+        guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return result.output
+    }
+
+    // MARK: Parsing
+
+    static func lines(_ output: String) -> [String] {
+        output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// `for-each-ref` with `branchFormat`: a branch a line, its fields split by NUL; the remotes' `HEAD` left out.
+    static func parseBranches(_ output: String) -> [GitBranch] {
+        output.split(separator: "\n").compactMap { line in
+            let fields = line.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
+            guard fields.count >= 7 else { return nil }
+            let ref = fields[0]
+            let isRemote = ref.hasPrefix("refs/remotes/")
+            let name = String(ref.dropFirst(isRemote ? "refs/remotes/".count : "refs/heads/".count))
+            guard !(isRemote && name.hasSuffix("/HEAD")) else { return nil }
+            let track = fields[3]
+            func count(_ word: String) -> Int {
+                guard let range = track.range(of: word + " ") else { return 0 }
+                return Int(track[range.upperBound...].prefix { $0.isNumber }) ?? 0
+            }
+            return GitBranch(
+                name: name, isRemote: isRemote, isCurrent: fields[1] == "*", upstream: fields[2].isEmpty ? nil : fields[2],
+                ahead: count("ahead"), behind: count("behind"), upstreamGone: track == "gone",
+                commit: fields[4], subject: fields[6...].joined(separator: " "),
+                date: Date(timeIntervalSince1970: TimeInterval(fields[5]) ?? 0)
+            )
+        }
+    }
+
+    static func parseState(_ output: String) -> GitState {
+        let parts = output.components(separatedBy: "@@\n")
+        var state = GitState()
+        for line in parts[0].split(separator: "\n") {
+            guard let equals = line.firstIndex(of: "=") else { continue }
+            let key = line[..<equals], value = String(line[line.index(after: equals)...])
+            switch key {
+            case "branch": state.branch = value.isEmpty ? nil : value
+            case "op":
+                state.operation = switch value {
+                case "rebase-merge", "rebase-apply": .rebase
+                case "MERGE_HEAD": .merge
+                case "CHERRY_PICK_HEAD": .cherryPick
+                case "REVERT_HEAD": .revert
+                default: state.operation
+                }
+            case "step":
+                let numbers = value.split(separator: "/").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+                if numbers.count == 2 { state.step = (numbers[0], numbers[1]) }
+            case "rebasing": if state.branch == nil { state.branch = value }
+            case "onto": if !value.isEmpty { state.incoming = value }
+            case "stopped": if !value.isEmpty { state.stoppedSubject = value }
+            default: break
+            }
+        }
+        if parts.count > 1 {
+            state.conflicts = parts[1].split(separator: "\0").map(String.init).filter { !$0.isEmpty && $0 != "\n" }
+        }
+        return state
+    }
+
+    static func parseCommits(_ output: String) -> [GitCommit] {
+        output.split(separator: "\n").compactMap { line in
+            let fields = line.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
+            guard fields.count >= 4 else { return nil }
+            return GitCommit(hash: fields[0], subject: fields[3...].joined(separator: " "), author: fields[1],
+                             date: Date(timeIntervalSince1970: TimeInterval(fields[2]) ?? 0))
+        }
+    }
+}

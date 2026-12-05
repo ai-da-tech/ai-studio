@@ -101,6 +101,11 @@ struct ProjectView: View {
             #if DEBUG
             // `-StudioMode editor` opens in that mode, for screenshots.
             if let forced = UserDefaults.standard.string(forKey: "StudioMode").flatMap(Mode.init) { mode = forced }
+            // `-StudioGit YES` opens the Git tab, filling the page.
+            if UserDefaults.standard.bool(forKey: "StudioGit") {
+                workspace.runs.showGit()
+                workspace.runs.isMaximized = true
+            }
             // `-StudioNetwork YES` opens the sandbox's network window.
             if UserDefaults.standard.bool(forKey: "StudioNetwork") { showsNetwork = true }
             #endif
@@ -252,7 +257,9 @@ struct ProjectView: View {
                 .allowsHitTesting(!maximized)
             if workspace.runs.showsPanel {
                 if !maximized { BottomPanelHandle(height: $runPanelHeight) }
-                RunPanel(runs: workspace.runs, debugger: workspace.debugger)
+                RunPanel(runs: workspace.runs, debugger: workspace.debugger, git: workspace.git) { title, details in
+                    if let task = workspace.create(title: title, details: details) { taskID = task.id }
+                }
                     .frame(maxHeight: maximized ? .infinity : runPanelHeight)
                     .frame(height: maximized ? nil : runPanelHeight)
                     .transition(.move(edge: .bottom))
@@ -407,6 +414,9 @@ struct ProjectView: View {
             languages.folders = folders
             rootsError = nil
             workspace.changes.configure(host: host, roots: folders)
+            let changes = workspace.changes
+            workspace.git.changed = { [weak changes] in changes?.refresh() }
+            workspace.git.configure(host: host, roots: folders)
             await workspace.runs.reload(host: host, folders: folders)
             await workspace.debugger.reload(host: host, folders: folders, runs: workspace.runs.configurations)
             #if DEBUG
@@ -573,6 +583,21 @@ struct ProjectView: View {
                     .keyboardShortcut("`", modifiers: .control)
                     .help("Terminal (⌃`)")
                     .accessibilityLabel("Terminal")
+                    Button {
+                        withAnimation(.snappy) {
+                            if workspace.runs.showsPanel, workspace.runs.panelTab == .git {
+                                workspace.runs.showsPanel = false
+                            } else {
+                                workspace.runs.showGit()
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.triangle.branch")
+                            .foregroundStyle(workspace.runs.showsPanel && workspace.runs.panelTab == .git ? StudioColor.accent : .secondary)
+                    }
+                    .keyboardShortcut("9", modifiers: .command)
+                    .help("Git: branches, rebase and conflicts (⌘9)")
+                    .accessibilityLabel("Git")
                     Button(action: edit) {
                         Image(systemName: "slider.horizontal.3")
                     }

@@ -13257,6 +13257,916 @@
           }
         }
       }
+    },
+    "Abort": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прервать"
+          }
+        }
+      }
+    },
+    "Abort the %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прервать %@?"
+          }
+        }
+      }
+    },
+    "Abort…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прервать…"
+          }
+        }
+      }
+    },
+    "Accept Theirs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Принять их"
+          }
+        }
+      }
+    },
+    "Accept Theirs for the File": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Принять их для всего файла"
+          }
+        }
+      }
+    },
+    "Accept Yours": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Принять ваши"
+          }
+        }
+      }
+    },
+    "Accept Yours for the File": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Принять ваши для всего файла"
+          }
+        }
+      }
+    },
+    "Action": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действие"
+          }
+        }
+      }
+    },
+    "Base": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "База"
+          }
+        }
+      }
+    },
+    "Branches merged into %@ or whose remote branch was deleted. Branches with commits the default branch hasn’t are marked — squash-merged ones look like that too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ветки, слитые в %@, и ветки, чья ветка на remote удалена. Ветки с коммитами, которых нет в основной ветке, отмечены — так же выглядят и слитые через squash."
+          }
+        }
+      }
+    },
+    "Can Go (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Можно удалить (%lld)"
+          }
+        }
+      }
+    },
+    "Checkout": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkout"
+          }
+        }
+      }
+    },
+    "Choose All": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать все"
+          }
+        }
+      }
+    },
+    "Choose None": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снять выбор"
+          }
+        }
+      }
+    },
+    "Clean Up Branches": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистка веток"
+          }
+        }
+      }
+    },
+    "Clean Up…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить…"
+          }
+        }
+      }
+    },
+    "Commits of %@ since": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммиты %@ начиная с"
+          }
+        }
+      }
+    },
+    "Conflict %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конфликт %lld"
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжить"
+          }
+        }
+      }
+    },
+    "Date": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дата"
+          }
+        }
+      }
+    },
+    "Delete the branches that are merged or whose remote branch is gone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить слитые ветки и ветки, чьей ветки на remote больше нет"
+          }
+        }
+      }
+    },
+    "Drag commits to reorder them; the oldest is at the top. Squash and fixup join a commit to the one above it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перетаскивайте коммиты, чтобы изменить порядок; самый старый — сверху. Squash и fixup присоединяют коммит к тому, что над ним."
+          }
+        }
+      }
+    },
+    "Fetch every remote and forget the branches they deleted": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получить изменения со всех remote и забыть удалённые там ветки"
+          }
+        }
+      }
+    },
+    "Interactive Rebase": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Интерактивный rebase"
+          }
+        }
+      }
+    },
+    "Interactive Rebase: reorder, reword, squash and drop the branch's commits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Интерактивный rebase: переставить, переименовать, объединить и выбросить коммиты ветки"
+          }
+        }
+      }
+    },
+    "Interactively Rebase “%@” onto “%@”…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Интерактивный rebase «%1$@» на «%2$@»…"
+          }
+        }
+      }
+    },
+    "Last Commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последний коммит"
+          }
+        }
+      }
+    },
+    "Local": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальные"
+          }
+        }
+      }
+    },
+    "Merge “%@” into “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слить «%1$@» в «%2$@»"
+          }
+        }
+      }
+    },
+    "Merge…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слияние…"
+          }
+        }
+      }
+    },
+    "New Branch from %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая ветка от %@"
+          }
+        }
+      }
+    },
+    "New Branch from “%@”…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая ветка от «%@»…"
+          }
+        }
+      }
+    },
+    "New message": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новое сообщение"
+          }
+        }
+      }
+    },
+    "On the remote (merged)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На remote (слитые)"
+          }
+        }
+      }
+    },
+    "Rebase “%@” onto “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebase «%1$@» на «%2$@»"
+          }
+        }
+      }
+    },
+    "Remote": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote"
+          }
+        }
+      }
+    },
+    "Rename %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовать %@"
+          }
+        }
+      }
+    },
+    "Resolve with Agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Решить агентами"
+          }
+        }
+      }
+    },
+    "Save and Mark Resolved": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить и отметить решённым"
+          }
+        }
+      }
+    },
+    "Skip Commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пропустить коммит"
+          }
+        }
+      }
+    },
+    "Start Rebasing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начать rebase"
+          }
+        }
+      }
+    },
+    "Start a task for the agents to settle the conflicts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать задачу, в которой агенты разрешат конфликты"
+          }
+        }
+      }
+    },
+    "Take": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Взять"
+          }
+        }
+      }
+    },
+    "The branch goes back to how it was before; conflicts settled so far are thrown away.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ветка вернётся к прежнему состоянию; уже решённые конфликты будут потеряны."
+          }
+        }
+      }
+    },
+    "Theirs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Их"
+          }
+        }
+      }
+    },
+    "Theirs, then Yours": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Их, затем ваши"
+          }
+        }
+      }
+    },
+    "This file has no conflict blocks to show (binary, or deleted on one side). Take one side whole.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этом файле нет блоков конфликта (он двоичный или удалён с одной стороны). Возьмите одну сторону целиком."
+          }
+        }
+      }
+    },
+    "Update Project: rebase the branch on its upstream, local changes put aside and back": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Project: rebase ветки на её upstream, локальные изменения откладываются и возвращаются"
+          }
+        }
+      }
+    },
+    "Yours": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваши"
+          }
+        }
+      }
+    },
+    "Yours, then Theirs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваши, затем их"
+          }
+        }
+      }
+    },
+    "%lld of %lld settled": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Решено %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "merged": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "слита"
+          }
+        }
+      }
+    },
+    "not merged": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не слита"
+          }
+        }
+      }
+    },
+    "remote gone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "удалена на remote"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        }
+      }
+    },
+    "Delete %lld Branches": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить ветки: %lld"
+          }
+        }
+      }
+    },
+    "Delete on the Remote": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить на remote"
+          }
+        }
+      }
+    },
+    "Delete %lld Branches on the Remote": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить на remote ветки: %lld"
+          }
+        }
+      }
+    },
+    "Git": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git"
+          }
+        }
+      }
+    },
+    "Git: branches, rebase and conflicts (⌘9)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git: ветки, rebase и конфликты (⌘9)"
+          }
+        }
+      }
+    },
+    "Aborting…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прерываю…"
+          }
+        }
+      }
+    },
+    "Checking out %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключаюсь на %@…"
+          }
+        }
+      }
+    },
+    "Cherry-picking onto %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cherry-pick на %@"
+          }
+        }
+      }
+    },
+    "Continuing…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжаю…"
+          }
+        }
+      }
+    },
+    "Creating %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создаю %@…"
+          }
+        }
+      }
+    },
+    "Delete %lld Here and %lld on the Remote": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить %1$lld здесь и %2$lld на remote"
+          }
+        }
+      }
+    },
+    "Deleting branches…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаляю ветки…"
+          }
+        }
+      }
+    },
+    "Deleting on the remote…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаляю на remote…"
+          }
+        }
+      }
+    },
+    "Deleting…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаляю…"
+          }
+        }
+      }
+    },
+    "Fetching…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получаю изменения…"
+          }
+        }
+      }
+    },
+    "Git stopped a %@ on conflicts in %@. Settle them keeping what each side meant, mark each file resolved with git add, and don't continue or abort the %@ — I do that.\n\n%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git остановил %1$@ из-за конфликтов в %2$@. Разреши их, сохранив смысл обеих сторон, отметь каждый файл решённым через git add и не продолжай и не прерывай %3$@ — это сделаю я.\n\n%4$@"
+          }
+        }
+      }
+    },
+    "Merging %@ into %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слияние %1$@ в %2$@"
+          }
+        }
+      }
+    },
+    "Merging…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слияние…"
+          }
+        }
+      }
+    },
+    "Rebasing %@ onto %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebase %1$@ на %2$@"
+          }
+        }
+      }
+    },
+    "Rebasing…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebase…"
+          }
+        }
+      }
+    },
+    "Renaming %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовываю %@…"
+          }
+        }
+      }
+    },
+    "Resolve the %@ conflicts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить конфликты: %@"
+          }
+        }
+      }
+    },
+    "Reverting on %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert на %@"
+          }
+        }
+      }
+    },
+    "Saving %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохраняю %@…"
+          }
+        }
+      }
+    },
+    "Settling %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Решаю %@…"
+          }
+        }
+      }
+    },
+    "Skipping…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пропускаю…"
+          }
+        }
+      }
+    },
+    "The branch has no commits since %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В ветке нет коммитов после %@."
+          }
+        }
+      }
+    },
+    "The repository has no main or master branch.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В репозитории нет ветки main или master."
+          }
+        }
+      }
+    },
+    "Updating…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновляю…"
+          }
+        }
+      }
+    },
+    "%lld files in conflict": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "файлов в конфликте: %lld"
+          }
+        }
+      }
+    },
+    "cherry-pick": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cherry-pick"
+          }
+        }
+      }
+    },
+    "commit %lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "коммит %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "detached HEAD": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "detached HEAD"
+          }
+        }
+      }
+    },
+    "merge": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "слияние"
+          }
+        }
+      }
+    },
+    "rebase": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rebase"
+          }
+        }
+      }
+    },
+    "revert": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "revert"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
