@@ -26,7 +26,8 @@ struct TelegramSettings: View {
                 } else {
                     LabeledContent("Bot token") {
                         HStack {
-                            SecureField("123456:ABC…", text: $token)
+                            SecureField("Bot token", text: $token, prompt: Text(verbatim: "123456:ABC…"))
+                                .labelsHidden()
                                 .textFieldStyle(.roundedBorder)
                             Button("Save") {
                                 do {

@@ -370,7 +370,7 @@ private struct MissingKeyNote: View {
 
     var body: some View {
         if !provider.isReady {
-            Button { openSettings() } label: {
+            Button { SettingsPage.providers.open(with: openSettings) } label: {
                 Label("No key for \(provider.title) — Settings…", systemImage: "key")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(StudioColor.failure)
@@ -427,7 +427,7 @@ private struct AgentAndModelMenu: View {
                             Text(verbatim: ProviderSettings.model(for: kind))
                         }
                     }
-                    Button("Add a Key…", systemImage: "key") { openSettings() }
+                    Button("Add a Key…", systemImage: "key") { SettingsPage.providers.open(with: openSettings) }
                 }
             }
         } label: {

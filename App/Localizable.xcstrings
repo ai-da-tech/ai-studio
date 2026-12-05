@@ -122,7 +122,14 @@
       }
     },
     "AI Studio": {
-      "shouldTranslate": false
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio"
+          }
+        }
+      }
     },
     "No agents running": {
       "localizations": {
@@ -12427,6 +12434,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Отвечает как %@"
+          }
+        }
+      }
+    },
+    "Connections": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключения"
+          }
+        }
+      }
+    },
+    "Languages": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Языки"
+          }
+        }
+      }
+    },
+    "Updates": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновления"
+          }
+        }
+      }
+    },
+    "Project page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страница проекта"
+          }
+        }
+      }
+    },
+    "Also in the View menu and on the project’s bar.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Также в меню «Вид» и на панели проекта."
+          }
+        }
+      }
+    },
+    "Sandboxes and containers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песочницы и контейнеры"
+          }
+        }
+      }
+    },
+    "A project’s repositories, environment, agents, task sources and hooks are set in the project itself: Edit Project on its page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозитории, окружение, агенты, источники задач и хуки проекта настраиваются в самом проекте: «Изменить проект» на его странице."
           }
         }
       }

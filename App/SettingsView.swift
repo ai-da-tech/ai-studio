@@ -6,19 +6,102 @@ import LocalInference
 import StudioArt
 import SwiftUI
 
-/// Settings: the default model and the providers' keys, the editor, and how AI Studio looks. What agents may do
-/// without asking is on the Tools page; a project's task sources keep their keys beside them.
+/// Settings, as pages in groups down a sidebar: AI Studio itself, its agents, the code editor, connections.
+/// What agents may do without asking is on the Tools page; a project's own settings are in Edit Project.
 struct SettingsView: View {
+    @AppStorage(SettingsPage.key) private var page = SettingsPage.general
+
     var body: some View {
-        TabView {
-            Tab("Providers", systemImage: "cpu") { ModelSettings() }
-            Tab("Memory", systemImage: "brain") { MemorySettings() }
-            Tab("Skills", systemImage: "book.pages") { SkillsSettings() }
-            Tab("Telegram", systemImage: "paperplane") { TelegramSettings() }
-            Tab("Editor", systemImage: "character.cursor.ibeam") { EditorSettingsView() }
-            Tab("Appearance", systemImage: "paintpalette") { AppearanceSettings() }
+        NavigationSplitView {
+            List(selection: $page) {
+                ForEach(SettingsPage.Group.allCases, id: \.self) { group in
+                    Section(group.title) {
+                        ForEach(SettingsPage.allCases.filter { $0.group == group }) { page in
+                            Label(page.title, systemImage: page.symbol).tag(page)
+                        }
+                    }
+                }
+            }
+            .navigationSplitViewColumnWidth(190)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            Group {
+                switch page {
+                case .general: GeneralSettings()
+                case .projects: ProjectsSettings()
+                case .providers: ModelSettings()
+                case .memory: MemorySettings()
+                case .skills: SkillsSettings()
+                case .editor: EditorSettingsView()
+                case .languages: LanguageSettings()
+                case .telegram: TelegramSettings()
+                }
+            }
+            .navigationTitle(page.title)
         }
-        .frame(width: 600, height: 560)
+        .frame(width: 780, height: 600)
+    }
+}
+
+/// A page of Settings; the one shown last opens next time, and a button that sends the user to one sets it first.
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case general, projects, providers, memory, skills, editor, languages, telegram
+
+    static let key = "SettingsPage"
+    var id: String { rawValue }
+
+    enum Group: CaseIterable {
+        case app, agents, code, connections
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .app: "AI Studio"
+            case .agents: "Agents"
+            case .code: "Code"
+            case .connections: "Connections"
+            }
+        }
+    }
+
+    var group: Group {
+        switch self {
+        case .general, .projects: .app
+        case .providers, .memory, .skills: .agents
+        case .editor, .languages: .code
+        case .telegram: .connections
+        }
+    }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .general: "General"
+        case .projects: "Projects"
+        case .providers: "Providers"
+        case .memory: "Memory"
+        case .skills: "Skills"
+        case .editor: "Editor"
+        case .languages: "Languages"
+        case .telegram: "Telegram"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .projects: "folder"
+        case .providers: "cpu"
+        case .memory: "brain"
+        case .skills: "book.pages"
+        case .editor: "character.cursor.ibeam"
+        case .languages: "chevron.left.forwardslash.chevron.right"
+        case .telegram: "paperplane"
+        }
+    }
+
+    /// Opens Settings on this page.
+    @MainActor func open(with openSettings: OpenSettingsAction) {
+        UserDefaults.standard.set(rawValue, forKey: Self.key)
+        openSettings()
     }
 }
 
@@ -297,11 +380,10 @@ private struct ProviderKeyRow: View {
     }
 }
 
-/// The theme, and whether AI Studio has a Dock icon at all.
-private struct AppearanceSettings: View {
+/// AI Studio itself: how it looks, whether it has a Dock icon, and its updates.
+private struct GeneralSettings: View {
     @AppStorage(DockPresence.defaultsKey) private var hidesFromDock = false
     @AppStorage(SoftwareUpdate.automaticKey) private var checksForUpdates = true
-    @AppStorage(AppDelegate.stopsSandboxesOnQuitKey) private var stopsSandboxes = true
     @AppStorage(AppTheme.defaultsKey) private var theme = AppTheme.system.rawValue
 
     var body: some View {
@@ -315,7 +397,7 @@ private struct AppearanceSettings: View {
                 .pickerStyle(.segmented)
                 .onChange(of: theme) { AppTheme.apply() }
             } header: {
-                Text("Theme")
+                Text("Appearance")
             } footer: {
                 Text("The editor’s colours follow: JetBrains Light or Dark.")
             }
@@ -326,15 +408,49 @@ private struct AppearanceSettings: View {
                 Text("AI Studio stays in the menu bar; open its window from there.")
             }
             Section {
+                if let update = AppDelegate.current?.softwareUpdate { UpdateRow(update: update) }
+                Toggle("Check for updates automatically", isOn: $checksForUpdates)
+            } header: {
+                Text("Updates")
+            } footer: {
+                Text("Once a day, from AI Studio’s releases on GitHub. Nothing is installed until you say so, and only a release signed like this copy.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// How projects' pages are laid out, and what becomes of their sandboxes when AI Studio quits. A project's own
+/// settings — repositories, environment, team, task sources, hooks — are in its Edit Project.
+private struct ProjectsSettings: View {
+    @AppStorage(ProjectLayout.key) private var projectLayout = ProjectLayout.unified
+    @AppStorage(AppDelegate.stopsSandboxesOnQuitKey) private var stopsSandboxes = true
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Layout", selection: $projectLayout) {
+                    ForEach(ProjectLayout.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            } header: {
+                Text("Project page")
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(projectLayout.detail)
+                    Text("Also in the View menu and on the project’s bar.")
+                }
+            }
+            Section {
                 Toggle("Stop sandboxes when AI Studio quits", isOn: $stopsSandboxes)
+            } header: {
+                Text("Sandboxes and containers")
             } footer: {
                 Text("AI Studio’s Docker Sandboxes, sbx’s kit builder, its Apple containers and their image builder stop with it, so their virtual machines give back their memory. They keep their files and start again when a project needs them.")
             }
             Section {
-                Toggle("Check for updates automatically", isOn: $checksForUpdates)
-                if let update = AppDelegate.current?.softwareUpdate { UpdateRow(update: update) }
-            } footer: {
-                Text("Once a day, from AI Studio’s releases on GitHub. Nothing is installed until you say so, and only a release signed like this copy.")
+                Text("A project’s repositories, environment, agents, task sources and hooks are set in the project itself: Edit Project on its page.")
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -430,24 +546,12 @@ private struct EditorSettingsView: View {
     @AppStorage(EditorSettings.Key.showInvisibles) private var showInvisibles = false
     @AppStorage(EditorSettings.Key.columnGuide) private var columnGuide = EditorSettings.Defaults.columnGuide
     @AppStorage(EditorSettings.Key.bracketEmphasis) private var bracketEmphasis = EditorSettings.Defaults.bracketEmphasis
-    @AppStorage(ProjectDebugger.hotReloadOnSaveKey) private var hotReloadOnSave = true
-    @AppStorage(EditorSettings.Key.formatOnSave) private var formatOnSave = false
     @AppStorage(ExternalEditor.key) private var externalEditor = ""
-    @AppStorage(ProjectLayout.key) private var projectLayout = ProjectLayout.unified
     @State private var families: [String] = []
     @State private var editors: [ExternalEditor.App] = []
 
     var body: some View {
         Form {
-            Section("Project Page") {
-                Picker("Layout", selection: $projectLayout) {
-                    ForEach(ProjectLayout.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                Text(projectLayout.detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
             Section("Font") {
                 Picker("Font", selection: $fontName) {
                     Text("SF Mono (system)").tag("")
@@ -531,6 +635,30 @@ private struct EditorSettingsView: View {
                 Text("A button over each file and diff opens it there; editors with links open it at the line. Only the editors installed on this Mac are listed.")
             }
             Section {
+                Button("Restore Defaults") {
+                    for key in [EditorSettings.Key.fontName, EditorSettings.Key.fontSize, EditorSettings.Key.lineHeight, EditorSettings.Key.letterSpacing,
+                                EditorSettings.Key.tabWidth, EditorSettings.Key.indentWithTabs, EditorSettings.Key.wrapLines, EditorSettings.Key.showMinimap,
+                                EditorSettings.Key.showFolding, EditorSettings.Key.showInvisibles, EditorSettings.Key.columnGuide, EditorSettings.Key.bracketEmphasis] {
+                        UserDefaults.standard.removeObject(forKey: key)
+                    }
+                }
+            } footer: {
+                Text("Open files change at once.")
+            }
+        }
+        .formStyle(.grouped)
+        .task { families = EditorSettings.monospacedFamilies }
+    }
+}
+
+/// What comes from each language's tools: formatting through its server, Flutter's hot reload, diagrams.
+private struct LanguageSettings: View {
+    @AppStorage(ProjectDebugger.hotReloadOnSaveKey) private var hotReloadOnSave = true
+    @AppStorage(EditorSettings.Key.formatOnSave) private var formatOnSave = false
+
+    var body: some View {
+        Form {
+            Section {
                 Toggle("Format on save", isOn: $formatOnSave)
             } header: {
                 Text("Language servers")
@@ -551,19 +679,7 @@ private struct EditorSettingsView: View {
             } footer: {
                 Text("While a Flutter app is being debugged, saving a Dart file reloads it in the running app.")
             }
-            Section {
-                Button("Restore Defaults") {
-                    for key in [EditorSettings.Key.fontName, EditorSettings.Key.fontSize, EditorSettings.Key.lineHeight, EditorSettings.Key.letterSpacing,
-                                EditorSettings.Key.tabWidth, EditorSettings.Key.indentWithTabs, EditorSettings.Key.wrapLines, EditorSettings.Key.showMinimap,
-                                EditorSettings.Key.showFolding, EditorSettings.Key.showInvisibles, EditorSettings.Key.columnGuide, EditorSettings.Key.bracketEmphasis] {
-                        UserDefaults.standard.removeObject(forKey: key)
-                    }
-                }
-            } footer: {
-                Text("Open files change at once.")
-            }
         }
         .formStyle(.grouped)
-        .task { families = EditorSettings.monospacedFamilies }
     }
 }
