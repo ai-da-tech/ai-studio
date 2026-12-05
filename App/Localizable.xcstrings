@@ -11167,6 +11167,116 @@
           }
         }
       }
+    },
+    "%@ · This Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · этот Мак"
+          }
+        }
+      }
+    },
+    "Kill Terminal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершить терминал"
+          }
+        }
+      }
+    },
+    "Kill the terminal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершить терминал"
+          }
+        }
+      }
+    },
+    "Maximize the panel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Развернуть панель"
+          }
+        }
+      }
+    },
+    "New Terminal (%@); the arrow chooses another shell": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый терминал (%@); стрелка — выбрать другую оболочку"
+          }
+        }
+      }
+    },
+    "Rename": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовать"
+          }
+        }
+      }
+    },
+    "Rename Terminal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовать терминал"
+          }
+        }
+      }
+    },
+    "Rename…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовать…"
+          }
+        }
+      }
+    },
+    "Restore the panel's size": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть размер панели"
+          }
+        }
+      }
+    },
+    "bash · Container": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bash · контейнер"
+          }
+        }
+      }
+    },
+    "bash · Sandbox": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bash · песочница"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

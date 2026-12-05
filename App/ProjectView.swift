@@ -117,10 +117,18 @@ struct ProjectView: View {
         .task(id: project.id) {
             try? await Task.sleep(for: .milliseconds(500))
             if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.string(forKey: "StudioMode") == nil { taskID = workspace.tasks.first(where: { $0.assignee == "lead" })?.id }
-            // `-StudioTerminal YES` opens the Terminal tab with a shell.
+            // `-StudioTerminal YES` opens the Terminal tab with a shell; `-StudioTerminals <n>` with n shells of the
+            // offered kinds.
             if UserDefaults.standard.bool(forKey: "StudioTerminal") {
                 try? await Task.sleep(for: .seconds(1))
                 workspace.runs.showTerminal()
+                let profiles = workspace.runs.terminalProfiles
+                for index in 1..<max(1, UserDefaults.standard.integer(forKey: "StudioTerminals")) where !profiles.isEmpty {
+                    let profile = profiles[index % profiles.count]
+                    workspace.runs.terminals.open(name: profile.title, launch: profile.launch)
+                }
+                // `-StudioPanelMaximized YES`: the panel fills the page.
+                if UserDefaults.standard.bool(forKey: "StudioPanelMaximized") { workspace.runs.isMaximized = true }
             }
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = fileRoots.first {
                 treeSelection = root.appending(path: path)
@@ -235,12 +243,18 @@ struct ProjectView: View {
 
     /// The center with the run panel under it when it is shown.
     private var centerWithRuns: some View {
-        VStack(spacing: 0) {
+        let maximized = workspace.runs.showsPanel && workspace.runs.isMaximized
+        return VStack(spacing: 0) {
+            // Kept while the panel fills the page, so the open task and files keep their state.
             center
+                .frame(maxHeight: maximized ? 0 : .infinity)
+                .opacity(maximized ? 0 : 1)
+                .allowsHitTesting(!maximized)
             if workspace.runs.showsPanel {
-                BottomPanelHandle(height: $runPanelHeight)
+                if !maximized { BottomPanelHandle(height: $runPanelHeight) }
                 RunPanel(runs: workspace.runs, debugger: workspace.debugger)
-                    .frame(height: runPanelHeight)
+                    .frame(maxHeight: maximized ? .infinity : runPanelHeight)
+                    .frame(height: maximized ? nil : runPanelHeight)
                     .transition(.move(edge: .bottom))
             }
         }

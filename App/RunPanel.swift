@@ -117,7 +117,7 @@ struct RunPanel: View {
                 if runs.panelTab == .debug {
                     Spacer()
                 } else if runs.panelTab == .terminal {
-                    TerminalTabStrip(list: runs.terminals, newShell: { runs.openTerminal() }) { EmptyView() }
+                    TerminalControls(list: runs.terminals, profiles: runs.terminalProfiles)
                 } else {
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
@@ -144,9 +144,17 @@ struct RunPanel: View {
                         .padding(.leading, 10)
                 }
                 Button {
+                    withAnimation(.snappy) { runs.isMaximized.toggle() }
+                } label: {
+                    Image(systemName: runs.isMaximized ? "chevron.down.2" : "chevron.up.2")
+                }
+                .help(runs.isMaximized ? "Restore the panel's size" : "Maximize the panel")
+                .accessibilityLabel(runs.isMaximized ? "Restore the panel's size" : "Maximize the panel")
+                .padding(.leading, 12)
+                Button {
                     withAnimation(.snappy) { runs.showsPanel = false }
                 } label: {
-                    Image(systemName: "chevron.down")
+                    Image(systemName: "xmark")
                 }
                 .help("Hide the panel")
                 .accessibilityLabel("Hide the panel")
@@ -158,8 +166,8 @@ struct RunPanel: View {
             if runs.panelTab == .debug {
                 DebugPanel(debugger: debugger)
             } else if runs.panelTab == .terminal {
-                if let terminal = runs.terminals.shown {
-                    TerminalPane(session: terminal)
+                if !runs.terminals.sessions.isEmpty {
+                    TerminalArea(list: runs.terminals)
                 } else {
                     Button("Open a Terminal") { runs.openTerminal() }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

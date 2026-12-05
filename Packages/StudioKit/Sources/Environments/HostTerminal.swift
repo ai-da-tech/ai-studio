@@ -16,10 +16,23 @@ public enum HostTerminal {
         }
     }
 
-    /// The user's login shell on this Mac.
-    public static func local(in folder: String?) -> ProcessLaunch {
-        let shell = loginShell
+    /// A login shell on this Mac: the user's own unless another is named.
+    public static func local(in folder: String?, shell: String? = nil) -> ProcessLaunch {
+        let shell = shell ?? loginShell
         return ProcessLaunch(executable: shell, arguments: ["-l"], environment: ["SHELL": shell], directory: folder ?? NSHomeDirectory())
+    }
+
+    /// The shells this Mac offers (`/etc/shells` and Homebrew's), the user's own first, one of each name.
+    public static var localShells: [String] {
+        let listed = (try? String(contentsOfFile: "/etc/shells", encoding: .utf8))?.split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("/") } ?? []
+        let brew = ["fish", "nu", "bash", "zsh"].flatMap { ["/opt/homebrew/bin/\($0)", "/usr/local/bin/\($0)"] }
+        var seen = Set<String>()
+        return ([loginShell] + listed + brew).filter { path in
+            let name = (path as NSString).lastPathComponent
+            guard ["zsh", "bash", "fish", "nu"].contains(name), FileManager.default.isExecutableFile(atPath: path) else { return false }
+            return seen.insert(name).inserted
+        }
     }
 
     /// A shell on an SSH host, through the shared connection; the folder if it is there, else the home folder.
@@ -45,7 +58,7 @@ public enum HostTerminal {
     }
 
     /// The shell the user's account has, as Terminal starts it.
-    static var loginShell: String {
+    public static var loginShell: String {
         if let entry = getpwuid(getuid()), let shell = entry.pointee.pw_shell, let path = String(validatingCString: shell),
            FileManager.default.isExecutableFile(atPath: path) {
             return path

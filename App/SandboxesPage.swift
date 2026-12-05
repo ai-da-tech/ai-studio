@@ -313,14 +313,8 @@ struct SandboxesPage: View {
 
     private var terminals: some View {
         VStack(spacing: 0) {
-            TerminalTabStrip(list: model.terminals) {
-                Button {
-                    withAnimation(.snappy) { showsTerminals = false }
-                } label: {
-                    Image(systemName: "chevron.down")
-                }
-                .help("Hide the terminals; their shells keep running (⌘J)")
-                .accessibilityLabel("Hide the terminals")
+            HStack(spacing: 0) {
+                TerminalControls(list: model.terminals, profiles: [])
                 Button {
                     for session in model.terminals.sessions { model.terminals.close(session) }
                 } label: {
@@ -328,13 +322,20 @@ struct SandboxesPage: View {
                 }
                 .help("Close every terminal")
                 .accessibilityLabel("Close every terminal")
+                .padding(.leading, 12)
+                Button {
+                    withAnimation(.snappy) { showsTerminals = false }
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .help("Hide the terminals; their shells keep running (⌘J)")
+                .accessibilityLabel("Hide the terminals")
                 .padding(.horizontal, 12)
             }
+            .buttonStyle(.borderless)
             .frame(height: 30)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            if let session = model.terminals.shown {
-                TerminalPane(session: session)
-            }
+            TerminalArea(list: model.terminals)
         }
         .background(.quaternary.opacity(0.15))
     }

@@ -15,7 +15,11 @@ final class ProjectRuns {
     private(set) var isLoading = false
     private(set) var sessions: [RunSession] = []
     var shownSessionID: RunSession.ID?
-    var showsPanel = false
+    var showsPanel = false {
+        didSet { if !showsPanel { isMaximized = false } }
+    }
+    /// The panel filling the page, over the task and the files.
+    var isMaximized = false
     /// What the bottom panel shows: runs, the debugger or terminals.
     enum PanelTab: Hashable { case run, debug, terminal }
     var panelTab = PanelTab.run
@@ -91,11 +95,36 @@ final class ProjectRuns {
         terminalFolder = ProjectHosts.folders(of: project).first
     }
 
+    /// What a new terminal can be: a shell on the project's host first, then the other shells of this Mac — in the
+    /// project's folder when it is on this Mac, in the home folder otherwise.
+    var terminalProfiles: [TerminalProfile] {
+        let folder = terminalFolder
+        var profiles: [TerminalProfile] = []
+        let isLocal = terminalHost is LocalHost
+        switch terminalHost {
+        case let remote as SSHHost:
+            profiles.append(TerminalProfile(id: "ssh", title: "ssh · \(remote.host)", symbol: "network", launch: HostTerminal.ssh(remote, in: folder)))
+        case let sandbox as SandboxHost:
+            profiles.append(TerminalProfile(id: "sandbox", title: String(localized: "bash · Sandbox"), symbol: "shippingbox",
+                                            launch: HostTerminal.sandbox(sandbox.name, in: folder)))
+        case let container as ContainerHost:
+            profiles.append(TerminalProfile(id: "container", title: String(localized: "bash · Container"), symbol: "cube",
+                                            launch: HostTerminal.container(container.name, in: folder)))
+        default:
+            break
+        }
+        for shell in HostTerminal.localShells {
+            let name = (shell as NSString).lastPathComponent
+            profiles.append(TerminalProfile(id: shell, title: isLocal ? name : String(localized: "\(name) · This Mac"), symbol: "terminal",
+                                            launch: HostTerminal.local(in: isLocal ? folder : nil, shell: shell)))
+        }
+        return profiles
+    }
+
     /// Opens another shell on the project's host.
     func openTerminal() {
-        let folder = terminalFolder
-        guard let launch = HostTerminal.shell(on: terminalHost, in: folder) else { return }
-        terminals.open(name: folder.map { ($0 as NSString).lastPathComponent } ?? String(localized: "Terminal"), launch: launch)
+        guard let profile = terminalProfiles.first else { return }
+        terminals.open(name: profile.title, launch: profile.launch)
     }
 
     func close(_ session: RunSession) {
