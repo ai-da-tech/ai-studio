@@ -62,9 +62,66 @@ public enum ProjectEntries {
                 let shown = project.place.isEmpty ? relative : (project.place as NSString).appendingPathComponent(relative)
                 configurations.append(configuration.named("\(project.source.title): \(shown)"))
             }
+            guard project.source == .python else { continue }
+            for relative in pythonWebFiles {
+                let path = (project.folder as NSString).appendingPathComponent(relative)
+                guard let data = try? await host.read(path),
+                      let web = pythonWebApp(relative, text: String(decoding: data, as: UTF8.self), folder: project.folder) else { continue }
+                let shown = project.place.isEmpty ? relative : (project.place as NSString).appendingPathComponent(relative)
+                let name = "Python: \(shown) (\(web.framework))"
+                var fields = web.fields
+                fields["name"] = .string(name)
+                configurations.append(DebugConfiguration(name: name, type: "python", request: "launch", arguments: .object(fields),
+                                                         workspace: project.folder, prepare: pythonEnvironment))
+            }
         }
         return configurations
     }
+
+    /// Where a Python web app is usually made, relative to its project's folder.
+    static let pythonWebFiles = ["main.py", "app.py", "app/main.py", "src/main.py", "asgi.py", "wsgi.py", "manage.py"]
+
+    /// A Python web app as VS Code's Python extension debugs one: FastAPI or Starlette under uvicorn, Flask under
+    /// its own server, Django's `manage.py runserver` — reloaders off, so breakpoints are in the process debugged.
+    static func pythonWebApp(_ relative: String, text: String, folder: String) -> (framework: String, fields: [String: JSONValue])? {
+        let common: [String: JSONValue] = ["type": .string("python"), "request": .string("launch"), "cwd": .string(folder),
+                                           "console": .string("internalConsole"), "justMyCode": .bool(true)]
+        if (relative as NSString).lastPathComponent == "manage.py" {
+            guard text.contains("django") else { return nil }
+            return ("Django", common.merging(["program": .string((folder as NSString).appendingPathComponent(relative)),
+                                              "args": .array([.string("runserver"), .string("--noreload")]), "django": .bool(true)]) { $1 })
+        }
+        let module = String(relative.dropLast(3)).replacingOccurrences(of: "/", with: ".")
+        // A top-level `app = FastAPI(…)`, or `app = create_app()` in a file that makes one.
+        let assignments = text.split(separator: "\n").compactMap { line -> (name: String, call: String)? in
+            guard let match = line.wholeMatch(of: /([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*[A-Za-z_.]+\s*)?=\s*([A-Za-z_][A-Za-z0-9_.]*)\(.*/) else { return nil }
+            return (String(match.1), String(match.2))
+        }
+        let asgi = ["FastAPI", "fastapi.FastAPI", "Starlette", "Litestar"]
+        if asgi.contains(where: { text.contains("\($0)(") }),
+           let app = assignments.first(where: { asgi.contains($0.call) || ["create_app", "get_app", "make_app", "build_app"].contains($0.call) }) {
+            let framework = text.contains("FastAPI(") ? "FastAPI" : text.contains("Litestar(") ? "Litestar" : "Starlette"
+            return (framework, common.merging(["module": .string("uvicorn"), "args": .array([.string("\(module):\(app.name)")]), "jinja": .bool(true)]) { $1 })
+        }
+        if text.contains("Flask("), let app = assignments.first(where: { $0.call == "Flask" || $0.call == "flask.Flask" || $0.call == "create_app" }) {
+            return ("Flask", common.merging(["module": .string("flask"),
+                                             "args": .array([.string("--app"), .string("\(module):\(app.name)"), .string("run"), .string("--no-debugger"), .string("--no-reload")]),
+                                             "jinja": .bool(true)]) { $1 })
+        }
+        return nil
+    }
+
+    /// Before a Python web app's first debug: without a virtual environment above it, one is made in `.venv` from
+    /// `requirements.txt`, as VS Code offers to — with the Python the project names (`.python-version`, or its
+    /// Dockerfile's `FROM python:3.12`), through uv when that Python isn't installed, else the newest there is.
+    static let pythonEnvironment = [
+        "( d=$(pwd); found=; while [ \"$d\" != / ]; do for v in .venv venv; do if [ -x \"$d/$v/bin/python\" ]; then found=1; fi; done; [ -n \"$found\" ] && break; d=$(dirname \"$d\"); done",
+        "if [ -z \"$found\" ] && [ -f requirements.txt ]; then want=$(head -1 .python-version 2>/dev/null | grep -oE '^[0-9]+[.][0-9]+'); [ -n \"$want\" ] || want=$(grep -ohE '^(FROM|ARG) .*python:[0-9]+[.][0-9]+' Dockerfile 2>/dev/null | head -1 | grep -oE 'python:[0-9]+[.][0-9]+' | cut -d: -f2)",
+        "py=; if [ -n \"$want\" ] && command -v python$want >/dev/null 2>&1; then py=python$want; fi",
+        "if [ -z \"$py\" ] && [ -n \"$want\" ] && command -v uv >/dev/null 2>&1; then echo \"Making .venv with Python $want (uv) from requirements.txt…\"; { uv venv --quiet --python \"$want\" .venv && uv pip install --quiet --python .venv/bin/python -r requirements.txt; } || { rm -rf .venv; exit 1; }; exit 0; fi",
+        "if [ -z \"$py\" ]; then py=python3; for p in python3.14 python3.13 python3.12 python3.11 python3.10; do if command -v $p >/dev/null 2>&1; then py=$p; break; fi; done; fi",
+        "echo \"Making .venv with $py from requirements.txt…\"; { \"$py\" -m venv .venv && .venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements.txt; } || { rm -rf .venv; exit 1; }; fi )",
+    ].joined(separator: "; ")
 }
 
 extension DebugConfiguration {

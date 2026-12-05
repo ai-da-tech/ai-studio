@@ -5,7 +5,7 @@ import Foundation
 /// scripts, and the usual commands of the languages whose project files it has.
 public enum RunDiscovery {
     /// File names that say what can run where they are.
-    static let markers = ["Makefile", "makefile", "GNUmakefile", "package.json", "go.mod", "Cargo.toml", "pubspec.yaml", "Package.swift", "pyproject.toml", "*.csproj"]
+    static let markers = ["Makefile", "makefile", "GNUmakefile", "package.json", "go.mod", "Cargo.toml", "pubspec.yaml", "Package.swift", "pyproject.toml", "requirements.txt", "*.csproj"]
     /// Folders not searched: dependencies and build output.
     static let skipped = ["node_modules", ".git", "build", ".build", ".dart_tool", "Pods", "vendor", "target", "dist", "DerivedData", ".venv", "venv", "__pycache__"]
 
@@ -65,6 +65,9 @@ public enum RunDiscovery {
             return [make("swift build", .swift, "swift build"), make("swift test", .swift, "swift test")]
         case "pyproject.toml":
             return [make("pytest", .python, "python3 -m pytest")]
+        case "requirements.txt":
+            // A project without pyproject.toml, such as a service deployed from requirements.txt.
+            return siblings.contains("pyproject.toml") ? [] : [make("pytest", .python, "python3 -m pytest")]
         case let name where name.hasSuffix(".csproj"):
             return [make("dotnet run (\(name))", .dotnet, "dotnet run --project \(RunConfiguration.quote(name))"), make("dotnet test (\(name))", .dotnet, "dotnet test \(RunConfiguration.quote(name))")]
         default:
