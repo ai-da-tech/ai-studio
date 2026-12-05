@@ -69,7 +69,7 @@ public enum RunDiscovery {
             // A project without pyproject.toml, such as a service deployed from requirements.txt.
             return siblings.contains("pyproject.toml") ? [] : [make("pytest", .python, "python3 -m pytest")]
         case let name where name.hasSuffix(".csproj"):
-            return [make("dotnet run (\(name))", .dotnet, "dotnet run --project \(RunConfiguration.quote(name))"), make("dotnet test (\(name))", .dotnet, "dotnet test \(RunConfiguration.quote(name))")]
+            return [make("dotnet run (\(name))", .dotnet, "DOTNET_ROLL_FORWARD=${DOTNET_ROLL_FORWARD:-Major} dotnet run --project \(RunConfiguration.quote(name))"), make("dotnet test (\(name))", .dotnet, "DOTNET_ROLL_FORWARD=${DOTNET_ROLL_FORWARD:-Major} dotnet test \(RunConfiguration.quote(name))")]
         default:
             return []
         }

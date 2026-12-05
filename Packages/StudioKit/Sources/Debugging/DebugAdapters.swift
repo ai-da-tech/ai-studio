@@ -195,6 +195,9 @@ public enum NetCoreDbg {
             "'\(archive.platform)') file=\(archive.file); sum=\(archive.sha256);;"
         }.joined(separator: " ")
         let script = [
+            // A program built for a .NET that isn't installed (net9.0 beside .NET 10 only) runs on the next major
+            // one instead of failing to start; with its own version present nothing changes.
+            "export DOTNET_ROLL_FORWARD=\"${DOTNET_ROLL_FORWARD:-Major}\"",
             "if command -v netcoredbg >/dev/null; then exec netcoredbg --interpreter=vscode; fi",
             "dir=\(folder)",
             "if [ ! -x \"$dir/netcoredbg/netcoredbg\" ]; then",

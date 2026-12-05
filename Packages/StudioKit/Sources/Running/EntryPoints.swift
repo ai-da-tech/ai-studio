@@ -410,6 +410,8 @@ extension EntryPoint {
             "d=$(pwd); proj=",
             "while [ \"$d\" != / ]; do proj=$(ls \"$d\"/*.csproj 2>/dev/null | head -1); [ -n \"$proj\" ] && break; d=$(dirname \"$d\"); done",
             "[ -n \"$proj\" ] || { echo 'No .csproj above this file.' >&2; exit 1; }",
+            // A project built for a .NET that isn't installed runs on the next major one instead of failing.
+            "export DOTNET_ROLL_FORWARD=\"${DOTNET_ROLL_FORWARD:-Major}\"",
             command,
         ].joined(separator: "; ")
     }
