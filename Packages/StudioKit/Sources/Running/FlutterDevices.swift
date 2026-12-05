@@ -42,8 +42,19 @@ public enum FlutterDevices {
     public static func devices(in folder: String, on host: any ProjectHost) async throws -> [Device] {
         let result = try await host.run("flutter devices --machine 2>/dev/null", in: folder, timeout: .seconds(90))
         guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        return parseDevices(result.output)
+        let devices = parseDevices(result.output)
+        guard !(host is LocalHost), !devices.contains(where: { $0.platform.hasPrefix("web") }) else { return devices }
+        // A sandbox or container has no browser: its web apps debug in Chrome on this Mac, or in the Chromium
+        // kit's browser there, through the debugger's bridge.
+        let chromium = try? await host.run("test -x \(bridgedChromium)", in: "/", timeout: .seconds(20))
+        return devices + [Device(id: macChromeDevice, name: String(localized: "Chrome on this Mac"), platform: "web-javascript", isEmulator: false)]
+            + (chromium?.status == 0 ? [Device(id: hostChromiumDevice, name: String(localized: "Chromium here, shown on this Mac"), platform: "web-javascript", isEmulator: false)] : [])
     }
+
+    /// The bridged browsers' ids, as the debugger knows them.
+    public static let macChromeDevice = "ai-studio-mac-chrome"
+    public static let hostChromiumDevice = "ai-studio-host-chromium"
+    static let bridgedChromium = "/usr/local/lib/ai-studio/chromium/chrome"
 
     /// The device an app goes to when none was chosen, as VS Code picks one: among those connected, one of a
     /// platform the app is made for (its `macos`, `ios`, `android`, `web`, `linux` folders) — this Mac's desktop

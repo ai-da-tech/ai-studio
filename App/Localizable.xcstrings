@@ -11650,6 +11650,96 @@
     },
     "PlantUML": {
       "shouldTranslate": false
+    },
+    "Chrome on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome на этом Маке"
+          }
+        }
+      }
+    },
+    "Chromium here, shown on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium здесь, показ на этом Маке"
+          }
+        }
+      }
+    },
+    "The browser bridge couldn’t find the home folder there.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мост браузера не нашёл там домашнюю папку."
+          }
+        }
+      }
+    },
+    "There is no Chromium there: recreate the sandbox so it gets AI Studio’s Chromium kit, or debug in Chrome on this Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Там нет Chromium: пересоздайте песочницу, чтобы она получила кит Chromium от AI Studio, или отлаживайте в Chrome на этом Маке."
+          }
+        }
+      }
+    },
+    "The browser bridge stopped at once; is Dart there?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мост браузера сразу остановился; есть ли там Dart?"
+          }
+        }
+      }
+    },
+    "The browser bridge didn’t start in two minutes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мост браузера не запустился за две минуты."
+          }
+        }
+      }
+    },
+    "Port %lld is taken on this Mac, so the app can’t be shown here: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порт %lld на этом Маке занят, поэтому приложение здесь не показать: %@"
+          }
+        }
+      }
+    },
+    "There is no Chrome on this Mac: install Google Chrome, or set CHROME_EXECUTABLE to another Chromium browser.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом Маке нет Chrome: установите Google Chrome или укажите в CHROME_EXECUTABLE другой браузер на Chromium."
+          }
+        }
+      }
+    },
+    "Chrome on this Mac stopped: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome на этом Маке остановился: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

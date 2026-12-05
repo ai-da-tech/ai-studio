@@ -26,6 +26,7 @@ import Testing
         if host is SandboxHost {
             print("== brought: \(await WorkspaceSettings.bring(folders, to: host))")
             print("== private Go modules: \(await GoPrivateModules.bring(to: host))")
+            print("== pub git packages: \(await PubGitPackages.bring(folders, to: host))")
         }
         var configurations: [DebugConfiguration] = []
         for folder in folders {
@@ -61,6 +62,7 @@ import Testing
         var thread: Int?
         var output = ""
         for await event in session.events {
+            if Self.environment["STUDIO_DEBUG_VERBOSE"] != nil { print("== event \(event.name): \(String(describing: event.body).prefix(600))") }
             if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
             if event.name == "stopped", event.body["reason"]?.stringValue != "entry" {
                 thread = event.body["threadId"]?.intValue

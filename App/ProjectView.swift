@@ -397,7 +397,11 @@ struct ProjectView: View {
             if host is SandboxHost || host is ContainerHost {
                 await WorkspaceSettings.bring(folders, to: host)
                 // Go's private modules as this Mac downloaded them, in the background: the first build there needs them.
-                Task.detached { await GoPrivateModules.bring(to: host) }
+                let repositories = folders
+                Task.detached {
+                    await GoPrivateModules.bring(to: host)
+                    await PubGitPackages.bring(repositories, to: host)
+                }
             }
             fileRoots = folders.map { URL(filePath: $0, directoryHint: .isDirectory) }
             languages.folders = folders

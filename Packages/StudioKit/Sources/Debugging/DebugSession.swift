@@ -150,6 +150,14 @@ public actor DebugSession {
             serverLog = output.isEmpty || output.hasSuffix("\n") ? output : output + "\n"
             configuration = configuration.filled(fromPrepared: built.output)
         }
+        // A Flutter web app where there's no browser: Chrome on this Mac, or the host's Chromium, through a bridge.
+        var bridge: BrowserBridge?
+        if !onMac, let mode = BrowserBridge.mode(for: configuration) {
+            let started = try await BrowserBridge.start(on: host, mode: mode)
+            bridge = started
+            configuration = configuration.throughBridge(chrome: started.wrapper)
+        }
+        configuration = configuration.forFlutterAdapter()
         var background: RunningCommand?
         var opened: (any DAPChannel)?
         var reconnect: (@Sendable () async throws -> any DAPChannel)?
@@ -217,15 +225,17 @@ public actor DebugSession {
                 serverLog += said.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix("@ai-studio:") }.joined(separator: "\n")
             }
         } catch {
+            bridge?.stop()
             background?.stop()
             server?.stop()
             await languageServer?.stop()
             opened?.close()
             throw error
         }
-        guard let channel = opened else { throw DAPError(String(localized: "The debug adapter didn’t start.")) }
+        guard let channel = opened else { bridge?.stop(); throw DAPError(String(localized: "The debug adapter didn’t start.")) }
         let session = DebugSession(configuration: configuration, channel: channel, server: server ?? background, reconnect: reconnect)
         await session.keep(languageServer)
+        await session.keep(bridge)
         await session.forwardEvents(serverLog: serverLog)
         do {
             try await session.begin(breakpoints: breakpoints, exceptions: exceptions)
@@ -524,6 +534,8 @@ public actor DebugSession {
         server = nil
         await languageServer?.stop()
         languageServer = nil
+        bridge?.stop()
+        bridge = nil
     }
 
     /// A language server the adapter lives in, as Java's: it goes when the session does.
@@ -531,6 +543,13 @@ public actor DebugSession {
 
     private func keep(_ server: LanguageServer?) {
         languageServer = server
+    }
+
+    /// The browser bridge of a Flutter web app on another host: it goes when the session does.
+    private var bridge: BrowserBridge?
+
+    private func keep(_ bridge: BrowserBridge?) {
+        self.bridge = bridge
     }
 
     private func withTimeout<T: Sendable>(_ limit: Duration, _ work: @escaping @Sendable () async throws -> T) async throws -> T {

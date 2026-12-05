@@ -219,6 +219,37 @@ extension DebugConfiguration {
         return with(arguments: .object(fields))
     }
 
+    /// A Dart configuration as Flutter's own adapter reads it. `deviceId` and `flutterMode` are VS Code's Dart
+    /// extension's: it turns them into `flutter run`'s `-d <device>` and `--profile`/`--release` before the adapter
+    /// sees them, and the adapter knows nothing else — so this does too.
+    public func forFlutterAdapter() -> DebugConfiguration {
+        guard type == "dart", case .object(var fields) = arguments else { return self }
+        var toolArgs = fields["toolArgs"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        var changed = false
+        if let device = fields.removeValue(forKey: "deviceId")?.stringValue {
+            changed = true
+            let named = toolArgs.contains { $0 == "-d" || $0 == "--device-id" || $0.hasPrefix("--device-id=") }
+            if !device.isEmpty, !named { toolArgs = ["-d", device] + toolArgs }
+        }
+        if let mode = fields.removeValue(forKey: "flutterMode")?.stringValue {
+            changed = true
+            if ["profile", "release"].contains(mode), !toolArgs.contains("--\(mode)") { toolArgs.append("--\(mode)") }
+        }
+        guard changed else { return self }
+        if !toolArgs.isEmpty { fields["toolArgs"] = .array(toolArgs.map(JSONValue.string)) }
+        return with(arguments: .object(fields))
+    }
+
+    /// The configuration for Flutter's `chrome` device with `chrome` as its browser: the browser bridge's stand-in.
+    func throughBridge(chrome: String) -> DebugConfiguration {
+        guard case .object(var fields) = arguments else { return self }
+        fields["deviceId"] = .string("chrome")
+        var environment = fields["env"]?.objectValue ?? [:]
+        environment["CHROME_EXECUTABLE"] = .string(chrome)
+        fields["env"] = .object(environment)
+        return with(arguments: .object(fields))
+    }
+
     /// The device a Flutter app on this Mac goes to without a choice, as its Run does: the desktop where the app
     /// has a `macos` folder, Chrome for an app only for the web; nil leaves it to Flutter.
     public static func defaultFlutterDevice(packageRoot: String) -> String? {

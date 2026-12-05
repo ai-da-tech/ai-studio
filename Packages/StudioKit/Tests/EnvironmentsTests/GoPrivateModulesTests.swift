@@ -22,4 +22,18 @@ import Testing
         let copied = await WorkspaceSettings.bring([root.path(percentEncoded: false)], to: LocalHost())
         #expect(copied.isEmpty)
     }
+
+    @Test func pubspecGitHostsAndCleanURLs() {
+        let pubspec = """
+        dependencies:
+          limerouter:
+            git:
+              url: "https://gitlab.example.com/base/router.git"
+          other:
+            git: https://token@git.example.org/x.git
+          http: ^1.0.0
+        """
+        #expect(PubGitPackages.gitHosts(inPubspec: pubspec) == ["gitlab.example.com", "git.example.org"])
+        #expect(PubGitPackages.clean("https://user:secret@gitlab.example.com/a.git") == "https://gitlab.example.com/a.git")
+    }
 }
