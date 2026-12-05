@@ -122,7 +122,7 @@ func aProjectsSandboxComesWithItsKits() async throws {
     try await sandbox.remove()
 }
 
-/// A kit's tag is the one `scripts/kit-tag.py` gives the workflow, and the workflow publishes every kit.
+/// A kit's tag is the one `scripts/kit-tag.py` gives `scripts/publish-kits.sh`.
 @Test func publishedKitsAreTheOnesCarried() async throws {
     let root = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardized
     for kit in SandboxKits.all {
@@ -131,9 +131,6 @@ func aProjectsSandboxComesWithItsKits() async throws {
     }
     let go = try #require(SandboxKits.all.first { $0.name == "go" })
     #expect(SandboxKits.reference(go) == "docker.io/rtm00/ai-studio-go:\(SandboxKits.tag(go))")
-    let workflow = try String(contentsOf: root.appending(path: ".github/workflows/kits.yml"), encoding: .utf8)
-    let matrix = workflow.split(separator: "\n").first { $0.contains("kit: [") }.map(String.init) ?? ""
-    #expect(matrix.contains("[" + SandboxKits.all.map(\.name).sorted().joined(separator: ", ") + "]"), "\(matrix)")
 }
 
 /// A published kit is downloaded; one that isn't is built from its files.

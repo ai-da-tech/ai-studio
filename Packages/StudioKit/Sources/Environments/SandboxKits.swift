@@ -62,11 +62,11 @@ public enum SandboxKits {
 
     // MARK: Published kits
 
-    /// Where the kits are published, built for arm64 and amd64 (`.github/workflows/kits.yml`).
+    /// Where the kits are published, built for arm64 and amd64 (`scripts/publish-kits.sh`, run on a Mac).
     public static let registry = "docker.io/rtm00"
 
     /// The tag a kit is published under: SHA-256 over its files as AI Studio carries them, as
-    /// `scripts/kit-tag.py` computes it for the workflow — so a changed kit is a new tag.
+    /// `scripts/kit-tag.py` computes it for publishing — so a changed kit is a new tag.
     public static func tag(_ kit: Kit) -> String {
         var hash = SHA256()
         for (name, text) in (files[kit.name] ?? [:]).sorted(by: { $0.key < $1.key }) {
