@@ -1,4 +1,4 @@
-import Debugging
+@testable import Debugging
 import Environments
 import Foundation
 import Running
