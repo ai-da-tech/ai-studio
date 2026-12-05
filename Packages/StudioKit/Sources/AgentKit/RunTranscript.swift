@@ -26,6 +26,8 @@ public struct RunTranscript: Sendable, Equatable {
     public private(set) var isFinished = false
     /// The model declined to go on.
     public private(set) var isRefused = false
+    /// The conversation's earlier turns were summed up before this run.
+    public private(set) var isCompacted = false
 
     public init() {}
 
@@ -55,6 +57,8 @@ public struct RunTranscript: Sendable, Equatable {
             isFinished = true
         case .usage:
             break
+        case .compacted:
+            isCompacted = true
         }
     }
 

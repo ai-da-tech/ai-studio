@@ -7,33 +7,34 @@ import Testing
 
 @Suite struct SubscriptionBackendTests {
     @Test func claudeAnswersWithoutToolsInAnEmptyFolder() {
-        let script = SubscriptionBackend.script(.claude, model: "sonnet", system: "Be brief.", prompt: "It's 2 o'clock")
+        let script = SubscriptionBackend.script(.claude, model: "sonnet", system: "Be brief.", input: "/tmp/It's in")
         #expect(script.hasPrefix(#"program="$(command -v claude 2>/dev/null || ls -d "$HOME"/.local/bin/claude"#))
-        #expect(script.contains(#" && folder="$(mktemp -d)" && cd "$folder" && printf '%s' 'It'\''s 2 o'\''clock' | "$program" '-p'"#))
+        #expect(script.contains(#" && folder="$(mktemp -d)" && cd "$folder" && "$program" '-p'"#))
+        #expect(script.contains(#" < '/tmp/It'\''s in'; status=$?; rm -f '/tmp/It'\''s in'; cd /"#))
         #expect(script.contains("'--tools' ''"))
         #expect(script.contains("'--model' 'sonnet'"))
         #expect(script.contains("'--system-prompt' 'Be brief.'"))
-        #expect(script.hasSuffix(#"; status=$?; cd / && rm -rf "$folder"; exit $status"#))
-        #expect(!SubscriptionBackend.script(.claude, model: SubscriptionBackend.defaultModel, system: "", prompt: "x").contains("--model"))
-        #expect(SubscriptionBackend.command(.claude, model: "", system: "", prompt: "x").hasPrefix("sh -c 'program="))
+        #expect(script.hasSuffix(#"; cd / && rm -rf "$folder"; exit $status"#))
+        #expect(!SubscriptionBackend.script(.claude, model: SubscriptionBackend.defaultModel, system: "", input: "/tmp/p").contains("--model"))
+        #expect(SubscriptionBackend.command(.claude, model: "", system: "", input: "/tmp/p").hasPrefix("sh -c 'program="))
     }
 
     @Test func codexReadsOnlyAndTakesThePromptFromItsInput() {
-        let script = SubscriptionBackend.script(.codex, model: "default", system: "Be brief.", prompt: "Hi")
+        let script = SubscriptionBackend.script(.codex, model: "default", system: "Be brief.", input: "/tmp/p")
         #expect(script.contains(#""$program" 'exec' '--json' '--skip-git-repo-check' '--ephemeral' '--sandbox' 'read-only'"#))
-        #expect(script.contains("'-'; status"))
+        #expect(script.contains("'-' < '/tmp/p'; status"))
         #expect(!script.contains("'-m'"))
-        #expect(SubscriptionBackend.script(.codex, model: "gpt-5.5", system: "", prompt: "Hi").contains("'-m' 'gpt-5.5'"))
+        #expect(SubscriptionBackend.script(.codex, model: "gpt-5.5", system: "", input: "/tmp/p").contains("'-m' 'gpt-5.5'"))
     }
 
     @Test func effortAndContextBecomeTheProgramsOwnOptions() {
-        let claude = SubscriptionBackend.script(.claude, model: "opus", system: "", prompt: "x", effort: "xhigh", context: 1_000_000)
+        let claude = SubscriptionBackend.script(.claude, model: "opus", system: "", input: "/tmp/p", effort: "xhigh", context: 1_000_000)
         #expect(claude.contains("'--model' 'opus[1m]' '--effort' 'xhigh'"))
-        #expect(SubscriptionBackend.script(.claude, model: "opus", system: "", prompt: "x", context: 200_000).contains("'--model' 'opus'; status"))
+        #expect(SubscriptionBackend.script(.claude, model: "opus", system: "", input: "/tmp/p", context: 200_000).contains("'--model' 'opus' < "))
         // Without a model of its own there is nothing to ask the larger window for.
-        #expect(!SubscriptionBackend.script(.claude, model: "default", system: "", prompt: "x", context: 1_000_000).contains("[1m]"))
-        let codex = SubscriptionBackend.script(.codex, model: "gpt-6.2-sol", system: "", prompt: "x", effort: "high", context: 500_000)
-        #expect(codex.contains(#"'-m' 'gpt-6.2-sol' '-c' 'model_reasoning_effort="high"' '-c' 'model_context_window=500000' '-'"#))
+        #expect(!SubscriptionBackend.script(.claude, model: "default", system: "", input: "/tmp/p", context: 1_000_000).contains("[1m]"))
+        let codex = SubscriptionBackend.script(.codex, model: "gpt-6.2-sol", system: "", input: "/tmp/p", effort: "high", context: 500_000)
+        #expect(codex.contains(#"'-m' 'gpt-6.2-sol' '-c' 'model_reasoning_effort="high"' '-c' 'model_context_window=500000' '-' < "#))
     }
 
     @Test func theProgramIsFoundInAnEditorsExtensionWhenNotOnThePath() async throws {
@@ -117,7 +118,9 @@ import Testing
 
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
-        process.arguments = ["-c", SubscriptionBackend.command(.codex, model: "default", system: "", prompt: "it's \"quoted\"")]
+        let input = bin.appending(path: "prompt").path(percentEncoded: false)
+        try Data(#"it's "quoted""#.utf8).write(to: URL(filePath: input))
+        process.arguments = ["-c", SubscriptionBackend.command(.codex, model: "default", system: "", input: input)]
         process.environment = ["PATH": bin.path(percentEncoded: false) + ":/usr/bin:/bin"]
         let output = Pipe()
         process.standardOutput = output
@@ -126,6 +129,7 @@ import Testing
         let line = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         #expect(process.terminationStatus == 0)
         #expect(line.contains(#"it's "quoted" in 0 with exec --json"#), "\(line)")
+        #expect(!FileManager.default.fileExists(atPath: input))
         let folder = try String(contentsOf: bin.appending(path: "pwd"), encoding: .utf8)
         #expect(!FileManager.default.fileExists(atPath: folder))
     }

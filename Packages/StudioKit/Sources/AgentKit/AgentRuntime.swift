@@ -12,6 +12,8 @@ public enum AgentEvent: Sendable, Equatable {
     case finished([ModelMessage])
     /// The tokens one model turn took, after it; counted for spend.
     case usage(TokenUsage)
+    /// The conversation grew past most of its context, so its earlier turns were replaced by this summary.
+    case compacted(String)
 }
 
 public enum AgentError: Error, Equatable {
@@ -57,9 +59,9 @@ public struct AgentRuntime: Sendable {
         emit: (AgentEvent) -> Void
     ) async throws -> [ModelMessage] {
         let available = tools.filter { profile.toolNames?.contains($0.spec.name) ?? true }
-        var transcript = messages
-        // What the model sees: within the chosen context, cut once for the run so its own turns stay valid.
-        var sent = ContextBudget.fit(messages, system: profile.systemPrompt, tools: available.map(\.spec), limit: profile.context)
+        var transcript = try await compacted(messages, profile: profile, tools: available.map(\.spec), emit: emit)
+        // What the model sees: within the context, cut once for the run so its own turns stay valid.
+        var sent = ContextBudget.fit(transcript, system: profile.systemPrompt, tools: available.map(\.spec), limit: profile.budget)
         for _ in 0..<profile.maxSteps {
             try Task.checkCancellation()
             let request = ModelRequest(
@@ -105,6 +107,39 @@ public struct AgentRuntime: Sendable {
             sent.append(ModelMessage(role: .tool, parts: results))
         }
         throw AgentError.stepLimitReached(profile.maxSteps)
+    }
+
+    /// The conversation, its earlier turns summed up by the model when it has grown past three quarters of the
+    /// context: the summary leads, then the latest turns that fit in a quarter of it, whole.
+    func compacted(_ messages: [ModelMessage], profile: AgentProfile, tools: [ToolSpec], emit: (AgentEvent) -> Void) async throws -> [ModelMessage] {
+        guard let budget = profile.budget, ContextBudget.size(messages, system: profile.systemPrompt, tools: tools) > budget * 3 / 4,
+              let cut = ContextBudget.compactionCut(messages, keep: budget / 4) else { return messages }
+        let request = ModelRequest(
+            model: profile.model,
+            system: """
+            You write the summary that replaces the earlier part of a conversation between a user and an AI assistant \
+            that has tools, so the assistant can carry on without it. Keep what the work needs: what the user wants and \
+            any constraints they gave, decisions made and why, files, commands and names that matter, what was done and \
+            what it showed, what is left to do, and open questions. Leave out pleasantries and what no longer matters. \
+            Write it in the conversation's language, as a compact list under short headings.
+            """,
+            messages: [.user("The conversation so far:\n\n" + ContextBudget.plainText(messages[..<cut], limit: budget * 2)
+                             + "\n\nWrite the summary.")],
+            tools: [],
+            maxTokens: min(8_000, max(1_000, budget / 10)),
+            effort: profile.effort,
+            context: profile.context
+        )
+        var turn: ModelTurn?
+        for try await event in backend.stream(request) {
+            if case .finished(let finished) = event { turn = finished }
+        }
+        guard let turn else { return messages }
+        if let usage = turn.usage { emit(.usage(usage)) }
+        let summary = turn.parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
+        guard !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return messages }
+        emit(.compacted(summary))
+        return [.user(ContextBudget.summaryHeading + "\n\n" + summary)] + ContextBudget.withoutOwnBlocks(Array(messages[cut...]))
     }
 
     private func execute(_ call: ToolCall, among available: [any Tool], emit: (AgentEvent) -> Void) async -> ToolResult {

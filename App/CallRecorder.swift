@@ -171,6 +171,7 @@ final class CallRecorder {
         }
         var profile = agent
         ProviderSettings.configure(&profile, provider: provider, model: model)
+        profile.window = await ProviderSettings.window(for: provider, model: model)
         profile.systemPrompt = """
         You sum up meetings from their transcript. "Me" is the user; "Others" is everyone else on the call, \
         not told apart. The transcript was made by speech recognition, so some words are wrong: read through them.

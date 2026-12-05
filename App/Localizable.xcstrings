@@ -11970,6 +11970,16 @@
           }
         }
       }
+    },
+    "The earlier conversation was summed up to keep within the model’s context.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ранняя часть разговора пересказана кратко, чтобы уместиться в контекст модели."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

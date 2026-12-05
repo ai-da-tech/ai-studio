@@ -172,6 +172,7 @@ final class AgentSession {
                 if generation == conversationGeneration { loadedInstructions = .some(read) }
             }
             if case let text?? = loadedInstructions { profile.systemPrompt += "\n\n" + text }
+            profile.window = await ProviderSettings.window(for: provider, model: model)
             // Subagents for any model that calls tools: fresh copies of this agent, their steps in this turn's
             // transcript in the order they happen.
             let (subagentEvents, subagentSink) = AsyncStream.makeStream(of: AgentEvent.self)
@@ -242,6 +243,7 @@ final class AgentSession {
         }
         var profile = other
         ProviderSettings.configure(&profile, provider: provider, model: model)
+        profile.window = await ProviderSettings.window(for: provider, model: model)
         if let workplace = workplace() { profile.systemPrompt += "\n\n" + workplace }
         if case let text?? = loadedInstructions { profile.systemPrompt += "\n\n" + text }
         // A condensed context: what the task is and what happened on it, not the whole conversation.

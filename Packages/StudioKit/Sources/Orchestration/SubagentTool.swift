@@ -118,7 +118,7 @@ public struct SubagentTool: Tool {
                 case .toolDenied(let call): report(.toolDenied(Self.named(call, job, number)))
                 case .usage(let usage): onUsage(usage)
                 case .finished(let all): answer = all.last(where: { $0.role == .assistant })?.text ?? ""
-                case .text, .refused: break
+                case .text, .refused, .compacted: break
                 }
             }
         } catch is CancellationError {

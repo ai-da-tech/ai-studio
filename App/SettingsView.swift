@@ -95,6 +95,7 @@ private struct ModelSettings: View {
         do {
             let key = kind.needsKey ? try? kind.keychain.read() : nil
             let list = try await kind.models(apiKey: key ?? nil)
+            if let list { ProviderSettings.remember(list, of: kind) }
             guard kind == provider else { return }
             models = list
         } catch {

@@ -173,11 +173,47 @@ enum ProviderSettings {
         return stored > 0 && provider.offersContext ? stored : nil
     }
 
-    /// The profile set to run on `provider` and `model` with the effort and context chosen for that provider.
+    /// The profile set to run on `provider` and `model` with the effort and context chosen for that provider. The
+    /// model's window comes with `window(for:model:)`, so a long conversation is summed up before it outgrows it.
     static func configure(_ profile: inout AgentProfile, provider: ProviderKind, model: String) {
         profile.model = model
         profile.effort = effort(for: provider)
         profile.context = context(for: provider)
+    }
+
+    // MARK: Models' windows
+
+    static func windowsKey(for provider: ProviderKind) -> String { "windows.\(provider.rawValue)" }
+
+    /// Keeps what a provider's list said of its models' windows, for runs to come.
+    static func remember(_ models: [ModelChoice], of provider: ProviderKind) {
+        let windows = Dictionary(models.compactMap { model in model.context.map { (model.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        UserDefaults.standard.set(windows, forKey: windowsKey(for: provider))
+    }
+
+    /// Providers whose list was asked for since AI Studio started: once each, as it may be slow or unreachable.
+    @MainActor private static var asked: Set<ProviderKind> = []
+
+    /// A model's context window: from its provider's list, kept from Settings or asked for once; nil when unknown.
+    @MainActor
+    static func window(for provider: ProviderKind, model: String) async -> Int? {
+        switch provider {
+        case .onDevice: return nil
+        case .localEngine: return LocalEngineOptions.contextLength
+        // Claude Code's own window unless 1M is chosen, which then is the context.
+        case .claudeSubscription: return 200_000
+        default: break
+        }
+        func known() -> Int? {
+            (UserDefaults.standard.dictionary(forKey: windowsKey(for: provider)) as? [String: Int])?[model]
+        }
+        if let window = known() { return window }
+        guard !asked.contains(provider) else { return nil }
+        asked.insert(provider)
+        let key = provider.needsKey ? ((try? provider.keychain.read()) ?? nil) : nil
+        guard let models = try? await provider.models(apiKey: key) else { return nil }
+        remember(models, of: provider)
+        return known()
     }
 
     // MARK: Per agent

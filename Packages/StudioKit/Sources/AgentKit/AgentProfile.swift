@@ -15,6 +15,11 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
     public var effort: String?
     /// Tokens of the conversation the model is given at most; nil gives it all, up to the model's own window.
     public var context: Int?
+    /// The model's own window, when known: the conversation is summed up and cut to fit it when no context was chosen.
+    public var window: Int?
+
+    /// The tokens the conversation keeps within: the context chosen, else the model's window.
+    public var budget: Int? { context ?? window }
 
     public init(
         id: String,

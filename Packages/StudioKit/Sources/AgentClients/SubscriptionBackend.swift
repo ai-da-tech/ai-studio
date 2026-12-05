@@ -41,16 +41,17 @@ public struct SubscriptionBackend: ModelBackend {
     }
 
     /// The command line: in a new empty folder on the host, so there is nothing of the user's for the program to
-    /// look at, with `prompt` on its input. `script` is what the shell runs.
-    static func command(_ program: Program, model: String, system: String, prompt: String, effort: String? = nil, context: Int? = nil) -> String {
+    /// look at, with the file `input` — the prompt, written there before — on its input and removed after.
+    /// `script` is what the shell runs.
+    static func command(_ program: Program, model: String, system: String, input: String, effort: String? = nil, context: Int? = nil) -> String {
         // One program, as hosts start a command with `exec`.
-        "sh -c " + quote(script(program, model: model, system: system, prompt: prompt, effort: effort, context: context))
+        "sh -c " + quote(script(program, model: model, system: system, input: input, effort: effort, context: context))
     }
 
     /// Claude's 1M context window, asked for with a suffix on the model.
     public static let millionTokens = 1_000_000
 
-    static func script(_ program: Program, model: String, system: String, prompt: String, effort: String? = nil, context: Int? = nil) -> String {
+    static func script(_ program: Program, model: String, system: String, input: String, effort: String? = nil, context: Int? = nil) -> String {
         let model = model.trimmingCharacters(in: .whitespaces)
         let chosen = model.isEmpty || model == defaultModel ? nil : model
         let effort = effort.flatMap { $0.isEmpty ? nil : $0 }
@@ -72,8 +73,8 @@ public struct SubscriptionBackend: ModelBackend {
             if let context { words += ["-c", "model_context_window=\(context)"] }
             words.append("-")
         }
-        return locate(program) + #" && folder="$(mktemp -d)" && cd "$folder" && printf '%s' "# + quote(prompt) + #" | "$program" "# + words.map(quote).joined(separator: " ")
-            + #"; status=$?; cd / && rm -rf "$folder"; exit $status"#
+        return locate(program) + #" && folder="$(mktemp -d)" && cd "$folder" && "$program" "# + words.map(quote).joined(separator: " ")
+            + " < " + quote(input) + #"; status=$?; rm -f "# + quote(input) + #"; cd / && rm -rf "$folder"; exit $status"#
     }
 
     /// Where the program is, as `$program`: on the PATH, or else the newest copy inside an editor's extension —
@@ -94,9 +95,9 @@ public struct SubscriptionBackend: ModelBackend {
     static let extensionFolders = [".vscode/extensions", ".vscode-insiders/extensions", ".cursor/extensions", ".windsurf/extensions"]
 
     /// The conversation as one prompt: each turn is a new run, so the earlier turns go in as text. Codex has no
-    /// system prompt of its own to set, so the instructions lead its prompt. The oldest turns go first when the
-    /// whole would not fit on a command line (`limit` bytes).
-    static func prompt(_ program: Program, system: String, messages: [ModelMessage], limit: Int = 400_000) -> String {
+    /// system prompt of its own to set, so the instructions lead its prompt. The oldest turns go first past
+    /// `limit` bytes — more than a 1M window takes; the agent sums the conversation up long before.
+    static func prompt(_ program: Program, system: String, messages: [ModelMessage], limit: Int = 4_000_000) -> String {
         var sections: [String] = []
         if program == .codex, !system.isEmpty { sections.append("Instructions:\n" + system) }
         var earlier = messages.dropLast().compactMap { message -> String? in
@@ -121,7 +122,9 @@ public struct SubscriptionBackend: ModelBackend {
             let task = Task {
                 do {
                     let prompt = Self.prompt(program, system: request.system, messages: request.messages)
-                    let command = Self.command(program, model: request.model, system: request.system, prompt: prompt,
+                    let input = "/tmp/ai-studio-prompt-\(UUID().uuidString)"
+                    try await host.write(Data(prompt.utf8), to: input)
+                    let command = Self.command(program, model: request.model, system: request.system, input: input,
                                                effort: request.effort, context: request.context)
                     let process = try ProcessChannel(host.launch(command, in: "/tmp"))
                     channel.set(process)

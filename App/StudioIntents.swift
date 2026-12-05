@@ -58,6 +58,7 @@ enum QuickAsk {
         }
         var profile = agent
         ProviderSettings.configure(&profile, provider: provider, model: model)
+        profile.window = await ProviderSettings.window(for: provider, model: model)
         profile.systemPrompt += "\n\nYou were asked through Siri or Shortcuts: answer briefly, in plain sentences that read well aloud. You may only read; anything that would change something is declined."
         let runtime = AgentRuntime(backend: provider.backend(apiKey: key), tools: BuiltinTools.all(), gate: RiskPolicy(autoAllow: .read))
         var reply = Reply()

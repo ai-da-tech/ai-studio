@@ -201,6 +201,11 @@ private struct TurnView: View {
                             .frame(width: 14, height: 14)
                     }
                 }
+                if turn.transcript.isCompacted {
+                    Label("The earlier conversation was summed up to keep within the model’s context.", systemImage: "rectangle.compress.vertical")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 RunView(transcript: turn.transcript)
                 if turn.transcript.isRefused {
                     Text("The model declined to continue.")
