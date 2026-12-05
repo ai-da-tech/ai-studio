@@ -28,12 +28,39 @@ public struct ProjectStore: Sendable {
         }
     }
 
-    /// Adds `folder` on this Mac as a project named after it, worked on in place.
+    /// Adds `folder` on this Mac as a project named after it, worked on in place: the folder itself, or the git
+    /// repositories inside it when it holds several and isn't one.
     @discardableResult
     public func addLocal(folder: URL) throws -> Project {
-        let path = Self.path(of: folder)
-        let repository = ProjectRepository(name: folder.lastPathComponent, source: .folder(path: path), path: path)
-        return try add(Project(name: folder.lastPathComponent, repositories: [repository], environment: .local))
+        try add(Project(name: folder.lastPathComponent, repositories: Self.repositories(in: folder), environment: .local))
+    }
+
+    /// What adding `folder` adds: the folder when it is a git working copy or holds none; otherwise each one
+    /// found inside it, four folders down at most, in path order — a workspace of several repositories.
+    public static func repositories(in folder: URL) -> [ProjectRepository] {
+        let found = gitFolders(in: folder)
+        let folders = found.isEmpty ? [folder] : found
+        return folders.map { folder in
+            let path = path(of: folder)
+            return ProjectRepository(name: folder.lastPathComponent, source: .folder(path: path), path: path)
+        }
+    }
+
+    /// Folders that build tools and package managers fill, never a repository of the user's.
+    static let skippedFolders: Set<String> = ["node_modules", "Pods", "vendor", "build", "dist", "target", "DerivedData", ".build"]
+
+    static func gitFolders(in folder: URL, depth: Int = 4) -> [URL] {
+        let files = FileManager.default
+        if files.fileExists(atPath: folder.appending(path: ".git").path(percentEncoded: false)) { return [folder] }
+        guard depth > 0, let children = try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                                                                         options: [.skipsHiddenFiles]) else { return [] }
+        return children
+            .filter { child in
+                let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                return values?.isDirectory == true && values?.isSymbolicLink != true && !skippedFolders.contains(child.lastPathComponent)
+            }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            .flatMap { gitFolders(in: $0, depth: depth - 1) }
     }
 
     /// A folder's path as projects store it: standardized, without a trailing slash.

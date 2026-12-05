@@ -58,3 +58,17 @@ import Testing
     try projects.addLocal(folder: URL(filePath: "/tmp/watched"))
     #expect(try await updates.next()?.map(\.name) == ["watched"])
 }
+
+@Suite struct NestedRepositoriesTests {
+    @Test func aFolderOfRepositoriesAddsEachAndARepositoryItself() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "workspace-\(UUID().uuidString.prefix(8))")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for folder in ["backend/shine/.git", "frontend/web/.git", "frontend/web/inner/.git", "pkg/go/cache/.git", "node_modules/x/.git", "docs"] {
+            try FileManager.default.createDirectory(at: root.appending(path: folder), withIntermediateDirectories: true)
+        }
+        let names = ProjectStore.repositories(in: root).map(\.name)
+        #expect(names == ["shine", "web", "cache"])
+        #expect(ProjectStore.repositories(in: root.appending(path: "frontend/web")).map(\.name) == ["web"])
+        #expect(ProjectStore.repositories(in: root.appending(path: "docs")).map(\.name) == ["docs"])
+    }
+}

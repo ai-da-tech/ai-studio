@@ -205,9 +205,11 @@ struct RepositoriesSection: View {
             HStack {
                 Button {
                     if let folder = projects.chooseFolder(prompt: String(localized: "Add")) {
-                        let path = ProjectStore.path(of: folder)
-                        guard !draft.repositories.contains(where: { $0.source == .folder(path: path) }) else { return }
-                        draft.repositories.append(ProjectRepository(name: folder.lastPathComponent, source: .folder(path: path), path: path))
+                        // A folder of several repositories adds each of them.
+                        for repository in ProjectStore.repositories(in: folder)
+                        where !draft.repositories.contains(where: { $0.source == repository.source }) {
+                            draft.repositories.append(repository)
+                        }
                     }
                 } label: {
                     Label("Add Folder…", systemImage: "folder.badge.plus")
