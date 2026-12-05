@@ -1,0 +1,92 @@
+import AgentKit
+import Foundation
+import Providers
+
+/// A model on this Mac through mistral.rs: the engine is started with the request's model (a Hugging Face id or a
+/// folder) at the first request, downloading it the first time, then spoken to as an OpenAI-compatible server.
+/// Another model restarts it with that one.
+public struct LocalEngineBackend: ModelBackend {
+    public let quantization: String?
+    public let contextLength: Int?
+
+    public init(quantization: String?, contextLength: Int?) {
+        self.quantization = quantization
+        self.contextLength = contextLength
+    }
+
+    public func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
+        let settings = EngineSettings(model: request.model, quantization: quantization, contextLength: contextLength)
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let endpoint = try await LocalEngine.shared.endpoint(for: settings)
+                    let backend = OpenAICompatibleBackend(server: .init(baseURL: endpoint.baseURL))
+                    // The server names its one model its own way.
+                    let named = ModelRequest(model: endpoint.model, system: request.system, messages: request.messages,
+                                             tools: request.tools, maxTokens: request.maxTokens)
+                    for try await event in backend.stream(named) { continuation.yield(event) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+/// How a model does what agents need, measured: how soon it answers, how fast it writes, and whether it calls a tool
+/// when it should. For any backend, local or not.
+public struct ModelCheck: Sendable, Equatable {
+    /// From the request to the first text.
+    public let firstTextSeconds: Double
+    /// Output tokens per second once writing; estimated from the text when the server doesn't count.
+    public let tokensPerSecond: Double?
+    public let callsTools: Bool
+    /// What it wrote, for a look.
+    public let sample: String
+
+    /// Two short requests: one to write, one that needs a tool.
+    public static func run(_ backend: any ModelBackend, model: String) async throws -> ModelCheck {
+        let clock = ContinuousClock()
+        let start = clock.now
+        var firstText: ContinuousClock.Instant?
+        var text = ""
+        var usage: TokenUsage?
+        let writing = ModelRequest(model: model, system: "Answer briefly.", messages: [.user("Describe the sea in three sentences.")],
+                                   tools: [], maxTokens: 200)
+        for try await event in backend.stream(writing) {
+            switch event {
+            case .text(let chunk):
+                if firstText == nil, !chunk.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { firstText = clock.now }
+                text += chunk
+            case .finished(let turn):
+                usage = turn.usage
+                if text.isEmpty { text = ModelMessage(role: .assistant, parts: turn.parts).text }
+            }
+        }
+        let end = clock.now
+        let first = firstText ?? end
+        let writingSeconds = Self.seconds(end - first)
+        let tokens = usage?.output ?? max(1, text.count / 4)
+        let speed = writingSeconds > 0.05 ? Double(tokens) / writingSeconds : nil
+
+        let weather = ToolSpec(name: "get_weather", description: "The current weather in a city.",
+                               inputSchema: .object(["type": .string("object"),
+                                                     "properties": .object(["city": .object(["type": .string("string")])]),
+                                                     "required": .array([.string("city")])]),
+                               risk: .read)
+        let asking = ModelRequest(model: model, system: "Use the tools you have to answer.", messages: [.user("What is the weather in Paris right now?")],
+                                  tools: [weather], maxTokens: 300)
+        var calls = false
+        for try await event in backend.stream(asking) {
+            if case .finished(let turn) = event { calls = turn.toolCalls.contains { $0.name == "get_weather" } }
+        }
+        return ModelCheck(firstTextSeconds: seconds(first - start), tokensPerSecond: speed, callsTools: calls,
+                          sample: text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    static func seconds(_ duration: Duration) -> Double {
+        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+    }
+}

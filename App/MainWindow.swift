@@ -199,6 +199,12 @@ struct MainWindow: View {
                 Task { try? await Task.sleep(for: .seconds(0.5)); if let chat = chats.chats.first { selection = .chat(chat.id) } }
             }
         }
+        // `-StudioOpenSettings YES` opens the Settings window at launch.
+        .task {
+            guard UserDefaults.standard.bool(forKey: "StudioOpenSettings") else { return }
+            try? await Task.sleep(for: .seconds(1))
+            openSettings()
+        }
         // `-StudioEditProject YES` opens the first project's Edit Project window once projects have loaded;
         // `-StudioSelectProject YES` opens its page.
         .task {

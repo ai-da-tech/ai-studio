@@ -1,4 +1,5 @@
 import Environments
+import LocalInference
 import Secrets
 import Store
 import StudioArt
@@ -130,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // ending AI Studio.
         signal(SIGPIPE, SIG_IGN)
         softwareUpdate.checkInBackground()
+        EngineUpdates.shared.checkInBackground()
         if UserDefaults.standard.bool(forKey: DockPresence.defaultsKey) { DockPresence.apply() }
         if AppTheme.current != .system { AppTheme.apply() }
         #if DEBUG
@@ -138,13 +140,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         default: break
-        }
-        // `-StudioOpenSettings YES` opens the Settings window at launch.
-        if UserDefaults.standard.bool(forKey: "StudioOpenSettings") {
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(1))
-                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-            }
         }
         // `-StudioAddProject <folder>` adds a project at launch, so the sidebar and project page can be checked
         // without the folder panel.
@@ -158,6 +153,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let stopsSandboxesOnQuitKey = "StopsSandboxesOnQuit"
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // The model's memory goes with AI Studio.
+        LocalEngine.shared.stop()
         let defaults = UserDefaults.standard
         guard defaults.object(forKey: Self.stopsSandboxesOnQuitKey) as? Bool ?? true else { return .terminateNow }
         #if DEBUG

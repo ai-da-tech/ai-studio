@@ -11277,6 +11277,316 @@
           }
         }
       }
+    },
+    "%lld tokens/s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld токенов/с"
+          }
+        }
+      }
+    },
+    "4-bit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4 бита"
+          }
+        }
+      }
+    },
+    "8-bit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "8 бит"
+          }
+        }
+      }
+    },
+    "Agents use it once “On this Mac · mistral.rs” is the provider above, or an agent’s own.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты работают на ней, когда «On this Mac · mistral.rs» выбран провайдером выше или собственным провайдером агента."
+          }
+        }
+      }
+    },
+    "As the model and memory allow": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сколько позволят модель и память"
+          }
+        }
+      }
+    },
+    "Calls tools": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вызывает инструменты"
+          }
+        }
+      }
+    },
+    "Check for Updates": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить обновления"
+          }
+        }
+      }
+    },
+    "Context": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контекст"
+          }
+        }
+      }
+    },
+    "Doesn’t call tools": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вызывает инструменты"
+          }
+        }
+      }
+    },
+    "Engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок"
+          }
+        }
+      }
+    },
+    "Engine options": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Параметры движка"
+          }
+        }
+      }
+    },
+    "First words in %@ s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первые слова через %@ с"
+          }
+        }
+      }
+    },
+    "From mistral.rs’s GitHub releases, checked against the SHA-256 GitHub recorded for the file; kept in AI Studio’s own folder.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из релизов mistral.rs на GitHub, с проверкой по SHA-256, который GitHub записал для файла; хранится в папке AI Studio."
+          }
+        }
+      }
+    },
+    "Hide Log": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть лог"
+          }
+        }
+      }
+    },
+    "Install %@ (%@)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить %@ (%@)"
+          }
+        }
+      }
+    },
+    "Install…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить…"
+          }
+        }
+      }
+    },
+    "Log": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лог"
+          }
+        }
+      }
+    },
+    "Models": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели"
+          }
+        }
+      }
+    },
+    "Models on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели на этом Маке"
+          }
+        }
+      }
+    },
+    "Models that call tools; any Hugging Face model or a model folder on this Mac works too": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели, которые вызывают инструменты; подойдёт и любая модель Hugging Face или папка с моделью на этом Маке"
+          }
+        }
+      }
+    },
+    "Not installed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не установлен"
+          }
+        }
+      }
+    },
+    "Quantization": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Квантование"
+          }
+        }
+      }
+    },
+    "Remove the Engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить движок"
+          }
+        }
+      }
+    },
+    "Starts the model if needed, then measures its speed and whether it calls tools": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускает модель, если нужно, и измеряет её скорость и то, вызывает ли она инструменты"
+          }
+        }
+      }
+    },
+    "Stopped": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановлен"
+          }
+        }
+      }
+    },
+    "Suggested models": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предлагаемые модели"
+          }
+        }
+      }
+    },
+    "The model's own weights": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исходные веса модели"
+          }
+        }
+      }
+    },
+    "Up to date": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последняя версия"
+          }
+        }
+      }
+    },
+    "Update to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить до %@"
+          }
+        }
+      }
+    },
+    "What’s New": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что нового"
+          }
+        }
+      }
+    },
+    "mistral.rs runs open models on Apple silicon's GPU, privately and offline once a model is downloaded. Choose “On this Mac · mistral.rs” as the provider and a Hugging Face model, such as %@; it starts with the first request and stops when AI Studio quits.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mistral.rs запускает открытые модели на GPU Apple silicon — приватно и без сети, когда модель скачана. Выберите провайдер «On this Mac · mistral.rs» и модель с Hugging Face, например %@; движок запускается с первым запросом и останавливается при выходе из AI Studio."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

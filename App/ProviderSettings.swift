@@ -1,12 +1,13 @@
 import AgentClients
 import AgentKit
 import Foundation
+import LocalInference
 import Providers
 import Store
 
 /// The model servers AI Studio can talk to, and how each is set up.
 enum ProviderKind: String, CaseIterable, Identifiable {
-    case openAI, anthropic, gemini, grok, deepSeek, openRouter, ollama, lmStudio, onDevice
+    case openAI, anthropic, gemini, grok, deepSeek, openRouter, localEngine, ollama, lmStudio, onDevice
     /// Subscriptions, through the vendor's own command line on this Mac.
     case claudeSubscription, chatGPTSubscription
 
@@ -21,6 +22,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .grok: "xAI Grok"
         case .deepSeek: "DeepSeek"
         case .openRouter: "OpenRouter"
+        case .localEngine: "On this Mac · mistral.rs"
         case .ollama: "Ollama"
         case .lmStudio: "LM Studio"
         case .onDevice: "Apple (on this Mac)"
@@ -38,6 +40,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .grok: "grok-4.7"
         case .deepSeek: "deepseek-chat"
         case .openRouter: "anthropic/claude-opus-5-5"
+        case .localEngine: EngineSettings.suggestedModels[0]
         case .ollama: "llama3.1"
         case .lmStudio: "local-model"
         case .onDevice: "apple-on-device"
@@ -47,7 +50,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
 
     /// Local servers and subscriptions run without a key.
     var needsKey: Bool {
-        ![.ollama, .lmStudio, .onDevice, .claudeSubscription, .chatGPTSubscription].contains(self)
+        ![.localEngine, .ollama, .lmStudio, .onDevice, .claudeSubscription, .chatGPTSubscription].contains(self)
     }
 
     /// The command line a subscription goes through.
@@ -76,6 +79,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .grok: OpenAICompatibleBackend(server: .xAI, apiKey: apiKey)
         case .deepSeek: OpenAICompatibleBackend(server: .deepSeek, apiKey: apiKey)
         case .openRouter: OpenAICompatibleBackend(server: .openRouter, apiKey: apiKey)
+        case .localEngine: LocalEngineBackend(quantization: LocalEngineOptions.quantization, contextLength: LocalEngineOptions.contextLength)
         case .ollama: OpenAICompatibleBackend(server: .ollama)
         case .lmStudio: OpenAICompatibleBackend(server: .lmStudio)
         case .onDevice: FoundationModelsBackend()

@@ -2,6 +2,7 @@ import AgentKit
 import CodeEditing
 import BuiltinTools
 import Providers
+import LocalInference
 import StudioArt
 import SwiftUI
 
@@ -37,11 +38,27 @@ private struct ModelSettings: View {
                 }
                 if provider != .onDevice {
                     LabeledContent("Model") {
-                        TextField("Model", text: $model, prompt: Text(verbatim: provider.defaultModel))
-                            .labelsHidden()
-                            .font(.body.monospaced())
-                            .multilineTextAlignment(.trailing)
-                            .onSubmit(saveModel)
+                        HStack(spacing: 6) {
+                            TextField("Model", text: $model, prompt: Text(verbatim: provider.defaultModel))
+                                .labelsHidden()
+                                .font(.body.monospaced())
+                                .multilineTextAlignment(.trailing)
+                                .onSubmit(saveModel)
+                            if provider == .localEngine {
+                                Menu {
+                                    ForEach(EngineSettings.suggestedModels, id: \.self) { suggested in
+                                        Button(suggested) { model = suggested }
+                                    }
+                                } label: {
+                                    Image(systemName: "chevron.down")
+                                }
+                                .menuStyle(.borderlessButton)
+                                .menuIndicator(.hidden)
+                                .fixedSize()
+                                .help("Models that call tools; any Hugging Face model or a model folder on this Mac works too")
+                                .accessibilityLabel("Suggested models")
+                            }
+                        }
                     }
                 }
                 if !Self.isReady(provider) {
@@ -54,6 +71,8 @@ private struct ModelSettings: View {
             } footer: {
                 Text("Chats, automations and agents set to “As in Settings” use it; an agent can have its own on the Agents page or in a project’s team.")
             }
+            LocalEngineSection(model: provider == .localEngine && !model.isEmpty ? model : ProviderSettings.model(for: .localEngine),
+                               isDefault: provider == .localEngine)
             Section("Keys") {
                 ForEach(ProviderKind.allCases) { kind in
                     ProviderKeyRow(kind: kind) { keysVersion += 1 }

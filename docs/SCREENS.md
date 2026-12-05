@@ -93,7 +93,7 @@ Calls (звонки) скрыт решением от 2026-12-01; включае
 - **Task Sources** — GitHub issues / PR / упавший CI, Linear, Jira, GitLab. Новые задачи ждут вас или сразу идут агенту. Ключи трекеров вводятся тут же: токен GitHub и ключ Linear (общие для всех проектов), токены Jira и GitLab (свои для каждого сайта или сервера).
 
 ## Settings
-- **Providers** — модель по умолчанию (провайдер и модель) и ключи каждого провайдера: OpenAI, Anthropic, Google Gemini, xAI Grok, DeepSeek, OpenRouter; локальные Ollama и LM Studio без ключа; модель на Маке (Foundation Models); подписки Claude и ChatGPT через их программы на Маке.
+- **Providers** — модель по умолчанию (провайдер и модель) и ключи каждого провайдера: OpenAI, Anthropic, Google Gemini, xAI Grok, DeepSeek, OpenRouter; локальные Ollama и LM Studio без ключа; модель на Маке (Foundation Models); подписки Claude и ChatGPT через их программы на Маке. **Models on this Mac** — движок mistral.rs: установка и обновление из его релизов (с проверкой SHA-256), квантование, контекст, состояние и лог, память, размер скачанных моделей, Check (скорость и вызов инструментов). Провайдер «On this Mac · mistral.rs» запускает его с выбранной моделью Hugging Face при первом запросе.
 - **Editor** — раскладка страницы проекта, шрифт, отступы, перенос строк, миникарта, форматирование при сохранении, hot reload Flutter, внешний редактор.
 - **Appearance** — тема, скрыть из Dock, автопроверка обновлений.
 

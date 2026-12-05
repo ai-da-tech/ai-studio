@@ -42,6 +42,8 @@ let package = Package(
         .library(name: "LanguageServers", targets: ["LanguageServers"]),
         // Terminals inside AI Studio: a shell on this Mac, an SSH host or in a sandbox, in SwiftTerm's view.
         .library(name: "Terminals", targets: ["Terminals"]),
+        // Models on this Mac: mistral.rs, downloaded from its releases and checked, serving one model on the loopback.
+        .library(name: "LocalInference", targets: ["LocalInference"]),
         .executable(name: "studio-render-icons", targets: ["RenderIcons"])
     ],
     dependencies: [
@@ -71,6 +73,7 @@ let package = Package(
         .target(name: "Calls"),
         .target(name: "LanguageServers", dependencies: ["AgentKit", "Environments"]),
         .target(name: "Terminals", dependencies: ["Environments", .product(name: "SwiftTerm", package: "SwiftTerm")]),
+        .target(name: "LocalInference", dependencies: ["AgentKit", "Providers", "Updates"]),
         .executableTarget(name: "RenderIcons"),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
@@ -87,6 +90,7 @@ let package = Package(
         .testTarget(name: "UpdatesTests", dependencies: ["Updates"]),
         .testTarget(name: "CallsTests", dependencies: ["Calls"]),
         .testTarget(name: "LanguageServersTests", dependencies: ["LanguageServers", "Environments", "AgentKit"]),
+        .testTarget(name: "LocalInferenceTests", dependencies: ["LocalInference", "AgentKit", "Updates"]),
         .testTarget(name: "StoreTests", dependencies: ["Store", .product(name: "GRDB", package: "GRDB.swift")])
     ]
 )
