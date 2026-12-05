@@ -96,6 +96,13 @@ final class AgentSession {
     private var external: (any CodingAgentSession)?
     private var externalAgentID: String?
 
+    /// The agent's memory here: the notes for everywhere and, in a project, the project's.
+    private func memory(for agent: AgentProfile) -> AgentMemory? {
+        guard let store = MemoryBook.store else { return nil }
+        let project: UUID? = if case .project(let id) = scope { id } else { nil }
+        return AgentMemory(store: store, projectID: project, agentID: agent.id)
+    }
+
     init(agent: AgentProfile = .general) {
         self.agent = agent
     }
@@ -155,7 +162,9 @@ final class AgentSession {
             })
         }
         let backend = provider.backend(apiKey: apiKey)
-        let tools = rules.allowed(baseTools() + extraTools(agent))
+        let memory = memory(for: agent)
+        if let notes = memory?.prompt() { profile.systemPrompt += "\n\n" + notes }
+        let tools = rules.allowed(baseTools() + extraTools(agent) + (memory?.tools ?? []))
         let gate = RiskPolicy { [weak self] call, spec in
             await self?.decide(call, spec: spec) ?? .deny
         }
@@ -249,9 +258,11 @@ final class AgentSession {
         // A condensed context: what the task is and what happened on it, not the whole conversation.
         if let briefing = briefing() { profile.systemPrompt += "\n\nThe task, in short:\n" + String(briefing.prefix(4_000)) }
         profile.systemPrompt += "\n\n@\(agent.id) asks you this as a colleague; answer it fully, since your answer is all it gets."
+        let memory = memory(for: other)
+        if let notes = memory?.prompt() { profile.systemPrompt += "\n\n" + notes }
         let runtime = AgentRuntime(
             backend: provider.backend(apiKey: apiKey),
-            tools: rules.allowed(baseTools() + extraTools(other)),
+            tools: rules.allowed(baseTools() + extraTools(other) + (memory?.tools ?? [])),
             gate: RiskPolicy { [weak self] call, spec in
                 await self?.decide(call, spec: spec) ?? .deny
             }

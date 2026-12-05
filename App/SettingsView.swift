@@ -12,6 +12,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             Tab("Providers", systemImage: "cpu") { ModelSettings() }
+            Tab("Memory", systemImage: "brain") { MemorySettings() }
             Tab("Editor", systemImage: "character.cursor.ibeam") { EditorSettingsView() }
             Tab("Appearance", systemImage: "paintpalette") { AppearanceSettings() }
         }

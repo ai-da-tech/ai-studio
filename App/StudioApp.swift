@@ -113,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             chats.usage = database.usage
             automations = Automations(store: database.automations, projects: projects, workspaces: workspaces, chats: chats)
             calls = CallRecorder(store: database.meetings)
+            MemoryBook.store = database.memory
             // Secrets saved before they went to the keychain move there once.
             _ = try? database.projects.moveSecretsToVault()
         } catch {

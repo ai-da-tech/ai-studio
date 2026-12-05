@@ -34,6 +34,7 @@ public final class StudioDatabase: Sendable {
     public var automations: AutomationStore { AutomationStore(writer: writer) }
     public var usage: UsageStore { UsageStore(writer: writer) }
     public var meetings: MeetingStore { MeetingStore(writer: writer) }
+    public var memory: MemoryStore { MemoryStore(writer: writer) }
 
     private static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
@@ -206,6 +207,16 @@ public final class StudioDatabase: Sendable {
                 table.column("text", .text).notNull()
                 table.column("start", .double).notNull()
                 table.column("end", .double).notNull()
+            }
+        }
+        migrator.registerMigration("v14: memory") { db in
+            try db.create(table: MemoryNote.databaseTableName) { table in
+                table.primaryKey("id", .blob)
+                table.column("projectID", .blob).indexed().references(Project.databaseTableName, onDelete: .cascade)
+                table.column("text", .text).notNull()
+                table.column("author", .text).notNull()
+                table.column("createdAt", .datetime).notNull()
+                table.column("updatedAt", .datetime).notNull()
             }
         }
         return migrator
