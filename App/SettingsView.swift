@@ -177,6 +177,7 @@ private struct ProviderKeyRow: View {
 private struct AppearanceSettings: View {
     @AppStorage(DockPresence.defaultsKey) private var hidesFromDock = false
     @AppStorage(SoftwareUpdate.automaticKey) private var checksForUpdates = true
+    @AppStorage(AppDelegate.stopsSandboxesOnQuitKey) private var stopsSandboxes = true
     @AppStorage(AppTheme.defaultsKey) private var theme = AppTheme.system.rawValue
 
     var body: some View {
@@ -199,6 +200,11 @@ private struct AppearanceSettings: View {
                     .onChange(of: hidesFromDock) { DockPresence.apply() }
             } footer: {
                 Text("AI Studio stays in the menu bar; open its window from there.")
+            }
+            Section {
+                Toggle("Stop sandboxes when AI Studio quits", isOn: $stopsSandboxes)
+            } footer: {
+                Text("AI Studio’s Docker Sandboxes, sbx’s kit builder, its Apple containers and their image builder stop with it, so their virtual machines give back their memory. They keep their files and start again when a project needs them.")
             }
             Section {
                 Toggle("Check for updates automatically", isOn: $checksForUpdates)

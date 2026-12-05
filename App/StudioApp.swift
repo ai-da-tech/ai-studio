@@ -1,3 +1,4 @@
+import Environments
 import Secrets
 import Store
 import StudioArt
@@ -151,6 +152,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             projects.addLocal(folder: URL(filePath: (folder as NSString).expandingTildeInPath))
         }
         #endif
+    }
+
+    /// Whether quitting stops AI Studio's sandboxes and containers.
+    static let stopsSandboxesOnQuitKey = "StopsSandboxesOnQuit"
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: Self.stopsSandboxesOnQuitKey) as? Bool ?? true else { return .terminateNow }
+        #if DEBUG
+        // A copy started for a screenshot leaves the real one's sandboxes alone.
+        if defaults.bool(forKey: "StudioDemo") || defaults.string(forKey: "StudioSection") != nil { return .terminateNow }
+        #endif
+        // The sandboxes' and containers' VMs would keep their memory after AI Studio is gone.
+        Task {
+            await IsolatedPlaces.stopAll()
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     #if DEBUG

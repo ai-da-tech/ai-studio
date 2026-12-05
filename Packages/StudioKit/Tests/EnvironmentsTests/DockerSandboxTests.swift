@@ -156,3 +156,19 @@ func aProjectsSandboxComesWithItsKits() async throws {
     #expect(sources[0] == SandboxKits.reference(kits[0]))
     #expect(sources[1].hasSuffix("/AI Studio/kits/node/"))
 }
+
+/// Quitting stops AI Studio's running sandboxes and sbx's kit builder, and its running containers; nothing else.
+@Test func quittingStopsOnlyAIStudiosOwn() {
+    let sandboxes = Data(#"[{"name": "ai-studio-app-1", "status": "running"}, {"name": "ai-studio-old-2", "status": "stopped"}, {"name": "sbx-kit-builder", "status": "running"}, {"name": "mine", "status": "running"}]"#.utf8)
+    #expect(IsolatedPlaces.sandboxesToStop(inList: sandboxes) == ["ai-studio-app-1", "sbx-kit-builder"])
+    let containers = Data(#"[{"status": {"state": "running"}, "configuration": {"id": "ai-studio-app-1"}}, {"status": {"state": "running"}, "configuration": {"id": "buildkit"}}, {"status": "stopped", "configuration": {"id": "ai-studio-b-2"}}]"#.utf8)
+    #expect(IsolatedPlaces.containersToStop(inList: containers) == ["ai-studio-app-1"])
+}
+
+/// Stops this Mac's AI Studio sandboxes and containers for real, when `STUDIO_STOP_LIVE` is set.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_STOP_LIVE"] != nil), .timeLimit(.minutes(2)))
+func everythingOfAIStudiosStops() async throws {
+    await IsolatedPlaces.stopAll()
+    let sandboxes = try await DockerSandboxes.json(["ls", "--json"])
+    #expect(IsolatedPlaces.sandboxesToStop(inList: sandboxes).isEmpty)
+}

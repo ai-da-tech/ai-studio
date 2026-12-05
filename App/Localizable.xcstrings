@@ -11147,6 +11147,26 @@
           }
         }
       }
+    },
+    "Stop sandboxes when AI Studio quits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Останавливать песочницы при выходе из AI Studio"
+          }
+        }
+      }
+    },
+    "AI Studio’s Docker Sandboxes, sbx’s kit builder, its Apple containers and their image builder stop with it, so their virtual machines give back their memory. They keep their files and start again when a project needs them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Sandboxes AI Studio, сборщик китов sbx, её Apple-контейнеры и их сборщик образов останавливаются вместе с ней, и их виртуальные машины освобождают память. Файлы в них остаются, а запускаются они снова, когда понадобятся проекту."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
