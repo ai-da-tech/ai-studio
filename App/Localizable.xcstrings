@@ -12170,6 +12170,96 @@
           }
         }
       }
+    },
+    "Hooks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хуки"
+          }
+        }
+      }
+    },
+    "Before a call": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перед вызовом"
+          }
+        }
+      }
+    },
+    "After a call": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После вызова"
+          }
+        }
+      }
+    },
+    "Remove hook": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить хук"
+          }
+        }
+      }
+    },
+    "Add Hook": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить хук"
+          }
+        }
+      }
+    },
+    "Lint after files change": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Линтер после изменения файлов"
+          }
+        }
+      }
+    },
+    "Check before shell commands": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка перед командами shell"
+          }
+        }
+      }
+    },
+    "Any tool": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Любой инструмент"
+          }
+        }
+      }
+    },
+    "A command runs where the project is, in its main folder, with the call as JSON on its input ({\"event\", \"tool\", \"input\", \"result\"}). Before a call, ending with status 2 stops it and its output tells the agent why. After a call, what it prints is added to the result, as a linter’s warnings. Tools are names separated by |, or * for any.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда выполняется там, где проект, в его основной папке; вызов приходит ей на вход как JSON ({\"event\", \"tool\", \"input\", \"result\"}). Перед вызовом код выхода 2 останавливает его, а вывод объясняет агенту причину. После вызова напечатанное добавляется к результату, как предупреждения линтера. Инструменты — имена через |, или * для любого."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

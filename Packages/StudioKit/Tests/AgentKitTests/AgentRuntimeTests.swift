@@ -201,3 +201,23 @@ private let profile = AgentProfile(id: "test", displayName: "Test", systemPrompt
     #expect(ToolRisk.read < .write)
     #expect(ToolRisk.write < .external)
 }
+
+private struct StopWrites: ToolHooks {
+    func before(_ call: ToolCall) async -> String? { call.name == "write_file" ? "Generated file." : nil }
+    func after(_ call: ToolCall, result: ToolResult) async -> ToolResult { ToolResult(result.content + " (checked)") }
+}
+
+@Test func hooksStopACallOrAddToItsResult() async throws {
+    let backend = ScriptedBackend([
+        [.finished(ModelTurn(parts: [.toolCall(ToolCall(id: "a", name: "write_file", arguments: .object([:]))),
+                                     .toolCall(ToolCall(id: "b", name: "echo", arguments: .object(["text": .string("hi")])))], stopReason: .toolUse))],
+        [.finished(ModelTurn(parts: [.text("ok")], stopReason: .endTurn))],
+    ])
+    let runtime = AgentRuntime(backend: backend, tools: [EchoTool(), WriteTool()], gate: RiskPolicy(autoAllow: .write), hooks: StopWrites())
+    for try await _ in runtime.run(AgentProfile(id: "dev", displayName: "Dev", systemPrompt: "", model: "m"), messages: [.user("go")]) {}
+    let results = backend.recorded[1].messages.last?.parts ?? []
+    #expect(results == [
+        .toolResult(callID: "a", result: ToolResult("A hook the user set stopped this call: Generated file.", isError: true)),
+        .toolResult(callID: "b", result: ToolResult("hi (checked)")),
+    ])
+}

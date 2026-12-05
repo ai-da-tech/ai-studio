@@ -219,6 +219,11 @@ public final class StudioDatabase: Sendable {
                 table.column("updatedAt", .datetime).notNull()
             }
         }
+        migrator.registerMigration("v15: project hooks") { db in
+            try db.alter(table: Project.databaseTableName) { table in
+                table.add(column: "hooks", .jsonText).notNull().defaults(to: "[]")
+            }
+        }
         return migrator
     }
 }

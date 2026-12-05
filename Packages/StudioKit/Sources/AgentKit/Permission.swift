@@ -26,3 +26,10 @@ public struct RiskPolicy: PermissionGate {
         spec.risk <= autoAllow && !spec.alwaysAsks ? .allow : await ask(call, spec)
     }
 }
+
+/// Commands around tool calls, after the gate let one through: `before` may stop it with a reason for the model;
+/// `after` may add to its result.
+public protocol ToolHooks: Sendable {
+    func before(_ call: ToolCall) async -> String?
+    func after(_ call: ToolCall, result: ToolResult) async -> ToolResult
+}

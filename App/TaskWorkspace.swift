@@ -293,6 +293,10 @@ final class TaskWorkspace {
             guard !folders.isEmpty else { return nil }
             return await ProjectInstructions.load(from: ProjectHosts.host(for: self.project), folders: folders)
         }
+        session.hooks = { [weak self] in
+            guard let self, let folder = ProjectHosts.folders(of: self.project).first else { return nil }
+            return HookRunner(hooks: self.project.hooks, host: ProjectHosts.host(for: self.project), folder: folder)
+        }
         session.skills = { [weak self] in
             guard let self else { return [] }
             let folders = ProjectHosts.folders(of: self.project)

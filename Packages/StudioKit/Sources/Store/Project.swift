@@ -17,6 +17,8 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
     public var taskSources: [TaskSourceConfig]
     /// The project's own agents, with one coordinator; empty keeps the built-in agents in `agentIDs`.
     public var team: [ProjectAgent]
+    /// Commands run around its agents' tool calls.
+    public var hooks: [ToolHook]
     public var createdAt: Date
 
     public init(
@@ -28,6 +30,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         mcpServers: [MCPServerConfig] = [],
         taskSources: [TaskSourceConfig] = [],
         team: [ProjectAgent] = [],
+        hooks: [ToolHook] = [],
         createdAt: Date = .now
     ) {
         self.id = id
@@ -38,6 +41,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         self.mcpServers = mcpServers
         self.taskSources = taskSources
         self.team = team
+        self.hooks = hooks
         self.createdAt = createdAt
     }
 

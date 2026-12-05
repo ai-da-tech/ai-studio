@@ -95,6 +95,8 @@ final class AgentSession {
     private var loadedSkills: SkillBook?
     /// Where skills are looked for: this Mac's, and a project's in its repositories.
     var skills: () async -> [Skill] = { await Skills.onMac() }
+    /// The project's commands around tool calls; none outside projects.
+    var hooks: () -> (any ToolHooks)? = { nil }
     private var task: Task<Void, Never>?
     /// The external agent's ACP session, kept between turns so it remembers them.
     private var external: (any CodingAgentSession)?
@@ -211,7 +213,7 @@ final class AgentSession {
                 }
             }
             defer { subagentSink.finish() }
-            let runtime = AgentRuntime(backend: backend, tools: tools + subagents + consulting, gate: gate)
+            let runtime = AgentRuntime(backend: backend, tools: tools + subagents + consulting, gate: gate, hooks: hooks())
             do {
                 for try await event in runtime.run(profile, messages: conversation) {
                     turns[index].transcript.apply(event)
@@ -277,7 +279,8 @@ final class AgentSession {
             tools: rules.allowed(baseTools() + extraTools(other) + (memory?.tools ?? [])),
             gate: RiskPolicy { [weak self] call, spec in
                 await self?.decide(call, spec: spec) ?? .deny
-            }
+            },
+            hooks: hooks()
         )
         var answer = ""
         for try await event in runtime.run(profile, messages: [.user(question)]) {

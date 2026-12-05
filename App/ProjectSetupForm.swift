@@ -34,6 +34,7 @@ final class ProjectDraft {
     var taskSources: [TaskSourceConfig] = []
     /// The project's own agents; empty keeps the built-in ones above.
     var team: [ProjectAgent] = []
+    var hooks: [ToolHook] = []
 
     init() {}
 
@@ -56,6 +57,7 @@ final class ProjectDraft {
         mcpServers = project.mcpServers
         taskSources = project.taskSources
         team = project.team
+        hooks = project.hooks
     }
 
     /// The environment as chosen; nil while SSH has no host.

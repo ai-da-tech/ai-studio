@@ -15,7 +15,7 @@ struct ProjectSettingsSheet: View {
 
     /// The window's parts, listed on its left.
     enum Part: Hashable, CaseIterable, Identifiable {
-        case general, environment, agents, mcp, sources
+        case general, environment, agents, mcp, sources, hooks
         var id: Self { self }
 
         var title: LocalizedStringKey {
@@ -25,6 +25,7 @@ struct ProjectSettingsSheet: View {
             case .agents: "Agents"
             case .mcp: "MCP Servers"
             case .sources: "Task Sources"
+            case .hooks: "Hooks"
             }
         }
 
@@ -35,6 +36,7 @@ struct ProjectSettingsSheet: View {
             case .agents: "person.2"
             case .mcp: "puzzlepiece.extension"
             case .sources: "tray.and.arrow.down"
+            case .hooks: "arrow.triangle.branch"
             }
         }
     }
@@ -47,6 +49,7 @@ struct ProjectSettingsSheet: View {
         case .agents: draft.team.isEmpty ? draft.agentIDs.count : draft.team.count
         case .mcp: draft.mcpServers.count
         case .sources: draft.taskSources.count
+        case .hooks: draft.hooks.count
         }
     }
 
@@ -92,6 +95,8 @@ struct ProjectSettingsSheet: View {
                         MCPSection(draft: draft, projectFolder: project.localFolders.first)
                     case .sources:
                         TaskSourcesSection(draft: draft)
+                    case .hooks:
+                        HooksSection(draft: draft)
                     }
                 }
                 .formStyle(.grouped)
@@ -149,6 +154,7 @@ struct ProjectSettingsSheet: View {
             edited.mcpServers = draft.mcpServers
             edited.taskSources = draft.taskSources
             edited.team = draft.team
+            edited.hooks = draft.hooks.filter { !$0.command.trimmingCharacters(in: .whitespaces).isEmpty }
             if projects.update(edited) {
                 PublishOnDone.set(publishOnDone, for: project.id)
                 finish()

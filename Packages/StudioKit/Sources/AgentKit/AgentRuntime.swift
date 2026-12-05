@@ -30,11 +30,13 @@ public struct AgentRuntime: Sendable {
     public let backend: any ModelBackend
     public let tools: [any Tool]
     public let gate: any PermissionGate
+    public let hooks: (any ToolHooks)?
 
-    public init(backend: any ModelBackend, tools: [any Tool], gate: any PermissionGate = RiskPolicy()) {
+    public init(backend: any ModelBackend, tools: [any Tool], gate: any PermissionGate = RiskPolicy(), hooks: (any ToolHooks)? = nil) {
         self.backend = backend
         self.tools = tools
         self.gate = gate
+        self.hooks = hooks
     }
 
     /// Cancelling the consuming task stops the run between steps.
@@ -151,12 +153,18 @@ public struct AgentRuntime: Sendable {
             return ToolResult("The user declined this action.", isError: true)
         }
         emit(.toolStarted(call))
-        let result: ToolResult
+        if let hooks, let reason = await hooks.before(call) {
+            let stopped = ToolResult("A hook the user set stopped this call: \(reason)", isError: true)
+            emit(.toolFinished(call, stopped))
+            return stopped
+        }
+        var result: ToolResult
         do {
             result = try await tool.call(call.arguments)
         } catch {
             result = ToolResult("The tool failed: \(error.localizedDescription)", isError: true)
         }
+        if let hooks { result = await hooks.after(call, result: result) }
         emit(.toolFinished(call, result))
         return result
     }
