@@ -10927,6 +10927,36 @@
           }
         }
       }
+    },
+    "Latest allowed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последние разрешённые"
+          }
+        }
+      }
+    },
+    "Latest blocked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последние заблокированные"
+          }
+        }
+      }
+    },
+    "All Traffic and Rules…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Весь трафик и правила…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

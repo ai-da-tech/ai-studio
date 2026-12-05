@@ -371,6 +371,11 @@ struct SandboxesPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
             .task(id: sandbox.name) { await model.loadDetails(sandbox.name) }
+            if !sandbox.isBuilder {
+                Divider()
+                SandboxNetworkSummary(sandbox: sandbox.name) { network = sandbox.name }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         } else {
             Text("Select a sandbox to see its details. Double-click opens a shell in it.")
                 .font(.callout)

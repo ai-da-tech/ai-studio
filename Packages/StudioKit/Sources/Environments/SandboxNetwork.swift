@@ -30,6 +30,15 @@ public enum SandboxNetwork {
         public let lastSeen: Date?
         /// Why it was blocked, as sbx says.
         public let reason: String?
+
+        public init(host: String, isAllowed: Bool, count: Int, firstSeen: Date?, lastSeen: Date?, reason: String?) {
+            self.host = host
+            self.isAllowed = isAllowed
+            self.count = count
+            self.firstSeen = firstSeen
+            self.lastSeen = lastSeen
+            self.reason = reason
+        }
     }
 
     /// A blocked request waiting for an answer; an `allow` option adds a rule for the sandbox.
