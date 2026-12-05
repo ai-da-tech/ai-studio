@@ -68,4 +68,17 @@ import Testing
         let django = try #require(configurations.first { $0.name.hasSuffix("(Django)") })
         #expect(django.arguments["args"]?.arrayValue?.map { $0.stringValue ?? "" } == ["runserver", "--noreload"])
     }
+
+    @Test func packageScriptsDebugUnderNode() {
+        let runs = [
+            RunConfiguration(name: "npm run test", source: .npm, place: "sdk", steps: [.init(command: "npm run test", folder: "/p/sdk")]),
+            RunConfiguration(name: "pnpm run dev", source: .npm, steps: [.init(command: "pnpm run dev", folder: "/p")]),
+            RunConfiguration(name: "npm run build", source: .npm, steps: [.init(command: "npm run build", folder: "/p")]),
+        ]
+        let configurations = ProjectEntries.packageScripts(in: runs)
+        #expect(configurations.map(\.name) == ["npm: sdk/test", "pnpm: dev"])
+        #expect(configurations[0].type == "pwa-node")
+        #expect(configurations[0].arguments["runtimeArgs"]?.arrayValue?.map { $0.stringValue ?? "" } == ["run", "test"])
+        #expect(configurations[1].arguments["runtimeExecutable"]?.stringValue == "pnpm")
+    }
 }

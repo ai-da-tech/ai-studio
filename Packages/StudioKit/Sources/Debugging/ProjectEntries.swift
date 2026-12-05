@@ -75,7 +75,28 @@ public enum ProjectEntries {
                                                          workspace: project.folder, prepare: pythonEnvironment))
             }
         }
+        configurations += packageScripts(in: runs)
         return configurations
+    }
+
+    /// The package scripts worth debugging — `start`, `dev`, `serve`, `test` — under VS Code's JavaScript debugger,
+    /// which follows the Node processes the script starts, as VS Code's npm scripts view debugs them.
+    static func packageScripts(in runs: [RunConfiguration]) -> [DebugConfiguration] {
+        runs.compactMap { run -> DebugConfiguration? in
+            guard run.source == .npm, let step = run.steps.last else { return nil }
+            let words = step.command.split(separator: " ").map(String.init)
+            guard words.count == 3, ["npm", "pnpm", "yarn", "bun"].contains(words[0]), words[1] == "run",
+                  ["start", "dev", "serve", "test"].contains(words[2]) else { return nil }
+            let name = "\(words[0]): " + (run.place.isEmpty ? words[2] : "\(run.place)/\(words[2])")
+            return DebugConfiguration(
+                name: name, type: "pwa-node", request: "launch",
+                arguments: .object(["name": .string(name), "type": .string("pwa-node"), "request": .string("launch"),
+                                    "runtimeExecutable": .string(words[0]), "runtimeArgs": .array([.string("run"), .string(words[2])]),
+                                    "cwd": .string(step.folder), "console": .string("internalConsole"),
+                                    "skipFiles": .array([.string("<node_internals>/**")])]),
+                workspace: step.folder
+            )
+        }
     }
 
     /// Where a Python web app is usually made, relative to its project's folder.
