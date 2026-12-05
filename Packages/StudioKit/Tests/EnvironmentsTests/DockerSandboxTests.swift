@@ -130,7 +130,7 @@ func aProjectsSandboxComesWithItsKits() async throws {
         #expect(result.output.trimmingCharacters(in: .whitespacesAndNewlines) == SandboxKits.tag(kit), "\(kit.name)")
     }
     let go = try #require(SandboxKits.all.first { $0.name == "go" })
-    #expect(SandboxKits.reference(go) == "docker.io/aidatech/ai-studio-go:\(SandboxKits.tag(go))")
+    #expect(SandboxKits.reference(go) == "docker.io/rtm00/ai-studio-go:\(SandboxKits.tag(go))")
     let workflow = try String(contentsOf: root.appending(path: ".github/workflows/kits.yml"), encoding: .utf8)
     let matrix = workflow.split(separator: "\n").first { $0.contains("kit: [") }.map(String.init) ?? ""
     #expect(matrix.contains("[" + SandboxKits.all.map(\.name).sorted().joined(separator: ", ") + "]"), "\(matrix)")

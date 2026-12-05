@@ -63,7 +63,7 @@ public enum SandboxKits {
     // MARK: Published kits
 
     /// Where the kits are published, built for arm64 and amd64 (`.github/workflows/kits.yml`).
-    public static let registry = "docker.io/aidatech"
+    public static let registry = "docker.io/rtm00"
 
     /// The tag a kit is published under: SHA-256 over its files as AI Studio carries them, as
     /// `scripts/kit-tag.py` computes it for the workflow — so a changed kit is a new tag.
@@ -75,7 +75,7 @@ public enum SandboxKits {
         return hash.finalize().map { String(format: "%02x", $0) }.joined().prefix(12).description
     }
 
-    /// The published kit: `docker.io/aidatech/ai-studio-go:<tag>`.
+    /// The published kit: `docker.io/rtm00/ai-studio-go:<tag>`.
     public static func reference(_ kit: Kit) -> String {
         "\(registry)/ai-studio-\(kit.name):\(tag(kit))"
     }
