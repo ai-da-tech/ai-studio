@@ -25,13 +25,14 @@ public enum SandboxKits {
         Kit(name: "swift", title: "Swift, SourceKit-LSP and LLDB", needs: []),
     ]
 
-    /// The kits a project needs by the files in its repositories, two folders deep, in `all`'s order.
+    /// The kits a project needs by the files in its repositories, four folders deep as run configurations are
+    /// looked for (a monorepo's `apps/backend/iam/go.mod`), in `all`'s order.
     public static func needed(in folders: [URL]) -> [Kit] {
         var names = Set<String>()
         let manager = FileManager.default
         func look(_ folder: URL, depth: Int) {
             guard let entries = try? manager.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) else { return }
-            for entry in entries where !entry.hasPrefix(".") && !["node_modules", "vendor", "target", "bin", "obj", "build"].contains(entry) {
+            for entry in entries where !entry.hasPrefix(".") && !["node_modules", "vendor", "target", "bin", "obj", "build", "Pods", "DerivedData"].contains(entry) {
                 let lower = entry.lowercased()
                 let ext = (lower as NSString).pathExtension
                 switch true {
@@ -55,7 +56,7 @@ public enum SandboxKits {
                 }
             }
         }
-        for folder in folders { look(folder, depth: 2) }
+        for folder in folders { look(folder, depth: 4) }
         for kit in all where names.contains(kit.name) { names.formUnion(kit.needs) }
         return all.filter { names.contains($0.name) }
     }

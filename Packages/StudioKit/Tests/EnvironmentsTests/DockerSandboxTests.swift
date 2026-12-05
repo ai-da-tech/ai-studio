@@ -95,7 +95,8 @@ func aLargeFileGoesIntoTheSandboxWhole() async throws {
 @Test func aProjectGetsTheKitsItsFilesNeed() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: "kits-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
-    for path in ["svc/go.mod", "web/package.json", "tools/crate/Cargo.toml", "node_modules/x/setup.py", "lib/Package.swift"] {
+    // A monorepo's service four folders down counts.
+    for path in ["apps/backend/iam/go.mod", "web/package.json", "tools/crate/Cargo.toml", "node_modules/x/setup.py", "lib/Package.swift"] {
         let file = root.appending(path: path)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try "".write(to: file, atomically: true, encoding: .utf8)

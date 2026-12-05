@@ -11597,6 +11597,16 @@
           }
         }
       }
+    },
+    "The debug adapter didn’t get ready in 15 minutes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отладчик не подготовился за 15 минут."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

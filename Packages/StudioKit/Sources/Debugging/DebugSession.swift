@@ -378,9 +378,11 @@ public actor DebugSession {
     private func waitForInitialized(_ id: ObjectIdentifier) async throws {
         if initializedClients.contains(id) { return }
         if let failure = launchFailures[id] { throw failure }
+        // Delve builds the program first, and the first build in a fresh sandbox downloads every module: a large
+        // service takes minutes. Stop ends a wait that is too long.
         let timeout = Task {
-            try await Task.sleep(for: .seconds(60))
-            self.failLaunch(id, DAPError(String(localized: "The debug adapter didn’t get ready in a minute.")))
+            try await Task.sleep(for: .seconds(900))
+            self.failLaunch(id, DAPError(String(localized: "The debug adapter didn’t get ready in 15 minutes.")))
         }
         defer { timeout.cancel() }
         try await withCheckedThrowingContinuation { initializing[id] = $0 }

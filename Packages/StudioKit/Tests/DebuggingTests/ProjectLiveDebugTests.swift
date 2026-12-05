@@ -1,0 +1,77 @@
+import AgentKit
+import Debugging
+import Environments
+import Foundation
+import Running
+import Testing
+
+/// A real project's own debugging, as AI Studio does it, for checking on the user's projects without naming them here:
+///
+///     STUDIO_DEBUG_FOLDERS=/path/repo1:/path/repo2   the repositories, as the host sees them
+///     STUDIO_DEBUG_SANDBOX=<sbx sandbox>             optional: debug there rather than on this Mac
+///     STUDIO_DEBUG_NAME=<configuration>              optional: debug it (launch.json's or one found in the project)
+///     STUDIO_DEBUG_BREAK=<file>:<line>               where it must stop, the file relative to the first repository
+///     STUDIO_DEBUG_DEVICE=<flutter device>           optional, for a Flutter app
+///     STUDIO_DEBUG_ARGS=<arg>|<arg>                  optional: more program arguments (`--web-browser-flag=--headless=new`)
+///
+/// Prints every configuration found; with a name, stops at the breakpoint and prints the stack and the locals.
+@Suite struct ProjectLiveDebugTests {
+    static let environment = ProcessInfo.processInfo.environment
+
+    @Test(.enabled(if: environment["STUDIO_DEBUG_FOLDERS"] != nil), .timeLimit(.minutes(15)))
+    func aProjectsOwnConfigurationStops() async throws {
+        let folders = Self.environment["STUDIO_DEBUG_FOLDERS"]!.split(separator: ":").map(String.init)
+        let host: any ProjectHost = Self.environment["STUDIO_DEBUG_SANDBOX"].map { SandboxHost(name: $0) } ?? LocalHost()
+        var configurations: [DebugConfiguration] = []
+        for folder in folders {
+            if let data = try? await host.read((folder as NSString).appendingPathComponent(".vscode/launch.json")) {
+                configurations += LaunchConfigurations.parse(String(decoding: data, as: UTF8.self), workspace: folder).configurations
+            }
+        }
+        let runs = await RunDiscovery.discover(on: host, folders: folders)
+        let found = await ProjectEntries.configurations(for: runs, on: host)
+        print("== run configurations: \(runs.count)")
+        for configuration in configurations { print("== launch.json: \(configuration.name) [\(configuration.type)]") }
+        for configuration in found { print("== found: \(configuration.name) [\(configuration.type)]") }
+        #expect(!configurations.isEmpty || !found.isEmpty)
+
+        guard let name = Self.environment["STUDIO_DEBUG_NAME"] else { return }
+        var configuration = try #require((configurations + found).first { $0.name == name }, "no configuration \(name)")
+        if let device = Self.environment["STUDIO_DEBUG_DEVICE"] { configuration = configuration.on(flutterDevice: device) }
+        if let extra = Self.environment["STUDIO_DEBUG_ARGS"], case .object(var fields) = configuration.arguments {
+            let added = extra.split(separator: "|").map { JSONValue.string(String($0)) }
+            fields["args"] = .array((fields["args"]?.arrayValue ?? []) + added)
+            configuration = DebugConfiguration(name: configuration.name, type: configuration.type, request: configuration.request, arguments: .object(fields),
+                                               preLaunchTask: configuration.preLaunchTask, workspace: configuration.workspace,
+                                               prepare: configuration.prepare, background: configuration.background)
+        }
+        let place = try #require(Self.environment["STUDIO_DEBUG_BREAK"], "STUDIO_DEBUG_BREAK=<file>:<line>")
+        let file = String(place[..<place.lastIndex(of: ":")!])
+        let line = try #require(Int(place[place.index(after: place.lastIndex(of: ":")!)...]))
+        // Relative to the first repository.
+        let path = file.hasPrefix("/") ? file : (folders[0] as NSString).appendingPathComponent(file)
+
+        let started = ContinuousClock.now
+        let session = try await DebugSession.start(configuration, on: host, onMac: host is LocalHost, breakpoints: [path: [line]])
+        var thread: Int?
+        var output = ""
+        for await event in session.events {
+            if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+            if event.name == "stopped", event.body["reason"]?.stringValue != "entry" {
+                thread = event.body["threadId"]?.intValue
+                break
+            }
+            if event.name == "terminated" { break }
+        }
+        let stopped = try #require(thread, "never stopped: \(output.suffix(4000))")
+        print("== stopped after \(ContinuousClock.now - started)")
+        let frames = try await session.stackTrace(thread: stopped)
+        for frame in frames.prefix(6) { print("== frame: \(frame.name) \(frame.path ?? "?"):\(frame.line)") }
+        let top = try #require(frames.first)
+        #expect(top.line == line && top.path?.hasSuffix((file as NSString).lastPathComponent) == true, "stopped at \(top.path ?? "?"):\(top.line)")
+        for scope in try await session.scopes(frame: top.id).prefix(1) {
+            for variable in try await session.variables(scope.reference).prefix(12) { print("== local: \(variable.name) = \(variable.value.prefix(80))") }
+        }
+        await session.stop()
+    }
+}
