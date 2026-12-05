@@ -253,8 +253,12 @@ struct MainWindow: View {
                 selection = .section(.calls)
             }
         }
-        .onChange(of: chats.chats) {
-            if case .chat(let id) = selection, chats.chat(id) == nil { selection = .section(.inbox) }
+        .onChange(of: chats.chats) { old, new in
+            // A deleted chat gives way to its neighbour in the history, or to the Chats page when none is left.
+            guard case .chat(let id) = selection, chats.chat(id) == nil else { return }
+            let index = old.firstIndex { $0.id == id } ?? 0
+            let neighbour = new.isEmpty ? nil : new[min(index, new.count - 1)]
+            selection = neighbour.map { .chat($0.id) } ?? .section(.chats)
         }
     }
 

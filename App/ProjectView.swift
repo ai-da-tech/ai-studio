@@ -398,7 +398,7 @@ struct ProjectView: View {
             rootsError = nil
             workspace.changes.configure(host: host, roots: folders)
             await workspace.runs.reload(host: host, folders: folders)
-            await workspace.debugger.reload(host: host, folders: folders)
+            await workspace.debugger.reload(host: host, folders: folders, runs: workspace.runs.configurations)
             #if DEBUG
             // `-StudioRun <name>` runs that configuration once found, for screenshots.
             if let name = UserDefaults.standard.string(forKey: "StudioRun"), let configuration = workspace.runs.configurations.first(where: { $0.name == name }) {

@@ -32,12 +32,18 @@ struct DebugControls: View {
                             }
                         }
                     }
-                    Section("launch.json") {
-                        ForEach(debugger.configurations) { configuration in
-                            Button { start(configuration.name) } label: {
-                                if configuration.name == debugger.chosen { Image(systemName: "checkmark") }
-                                Text(verbatim: configuration.name)
-                                Text(verbatim: "\(configuration.type) · \(configuration.request)")
+                    if !debugger.launchConfigurations.isEmpty {
+                        Section("launch.json") {
+                            ForEach(debugger.launchConfigurations) { configuration in
+                                configurationButton(configuration)
+                            }
+                        }
+                    }
+                    let detected = debugger.configurations.filter { configuration in !debugger.launchConfigurations.contains { $0.name == configuration.name } }
+                    if !detected.isEmpty {
+                        Section("Found in the Project") {
+                            ForEach(detected) { configuration in
+                                configurationButton(configuration)
                             }
                         }
                     }
@@ -54,6 +60,14 @@ struct DebugControls: View {
                 .help(debugger.chosen.map { Text("Choose what to debug — now “\($0)”") } ?? Text("Choose what to debug"))
                 .accessibilityLabel("Choose what to debug")
             }
+        }
+    }
+
+    private func configurationButton(_ configuration: DebugConfiguration) -> some View {
+        Button { start(configuration.name) } label: {
+            if configuration.name == debugger.chosen { Image(systemName: "checkmark") }
+            Text(verbatim: configuration.name)
+            Text(verbatim: "\(configuration.type) · \(configuration.request)")
         }
     }
 

@@ -72,6 +72,7 @@ final class TaskWorkspace {
         self.runs = ProjectRuns(projectID: project.id)
         self.debugger = ProjectDebugger(projectID: project.id)
         self.flutter = FlutterTargets(projectID: project.id)
+        debugger.flutterDevice = { [flutter] in flutter.chosen }
         self.vault = vault
         runs.terminalTarget(project, vault: vault)
         Task { [weak self] in

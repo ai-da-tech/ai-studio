@@ -12,7 +12,16 @@ import Running
 @MainActor
 @Observable
 final class ProjectDebugger {
-    private(set) var configurations: [DebugConfiguration] = []
+    /// launch.json's configurations.
+    private(set) var launchConfigurations: [DebugConfiguration] = []
+    /// The apps found without a launch.json (Flutter's `lib/main.dart`, Go's `main.go`…), as VS Code offers them.
+    private(set) var detected: [DebugConfiguration] = []
+
+    /// Everything the Debug menu offers: launch.json's first, then the detected ones it doesn't name.
+    var configurations: [DebugConfiguration] {
+        let named = Set(launchConfigurations.map(\.name))
+        return launchConfigurations + detected.filter { !named.contains($0.name) }
+    }
     private(set) var compounds: [DebugCompound] = []
     private(set) var sessions: [DebugRun] = []
     var shownSessionID: DebugRun.ID?
@@ -57,6 +66,9 @@ final class ProjectDebugger {
 
     var hasConfigurations: Bool { !configurations.isEmpty }
 
+    /// The Flutter device chosen over the project's Dart files, for a Flutter app launched without one.
+    var flutterDevice: () -> String? = { nil }
+
     /// The configuration or compound the Debug button starts.
     var chosen: String? {
         let names = compounds.map(\.name) + configurations.map(\.name)
@@ -69,8 +81,8 @@ final class ProjectDebugger {
 
     var isActive: Bool { sessions.contains { $0.isLive } }
 
-    /// Reads `.vscode/launch.json` in each repository.
-    func reload(host: any ProjectHost, folders: [String]) async {
+    /// Reads `.vscode/launch.json` in each repository, and finds the apps of the projects `runs` has found.
+    func reload(host: any ProjectHost, folders: [String], runs: [RunConfiguration]) async {
         self.host = host
         var configurations: [DebugConfiguration] = []
         var compounds: [DebugCompound] = []
@@ -80,8 +92,9 @@ final class ProjectDebugger {
             configurations += parsed.configurations
             compounds += parsed.compounds
         }
-        self.configurations = configurations
+        launchConfigurations = configurations
         self.compounds = compounds
+        detected = await ProjectEntries.configurations(for: runs, on: host)
     }
 
     // MARK: Breakpoints
@@ -311,7 +324,9 @@ final class ProjectDebugger {
             throw HostFailure("The task “\(first ?? "")” to run first failed; read_run_output shows why.")
         }
         guard !members.isEmpty else { throw HostFailure("The compound “\(name)” names no configuration in launch.json.") }
-        return members.map { begin($0) }[0]
+        var started: [DebugRun] = []
+        for member in members { started.append(begin(await onDevice(member))) }
+        return started[0]
     }
 
     /// Debugs a file's entry point as the editor's Debug item does: `function` names a test or benchmark,
@@ -364,6 +379,16 @@ final class ProjectDebugger {
     /// Debugs a configuration made on the spot, such as for a test the editor marked.
     func debug(_ configuration: DebugConfiguration) {
         begin(configuration)
+    }
+
+    /// A Flutter app's launch without a device goes to the one chosen over its files, or, on this Mac, to the
+    /// desktop or Chrome as its Run does: Flutter's adapter won't pick one itself when several are connected.
+    private func onDevice(_ configuration: DebugConfiguration) async -> DebugConfiguration {
+        guard configuration.type == "dart", configuration.request == "launch", configuration.arguments["deviceId"] == nil,
+              let pubspec = try? await host.read((configuration.folder as NSString).appendingPathComponent("pubspec.yaml")),
+              String(decoding: pubspec, as: UTF8.self).range(of: #"(?m)^\s+sdk:\s*flutter"#, options: .regularExpression) != nil else { return configuration }
+        let device = flutterDevice() ?? (host is LocalHost ? DebugConfiguration.defaultFlutterDevice(packageRoot: configuration.folder) : nil)
+        return configuration.on(flutterDevice: device)
     }
 
     @discardableResult

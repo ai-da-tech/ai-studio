@@ -11587,6 +11587,16 @@
           }
         }
       }
+    },
+    "Found in the Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найдено в проекте"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
