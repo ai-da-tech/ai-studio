@@ -277,7 +277,7 @@ public struct ProjectSandbox: Sendable {
     /// Creates the sandbox. Repositories from git URLs are first cloned on this Mac, so the user's credentials
     /// stay here. The main repository becomes a private clone inside the sandbox when it is a git repository;
     /// the others join it as further workspaces.
-    public func create(progress: @Sendable (String) -> Void = { _ in }) async throws {
+    public func create(defaults: SandboxDefaults = .current, progress: @Sendable (String) -> Void = { _ in }) async throws {
         let folders = hostFolders
         for (repository, folder) in zip(project.repositories, folders) {
             if case .repository(let url) = repository.source, !FileManager.default.fileExists(atPath: folder.path) {
@@ -295,7 +295,7 @@ public struct ProjectSandbox: Sendable {
                  : String(localized: "Creating the sandbox with \(kits.map(\.title).formatted(.list(type: .and)))… The first time takes a while."))
         func create(_ sources: [String]) async throws {
             try await DockerSandboxes.checked(
-                ["create", "--name", name, "--no-progress"] + (isRepository ? ["--clone"] : [])
+                ["create", "--name", name, "--no-progress"] + (isRepository ? ["--clone"] : []) + defaults.sandboxArguments
                     + sources.flatMap { ["--kit", $0] } + [kit]
                     + folders.map { $0.path(percentEncoded: false) },
                 timeout: .seconds(3600)
@@ -308,6 +308,14 @@ public struct ProjectSandbox: Sendable {
             // own files instead.
             _ = try? await DockerSandboxes.run(["rm", "--force", name], timeout: .seconds(120))
             try await create(try SandboxKits.install(kits).map { $0.path(percentEncoded: false) })
+        }
+        if !defaults.allowedHosts.isEmpty {
+            // On top of sbx's global policy; a host it can't take is said, the sandbox stays.
+            do {
+                try await DockerSandboxes.checked(["policy", "allow", "network", "--sandbox", name, defaults.allowedHosts.joined(separator: ",")])
+            } catch {
+                progress(String(localized: "The sandbox is made, but its allowed hosts weren’t added: \(error.localizedDescription)"))
+            }
         }
         if isRepository { await WorkspaceSettings.bring([main.path(percentEncoded: false)], to: SandboxHost(name: name)) }
     }

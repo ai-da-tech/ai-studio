@@ -13107,6 +13107,106 @@
           }
         }
       }
+    },
+    "Processors": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Процессоры"
+          }
+        }
+      }
+    },
+    "Automatic: a sandbox gets all of this Mac’s processors and half its memory, as sbx decides; an Apple container 4 processors and 8 GB.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматически: песочница получает все процессоры этого Mac и половину памяти, как решает sbx; Apple-контейнер — 4 процессора и 8 ГБ."
+          }
+        }
+      }
+    },
+    "Allowed hosts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешённые хосты"
+          }
+        }
+      }
+    },
+    "Blocked hosts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запрещённые хосты"
+          }
+        }
+      }
+    },
+    "A new Docker Sandbox reaches the internet as sbx’s global policy allows, plus these hosts; blocked hosts it never reaches, whatever else allows them. A sandbox’s own rules are under Sandbox Network on its project’s page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая песочница Docker выходит в интернет так, как разрешает глобальная политика sbx, плюс эти хосты; запрещённые хосты недоступны ей, даже если что-то другое их разрешает. Собственные правила песочницы — в «Сети песочницы» на странице её проекта."
+          }
+        }
+      }
+    },
+    "Variables": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переменные"
+          }
+        }
+      }
+    },
+    "KEY=VALUE, one per line, given to every new sandbox and container. Not for secrets: they are kept in plain settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KEY=VALUE, по одной на строку; передаются каждой новой песочнице и контейнеру. Не для секретов: они хранятся в обычных настройках."
+          }
+        }
+      }
+    },
+    "When AI Studio quits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При выходе из AI Studio"
+          }
+        }
+      }
+    },
+    "These apply to sandboxes and containers made from now on; those that exist keep what they were made with.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применяется к песочницам и контейнерам, создаваемым с этого момента; существующие сохраняют свои настройки."
+          }
+        }
+      }
+    },
+    "The sandbox is made, but its allowed hosts weren’t added: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песочница создана, но разрешённые хосты не добавились: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

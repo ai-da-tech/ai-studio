@@ -72,7 +72,7 @@ import Testing
         let arguments = container.runArguments(image: "ai-studio-sandbox:abc", folders: [
             (URL(filePath: "/Users/me/app/", directoryHint: .isDirectory), isRepository: true),
             (URL(filePath: "/Users/me/notes", directoryHint: .isDirectory), isRepository: false),
-        ])
+        ], defaults: SandboxDefaults())
         #expect(arguments == [
             "run", "--detach", "--name", "ai-studio-my-app-123456", "--cpus", "4", "--memory", "8G",
             "--mount", "type=bind,source=/Users/me/app,target=/ai-studio/origin/0,readonly",
@@ -81,7 +81,7 @@ import Testing
         ])
         var own = project
         own.environment = .container(image: "ubuntu:24.04")
-        #expect(ProjectContainer(project: own).runArguments(image: "ubuntu:24.04", folders: []).suffix(4) == ["--entrypoint", "sleep", "ubuntu:24.04", "infinity"])
+        #expect(ProjectContainer(project: own).runArguments(image: "ubuntu:24.04", folders: [], defaults: SandboxDefaults()).suffix(4) == ["--entrypoint", "sleep", "ubuntu:24.04", "infinity"])
     }
 
     @Test func clonesKeepTheMacsOrigin() {

@@ -29,6 +29,7 @@ struct SettingsView: View {
                 switch page {
                 case .general: GeneralSettings()
                 case .projects: ProjectsSettings()
+                case .sandboxes: SandboxSettings()
                 case .docker: DockerSettings()
                 case .providers: ModelSettings()
                 case .memory: MemorySettings()
@@ -46,7 +47,7 @@ struct SettingsView: View {
 
 /// A page of Settings; the one shown last opens next time, and a button that sends the user to one sets it first.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, projects, docker, providers, memory, skills, editor, languages, messengers
+    case general, projects, sandboxes, docker, providers, memory, skills, editor, languages, messengers
 
     static let key = "SettingsPage"
     var id: String { rawValue }
@@ -66,7 +67,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
     var group: Group {
         switch self {
-        case .general, .projects, .docker: .app
+        case .general, .projects, .sandboxes, .docker: .app
         case .providers, .memory, .skills: .agents
         case .editor, .languages: .code
         case .messengers: .connections
@@ -77,6 +78,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .general: "General"
         case .projects: "Projects"
+        case .sandboxes: "Sandboxes"
         case .docker: "Docker"
         case .providers: "Providers"
         case .memory: "Memory"
@@ -91,6 +93,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .general: "gearshape"
         case .projects: "folder"
+        case .sandboxes: "cube.transparent"
         case .docker: "shippingbox"
         case .providers: "cpu"
         case .memory: "brain"
@@ -423,11 +426,10 @@ private struct GeneralSettings: View {
     }
 }
 
-/// How projects' pages are laid out, and what becomes of their sandboxes when AI Studio quits. A project's own
+/// How projects' pages are laid out. Their sandboxes' template is on the Sandboxes page; a project's own
 /// settings — repositories, environment, team, task sources, hooks — are in its Edit Project.
 private struct ProjectsSettings: View {
     @AppStorage(ProjectLayout.key) private var projectLayout = ProjectLayout.unified
-    @AppStorage(AppDelegate.stopsSandboxesOnQuitKey) private var stopsSandboxes = true
 
     var body: some View {
         Form {
@@ -443,13 +445,6 @@ private struct ProjectsSettings: View {
                     Text(projectLayout.detail)
                     Text("Also in the View menu and on the project’s bar.")
                 }
-            }
-            Section {
-                Toggle("Stop sandboxes when AI Studio quits", isOn: $stopsSandboxes)
-            } header: {
-                Text("Sandboxes and containers")
-            } footer: {
-                Text("AI Studio’s Docker Sandboxes, sbx’s kit builder, its Apple containers and their image builder stop with it, so their virtual machines give back their memory. They keep their files and start again when a project needs them.")
             }
             Section {
                 Text("A project’s repositories, environment, agents, task sources and hooks are set in the project itself: Edit Project on its page.")

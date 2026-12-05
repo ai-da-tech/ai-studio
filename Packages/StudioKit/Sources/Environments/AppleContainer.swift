@@ -254,8 +254,8 @@ public struct ProjectContainer: Sendable {
     }
 
     /// The arguments of `container run` that make it.
-    package func runArguments(image: String, folders: [(URL, isRepository: Bool)]) -> [String] {
-        var arguments = ["run", "--detach", "--name", name, "--cpus", "4", "--memory", "8G"]
+    package func runArguments(image: String, folders: [(URL, isRepository: Bool)], defaults: SandboxDefaults = .current) -> [String] {
+        var arguments = ["run", "--detach", "--name", name] + defaults.containerArguments
         for (index, folder) in folders.enumerated() {
             let path = folder.0.path(percentEncoded: false).trimmingSuffix("/")
             let target = folder.isRepository ? Self.origin(index) : path
