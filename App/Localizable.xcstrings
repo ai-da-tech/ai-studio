@@ -12647,6 +12647,286 @@
           }
         }
       }
+    },
+    "Docker": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker"
+          }
+        }
+      }
+    },
+    "Set Up": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настроить"
+          }
+        }
+      }
+    },
+    "Start when AI Studio opens": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускать вместе с AI Studio"
+          }
+        }
+      }
+    },
+    "Docker Engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок Docker"
+          }
+        }
+      }
+    },
+    "Docker’s own engine in a Linux machine on Apple’s virtualization, with Rosetta for amd64 images and your home folder shared — no Docker Desktop needed. The first setup downloads Ubuntu and Docker, a few minutes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собственный движок Docker в Linux-машине на виртуализации Apple, с Rosetta для amd64-образов и общей домашней папкой — Docker Desktop не нужен. Первая настройка скачивает Ubuntu и Docker, это несколько минут."
+          }
+        }
+      }
+    },
+    "Processors: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Процессоры: %lld"
+          }
+        }
+      }
+    },
+    "Memory: %lld GB": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Память: %lld ГБ"
+          }
+        }
+      }
+    },
+    "Disk: %lld GB": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диск: %lld ГБ"
+          }
+        }
+      }
+    },
+    "Machine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Машина"
+          }
+        }
+      }
+    },
+    "Used when the machine is made; to change a machine that exists, remove it and set it up again. The disk takes only what is written on it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применяется при создании машины; чтобы изменить существующую, удалите её и настройте заново. Диск занимает только то, что на нём записано."
+          }
+        }
+      }
+    },
+    "docker in Terminal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "docker в Терминале"
+          }
+        }
+      }
+    },
+    "Uses this engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает с этим движком"
+          }
+        }
+      }
+    },
+    "Uses another engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает с другим движком"
+          }
+        }
+      }
+    },
+    "Unknown": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неизвестно"
+          }
+        }
+      }
+    },
+    "Use This Engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать этот движок"
+          }
+        }
+      }
+    },
+    "Remove Lima": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить Lima"
+          }
+        }
+      }
+    },
+    "Remove Compose": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить Compose"
+          }
+        }
+      }
+    },
+    "Remove Buildx": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить Buildx"
+          }
+        }
+      }
+    },
+    "Command line": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Командная строка"
+          }
+        }
+      }
+    },
+    "“Use This Engine” makes a docker context “ai-studio” and chooses it, so docker, docker compose and every tool that speaks Docker’s API work with this engine; compose and buildx join the docker command where it has none. Lima, Compose and Buildx come from their GitHub releases, checked against their SHA-256.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Использовать этот движок» создаёт docker-контекст «ai-studio» и выбирает его, так что docker, docker compose и любые инструменты, говорящие на API Docker, работают с этим движком; compose и buildx добавляются к команде docker, если их там нет. Lima, Compose и Buildx берутся из их релизов на GitHub с проверкой SHA-256."
+          }
+        }
+      }
+    },
+    "Remove the Machine…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить машину…"
+          }
+        }
+      }
+    },
+    "Its containers, images and volumes go with it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместе с ней удаляются её контейнеры, образы и тома."
+          }
+        }
+      }
+    },
+    "Remove the Docker machine?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить машину Docker?"
+          }
+        }
+      }
+    },
+    "Every container, image and volume in it is deleted.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все контейнеры, образы и тома в ней будут удалены."
+          }
+        }
+      }
+    },
+    "Not set up": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не настроен"
+          }
+        }
+      }
+    },
+    "Lima isn’t installed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lima не установлена"
+          }
+        }
+      }
+    },
+    "Making the machine…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создаётся машина…"
+          }
+        }
+      }
+    },
+    "The docker command isn’t installed: brew install docker": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда docker не установлена: brew install docker"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

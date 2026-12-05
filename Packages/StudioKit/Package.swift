@@ -44,6 +44,8 @@ let package = Package(
         .library(name: "Terminals", targets: ["Terminals"]),
         // Models on this Mac: mistral.rs, downloaded from its releases and checked, serving one model on the loopback.
         .library(name: "LocalInference", targets: ["LocalInference"]),
+        // A Docker Engine on this Mac without Docker Desktop: Lima's machine, and Docker's API over its socket.
+        .library(name: "Containers", targets: ["Containers"]),
         // Agents answering in messengers: Telegram's Bot API by long polling.
         .library(name: "Messengers", targets: ["Messengers"]),
         .executable(name: "studio-render-icons", targets: ["RenderIcons"])
@@ -77,6 +79,7 @@ let package = Package(
         .target(name: "Terminals", dependencies: ["Environments", .product(name: "SwiftTerm", package: "SwiftTerm")]),
         .target(name: "LocalInference", dependencies: ["AgentKit", "Providers", "Updates"]),
         .target(name: "Messengers", dependencies: ["AgentKit"]),
+        .target(name: "Containers", dependencies: ["Updates"]),
         .executableTarget(name: "RenderIcons"),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
@@ -94,6 +97,7 @@ let package = Package(
         .testTarget(name: "CallsTests", dependencies: ["Calls"]),
         .testTarget(name: "LanguageServersTests", dependencies: ["LanguageServers", "Environments", "AgentKit"]),
         .testTarget(name: "LocalInferenceTests", dependencies: ["LocalInference", "AgentKit", "Updates"]),
+        .testTarget(name: "ContainersTests", dependencies: ["Containers", "Updates"]),
         .testTarget(name: "MessengersTests", dependencies: ["Messengers", "AgentKit"]),
         .testTarget(name: "StoreTests", dependencies: ["Store", .product(name: "GRDB", package: "GRDB.swift")])
     ]

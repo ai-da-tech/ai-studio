@@ -134,14 +134,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         softwareUpdate.checkInBackground()
         ToolUpdates.engine.checkInBackground()
         ToolUpdates.plantUML.checkInBackground()
+        ToolUpdates.lima.checkInBackground()
+        ToolUpdates.compose.checkInBackground()
+        ToolUpdates.buildx.checkInBackground()
         if UserDefaults.standard.bool(forKey: DockPresence.defaultsKey) { DockPresence.apply() }
         if AppTheme.current != .system { AppTheme.apply() }
         #if DEBUG
         // A copy started for a screenshot leaves the real one's bot alone.
         let isScreenshotCopy = UserDefaults.standard.bool(forKey: "StudioDemo") || UserDefaults.standard.string(forKey: "StudioSection") != nil
-        if !isScreenshotCopy { MessengerService.shared.startAll() }
+        if !isScreenshotCopy {
+            MessengerService.shared.startAll()
+            Task {
+                // What AI Studio needs comes on its first run, from the tools' releases; the local model engine,
+                // large and optional, only when chosen.
+                await ToolUpdates.plantUML.installIfMissing()
+                await ContainerService.shared.prepare()
+            }
+        }
         #else
         MessengerService.shared.startAll()
+        Task {
+            await ToolUpdates.plantUML.installIfMissing()
+            await ContainerService.shared.prepare()
+        }
         #endif
         #if DEBUG
         // `-StudioAppearance light|dark` overrides the system appearance, to check both themes.

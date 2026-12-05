@@ -12,19 +12,28 @@ public struct ReleaseTool: Sendable {
     public let assetName: @Sendable (_ tag: String) -> String
     /// `~/Library/Application Support/AI Studio/<folder>`: a folder per version and `current` naming the one in use.
     public let folder: URL
+    /// Where the program is in its archive when the tool needs all of it (Lima: `bin/limactl` beside `share/` and
+    /// `libexec/`); nil when the program alone is kept.
+    public let treeExecutable: String?
 
-    public init(repository: String, command: String, folder: String, assetName: @escaping @Sendable (_ tag: String) -> String) {
-        self.repository = repository
-        self.command = command
-        self.assetName = assetName
-        self.folder = URL.applicationSupportDirectory.appending(path: "AI Studio/\(folder)")
+    public init(repository: String, command: String, folder: String, treeExecutable: String? = nil,
+                assetName: @escaping @Sendable (_ tag: String) -> String) {
+        self.init(repository: repository, command: command, folder: URL.applicationSupportDirectory.appending(path: "AI Studio/\(folder)"),
+                  treeExecutable: treeExecutable, assetName: assetName)
     }
 
-    public init(repository: String, command: String, folder: URL, assetName: @escaping @Sendable (_ tag: String) -> String) {
+    public init(repository: String, command: String, folder: URL, treeExecutable: String? = nil,
+                assetName: @escaping @Sendable (_ tag: String) -> String) {
         self.repository = repository
         self.command = command
         self.assetName = assetName
         self.folder = folder
+        self.treeExecutable = treeExecutable
+    }
+
+    /// The program within a version's folder.
+    func executable(in version: URL) -> URL {
+        version.appending(path: treeExecutable ?? command)
     }
 
     /// A release with a build for this Mac.
@@ -60,7 +69,7 @@ public struct ReleaseTool: Sendable {
     public func installed() -> Installed? {
         guard let tag = try? String(contentsOf: folder.appending(path: "current"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
               !tag.isEmpty else { return nil }
-        let executable = folder.appending(path: tag).appending(path: command)
+        let executable = executable(in: folder.appending(path: tag))
         guard FileManager.default.isExecutableFile(atPath: executable.path(percentEncoded: false)) else { return nil }
         return Installed(tag: tag, executable: executable)
     }
@@ -114,24 +123,37 @@ public struct ReleaseTool: Sendable {
         let work = folder.appending(path: ".part-\(UUID().uuidString)")
         defer { try? fileManager.removeItem(at: work) }
         try fileManager.createDirectory(at: work, withIntermediateDirectories: true)
-        let isZip = release.archive.lastPathComponent.hasSuffix(".zip")
-        let file = work.appending(path: isZip ? "archive.zip" : "archive.tar.gz")
+        let name = release.archive.lastPathComponent
+        let isZip = name.hasSuffix(".zip")
+        let isTar = name.hasSuffix(".tar.gz") || name.hasSuffix(".tgz")
+        // A program released as itself, not in an archive (docker compose, buildx).
+        let file = work.appending(path: isZip ? "archive.zip" : isTar ? "archive.tar.gz" : command)
         try archive.write(to: file)
-        if isZip {
+        if !isZip && !isTar {
+        } else if isZip {
             try await Self.run("/usr/bin/ditto", ["-x", "-k", file.path(percentEncoded: false), work.path(percentEncoded: false)])
         } else {
             try await Self.run("/usr/bin/tar", ["-xzf", file.path(percentEncoded: false), "-C", work.path(percentEncoded: false)])
         }
-        guard let program = fileManager.enumerator(at: work, includingPropertiesForKeys: nil)?
-            .compactMap({ $0 as? URL }).first(where: { $0.lastPathComponent == command }) else {
-            throw UpdateError("\(release.archive.lastPathComponent) has no \(command) in it.")
-        }
         let version = folder.appending(path: release.tag)
         try? fileManager.removeItem(at: version)
-        try fileManager.createDirectory(at: version, withIntermediateDirectories: true)
-        let executable = version.appending(path: command)
-        try fileManager.moveItem(at: program, to: executable)
-        try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path(percentEncoded: false))
+        let executable = executable(in: version)
+        if let treeExecutable {
+            // The whole tree, as the archive has it.
+            guard fileManager.isExecutableFile(atPath: work.appending(path: treeExecutable).path(percentEncoded: false)) else {
+                throw UpdateError("\(release.archive.lastPathComponent) has no \(treeExecutable) in it.")
+            }
+            try fileManager.removeItem(at: file)
+            try fileManager.moveItem(at: work, to: version)
+        } else {
+            guard let program = fileManager.enumerator(at: work, includingPropertiesForKeys: nil)?
+                .compactMap({ $0 as? URL }).first(where: { $0.lastPathComponent == command }) else {
+                throw UpdateError("\(release.archive.lastPathComponent) has no \(command) in it.")
+            }
+            try fileManager.createDirectory(at: version, withIntermediateDirectories: true)
+            try fileManager.moveItem(at: program, to: executable)
+            try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path(percentEncoded: false))
+        }
         try Data(release.tag.utf8).write(to: folder.appending(path: "current"), options: .atomic)
         // One version in use at a time.
         for entry in (try? fileManager.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []

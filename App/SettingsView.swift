@@ -29,6 +29,7 @@ struct SettingsView: View {
                 switch page {
                 case .general: GeneralSettings()
                 case .projects: ProjectsSettings()
+                case .docker: DockerSettings()
                 case .providers: ModelSettings()
                 case .memory: MemorySettings()
                 case .skills: SkillsSettings()
@@ -45,7 +46,7 @@ struct SettingsView: View {
 
 /// A page of Settings; the one shown last opens next time, and a button that sends the user to one sets it first.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, projects, providers, memory, skills, editor, languages, messengers
+    case general, projects, docker, providers, memory, skills, editor, languages, messengers
 
     static let key = "SettingsPage"
     var id: String { rawValue }
@@ -65,7 +66,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
     var group: Group {
         switch self {
-        case .general, .projects: .app
+        case .general, .projects, .docker: .app
         case .providers, .memory, .skills: .agents
         case .editor, .languages: .code
         case .messengers: .connections
@@ -76,6 +77,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .general: "General"
         case .projects: "Projects"
+        case .docker: "Docker"
         case .providers: "Providers"
         case .memory: "Memory"
         case .skills: "Skills"
@@ -89,6 +91,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .general: "gearshape"
         case .projects: "folder"
+        case .docker: "shippingbox"
         case .providers: "cpu"
         case .memory: "brain"
         case .skills: "book.pages"

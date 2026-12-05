@@ -1,4 +1,5 @@
 import CodeEditing
+import Containers
 import Foundation
 import LocalInference
 import Observation
@@ -17,6 +18,11 @@ final class ToolUpdates {
                                     beforeChange: { LocalEngine.shared.stop() })
     /// PlantUML's native build, which draws diagrams.
     static let plantUML = ToolUpdates(tool: PlantUML.tool(), name: "PlantUML", lastCheckKey: "plantuml.lastCheck")
+    /// Lima, which runs the Docker Engine's Linux machine.
+    static let lima = ToolUpdates(tool: LimaDockerEngine.tool(), name: "Lima", lastCheckKey: "lima.lastCheck")
+    /// Docker CLI's compose and buildx plugins.
+    static let compose = ToolUpdates(tool: DockerPlugins.compose(), name: "Docker Compose", lastCheckKey: "dockerCompose.lastCheck")
+    static let buildx = ToolUpdates(tool: DockerPlugins.buildx(), name: "Docker Buildx", lastCheckKey: "dockerBuildx.lastCheck")
 
     enum State: Equatable {
         case idle
@@ -69,6 +75,17 @@ final class ToolUpdates {
             beforeChange()
             installed = try await tool.install(release)
             state = .upToDate
+        } catch {
+            state = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Installs the latest release when nothing is installed yet: what AI Studio needs, fetched on its first run.
+    func installIfMissing() async {
+        guard installed == nil else { return }
+        if case .installing = state { return }
+        do {
+            await install(try await tool.latest())
         } catch {
             state = .failed(error.localizedDescription)
         }
