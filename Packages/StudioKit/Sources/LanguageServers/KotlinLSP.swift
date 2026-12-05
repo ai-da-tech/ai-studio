@@ -1,3 +1,4 @@
+import Environments
 import Foundation
 
 /// JetBrains' Kotlin language server, the one VS Code's Kotlin extension runs: completions and problems for Kotlin
@@ -36,6 +37,8 @@ public enum KotlinLSP {
             "found=$(find \"$part\" -path '*/bin/intellij-server' | head -1); [ -n \"$found\" ] || { rm -rf \"$part\"; echo 'The Kotlin language server archive has no bin/intellij-server.' >&2; exit 1; }",
             "if [ ! -x \"$dir/bin/intellij-server\" ]; then rm -rf \"$dir\" && mv \"$(dirname \"$(dirname \"$found\")\")\" \"$dir\" || exit 1; fi; rm -rf \"$part\"",
             "fi",
+            // Its debugger launches programs with the host's Java, which on a Mac may be only macOS's stub.
+            JavaRuntime.longTermFinder,
             "exec \"$dir/bin/intellij-server\" --stdio",
         ]
         return lines.joined(separator: "\n")

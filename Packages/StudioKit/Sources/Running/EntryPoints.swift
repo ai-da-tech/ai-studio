@@ -1,3 +1,4 @@
+import Environments
 import Foundation
 
 /// A place in a source file that can be run by itself: a program's `main`, a test, a benchmark or a Makefile
@@ -316,10 +317,11 @@ extension EntryPoint {
         case (.java, .main): Self.fromJavaProject(maven: "mvn -q compile exec:java -Dexec.mainClass=\(RunConfiguration.quote(name))", gradle: "$gradle -q run",
                                                   plain: "java \(RunConfiguration.quote(file))")
         case (.kotlin, .main): Self.fromJavaProject(maven: "mvn -q compile exec:java -Dexec.mainClass=\(RunConfiguration.quote(name))", gradle: "$gradle -q run",
-                                                    plain: Self.kotlinScript(file))
+                                                    plain: Self.kotlinScript(file), java: JavaRuntime.longTermFinder)
         case (.java, _), (.kotlin, _): Self.fromJavaProject(maven: "mvn -q test -Dtest=\(RunConfiguration.quote(name)) -Dsurefire.failIfNoSpecifiedTests=false",
                                               gradle: "$gradle test --tests \(RunConfiguration.quote(name.replacingOccurrences(of: "#", with: ".")))",
-                                              plain: "echo 'JUnit tests run in a Maven or Gradle project.' >&2; exit 1")
+                                              plain: "echo 'JUnit tests run in a Maven or Gradle project.' >&2; exit 1",
+                                              java: language == .kotlin ? JavaRuntime.longTermFinder : JavaRuntime.finder)
         case (.csharp, .main): Self.fromDotnetProject("dotnet run --project \"$proj\"")
         case (.csharp, _): Self.fromDotnetProject("dotnet test \"$proj\" --filter \(RunConfiguration.quote("FullyQualifiedName~\(name)"))")
         // Node runs TypeScript itself from 22.18; tests go to the project's runner.
@@ -382,9 +384,9 @@ extension EntryPoint {
     /// A C# file's commands with `$proj`, the nearest `.csproj` above it.
     /// A Java file's commands: from the nearest Maven or Gradle project above (Gradle's wrapper when it has one,
     /// as `$gradle`); a lone file through Java's source launcher.
-    package static func fromJavaProject(maven: String, gradle: String, plain: String) -> String {
+    package static func fromJavaProject(maven: String, gradle: String, plain: String, java: String = JavaRuntime.finder) -> String {
         [
-            javaFinder,
+            java,
             "root=$(pwd)",
             "while [ \"$root\" != / ] && [ ! -f \"$root/pom.xml\" ] && [ ! -f \"$root/build.gradle\" ] && [ ! -f \"$root/build.gradle.kts\" ]; do root=$(dirname \"$root\"); done",
             "if [ -f \"$root/pom.xml\" ]; then cd \"$root\" && \(maven)",
@@ -400,9 +402,6 @@ extension EntryPoint {
             + "mkdir -p /tmp/ai-studio-kotlin && kotlinc \(RunConfiguration.quote(file)) -include-runtime -d \(RunConfiguration.quote(jar)) && java -jar \(RunConfiguration.quote(jar))"
     }
 
-    /// Where `java` doesn't run — macOS's stub before a JDK is registered — Homebrew's OpenJDK goes first on the
-    /// PATH and becomes JAVA_HOME, for Maven and Gradle too.
-    package static let javaFinder = "if ! java -version >/dev/null 2>&1; then for h in /opt/homebrew/opt/openjdk /usr/local/opt/openjdk /opt/homebrew/opt/openjdk@21 /usr/local/opt/openjdk@21; do if [ -x \"$h/bin/java\" ]; then export PATH=\"$h/bin:$PATH\" JAVA_HOME=\"$h/libexec/openjdk.jdk/Contents/Home\"; [ -d \"$JAVA_HOME\" ] || export JAVA_HOME=\"$h\"; break; fi; done; fi"
 
     package static func fromDotnetProject(_ command: String) -> String {
         [

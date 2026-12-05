@@ -973,6 +973,25 @@ extension LiveEditorDebugTests {
         #expect(values["message"] == "\"hello ann\"", "\(values) \(output.suffix(1500))")
     }
 
+    /// Kotlin in a Gradle project under the debugger of JetBrains' Kotlin language server, which is fetched the
+    /// first time (about 370 MB) and imports the project: stopped in main with its locals. `STUDIO_KOTLIN_LIVE=1`.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_KOTLIN_LIVE"] != nil), .timeLimit(.minutes(30)))
+    func kotlinMainStops() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        try "rootProject.name = \"probe\"\n".write(toFile: root + "/settings.gradle.kts", atomically: true, encoding: .utf8)
+        try "plugins {\n    kotlin(\"jvm\") version \"2.3.0\"\n    application\n}\nrepositories { mavenCentral() }\napplication { mainClass = \"demo.MainKt\" }\n"
+            .write(toFile: root + "/build.gradle.kts", atomically: true, encoding: .utf8)
+        let folder = root + "/src/main/kotlin/demo"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let text = "package demo\n\nfun main() {\n    val count = 3\n    println(count)\n}\n"
+        try text.write(toFile: folder + "/main.kt", atomically: true, encoding: .utf8)
+        let entry = try #require(EntryPoints.find(fileName: "main.kt", text: text).first)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: folder, file: "main.kt"))
+        let (values, output) = try await Self.locals(configuration, file: folder + "/main.kt", line: 5)
+        #expect(values["count"] == "3", "\(values) \(output.suffix(1500))")
+    }
+
     /// A test under Node's own runner and one under Vitest: each runs by its name, and stops inside when debugged.
     @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/node")), .timeLimit(.minutes(8)), arguments: ["node", "vitest"])
     func javaScriptTests(_ runner: String) async throws {
