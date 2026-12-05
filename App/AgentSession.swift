@@ -129,7 +129,7 @@ final class AgentSession {
             return
         }
         var profile = agent
-        profile.model = model
+        ProviderSettings.configure(&profile, provider: provider, model: model)
         if let workplace = workplace() {
             profile.systemPrompt += "\n\n" + workplace
         }
@@ -241,7 +241,7 @@ final class AgentSession {
             throw HostFailure(String(localized: "Add an API key for \(provider.title) in Settings → Providers, or pick another provider there."))
         }
         var profile = other
-        profile.model = model
+        ProviderSettings.configure(&profile, provider: provider, model: model)
         if let workplace = workplace() { profile.systemPrompt += "\n\n" + workplace }
         if case let text?? = loadedInstructions { profile.systemPrompt += "\n\n" + text }
         // A condensed context: what the task is and what happened on it, not the whole conversation.

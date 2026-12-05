@@ -53,13 +53,21 @@ public struct ModelRequest: Sendable {
     public let messages: [ModelMessage]
     public let tools: [ToolSpec]
     public let maxTokens: Int
+    /// How hard the model thinks, in the provider's own words ("low", "high", "max"); nil leaves the model's default.
+    public let effort: String?
+    /// The context window asked for, in tokens, where the provider lets one choose it (Claude's 1M, Codex);
+    /// nil leaves the model's own.
+    public let context: Int?
 
-    public init(model: String, system: String, messages: [ModelMessage], tools: [ToolSpec], maxTokens: Int) {
+    public init(model: String, system: String, messages: [ModelMessage], tools: [ToolSpec], maxTokens: Int,
+                effort: String? = nil, context: Int? = nil) {
         self.model = model
         self.system = system
         self.messages = messages
         self.tools = tools
         self.maxTokens = maxTokens
+        self.effort = effort
+        self.context = context
     }
 }
 

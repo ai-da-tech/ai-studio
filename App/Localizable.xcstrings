@@ -11740,6 +11740,106 @@
           }
         }
       }
+    },
+    "Effort": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Усилие"
+          }
+        }
+      }
+    },
+    "Model’s default": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию у модели"
+          }
+        }
+      }
+    },
+    "Model’s default (%@)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию у модели (%@)"
+          }
+        }
+      }
+    },
+    "Model’s window": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё окно модели"
+          }
+        }
+      }
+    },
+    "Model’s window (%@)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё окно модели (%@)"
+          }
+        }
+      }
+    },
+    "Context %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контекст %@"
+          }
+        }
+      }
+    },
+    "The provider’s models; any other it has can be typed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели провайдера; любую другую из его моделей можно ввести"
+          }
+        }
+      }
+    },
+    "The models couldn’t be listed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось получить список моделей"
+          }
+        }
+      }
+    },
+    "Older turns are left out when the conversation grows past it, which keeps long chats within the model and their cost down": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда разговор перерастает его, ранние ходы не передаются: длинные чаты остаются в пределах модели и обходятся дешевле"
+          }
+        }
+      }
+    },
+    "The window the program asks its model for; older turns are left out past it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Окно, которое программа запрашивает у своей модели; ранние ходы сверх него не передаются"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

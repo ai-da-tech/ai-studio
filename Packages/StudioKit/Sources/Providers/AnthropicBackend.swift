@@ -67,6 +67,7 @@ public struct AnthropicBackend: ModelBackend {
             })
         }
         if fallbackModels.contains(request.model) { body["fallbacks"] = .string("default") }
+        if let effort = request.effort, !effort.isEmpty { body["output_config"] = .object(["effort": .string(effort)]) }
         return .object(body)
     }
 

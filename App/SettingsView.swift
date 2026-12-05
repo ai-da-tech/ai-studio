@@ -23,6 +23,10 @@ struct SettingsView: View {
 private struct ModelSettings: View {
     @AppStorage(ProviderSettings.providerKey) private var providerID = ProviderKind.openAI.rawValue
     @State private var model = ""
+    /// The provider's models, from its list; nil until loaded or where it has none.
+    @State private var models: [ModelChoice]?
+    @State private var loadingModels = false
+    @State private var modelsProblem: String?
     /// Bumped when a key is saved or removed, so the rows and the picker show it.
     @State private var keysVersion = 0
 
@@ -44,22 +48,10 @@ private struct ModelSettings: View {
                                 .font(.body.monospaced())
                                 .multilineTextAlignment(.trailing)
                                 .onSubmit(saveModel)
-                            if provider == .localEngine {
-                                Menu {
-                                    ForEach(EngineSettings.suggestedModels, id: \.self) { suggested in
-                                        Button(suggested) { model = suggested }
-                                    }
-                                } label: {
-                                    Image(systemName: "chevron.down")
-                                }
-                                .menuStyle(.borderlessButton)
-                                .menuIndicator(.hidden)
-                                .fixedSize()
-                                .help("Models that call tools; any Hugging Face model or a model folder on this Mac works too")
-                                .accessibilityLabel("Suggested models")
-                            }
+                            ModelMenu(models: models, loading: loadingModels, problem: modelsProblem) { model = $0 }
                         }
                     }
+                    ModelOptionRows(provider: provider, model: chosenModel)
                 }
                 if !Self.isReady(provider) {
                     Text("\(provider.title) has no key yet: add it below, or pick another provider.")
@@ -84,6 +76,31 @@ private struct ModelSettings: View {
         .onAppear(perform: load)
         .onChange(of: providerID) { load() }
         .onChange(of: model) { saveModel() }
+        .task(id: "\(providerID) \(keysVersion)") { await loadModels() }
+    }
+
+    /// The provider's own description of the model in use, when its list has it.
+    private var chosenModel: ModelChoice? {
+        let id = model.isEmpty ? provider.defaultModel : model
+        return models?.first { $0.id == id }
+    }
+
+    private func loadModels() async {
+        models = nil
+        modelsProblem = nil
+        guard Self.isReady(provider) else { return }
+        loadingModels = true
+        defer { loadingModels = false }
+        let kind = provider
+        do {
+            let key = kind.needsKey ? try? kind.keychain.read() : nil
+            let list = try await kind.models(apiKey: key ?? nil)
+            guard kind == provider else { return }
+            models = list
+        } catch {
+            guard kind == provider else { return }
+            modelsProblem = error.localizedDescription
+        }
     }
 
     /// Has a key, or needs none.
@@ -99,6 +116,90 @@ private struct ModelSettings: View {
 }
 
 /// One provider: whether it has a key, and saving or removing it in place.
+/// The provider's models to pick from, beside the field where any model can be typed.
+private struct ModelMenu: View {
+    let models: [ModelChoice]?
+    let loading: Bool
+    let problem: String?
+    let pick: (String) -> Void
+
+    var body: some View {
+        if loading {
+            ProgressView().controlSize(.small)
+        } else if let models, !models.isEmpty {
+            Menu {
+                ForEach(models) { model in
+                    Button {
+                        pick(model.id)
+                    } label: {
+                        Text(verbatim: model.name.map { "\($0) · \(model.id)" } ?? model.id)
+                        if let context = model.context { Text("Context \(ModelOptionRows.tokens(context))") }
+                    }
+                }
+            } label: {
+                Image(systemName: "chevron.down")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("The provider’s models; any other it has can be typed")
+            .accessibilityLabel("Models")
+        } else if let problem {
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundStyle(StudioColor.waiting)
+                .help(Text(verbatim: problem))
+                .accessibilityLabel("The models couldn’t be listed")
+        }
+    }
+}
+
+/// How hard the model thinks and how much of the conversation it gets, kept per provider.
+struct ModelOptionRows: View {
+    let provider: ProviderKind
+    let model: ModelChoice?
+    @State private var effort = ""
+    @State private var context = 0
+
+    /// The model's own levels when its provider lists them, else the provider's.
+    private var efforts: [String] { model?.efforts ?? provider.efforts }
+
+    var body: some View {
+        Group {
+            if !efforts.isEmpty {
+                Picker("Effort", selection: $effort) {
+                    Text(model?.defaultEffort.map { String(localized: "Model’s default (\($0))") } ?? String(localized: "Model’s default")).tag("")
+                    ForEach(efforts, id: \.self) { Text(verbatim: $0).tag($0) }
+                    if !effort.isEmpty, !efforts.contains(effort) { Text(verbatim: effort).tag(effort) }
+                }
+            }
+            if provider.offersContext {
+                Picker("Context", selection: $context) {
+                    Text(model?.context.map { String(localized: "Model’s window (\(Self.tokens($0)))") } ?? String(localized: "Model’s window")).tag(0)
+                    ForEach(provider.contexts(for: model), id: \.self) { Text(verbatim: Self.tokens($0)).tag($0) }
+                    if context > 0, !provider.contexts(for: model).contains(context) { Text(verbatim: Self.tokens(context)).tag(context) }
+                }
+                .help(provider.subscription == nil
+                      ? "Older turns are left out when the conversation grows past it, which keeps long chats within the model and their cost down"
+                      : "The window the program asks its model for; older turns are left out past it")
+            }
+        }
+        .onAppear(perform: load)
+        .onChange(of: provider) { load() }
+        .onChange(of: effort) { UserDefaults.standard.set(effort, forKey: ProviderSettings.effortKey(for: provider)) }
+        .onChange(of: context) { UserDefaults.standard.set(context, forKey: ProviderSettings.contextKey(for: provider)) }
+    }
+
+    private func load() {
+        effort = UserDefaults.standard.string(forKey: ProviderSettings.effortKey(for: provider)) ?? ""
+        context = UserDefaults.standard.integer(forKey: ProviderSettings.contextKey(for: provider))
+    }
+
+    /// 200K, 1M.
+    static func tokens(_ count: Int) -> String {
+        count >= 1_000_000 && count % 1_000_000 == 0 ? "\(count / 1_000_000)M" : "\(count / 1_000)K"
+    }
+}
+
 private struct ProviderKeyRow: View {
     let kind: ProviderKind
     let changed: () -> Void

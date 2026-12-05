@@ -48,6 +48,55 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The efforts its models may take, in its API's words, as far as AI Studio knows without the model's own
+    /// list; empty where it has no such setting.
+    var efforts: [String] {
+        switch self {
+        case .openAI, .openRouter: ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+        case .anthropic, .claudeSubscription, .chatGPTSubscription: ["low", "medium", "high", "xhigh", "max"]
+        case .gemini: ["none", "low", "medium", "high"]
+        case .grok: ["low", "medium", "high", "xhigh"]
+        case .deepSeek: ["none", "low", "high", "max"]
+        case .ollama, .lmStudio: ["none", "low", "medium", "high"]
+        case .localEngine, .onDevice: []
+        }
+    }
+
+    /// Whether the context can be chosen here: the engine on this Mac has its own setting, Apple's model a fixed one.
+    var offersContext: Bool { ![.localEngine, .onDevice].contains(self) }
+
+    /// The windows to offer, in tokens, for a model whose own window (and largest, for Codex) is known or not.
+    func contexts(for model: ModelChoice?) -> [Int] {
+        switch self {
+        case .claudeSubscription:
+            return [SubscriptionBackend.millionTokens]
+        case .chatGPTSubscription:
+            let most = model?.maxContext ?? model?.context ?? 872_000
+            return [128_000, 272_000, 500_000, 872_000].filter { $0 <= most }
+        default:
+            let most = model?.context ?? .max
+            return [32_000, 64_000, 128_000, 200_000, 400_000, 1_000_000].filter { $0 < most }
+        }
+    }
+
+    /// The models it has, from its own list: nil where there is none to ask.
+    func models(apiKey: String?) async throws -> [ModelChoice]? {
+        switch self {
+        case .anthropic: try await ModelCatalog.anthropicModels(apiKey: apiKey ?? "")
+        case .openAI: try await ModelCatalog.models(on: .openAI, apiKey: apiKey)
+        case .gemini: try await ModelCatalog.models(on: .gemini, apiKey: apiKey)
+        case .grok: try await ModelCatalog.models(on: .xAI, apiKey: apiKey)
+        case .deepSeek: try await ModelCatalog.models(on: .deepSeek, apiKey: apiKey)
+        case .openRouter: try await ModelCatalog.models(on: .openRouter, apiKey: apiKey)
+        case .ollama: try await ModelCatalog.models(on: .ollama, apiKey: nil)
+        case .lmStudio: try await ModelCatalog.models(on: .lmStudio, apiKey: nil)
+        case .claudeSubscription: await SubscriptionBackend.models(.claude)
+        case .chatGPTSubscription: await SubscriptionBackend.models(.codex)
+        case .localEngine: EngineSettings.suggestedModels.map { ModelChoice(id: $0) }
+        case .onDevice: nil
+        }
+    }
+
     /// Local servers and subscriptions run without a key.
     var needsKey: Bool {
         ![.localEngine, .ollama, .lmStudio, .onDevice, .claudeSubscription, .chatGPTSubscription].contains(self)
@@ -105,6 +154,30 @@ enum ProviderSettings {
     static func model(for provider: ProviderKind) -> String {
         let stored = UserDefaults.standard.string(forKey: modelKey(for: provider)) ?? ""
         return stored.isEmpty ? provider.defaultModel : stored
+    }
+
+    // MARK: Effort and context
+
+    static func effortKey(for provider: ProviderKind) -> String { "effort.\(provider.rawValue)" }
+    static func contextKey(for provider: ProviderKind) -> String { "context.\(provider.rawValue)" }
+
+    /// The effort chosen for the provider's models; nil leaves each model's default.
+    static func effort(for provider: ProviderKind) -> String? {
+        let stored = UserDefaults.standard.string(forKey: effortKey(for: provider)) ?? ""
+        return stored.isEmpty || provider.efforts.isEmpty ? nil : stored
+    }
+
+    /// The context chosen, in tokens; nil gives the model its whole window.
+    static func context(for provider: ProviderKind) -> Int? {
+        let stored = UserDefaults.standard.integer(forKey: contextKey(for: provider))
+        return stored > 0 && provider.offersContext ? stored : nil
+    }
+
+    /// The profile set to run on `provider` and `model` with the effort and context chosen for that provider.
+    static func configure(_ profile: inout AgentProfile, provider: ProviderKind, model: String) {
+        profile.model = model
+        profile.effort = effort(for: provider)
+        profile.context = context(for: provider)
     }
 
     // MARK: Per agent

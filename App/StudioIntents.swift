@@ -57,7 +57,7 @@ enum QuickAsk {
             return Reply(error: String(localized: "Add an API key for \(provider.title) in AI Studio’s Settings."))
         }
         var profile = agent
-        profile.model = model
+        ProviderSettings.configure(&profile, provider: provider, model: model)
         profile.systemPrompt += "\n\nYou were asked through Siri or Shortcuts: answer briefly, in plain sentences that read well aloud. You may only read; anything that would change something is declined."
         let runtime = AgentRuntime(backend: provider.backend(apiKey: key), tools: BuiltinTools.all(), gate: RiskPolicy(autoAllow: .read))
         var reply = Reply()

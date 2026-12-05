@@ -1,4 +1,5 @@
 import AgentKit
+import BuiltinTools
 import Environments
 import Foundation
 
@@ -41,29 +42,56 @@ public struct SubscriptionBackend: ModelBackend {
 
     /// The command line: in a new empty folder on the host, so there is nothing of the user's for the program to
     /// look at, with `prompt` on its input. `script` is what the shell runs.
-    static func command(_ program: Program, model: String, system: String, prompt: String) -> String {
+    static func command(_ program: Program, model: String, system: String, prompt: String, effort: String? = nil, context: Int? = nil) -> String {
         // One program, as hosts start a command with `exec`.
-        "sh -c " + quote(script(program, model: model, system: system, prompt: prompt))
+        "sh -c " + quote(script(program, model: model, system: system, prompt: prompt, effort: effort, context: context))
     }
 
-    static func script(_ program: Program, model: String, system: String, prompt: String) -> String {
+    /// Claude's 1M context window, asked for with a suffix on the model.
+    public static let millionTokens = 1_000_000
+
+    static func script(_ program: Program, model: String, system: String, prompt: String, effort: String? = nil, context: Int? = nil) -> String {
         let model = model.trimmingCharacters(in: .whitespaces)
         let chosen = model.isEmpty || model == defaultModel ? nil : model
+        let effort = effort.flatMap { $0.isEmpty ? nil : $0 }
         var words: [String]
         switch program {
         case .claude:
-            words = ["claude", "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+            words = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                      "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--disable-slash-commands"]
-            if let chosen { words += ["--model", chosen] }
+            if var chosen {
+                if let context, context >= millionTokens, !chosen.hasSuffix("[1m]") { chosen += "[1m]" }
+                words += ["--model", chosen]
+            }
+            if let effort { words += ["--effort", effort] }
             if !system.isEmpty { words += ["--system-prompt", system] }
         case .codex:
-            words = ["codex", "exec", "--json", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--color", "never"]
+            words = ["exec", "--json", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--color", "never"]
             if let chosen { words += ["-m", chosen] }
+            if let effort { words += ["-c", "model_reasoning_effort=\"\(effort)\""] }
+            if let context { words += ["-c", "model_context_window=\(context)"] }
             words.append("-")
         }
-        return #"folder="$(mktemp -d)" && cd "$folder" && printf '%s' "# + quote(prompt) + " | " + words.map(quote).joined(separator: " ")
+        return locate(program) + #" && folder="$(mktemp -d)" && cd "$folder" && printf '%s' "# + quote(prompt) + #" | "$program" "# + words.map(quote).joined(separator: " ")
             + #"; status=$?; cd / && rm -rf "$folder"; exit $status"#
     }
+
+    /// Where the program is, as `$program`: on the PATH, or else the newest copy inside an editor's extension —
+    /// Claude Code's and Codex's extensions for VS Code and Cursor carry the whole command line.
+    static func locate(_ program: Program) -> String {
+        let copies = switch program {
+        case .claude:
+            [#""$HOME"/.local/bin/claude"#, #""$HOME"/.claude/local/claude"#]
+                + extensionFolders.map { #""$HOME"/\#($0)/anthropic.claude-code-*/resources/native-binary/claude"# }
+        case .codex:
+            extensionFolders.map { #""$HOME"/\#($0)/openai.chatgpt-*/bin/macos-*/codex"# }
+        }
+        let name = program.rawValue
+        return #"program="$(command -v \#(name) 2>/dev/null || ls -d \#(copies.joined(separator: " ")) 2>/dev/null | sort -V | tail -n 1)"; "#
+            + #"[ -n "$program" ] || { echo "\#(name): command not found" >&2; exit 127; }"#
+    }
+
+    static let extensionFolders = [".vscode/extensions", ".vscode-insiders/extensions", ".cursor/extensions", ".windsurf/extensions"]
 
     /// The conversation as one prompt: each turn is a new run, so the earlier turns go in as text. Codex has no
     /// system prompt of its own to set, so the instructions lead its prompt. The oldest turns go first when the
@@ -93,7 +121,8 @@ public struct SubscriptionBackend: ModelBackend {
             let task = Task {
                 do {
                     let prompt = Self.prompt(program, system: request.system, messages: request.messages)
-                    let command = Self.command(program, model: request.model, system: request.system, prompt: prompt)
+                    let command = Self.command(program, model: request.model, system: request.system, prompt: prompt,
+                                               effort: request.effort, context: request.context)
                     let process = try ProcessChannel(host.launch(command, in: "/tmp"))
                     channel.set(process)
                     let errors = Task {
@@ -265,4 +294,39 @@ private final class Locked<Value: Sendable>: @unchecked Sendable {
 
 private func quote(_ word: String) -> String {
     "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+}
+
+extension SubscriptionBackend {
+    /// Claude Code's names for its current models; with `[1m]` added each gets the 1M window.
+    public static let claudeModels: [ModelChoice] = ["fable", "opus", "sonnet", "haiku"].map {
+        ModelChoice(id: $0, name: $0.prefix(1).uppercased() + $0.dropFirst(), efforts: ["low", "medium", "high", "xhigh", "max"])
+    }
+
+    /// The models the program offers this user: Claude Code's names, or what Codex lists for the account it is
+    /// signed in with (`codex debug models`), leaving out those it hides. Nil when Codex isn't on this Mac.
+    public static func models(_ program: Program) async -> [ModelChoice]? {
+        switch program {
+        case .claude:
+            return claudeModels
+        case .codex:
+            // The list carries each model's instructions too: most of a megabyte.
+            guard let output = try? await ProcessRunner.run("/bin/sh", ["-c", locate(.codex) + #" && "$program" debug models 2>/dev/null"#],
+                                                            environment: ["PATH": ProcessRunner.toolPath], timeout: .seconds(30), limit: 16_000_000),
+                  output.status == 0, let start = output.output.firstIndex(of: "{"),
+                  let list = try? JSONValue(json: Data(output.output[start...].utf8)) else { return nil }
+            return codexModels(list)
+        }
+    }
+
+    static func codexModels(_ list: JSONValue) -> [ModelChoice] {
+        (list["models"]?.arrayValue ?? []).compactMap { model in
+            guard let slug = model["slug"]?.stringValue, model["visibility"]?.stringValue != "hide" else { return nil }
+            let window = model["context_window"]?.numberValue.map { Int($0) }
+            let most = model["max_context_window"]?.numberValue.map { Int($0) }
+            return ModelChoice(id: slug, name: model["display_name"]?.stringValue, context: window,
+                               maxContext: most.flatMap { most in most > (window ?? 0) ? most : nil },
+                               efforts: (model["supported_reasoning_levels"]?.arrayValue ?? []).compactMap { $0["effort"]?.stringValue },
+                               defaultEffort: model["default_reasoning_level"]?.stringValue)
+        }
+    }
 }

@@ -91,6 +91,8 @@ public struct OpenAICompatibleBackend: ModelBackend {
             outputLimitField.rawValue: .number(Double(request.maxTokens))
         ]
         if reportsUsage { body["stream_options"] = .object(["include_usage": .bool(true)]) }
+        // OpenAI, Gemini, xAI, DeepSeek, OpenRouter, Ollama and LM Studio all read it here; the levels are the model's.
+        if let effort = request.effort, !effort.isEmpty { body["reasoning_effort"] = .string(effort) }
         if !request.tools.isEmpty {
             body["tools"] = .array(request.tools.map { tool in
                 .object([

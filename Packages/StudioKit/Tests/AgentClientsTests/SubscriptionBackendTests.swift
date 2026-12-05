@@ -1,5 +1,6 @@
 import AgentKit
 @testable import AgentClients
+import BuiltinTools
 import Environments
 import Foundation
 import Testing
@@ -7,21 +8,49 @@ import Testing
 @Suite struct SubscriptionBackendTests {
     @Test func claudeAnswersWithoutToolsInAnEmptyFolder() {
         let script = SubscriptionBackend.script(.claude, model: "sonnet", system: "Be brief.", prompt: "It's 2 o'clock")
-        #expect(script.hasPrefix(#"folder="$(mktemp -d)" && cd "$folder" && printf '%s' 'It'\''s 2 o'\''clock' | 'claude' '-p'"#))
+        #expect(script.hasPrefix(#"program="$(command -v claude 2>/dev/null || ls -d "$HOME"/.local/bin/claude"#))
+        #expect(script.contains(#" && folder="$(mktemp -d)" && cd "$folder" && printf '%s' 'It'\''s 2 o'\''clock' | "$program" '-p'"#))
         #expect(script.contains("'--tools' ''"))
         #expect(script.contains("'--model' 'sonnet'"))
         #expect(script.contains("'--system-prompt' 'Be brief.'"))
         #expect(script.hasSuffix(#"; status=$?; cd / && rm -rf "$folder"; exit $status"#))
         #expect(!SubscriptionBackend.script(.claude, model: SubscriptionBackend.defaultModel, system: "", prompt: "x").contains("--model"))
-        #expect(SubscriptionBackend.command(.claude, model: "", system: "", prompt: "x").hasPrefix("sh -c 'folder="))
+        #expect(SubscriptionBackend.command(.claude, model: "", system: "", prompt: "x").hasPrefix("sh -c 'program="))
     }
 
     @Test func codexReadsOnlyAndTakesThePromptFromItsInput() {
         let script = SubscriptionBackend.script(.codex, model: "default", system: "Be brief.", prompt: "Hi")
-        #expect(script.contains("'codex' 'exec' '--json' '--skip-git-repo-check' '--ephemeral' '--sandbox' 'read-only'"))
+        #expect(script.contains(#""$program" 'exec' '--json' '--skip-git-repo-check' '--ephemeral' '--sandbox' 'read-only'"#))
         #expect(script.contains("'-'; status"))
         #expect(!script.contains("'-m'"))
         #expect(SubscriptionBackend.script(.codex, model: "gpt-5.5", system: "", prompt: "Hi").contains("'-m' 'gpt-5.5'"))
+    }
+
+    @Test func effortAndContextBecomeTheProgramsOwnOptions() {
+        let claude = SubscriptionBackend.script(.claude, model: "opus", system: "", prompt: "x", effort: "xhigh", context: 1_000_000)
+        #expect(claude.contains("'--model' 'opus[1m]' '--effort' 'xhigh'"))
+        #expect(SubscriptionBackend.script(.claude, model: "opus", system: "", prompt: "x", context: 200_000).contains("'--model' 'opus'; status"))
+        // Without a model of its own there is nothing to ask the larger window for.
+        #expect(!SubscriptionBackend.script(.claude, model: "default", system: "", prompt: "x", context: 1_000_000).contains("[1m]"))
+        let codex = SubscriptionBackend.script(.codex, model: "gpt-6.2-sol", system: "", prompt: "x", effort: "high", context: 500_000)
+        #expect(codex.contains(#"'-m' 'gpt-6.2-sol' '-c' 'model_reasoning_effort="high"' '-c' 'model_context_window=500000' '-'"#))
+    }
+
+    @Test func theProgramIsFoundInAnEditorsExtensionWhenNotOnThePath() async throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: "subscription-home-\(UUID().uuidString.prefix(8))")
+        defer { try? FileManager.default.removeItem(at: home) }
+        for version in ["2.1.9", "2.1.10"] {
+            let folder = home.appending(path: ".vscode/extensions/anthropic.claude-code-\(version)-darwin-arm64/resources/native-binary")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appending(path: "claude")
+            try "#!/bin/sh\necho \(version)\n".write(to: file, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path(percentEncoded: false))
+        }
+        let script = SubscriptionBackend.locate(.claude) + #" && "$program""#
+        let found = try await ProcessRunner.run("/bin/sh", ["-c", script], environment: ["HOME": home.path(percentEncoded: false), "PATH": "/usr/bin:/bin"], timeout: .seconds(10))
+        #expect(found.output.trimmingCharacters(in: .whitespacesAndNewlines) == "2.1.10")
+        let none = try await ProcessRunner.run("/bin/sh", ["-c", SubscriptionBackend.locate(.codex)], environment: ["HOME": home.path(percentEncoded: false), "PATH": "/usr/bin:/bin"], timeout: .seconds(10))
+        #expect(none.status == 127)
     }
 
     @Test func theConversationGoesInAsText() {
@@ -146,5 +175,49 @@ struct LiveReaderTests {
         #expect(said.lowercased().contains("pelican"), "\(said)")
         let listing = try await host.run("ls -A", in: spec[2], timeout: .seconds(30))
         #expect(listing.output.split(separator: "\n").sorted() == ["note.txt"], "\(listing.output)")
+    }
+}
+
+@Suite struct SubscriptionModelsTests {
+    @Test func codexListsWhatItShowsWithLevelsAndWindows() throws {
+        let list = try JSONValue(json: Data(#"""
+        {"models":[
+          {"slug":"gpt-6.2-sol","display_name":"GPT-6.2-Sol","visibility":"list","default_reasoning_level":"low",
+           "supported_reasoning_levels":[{"effort":"low"},{"effort":"max"}],"context_window":500000,"max_context_window":872000},
+          {"slug":"gpt-reserve","visibility":"hide"},
+          {"slug":"gpt-6-luna","visibility":"list","context_window":272000,"max_context_window":272000}
+        ]}
+        """#.utf8))
+        #expect(SubscriptionBackend.codexModels(list) == [
+            ModelChoice(id: "gpt-6.2-sol", name: "GPT-6.2-Sol", context: 500_000, maxContext: 872_000, efforts: ["low", "max"], defaultEffort: "low"),
+            ModelChoice(id: "gpt-6-luna", context: 272_000, efforts: []),
+        ])
+    }
+}
+
+/// On this Mac, with Codex installed (on the PATH or in an editor's extension): `STUDIO_LIVE_SUBSCRIPTION_MODELS=1`.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_LIVE_SUBSCRIPTION_MODELS"] != nil))
+struct LiveSubscriptionModelsTests {
+    @Test func codexListsItsModels() async throws {
+        let models = try #require(await SubscriptionBackend.models(.codex))
+        #expect(!models.isEmpty)
+        #expect(models.allSatisfy { $0.context != nil && $0.efforts?.isEmpty == false })
+        print(models.map { "\($0.id) \($0.context ?? 0)/\($0.maxContext ?? 0) \($0.efforts ?? [])" }.joined(separator: "\n"))
+    }
+
+    /// A real answer on this Mac's subscription with a model, effort and window chosen:
+    /// `STUDIO_LIVE_SUBSCRIPTION=claude:opus` or `codex:gpt-6-luna`.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_LIVE_SUBSCRIPTION"] != nil), .timeLimit(.minutes(3)))
+    func answersWithTheOptionsChosen() async throws {
+        let spec = ProcessInfo.processInfo.environment["STUDIO_LIVE_SUBSCRIPTION"]!.split(separator: ":").map(String.init)
+        let program = try #require(SubscriptionBackend.Program(rawValue: spec[0]))
+        let context = program == .claude ? SubscriptionBackend.millionTokens : 272_000
+        let request = ModelRequest(model: spec[1], system: "", messages: [.user("Reply with the single word OK.")], tools: [], maxTokens: 100, effort: "low", context: context)
+        var answer = ""
+        for try await event in SubscriptionBackend(program).stream(request) {
+            if case .finished(let turn) = event { answer = turn.parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined() }
+        }
+        print("answer:", answer)
+        #expect(answer.uppercased().contains("OK"))
     }
 }

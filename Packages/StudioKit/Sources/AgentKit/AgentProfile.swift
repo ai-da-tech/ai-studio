@@ -11,6 +11,10 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
     /// Model turns per run before AI Studio stops the agent.
     public var maxSteps: Int
     public var maxTokens: Int
+    /// How hard the model thinks, in its provider's words; nil leaves the model's default.
+    public var effort: String?
+    /// Tokens of the conversation the model is given at most; nil gives it all, up to the model's own window.
+    public var context: Int?
 
     public init(
         id: String,

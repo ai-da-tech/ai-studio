@@ -58,14 +58,18 @@ public struct AgentRuntime: Sendable {
     ) async throws -> [ModelMessage] {
         let available = tools.filter { profile.toolNames?.contains($0.spec.name) ?? true }
         var transcript = messages
+        // What the model sees: within the chosen context, cut once for the run so its own turns stay valid.
+        var sent = ContextBudget.fit(messages, system: profile.systemPrompt, tools: available.map(\.spec), limit: profile.context)
         for _ in 0..<profile.maxSteps {
             try Task.checkCancellation()
             let request = ModelRequest(
                 model: profile.model,
                 system: profile.systemPrompt,
-                messages: transcript,
+                messages: sent,
                 tools: available.map(\.spec),
-                maxTokens: profile.maxTokens
+                maxTokens: profile.maxTokens,
+                effort: profile.effort,
+                context: profile.context
             )
             var turn: ModelTurn?
             for try await event in backend.stream(request) {
@@ -87,6 +91,7 @@ public struct AgentRuntime: Sendable {
                 throw AgentError.outputLimitReached
             default:
                 transcript.append(ModelMessage(role: .assistant, parts: turn.parts))
+                sent.append(ModelMessage(role: .assistant, parts: turn.parts))
             }
             if calls.isEmpty { return transcript }
 
@@ -97,6 +102,7 @@ public struct AgentRuntime: Sendable {
                 results.append(.toolResult(callID: call.id, result: result))
             }
             transcript.append(ModelMessage(role: .tool, parts: results))
+            sent.append(ModelMessage(role: .tool, parts: results))
         }
         throw AgentError.stepLimitReached(profile.maxSteps)
     }
