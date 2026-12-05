@@ -40,9 +40,24 @@ struct TaskSourcesSection: View {
         } header: {
             Text("Task Sources")
         } footer: {
-            Text("Checked every five minutes while the project is open. GitHub and Linear keys go in Settings → Task Sources.")
+            Text("Checked every five minutes while the project is open.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+        // The account keys the project's sources read with, here beside them; one key serves every project.
+        if draft.taskSources.contains(where: \.isGitHub) {
+            KeychainField(
+                title: "GitHub Token", account: TaskSourceSync.gitHubTokenAccount,
+                prompt: "A fine-grained token that can read issues, pull requests and Actions",
+                note: "Public repositories work without one, at a lower rate. Every project uses the same token."
+            )
+        }
+        if draft.taskSources.contains(where: \.isLinear) {
+            KeychainField(
+                title: "Linear Key", account: TaskSourceSync.linearKeyAccount,
+                prompt: "A personal API key, from Settings → Security & access",
+                note: "Needed for Linear sources. Every project uses the same key."
+            )
         }
     }
 
@@ -356,26 +371,6 @@ struct TaskSourcesStatus: View {
     }
 }
 
-/// The keys task sources read trackers with, kept in the keychain: GitHub's token and Linear's API key.
-/// Jira's tokens go with each source, since they belong to a site and an account.
-struct TaskSourceSettings: View {
-    var body: some View {
-        Form {
-            KeychainField(
-                title: "GitHub", account: TaskSourceSync.gitHubTokenAccount,
-                prompt: "A fine-grained token that can read issues, pull requests and Actions",
-                note: "Public repositories work without one, at a lower rate."
-            )
-            KeychainField(
-                title: "Linear", account: TaskSourceSync.linearKeyAccount,
-                prompt: "A personal API key, from Settings → Security & access",
-                note: "Needed for Linear sources."
-            )
-        }
-        .formStyle(.grouped)
-    }
-}
-
 /// A secret typed in, saved to the keychain under `account`, and removable.
 private struct KeychainField: View {
     let title: LocalizedStringKey
@@ -499,5 +494,19 @@ private struct TrackerSyncControls: View {
             let name = name.trimmingCharacters(in: .whitespaces)
             settings.states[status] = name.isEmpty ? nil : name
         }
+    }
+}
+
+private extension TaskSourceConfig {
+    var isGitHub: Bool {
+        switch kind {
+        case .githubIssues, .githubPullRequests, .githubFailingCI: true
+        default: false
+        }
+    }
+
+    var isLinear: Bool {
+        if case .linear = kind { return true }
+        return false
     }
 }

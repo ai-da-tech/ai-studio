@@ -155,11 +155,14 @@ private struct TeamAgentSection: View {
             LabeledContent("$ per 1M tokens") {
                 HStack(spacing: 6) {
                     TextField("In", value: $agent.priceInput, format: .number, prompt: Text("in"))
+                        .labelsHidden()
                         .frame(width: 70)
                     Text(verbatim: "/")
                     TextField("Out", value: $agent.priceOutput, format: .number, prompt: Text("out"))
+                        .labelsHidden()
                         .frame(width: 70)
                 }
+                .fixedSize()
                 .multilineTextAlignment(.trailing)
             }
             .help("Read and written; with both set, its spend shows in dollars")

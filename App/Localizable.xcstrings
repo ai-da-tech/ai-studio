@@ -10957,6 +10957,96 @@
           }
         }
       }
+    },
+    "Public repositories work without one, at a lower rate. Every project uses the same token.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Публичные репозитории работают и без него, но с меньшим лимитом. Один токен на все проекты."
+          }
+        }
+      }
+    },
+    "Checked every five minutes while the project is open.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяются каждые пять минут, пока проект открыт."
+          }
+        }
+      }
+    },
+    "GitHub Token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен GitHub"
+          }
+        }
+      }
+    },
+    "The project’s agents get these servers’ tools; the Tools page lists them once the project is open.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты проекта получают инструменты этих серверов; страница «Инструменты» показывает их, когда проект открыт."
+          }
+        }
+      }
+    },
+    "Needed for Linear sources. Every project uses the same key.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужен для источников Linear. Один ключ на все проекты."
+          }
+        }
+      }
+    },
+    "Linear Key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ Linear"
+          }
+        }
+      }
+    },
+    "Its sign-in has run out, so it can’t list or make sandboxes. Sign in again in Terminal, then come back.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его вход истёк, поэтому он не может показать или создать песочницы. Войдите снова в Терминале и вернитесь."
+          }
+        }
+      }
+    },
+    "sbx isn’t signed in to Docker": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sbx не вошёл в Docker"
+          }
+        }
+      }
+    },
+    "Sign In in Terminal…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти в Терминале…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -647,7 +647,7 @@ struct MCPSection: View {
         } header: {
             Text("MCP servers")
         } footer: {
-            Text("Agents use these servers once MCP support arrives (stage 2).")
+            Text("The project’s agents get these servers’ tools; the Tools page lists them once the project is open.")
         }
         .sheet(isPresented: $browsingCatalog) {
             MCPCatalogSheet(takenNames: Set(draft.mcpServers.map(\.name)), prefill: ["atlassian": AtlassianSetup.presetValues(from: draft.taskSources)]) { server in

@@ -115,7 +115,19 @@ struct SandboxesPage: View {
         VStack(spacing: 0) {
             toolbar
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            if model.sandboxes.isEmpty {
+            if model.needsLogin {
+                ContentUnavailableView {
+                    Label("sbx isn’t signed in to Docker", systemImage: "person.crop.circle.badge.exclamationmark")
+                } description: {
+                    Text("Its sign-in has run out, so it can’t list or make sandboxes. Sign in again in Terminal, then come back.")
+                } actions: {
+                    Button("Sign In in Terminal…") {
+                        if let script = try? DockerSandboxes.loginScript() { NSWorkspace.shared.open(script) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.sandboxes.isEmpty {
                 ContentUnavailableView("No sandboxes", systemImage: "shippingbox",
                                        description: Text("A project set to run in a Docker Sandbox makes its own when it opens."))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -561,6 +573,8 @@ final class SandboxesModel {
     /// Sandboxes being changed by name; `everything` for page-wide work.
     private(set) var busy = Set<String>()
     var error: String?
+    /// sbx answered that it isn't signed in to Docker.
+    private(set) var needsLogin = false
 
     static let everything = "*"
 
@@ -572,8 +586,10 @@ final class SandboxesModel {
             sandboxes = overview.sandboxes
             usage = overview.usage
             images = overview.images
+            needsLogin = false
         } catch {
-            self.error = error.localizedDescription
+            needsLogin = (error as? DockerSandboxes.Failure)?.needsLogin == true
+            if !needsLogin { self.error = error.localizedDescription }
         }
     }
 

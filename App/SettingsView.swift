@@ -5,14 +5,12 @@ import Providers
 import StudioArt
 import SwiftUI
 
-/// Settings: which model the default agent talks to, its key, the tools it may use without asking,
-/// and the app icon.
+/// Settings: the default model and the providers' keys, the editor, and how AI Studio looks. What agents may do
+/// without asking is on the Tools page; a project's task sources keep their keys beside them.
 struct SettingsView: View {
     var body: some View {
         TabView {
             Tab("Providers", systemImage: "cpu") { ModelSettings() }
-            Tab("Permissions", systemImage: "hand.raised") { PermissionSettings() }
-            Tab("Task Sources", systemImage: "tray.and.arrow.down") { TaskSourceSettings() }
             Tab("Editor", systemImage: "character.cursor.ibeam") { EditorSettingsView() }
             Tab("Appearance", systemImage: "paintpalette") { AppearanceSettings() }
         }
@@ -172,43 +170,6 @@ private struct ProviderKeyRow: View {
         } catch {
             status = error.localizedDescription
         }
-    }
-}
-
-/// Tools allowed for the whole agent, each with a way to take the permission back.
-private struct PermissionSettings: View {
-    private let agent = AgentProfile.general
-    @State private var granted: [String] = []
-
-    var body: some View {
-        Form {
-            Section {
-                if granted.isEmpty {
-                    Text("Nothing yet. When AI Studio asks before running a tool, “Allow for @\(agent.id)” adds it here.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(granted, id: \.self) { tool in
-                    HStack {
-                        Text(verbatim: tool).font(.body.monospaced())
-                        Spacer()
-                        Button("Revoke") {
-                            AgentGrants.revoke(tool, for: agent.id)
-                            load()
-                        }
-                    }
-                }
-            } header: {
-                Text("Allowed for @\(agent.id) without asking")
-            } footer: {
-                Text("Reading files, Spotlight and the clipboard never ask. The shell and screenshots ask every time.")
-            }
-        }
-        .formStyle(.grouped)
-        .onAppear(perform: load)
-    }
-
-    private func load() {
-        granted = AgentGrants.tools(for: agent.id).sorted()
     }
 }
 

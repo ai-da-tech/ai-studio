@@ -22,6 +22,19 @@ import Testing
     """
     #expect(DockerSandboxes.parseDaemonStatus(DockerSandboxes.jsonPart(of: banner)) == .running)
     #expect(DockerSandboxes.jsonPart(of: "Note: x\n[{\"name\": \"a]\"}]\nUpdate [now]") == Data(#"[{"name": "a]"}]"#.utf8))
+    // Its log lines come first on the same output.
+    let logged = #"{"time":"2026-12-05T13:01:02+03:00","level":"WARN","msg":"token refresh rejected","error":"x \"y\""}"# + "\n" + #"{"status": "running"}"#
+    #expect(DockerSandboxes.parseDaemonStatus(DockerSandboxes.jsonPart(of: logged)) == .running)
+}
+
+/// A failure says what sbx said went wrong, past its log lines, and knows a lost Docker sign-in.
+@Test func failuresSkipSbxsLogLines() {
+    let output = #"{"time":"2026-12-05T13:04:22+03:00","level":"WARN","msg":"token refresh rejected"}"# + "\n"
+        + "WARN: token refresh rejected by auth server\nerror: not signed in to Docker\n  try: sbx login\n"
+    let failure = DockerSandboxes.Failure(output: output)
+    #expect(failure.errorDescription == "error: not signed in to Docker\ntry: sbx login")
+    #expect(failure.needsLogin)
+    #expect(!DockerSandboxes.Failure(output: "error: no such sandbox").needsLogin)
 }
 
 @Test func sandboxNamesAreWhatSbxAccepts() throws {

@@ -34,11 +34,23 @@ public enum DockerSandboxes {
         return status == "running" ? .running : .stopped(detail: status.isEmpty ? String(decoding: data, as: UTF8.self) : status)
     }
 
-    /// The JSON in what sbx printed: the first whole object or array. sbx may print a notice before it, and after
-    /// it a box saying an update is available.
+    /// The JSON in what sbx printed: the first whole object or array that isn't one of its log lines. sbx may print
+    /// a notice or log lines before it, and after it a box saying an update is available.
     package static func jsonPart(of text: String) -> Data {
         let characters = Array(text)
-        guard let start = characters.firstIndex(where: { $0 == "{" || $0 == "[" }) else { return Data(text.utf8) }
+        var from = characters.startIndex
+        while let start = characters[from...].firstIndex(where: { $0 == "{" || $0 == "[" }) {
+            let end = balancedEnd(characters, from: start)
+            let part = Data(String(characters[start..<(end ?? characters.endIndex)]).utf8)
+            // sbx logs to the same output as JSON lines ({"time", "level", "msg"}): the answer is past them.
+            guard let end, isLogLine(part) else { return part }
+            from = end
+        }
+        return Data(text.utf8)
+    }
+
+    /// Where the JSON value starting at `start` ends (one past its last character), string-aware.
+    private static func balancedEnd(_ characters: [Character], from start: Int) -> Int? {
         var depth = 0
         var inString = false
         var escaped = false
@@ -53,11 +65,16 @@ public enum DockerSandboxes {
             case "{", "[": depth += 1
             case "}", "]":
                 depth -= 1
-                if depth == 0 { return Data(String(characters[start...index]).utf8) }
+                if depth == 0 { return index + 1 }
             default: break
             }
         }
-        return Data(String(characters[start...]).utf8)
+        return nil
+    }
+
+    private static func isLogLine(_ data: Data) -> Bool {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return object["level"] is String && object["msg"] is String && object["time"] != nil
     }
 
     /// Runs an sbx command that answers in JSON, and gives the JSON.
@@ -162,9 +179,25 @@ public enum DockerSandboxes {
     public struct Failure: LocalizedError {
         public let output: String
         public var errorDescription: String? {
-            let text = output.trimmingCharacters(in: .whitespacesAndNewlines)
+            // sbx's log lines (JSON, or `WARN: …`) come before what it says went wrong.
+            let said = output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { line in
+                !line.isEmpty && !isLogLine(Data(line.utf8)) && !["WARN:", "ERROR:", "INFO:", "DEBUG:"].contains { line.hasPrefix($0) }
+            }
+            let text = said.isEmpty ? output.trimmingCharacters(in: .whitespacesAndNewlines) : said.joined(separator: "\n")
             return text.isEmpty ? String(localized: "sbx failed.") : text
         }
+
+        /// sbx has no Docker sign-in, or its sign-in ran out: `sbx login` again.
+        public var needsLogin: Bool { output.contains("not signed in to Docker") }
+    }
+
+    /// A Terminal window running `sbx login`, for when sbx's Docker sign-in has run out.
+    public static func loginScript() throws -> URL {
+        guard let executable else { throw Failure(output: String(localized: "Docker Sandboxes (sbx) isn’t installed on this Mac.")) }
+        let script = FileManager.default.temporaryDirectory.appending(path: "ai-studio-sbx-login.command")
+        try "#!/bin/zsh\n'\(executable)' login\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path(percentEncoded: false))
+        return script
     }
 }
 
