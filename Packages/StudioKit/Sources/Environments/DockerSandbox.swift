@@ -309,6 +309,7 @@ public struct ProjectSandbox: Sendable {
             _ = try? await DockerSandboxes.run(["rm", "--force", name], timeout: .seconds(120))
             try await create(try SandboxKits.install(kits).map { $0.path(percentEncoded: false) })
         }
+        if isRepository { await WorkspaceSettings.bring([main.path(percentEncoded: false)], to: SandboxHost(name: name)) }
     }
 
     /// Runs `command` inside, starting the sandbox first if it is stopped.

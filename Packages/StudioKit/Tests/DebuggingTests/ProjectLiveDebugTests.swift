@@ -22,6 +22,11 @@ import Testing
     func aProjectsOwnConfigurationStops() async throws {
         let folders = Self.environment["STUDIO_DEBUG_FOLDERS"]!.split(separator: ":").map(String.init)
         let host: any ProjectHost = Self.environment["STUDIO_DEBUG_SANDBOX"].map { SandboxHost(name: $0) } ?? LocalHost()
+        // As the project's page does: an ignored `.vscode/` comes from this Mac into a sandbox's clone.
+        if host is SandboxHost {
+            print("== brought: \(await WorkspaceSettings.bring(folders, to: host))")
+            print("== private Go modules: \(await GoPrivateModules.bring(to: host))")
+        }
         var configurations: [DebugConfiguration] = []
         for folder in folders {
             if let data = try? await host.read((folder as NSString).appendingPathComponent(".vscode/launch.json")) {

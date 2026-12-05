@@ -322,6 +322,7 @@ public struct ProjectContainer: Sendable {
         progress(String(localized: "Cloning the repositories into the container…"))
         let result = try await ContainerHost(name: name).run(Self.cloneScript(clones), in: "/", timeout: .seconds(600))
         guard result.status == 0 else { throw AppleContainers.Failure(output: result.output) }
+        await WorkspaceSettings.bring(clones.map(\.path), to: ContainerHost(name: name))
     }
 
     public func start() async throws {
