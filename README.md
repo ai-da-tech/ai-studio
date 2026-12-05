@@ -1,17 +1,44 @@
 # AI Studio
 
-An open AI assistant for macOS that works with any model.
+A local control center for AI agents that develop and run your projects, on macOS.
 
-AI Studio lives on your Mac — in the Dock and the menu bar — and does more than chat: each project has its own agents, files and environment (this Mac, SSH or a Docker Sandbox), and you talk to them by typing or by voice (Fn). Agents use tools and MCP servers, watch what happens (a call starts, new commits land, a calendar event begins) and act on it: hints during a call, a review of fresh code, a summary at the end of the day. You choose the model for each job: Claude, GPT, DeepSeek, a local server, or the model built into macOS.
+AI Studio is not another chat window. It lets agents work on real projects — their code, runs, debugger, terminals, and the places those projects live (this Mac, an SSH host, a Docker Sandbox, an Apple container) — while you keep control: every action that writes or reaches outside is shown with its tool, arguments and environment and waits for your approval, and everything agents do is kept in the task's history.
 
-> **Status:** early development, stage 0 of the [roadmap](docs/ROADMAP.md). AI Studio grows out of [Siri+](https://github.com/rtmo0/siri-plus), whose call assistant becomes one of AI Studio's agents.
+```text
+Task or incident (yours, or from GitHub, GitLab, Jira, Linear)
+   → an agent studies the code, runs and logs
+   → explains the problem and proposes a fix: commands or a diff
+   → asks before anything risky, and runs it in the project's environment
+   → checks the result; you accept the diff
+   → commit and pull request after a separate confirmation; the answer goes back to the tracker
+```
+
+> **Status:** early development, not released. The plan is in [docs/AI_STUDIO_PRODUCT_PLAN_RU.md](docs/AI_STUDIO_PRODUCT_PLAN_RU.md) (product, in Russian) and [docs/ROADMAP.md](docs/ROADMAP.md) (architecture and progress); a map of the screens is in [docs/SCREENS.md](docs/SCREENS.md).
+
+## Who it is for
+
+macOS developers and tech leads, and small teams without a platform team, who use Claude Code, Codex or local models, work with remote servers, sandboxes and containers, and may not send their code or logs to a cloud model.
 
 ## Principles
 
-- **macOS only.** Native Swift and SwiftUI, Liquid Glass, Siri, Shortcuts, Focus, Calendar and Spotlight wherever they help.
-- **Any model.** No provider is privileged; each agent has its own.
-- **Open.** Apache-2.0, no hosted backend, your data stays on your Mac unless a model you chose needs it.
-- **Asks before it acts.** Every tool has a risk level; anything that writes or reaches other people needs your approval.
+- **Local-first.** Data and execution stay on your Mac or the host you choose. Apache-2.0, no hosted backend.
+- **Any model.** Cloud APIs (Anthropic, OpenAI, Gemini, DeepSeek, xAI, OpenRouter), local OpenAI-compatible servers (Ollama, LM Studio), the model built into macOS, and coding agents (Claude Code, Codex, any Agent Client Protocol agent). No provider is privileged; each agent has its own model.
+- **Read first, act with consent.** Every tool declares a risk (`read` / `write` / `external`); anything above `read` goes through the permission gate.
+- **The project is the context.** Its repositories, environment, agents and team, MCP servers and task sources live together.
+- **History over magic.** Actions, approvals, commands, results and costs are kept.
+
+## What works today
+
+Done and checked live, details in the roadmap:
+
+- Projects of one or more repositories, working on this Mac, over SSH, in a Docker Sandbox (`sbx`) or in an Apple container.
+- Tasks passed from agent to agent with their context; a project team with a coordinator and per-agent models, tools and price limits; cost accounting.
+- Built-in tools for files, shell, git, runs and debugging; MCP servers per project, with a catalog; the permission gate with per-agent "always allow".
+- Claude Code, Codex and ACP agents as project agents, in their own sandbox or through their ACP adapters.
+- Task sources: GitHub issues, pull requests and failing CI, Linear, Jira, GitLab; publishing accepted changes as a branch and pull request.
+- Run configurations, a debugger (DAP) for Go, Python, JS/TS, C#, C/C++, Rust, Dart/Flutter, Java, Kotlin and Swift, language servers, and terminals — on the Mac and in sandboxes; published sandbox kits on Docker Hub.
+
+Not there yet: database and Kubernetes connections for agents, a full end-to-end check from issue to pull request in the app's window, a security review.
 
 ## Build
 
@@ -30,13 +57,19 @@ macOS forgets microphone and screen-recording permissions when an app's signatur
 ## Layout
 
 ```
-App/                  the macOS app: windows, panels, menu bar
-Config/               Info.plist and entitlements
-Packages/StudioKit/     the core, built and tested without the app
-  Sources/AgentKit/   agent runtime, tools, permissions, model protocol
-  Sources/StudioArt/    app icons drawn in SwiftUI (bash scripts/render-icons.sh redraws the icon set)
-docs/                 roadmap and design notes
-scripts/              build, signing
+App/                      the macOS app: windows, pages, panels, menu bar (UI and AppKit glue only)
+Config/                   Info.plist and entitlements
+Packages/StudioKit/       the core, built and tested without the app
+  Sources/AgentKit/       agent loop, tools, permission gate, model protocol
+  Sources/Providers/      model providers
+  Sources/AgentClients/   Claude Code, Codex and ACP agents
+  Sources/Orchestration/  tasks, teams, hand-offs
+  Sources/Environments/   this Mac, SSH, Docker Sandboxes, Apple containers
+  Sources/Running/, Debugging/, LanguageServers/, Terminals/, CodeEditing/
+  Sources/MCPKit/, TaskSources/, Store/, Secrets/, Updates/
+kits/                     sbx kits for sandboxes (published by scripts/publish-kits.sh)
+docs/                     product plan, roadmap, screen map
+scripts/                  build, signing, kits, icons
 ```
 
 ## License
