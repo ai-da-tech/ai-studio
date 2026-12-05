@@ -79,6 +79,11 @@ import Testing
         for scope in try await session.scopes(frame: top.id).prefix(1) {
             for variable in try await session.variables(scope.reference).prefix(12) { print("== local: \(variable.name) = \(variable.value.prefix(80))") }
         }
+        // `STUDIO_DEBUG_FETCH=<url>`: what this Mac gets there while the app is stopped, such as a page the bridge forwards.
+        if let fetch = Self.environment["STUDIO_DEBUG_FETCH"].flatMap(URL.init(string:)) {
+            let (data, response) = try await URLSession.shared.data(from: fetch)
+            print("== fetched \(fetch): \((response as? HTTPURLResponse)?.statusCode ?? 0), \(data.count) bytes")
+        }
         await session.stop()
     }
 }

@@ -229,7 +229,10 @@ public final class BrowserBridge: @unchecked Sendable {
         case .inside:
             answer(id, ["ok": "1"])
             // The app's page in this Mac's browser, to look at; the browser there is the one debugged.
-            for url in arguments.filter({ !$0.hasPrefix("-") }) where URL(string: url)?.scheme?.hasPrefix("http") == true {
+            // `AI_STUDIO_BRIDGE_PAGES=none` leaves it closed, for checks that mustn't open tabs.
+            let pages = arguments.filter { !$0.hasPrefix("-") && URL(string: $0)?.scheme?.hasPrefix("http") == true }
+            guard ProcessInfo.processInfo.environment["AI_STUDIO_BRIDGE_PAGES"] != "none" else { break }
+            for url in pages {
                 let open = Process()
                 open.executableURL = URL(filePath: "/usr/bin/open")
                 open.arguments = ["-g", url]

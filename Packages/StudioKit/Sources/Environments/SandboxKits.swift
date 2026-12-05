@@ -20,6 +20,8 @@ public enum SandboxKits {
         Kit(name: "native", title: "C, C++, GDB and LLDB", needs: []),
         Kit(name: "rust", title: "Rust", needs: ["native"]),
         Kit(name: "flutter", title: "Flutter and Dart", needs: []),
+        // A browser for debugging Flutter web apps there; the app's page is shown on the Mac.
+        Kit(name: "chromium", title: "Chromium", needs: []),
         Kit(name: "java", title: "Java, Maven, Gradle and JDT LS", needs: []),
         Kit(name: "kotlin", title: "Kotlin language server", needs: ["java"]),
         Kit(name: "swift", title: "Swift, SourceKit-LSP and LLDB", needs: []),
@@ -32,6 +34,8 @@ public enum SandboxKits {
         let manager = FileManager.default
         func look(_ folder: URL, depth: Int) {
             guard let entries = try? manager.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) else { return }
+            // A Flutter app for the web.
+            if entries.contains("pubspec.yaml"), entries.contains("web") { names.insert("chromium") }
             for entry in entries where !entry.hasPrefix(".") && !["node_modules", "vendor", "target", "bin", "obj", "build", "Pods", "DerivedData"].contains(entry) {
                 let lower = entry.lowercased()
                 let ext = (lower as NSString).pathExtension

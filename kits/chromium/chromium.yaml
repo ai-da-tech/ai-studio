@@ -1,0 +1,6 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: Chromium for AI Studio
+description: Debian's Chromium with the libraries and fonts it needs, in its own folder, for debugging Flutter web apps without a window; AI Studio shows the app's page on the Mac.
+provides: ["ai-studio-chromium@1"]
