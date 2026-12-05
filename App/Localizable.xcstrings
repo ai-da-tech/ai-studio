@@ -13207,6 +13207,56 @@
           }
         }
       }
+    },
+    "Close the task’s chat": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть чат задачи"
+          }
+        }
+      }
+    },
+    "Pick a task in the sidebar or on the board to talk about it here, or start one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите задачу в боковой панели или на доске, чтобы обсуждать её здесь, или начните новую."
+          }
+        }
+      }
+    },
+    "What should the agents do?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что должны сделать агенты?"
+          }
+        }
+      }
+    },
+    "⌘↩ to start": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘↩ — начать"
+          }
+        }
+      }
+    },
+    "Start Task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начать задачу"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

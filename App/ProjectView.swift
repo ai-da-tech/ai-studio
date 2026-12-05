@@ -491,61 +491,29 @@ struct ProjectView: View {
 
     private var chosenTask: ProjectTask? { taskID.flatMap(workspace.task) }
 
-    /// The chosen task's chat, beside the code; without one, the tasks to choose from.
+    /// The chosen task's chat beside the code. Tasks are chosen in one place — the sidebar or the board — so
+    /// without one this column starts a new task instead of listing them again.
     private var chatColumn: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Menu {
-                    Button("Task Board") { showBoard() }
-                    if !workspace.tasks.isEmpty { Divider() }
-                    ForEach(workspace.tasks) { task in
-                        Button { taskID = task.id } label: { Text(verbatim: task.title) }
-                    }
-                } label: {
-                    Label {
-                        if let task = chosenTask { Text(verbatim: task.title) } else { Text("Choose a Task") }
-                    } icon: {
-                        Image(systemName: "checklist")
-                    }
-                }
-                .menuStyle(.borderlessButton)
-                .help("Choose the task to talk about")
-                Spacer(minLength: 4)
-                Button(action: newTask) { Image(systemName: "plus") }
-                    .buttonStyle(.borderless)
-                    .help("New Task…")
-                    .accessibilityLabel("New Task…")
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 36)
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
             if let task = chosenTask {
+                HStack(spacing: 8) {
+                    Image(systemName: "checklist").foregroundStyle(.secondary)
+                    Text(verbatim: task.title).lineLimit(1).truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    Button { taskID = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.borderless)
+                        .help("Close the task’s chat")
+                        .accessibilityLabel("Close the task’s chat")
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 TaskDetail(task: task, workspace: workspace, open: { taskID = $0 })
                     .id(task.id)
-            } else if workspace.tasks.isEmpty {
-                VStack(spacing: 10) {
-                    note("A task’s chat with its agents shows here.")
-                    Button("New Task…", action: newTask)
-                        .controlSize(.small)
-                }
-                .padding(20)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(workspace.tasks) { task in
-                    Button {
-                        taskID = task.id
-                    } label: {
-                        HStack {
-                            Text(verbatim: task.title).lineLimit(1)
-                            Spacer()
-                            Text(task.status.title).font(.caption).foregroundStyle(.secondary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                QuickTaskComposer(hasTasks: !workspace.tasks.isEmpty) { title, details in
+                    if let task = workspace.create(title: title, details: details) { taskID = task.id }
                 }
-                .listStyle(.inset)
-                .scrollContentBackground(.hidden)
             }
         }
         .frame(maxHeight: .infinity)
@@ -1246,5 +1214,46 @@ private struct ProjectTitle: View {
         case .ssh: .orange
         case .sandbox, .container: StudioColor.accent
         }
+    }
+}
+
+/// A new task started where the code is: its first line is the title, the rest what it is about.
+private struct QuickTaskComposer: View {
+    let hasTasks: Bool
+    let start: (String, String) -> Void
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Spacer()
+            Text("New Task").font(.headline)
+            Text(hasTasks ? "Pick a task in the sidebar or on the board to talk about it here, or start one." : "A task’s chat with its agents shows here.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            TextField("What should the agents do?", text: $text, axis: .vertical)
+                .lineLimit(3...10)
+                .textFieldStyle(.plain)
+                .padding(8)
+                .background(RoundedRectangle(cornerRadius: 8).fill(StudioColor.hairline.opacity(0.35)))
+                .focused($focused)
+            HStack {
+                Text("⌘↩ to start").font(.caption).foregroundStyle(.tertiary)
+                Spacer()
+                Button("Start Task", action: send)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            Spacer()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func send() {
+        let lines = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let first = lines.first.map({ String($0).trimmingCharacters(in: .whitespaces) }), !first.isEmpty else { return }
+        start(first, lines.count > 1 ? String(lines[1]).trimmingCharacters(in: .whitespacesAndNewlines) : "")
+        text = ""
     }
 }
