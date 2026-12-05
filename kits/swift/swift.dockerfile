@@ -9,7 +9,7 @@ RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl gnupg \
       binutils binutils-gold gcc git libcurl4-openssl-dev libedit-dev libicu-dev libncurses-dev libpython3-dev \
       libsqlite3-dev libstdc++-14-dev libxml2-dev pkg-config tzdata unzip uuid-dev zip \
-    && platform="debian13$([ "$TARGETARCH" = arm64 ] && echo -aarch64)" \
+    && platform="debian13$([ "$TARGETARCH" != arm64 ] || echo -aarch64)" \
     && url="https://download.swift.org/swift-${SWIFT_VERSION}-release/${platform}/swift-${SWIFT_VERSION}-RELEASE/swift-${SWIFT_VERSION}-RELEASE-${platform}.tar.gz" \
     && curl -fsSL -o /tmp/swift.tar.gz "$url" \
     && curl -fsSL -o /tmp/swift.tar.gz.sig "$url.sig" \
