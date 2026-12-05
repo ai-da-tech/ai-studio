@@ -6,7 +6,7 @@ import SwiftUI
 /// A section of the main window. Projects and their tasks are listed after Inbox.
 /// Feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case inbox, feed, calls, automations, agents, tools, sandboxes
+    case inbox, feed, chats, calls, automations, agents, tools, sandboxes
 
     var id: Self { self }
 
@@ -21,6 +21,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         switch self {
         case .inbox: "Inbox"
         case .feed: "Feed"
+        case .chats: "Chats"
         case .calls: "Calls"
         case .automations: "Automations"
         case .agents: "Agents"
@@ -34,6 +35,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         switch self {
         case .inbox: "Inbox"
         case .feed: "Feed"
+        case .chats: "Chats"
         case .calls: "Calls"
         case .automations: "Automations"
         case .agents: "Agents"
@@ -46,6 +48,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         switch self {
         case .inbox: "tray"
         case .feed: "list.bullet.rectangle"
+        case .chats: "bubble.left.and.bubble.right"
         case .calls: "phone.and.waveform"
         case .automations: "clock.arrow.2.circlepath"
         case .agents: "person.2"
@@ -60,7 +63,7 @@ enum SidebarSelection: Hashable {
     case section(SidebarItem)
     case project(Project.ID)
     case task(Project.ID, ProjectTask.ID)
-    /// A chat outside projects.
+    /// A chat outside projects, open on the Chats page.
     case chat(Chat.ID)
 
     var projectID: Project.ID? {
@@ -119,7 +122,6 @@ struct MainWindow: View {
                     projects: projects,
                     workspaces: workspaces,
                     chats: chats,
-                    newProject: { showsNewProject = true },
                     editProject: { editedProject = $0 },
                     newTask: { newTaskProject = $0 }
                 )
@@ -171,6 +173,15 @@ struct MainWindow: View {
                 .keyboardShortcut("s", modifiers: [.control, .command])
                 .hidden()
         }
+        .focusedSceneValue(\.fileActions, FileActions(
+            addProject: { showsNewProject = true },
+            openProject: {
+                if let folder = projects.chooseFolder(prompt: String(localized: "Open")), let project = projects.addLocal(folder: folder) {
+                    selection = .project(project.id)
+                }
+            },
+            newChat: { if let chat = chats.newChat() { selection = .chat(chat.id) } }
+        ))
         .sheet(isPresented: $showsPalette) {
             CommandPalette(items: paletteItems) { showsPalette = false }
         }
@@ -257,12 +268,8 @@ struct MainWindow: View {
             AutomationsPage(automations: automations, projects: projects)
         case .section(.calls):
             CallsPage(calls: calls)
-        case .chat(let id):
-            if let chat = chats.chat(id) {
-                ChatPage(chat: chat, list: chats)
-            } else {
-                InboxView(projects: projects, workspaces: workspaces) { project, task in selection = .task(project.id, task.id) }
-            }
+        case .section(.chats), .chat:
+            ChatsPage(list: chats, selected: { if case .chat(let id) = selection { id } else { nil } }()) { selection = .chat($0) }
         case .project(let id), .task(let id, _):
             if let project = projects.project(id) {
                 ProjectView(
@@ -285,7 +292,7 @@ struct MainWindow: View {
             PaletteItem(id: "new-chat", title: String(localized: "New Chat"), subtitle: "⌘N", symbol: "plus.bubble") {
                 if let chat = chats.newChat() { selection = .chat(chat.id) }
             },
-            PaletteItem(id: "new-project", title: String(localized: "New Project…"), subtitle: "", symbol: "folder.badge.plus") { showsNewProject = true },
+            PaletteItem(id: "new-project", title: String(localized: "Add Project…"), subtitle: "⇧⌘N", symbol: "folder.badge.plus") { showsNewProject = true },
             PaletteItem(id: "settings", title: String(localized: "Settings…"), subtitle: "⌘,", symbol: "gearshape") { openSettings() },
         ]
         for project in projects.projects {
@@ -320,7 +327,7 @@ struct MainWindow: View {
         switch selection {
         case .section(let item): Text(item.title)
         case .project(let id), .task(let id, _): Text(verbatim: projects.project(id)?.name ?? "")
-        case .chat(let id): Text(verbatim: chats.chat(id)?.title ?? "")
+        case .chat: Text("Chats")
         }
     }
 }
@@ -331,7 +338,6 @@ private struct Sidebar: View {
     let projects: ProjectList
     let workspaces: TaskWorkspaces
     let chats: ChatList
-    let newProject: () -> Void
     let editProject: (Project) -> Void
     let newTask: (Project) -> Void
     @State private var collapsed: Set<Project.ID> = []
@@ -343,29 +349,12 @@ private struct Sidebar: View {
             // Room for the window's buttons and the toolbar's sidebar button above the wordmark.
             Color.clear.frame(height: 46)
             SidebarBrand()
-            List(selection: Binding($selection)) {
+            List(selection: listSelection) {
                 Section {
                     row(.inbox)
                     row(.feed)
+                    row(.chats)
                     if SidebarItem.showsCalls { row(.calls) }
-                }
-                Section {
-                    ForEach(chats.chats) { chat in
-                        Label { Text(verbatim: chat.title).lineLimit(1) } icon: { Image(systemName: "bubble.left") }
-                            .tag(SidebarSelection.chat(chat.id))
-                            .contextMenu {
-                                Button("Delete Chat", role: .destructive) { chats.remove(chat) }
-                            }
-                    }
-                    if let error = chats.errorMessage {
-                        Text(verbatim: error)
-                            .foregroundStyle(StudioColor.failure)
-                            .selectionDisabled()
-                    }
-                } header: {
-                    GroupLabel("Chats", add: ("New Chat (⌘N)", "n", {
-                        if let chat = chats.newChat() { selection = .chat(chat.id) }
-                    }))
                 }
                 Section {
                     // Each project opens into its tasks, as worktrees do in Orca.
@@ -396,15 +385,13 @@ private struct Sidebar: View {
                             .selectionDisabled()
                     }
                     if projects.projects.isEmpty {
-                        Button(action: newProject) {
-                            Label("New Project", systemImage: "plus")
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .selectionDisabled()
+                        Text("File → Add Project… or Open Project…")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .selectionDisabled()
                     }
                 } header: {
-                    GroupLabel("Projects", add: ("New Project: a folder on this Mac or a git repository", nil, newProject))
+                    GroupLabel("Projects")
                 }
                 Section {
                     ForEach(SidebarItem.setup) { row($0) }
@@ -417,6 +404,18 @@ private struct Sidebar: View {
             ActivityCard(projects: projects, workspaces: workspaces, openInbox: { selection = .section(.inbox) }, openTask: { project, task in selection = .task(project.id, task.id) })
                 .padding(10)
         }
+    }
+
+    /// The list's selection: an open chat shows as the Chats row, and choosing that row keeps the chat open.
+    private var listSelection: Binding<SidebarSelection?> {
+        Binding(
+            get: { if case .chat = selection { .section(.chats) } else { selection } },
+            set: { new in
+                guard let new else { return }
+                if new == .section(.chats), case .chat = selection { return }
+                selection = new
+            }
+        )
     }
 
     private func row(_ item: SidebarItem) -> some View {

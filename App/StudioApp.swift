@@ -17,6 +17,7 @@ struct StudioApp: App {
             CommandGroup(after: .appInfo) {
                 CheckForUpdatesButton()
             }
+            FileCommands()
             ProjectLayoutCommands()
         }
 
