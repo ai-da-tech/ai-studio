@@ -91,6 +91,10 @@ final class AgentSession {
     private var lastAnswering: String?
     /// The instructions as read for this conversation; nil until its first question.
     private var loadedInstructions: String??
+    /// The skills found for this conversation, once.
+    private var loadedSkills: SkillBook?
+    /// Where skills are looked for: this Mac's, and a project's in its repositories.
+    var skills: () async -> [Skill] = { await Skills.onMac() }
     private var task: Task<Void, Never>?
     /// The external agent's ACP session, kept between turns so it remembers them.
     private var external: (any CodingAgentSession)?
@@ -181,6 +185,14 @@ final class AgentSession {
                 if generation == conversationGeneration { loadedInstructions = .some(read) }
             }
             if case let text?? = loadedInstructions { profile.systemPrompt += "\n\n" + text }
+            if loadedSkills == nil {
+                let found = SkillBook(await skills())
+                if generation == conversationGeneration { loadedSkills = found }
+            }
+            // An agent kept from tools gets no skills either: they would have it act.
+            let book = tools.isEmpty ? nil : loadedSkills
+            if let list = book?.prompt() { profile.systemPrompt += "\n\n" + list }
+            let tools = tools + (book?.tools ?? [])
             profile.window = await ProviderSettings.window(for: provider, model: model)
             // Subagents for any model that calls tools: fresh copies of this agent, their steps in this turn's
             // transcript in the order they happen.
@@ -356,6 +368,7 @@ final class AgentSession {
         lastAnswering = nil
         conversationGeneration += 1
         loadedInstructions = nil
+        loadedSkills = nil
         closeExternal()
     }
 

@@ -293,6 +293,11 @@ final class TaskWorkspace {
             guard !folders.isEmpty else { return nil }
             return await ProjectInstructions.load(from: ProjectHosts.host(for: self.project), folders: folders)
         }
+        session.skills = { [weak self] in
+            guard let self else { return [] }
+            let folders = ProjectHosts.folders(of: self.project)
+            return await Skills.inProject(folders, on: ProjectHosts.host(for: self.project)) + Skills.onMac()
+        }
         session.place = { [weak self] in
             guard let self, let folder = ProjectHosts.folders(of: self.project).first else { return nil }
             return (ProjectHosts.host(for: self.project), folder)

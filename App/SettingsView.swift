@@ -13,6 +13,7 @@ struct SettingsView: View {
         TabView {
             Tab("Providers", systemImage: "cpu") { ModelSettings() }
             Tab("Memory", systemImage: "brain") { MemorySettings() }
+            Tab("Skills", systemImage: "book.pages") { SkillsSettings() }
             Tab("Editor", systemImage: "character.cursor.ibeam") { EditorSettingsView() }
             Tab("Appearance", systemImage: "paintpalette") { AppearanceSettings() }
         }

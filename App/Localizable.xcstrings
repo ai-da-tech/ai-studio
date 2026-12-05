@@ -12080,6 +12080,66 @@
           }
         }
       }
+    },
+    "Skills": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Навыки"
+          }
+        }
+      }
+    },
+    "No skills yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Навыков пока нет."
+          }
+        }
+      }
+    },
+    "On this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом Mac"
+          }
+        }
+      }
+    },
+    "A skill is a folder with a SKILL.md: a name and when to use it at the top, the instructions below — the format Claude Code uses. Agents see the list and load a skill when the work matches it. A project’s repositories add theirs in .claude/skills or .ai-studio/skills.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Навык — это папка с SKILL.md: вверху имя и когда его применять, ниже инструкции, как в Claude Code. Агенты видят список и загружают навык, когда работа ему подходит. Репозитории проекта добавляют свои в .claude/skills или .ai-studio/skills."
+          }
+        }
+      }
+    },
+    "Open Skills Folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть папку навыков"
+          }
+        }
+      }
+    },
+    "Reload": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
