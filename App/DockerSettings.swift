@@ -7,6 +7,7 @@ struct DockerSettings: View {
     @State private var service = ContainerService.shared
     @State private var resources = ContainerService.shared.resources
     @State private var startsWithStudio = ContainerService.shared.startsWithStudio
+    @State private var stopsOnQuit = ContainerService.shared.stopsOnQuit
     @State private var confirmsRemoval = false
 
     var body: some View {
@@ -42,10 +43,12 @@ struct DockerSettings: View {
                 }
                 Toggle("Start when AI Studio opens", isOn: $startsWithStudio)
                     .onChange(of: startsWithStudio) { service.startsWithStudio = startsWithStudio }
+                Toggle("Stop when AI Studio quits", isOn: $stopsOnQuit)
+                    .onChange(of: stopsOnQuit) { service.stopsOnQuit = stopsOnQuit }
             } header: {
                 Text("Docker Engine")
             } footer: {
-                Text("Docker’s own engine in a Linux machine on Apple’s virtualization, with Rosetta for amd64 images and your home folder shared — no Docker Desktop needed. The first setup downloads Ubuntu and Docker, a few minutes.")
+                Text("Docker’s own engine in a Linux machine on Apple’s virtualization, with Rosetta for amd64 images and your home folder shared — no Docker Desktop needed. The first setup downloads Ubuntu and Docker, a few minutes. Stopped with AI Studio, the machine gives back its memory; its containers stop with it and their images and volumes stay.")
             }
             Section {
                 Stepper("Processors: \(resources.cpus)", value: $resources.cpus, in: 1...ProcessInfo.processInfo.activeProcessorCount)

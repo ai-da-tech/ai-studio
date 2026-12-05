@@ -10,6 +10,7 @@ final class ContainerService {
 
     static let resourcesKey = "DockerEngineResources"
     static let startsWithStudioKey = "DockerEngineStartsWithStudio"
+    static let stopsOnQuitKey = "DockerEngineStopsOnQuit"
     /// The docker context AI Studio makes for its engine.
     static let contextName = "ai-studio"
 
@@ -66,6 +67,24 @@ final class ContainerService {
 
     func stop() async {
         await perform(String(localized: "Stopping…")) { try await self.engine.stop() }
+    }
+
+    var stopsOnQuit: Bool {
+        get { UserDefaults.standard.object(forKey: Self.stopsOnQuitKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Self.stopsOnQuitKey) }
+    }
+
+    /// Stops the engine as AI Studio quits, if it runs; a minute at most, so quitting doesn't hang on it.
+    func stopForQuit() async {
+        guard await engine.state() == .running else { return }
+        let engine = engine
+        let stopping = Task { try? await engine.stop() }
+        let deadline = Task {
+            try? await Task.sleep(for: .seconds(60))
+            stopping.cancel()
+        }
+        await stopping.value
+        deadline.cancel()
     }
 
     func remove() async {

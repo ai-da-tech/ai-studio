@@ -12688,16 +12688,6 @@
         }
       }
     },
-    "Docker’s own engine in a Linux machine on Apple’s virtualization, with Rosetta for amd64 images and your home folder shared — no Docker Desktop needed. The first setup downloads Ubuntu and Docker, a few minutes.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Собственный движок Docker в Linux-машине на виртуализации Apple, с Rosetta для amd64-образов и общей домашней папкой — Docker Desktop не нужен. Первая настройка скачивает Ubuntu и Docker, это несколько минут."
-          }
-        }
-      }
-    },
     "Processors: %lld": {
       "localizations": {
         "ru": {
@@ -13094,6 +13084,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Вывода нет."
+          }
+        }
+      }
+    },
+    "Docker’s own engine in a Linux machine on Apple’s virtualization, with Rosetta for amd64 images and your home folder shared — no Docker Desktop needed. The first setup downloads Ubuntu and Docker, a few minutes. Stopped with AI Studio, the machine gives back its memory; its containers stop with it and their images and volumes stay.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собственный движок Docker в Linux-машине на виртуализации Apple, с Rosetta для amd64-образов и общей домашней папкой — Docker Desktop не нужен. Первая настройка скачивает Ubuntu и Docker, это несколько минут. Если машина останавливается вместе с AI Studio, она освобождает память; её контейнеры останавливаются, а образы и тома остаются."
+          }
+        }
+      }
+    },
+    "Stop when AI Studio quits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Останавливать при выходе из AI Studio"
           }
         }
       }

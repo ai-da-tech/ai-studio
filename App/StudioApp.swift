@@ -180,14 +180,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The model's memory goes with AI Studio.
         LocalEngine.shared.stop()
         let defaults = UserDefaults.standard
-        guard defaults.object(forKey: Self.stopsSandboxesOnQuitKey) as? Bool ?? true else { return .terminateNow }
+        let stopsSandboxes = defaults.object(forKey: Self.stopsSandboxesOnQuitKey) as? Bool ?? true
+        let stopsDocker = defaults.object(forKey: ContainerService.stopsOnQuitKey) as? Bool ?? true
+        guard stopsSandboxes || stopsDocker else { return .terminateNow }
         #if DEBUG
-        // A copy started for a screenshot leaves the real one's sandboxes alone.
+        // A copy started for a screenshot leaves the real one's sandboxes and engine alone.
         if defaults.bool(forKey: "StudioDemo") || defaults.string(forKey: "StudioSection") != nil { return .terminateNow }
         #endif
-        // The sandboxes' and containers' VMs would keep their memory after AI Studio is gone.
+        // The sandboxes', containers' and Docker Engine's VMs would keep their memory after AI Studio is gone.
         Task {
-            await IsolatedPlaces.stopAll()
+            if stopsSandboxes { await IsolatedPlaces.stopAll() }
+            if stopsDocker { await ContainerService.shared.stopForQuit() }
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
