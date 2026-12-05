@@ -378,7 +378,7 @@ final class ProjectDebugger {
 
     /// Debugs a configuration made on the spot, such as for a test the editor marked.
     func debug(_ configuration: DebugConfiguration) {
-        begin(configuration)
+        Task { begin(await onDevice(configuration)) }
     }
 
     /// A Flutter app's launch without a device goes to the one chosen over its files, or, on this Mac, to the
@@ -387,7 +387,10 @@ final class ProjectDebugger {
         guard configuration.type == "dart", configuration.request == "launch", configuration.arguments["deviceId"] == nil,
               let pubspec = try? await host.read((configuration.folder as NSString).appendingPathComponent("pubspec.yaml")),
               String(decoding: pubspec, as: UTF8.self).range(of: #"(?m)^\s+sdk:\s*flutter"#, options: .regularExpression) != nil else { return configuration }
-        let device = flutterDevice() ?? (host is LocalHost ? DebugConfiguration.defaultFlutterDevice(packageRoot: configuration.folder) : nil)
+        var device = flutterDevice()
+        // None chosen: a connected device the app is made for — the desktop, a booted simulator, the browser.
+        if device == nil { device = await FlutterDevices.preferred(for: configuration.folder, on: host)?.id }
+        if device == nil, host is LocalHost { device = DebugConfiguration.defaultFlutterDevice(packageRoot: configuration.folder) }
         return configuration.on(flutterDevice: device)
     }
 

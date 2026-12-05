@@ -92,4 +92,15 @@ import Testing
         let tests = "public class CartTests\n{\n    [Fact]\n    public void Totals()\n    {\n    }\n\n    [Theory]\n    [InlineData(1)]\n    public async Task Adds(int x)\n    {\n    }\n\n    public void Helper() {}\n}\n"
         #expect(EntryPoints.find(fileName: "CartTests.cs", text: tests).map(\.name) == ["CartTests.Totals", "CartTests.Adds"])
     }
+
+    @Test func anAppWithoutAChosenDeviceGoesToOneItIsMadeFor() {
+        let mac = FlutterDevices.Device(id: "macos", name: "macOS", platform: "darwin", isEmulator: false)
+        let chrome = FlutterDevices.Device(id: "chrome", name: "Chrome", platform: "web-javascript", isEmulator: false)
+        let phone = FlutterDevices.Device(id: "68CC86E3", name: "iPhone 17 Pro", platform: "ios", isEmulator: true)
+        // A phone app: the booted simulator, not this Mac or the browser it isn't made for.
+        #expect(FlutterDevices.preferred(among: [mac, chrome, phone], appFolders: ["lib", "ios", "android"])?.id == "68CC86E3")
+        #expect(FlutterDevices.preferred(among: [mac, chrome], appFolders: ["lib", "ios", "android"]) == nil)
+        #expect(FlutterDevices.preferred(among: [chrome, phone, mac], appFolders: ["ios", "macos", "web"])?.id == "macos")
+        #expect(FlutterDevices.preferred(among: [mac, chrome], appFolders: ["web"])?.id == "chrome")
+    }
 }

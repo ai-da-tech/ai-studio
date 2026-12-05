@@ -45,6 +45,33 @@ public enum FlutterDevices {
         return parseDevices(result.output)
     }
 
+    /// The device an app goes to when none was chosen, as VS Code picks one: among those connected, one of a
+    /// platform the app is made for (its `macos`, `ios`, `android`, `web`, `linux` folders) — this Mac's desktop
+    /// first, then a phone simulator or emulator, then the browser; nil when none fits.
+    public static func preferred(among devices: [Device], appFolders: Set<String>) -> Device? {
+        func platformFolder(_ device: Device) -> String? {
+            switch true {
+            case device.platform == "darwin": "macos"
+            case device.platform.hasPrefix("ios"): "ios"
+            case device.platform.hasPrefix("android"): "android"
+            case device.platform.hasPrefix("web"): "web"
+            case device.platform.hasPrefix("linux"): "linux"
+            default: nil
+            }
+        }
+        let order = ["macos", "ios", "android", "linux", "web"]
+        return devices.filter { platformFolder($0).map(appFolders.contains) ?? false }
+            .min { order.firstIndex(of: platformFolder($0)!)! < order.firstIndex(of: platformFolder($1)!)! }
+    }
+
+    /// `preferred` for the app in `folder` on its host.
+    public static func preferred(for folder: String, on host: any ProjectHost) async -> Device? {
+        let entries = (try? await host.list(folder)) ?? []
+        let folders = Set(entries.filter { $0.hasSuffix("/") }.map { String($0.dropLast()) })
+        guard let devices = try? await devices(in: folder, on: host) else { return nil }
+        return preferred(among: devices, appFolders: folders)
+    }
+
     public static func emulators(in folder: String, on host: any ProjectHost) async throws -> [Emulator] {
         let result = try await host.run("flutter emulators 2>/dev/null", in: folder, timeout: .seconds(90))
         return parseEmulators(result.output)
