@@ -55,8 +55,8 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .automations: "clock.arrow.2.circlepath"
         case .agents: "person.2"
         case .tools: "wrench.and.screwdriver"
-        case .containers: "cube.box"
-        case .sandboxes: "shippingbox"
+        case .containers: "shippingbox"
+        case .sandboxes: "checkerboard.shield"
         }
     }
 }

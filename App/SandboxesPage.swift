@@ -29,11 +29,11 @@ struct SandboxesPage: View {
             case nil:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .notInstalled:
-                ContentUnavailableView("Docker Sandboxes isn’t installed", systemImage: "shippingbox",
+                ContentUnavailableView("Docker Sandboxes isn’t installed", systemImage: "checkerboard.shield",
                                        description: Text("Install it with Homebrew: brew install docker/tap/sbx"))
             case .stopped(let detail):
                 ContentUnavailableView {
-                    Label("The sbx daemon isn’t running", systemImage: "shippingbox")
+                    Label("The sbx daemon isn’t running", systemImage: "checkerboard.shield")
                 } description: {
                     Text(verbatim: detail)
                 } actions: {
@@ -128,7 +128,7 @@ struct SandboxesPage: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.sandboxes.isEmpty {
-                ContentUnavailableView("No sandboxes", systemImage: "shippingbox",
+                ContentUnavailableView("No sandboxes", systemImage: "checkerboard.shield",
                                        description: Text("A project set to run in a Docker Sandbox makes its own when it opens."))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

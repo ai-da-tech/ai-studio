@@ -105,10 +105,10 @@ final class ProjectRuns {
         case let remote as SSHHost:
             profiles.append(TerminalProfile(id: "ssh", title: "ssh · \(remote.host)", symbol: "network", launch: HostTerminal.ssh(remote, in: folder)))
         case let sandbox as SandboxHost:
-            profiles.append(TerminalProfile(id: "sandbox", title: String(localized: "bash · Sandbox"), symbol: "shippingbox",
+            profiles.append(TerminalProfile(id: "sandbox", title: String(localized: "bash · Sandbox"), symbol: "checkerboard.shield",
                                             launch: HostTerminal.sandbox(sandbox.name, in: folder)))
         case let container as ContainerHost:
-            profiles.append(TerminalProfile(id: "container", title: String(localized: "bash · Container"), symbol: "cube",
+            profiles.append(TerminalProfile(id: "container", title: String(localized: "bash · Container"), symbol: "shippingbox",
                                             launch: HostTerminal.container(container.name, in: folder)))
         default:
             break

@@ -1042,8 +1042,8 @@ extension ProjectEnvironment {
         switch self {
         case .local: "laptopcomputer"
         case .ssh: "server.rack"
-        case .sandbox: "shippingbox"
-        case .container: "cube"
+        case .sandbox: "checkerboard.shield"
+        case .container: "shippingbox"
         }
     }
 }

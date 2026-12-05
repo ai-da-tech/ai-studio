@@ -33,7 +33,7 @@ struct SandboxPanel: View {
                     .disabled(busy != nil)
             }
             HStack(spacing: 14) {
-                Label { Text(verbatim: sandbox.name) } icon: { Image(systemName: "shippingbox") }
+                Label { Text(verbatim: sandbox.name) } icon: { Image(systemName: "checkerboard.shield") }
                 Label { Text(verbatim: sandbox.kit) } icon: { Image(systemName: "puzzlepiece.extension") }
                 Spacer()
                 Button(action: openNetwork) {

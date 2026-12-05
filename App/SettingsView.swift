@@ -93,7 +93,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .general: "gearshape"
         case .projects: "folder"
-        case .sandboxes: "cube.transparent"
+        case .sandboxes: "checkerboard.shield"
         case .docker: "shippingbox"
         case .providers: "cpu"
         case .memory: "brain"

@@ -28,7 +28,7 @@ struct ContainerPanel: View {
                 actions.disabled(busy != nil)
             }
             HStack(spacing: 14) {
-                Label { Text(verbatim: container.name) } icon: { Image(systemName: "cube") }
+                Label { Text(verbatim: container.name) } icon: { Image(systemName: "shippingbox") }
                 Label { Text(verbatim: container.image.isEmpty ? "ai-studio" : container.image) } icon: { Image(systemName: "square.stack.3d.up") }
                 Spacer()
             }
