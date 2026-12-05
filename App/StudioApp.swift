@@ -131,7 +131,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // ending AI Studio.
         signal(SIGPIPE, SIG_IGN)
         softwareUpdate.checkInBackground()
-        EngineUpdates.shared.checkInBackground()
+        ToolUpdates.engine.checkInBackground()
+        ToolUpdates.plantUML.checkInBackground()
         if UserDefaults.standard.bool(forKey: DockPresence.defaultsKey) { DockPresence.apply() }
         if AppTheme.current != .system { AppTheme.apply() }
         #if DEBUG

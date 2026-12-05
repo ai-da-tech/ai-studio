@@ -11378,32 +11378,12 @@
         }
       }
     },
-    "Engine options": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Параметры движка"
-          }
-        }
-      }
-    },
     "First words in %@ s": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Первые слова через %@ с"
-          }
-        }
-      }
-    },
-    "From mistral.rs’s GitHub releases, checked against the SHA-256 GitHub recorded for the file; kept in AI Studio’s own folder.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Из релизов mistral.rs на GitHub, с проверкой по SHA-256, который GitHub записал для файла; хранится в папке AI Studio."
           }
         }
       }
@@ -11607,6 +11587,69 @@
           }
         }
       }
+    },
+    "Remove PlantUML": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить PlantUML"
+          }
+        }
+      }
+    },
+    "Diagrams": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диаграммы"
+          }
+        }
+      }
+    },
+    "Options": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Параметры"
+          }
+        }
+      }
+    },
+    "From %@’s GitHub releases, checked against the SHA-256 GitHub recorded for the file; kept in AI Studio’s own folder.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из релизов %@ на GitHub, со сверкой SHA-256, записанного GitHub для файла; хранится в собственной папке AI Studio."
+          }
+        }
+      }
+    },
+    "PlantUML draws the diagram here: its native build for Apple silicon, without Java or Graphviz. The source is a switch away.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диаграмму здесь рисует PlantUML — его нативная сборка для Apple silicon, без Java и Graphviz. Исходник — переключателем выше."
+          }
+        }
+      }
+    },
+    "PlantUML files and ```plantuml blocks in Markdown show as diagrams, drawn by PlantUML’s native build for Apple silicon — no Java or Graphviz.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы PlantUML и блоки ```plantuml в Markdown показываются диаграммами, которые рисует нативная сборка PlantUML для Apple silicon — без Java и Graphviz."
+          }
+        }
+      }
+    },
+    "PlantUML": {
+      "shouldTranslate": false
     }
   },
   "version": "1.0"

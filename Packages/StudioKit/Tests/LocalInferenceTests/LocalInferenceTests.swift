@@ -3,6 +3,7 @@ import CryptoKit
 import Foundation
 @testable import LocalInference
 import Testing
+import Updates
 
 @Suite struct EngineInstallerTests {
     static func releaseJSON(tag: String = "v0.9.5", digest: String = "sha256:" + String(repeating: "ab", count: 32),
@@ -86,7 +87,7 @@ import Testing
         let data = try Self.archive(saying: "tampered")
         let release = EngineRelease(tag: "v0.9.5", archive: URL(string: "https://example.com/a.tar.gz")!,
                                     sha256: String(repeating: "0", count: 64), size: data.count, page: nil)
-        await #expect(throws: EngineError.self) { try await EngineInstaller.install(release, in: folder, transport: Self.serving(data)) }
+        await #expect(throws: UpdateError.self) { try await EngineInstaller.install(release, in: folder, transport: Self.serving(data)) }
         #expect(EngineInstaller.installed(in: folder) == nil)
     }
 }

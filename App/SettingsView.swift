@@ -405,6 +405,13 @@ private struct EditorSettingsView: View {
                 Text("Completions, definitions and problems come from each language's server on the project's host. Saving formats the file with its server's formatter (gofmt, rustfmt, clang-format…) when this is on.")
             }
             Section {
+                ReleaseToolRow(label: "PlantUML", updates: ToolUpdates.plantUML, removeTitle: "Remove PlantUML")
+            } header: {
+                Text("Diagrams")
+            } footer: {
+                Text("PlantUML files and ```plantuml blocks in Markdown show as diagrams, drawn by PlantUML’s native build for Apple silicon — no Java or Graphviz.")
+            }
+            Section {
                 Toggle("Hot reload a Flutter app on saving", isOn: $hotReloadOnSave)
             } header: {
                 Text("Flutter")

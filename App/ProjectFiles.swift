@@ -302,11 +302,12 @@ struct FileViewer: View {
     /// Previewed files shown as their source, to edit.
     @State private var sourceShown: Set<URL> = []
 
-    private enum Preview { case markdown, swagger }
+    private enum Preview { case markdown, swagger, plantUML }
 
-    /// Markdown and Swagger/OpenAPI descriptions show as pages first; their source is a switch away.
+    /// Markdown, Swagger/OpenAPI descriptions and PlantUML diagrams show as pages first; their source is a switch away.
     private var preview: Preview? {
         if ["md", "markdown", "mdown", "mkd"].contains(url.pathExtension.lowercased()) { return .markdown }
+        if PlantUML.isDiagram(fileName: url.lastPathComponent) { return .plantUML }
         if let text = files.buffer(url)?.text, OpenAPISpec.isSpec(fileName: url.lastPathComponent, text: text) { return .swagger }
         return nil
     }
@@ -477,6 +478,8 @@ struct FileViewer: View {
                 MarkdownPreview(text: buffer.text, file: url, host: files.host, open: openFile)
             case .text(let buffer)? where preview == .swagger && !sourceShown.contains(url):
                 SwaggerPreview(text: buffer.text, file: url)
+            case .text(let buffer)? where preview == .plantUML && !sourceShown.contains(url):
+                PlantUMLPreview(text: buffer.text, file: url)
             case .text(let buffer)?:
                 CodeEditorView(text: Binding(get: { buffer.text }, set: { buffer.text = $0 }), url: url, marks: marks,
                                language: languages?.editor(for: url, text: buffer.text))

@@ -1,0 +1,147 @@
+import CodeEditing
+import Foundation
+import LocalInference
+import Observation
+import StudioArt
+import SwiftUI
+import Updates
+
+/// A program AI Studio takes from its project's GitHub releases rather than carrying: looked for once a day when it
+/// is installed, offered in Settings, installed when the user says so — downloaded, checked against GitHub's
+/// SHA-256 and kept in AI Studio's folder.
+@MainActor
+@Observable
+final class ToolUpdates {
+    /// mistral.rs, which runs models on this Mac.
+    static let engine = ToolUpdates(tool: EngineInstaller.tool(), name: "mistral.rs", lastCheckKey: "localEngine.lastCheck",
+                                    beforeChange: { LocalEngine.shared.stop() })
+    /// PlantUML's native build, which draws diagrams.
+    static let plantUML = ToolUpdates(tool: PlantUML.tool(), name: "PlantUML", lastCheckKey: "plantuml.lastCheck")
+
+    enum State: Equatable {
+        case idle
+        case checking
+        case upToDate
+        case available(ReleaseTool.Release)
+        case installing(ReleaseTool.Release)
+        case failed(String)
+    }
+
+    let tool: ReleaseTool
+    let name: String
+    private(set) var state = State.idle
+    private(set) var installed: ReleaseTool.Installed?
+    private let lastCheckKey: String
+    /// Done before the program is replaced or removed, such as stopping it.
+    private let beforeChange: @MainActor () -> Void
+
+    init(tool: ReleaseTool, name: String, lastCheckKey: String, beforeChange: @escaping @MainActor () -> Void = {}) {
+        self.tool = tool
+        self.name = name
+        self.lastCheckKey = lastCheckKey
+        self.beforeChange = beforeChange
+        installed = tool.installed()
+    }
+
+    /// Once a day at most, and only once it is installed; quiet unless there is something newer.
+    func checkInBackground() {
+        guard installed != nil else { return }
+        if let last = UserDefaults.standard.object(forKey: lastCheckKey) as? Date, Date.now.timeIntervalSince(last) < 24 * 3600 { return }
+        Task { await check(quietly: true) }
+    }
+
+    func check(quietly: Bool = false) async {
+        if state == .checking { return }
+        if case .installing = state { return }
+        state = .checking
+        do {
+            let release = try await tool.latest()
+            UserDefaults.standard.set(Date.now, forKey: lastCheckKey)
+            state = tool.isNewer(release, than: installed) ? .available(release) : .upToDate
+        } catch {
+            state = quietly ? .idle : .failed(error.localizedDescription)
+        }
+    }
+
+    func install(_ release: ReleaseTool.Release) async {
+        state = .installing(release)
+        do {
+            beforeChange()
+            installed = try await tool.install(release)
+            state = .upToDate
+        } catch {
+            state = .failed(error.localizedDescription)
+        }
+    }
+
+    func uninstall() {
+        beforeChange()
+        try? tool.uninstall()
+        installed = nil
+        state = .idle
+    }
+
+    var hasUpdate: Bool {
+        if case .available = state, installed != nil { true } else { false }
+    }
+}
+
+/// A release program's row in Settings: its version, and Install, Update or Remove.
+struct ReleaseToolRow: View {
+    let label: LocalizedStringKey
+    let updates: ToolUpdates
+    let removeTitle: LocalizedStringKey
+
+    var body: some View {
+        LabeledContent(label) {
+            HStack(spacing: 8) {
+                if let installed = updates.installed {
+                    Text(verbatim: "\(updates.name) \(installed.tag)").foregroundStyle(.secondary)
+                } else {
+                    Text("Not installed").foregroundStyle(.secondary)
+                }
+                switch updates.state {
+                case .checking:
+                    ProgressView().controlSize(.small)
+                case .installing(let release):
+                    ProgressView().controlSize(.small)
+                    Text("Installing \(release.tag)…").font(.caption).foregroundStyle(.secondary)
+                case .available(let release):
+                    if let page = release.page { Link("What’s New", destination: page).font(.caption) }
+                    Button(updates.installed == nil ? "Install \(release.tag) (\(Self.size(release)))" : "Update to \(release.tag)") {
+                        Task { await updates.install(release) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                case .upToDate where updates.installed != nil:
+                    Label("Up to date", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(StudioColor.success)
+                default:
+                    Button(updates.installed == nil ? "Install…" : "Check for Updates") { Task { await updates.check() } }
+                }
+                if updates.installed != nil {
+                    Menu {
+                        Button("Check for Updates") { Task { await updates.check() } }
+                        Button(removeTitle, role: .destructive) { updates.uninstall() }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel("Options")
+                }
+            }
+        }
+        if case .failed(let message) = updates.state {
+            Text(verbatim: message).font(.caption).foregroundStyle(StudioColor.failure).textSelection(.enabled)
+        }
+        if updates.installed == nil, case .available = updates.state {
+            Text("From \(updates.name)’s GitHub releases, checked against the SHA-256 GitHub recorded for the file; kept in AI Studio’s own folder.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    static func size(_ release: ReleaseTool.Release) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(release.size), countStyle: .file)
+    }
+}

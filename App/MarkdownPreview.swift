@@ -34,7 +34,11 @@ struct MarkdownPreview: NSViewRepresentable {
         let host = host
         coordinator.loading?.cancel()
         coordinator.loading = Task { @MainActor in
-            let page = await Self.embedImages(html, folder: folder, host: host)
+            var page = await Self.embedImages(html, folder: folder, host: host)
+            // ```plantuml blocks as their diagrams, once PlantUML is installed.
+            if let plantuml = ToolUpdates.plantUML.installed?.executable {
+                page = await PlantUML.embed(in: page) { source in try? await PlantUML.render(source, with: plantuml).joined() }
+            }
             guard !Task.isCancelled else { return }
             view.loadHTMLString(page, baseURL: folder)
         }

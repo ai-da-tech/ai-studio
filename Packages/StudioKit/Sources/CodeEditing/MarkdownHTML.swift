@@ -128,5 +128,7 @@ public enum MarkdownHTML {
     th, td { padding: 6px 13px; border: 1px solid var(--line); } th { font-weight: 600; } tr:nth-child(2n) td { background: var(--soft); }
     hr { height: .25em; border: 0; background: var(--line); margin: 24px 0; }
     img { max-width: 100%; }
+    .diagram { margin: 0 0 16px; padding: 12px; background: #fff; border-radius: 6px; overflow: auto; }
+    .diagram svg { max-width: 100%; height: auto; }
     """
 }

@@ -27,76 +27,12 @@ enum LocalEngineOptions {
     }
 }
 
-/// The engine's releases: looked for once a day when it is installed, offered in Settings, installed when the user
-/// says so — downloaded, checked against GitHub's SHA-256, and swapped in after the engine stops.
-@MainActor
-@Observable
-final class EngineUpdates {
-    static let shared = EngineUpdates()
-
-    enum State: Equatable {
-        case idle
-        case checking
-        case upToDate
-        case available(EngineRelease)
-        case installing(EngineRelease)
-        case failed(String)
-    }
-
-    private(set) var state = State.idle
-    private(set) var installed = EngineInstaller.installed()
-    private static let lastCheckKey = "localEngine.lastCheck"
-
-    /// Once a day at most, and only once the engine is installed; quiet unless there is something newer.
-    func checkInBackground() {
-        guard installed != nil else { return }
-        if let last = UserDefaults.standard.object(forKey: Self.lastCheckKey) as? Date, Date.now.timeIntervalSince(last) < 24 * 3600 { return }
-        Task { await check(quietly: true) }
-    }
-
-    func check(quietly: Bool = false) async {
-        if state == .checking { return }
-        if case .installing = state { return }
-        state = .checking
-        do {
-            let release = try await EngineInstaller.latest()
-            UserDefaults.standard.set(Date.now, forKey: Self.lastCheckKey)
-            state = EngineInstaller.isNewer(release, than: installed) ? .available(release) : .upToDate
-        } catch {
-            state = quietly ? .idle : .failed(error.localizedDescription)
-        }
-    }
-
-    func install(_ release: EngineRelease) async {
-        state = .installing(release)
-        do {
-            // The running one is replaced; a request after it starts the new one.
-            LocalEngine.shared.stop()
-            installed = try await EngineInstaller.install(release)
-            state = .upToDate
-        } catch {
-            state = .failed(error.localizedDescription)
-        }
-    }
-
-    func uninstall() {
-        LocalEngine.shared.stop()
-        try? EngineInstaller.uninstall()
-        installed = nil
-        state = .idle
-    }
-
-    var hasUpdate: Bool {
-        if case .available = state, installed != nil { true } else { false }
-    }
-}
-
 /// Settings → Providers: the engine that runs models on this Mac — installed and updated from its releases — the
 /// way it loads them, whether it runs, and how a model does there.
 struct LocalEngineSection: View {
     let model: String
     let isDefault: Bool
-    @State private var updates = EngineUpdates.shared
+    private var updates: ToolUpdates { ToolUpdates.engine }
     private var engine: LocalEngine { LocalEngine.shared }
     @AppStorage(LocalEngineOptions.quantizationKey) private var quantization = "4"
     @AppStorage(LocalEngineOptions.contextKey) private var contextLength = 0
@@ -165,57 +101,8 @@ struct LocalEngineSection: View {
 
     // MARK: The engine
 
-    @ViewBuilder private var engineRow: some View {
-        LabeledContent("Engine") {
-            HStack(spacing: 8) {
-                if let installed = updates.installed {
-                    Text(verbatim: "mistral.rs \(installed.tag)").foregroundStyle(.secondary)
-                } else {
-                    Text("Not installed").foregroundStyle(.secondary)
-                }
-                switch updates.state {
-                case .checking:
-                    ProgressView().controlSize(.small)
-                case .installing(let release):
-                    ProgressView().controlSize(.small)
-                    Text("Installing \(release.tag)…").font(.caption).foregroundStyle(.secondary)
-                case .available(let release):
-                    if let page = release.page { Link("What’s New", destination: page).font(.caption) }
-                    Button(updates.installed == nil ? "Install \(release.tag) (\(size(release)))" : "Update to \(release.tag)") {
-                        Task { await updates.install(release) }
-                    }
-                    .buttonStyle(.borderedProminent)
-                case .upToDate where updates.installed != nil:
-                    Label("Up to date", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(StudioColor.success)
-                default:
-                    Button(updates.installed == nil ? "Install…" : "Check for Updates") { Task { await updates.check() } }
-                }
-                if updates.installed != nil {
-                    Menu {
-                        Button("Check for Updates") { Task { await updates.check() } }
-                        Button("Remove the Engine", role: .destructive) { updates.uninstall() }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .accessibilityLabel("Engine options")
-                }
-            }
-        }
-        if case .failed(let message) = updates.state {
-            Text(verbatim: message).font(.caption).foregroundStyle(StudioColor.failure).textSelection(.enabled)
-        }
-        if updates.installed == nil, case .available = updates.state {
-            Text("From mistral.rs’s GitHub releases, checked against the SHA-256 GitHub recorded for the file; kept in AI Studio’s own folder.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func size(_ release: EngineRelease) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(release.size), countStyle: .file)
+    private var engineRow: some View {
+        ReleaseToolRow(label: "Engine", updates: updates, removeTitle: "Remove the Engine")
     }
 
     // MARK: Running
