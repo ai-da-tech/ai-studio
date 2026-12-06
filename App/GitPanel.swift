@@ -15,7 +15,10 @@ struct GitPanel: View {
     @State private var interactiveBase: String?
     @State private var conflictPath: String?
     @State private var naming: Naming?
+    @State private var showsPush = false
+    @AppStorage("GitPanelMode") private var mode = Mode.log
 
+    enum Mode: String { case log, branches }
     enum Filter: Hashable { case local, remote, removable }
 
     struct Naming: Identifiable {
@@ -51,9 +54,17 @@ struct GitPanel: View {
                 }
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
             }
-            branchTable
+            switch mode {
+            case .log:
+                GitLogView(git: git, search: search,
+                           newBranch: { naming = Naming(kind: .newBranch(from: $0)) },
+                           rebaseInteractively: { interactiveBase = $0 })
+            case .branches:
+                branchTable
+            }
         }
         .task { await git.refresh() }
+        .sheet(isPresented: $showsPush) { PushSheet(git: git) { showsPush = false } }
         .sheet(isPresented: $showsCleanUp) { CleanUpSheet(git: git) { showsCleanUp = false } }
         .sheet(item: Binding(get: { interactiveBase.map(Identified.init) }, set: { interactiveBase = $0?.value })) { base in
             InteractiveRebaseSheet(git: git, base: base.value) { interactiveBase = nil }
@@ -86,15 +97,34 @@ struct GitPanel: View {
             }
             Label { Text(verbatim: git.state.branch ?? String(localized: "detached HEAD")) } icon: { Image(systemName: "arrow.triangle.branch") }
                 .font(.callout.weight(.medium))
-            Picker("Show", selection: $filter) {
-                Text("Local").tag(Filter.local)
-                Text("Remote").tag(Filter.remote)
-                Text("Can Go (\(git.removable.count))").tag(Filter.removable)
+            Picker("View", selection: $mode) {
+                Text("Log").tag(Mode.log)
+                Text("Branches").tag(Mode.branches)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .controlSize(.small)
             .fixedSize()
+            switch mode {
+            case .log:
+                Picker("Show", selection: Binding(get: { git.logScope }, set: { git.logScope = $0 })) {
+                    Text("All Branches").tag(GitLogScope.all)
+                    Text("Current Branch").tag(GitLogScope.current)
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .fixedSize()
+            case .branches:
+                Picker("Show", selection: $filter) {
+                    Text("Local").tag(Filter.local)
+                    Text("Remote").tag(Filter.remote)
+                    Text("Can Go (\(git.removable.count))").tag(Filter.removable)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .fixedSize()
+            }
             TextField("Filter", text: $search)
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
@@ -110,6 +140,10 @@ struct GitPanel: View {
             Button { git.perform(String(localized: "Updating…")) { try await $0.update() } } label: { Image(systemName: "arrow.triangle.2.circlepath") }
                 .help("Update Project: rebase the branch on its upstream, local changes put aside and back")
                 .accessibilityLabel("Update Project")
+            Button { showsPush = true } label: { Image(systemName: "arrow.up.circle") }
+                .help("Push: see the commits that go and send them")
+                .accessibilityLabel("Push")
+                .disabled(git.state.operation != nil)
             Button { interactiveBase = git.defaultBranch ?? "" } label: { Image(systemName: "list.number") }
                 .help("Interactive Rebase: reorder, reword, squash and drop the branch's commits")
                 .accessibilityLabel("Interactive Rebase")

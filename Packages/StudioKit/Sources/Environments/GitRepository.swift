@@ -371,7 +371,7 @@ public struct GitRepository: Sendable {
 
     /// Runs a git command that may stop for the user (conflicts): a stop leaves the repository in an operation,
     /// which isn't an error; anything else that fails is.
-    private func stoppable(_ arguments: String, environment: String = "", timeout: Duration = .seconds(120)) async throws {
+    func stoppable(_ arguments: String, environment: String = "", timeout: Duration = .seconds(120)) async throws {
         let result = try await host.run("\(environment.isEmpty ? "" : environment + " ")GIT_EDITOR=true git \(arguments)", in: root, timeout: timeout)
         guard result.status != 0 else { return }
         if let state = try? await state(), state.operation != nil { return }
@@ -379,12 +379,12 @@ public struct GitRepository: Sendable {
     }
 
     @discardableResult
-    private func git(_ arguments: String, timeout: Duration = .seconds(60)) async throws -> String {
+    func git(_ arguments: String, timeout: Duration = .seconds(60)) async throws -> String {
         try await git(raw: "GIT_EDITOR=true GIT_TERMINAL_PROMPT=0 git \(arguments)", timeout: timeout)
     }
 
     @discardableResult
-    private func git(raw command: String, timeout: Duration = .seconds(60)) async throws -> String {
+    func git(raw command: String, timeout: Duration = .seconds(60)) async throws -> String {
         let result = try await host.run(command, in: root, timeout: timeout)
         guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return result.output

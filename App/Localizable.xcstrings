@@ -14227,6 +14227,376 @@
           }
         }
       }
+    },
+    "Branches": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ветки"
+          }
+        }
+      }
+    },
+    "All Branches": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все ветки"
+          }
+        }
+      }
+    },
+    "Current Branch": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текущая ветка"
+          }
+        }
+      }
+    },
+    "Push": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push"
+          }
+        }
+      }
+    },
+    "Push: see the commits that go and send them": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push: посмотреть, какие коммиты уйдут, и отправить их"
+          }
+        }
+      }
+    },
+    "Pick a file to see its diff.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите файл, чтобы увидеть его дифф."
+          }
+        }
+      }
+    },
+    "Loading…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка…"
+          }
+        }
+      }
+    },
+    "A binary file.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Двоичный файл."
+          }
+        }
+      }
+    },
+    "No commits yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммитов пока нет."
+          }
+        }
+      }
+    },
+    "No commits match.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подходящих коммитов нет."
+          }
+        }
+      }
+    },
+    "Copy Revision Number": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать хеш коммита"
+          }
+        }
+      }
+    },
+    "Checkout Revision": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти на коммит"
+          }
+        }
+      }
+    },
+    "New Branch…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая ветка…"
+          }
+        }
+      }
+    },
+    "Cherry-Pick onto “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cherry-pick в «%@»"
+          }
+        }
+      }
+    },
+    "Revert Commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить коммит (revert)"
+          }
+        }
+      }
+    },
+    "Reset “%@” to Here…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить «%@» сюда…"
+          }
+        }
+      }
+    },
+    "Interactively Rebase from Here…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Интерактивный rebase отсюда…"
+          }
+        }
+      }
+    },
+    "Cherry-picking %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cherry-pick %@…"
+          }
+        }
+      }
+    },
+    "Reverting %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмена %@…"
+          }
+        }
+      }
+    },
+    "Resetting to %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сброс на %@…"
+          }
+        }
+      }
+    },
+    "Reset %@ to %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить %1$@ на %2$@?"
+          }
+        }
+      }
+    },
+    "Soft — keep the changes staged": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soft — изменения остаются в индексе"
+          }
+        }
+      }
+    },
+    "Mixed — keep the changes, unstaged": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mixed — изменения остаются, вне индекса"
+          }
+        }
+      }
+    },
+    "Keep — drop the commits, keep local changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep — убрать коммиты, сохранить локальные изменения"
+          }
+        }
+      }
+    },
+    "Hard — drop the commits and local changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hard — убрать коммиты и локальные изменения"
+          }
+        }
+      }
+    },
+    "The commits after it leave the branch. Hard also throws away uncommitted changes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммиты после него уходят из ветки. Hard также выбрасывает незакоммиченные изменения."
+          }
+        }
+      }
+    },
+    "%@ isn’t in %@’s history: only its own commits can be rebased from here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ нет в истории %2$@: отсюда можно перебазировать только её собственные коммиты."
+          }
+        }
+      }
+    },
+    "merge of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "слияние %lld"
+          }
+        }
+      }
+    },
+    "%lld files changed against the first parent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменено файлов относительно первого родителя: %lld"
+          }
+        }
+      }
+    },
+    "%lld files changed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменено файлов: %lld"
+          }
+        }
+      }
+    },
+    "The commits the remote hasn’t, and where they go": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммиты, которых нет на удалённом репозитории, и куда они уходят"
+          }
+        }
+      }
+    },
+    "new — the branch will track it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "новая — ветка будет её отслеживать"
+          }
+        }
+      }
+    },
+    "Nothing to push: the remote branch has every commit.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправлять нечего: на удалённой ветке есть все коммиты."
+          }
+        }
+      }
+    },
+    "Force push — replace the remote branch, only if nobody pushed to it since the last fetch": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Force push — заменить удалённую ветку, только если с последнего fetch в неё никто не пушил"
+          }
+        }
+      }
+    },
+    "Push tags on these commits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить теги на этих коммитах"
+          }
+        }
+      }
+    },
+    "Nothing can be pushed from here: a detached HEAD or a repository without remotes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отсюда нечего отправить: HEAD отсоединён или у репозитория нет удалённых."
+          }
+        }
+      }
+    },
+    "Force Push": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Force Push"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

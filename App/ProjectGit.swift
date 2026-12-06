@@ -14,6 +14,12 @@ final class ProjectGit {
     private(set) var branches: [GitBranch] = []
     private(set) var defaultBranch: String?
     private(set) var state = GitState()
+    /// The Log: commits newest first with their graph, for `logScope`.
+    private(set) var log: [GitLogEntry] = []
+    private(set) var graph: [GitGraphRow] = []
+    var logScope = GitLogScope.all {
+        didSet { if oldValue != logScope { Task { await refresh() } } }
+    }
     /// What is running now, as a title; nil when idle.
     private(set) var busy: String?
     var error: String?
@@ -39,8 +45,14 @@ final class ProjectGit {
         do {
             async let branches = repository.branches()
             async let state = repository.state()
+            async let log = repository.log(logScope)
             self.branches = try await branches
             self.state = try await state
+            let entries = try await log
+            if entries != self.log {
+                self.log = entries
+                graph = GitGraphRow.layout(entries)
+            }
             defaultBranch = try? await repository.defaultBranch()
         } catch {
             self.error = error.localizedDescription
