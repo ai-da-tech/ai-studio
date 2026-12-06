@@ -276,7 +276,7 @@ final class TaskWorkspace {
         let agent = agents.first { $0.id == task.assignee } ?? (project.team.isEmpty ? agents.first(where: { $0.id == "dev" }) : nil) ?? agents[0]
         let session = AgentSession(agent: agent)
         session.scope = .project(project.id)
-        session.baseTools = { [weak self] in self?.hostTools() ?? BuiltinTools.all() }
+        session.baseTools = { [weak self] in self?.hostTools(for: self?.task(task.id) ?? task) ?? BuiltinTools.all() }
         session.workplace = { [weak self] in self?.workplaceText() }
         session.consultants = { [weak self] in self?.agents ?? [] }
         session.policy = { [weak self] agent in self?.policy(for: agent) ?? .standard(agent) }
@@ -446,7 +446,7 @@ final class TaskWorkspace {
     }
 
     /// The built-in tools that don't touch the project's files, and the file and shell tools of its host.
-    func hostTools() -> [any AgentKit.Tool] {
+    func hostTools(for task: ProjectTask? = nil) -> [any AgentKit.Tool] {
         let place: HostTools.Place = switch project.environment {
         case .local: .local
         case .ssh: .ssh
@@ -459,7 +459,11 @@ final class TaskWorkspace {
             root: ProjectHosts.folders(of: project).first ?? "/", isSandbox: place == .sandbox
         )
         // Simulators are on this Mac whatever the project's place, for apps built here or through Xcode.
-        let simulators = SimulatorTools.isAvailable ? SimulatorTools(axe: ToolUpdates.axe.installed?.executable).all + DeviceTools().all : []
+        // Builds go into the task's own DerivedData; a project elsewhere is built from a copy on this Mac.
+        let key = task.map { XcodeTools.TaskKey(id: "\($0.id)", title: $0.title) }
+        let xcode = XcodeTools(task: key, root: project.environment.kind == .local ? ProjectHosts.folders(of: project).first : nil)
+        let simulators = SimulatorTools.isAvailable
+            ? SimulatorTools(axe: ToolUpdates.axe.installed?.executable).all + DeviceTools().all + xcode.all : []
         return BuiltinTools.all().filter { !HostTools.names.contains($0.spec.name) } + host.all + runTools.all + debugTools.all + simulators
     }
 

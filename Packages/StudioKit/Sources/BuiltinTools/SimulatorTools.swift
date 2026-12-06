@@ -39,6 +39,10 @@ struct SimulatorDevice: Equatable, Sendable {
     let name: String
     let runtime: String
     let state: String
+    /// `com.apple.CoreSimulator.SimRuntime.iOS-26-4`, to make another like it.
+    var runtimeIdentifier = ""
+    /// `com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro`.
+    var deviceType = ""
 
     var isBooted: Bool { state == "Booted" }
 
@@ -57,7 +61,8 @@ struct SimulatorDevice: Equatable, Sendable {
         for (runtime, entries) in runtimes {
             for entry in entries.arrayValue ?? [] where entry["isAvailable"] != .bool(false) {
                 guard let udid = entry["udid"]?.stringValue, let name = entry["name"]?.stringValue else { continue }
-                devices.append(SimulatorDevice(udid: udid, name: name, runtime: runtimeName(runtime), state: entry["state"]?.stringValue ?? "Unknown"))
+                devices.append(SimulatorDevice(udid: udid, name: name, runtime: runtimeName(runtime), state: entry["state"]?.stringValue ?? "Unknown",
+                                               runtimeIdentifier: runtime, deviceType: entry["deviceTypeIdentifier"]?.stringValue ?? ""))
             }
         }
         return devices.sorted { a, b in
