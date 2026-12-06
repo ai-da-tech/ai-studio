@@ -13,10 +13,15 @@ enum DatabaseItem: Hashable {
     case collection(server: String, database: String, name: String)
     /// A collection of a MongoDB the page reaches with its own helper.
     case mongo(connection: String, database: String, collection: String)
+    /// A SQL database's console and tables, and a Redis's keys, through the helper.
+    case sqlConsole(connection: String)
+    case sqlTable(connection: String, schema: String, table: String)
+    case redis(connection: String)
 
     var server: String {
         switch self {
-        case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _): server
+        case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _),
+             .sqlConsole(let server), .sqlTable(let server, _, _), .redis(let server): server
         }
     }
 }
@@ -73,6 +78,54 @@ final class ProjectDatabases {
     private var targets: [DatabaseItem: DatabaseTarget] = [:]
     /// The project's MongoDBs, through the helper, in the order of its servers.
     private(set) var mongo: [MongoBrowser] = []
+    /// The project's SQL databases and Redises, through the other helper.
+    private(set) var sql: [SQLBrowser] = []
+    private(set) var redis: [RedisBrowser] = []
+
+    /// Names of the servers the page reaches itself; their MCP servers aren't listed again.
+    var reachedByHelpers: Set<String> {
+        Set(mongo.map(\.name) + sql.map(\.name) + redis.map(\.name))
+    }
+
+    /// Keeps a browser for each SQL database and Redis, as `sync` does for MongoDB.
+    func sync(helpers connections: [ProjectMCP.HelperConnection]) {
+        let databases = connections.filter { $0.connection.engine != .redis }
+        let keyStores = connections.filter { $0.connection.engine == .redis }
+        for browser in sql where !databases.contains(browser.entry) { browser.close() }
+        for browser in redis where !keyStores.contains(browser.entry) { browser.close() }
+        let keptSQL = sql.filter { databases.contains($0.entry) }
+        let keptRedis = redis.filter { keyStores.contains($0.entry) }
+        sql = databases.map { entry in keptSQL.first { $0.entry == entry } ?? SQLBrowser(entry) }
+        redis = keyStores.map { entry in keptRedis.first { $0.entry == entry } ?? RedisBrowser(entry) }
+        for browser in sql where browser.session == nil {
+            Task {
+                await browser.connect()
+                #if DEBUG
+                // `-StudioDatabase name` opens that database's console, `name/schema.table` that table.
+                if let wanted = UserDefaults.standard.string(forKey: "StudioDatabase") {
+                    if wanted == browser.name { selection = .sqlConsole(connection: browser.name) }
+                    if wanted.hasPrefix(browser.name + "/"), let dot = wanted.lastIndex(of: ".") {
+                        let schema = wanted[wanted.index(wanted.startIndex, offsetBy: browser.name.count + 1)..<dot]
+                        selection = .sqlTable(connection: browser.name, schema: String(schema), table: String(wanted[wanted.index(after: dot)...]))
+                    }
+                }
+                #endif
+                if selection == nil, browser.session != nil { selection = .sqlConsole(connection: browser.name) }
+            }
+        }
+        for browser in redis where browser.session == nil {
+            Task {
+                await browser.connect()
+                #if DEBUG
+                if UserDefaults.standard.string(forKey: "StudioDatabase") == browser.name { selection = .redis(connection: browser.name) }
+                #endif
+                if selection == nil, browser.session != nil { selection = .redis(connection: browser.name) }
+            }
+        }
+    }
+
+    func sqlBrowser(_ name: String) -> SQLBrowser? { sql.first { $0.name == name } }
+    func redisBrowser(_ name: String) -> RedisBrowser? { redis.first { $0.name == name } }
 
     /// Keeps a browser for each MongoDB connection: new ones connect, gone or changed ones close.
     func sync(_ connections: [ProjectMCP.MongoConnection]) {
@@ -171,9 +224,10 @@ struct DatabasesPage: View {
 
     var body: some View {
         // A MongoDB the page reaches itself isn't listed again through its MCP server.
-        let servers = DatabaseServer.all(in: mcp.tools).filter { model.browser($0.name) == nil }
+        let reached = model.reachedByHelpers
+        let servers = DatabaseServer.all(in: mcp.tools).filter { !reached.contains($0.name) }
         Group {
-        if servers.isEmpty, model.mongo.isEmpty {
+        if servers.isEmpty, reached.isEmpty {
             empty
         } else {
             HSplitView {
@@ -183,6 +237,15 @@ struct DatabasesPage: View {
                     if case .mongo(let name, let database, let collection)? = model.selection, let browser = model.browser(name) {
                         MongoCollectionPage(browser: browser, state: browser.state(of: database, collection))
                             .id(model.selection)
+                    } else if case .sqlTable(let name, let schema, let table)? = model.selection, let browser = model.sqlBrowser(name) {
+                        SQLTablePage(browser: browser, state: browser.table(schema, table))
+                            .id(model.selection)
+                    } else if case .sqlConsole(let name)? = model.selection, let browser = model.sqlBrowser(name) {
+                        SQLConsolePage(browser: browser, state: browser.console)
+                            .id(model.selection)
+                    } else if case .redis(let name)? = model.selection, let browser = model.redisBrowser(name) {
+                        RedisPage(browser: browser)
+                            .id(model.selection)
                     } else if let item = model.selection, let server = servers.first(where: { $0.name == item.server }) {
                         switch item {
                         case .console, .table:
@@ -190,7 +253,7 @@ struct DatabasesPage: View {
                         case .collection(_, let database, let name):
                             CollectionView(server: server, database: database, collection: name, target: model.target(item))
                                 .id(item)
-                        case .mongo:
+                        case .mongo, .sqlConsole, .sqlTable, .redis:
                             EmptyView()
                         }
                     } else {
@@ -202,7 +265,7 @@ struct DatabasesPage: View {
             }
             .task(id: servers.map(\.name)) {
                 for server in servers { model.load(server) }
-                let known = servers.map(\.name) + model.mongo.map(\.name)
+                let known = servers.map(\.name) + Array(model.reachedByHelpers)
                 if model.selection == nil || !known.contains(model.selection?.server ?? "") {
                     model.selection = servers.first.map { $0.kind == .sql ? .console(server: $0.name) : nil } ?? nil
                 }
@@ -210,7 +273,10 @@ struct DatabasesPage: View {
         }
         }
         // The project's MongoDBs, read again when its servers change.
-        .task(id: mcp.statuses.keys.sorted()) { model.sync(mcp.mongoConnections()) }
+        .task(id: mcp.statuses.keys.sorted()) {
+            model.sync(mcp.mongoConnections())
+            model.sync(helpers: mcp.helperConnections())
+        }
     }
 
     private var empty: some View {
@@ -253,6 +319,12 @@ struct DatabasesPage: View {
         List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
             ForEach(model.mongo, id: \.name) { browser in
                 MongoSidebarSection(browser: browser)
+            }
+            ForEach(model.sql, id: \.name) { browser in
+                SQLSidebarSection(browser: browser)
+            }
+            ForEach(model.redis, id: \.name) { browser in
+                RedisSidebarSection(browser: browser)
             }
             ForEach(servers, id: \.name) { server in
                 Section {
@@ -569,7 +641,7 @@ private struct OutcomeView: View {
 }
 
 /// Rows in a grid that scrolls both ways; columns as wide as their content, up to a limit. A click picks a row.
-private struct QueryTableView: View {
+struct QueryTableView: View {
     let table: QueryTable
     @Binding var picked: Int?
     /// More rows than this are not drawn; the count below says how many came.

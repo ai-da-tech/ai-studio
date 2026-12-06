@@ -39,6 +39,19 @@ public indirect enum JSONNode: Sendable, Equatable {
         }
     }
 
+    /// The node laid out two spaces a level, its keys in their order.
+    public func pretty(_ indent: String = "") -> String {
+        let inner = indent + "  "
+        switch self {
+        case .object(let fields) where !fields.isEmpty:
+            return "{\n" + fields.map { inner + Self.quoted($0.key) + ": " + $0.value.pretty(inner) }.joined(separator: ",\n") + "\n" + indent + "}"
+        case .array(let items) where !items.isEmpty:
+            return "[\n" + items.map { inner + $0.pretty(inner) }.joined(separator: ",\n") + "\n" + indent + "]"
+        default:
+            return json
+        }
+    }
+
     static func quoted(_ text: String) -> String {
         let data = (try? JSONEncoder().encode(text)) ?? Data("\"\"".utf8)
         return String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\\/", with: "/")

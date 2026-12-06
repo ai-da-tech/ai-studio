@@ -1,0 +1,26 @@
+{
+  "name": "ai-studio-sql-helper",
+  "private": true,
+  "description": "AI Studio's database helper: PostgreSQL, MySQL, SQL Server, ClickHouse and Redis through their own drivers, behind a line protocol on stdio.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@clickhouse/client": "1.25.0",
+    "mssql": "12.8.4",
+    "mysql2": "3.26.1",
+    "pg": "8.23.1",
+    "pg-cursor": "2.22.1",
+    "redis": "6.4.0"
+  },
+  "devDependencies": {
+    "@types/mssql": "12.3.2",
+    "@types/node": "20.19.43",
+    "@types/pg": "8.23.1",
+    "@types/pg-cursor": "2.7.2",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

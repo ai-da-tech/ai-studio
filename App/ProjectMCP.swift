@@ -1,4 +1,5 @@
 import AgentKit
+import Databases
 import Foundation
 import MCPKit
 import Observation
@@ -88,6 +89,24 @@ final class ProjectMCP {
                   case .stdio(_, _, let filled) = resolved.transport, let uri = filled["MDB_MCP_CONNECTION_STRING"], !uri.isEmpty
             else { return nil }
             return MongoConnection(name: server.name, uri: uri, readOnly: (filled["MDB_MCP_READ_ONLY"] ?? "").lowercased() == "true")
+        }
+    }
+
+    /// A SQL database or a Redis the page reaches with its own helper, where the MCP server's settings say how.
+    struct HelperConnection: Hashable {
+        let name: String
+        let connection: SQLConnection
+        /// The server was kept from writing; the page then asks nothing that writes.
+        let readOnly: Bool
+    }
+
+    func helperConnections() -> [HelperConnection] {
+        servers.compactMap { server in
+            guard case .stdio(_, _, let env) = server.transport, SQLConnection.from(environment: env) != nil,
+                  let resolved = try? MCPSecrets.resolve(server, from: vault),
+                  case .stdio(_, _, let filled) = resolved.transport, let found = SQLConnection.from(environment: filled)
+            else { return nil }
+            return HelperConnection(name: server.name, connection: found.connection, readOnly: found.readOnly)
         }
     }
 

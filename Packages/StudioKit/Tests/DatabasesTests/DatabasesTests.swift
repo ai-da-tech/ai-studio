@@ -64,3 +64,93 @@ func mongoWorksThroughTheHelper() async throws {
     #expect(try await !session.databases().map(\.name).contains(database))
     await session.close()
 }
+
+@Test func redisCommandsThatOnlyRead() {
+    #expect(RedisSession.readsOnly("  HGETALL user:1"))
+    #expect(!RedisSession.readsOnly("DEL user:1"))
+    #expect(!RedisSession.readsOnly("CONFIG SET maxmemory 1"))
+    #expect(!RedisSession.readsOnly(""))
+}
+
+private var sqlHelper: URL {
+    URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../App/DatabaseHelper/sql-helper.js").standardizedFileURL
+}
+
+/// `STUDIO_SQL_LIVE` is a PostgreSQL server as `host:port:user:password`, with a scratch table made and dropped here.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_SQL_LIVE"] != nil))
+func postgresWorksThroughTheHelper() async throws {
+    let parts = ProcessInfo.processInfo.environment["STUDIO_SQL_LIVE"]!.split(separator: ":").map(String.init)
+    let session = try SQLSession(helper: sqlHelper)
+    let version = try await session.connect(SQLConnection(engine: .postgres, host: parts[0], port: Int(parts[1]), database: "postgres", user: parts[2], password: parts[3], ssl: false))
+    #expect(version.hasPrefix("PostgreSQL"))
+    let table = "ai_studio_test_\(UUID().uuidString.prefix(6).lowercased())"
+    let made = try await session.query("create table \(table) (id int primary key, name text); insert into \(table) select g, 'n' || g from generate_series(1, 30) g")
+    #expect(made.columns.isEmpty)
+    #expect(try await session.tree().first { $0.schema == "public" }?.objects.contains { $0.name == table } == true)
+    #expect(try await session.columns("public", table).map(\.primaryKey) == [true, false])
+    #expect(try await session.indexes("public", table).first?.primary == true)
+    var page = SQLSession.Page()
+    page.filter = "id > 10"
+    page.orderBy = "id desc"
+    page.limit = 5
+    page.offset = 5
+    let rows = try await session.rows("public", table, page)
+    #expect(rows.rows.map { $0[0] } == ["25", "24", "23", "22", "21"])
+    #expect(rows.total == 20)
+    let limited = try await session.query("select * from \(table)", maxRows: 7)
+    #expect(limited.rows.count == 7 && limited.truncated)
+    #expect(try await session.query("select null::text as x").rows == [[nil]])
+    #expect(try await session.query("update \(table) set name = 'x' where id <= 3").affected == 3)
+    #expect(try await !session.explain("select * from \(table)").rows.isEmpty)
+    await #expect(throws: NodeHelper.Failure.self) { try await session.query("select nope from \(table)") }
+    let sleeper = Task { try await session.query("select pg_sleep(30)") }
+    try await Task.sleep(for: .milliseconds(500))
+    sleeper.cancel()
+    await #expect(throws: (any Error).self) { try await sleeper.value }
+    _ = try await session.query("drop table \(table)")
+    await session.close()
+}
+
+/// `STUDIO_REDIS_LIVE` is a Redis server as `host:port`; keys under a scratch prefix are made and deleted here.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_REDIS_LIVE"] != nil))
+func redisWorksThroughTheHelper() async throws {
+    let parts = ProcessInfo.processInfo.environment["STUDIO_REDIS_LIVE"]!.split(separator: ":").map(String.init)
+    let session = try RedisSession(helper: sqlHelper)
+    #expect(try await session.connect(SQLConnection(engine: .redis, host: parts[0], port: Int(parts[1]))).hasPrefix("Redis"))
+    let prefix = "ai-studio-test-\(UUID().uuidString.prefix(6))"
+    #expect(try await session.command("HSET \(prefix):h a 1 b \"two words\"") == "(integer) 2")
+    _ = try await session.command("ZADD \(prefix):z 2 bob 1 ann")
+    _ = try await session.command("SET \(prefix):s hello EX 100")
+    var found: [RedisSession.Key] = []
+    var cursor = "0"
+    repeat {
+        let scan = try await session.scan(pattern: "\(prefix):*", cursor: cursor, count: 100)
+        found += scan.keys
+        cursor = scan.cursor
+    } while cursor != "0"
+    #expect(Set(found.map(\.type)) == ["hash", "zset", "string"])
+    #expect(found.first { $0.type == "string" }!.ttl > 0)
+    #expect(try await session.value(of: "\(prefix):h").pairs?.first { $0[0] == "b" }?[1] == "two words")
+    #expect(try await session.value(of: "\(prefix):z").pairs == [["ann", "1"], ["bob", "2"]])
+    #expect(try await session.value(of: "\(prefix):s").text == "hello")
+    _ = try await session.command("DEL \(prefix):h \(prefix):z \(prefix):s")
+    await session.close()
+}
+
+@Test func connectionsComeFromTheServersEnvironment() throws {
+    let postgres = try #require(SQLConnection.from(environment: ["POSTGRES_HOST": "db", "POSTGRES_PORT": "5433", "POSTGRES_DATABASE": "app", "POSTGRES_USER": "u", "POSTGRES_PASSWORD": "p"]))
+    #expect(postgres.connection == SQLConnection(engine: .postgres, host: "db", port: 5433, database: "app", user: "u", password: "p"))
+    #expect(!postgres.readOnly)
+    let clickhouse = try #require(SQLConnection.from(environment: ["CLICKHOUSE_HOST": "ch", "CLICKHOUSE_USER": "default", "CLICKHOUSE_SECURE": "false"]))
+    #expect(clickhouse.connection.engine == .clickhouse && clickhouse.connection.ssl == false && clickhouse.connection.port == nil)
+    #expect(clickhouse.readOnly)
+    #expect(SQLConnection.from(environment: ["CLICKHOUSE_HOST": "ch", "CLICKHOUSE_ALLOW_WRITE_ACCESS": "true"])?.readOnly == false)
+    let redis = try #require(SQLConnection.from(environment: ["REDIS_HOST": "r", "REDIS_DB": "2", "REDIS_PWD": "x"]))
+    #expect(redis.connection.engine == .redis && redis.connection.database == "2" && redis.connection.password == "x")
+    #expect(SQLConnection.from(environment: ["MDB_MCP_CONNECTION_STRING": "mongodb://x"]) == nil)
+}
+
+@Test func jsonLaysOutInItsOrder() throws {
+    let node = try #require(JSONNode.parse(#"{"b":1,"a":[true,{}],"c":[]}"#))
+    #expect(node.pretty() == "{\n  \"b\": 1,\n  \"a\": [\n    true,\n    {}\n  ],\n  \"c\": []\n}")
+}
