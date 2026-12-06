@@ -16017,6 +16017,336 @@
           }
         }
       }
+    },
+    "Local Models": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальные модели"
+          }
+        }
+      }
+    },
+    "No models yet: find one below and download it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Моделей пока нет: найдите модель ниже и скачайте её."
+          }
+        }
+      }
+    },
+    "“Use” makes it the model agents run here when “On this Mac · mistral.rs” is their provider — and that the default provider. An agent can have it as its own on the Agents page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Использовать» делает её моделью, на которой здесь работают агенты с провайдером «On this Mac · mistral.rs», а этот провайдер — провайдером по умолчанию. Агенту её можно задать отдельно на странице «Агенты»."
+          }
+        }
+      }
+    },
+    "Its files are deleted from this Mac; it can be downloaded again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Её файлы удалятся с этого Мака; скачать её можно снова."
+          }
+        }
+      }
+    },
+    "In use": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используется"
+          }
+        }
+      }
+    },
+    "Chosen": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрана"
+          }
+        }
+      }
+    },
+    "· downloaded by the engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· скачана движком"
+          }
+        }
+      }
+    },
+    "Use": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать"
+          }
+        }
+      }
+    },
+    "Open on Hugging Face": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть на Hugging Face"
+          }
+        }
+      }
+    },
+    "Checking what was downloaded…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяю скачанное…"
+          }
+        }
+      }
+    },
+    "· tight on memory": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· впритык по памяти"
+          }
+        }
+      }
+    },
+    "· too large for this Mac's memory": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· не влезет в память этого Мака"
+          }
+        }
+      }
+    },
+    "Qwen3, Mistral, Gemma, Phi…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qwen3, Mistral, Gemma, Phi…"
+          }
+        }
+      }
+    },
+    "Only models that fit this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только модели, которые влезут в этот Мак"
+          }
+        }
+      }
+    },
+    "Find on Hugging Face": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти на Hugging Face"
+          }
+        }
+      }
+    },
+    "Models that generate text, with weights in safetensors, most downloaded first. The engine quantizes them as it loads them, so a 16-bit model of 8B parameters needs about 6 GB at 4 bits.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели, генерирующие текст, с весами в safetensors, самые скачиваемые сверху. Движок квантует их при загрузке, так что 16-битной модели на 8B параметров при 4 битах нужно около 6 ГБ."
+          }
+        }
+      }
+    },
+    "Access asked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужен доступ"
+          }
+        }
+      }
+    },
+    "Hide": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть"
+          }
+        }
+      }
+    },
+    "This model has no weights in safetensors, which the engine loads.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У этой модели нет весов в safetensors, которые загружает движок."
+          }
+        }
+      }
+    },
+    "Download": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать"
+          }
+        }
+      }
+    },
+    "Memory to run": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Память для запуска"
+          }
+        }
+      }
+    },
+    "at %@ bits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "при %@ битах"
+          }
+        }
+      }
+    },
+    "as it is": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "без квантования"
+          }
+        }
+      }
+    },
+    "this Mac has %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "у этого Мака %@"
+          }
+        }
+      }
+    },
+    "It will be tight: other apps may slow down while it runs.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Впритык: пока она работает, другие приложения могут тормозить."
+          }
+        }
+      }
+    },
+    "Too large for this Mac's memory even quantized; a smaller one will do better.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слишком большая для памяти этого Мака даже после квантования; лучше взять поменьше."
+          }
+        }
+      }
+    },
+    "Downloaded": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачана"
+          }
+        }
+      }
+    },
+    "Download %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать %@"
+          }
+        }
+      }
+    },
+    "Its owner shares it only with those it let in; this download is anonymous": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Владелец даёт её только тем, кого пустил; эта загрузка анонимная"
+          }
+        }
+      }
+    },
+    "Downloads into AI Studio's models folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивает в папку моделей AI Studio"
+          }
+        }
+      }
+    },
+    "Download and Set Up…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и настроить…"
+          }
+        }
+      }
+    },
+    "Open models run privately on this Mac's GPU: find one on Hugging Face, download it, and use it here or for one agent.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открытые модели работают на GPU этого Мака, ничего не отправляя наружу: найдите модель на Hugging Face, скачайте и используйте здесь или для одного агента."
+          }
+        }
+      }
+    },
+    "mistral.rs runs the models on Apple silicon's GPU, privately and offline. It starts with the first request, with the model in use and the quantization and context above, and stops when AI Studio quits.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mistral.rs запускает модели на GPU Apple silicon, локально и без сети. Он стартует с первым запросом — с выбранной моделью, квантизацией и контекстом выше — и останавливается, когда AI Studio закрывается."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

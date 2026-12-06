@@ -10,7 +10,8 @@ public struct EngineSettings: Sendable, Equatable, Codable {
     public var model: String
     /// `--quant`: a bit width (2…8), a named type such as `q4k`, or nil for the model's own weights.
     public var quantization: String?
-    /// `--max-model-len`: prompt and answer together; nil leaves it to the model and the memory there is.
+    /// Prompt and answer together; nil leaves it to the model. AI Studio keeps conversations within it itself: mistral.rs
+    /// 0.9's loader of safetensors models refuses `--max-model-len` ("not supported by this model loader").
     public var contextLength: Int?
 
     public init(model: String, quantization: String? = "4", contextLength: Int? = nil) {
@@ -120,12 +121,11 @@ public final class LocalEngine {
         return result == 0 ? info.ri_phys_footprint : nil
     }
 
-    /// The command line: loopback only, no web UI, models in AI Studio's folder.
+    /// The command line: loopback only, no web UI, models in AI Studio's folder; the context isn't on it (see `contextLength`).
     nonisolated static func arguments(for settings: EngineSettings, port: Int, cache: URL) -> [String] {
         var arguments = ["serve", "--host", "127.0.0.1", "-p", String(port), "--no-ui",
                          "--hf-cache", cache.path(percentEncoded: false), "-m", settings.model]
         if let quantization = settings.quantization, !quantization.isEmpty { arguments += ["--quant", quantization] }
-        if let length = settings.contextLength, length > 0 { arguments += ["--max-model-len", String(length)] }
         return arguments
     }
 
@@ -137,7 +137,10 @@ public final class LocalEngine {
         try FileManager.default.createDirectory(at: Self.modelsFolder, withIntermediateDirectories: true)
         let process = Process()
         process.executableURL = executable
-        process.arguments = Self.arguments(for: settings, port: port, cache: Self.modelsFolder)
+        // A model downloaded into the library runs from there; another the engine downloads into its cache.
+        var loaded = settings
+        loaded.model = ModelLibrary.resolve(settings.model)
+        process.arguments = Self.arguments(for: loaded, port: port, cache: Self.modelsFolder)
         var environment = ProcessInfo.processInfo.environment
         environment["HF_HOME"] = Self.modelsFolder.deletingLastPathComponent().appending(path: "huggingface").path(percentEncoded: false)
         environment["NO_COLOR"] = "1"

@@ -86,9 +86,9 @@ struct LocalEngineSection: View {
                 }
             }
         } header: {
-            Text("Models on this Mac")
+            Text("Engine")
         } footer: {
-            Text("mistral.rs runs open models on Apple silicon's GPU, privately and offline once a model is downloaded. Choose “On this Mac · mistral.rs” as the provider and a Hugging Face model, such as \(EngineSettings.suggestedModels[0]); it starts with the first request and stops when AI Studio quits.")
+            Text("mistral.rs runs the models on Apple silicon's GPU, privately and offline. It starts with the first request, with the model in use and the quantization and context above, and stops when AI Studio quits.")
         }
         .task {
             // Not installed: what there is to install, from GitHub.

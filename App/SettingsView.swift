@@ -22,7 +22,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            .navigationSplitViewColumnWidth(190)
+            .navigationSplitViewColumnWidth(205)
             .toolbar(removing: .sidebarToggle)
         } detail: {
             Group {
@@ -32,6 +32,7 @@ struct SettingsView: View {
                 case .sandboxes: SandboxSettings()
                 case .docker: DockerSettings()
                 case .providers: ModelSettings()
+                case .localModels: LocalModelsSettings()
                 case .memory: MemorySettings()
                 case .skills: SkillsSettings()
                 case .editor: EditorSettingsView()
@@ -47,7 +48,7 @@ struct SettingsView: View {
 
 /// A page of Settings; the one shown last opens next time, and a button that sends the user to one sets it first.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, projects, sandboxes, docker, providers, memory, skills, editor, languages, messengers
+    case general, projects, sandboxes, docker, providers, localModels, memory, skills, editor, languages, messengers
 
     static let key = "SettingsPage"
     var id: String { rawValue }
@@ -68,7 +69,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var group: Group {
         switch self {
         case .general, .projects, .sandboxes, .docker: .app
-        case .providers, .memory, .skills: .agents
+        case .providers, .localModels, .memory, .skills: .agents
         case .editor, .languages: .code
         case .messengers: .connections
         }
@@ -81,6 +82,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .sandboxes: "Sandboxes"
         case .docker: "Docker"
         case .providers: "Providers"
+        case .localModels: "Local Models"
         case .memory: "Memory"
         case .skills: "Skills"
         case .editor: "Editor"
@@ -96,6 +98,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .sandboxes: "checkerboard.shield"
         case .docker: "shippingbox"
         case .providers: "cpu"
+        case .localModels: "cube.box"
         case .memory: "brain"
         case .skills: "book.pages"
         case .editor: "character.cursor.ibeam"
@@ -155,8 +158,13 @@ private struct ModelSettings: View {
             } footer: {
                 Text("Chats, automations and agents set to “As in Settings” use it; an agent can have its own on the Agents page or in a project’s team.")
             }
-            LocalEngineSection(model: provider == .localEngine && !model.isEmpty ? model : ProviderSettings.model(for: .localEngine),
-                               isDefault: provider == .localEngine)
+            Section {
+                LabeledContent("Models on this Mac") {
+                    Button("Download and Set Up…") { UserDefaults.standard.set(SettingsPage.localModels.rawValue, forKey: SettingsPage.key) }
+                }
+            } footer: {
+                Text("Open models run privately on this Mac's GPU: find one on Hugging Face, download it, and use it here or for one agent.")
+            }
             Section("Keys") {
                 ForEach(ProviderKind.allCases) { kind in
                     ProviderKeyRow(kind: kind) { keysVersion += 1 }

@@ -97,7 +97,7 @@ import Updates
         let cache = URL(filePath: "/Users/me/Library/Application Support/AI Studio/models")
         let arguments = LocalEngine.arguments(for: EngineSettings(model: "Qwen/Qwen3-4B", quantization: "4", contextLength: 32768), port: 51234, cache: cache)
         #expect(arguments == ["serve", "--host", "127.0.0.1", "-p", "51234", "--no-ui", "--hf-cache", cache.path(percentEncoded: false),
-                              "-m", "Qwen/Qwen3-4B", "--quant", "4", "--max-model-len", "32768"])
+                              "-m", "Qwen/Qwen3-4B", "--quant", "4"])
         let plain = LocalEngine.arguments(for: EngineSettings(model: "/models/mine", quantization: nil), port: 1, cache: cache)
         #expect(!plain.contains("--quant") && !plain.contains("--max-model-len"))
     }
