@@ -114,15 +114,21 @@ struct TaskDetail: View {
             Text(verbatim: trackerError ?? "")
         }
         .sheet(isPresented: $addingSubtask) {
-            NewTaskSheet(title: "", details: "") { title, details in
+            NewTaskSheet(title: "", details: "") { title, details, files in
                 addingSubtask = false
-                if let title, let subtask = workspace.create(title: title, details: details, parent: task.id) { open(subtask.id) }
+                if let title, let subtask = workspace.create(title: title, details: details, parent: task.id) {
+                    TaskAttachments.set(files, of: subtask.id)
+                    open(subtask.id)
+                }
             }
         }
         .sheet(isPresented: $editing) {
-            NewTaskSheet(title: task.title, details: task.details, isEditing: true) { title, details in
+            NewTaskSheet(title: task.title, details: task.details, attachments: TaskAttachments.files(of: task.id), isEditing: true) { title, details, files in
                 editing = false
-                if let title { workspace.rename(task, to: title, details: details) }
+                if let title {
+                    workspace.rename(task, to: title, details: details)
+                    TaskAttachments.set(files, of: task.id)
+                }
             }
         }
     }
@@ -339,6 +345,19 @@ private struct TaskTimeline: View {
                         .foregroundStyle(.secondary)
                         .lineSpacing(2)
                         .textSelection(.enabled)
+                }
+                let files = TaskAttachments.files(of: task.id)
+                if !files.isEmpty {
+                    FlowLayout(spacing: 6) {
+                        ForEach(files, id: \.self) { file in
+                            Button { NSWorkspace.shared.open(file) } label: {
+                                Label(file.lastPathComponent, systemImage: "paperclip").lineLimit(1)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .help(Text(verbatim: file.path(percentEncoded: false)))
+                        }
+                    }
                 }
                 HStack(spacing: 6) {
                     Text("Created \(task.createdAt, format: .relative(presentation: .named))")
@@ -667,22 +686,23 @@ struct NoTaskChosen: View {
 
 // MARK: Sheets
 
-/// A new task, or an edited one: its title and what it is about.
+/// A new task, or an edited one: its title, typed; what it is about, typed or dictated; and files attached.
 struct NewTaskSheet: View {
     @State var title = ""
     @State var details = ""
+    /// The files attached: the task's own when editing, and those chosen or dropped here.
+    @State var attachments: [URL] = []
     var isEditing = false
-    let finish: (String?, String) -> Void
+    let finish: (String?, String, [URL]) -> Void
+    @State private var choosesFiles = false
+    @State private var dropping = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SheetHeader(title: isEditing ? "Edit Task" : "New Task", subtitle: "What should be done; agents get it with everything done on it so far")
             Divider()
             Form {
-                HStack {
-                    TextField("Title", text: $title, prompt: Text("Cancel stops the whole process group"))
-                    DictationButton(text: $title)
-                }
+                TextField("Title", text: $title, prompt: Text("Cancel stops the whole process group"))
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("Details")
@@ -696,20 +716,64 @@ struct NewTaskSheet: View {
                         .padding(4)
                         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
                 }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Files")
+                        Spacer()
+                        Button("Attach Files…", systemImage: "paperclip") { choosesFiles = true }
+                            .controlSize(.small)
+                    }
+                    if attachments.isEmpty {
+                        Text("Drop files here: screenshots, logs, specs. Agents get their text.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(attachments, id: \.self) { file in
+                        HStack(spacing: 6) {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: file.path(percentEncoded: false)))
+                                .resizable()
+                                .frame(width: 16, height: 16)
+                            Text(verbatim: file.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                            Spacer()
+                            Button { attachments.removeAll { $0 == file } } label: { Image(systemName: "xmark.circle.fill") }
+                                .buttonStyle(.borderless)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel("Remove \(file.lastPathComponent)")
+                        }
+                        .font(.callout)
+                    }
+                }
+                .padding(4)
+                .background(dropping ? StudioColor.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
             }
             .formStyle(.grouped)
+            .dropDestination(for: URL.self) { urls, _ in
+                add(urls)
+                return !urls.isEmpty
+            } isTargeted: { dropping = $0 }
             Divider()
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { finish(nil, "") }
+                Button("Cancel", role: .cancel) { finish(nil, "", []) }
                     .keyboardShortcut(.cancelAction)
-                Button(isEditing ? "Save" : "Create Task") { finish(title, details) }
+                Button(isEditing ? "Save" : "Create Task") { finish(title, details, attachments) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding(16)
         }
-        .frame(width: 520, height: 400)
+        .frame(width: 560, height: 520)
+        .fileImporter(isPresented: $choosesFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { add(urls) }
+        }
+    }
+
+    private func add(_ urls: [URL]) {
+        for url in urls where url.isFileURL && !attachments.contains(url) {
+            var isFolder: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false), isDirectory: &isFolder), !isFolder.boolValue else { continue }
+            attachments.append(url)
+        }
     }
 }
 

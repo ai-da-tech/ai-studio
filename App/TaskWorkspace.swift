@@ -255,6 +255,7 @@ final class TaskWorkspace {
         sessions[task.id]?.stop()
         sessions[task.id] = nil
         perform { try $0.remove(task.id) }
+        TaskAttachments.removeAll(of: task.id)
     }
 
     /// Starts keeping the task's history in step with the database.
@@ -317,7 +318,9 @@ final class TaskWorkspace {
         session.checkpoint = { [weak self] in await self?.checkpoint(taskID) }
         session.briefing = { [weak self] in
             guard let self, let task = self.task(taskID) else { return nil }
-            return task.briefing(projectName: self.project.name, entries: self.entries[taskID] ?? [])
+            let briefing = task.briefing(projectName: self.project.name, entries: self.entries[taskID] ?? [])
+            guard let files = TaskAttachments.briefing(of: taskID, onThisMac: self.project.environment.kind == .local) else { return briefing }
+            return briefing + "\n\n" + files
         }
         session.onTurnFinished = { [weak self] turn in self?.keep(turn, of: taskID) }
         session.onApprovalChanged = { [weak self] waiting in

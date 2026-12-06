@@ -253,9 +253,10 @@ struct MainWindow: View {
         .sheet(isPresented: $showsMCPCatalog) { MCPCatalogSheet(takenNames: []) { _ in showsMCPCatalog = false } }
         #endif
         .sheet(item: $newTaskProject) { project in
-            NewTaskSheet { title, details in
+            NewTaskSheet { title, details, files in
                 newTaskProject = nil
                 if let title, let task = workspaces.workspace(for: project).create(title: title, details: details) {
+                    TaskAttachments.set(files, of: task.id)
                     selection = .task(project.id, task.id)
                 }
             }
