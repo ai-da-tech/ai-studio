@@ -1,0 +1,573 @@
+import AppKit
+import Environments
+import Observation
+import Secrets
+import Store
+import StudioArt
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// A server the file manager can open: a Host of `~/.ssh/config`, or a project's SSH host with its login.
+struct ServerEntry: Hashable, Identifiable {
+    let name: String
+    let login: SSHLogin?
+    /// The project it comes from, if any.
+    let project: String?
+    var id: String { name }
+}
+
+/// The servers, and one browser for each opened.
+@MainActor
+@Observable
+final class ServersModel {
+    var selection: String?
+    private var browsers: [String: ServerBrowser] = [:]
+
+    func servers(projects: [Project]) -> [ServerEntry] {
+        var found: [ServerEntry] = []
+        for project in projects {
+            if case .ssh(let host, let login) = project.environment, !found.contains(where: { $0.name == host }) {
+                found.append(ServerEntry(name: host, login: login, project: project.name))
+            }
+        }
+        for host in ProjectSetupCatalog.sshHosts() where !found.contains(where: { $0.name == host }) {
+            found.append(ServerEntry(name: host, login: nil, project: nil))
+        }
+        #if DEBUG
+        // `-StudioServer local` lists this Mac too, for screenshots without reaching any server.
+        if UserDefaults.standard.string(forKey: "StudioServer") == "local" {
+            found.insert(ServerEntry(name: ServerBrowser.thisMac, login: nil, project: nil), at: 0)
+        }
+        #endif
+        return found
+    }
+
+    func browser(_ entry: ServerEntry) -> ServerBrowser {
+        if let browser = browsers[entry.name], browser.entry == entry { return browser }
+        let browser = ServerBrowser(entry)
+        browsers[entry.name] = browser
+        return browser
+    }
+}
+
+/// One server: its folders, the picked file's text, and its processes.
+@MainActor
+@Observable
+final class ServerBrowser {
+    enum Tab: String { case files, processes }
+    static let thisMac = "This Mac"
+
+    let entry: ServerEntry
+    let host: any ProjectHost
+    var tab = Tab.files
+    private(set) var home: String?
+    private(set) var path = ""
+    var typedPath = ""
+    private(set) var entries: [RemoteEntry] = []
+    private(set) var error: String?
+    private(set) var isLoading = false
+    var picked = Set<RemoteEntry.ID>()
+    /// Names starting with a dot, hidden as Finder hides them.
+    var showsHidden = false
+    var shownEntries: [RemoteEntry] { showsHidden ? entries : entries.filter { !$0.name.hasPrefix(".") } }
+    private(set) var preview: (name: String, text: String)?
+    private(set) var processes: [RemoteProcess] = []
+    private(set) var processError: String?
+    /// What a write said when it failed.
+    var problem: String?
+
+    init(_ entry: ServerEntry) {
+        self.entry = entry
+        host = entry.name == Self.thisMac ? LocalHost() : SSHHost(host: entry.name, login: entry.login, vault: KeychainVault())
+    }
+
+    func start() async {
+        guard home == nil else { return }
+        isLoading = true
+        do {
+            let home = try await host.home()
+            self.home = home
+            await open(home)
+        } catch {
+            self.error = error.localizedDescription
+            isLoading = false
+        }
+    }
+
+    func open(_ folder: String) async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            entries = try await host.entries(in: folder)
+            path = folder
+            typedPath = folder
+            picked = []
+            preview = nil
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func reload() async { await open(path) }
+
+    func up() async {
+        let parent = (path as NSString).deletingLastPathComponent
+        await open(parent.isEmpty ? "/" : parent)
+    }
+
+    func full(_ name: String) -> String { RemoteListing.join(path, name) }
+
+    /// A folder opens; a file shows its text when it's small and text.
+    func activate(_ entry: RemoteEntry) async {
+        if entry.isFolder {
+            await open(full(entry.name))
+            return
+        }
+        guard entry.size <= 2_000_000 else {
+            preview = (entry.name, String(localized: "Too big to show here: download it."))
+            return
+        }
+        do {
+            let data = try await host.read(full(entry.name))
+            preview = (entry.name, String(data: data, encoding: .utf8) ?? String(localized: "Not text: download it."))
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    func makeFolder(_ name: String) async {
+        await change { try await $0.host.makeFolder($0.full(name)) }
+    }
+
+    func rename(_ entry: RemoteEntry, to name: String) async {
+        await change { try await $0.host.move($0.full(entry.name), to: $0.full(name)) }
+    }
+
+    func delete(_ names: [String]) async {
+        guard let home else { return }
+        await change { browser in
+            for name in names { try await browser.host.remove(browser.full(name), home: home) }
+        }
+    }
+
+    func upload(_ files: [URL]) async {
+        await change { browser in
+            for file in files {
+                let data = try Data(contentsOf: file)
+                try await browser.host.write(data, to: browser.full(file.lastPathComponent))
+            }
+        }
+    }
+
+    func download(_ entry: RemoteEntry, to destination: URL) async {
+        do {
+            try await host.read(full(entry.name)).write(to: destination)
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    private func change(_ work: (ServerBrowser) async throws -> Void) async {
+        do {
+            try await work(self)
+        } catch {
+            problem = error.localizedDescription
+        }
+        await reload()
+    }
+
+    func loadProcesses() async {
+        do {
+            processes = try await host.processes().sorted { $0.cpu > $1.cpu }
+            processError = nil
+        } catch {
+            processError = error.localizedDescription
+        }
+    }
+
+    func signal(_ pid: Int, kill: Bool) async {
+        do {
+            try await host.signal(pid, kill: kill)
+        } catch {
+            problem = error.localizedDescription
+        }
+        await loadProcesses()
+    }
+}
+
+// MARK: Page
+
+/// Servers: the SSH hosts of `~/.ssh/config` and of the projects; a picked one's files — browse, read, upload,
+/// download, new folder, rename, delete — and its processes, which can be stopped. Nothing connects until a server
+/// is picked; every change asks first.
+struct ServersPage: View {
+    let projects: ProjectList
+    @State private var model = ServersModel()
+
+    var body: some View {
+        let servers = model.servers(projects: projects.projects)
+        HSplitView {
+            List(selection: $model.selection) {
+                ForEach(servers) { server in
+                    Label {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(verbatim: server.name)
+                            if let project = server.project {
+                                Text(verbatim: project).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    } icon: {
+                        Image(systemName: server.name == ServerBrowser.thisMac ? "laptopcomputer" : "server.rack")
+                    }
+                    .tag(server.name)
+                }
+            }
+            .listStyle(.sidebar)
+            .overlay {
+                if servers.isEmpty {
+                    note("No servers yet: hosts of ~/.ssh/config and projects on SSH hosts show here.")
+                        .multilineTextAlignment(.center)
+                        .padding()
+                }
+            }
+            .frame(minWidth: 180, idealWidth: 220, maxWidth: 320)
+            Group {
+                if let name = model.selection, let server = servers.first(where: { $0.name == name }) {
+                    ServerView(browser: model.browser(server))
+                        .id(name)
+                } else {
+                    note("Choose a server on the left. AI Studio connects to it only then, with ssh and your keys.")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .navigationTitle("Servers")
+        .onAppear {
+            #if DEBUG
+            if UserDefaults.standard.string(forKey: "StudioServer") == "local" { model.selection = ServerBrowser.thisMac }
+            #endif
+        }
+    }
+}
+
+private struct ServerView: View {
+    @Bindable var browser: ServerBrowser
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "server.rack").foregroundStyle(.secondary)
+                Text(verbatim: browser.entry.name).font(.headline)
+                Spacer()
+                Picker("Show", selection: $browser.tab) {
+                    Text("Files").tag(ServerBrowser.Tab.files)
+                    Text("Processes").tag(ServerBrowser.Tab.processes)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            switch browser.tab {
+            case .files: ServerFilesView(browser: browser)
+            case .processes: ServerProcessesView(browser: browser)
+            }
+        }
+        .task { await browser.start() }
+        .alert("It didn't work", isPresented: Binding(get: { browser.problem != nil }, set: { if !$0 { browser.problem = nil } })) {
+            Button("OK") { browser.problem = nil }
+        } message: {
+            Text(verbatim: browser.problem ?? "")
+        }
+    }
+}
+
+// MARK: Files
+
+private struct ServerFilesView: View {
+    @Bindable var browser: ServerBrowser
+    @State private var order = [KeyPathComparator(\RemoteEntry.name)]
+    @State private var asksToDelete = false
+    @State private var newFolder: String?
+    @State private var renaming: RemoteEntry?
+    @State private var newName = ""
+
+    var body: some View {
+        VStack(spacing: 0) {
+            pathBar
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            if let error = browser.error {
+                SQLProblem(text: error)
+            } else {
+                HSplitView {
+                    table
+                        .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+                    if let preview = browser.preview {
+                        VStack(spacing: 0) {
+                            HStack {
+                                Text(verbatim: preview.name).font(.headline).lineLimit(1)
+                                Spacer()
+                                Button {
+                                    browser.picked = []
+                                    Task { await browser.open(browser.path) }
+                                } label: {
+                                    Image(systemName: "xmark")
+                                }
+                                .buttonStyle(.borderless)
+                                .help("Close")
+                                .accessibilityLabel("Close")
+                            }
+                            .padding(8)
+                            ScrollView([.vertical, .horizontal]) {
+                                Text(verbatim: preview.text)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(10)
+                            }
+                        }
+                        .frame(minWidth: 280, idealWidth: 440, maxWidth: 900, maxHeight: .infinity)
+                    }
+                }
+            }
+        }
+        .confirmationDialog(deleteTitle, isPresented: $asksToDelete) {
+            Button("Delete", role: .destructive) {
+                let names = Array(browser.picked)
+                Task { await browser.delete(names) }
+            }
+        } message: {
+            Text("Folders go with everything in them. There's no undo on the server.")
+        }
+        .alert("New Folder", isPresented: Binding(get: { newFolder != nil }, set: { if !$0 { newFolder = nil } })) {
+            TextField("Name", text: Binding(get: { newFolder ?? "" }, set: { newFolder = $0 }))
+            Button("Create") {
+                if let name = newFolder, !name.isEmpty { Task { await browser.makeFolder(name) } }
+                newFolder = nil
+            }
+            Button("Cancel", role: .cancel) { newFolder = nil }
+        }
+        .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $newName)
+            Button("Rename") {
+                if let entry = renaming, !newName.isEmpty, newName != entry.name { Task { await browser.rename(entry, to: newName) } }
+                renaming = nil
+            }
+            Button("Cancel", role: .cancel) { renaming = nil }
+        }
+    }
+
+    private var deleteTitle: String {
+        browser.picked.count == 1 ? String(localized: "Delete “\(browser.picked.first!)”?") : String(localized: "Delete \(browser.picked.count) items?")
+    }
+
+    private var pickedEntries: [RemoteEntry] { browser.entries.filter { browser.picked.contains($0.id) } }
+
+    private var pathBar: some View {
+        HStack(spacing: 6) {
+            Button { Task { await browser.up() } } label: { Image(systemName: "arrow.up") }
+                .help("Up a folder")
+                .accessibilityLabel("Up a folder")
+                .disabled(browser.path == "/" || browser.path.isEmpty)
+            Button { if let home = browser.home { Task { await browser.open(home) } } } label: { Image(systemName: "house") }
+                .help("Home folder")
+                .accessibilityLabel("Home folder")
+            TextField("Path", text: $browser.typedPath)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 12, design: .monospaced))
+                .onSubmit { Task { await browser.open(browser.typedPath) } }
+            if browser.isLoading { ProgressView().controlSize(.mini) }
+            Button { Task { await browser.reload() } } label: { Image(systemName: "arrow.clockwise") }
+                .help("Read again")
+                .accessibilityLabel("Read again")
+            Toggle(isOn: $browser.showsHidden) { Image(systemName: "eye") }
+                .toggleStyle(.button)
+                .help("Show hidden files")
+                .accessibilityLabel("Show hidden files")
+            Divider().frame(height: 16)
+            Button { newFolder = "" } label: { Image(systemName: "folder.badge.plus") }
+                .help("New Folder…")
+                .accessibilityLabel("New Folder…")
+            Button(action: upload) { Image(systemName: "square.and.arrow.up") }
+                .help("Upload Files…")
+                .accessibilityLabel("Upload Files…")
+            Button(action: download) { Image(systemName: "square.and.arrow.down") }
+                .help("Download…")
+                .accessibilityLabel("Download…")
+                .disabled(pickedEntries.count != 1 || pickedEntries.first?.isFolder == true)
+            Button { asksToDelete = true } label: { Image(systemName: "trash") }
+                .help("Delete…")
+                .accessibilityLabel("Delete…")
+                .disabled(browser.picked.isEmpty)
+        }
+        .buttonStyle(.borderless)
+        .controlSize(.small)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+    }
+
+    private var table: some View {
+        Table(browser.shownEntries.sorted(using: order), selection: $browser.picked, sortOrder: $order) {
+            TableColumn("Name", value: \.name) { entry in
+                Label {
+                    Text(verbatim: entry.name)
+                } icon: {
+                    Image(systemName: entry.isFolder ? (entry.isLink ? "folder.badge.questionmark" : "folder.fill") : (entry.isLink ? "link" : "doc"))
+                        .foregroundStyle(entry.isFolder ? StudioColor.accent : .secondary)
+                }
+            }
+            .width(min: 160, ideal: 280)
+            TableColumn("Size", value: \.size) { entry in
+                Text(verbatim: entry.isFolder ? "—" : ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            .width(min: 60, ideal: 80)
+            TableColumn("Modified") { entry in
+                Text(verbatim: entry.modified?.formatted(date: .abbreviated, time: .shortened) ?? "")
+                    .foregroundStyle(.secondary)
+            }
+            .width(min: 100, ideal: 150)
+            TableColumn("Permissions", value: \.permissions) { entry in
+                Text(verbatim: entry.permissions).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+            }
+            .width(min: 80, ideal: 100)
+            TableColumn("Owner", value: \.owner) { entry in
+                Text(verbatim: entry.owner).foregroundStyle(.secondary)
+            }
+            .width(min: 50, ideal: 80)
+        }
+        .contextMenu(forSelectionType: RemoteEntry.ID.self) { names in
+            if names.count == 1, let entry = browser.entries.first(where: { names.contains($0.id) }) {
+                Button(entry.isFolder ? "Open" : "Show") { Task { await browser.activate(entry) } }
+                Button("Rename…") {
+                    newName = entry.name
+                    renaming = entry
+                }
+                Button("Copy Path") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(browser.full(entry.name), forType: .string)
+                }
+            }
+            if !names.isEmpty {
+                Divider()
+                Button("Delete…", role: .destructive) {
+                    browser.picked = names
+                    asksToDelete = true
+                }
+            }
+        } primaryAction: { names in
+            if let entry = browser.entries.first(where: { names.contains($0.id) }) { Task { await browser.activate(entry) } }
+        }
+    }
+
+    private func upload() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.message = String(localized: "Files to upload to \(browser.path)")
+        guard panel.runModal() == .OK else { return }
+        let urls = panel.urls
+        let taken = urls.map(\.lastPathComponent).filter { name in browser.entries.contains { $0.name == name } }
+        if !taken.isEmpty {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Replace \(taken.joined(separator: ", ")) on the server?")
+            alert.addButton(withTitle: String(localized: "Replace"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        Task { await browser.upload(urls) }
+    }
+
+    private func download() {
+        guard let entry = pickedEntries.first else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = entry.name
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await browser.download(entry, to: url) }
+    }
+}
+
+// MARK: Processes
+
+private struct ServerProcessesView: View {
+    @Bindable var browser: ServerBrowser
+    @State private var order = [KeyPathComparator(\RemoteProcess.cpu, order: .reverse)]
+    @State private var search = ""
+    @State private var picked: RemoteProcess.ID?
+    @State private var stopping: (process: RemoteProcess, kill: Bool)?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                TextField("Search", text: $search, prompt: Text("Search"))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 260)
+                Text("\(shown.count) processes").foregroundStyle(.secondary).monospacedDigit()
+                Spacer()
+                Button("Stop…") { if let process { stopping = (process, false) } }
+                    .disabled(process == nil)
+                    .help("Ask the process to stop (TERM)")
+                Button("Force Stop…") { if let process { stopping = (process, true) } }
+                    .disabled(process == nil)
+                    .help("Stop the process at once (KILL)")
+            }
+            .controlSize(.small)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            if let error = browser.processError {
+                SQLProblem(text: error)
+            } else {
+                Table(shown, selection: $picked, sortOrder: $order) {
+                    TableColumn("PID", value: \.pid) { Text(verbatim: "\($0.pid)").monospacedDigit() }.width(min: 50, ideal: 60)
+                    TableColumn("User", value: \.user) { Text(verbatim: $0.user) }.width(min: 50, ideal: 80)
+                    TableColumn("CPU %", value: \.cpu) { Text(verbatim: String(format: "%.1f", $0.cpu)).monospacedDigit() }.width(min: 44, ideal: 54)
+                    TableColumn("Memory %", value: \.memory) { Text(verbatim: String(format: "%.1f", $0.memory)).monospacedDigit() }.width(min: 50, ideal: 64)
+                    TableColumn("Resident", value: \.resident) {
+                        Text(verbatim: ByteCountFormatter.string(fromByteCount: Int64($0.resident) * 1024, countStyle: .memory)).monospacedDigit()
+                    }
+                    .width(min: 60, ideal: 76)
+                    TableColumn("Time", value: \.elapsed) { Text(verbatim: $0.elapsed).monospacedDigit() }.width(min: 60, ideal: 80)
+                    TableColumn("Command", value: \.command) {
+                        Text(verbatim: $0.command).font(.system(size: 11, design: .monospaced)).lineLimit(1).help(Text(verbatim: $0.command))
+                    }
+                }
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                await browser.loadProcesses()
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+        .confirmationDialog(stopTitle, isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } })) {
+            Button(stopping?.kill == true ? "Force Stop" : "Stop", role: .destructive) {
+                if let stopping { Task { await browser.signal(stopping.process.pid, kill: stopping.kill) } }
+                stopping = nil
+            }
+        } message: {
+            Text(verbatim: stopping?.process.command ?? "")
+        }
+    }
+
+    private var process: RemoteProcess? { browser.processes.first { $0.pid == picked } }
+
+    private var stopTitle: String {
+        guard let stopping else { return "" }
+        return String(localized: "Stop process \(stopping.process.pid) on \(browser.entry.name)?")
+    }
+
+    private var shown: [RemoteProcess] {
+        let words = search.lowercased().split(separator: " ")
+        let found = words.isEmpty ? browser.processes : browser.processes.filter { process in
+            let text = "\(process.pid) \(process.user) \(process.command)".lowercased()
+            return words.allSatisfy { text.contains($0) }
+        }
+        return found.sorted(using: order)
+    }
+}
