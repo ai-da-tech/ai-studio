@@ -15277,6 +15277,116 @@
           }
         }
       }
+    },
+    "No Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет проекта"
+          }
+        }
+      }
+    },
+    "Open a project in AI Studio, then Git (⌘9).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте проект в AI Studio, затем Git (⌘9)."
+          }
+        }
+      }
+    },
+    "HEAD": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HEAD"
+          }
+        }
+      }
+    },
+    "Tags (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Теги (%lld)"
+          }
+        }
+      }
+    },
+    "Checkout Tag": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти на тег"
+          }
+        }
+      }
+    },
+    "Push…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push…"
+          }
+        }
+      }
+    },
+    "Its remote branch was deleted": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Её ветку на сервере удалили"
+          }
+        }
+      }
+    },
+    "More: Stash, Interactive Rebase, Clean Up, Refresh": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё: Stash, интерактивный rebase, чистка веток, обновить"
+          }
+        }
+      }
+    },
+    "Git: the log, branches, commit and push, in a window of its own (⌘9)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git: лог, ветки, коммит и push — в отдельном окне (⌘9)"
+          }
+        }
+      }
+    },
+    "Subject": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщение"
+          }
+        }
+      }
+    },
+    "Hash": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хеш"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

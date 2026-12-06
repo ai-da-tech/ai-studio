@@ -23,6 +23,11 @@ struct StudioApp: App {
             ProjectLayoutCommands()
         }
 
+        Window("Git", id: "git") {
+            GitWindow()
+        }
+        .defaultSize(width: 1480, height: 860)
+
         Window("Software Update", id: "updates") {
             SoftwareUpdateView(update: appDelegate.softwareUpdate)
         }
@@ -199,7 +204,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #if DEBUG
     private static func demoDatabase() throws -> StudioDatabase {
         let database = try StudioDatabase()
-        let project = try database.projects.addLocal(folder: URL(filePath: (("~/Sources/ai-da/ai-studio") as NSString).expandingTildeInPath))
+        // `-StudioDemoFolder <path>` makes the demo project another folder, such as a large repository to scroll.
+        let folder = UserDefaults.standard.string(forKey: "StudioDemoFolder") ?? "~/Sources/ai-da/ai-studio"
+        let project = try database.projects.addLocal(folder: URL(filePath: (folder as NSString).expandingTildeInPath))
         var configured = project
         configured.agentIDs = ["default", "lead", "dev", "review"]
         let editor = ((("~/Sources/ai-da/ai-editor") as NSString).expandingTildeInPath)

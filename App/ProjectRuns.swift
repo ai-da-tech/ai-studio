@@ -21,7 +21,7 @@ final class ProjectRuns {
     /// The panel filling the page, over the task and the files.
     var isMaximized = false
     /// What the bottom panel shows: runs, the debugger or terminals.
-    enum PanelTab: Hashable { case run, debug, terminal, git }
+    enum PanelTab: Hashable { case run, debug, terminal }
     var panelTab = PanelTab.run
     /// The configuration the Run button runs, remembered per project.
     var chosenID: String? {
@@ -81,10 +81,6 @@ final class ProjectRuns {
     }
 
     /// Shows the Git tab.
-    func showGit() {
-        showsPanel = true
-        panelTab = .git
-    }
 
     /// Shows the Terminal tab, with a shell open there.
     func showTerminal() {

@@ -14,6 +14,7 @@ import SwiftUI
 /// tabs in the middle, the project's files or setup on the right. One bar on top carries the tabs and the
 /// project's actions; the files panel can be hidden, and the split is remembered.
 struct ProjectView: View {
+    @Environment(\.openWindow) private var openWindow
     let project: Project
     let projects: ProjectList
     let workspace: TaskWorkspace
@@ -71,11 +72,11 @@ struct ProjectView: View {
                 }
             SandboxApprovalBar(watch: workspace.network) { showsNetwork = true }
             Rectangle().fill(.clear).frame(height: 0)
-                .sheet(isPresented: Binding(get: { workspace.git.showsCommit }, set: { workspace.git.showsCommit = $0 })) {
+                .sheet(isPresented: Binding(get: { workspace.git.showsCommit && workspace.git.sheetPlace == .project }, set: { workspace.git.showsCommit = $0 })) {
                     CommitSheet(git: workspace.git, done: { workspace.git.showsCommit = false }, push: { workspace.git.pushAfterCommit() })
                 }
             Rectangle().fill(.clear).frame(height: 0)
-                .sheet(isPresented: Binding(get: { workspace.git.showsPush }, set: { workspace.git.showsPush = $0 })) {
+                .sheet(isPresented: Binding(get: { workspace.git.showsPush && workspace.git.sheetPlace == .project }, set: { workspace.git.showsPush = $0 })) {
                     PushSheet(git: workspace.git) { workspace.git.showsPush = false }
                 }
             Rectangle().fill(.clear).frame(height: 0)
@@ -109,16 +110,16 @@ struct ProjectView: View {
             #if DEBUG
             // `-StudioMode editor` opens in that mode, for screenshots.
             if let forced = UserDefaults.standard.string(forKey: "StudioMode").flatMap(Mode.init) { mode = forced }
-            // `-StudioGit YES` opens the Git tab, filling the page.
-            if UserDefaults.standard.bool(forKey: "StudioGit") {
-                workspace.runs.showGit()
-                workspace.runs.isMaximized = true
-            }
+            // `-StudioGit YES` opens the Git window.
+            if UserDefaults.standard.bool(forKey: "StudioGit") { openGit() }
             // `-StudioNetwork YES` opens the sandbox's network window.
             if UserDefaults.standard.bool(forKey: "StudioNetwork") { showsNetwork = true }
             #endif
         }
         .onChange(of: project.id) { mode = .agents }
+        // The Git window follows the project shown here.
+        .onAppear(perform: targetGit)
+        .onChange(of: project.id, targetGit)
         .onChange(of: mode) { _, mode in
             UserDefaults.standard.set(mode.rawValue, forKey: Mode.key(project.id))
             // The Editor has no tasks tab: show an open file if there is one.
@@ -243,6 +244,17 @@ struct ProjectView: View {
             : Text("Save changes to \(closing.count) files?")
     }
 
+    private func targetGit() {
+        GitWindowTarget.shared.show(workspace.git, project: project.name) { title, details in
+            if let task = workspace.create(title: title, details: details) { taskID = task.id }
+        }
+    }
+
+    private func openGit() {
+        targetGit()
+        openWindow(id: "git")
+    }
+
     private func forceClose(_ url: URL) {
         guard let index = files.urls.firstIndex(of: url) else { return }
         files.close(url)
@@ -265,9 +277,7 @@ struct ProjectView: View {
                 .allowsHitTesting(!maximized)
             if workspace.runs.showsPanel {
                 if !maximized { BottomPanelHandle(height: $runPanelHeight) }
-                RunPanel(runs: workspace.runs, debugger: workspace.debugger, git: workspace.git) { title, details in
-                    if let task = workspace.create(title: title, details: details) { taskID = task.id }
-                }
+                RunPanel(runs: workspace.runs, debugger: workspace.debugger)
                     .frame(maxHeight: maximized ? .infinity : runPanelHeight)
                     .frame(height: maximized ? nil : runPanelHeight)
                     .transition(.move(edge: .bottom))
@@ -591,20 +601,12 @@ struct ProjectView: View {
                     .keyboardShortcut("`", modifiers: .control)
                     .help("Terminal (⌃`)")
                     .accessibilityLabel("Terminal")
-                    Button {
-                        withAnimation(.snappy) {
-                            if workspace.runs.showsPanel, workspace.runs.panelTab == .git {
-                                workspace.runs.showsPanel = false
-                            } else {
-                                workspace.runs.showGit()
-                            }
-                        }
-                    } label: {
+                    Button(action: openGit) {
                         Image(systemName: "arrow.triangle.branch")
-                            .foregroundStyle(workspace.runs.showsPanel && workspace.runs.panelTab == .git ? StudioColor.accent : .secondary)
+                            .foregroundStyle(.secondary)
                     }
                     .keyboardShortcut("9", modifiers: .command)
-                    .help("Git: branches, rebase and conflicts (⌘9)")
+                    .help("Git: the log, branches, commit and push, in a window of its own (⌘9)")
                     .accessibilityLabel("Git")
                     Button(action: edit) {
                         Image(systemName: "slider.horizontal.3")
@@ -702,7 +704,7 @@ struct ProjectView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             case .changes:
-                ChangesPanel(changes: workspace.changes) { workspace.git.showsCommit = true }
+                ChangesPanel(changes: workspace.changes) { workspace.git.showCommit(in: .project) }
                     .onAppear { workspace.changes.refresh() }
             case .project:
                 ScrollView {
