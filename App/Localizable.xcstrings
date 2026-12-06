@@ -16487,6 +16487,146 @@
           }
         }
       }
+    },
+    "Components": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Компоненты"
+          }
+        }
+      }
+    },
+    "Components…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Компоненты…"
+          }
+        }
+      }
+    },
+    "AI Studio’s Components": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Компоненты AI Studio"
+          }
+        }
+      }
+    },
+    "Programs AI Studio takes from their GitHub releases, each checked against the SHA-256 GitHub recorded for it and kept in AI Studio’s own folder. Nothing else on this Mac changes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Программы, которые AI Studio берёт из их релизов на GitHub: каждая сверяется с SHA-256, записанным на GitHub, и хранится в собственной папке AI Studio. Больше ничего на этом Маке не меняется."
+          }
+        }
+      }
+    },
+    "Needed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужные"
+          }
+        }
+      }
+    },
+    "Installing…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устанавливаю…"
+          }
+        }
+      }
+    },
+    "Some couldn’t be installed: try again, or later from here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Некоторые не установились: повторите сейчас или позже отсюда."
+          }
+        }
+      }
+    },
+    "Everything needed is installed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё нужное установлено."
+          }
+        }
+      }
+    },
+    "Waiting": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В очереди"
+          }
+        }
+      }
+    },
+    "Runs the Docker Engine's Linux machine, for sandboxes and containers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускает Linux-машину движка Docker для песочниц и контейнеров"
+          }
+        }
+      }
+    },
+    "docker compose, without Docker Desktop": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "docker compose без Docker Desktop"
+          }
+        }
+      }
+    },
+    "docker buildx, without Docker Desktop": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "docker buildx без Docker Desktop"
+          }
+        }
+      }
+    },
+    "Draws PlantUML diagrams in the editor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рисует диаграммы PlantUML в редакторе"
+          }
+        }
+      }
+    },
+    "Runs open models on this Mac's GPU, privately; models are downloaded in Settings → Local Models": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускает открытые модели на GPU этого Мака, ничего не отправляя наружу; сами модели скачиваются в «Настройки → Локальные модели»"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -18,6 +18,7 @@ struct StudioApp: App {
         .commands {
             CommandGroup(after: .appInfo) {
                 CheckForUpdatesButton()
+                ComponentsButton()
             }
             FileCommands()
             ProjectLayoutCommands()
@@ -25,6 +26,11 @@ struct StudioApp: App {
 
         Window("Software Update", id: "updates") {
             SoftwareUpdateView(update: appDelegate.softwareUpdate)
+        }
+        .windowResizability(.contentSize)
+
+        Window("Components", id: "components") {
+            ComponentsView(setup: .shared)
         }
         .windowResizability(.contentSize)
 
@@ -51,6 +57,18 @@ private struct CheckForUpdatesButton: View {
     var body: some View {
         Button("Check for Updates…") {
             openWindow(id: "updates")
+            NSApp.activate()
+        }
+    }
+}
+
+/// "Components…" in the app menu: the programs AI Studio installs from their releases.
+private struct ComponentsButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Components…") {
+            openWindow(id: "components")
             NSApp.activate()
         }
     }
@@ -148,18 +166,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !isScreenshotCopy {
             MessengerService.shared.startAll()
             Task {
-                // What AI Studio needs comes on its first run, from the tools' releases; the local model engine,
-                // large and optional, only when chosen.
-                await ToolUpdates.plantUML.installIfMissing()
-                await ContainerService.shared.prepare()
+                // What AI Studio needs comes on its first run, from the tools' releases, in the Components window;
+                // the local model engine, large and optional, only when chosen.
+                await ComponentSetup.shared.install()
             }
         }
         #else
         MessengerService.shared.startAll()
-        Task {
-            await ToolUpdates.plantUML.installIfMissing()
-            await ContainerService.shared.prepare()
-        }
+        Task { await ComponentSetup.shared.install() }
         #endif
         #if DEBUG
         // `-StudioAppearance light|dark` overrides the system appearance, to check both themes.

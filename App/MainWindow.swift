@@ -94,6 +94,7 @@ struct MainWindow: View {
     @AppStorage("SidebarWidth") private var sidebarWidth = 300.0
     @State private var dragStartWidth: Double?
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
 
     /// A strip along the sidebar's right edge that widens or narrows it; a double click goes back to the usual width.
     private var sidebarHandle: some View {
@@ -189,6 +190,17 @@ struct MainWindow: View {
             CommandPalette(items: paletteItems) { showsPalette = false }
         }
         .containerBackground(for: .window) { StudioBackdrop() }
+        // The first run shows the components being installed; `-StudioComponents YES` shows them for screenshots.
+        .task {
+            let defaults = UserDefaults.standard
+            #if DEBUG
+            let isScreenshotCopy = defaults.bool(forKey: "StudioDemo") || defaults.string(forKey: "StudioSection") != nil
+            guard defaults.bool(forKey: "StudioComponents") || (!isScreenshotCopy && ComponentSetup.shared.needsFirstRun) else { return }
+            #else
+            guard ComponentSetup.shared.needsFirstRun else { return }
+            #endif
+            openWindow(id: "components")
+        }
         #if DEBUG
         // `-StudioShowNewProject YES` (or `setup`) opens the New Project window at launch, for screenshots.
         .onAppear {

@@ -1,7 +1,8 @@
 name: Release
 
 # A tag such as v0.2.0 builds AI Studio, signs it with the certificate in the STUDIO_SIGNING_P12 secret (see
-# scripts/make-signing-identity.sh) and publishes the archive and its checksum, which installed copies update from.
+# scripts/make-signing-identity.sh) and publishes the disk image to install from, and the archive installed copies
+# update from, each with its checksum.
 on:
   push:
     tags: ["v*"]
@@ -44,4 +45,5 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           gh release create "$GITHUB_REF_NAME" --title "AI Studio $version" --generate-notes \
+            "build/release/AIStudio-$version.dmg" "build/release/AIStudio-$version.dmg.sha256" \
             "build/release/AIStudio-$version.zip" "build/release/AIStudio-$version.zip.sha256"

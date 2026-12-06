@@ -2,8 +2,10 @@
 # Builds a Release copy of AI Studio for a GitHub release, signed with "AI Studio Local Signing":
 #   bash scripts/release.sh 0.2.0
 # Leaves build/release/AIStudio-<version>.zip and its .sha256, the two assets the app's updater looks for
-# (Packages/StudioKit/Sources/Updates). Installed copies take only a release signed with their own certificate,
-# so an ad-hoc signature is refused here.
+# (Packages/StudioKit/Sources/Updates), and AIStudio-<version>.dmg with its .sha256 for a first install: AI Studio
+# and a link to Applications to drag it onto. What AI Studio runs besides itself (Lima, Docker's plugins, PlantUML,
+# the local model engine) isn't in either: its first run installs it from their releases (App/Components.swift).
+# Installed copies take only a release signed with their own certificate, so an ad-hoc signature is refused here.
 set -euo pipefail
 
 version="${1:?Usage: scripts/release.sh <version, such as 0.2.0>}"
@@ -38,4 +40,15 @@ mkdir -p "$out"
 zip="$out/AIStudio-$version.zip"
 ditto -c -k --keepParent "$app" "$zip"
 (cd "$out" && shasum -a 256 "AIStudio-$version.zip" > "AIStudio-$version.zip.sha256")
-printf '\n%s\n%s\n' "$zip" "$zip.sha256"
+
+# The disk image: the app beside a link to Applications, compressed.
+staging="$out/dmg"
+mkdir -p "$staging"
+ditto "$app" "$staging/AIStudio.app"
+ln -s /Applications "$staging/Applications"
+dmg="$out/AIStudio-$version.dmg"
+hdiutil create -quiet -volname "AI Studio $version" -srcfolder "$staging" -fs APFS -format ULFO -ov "$dmg"
+rm -rf "$staging"
+hdiutil verify -quiet "$dmg"
+(cd "$out" && shasum -a 256 "AIStudio-$version.dmg" > "AIStudio-$version.dmg.sha256")
+printf '\n%s\n%s\n%s\n%s\n' "$zip" "$zip.sha256" "$dmg" "$dmg.sha256"
