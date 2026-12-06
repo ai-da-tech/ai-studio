@@ -65,7 +65,8 @@ final class ExternalAgents {
 
     /// The registry's adapters of the command-line agents: @claude and @codex run through them outside a Docker
     /// Sandbox, so the catalog doesn't offer them again.
-    static let adapterIDs: [CLIAgent: String] = [.claude: "claude-acp", .codex: "codex-acp"]
+    static let adapterIDs: [CLIAgent: String] = [.claude: "claude-acp", .codex: "codex-acp", .copilot: "github-copilot-cli",
+                                                 .opencode: "opencode", .kiro: "kiro", .cursor: "cursor"]
 
     /// The ACP adapter a command-line agent runs through on this Mac, an SSH host or an Apple container.
     func adapter(for agent: CLIAgent) -> ExternalAgent? {
@@ -95,7 +96,7 @@ final class ExternalAgents {
     /// Profiles for the command-line agents and the added ACP ones; `model` marks which they are.
     var profiles: [AgentProfile] {
         CLIAgent.allCases.map { AgentProfile(id: $0.rawValue, displayName: $0.name, systemPrompt: "", model: "cli:\($0.rawValue)") }
-            + added.map { agent in
+            + added.filter { !Self.adapterIDs.values.contains($0.id) }.map { agent in
                 AgentProfile(id: Self.handle(agent), displayName: agent.name, systemPrompt: "", model: "acp:\(agent.id)")
             }
     }

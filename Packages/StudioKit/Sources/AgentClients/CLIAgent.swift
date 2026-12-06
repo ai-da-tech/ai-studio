@@ -1,11 +1,12 @@
 import Environments
 import Foundation
 
-/// A coding agent's own command line, driven through its programmatic mode: no ACP adapter and nothing
-/// installed by AI Studio. In a Docker Sandbox it comes with the agent's kit and acts freely inside it; on this
-/// Mac or an SSH host it must already be there, and works read-only.
+/// A coding agent's own command line, nothing installed by AI Studio: Claude Code and Codex through their
+/// programmatic modes, GitHub Copilot, OpenCode, Kiro and Cursor through their own ACP mode. In a Docker Sandbox
+/// it comes with the agent's sbx kit and acts freely inside it; on this Mac or an SSH host it must already be
+/// there, and works read-only.
 public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
-    case claude, codex
+    case claude, codex, copilot, opencode, kiro, cursor
 
     public var id: String { rawValue }
 
@@ -13,20 +14,46 @@ public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .claude: "Claude Code"
         case .codex: "Codex"
+        case .copilot: "GitHub Copilot"
+        case .opencode: "OpenCode"
+        case .kiro: "Kiro"
+        case .cursor: "Cursor"
         }
     }
 
     /// The program on the host.
-    public var program: String { rawValue }
+    public var program: String {
+        switch self {
+        case .kiro: "kiro-cli"
+        case .cursor: "cursor-agent"
+        default: rawValue
+        }
+    }
+
+    /// The command that starts it as an ACP server, for the agents driven that way; `freely` lets it act without
+    /// asking where the agent has such a switch (permission requests are answered too).
+    public func acpCommand(freely: Bool) -> String? {
+        switch self {
+        case .claude, .codex: nil
+        case .copilot: freely ? "copilot --acp --allow-all" : "copilot --acp"
+        case .opencode: "opencode acp"
+        case .kiro: "kiro-cli acp"
+        case .cursor: "cursor-agent acp"
+        }
+    }
 
     /// The sbx kit that comes with it.
     public var kit: String { rawValue }
 
-    /// The sbx service whose secret logs it in inside sandboxes.
-    public var service: String {
+    /// The sbx service whose secret logs it in inside sandboxes; nil for OpenCode, which uses the model
+    /// providers' secrets sbx keeps, and Kiro, which logs in inside its sandbox.
+    public var service: String? {
         switch self {
         case .claude: "anthropic"
         case .codex: "openai"
+        case .copilot: "copilot"
+        case .cursor: "cursor"
+        case .opencode, .kiro: nil
         }
     }
 
@@ -41,6 +68,8 @@ public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
             return try ClaudeCodeSession(launch: host.launch(token + ClaudeCodeSession.command(skipPermissions: freely), in: folder))
         case .codex:
             return CodexSession(host: host, folder: folder, skipApprovals: freely)
+        case .copilot, .opencode, .kiro, .cursor:
+            throw HostFailure("\(name) runs over ACP; start it with acpCommand.")
         }
     }
 }

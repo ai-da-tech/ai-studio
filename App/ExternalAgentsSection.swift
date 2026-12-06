@@ -32,7 +32,7 @@ struct ExternalAgentsSection: View {
                 Button("Add Agent…") { showsCatalog = true }
             }
             if agents.added.isEmpty {
-                note("None added yet. Gemini CLI, GitHub Copilot, OpenCode and others are in the catalog.")
+                note("None added yet. Gemini CLI, Qwen Code, goose and others are in the catalog.")
             }
             ForEach(agents.added) { agent in
                 ExternalAgentCard(agent: agent)
@@ -76,7 +76,9 @@ private struct CLIAgentCard: View {
                 Text("In Docker Sandboxes").font(.callout.weight(.semibold))
                 Text(verbatim: "· sbx kit “\(agent.kit)”").font(.callout).foregroundStyle(.secondary)
                 Spacer()
-                switch loggedIn {
+                if agent.service == nil {
+                    EmptyView()
+                } else { switch loggedIn {
                 case true?:
                     Label("Logged in for sandboxes", systemImage: "checkmark.circle.fill")
                         .font(.caption)
@@ -85,20 +87,30 @@ private struct CLIAgentCard: View {
                     Text("Not logged in for sandboxes").font(.caption).foregroundStyle(StudioColor.waiting)
                 case nil:
                     ProgressView().controlSize(.small)
-                }
+                } }
+            }
+            if agent.service == nil {
+                Text(agent == .opencode
+                     ? "Uses the model providers’ keys sbx keeps for sandboxes — Anthropic, OpenAI, OpenRouter and others — set here on Claude Code’s or Codex’s card or with sbx secret set."
+                     : "Logs in inside its sandbox: the first time, open a terminal in it (Sandboxes) and run kiro-cli login.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             // One way in: the account (ChatGPT or Claude) first; an API key only when asked for. Once logged in,
             // the ways show again only to switch.
-            if loggedIn == false || usesKey {
+            if agent.service != nil, loggedIn == false || usesKey {
                 HStack(spacing: 10) {
                     if !usesKey {
                         signInButton
                             .buttonStyle(.borderedProminent)
-                        Button("Use an API Key Instead") { usesKey = true }
-                            .buttonStyle(.link)
+                        if agent.service == "openai" || agent.service == "anthropic" {
+                            Button("Use an API Key Instead") { usesKey = true }
+                                .buttonStyle(.link)
+                        }
                     } else {
-                        SecureField(text: $key, prompt: Text(agent.service == "openai" ? "OpenAI API key" : "Anthropic API key")) {
-                            Text(verbatim: agent.service)
+                        SecureField(text: $key, prompt: keyPrompt) {
+                            Text(verbatim: agent.service ?? "")
                         }
                         .onSubmit { Task { await save() } }
                         Button("Save Key") { Task { await save() } }.disabled(key.isEmpty || working)
@@ -107,7 +119,7 @@ private struct CLIAgentCard: View {
                     }
                 }
                 .font(.callout)
-            } else if loggedIn == true {
+            } else if agent.service != nil, loggedIn == true {
                 Menu("Change Login") {
                     signInButton
                     Button("Use an API Key") { usesKey = true }
@@ -149,12 +161,21 @@ private struct CLIAgentCard: View {
         .task { loggedIn = await isLoggedIn() }
     }
 
+    private var keyPrompt: Text {
+        switch agent.service {
+        case "openai": Text("OpenAI API key")
+        case "anthropic": Text("Anthropic API key")
+        case "copilot": Text("GitHub token with Copilot access")
+        default: Text("Cursor API key")
+        }
+    }
+
     private var signInButton: some View {
         Group {
-            if agent.service == "openai" {
-                Button("Sign In with ChatGPT") { Task { await signIn() } }
-            } else {
-                Button("Sign In with Claude…") { Task { await startClaudeLogin() } }
+            switch agent.service {
+            case "openai": Button("Sign In with ChatGPT") { Task { await signIn() } }
+            case "anthropic": Button("Sign In with Claude…") { Task { await startClaudeLogin() } }
+            default: Button("Enter a Key…") { usesKey = true }
             }
         }
         .disabled(working)
@@ -164,7 +185,8 @@ private struct CLIAgentCard: View {
         working = true
         defer { working = false }
         do {
-            try await DockerSandboxes.setSecret(agent.service, key: key)
+            guard let service = agent.service else { return }
+            try await DockerSandboxes.setSecret(service, key: key)
             key = ""
             usesKey = false
             failure = nil
@@ -208,7 +230,8 @@ private struct CLIAgentCard: View {
     }
 
     private func isLoggedIn() async -> Bool {
-        if await DockerSandboxes.hasSecret(agent.service) { return true }
+        guard let service = agent.service else { return true }
+        if await DockerSandboxes.hasSecret(service) { return true }
         return agent == .claude ? await DockerSandboxes.hasClaudeToken() : false
     }
 
@@ -216,7 +239,8 @@ private struct CLIAgentCard: View {
         working = true
         defer { working = false }
         do {
-            try await DockerSandboxes.signIn(agent.service)
+            guard let service = agent.service else { return }
+            try await DockerSandboxes.signIn(service)
             failure = nil
             loggedIn = await isLoggedIn()
         } catch {
@@ -367,7 +391,7 @@ private struct ExternalAgentCatalog: View {
     @State private var search = ""
 
     /// The well-known coding agents first, in this order; the rest by name.
-    private static let featured = ["gemini", "github-copilot-cli", "opencode", "qwen-code", "goose", "kiro"]
+    private static let featured = ["gemini", "qwen-code", "goose"]
 
     private var shown: [ExternalAgent] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()

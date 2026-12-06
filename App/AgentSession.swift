@@ -311,7 +311,8 @@ final class AgentSession {
     /// The command line that answers for `other` by reading the project itself: a command-line agent, or a teammate
     /// on a subscription that may use tools — Claude Code for Claude's, Codex for ChatGPT's.
     static func reader(for other: AgentProfile, rules: AgentPolicy) -> CLIAgent? {
-        if let agent = ExternalAgents.shared.cliAgent(for: other) { return agent }
+        // Those over ACP aren't started for a one-off look.
+        if let agent = ExternalAgents.shared.cliAgent(for: other) { return agent.acpCommand(freely: false) == nil ? agent : nil }
         guard rules.tools != .none else { return nil }
         switch rules.provider.subscription {
         case .claude?: return .claude
@@ -456,11 +457,37 @@ final class AgentSession {
             throw HostFailure(String(localized: "\(agent.name) isn’t on this host. It comes with Docker Sandbox projects; elsewhere install it yourself — AI Studio doesn’t install agents."))
         }
         if turns.indices.contains(index) { turns[index].transcript = RunTranscript() }
+        if let command = agent.acpCommand(freely: place.freely) {
+            return try await acpSession(agent, command: command, place: place)
+        }
         var token: String?
         if agent == .claude, place.host is SandboxHost, await DockerSandboxes.hasClaudeToken() {
             token = DockerSandboxes.claudeTokenPlaceholder
         }
         return try agent.session(on: place.host, in: place.folder, freely: place.freely, claudeToken: token)
+    }
+
+    /// Copilot, OpenCode, Kiro or Cursor from its sbx kit, over its own ACP mode: in its sandbox it acts freely,
+    /// so what it asks is allowed; elsewhere it asks the user as an external agent does.
+    private func acpSession(_ agent: CLIAgent, command: String, place: (host: any ProjectHost, folder: String, freely: Bool)) async throws -> any CodingAgentSession {
+        let handle = self.agent.id
+        let freely = place.freely
+        let session = try ExternalAgentSession(name: agent.name, launch: place.host.launch(command, in: place.folder), host: place.host, folder: place.folder) { [weak self] request in
+            if freely { return (request.options.first { $0.kind == "allow_once" } ?? request.options.first { $0.kind.hasPrefix("allow") })?.id }
+            return await self?.decideExternal(request, handle: handle)
+        }
+        try await session.connect()
+        do {
+            try await session.startSession()
+        } catch let error as ACPConnection.RemoteError where error.needsAuthentication {
+            await session.close()
+            throw HostFailure(agent.service == nil
+                ? String(localized: "\(agent.name) needs you to log in: open a terminal in its sandbox (Sandboxes) and run \(agent.program) login.")
+                : String(localized: "\(agent.name) needs you to log in: open Agents and log it in for sandboxes."))
+        }
+        external = session
+        externalAgentID = handle
+        return session
     }
 
     private func externalSession(_ agent: ExternalAgent) async throws -> any CodingAgentSession {

@@ -17357,6 +17357,86 @@
           }
         }
       }
+    },
+    "Uses the model providers’ keys sbx keeps for sandboxes — Anthropic, OpenAI, OpenRouter and others — set here on Claude Code’s or Codex’s card or with sbx secret set.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использует ключи провайдеров моделей, которые sbx хранит для песочниц, — Anthropic, OpenAI, OpenRouter и другие; их задают здесь, на карточке Claude Code или Codex, или командой sbx secret set."
+          }
+        }
+      }
+    },
+    "Logs in inside its sandbox: the first time, open a terminal in it (Sandboxes) and run kiro-cli login.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Входит внутри своей песочницы: в первый раз откройте в ней терминал («Песочницы») и выполните kiro-cli login."
+          }
+        }
+      }
+    },
+    "GitHub token with Copilot access": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен GitHub с доступом к Copilot"
+          }
+        }
+      }
+    },
+    "Cursor API key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API Cursor"
+          }
+        }
+      }
+    },
+    "Enter a Key…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ввести ключ…"
+          }
+        }
+      }
+    },
+    "%@ needs you to log in: open a terminal in its sandbox (Sandboxes) and run %@ login.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ждёт входа: откройте терминал в его песочнице («Песочницы») и выполните %@ login."
+          }
+        }
+      }
+    },
+    "%@ needs you to log in: open Agents and log it in for sandboxes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ждёт входа: откройте «Агенты» и войдите в него для песочниц."
+          }
+        }
+      }
+    },
+    "None added yet. Gemini CLI, Qwen Code, goose and others are in the catalog.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока не добавлено ни одного. Gemini CLI, Qwen Code, goose и другие — в каталоге."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
