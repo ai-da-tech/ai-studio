@@ -64,6 +64,24 @@ import Testing
         #expect(!stopped.isError, "\(stopped.content)")
     }
 
+    @Test func pairedDevicesWithoutSimulators() throws {
+        let json = Data("""
+            {"info":{},"result":{"devices":[
+              {"identifier":"4F97FE30","deviceProperties":{"bootState":"booted","name":"My Watch","osVersionNumber":"27.0"},
+               "hardwareProperties":{"deviceType":"appleWatch","platform":"watchOS","productType":"Watch7,2"},
+               "connectionProperties":{"pairingState":"paired","transportType":"localNetwork","tunnelState":"disconnected"}},
+              {"identifier":"63472F0D","deviceProperties":{"name":"iPhone 17"},"hardwareProperties":{"reality":"simulated","platform":"iOS"}},
+              {"identifier":"A1B2","deviceProperties":{"name":"My iPhone","osVersionNumber":"26.5"},
+               "hardwareProperties":{"marketingName":"iPhone 17 Pro","platform":"iOS","reality":"physical"},
+               "connectionProperties":{"pairingState":"paired","transportType":"wired","tunnelState":"connected"}}]}}
+            """.utf8)
+        let devices = try PairedDevice.parse(json)
+        #expect(devices.map(\.name) == ["My Watch", "My iPhone"])
+        #expect(!devices[0].isReachable && devices[1].isReachable)
+        #expect(devices[0].line == "My Watch — Watch7,2, watchOS 27.0 — localNetwork, paired, tunnel disconnected — 4F97FE30")
+        #expect(devices[1].line.hasPrefix("My iPhone — iPhone 17 Pro, iOS 26.5"))
+    }
+
     @Test func framesComeWhole() {
         var reader = FrameReader()
         let first = Data([0, 0, 0, 3, 1, 2, 3])
