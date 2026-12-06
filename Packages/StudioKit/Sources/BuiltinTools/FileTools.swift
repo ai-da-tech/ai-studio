@@ -76,10 +76,10 @@ public struct ListFilesTool: Tool {
             includingPropertiesForKeys: [.isDirectoryKey],
             options: hidden ? [] : [.skipsHiddenFiles]
         )
-        let names = entries.map { entry in
+        let names: [String] = entries.map { (entry: URL) -> String in
             let isDirectory = (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
             return entry.lastPathComponent + (isDirectory ? "/" : "")
-        }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        }.sorted { (first: String, second: String) in first.localizedStandardCompare(second) == .orderedAscending }
         let shown = names.prefix(500).joined(separator: "\n")
         let more = names.count > 500 ? "\n… [\(names.count - 500) more]" : ""
         return ToolResult(names.isEmpty ? "(empty)" : shown + more)
