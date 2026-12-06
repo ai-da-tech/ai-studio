@@ -106,6 +106,38 @@ final class ProjectGit {
         }
     }
 
+    /// Opens the Commit window on a repository of the project.
+    func showCommit(in root: String) {
+        if roots.contains(root), self.root != root { self.root = root }
+        showsCommit = true
+    }
+
+    /// Runs `action` on every repository in turn — those `skips` leaves out aside — then reads everything again;
+    /// what failed is listed by repository.
+    func performAll(_ title: @escaping (_ done: Int, _ total: Int) -> String, skips: @escaping (GitSummary?) -> Bool = { _ in false },
+                    _ action: @escaping @Sendable (GitRepository) async throws -> Void) {
+        guard let host, busy == nil else { return }
+        error = nil
+        let roots = roots
+        Task {
+            var failures: [String] = []
+            for (index, root) in roots.enumerated() {
+                busy = title(index + 1, roots.count)
+                if skips(summaries[root]) { continue }
+                do {
+                    try await action(GitRepository(root: root, host: host))
+                } catch {
+                    failures.append("\((root as NSString).lastPathComponent): \(error.localizedDescription)")
+                }
+            }
+            busy = nil
+            if !failures.isEmpty { self.error = failures.joined(separator: "\n") }
+            await refresh()
+            await refreshSummaries()
+            changed()
+        }
+    }
+
     /// Runs `action` on the repository, then reads everything again; a failure shows in the tab.
     func perform(_ title: String, _ action: @escaping @Sendable (GitRepository) async throws -> Void) {
         guard let repository, busy == nil else { return }

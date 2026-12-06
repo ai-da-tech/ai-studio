@@ -148,11 +148,17 @@ extension ChangedFile.Kind {
 /// The side panel's list of changed files, by repository.
 struct ChangesPanel: View {
     let changes: ProjectChanges
-    /// Opens the Commit window.
-    var commit: (() -> Void)?
+    /// Opens the Commit window on a repository.
+    var commit: ((String) -> Void)?
+    /// Each repository's branch and ahead/behind, by its root.
+    var summaries: [String: GitSummary] = [:]
+
+    private var isMultiRepository: Bool { changes.repositories.count > 1 }
     /// Files listed per repository; a folder of untracked files can hold thousands.
     static let shownLimit = 300
     @State private var filter = ""
+    /// Repositories whose files are folded away, by root.
+    @State private var folded = Set<String>()
 
     private func matching(_ files: [ChangedFile]) -> [ChangedFile] {
         let words = filter.lowercased().split(separator: " ")
@@ -168,8 +174,8 @@ struct ChangesPanel: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 if changes.isLoading { ProgressView().controlSize(.mini) }
-                if let commit, changes.count > 0 {
-                    Button("Commit…", action: commit)
+                if let commit, changes.count > 0, !isMultiRepository, let root = changes.repositories.first?.root {
+                    Button("Commit…") { commit(root) }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                         .help("Choose the files and hunks to commit and write the message (⌥⌘K)")
@@ -206,8 +212,12 @@ struct ChangesPanel: View {
                             .lineLimit(4)
                     }
                     let files = matching(repository.files)
-                    let pending = files.filter { !$0.isStaged }
-                    let accepted = files.filter(\.isStaged)
+                    if isMultiRepository, !repository.files.isEmpty {
+                        repositoryHeader(repository)
+                    }
+                    let isFolded = isMultiRepository && folded.contains(repository.root)
+                    let pending = isFolded ? [] : files.filter { !$0.isStaged }
+                    let accepted = isFolded ? [] : files.filter(\.isStaged)
                     if !pending.isEmpty {
                         Section {
                             ForEach(pending.prefix(Self.shownLimit)) { file in row(file, in: repository.root) }
@@ -216,7 +226,7 @@ struct ChangesPanel: View {
                             }
                         } header: {
                             HStack {
-                                Text(changes.repositories.count > 1 ? "\(repository.name): to look at" : "To look at")
+                                Text("To look at")
                                 Spacer()
                                 Button("Accept All") { changes.stageAll(in: repository.root) }
                                     .buttonStyle(.link)
@@ -229,7 +239,7 @@ struct ChangesPanel: View {
                         Section {
                             ForEach(accepted.prefix(Self.shownLimit)) { file in row(file, in: repository.root) }
                         } header: {
-                            Text(changes.repositories.count > 1 ? "\(repository.name): accepted" : "Accepted")
+                            Text("Accepted")
                         }
                     }
                 }
@@ -237,6 +247,54 @@ struct ChangesPanel: View {
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
         }
+    }
+
+    /// A repository with changes, over its files: its name, branch, ahead/behind, how many files, and Commit….
+    private func repositoryHeader(_ repository: ProjectChanges.Repository) -> some View {
+        let summary = summaries[repository.root]
+        let isFolded = folded.contains(repository.root)
+        return HStack(spacing: 6) {
+            Button {
+                withAnimation(.snappy) {
+                    if isFolded { folded.remove(repository.root) } else { folded.insert(repository.root) }
+                }
+            } label: {
+                Image(systemName: isFolded ? "chevron.right" : "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 12)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(isFolded ? "Show the files" : "Hide the files")
+            Image(systemName: "shippingbox").foregroundStyle(StudioColor.accent)
+            Text(verbatim: repository.name).fontWeight(.semibold).lineLimit(1)
+            if let summary {
+                HStack(spacing: 3) {
+                    Image(systemName: "arrow.triangle.branch").imageScale(.small)
+                    Text(verbatim: summary.branch ?? String(localized: "detached HEAD")).lineLimit(1).truncationMode(.middle)
+                    if summary.ahead > 0 { Text(verbatim: "↑\(summary.ahead)").foregroundStyle(StudioColor.success) }
+                    if summary.behind > 0 { Text(verbatim: "↓\(summary.behind)").foregroundStyle(StudioColor.accent) }
+                }
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            Text(verbatim: "\(repository.files.count)")
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .background(Capsule().fill(StudioColor.waiting.opacity(0.2)))
+                .foregroundStyle(StudioColor.waiting)
+            if let commit {
+                Button("Commit…") { commit(repository.root) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Commit in \(repository.name): choose the files and hunks and write the message")
+            }
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 2)
+        .listRowSeparator(.hidden)
     }
 
     private func row(_ file: ChangedFile, in root: String) -> some View {

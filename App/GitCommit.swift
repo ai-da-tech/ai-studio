@@ -10,6 +10,8 @@ struct CommitSheet: View {
     let done: () -> Void
     /// Opens Push once the commit is made.
     let push: () -> Void
+    /// How many files each repository has changed, by its root, for the repository picker.
+    var changes: [String: Int] = [:]
 
     @State private var files: [ChangedFile] = []
     /// Files going in whole.
@@ -59,8 +61,15 @@ struct CommitSheet: View {
                 Spacer()
                 if git.roots.count > 1 {
                     Picker("Repository", selection: Binding(get: { git.root ?? "" }, set: { git.root = $0 })) {
-                        ForEach(git.roots, id: \.self) { Text(verbatim: ($0 as NSString).lastPathComponent).tag($0) }
+                        ForEach(git.roots, id: \.self) { root in
+                            let count = changes[root] ?? 0
+                            Text(verbatim: (root as NSString).lastPathComponent
+                                 + (git.summaries[root]?.branch.map { " · \($0)" } ?? "")
+                                 + (count > 0 ? " — " + String(localized: "\(count) changed") : ""))
+                                .tag(root)
+                        }
                     }
+                    .help("The repository to commit to; each with its branch and how many files it changed")
                     .labelsHidden()
                     .fixedSize()
                 }

@@ -171,6 +171,18 @@ struct GitPanel: View {
             .labelStyle(.titleAndIcon)
             .buttonStyle(.accessoryBar)
             Menu {
+                if git.roots.count > 1 {
+                    Button("Fetch All Repositories", systemImage: "arrow.down.circle") {
+                        git.performAll({ String(localized: "Fetching \($0) of \($1)…") }) { try await $0.fetch() }
+                    }
+                    Button("Update All Repositories", systemImage: "arrow.triangle.2.circlepath") {
+                        // A repository on a detached HEAD or a branch tracking nothing has nothing to update from.
+                        git.performAll({ String(localized: "Updating \($0) of \($1)…") }, skips: { $0?.branch == nil || $0?.hasUpstream == false }) {
+                            try await $0.update()
+                        }
+                    }
+                    Divider()
+                }
                 Button("Stash Changes…", systemImage: "tray.and.arrow.down") { showsStash = true }
                 Button("Interactive Rebase…", systemImage: "list.number") { interactiveBase = git.defaultBranch ?? "" }
                 Button(git.removable.isEmpty ? "Clean Up Branches…" : "Clean Up \(git.removable.count) Branches…", systemImage: "trash") { showsCleanUp = true }

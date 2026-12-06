@@ -73,7 +73,8 @@ struct ProjectView: View {
             SandboxApprovalBar(watch: workspace.network) { showsNetwork = true }
             Rectangle().fill(.clear).frame(height: 0)
                 .sheet(isPresented: Binding(get: { workspace.git.showsCommit }, set: { workspace.git.showsCommit = $0 })) {
-                    CommitSheet(git: workspace.git, done: { workspace.git.showsCommit = false }, push: { workspace.git.pushAfterCommit() })
+                    CommitSheet(git: workspace.git, done: { workspace.git.showsCommit = false }, push: { workspace.git.pushAfterCommit() },
+                                changes: changeCounts)
                 }
             Rectangle().fill(.clear).frame(height: 0)
                 .sheet(isPresented: Binding(get: { workspace.git.showsPush }, set: { workspace.git.showsPush = $0 })) {
@@ -477,7 +478,7 @@ struct ProjectView: View {
 
     @ViewBuilder private var layoutBody: some View {
         if mode == .git {
-            GitPanel(git: workspace.git, changes: Dictionary(workspace.changes.repositories.map { ($0.root, $0.files.count) }, uniquingKeysWith: { first, _ in first })) { title, details in
+            GitPanel(git: workspace.git, changes: changeCounts) { title, details in
                 if let task = workspace.create(title: title, details: details) {
                     taskID = task.id
                     mode = .agents
@@ -529,6 +530,11 @@ struct ProjectView: View {
     }
 
     private var chosenTask: ProjectTask? { taskID.flatMap(workspace.task) }
+
+    /// How many files each repository has changed, by its root.
+    private var changeCounts: [String: Int] {
+        Dictionary(workspace.changes.repositories.map { ($0.root, $0.files.count) }, uniquingKeysWith: { first, _ in first })
+    }
 
     /// The chosen task's chat beside the code. Tasks are made and chosen in one place — Tasks — so without a
     /// task chosen the column isn't there.
@@ -692,7 +698,7 @@ struct ProjectView: View {
                 if !fileRoots.isEmpty {
                     FileTree(roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: $treeSelection,
                              summaries: workspace.git.summaries,
-                             changes: Dictionary(workspace.changes.repositories.map { ($0.root, $0.files.count) }, uniquingKeysWith: { first, _ in first }),
+                             changes: changeCounts,
                              showInGit: { root in
                                  workspace.git.root = root
                                  if mode != .git { toggleGit() }
@@ -724,7 +730,7 @@ struct ProjectView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             case .changes:
-                ChangesPanel(changes: workspace.changes) { workspace.git.showsCommit = true }
+                ChangesPanel(changes: workspace.changes, commit: { workspace.git.showCommit(in: $0) }, summaries: workspace.git.summaries)
                     .onAppear { workspace.changes.refresh() }
             case .project:
                 ScrollView {

@@ -15457,6 +15457,96 @@
           }
         }
       }
+    },
+    "Fetch All Repositories": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch во всех репозиториях"
+          }
+        }
+      }
+    },
+    "Update All Repositories": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update во всех репозиториях"
+          }
+        }
+      }
+    },
+    "Fetching %lld of %lld…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch: %lld из %lld…"
+          }
+        }
+      }
+    },
+    "Updating %lld of %lld…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update: %lld из %lld…"
+          }
+        }
+      }
+    },
+    "%lld changed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "изменено: %lld"
+          }
+        }
+      }
+    },
+    "The repository to commit to; each with its branch and how many files it changed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозиторий для коммита; у каждого — ветка и сколько файлов изменено"
+          }
+        }
+      }
+    },
+    "Commit in %@: choose the files and hunks and write the message": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммит в %@: выберите файлы и фрагменты и напишите сообщение"
+          }
+        }
+      }
+    },
+    "Show the files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать файлы"
+          }
+        }
+      }
+    },
+    "Hide the files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть файлы"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
