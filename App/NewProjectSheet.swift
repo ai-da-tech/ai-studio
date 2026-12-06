@@ -4,12 +4,13 @@ import StudioArt
 import SwiftUI
 
 /// The New Project window: first its repositories — folders on this Mac and git repositories — then where the
-/// project runs, which agents work on it and which MCP servers they may use.
+/// project runs and which agents work on it, then its integrations: where tasks come from (GitHub, GitLab, Jira,
+/// Linear — those the repositories are on found and offered) and which MCP servers the agents may use.
 struct NewProjectSheet: View {
     let projects: ProjectList
     let finish: (Project?) -> Void
 
-    private enum Step { case repositories, setup }
+    private enum Step { case repositories, setup, integrations }
 
     @State private var step = Step.repositories
     @State private var draft = ProjectDraft()
@@ -21,7 +22,9 @@ struct NewProjectSheet: View {
         self.finish = finish
         #if DEBUG
         // `-StudioShowNewProject setup` opens the second step with two repositories, for screenshots.
-        if UserDefaults.standard.string(forKey: "StudioShowNewProject") == "setup" {
+        let shown = UserDefaults.standard.string(forKey: "StudioShowNewProject")
+        // `integrations` opens the third step.
+        if shown == "setup" || shown == "integrations" {
             let draft = ProjectDraft()
             draft.repositories = [
                 ProjectRepository(name: "ai-studio", source: .repository(url: "https://github.com/ai-da-tech/ai-studio"), path: ""),
@@ -35,7 +38,7 @@ struct NewProjectSheet: View {
                 if parts.count == 2 { draft.sshUser = parts[0] }
             }
             _draft = State(initialValue: draft)
-            _step = State(initialValue: .setup)
+            _step = State(initialValue: shown == "integrations" ? .integrations : .setup)
         }
         #endif
     }
@@ -44,7 +47,7 @@ struct NewProjectSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             SheetHeader(
                 title: "New Project",
-                subtitle: step == .repositories ? "Step 1 of 2 · Its repositories" : "Step 2 of 2 · Where it runs and who works on it"
+                subtitle: subtitle
             )
             Divider()
             Group {
@@ -62,6 +65,11 @@ struct NewProjectSheet: View {
                     Form {
                         EnvironmentSection(draft: draft, projects: projects)
                         AgentsSection(draft: draft)
+                    }
+                case .integrations:
+                    Form {
+                        FoundIntegrationsSection(draft: draft)
+                        TaskSourcesSection(draft: draft)
                         MCPSection(draft: draft, projectFolder: mainFolder)
                     }
                 }
@@ -101,12 +109,25 @@ struct NewProjectSheet: View {
                 .disabled(draft.repositories.isEmpty || projectName.isEmpty)
             case .setup:
                 Button("Back") { step = .repositories }
+                Button("Next") { step = .integrations }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(draft.agentIDs.isEmpty || draft.projectEnvironment == nil)
+            case .integrations:
+                Button("Back") { step = .setup }
                 Button("Create Project") { Task { await create() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(draft.agentIDs.isEmpty || draft.projectEnvironment == nil)
             }
         }
         .padding(16)
+    }
+
+    private var subtitle: LocalizedStringKey {
+        switch step {
+        case .repositories: "Step 1 of 3 · Its repositories"
+        case .setup: "Step 2 of 3 · Where it runs and who works on it"
+        case .integrations: "Step 3 of 3 · Where tasks come from and the tools agents use"
+        }
     }
 
     private var suggestedName: String {
@@ -131,7 +152,8 @@ struct NewProjectSheet: View {
         do {
             try draft.saveSSHPassword()
             let repositories = try await draft.checkedOutRepositories { progress = $0 }
-            let project = Project(name: projectName, repositories: repositories, environment: environment, agentIDs: draft.chosenAgentIDs, mcpServers: draft.mcpServers)
+            var project = Project(name: projectName, repositories: repositories, environment: environment, agentIDs: draft.chosenAgentIDs, mcpServers: draft.mcpServers)
+            project.taskSources = draft.taskSources
             if let added = projects.add(project) {
                 finish(added)
             } else {

@@ -94,6 +94,7 @@ struct ProjectSettingsSheet: View {
                     case .mcp:
                         MCPSection(draft: draft, projectFolder: project.localFolders.first)
                     case .sources:
+                        FoundIntegrationsSection(draft: draft)
                         TaskSourcesSection(draft: draft)
                     case .hooks:
                         HooksSection(draft: draft)

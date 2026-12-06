@@ -510,3 +510,94 @@ private extension TaskSourceConfig {
         return false
     }
 }
+
+/// New Project's integrations at a glance: the GitHub and GitLab projects its repositories come from — their clone
+/// URLs, or the `origin` of folders on this Mac — each with its issues, reviews and failing CI one click from
+/// becoming the project's task sources.
+struct FoundIntegrationsSection: View {
+    @Bindable var draft: ProjectDraft
+    @State private var remotes: [String] = []
+
+    private struct GitLabPlace: Hashable {
+        let server: String
+        let project: String
+    }
+
+    private var gitHub: [String] {
+        var seen = Set<String>()
+        return remotes.compactMap(TaskSourceConfig.gitHubRepository(from:)).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    private var gitLab: [GitLabPlace] {
+        var seen = Set<GitLabPlace>()
+        return remotes.compactMap { GitPublish.gitLabProject(fromRemote: $0) }
+            .map { GitLabPlace(server: $0.server.absoluteString, project: $0.path) }
+            .filter { seen.insert($0).inserted }
+    }
+
+    var body: some View {
+        Section {
+            if gitHub.isEmpty && gitLab.isEmpty {
+                Text("No GitHub or GitLab remote in the repositories. Jira, Linear and the rest are added below.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(gitHub, id: \.self) { repository in
+                Label { Text(verbatim: "GitHub · \(repository)") } icon: { Image(systemName: "chevron.left.forwardslash.chevron.right") }
+                    .font(.callout.weight(.semibold))
+                toggle("Issues", .githubIssues(repository: repository))
+                toggle("Pull requests to review", .githubPullRequests(repository: repository, waitingFor: .review))
+                toggle("Pull requests with changes asked", .githubPullRequests(repository: repository, waitingFor: .changes))
+                toggle("Failing GitHub Actions", .githubFailingCI(repository: repository, branch: ""))
+            }
+            ForEach(gitLab, id: \.self) { place in
+                Label { Text(verbatim: "GitLab · \(place.project)") } icon: { Image(systemName: "chevron.left.forwardslash.chevron.right") }
+                    .font(.callout.weight(.semibold))
+                toggle("Issues", .gitlabIssues(server: place.server, project: place.project))
+                toggle("Merge requests to review", .gitlabMergeRequests(server: place.server, project: place.project))
+            }
+        } header: {
+            Text("Found in the Repositories")
+        } footer: {
+            Text("What is turned on becomes tasks on the board, kept in step as it changes. The tokens go below.")
+        }
+        .task(id: draft.repositories.map(\.id)) { remotes = await Self.remotes(of: draft.repositories) }
+    }
+
+    private func toggle(_ title: LocalizedStringKey, _ kind: TaskSourceConfig.Kind) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { draft.taskSources.contains { $0.kind == kind } },
+            set: { on in
+                if on {
+                    if !draft.taskSources.contains(where: { $0.kind == kind }) { draft.taskSources.append(TaskSourceConfig(kind: kind)) }
+                } else {
+                    draft.taskSources.removeAll { $0.kind == kind }
+                }
+            }
+        ))
+        .padding(.leading, 22)
+    }
+
+    /// The clone URLs, and the `origin` of folders on this Mac, read with git; nothing is changed.
+    private static func remotes(of repositories: [ProjectRepository]) async -> [String] {
+        let sources = repositories.map(\.source)
+        return await Task.detached {
+            sources.compactMap { source -> String? in
+                switch source {
+                case .repository(let url): return url
+                case .folder(let path):
+                    let git = Process()
+                    git.executableURL = URL(filePath: "/usr/bin/git")
+                    git.arguments = ["-C", path, "remote", "get-url", "origin"]
+                    let pipe = Pipe()
+                    git.standardOutput = pipe
+                    git.standardError = FileHandle.nullDevice
+                    guard (try? git.run()) != nil else { return nil }
+                    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                    git.waitUntilExit()
+                    let url = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                    return git.terminationStatus == 0 && !url.isEmpty ? url : nil
+                }
+            }
+        }.value
+    }
+}

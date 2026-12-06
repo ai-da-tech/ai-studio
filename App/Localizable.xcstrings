@@ -17437,6 +17437,106 @@
           }
         }
       }
+    },
+    "Step 1 of 3 · Its repositories": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаг 1 из 3 · Репозитории"
+          }
+        }
+      }
+    },
+    "Step 2 of 3 · Where it runs and who works on it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаг 2 из 3 · Где работает и кто над ним работает"
+          }
+        }
+      }
+    },
+    "Step 3 of 3 · Where tasks come from and the tools agents use": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаг 3 из 3 · Откуда приходят задачи и какими инструментами пользуются агенты"
+          }
+        }
+      }
+    },
+    "No GitHub or GitLab remote in the repositories. Jira, Linear and the rest are added below.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В репозиториях нет удалённых GitHub или GitLab. Jira, Linear и остальное добавляются ниже."
+          }
+        }
+      }
+    },
+    "Issues": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задачи (issues)"
+          }
+        }
+      }
+    },
+    "Pull requests to review": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull requests на ревью"
+          }
+        }
+      }
+    },
+    "Pull requests with changes asked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull requests с запрошенными изменениями"
+          }
+        }
+      }
+    },
+    "Merge requests to review": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge requests на ревью"
+          }
+        }
+      }
+    },
+    "Found in the Repositories": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найдено в репозиториях"
+          }
+        }
+      }
+    },
+    "What is turned on becomes tasks on the board, kept in step as it changes. The tokens go below.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включённое становится задачами на доске и обновляется вместе с источником. Токены — ниже."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
