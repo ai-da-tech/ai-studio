@@ -2,7 +2,7 @@ import Environments
 import Observation
 import SwiftUI
 
-/// The project's repositories as the Git window shows them: branches, the operation waiting and its conflicts.
+/// The project's repositories as the Git page shows them: branches, the operation waiting and its conflicts.
 /// Everything runs through `GitRepository` on the project's host.
 @MainActor
 @Observable
@@ -29,13 +29,9 @@ final class ProjectGit {
     private(set) var tags: [String] = []
     /// True until the first log of a repository has been read.
     private(set) var loadingLog = false
-    /// The Commit and Push windows, over the window that asked for them: the project page (the Changes panel) or
-    /// the Git window.
+    /// The Commit and Push windows, shown over the project page so the Changes panel and the Git page both open them.
     var showsCommit = false
     var showsPush = false
-    var sheetPlace = SheetPlace.project
-
-    enum SheetPlace { case project, gitWindow }
 
     /// The most commits the Log reads.
     static let logLimit = 5000
@@ -60,16 +56,6 @@ final class ProjectGit {
     }
 
     /// Commit, then Push once the Commit window has gone.
-    func showCommit(in place: SheetPlace) {
-        sheetPlace = place
-        showsCommit = true
-    }
-
-    func showPush(in place: SheetPlace) {
-        sheetPlace = place
-        showsPush = true
-    }
-
     func pushAfterCommit() {
         Task {
             try? await Task.sleep(for: .milliseconds(400))
@@ -113,23 +99,5 @@ final class ProjectGit {
             await refresh()
             changed()
         }
-    }
-}
-
-/// The project the Git window shows: the one last open on the main window's page.
-@MainActor
-@Observable
-final class GitWindowTarget {
-    static let shared = GitWindowTarget()
-
-    private(set) var git: ProjectGit?
-    private(set) var project = ""
-    /// Starts a task for the project's agents with a title and what it is about.
-    private(set) var askAgents: (String, String) -> Void = { _, _ in }
-
-    func show(_ git: ProjectGit, project: String, askAgents: @escaping (String, String) -> Void) {
-        if self.git !== git { self.git = git }
-        if self.project != project { self.project = project }
-        self.askAgents = askAgents
     }
 }

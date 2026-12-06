@@ -23,11 +23,6 @@ struct StudioApp: App {
             ProjectLayoutCommands()
         }
 
-        Window("Git", id: "git") {
-            GitWindow()
-        }
-        .defaultSize(width: 1480, height: 860)
-
         Window("Software Update", id: "updates") {
             SoftwareUpdateView(update: appDelegate.softwareUpdate)
         }

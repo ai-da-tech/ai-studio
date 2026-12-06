@@ -2,27 +2,11 @@ import Environments
 import StudioArt
 import SwiftUI
 
-/// The Git window, after JetBrains' Git tool window: the branches on the left (local and each remote's, in
-/// folders by their slashes, tags and stashes), the log of what is chosen there with its graph in the middle, the
-/// chosen commit on the right; Commit, Fetch, Update and Push in the toolbar.
-struct GitWindow: View {
-    @State private var target = GitWindowTarget.shared
-
-    var body: some View {
-        if let git = target.git {
-            GitPanel(git: git, project: target.project, askAgents: target.askAgents)
-                .id(ObjectIdentifier(git))
-        } else {
-            ContentUnavailableView("No Project", systemImage: "arrow.triangle.branch",
-                                   description: Text("Open a project in AI Studio, then Git (⌘9)."))
-                .frame(minWidth: 600, minHeight: 400)
-        }
-    }
-}
-
+/// The project's Git page (Tasks | Code | Git), after JetBrains' Git tool window: the branches on the left (local
+/// and each remote's, in folders by their slashes, tags and stashes), the log of what is chosen there with its graph,
+/// the chosen commit on the right; Commit, Fetch, Update and Push in the bar above.
 struct GitPanel: View {
     let git: ProjectGit
-    let project: String
     /// Starts a task for the agents with a title and what it is about.
     let askAgents: (String, String) -> Void
     @State private var search = ""
@@ -32,7 +16,6 @@ struct GitPanel: View {
     @State private var conflictPath: String?
     @State private var naming: Naming?
     @State private var showsStash = false
-    @State private var columns = NavigationSplitViewVisibility.all
     @AppStorage("GitTagsExpanded") private var tagsExpanded = false
     @AppStorage("GitRemotesExpanded") private var remotesExpanded = true
 
@@ -52,12 +35,13 @@ struct GitPanel: View {
     }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columns) {
-            sidebar
-                .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 420)
-        } detail: {
-            VStack(spacing: 0) {
-                banners
+        VStack(spacing: 0) {
+            bar
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            banners
+            RememberedSplit(storageKey: "GitSidebarFraction", minLeading: 200, minTrailing: 640, defaultFraction: 0.8) {
+                sidebar
+            } trailing: {
                 if showsStashes {
                     GitStashView(git: git, search: search, branch: { naming = Naming(kind: .fromStash($0)) }, stashChanges: { showsStash = true })
                 } else {
@@ -67,11 +51,6 @@ struct GitPanel: View {
                 }
             }
         }
-        .navigationTitle(project.isEmpty ? String(localized: "Git") : project)
-        .navigationSubtitle(subtitle)
-        .searchable(text: $search, placement: .toolbar, prompt: showsStashes ? Text("Stash message") : Text("Message, author, hash"))
-        .toolbar { toolbar }
-        .frame(minWidth: 900, minHeight: 480)
         .task { await git.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await git.refresh() }
@@ -80,16 +59,10 @@ struct GitPanel: View {
         // `-StudioGitPush YES` and `-StudioGitCommitWindow YES` open Push and Commit, for screenshots.
         .onChange(of: git.log.isEmpty) {
             guard !git.log.isEmpty else { return }
-            if UserDefaults.standard.bool(forKey: "StudioGitPush") { git.showPush(in: .gitWindow) }
-            if UserDefaults.standard.bool(forKey: "StudioGitCommitWindow") { git.showCommit(in: .gitWindow) }
+            if UserDefaults.standard.bool(forKey: "StudioGitPush") { git.showsPush = true }
+            if UserDefaults.standard.bool(forKey: "StudioGitCommitWindow") { git.showsCommit = true }
         }
         #endif
-        .sheet(isPresented: Binding(get: { git.showsCommit && git.sheetPlace == .gitWindow }, set: { git.showsCommit = $0 })) {
-            CommitSheet(git: git, done: { git.showsCommit = false }, push: { git.pushAfterCommit() })
-        }
-        .sheet(isPresented: Binding(get: { git.showsPush && git.sheetPlace == .gitWindow }, set: { git.showsPush = $0 })) {
-            PushSheet(git: git) { git.showsPush = false }
-        }
         .sheet(isPresented: $showsStash) { StashChangesSheet(git: git) { showsStash = false } }
         .sheet(isPresented: $showsCleanUp) { CleanUpSheet(git: git) { showsCleanUp = false } }
         .sheet(item: Binding(get: { interactiveBase.map(Identified.init) }, set: { interactiveBase = $0?.value })) { base in
@@ -109,17 +82,6 @@ struct GitPanel: View {
                 }
             }
         }
-    }
-
-    private var subtitle: String {
-        guard let branch = git.state.branch ?? (git.branches.isEmpty ? nil : String(localized: "detached HEAD")) else { return "" }
-        var text = branch
-        if let current = currentBranch {
-            if current.ahead > 0 { text += "  ↑\(current.ahead)" }
-            if current.behind > 0 { text += "  ↓\(current.behind)" }
-        }
-        if git.roots.count > 1, let root = git.root { text = (root as NSString).lastPathComponent + " · " + text }
-        return text
     }
 
     @ViewBuilder private var banners: some View {
@@ -144,44 +106,64 @@ struct GitPanel: View {
         }
     }
 
-    // MARK: Toolbar
+    // MARK: Bar
 
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        if git.roots.count > 1 {
-            ToolbarItem(placement: .navigation) {
+    private var bar: some View {
+        HStack(spacing: 10) {
+            if git.roots.count > 1 {
                 Picker("Repository", selection: Binding(get: { git.root ?? "" }, set: { git.root = $0 })) {
                     ForEach(git.roots, id: \.self) { Text(verbatim: ($0 as NSString).lastPathComponent).tag($0) }
                 }
+                .labelsHidden()
+                .fixedSize()
                 .help("Repository")
             }
-        }
-        if let busy = git.busy {
-            ToolbarItem(placement: .primaryAction) {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text(verbatim: busy).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.triangle.branch").foregroundStyle(StudioColor.accent)
+                Text(verbatim: git.state.branch ?? (git.branches.isEmpty ? "" : String(localized: "detached HEAD"))).fontWeight(.semibold)
+                if let current = currentBranch {
+                    if current.ahead > 0 { Text(verbatim: "↑\(current.ahead)").foregroundStyle(StudioColor.success) }
+                    if current.behind > 0 { Text(verbatim: "↓\(current.behind)").foregroundStyle(StudioColor.accent) }
                 }
             }
-        }
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button { git.perform(String(localized: "Fetching…")) { try await $0.fetch() } } label: {
-                Label("Fetch", systemImage: "arrow.down.circle")
+            .font(.callout.monospacedDigit())
+            HStack(spacing: 4) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
+                TextField(showsStashes ? "Stash message" : "Message, author, hash", text: $search)
+                    .textFieldStyle(.plain)
+                if !search.isEmpty {
+                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Clear")
+                }
             }
-            .help("Fetch every remote and forget the branches they deleted")
-            .disabled(git.busy != nil)
-            Button { git.perform(String(localized: "Updating…")) { try await $0.update() } } label: {
-                Label("Update", systemImage: "arrow.triangle.2.circlepath")
+            .font(.callout)
+            .padding(.horizontal, 7)
+            .frame(width: 240, height: 24)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+            Spacer()
+            if let busy = git.busy {
+                ProgressView().controlSize(.small)
+                Text(verbatim: busy).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            .help("Update Project: rebase the branch on its upstream, local changes put aside and back")
-            .disabled(git.busy != nil)
-            Button { git.showPush(in: .gitWindow) } label: {
-                Label(currentBranch.map { $0.ahead > 0 ? String(localized: "Push \($0.ahead)") : String(localized: "Push") } ?? String(localized: "Push"),
-                      systemImage: "arrow.up.circle")
+            HStack(spacing: 2) {
+                Button { git.perform(String(localized: "Fetching…")) { try await $0.fetch() } } label: {
+                    Label("Fetch", systemImage: "arrow.down.circle")
+                }
+                .help("Fetch every remote and forget the branches they deleted")
+                Button { git.perform(String(localized: "Updating…")) { try await $0.update() } } label: {
+                    Label("Update", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .help("Update Project: rebase the branch on its upstream, local changes put aside and back")
+                Button { git.showsPush = true } label: {
+                    Label(currentBranch.map { $0.ahead > 0 ? String(localized: "Push \($0.ahead)") : String(localized: "Push") } ?? String(localized: "Push"),
+                          systemImage: "arrow.up.circle")
+                }
+                .help("Push: see the commits that go and send them")
+                .disabled(git.state.operation != nil)
             }
-            .help("Push: see the commits that go and send them")
-            .disabled(git.busy != nil || git.state.operation != nil)
-        }
-        ToolbarItem(placement: .primaryAction) {
+            .labelStyle(.titleAndIcon)
+            .buttonStyle(.accessoryBar)
             Menu {
                 Button("Stash Changes…", systemImage: "tray.and.arrow.down") { showsStash = true }
                 Button("Interactive Rebase…", systemImage: "list.number") { interactiveBase = git.defaultBranch ?? "" }
@@ -190,19 +172,24 @@ struct GitPanel: View {
                 Divider()
                 Button("Refresh", systemImage: "arrow.clockwise") { Task { await git.refresh() } }
             } label: {
-                Label("More", systemImage: "ellipsis.circle")
+                Image(systemName: "ellipsis.circle")
             }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
             .help("More: Stash, Interactive Rebase, Clean Up, Refresh")
-            .disabled(git.busy != nil)
-        }
-        ToolbarItem(placement: .primaryAction) {
-            Button { git.showCommit(in: .gitWindow) } label: { Label("Commit…", systemImage: "checkmark.seal") }
+            Button { git.showsCommit = true } label: { Label("Commit…", systemImage: "checkmark.seal") }
                 .labelStyle(.titleAndIcon)
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut("k", modifiers: [.command, .option])
                 .help("Commit: choose the files and hunks and write the message (⌥⌘K)")
-                .disabled(git.busy != nil || (git.state.operation != nil && git.state.operation != .merge))
+                .disabled(git.state.operation != nil && git.state.operation != .merge)
         }
+        .buttonStyle(.borderless)
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .disabled(git.busy != nil)
     }
 
     private var currentBranch: GitBranch? { git.branches.first(where: \.isCurrent) }
@@ -352,7 +339,7 @@ struct GitPanel: View {
         }
         if branch.isCurrent {
             Divider()
-            Button("Push…") { git.showPush(in: .gitWindow) }
+            Button("Push…") { git.showsPush = true }
         }
         Divider()
         if !branch.isRemote {

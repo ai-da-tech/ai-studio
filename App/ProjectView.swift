@@ -14,7 +14,6 @@ import SwiftUI
 /// tabs in the middle, the project's files or setup on the right. One bar on top carries the tabs and the
 /// project's actions; the files panel can be hidden, and the split is remembered.
 struct ProjectView: View {
-    @Environment(\.openWindow) private var openWindow
     let project: Project
     let projects: ProjectList
     let workspace: TaskWorkspace
@@ -34,9 +33,10 @@ struct ProjectView: View {
     @State private var activeTab = Tab.tasks
     /// Agents (the task board and the chat with agents) or Editor (files, runs and the debugger); per project.
     @State private var mode = Mode.agents
+    @State private var modeBeforeGit = Mode.agents
 
     enum Mode: String, CaseIterable {
-        case agents, editor
+        case agents, editor, git
         static func key(_ project: Project.ID) -> String { "ProjectMode.\(project.uuidString)" }
     }
     @State private var treeSelection: URL?
@@ -72,11 +72,11 @@ struct ProjectView: View {
                 }
             SandboxApprovalBar(watch: workspace.network) { showsNetwork = true }
             Rectangle().fill(.clear).frame(height: 0)
-                .sheet(isPresented: Binding(get: { workspace.git.showsCommit && workspace.git.sheetPlace == .project }, set: { workspace.git.showsCommit = $0 })) {
+                .sheet(isPresented: Binding(get: { workspace.git.showsCommit }, set: { workspace.git.showsCommit = $0 })) {
                     CommitSheet(git: workspace.git, done: { workspace.git.showsCommit = false }, push: { workspace.git.pushAfterCommit() })
                 }
             Rectangle().fill(.clear).frame(height: 0)
-                .sheet(isPresented: Binding(get: { workspace.git.showsPush && workspace.git.sheetPlace == .project }, set: { workspace.git.showsPush = $0 })) {
+                .sheet(isPresented: Binding(get: { workspace.git.showsPush }, set: { workspace.git.showsPush = $0 })) {
                     PushSheet(git: workspace.git) { workspace.git.showsPush = false }
                 }
             Rectangle().fill(.clear).frame(height: 0)
@@ -110,16 +110,13 @@ struct ProjectView: View {
             #if DEBUG
             // `-StudioMode editor` opens in that mode, for screenshots.
             if let forced = UserDefaults.standard.string(forKey: "StudioMode").flatMap(Mode.init) { mode = forced }
-            // `-StudioGit YES` opens the Git window.
-            if UserDefaults.standard.bool(forKey: "StudioGit") { openGit() }
+            // `-StudioGit YES` opens the Git page.
+            if UserDefaults.standard.bool(forKey: "StudioGit") { mode = .git }
             // `-StudioNetwork YES` opens the sandbox's network window.
             if UserDefaults.standard.bool(forKey: "StudioNetwork") { showsNetwork = true }
             #endif
         }
         .onChange(of: project.id) { mode = .agents }
-        // The Git window follows the project shown here.
-        .onAppear(perform: targetGit)
-        .onChange(of: project.id, targetGit)
         .onChange(of: mode) { _, mode in
             UserDefaults.standard.set(mode.rawValue, forKey: Mode.key(project.id))
             // The Editor has no tasks tab: show an open file if there is one.
@@ -181,6 +178,8 @@ struct ProjectView: View {
         .onChange(of: taskID) { if layout != .ide { activeTab = .tasks } }
         // In Tasks | Code a file or a diff opened from anywhere shows on the Code side.
         .onChange(of: activeTab) { _, tab in
+            // A file opened from the Git page or the Tasks side shows in the code.
+            if mode == .git, tab != .tasks { mode = layout == .modes ? .editor : modeBeforeGit }
             if layout == .modes, tab != .tasks, mode == .agents { mode = .editor }
         }
         .onChange(of: workspace.changes.shown?.file.path) { _, path in
@@ -244,15 +243,14 @@ struct ProjectView: View {
             : Text("Save changes to \(closing.count) files?")
     }
 
-    private func targetGit() {
-        GitWindowTarget.shared.show(workspace.git, project: project.name) { title, details in
-            if let task = workspace.create(title: title, details: details) { taskID = task.id }
+    /// ⌘9: the Git page, or back to where the project was.
+    private func toggleGit() {
+        if mode == .git {
+            mode = modeBeforeGit
+        } else {
+            modeBeforeGit = mode
+            mode = .git
         }
-    }
-
-    private func openGit() {
-        targetGit()
-        openWindow(id: "git")
     }
 
     private func forceClose(_ url: URL) {
@@ -469,7 +467,7 @@ struct ProjectView: View {
 
     /// The tab bar shows in every layout but the Tasks side of Tasks | Code.
     private var showsTabBar: Bool {
-        layout != .modes || mode == .editor
+        mode != .git && (layout != .modes || mode == .editor) && (showsTasksTab || !files.urls.isEmpty || workspace.changes.shown != nil)
     }
 
     /// The first tab: the task or the board in One Bar, the board in IDE; Tasks | Code keeps tasks to its Tasks side.
@@ -478,6 +476,19 @@ struct ProjectView: View {
     }
 
     @ViewBuilder private var layoutBody: some View {
+        if mode == .git {
+            GitPanel(git: workspace.git) { title, details in
+                if let task = workspace.create(title: title, details: details) {
+                    taskID = task.id
+                    mode = .agents
+                }
+            }
+        } else {
+            projectLayout
+        }
+    }
+
+    @ViewBuilder private var projectLayout: some View {
         switch layout {
         case .unified:
             if showsPanel {
@@ -506,7 +517,7 @@ struct ProjectView: View {
 
     /// The editor with the runs under it, and the chosen task's chat beside it.
     @ViewBuilder private var codeWithChat: some View {
-        if showsChat {
+        if showsChat, chosenTask != nil {
             RememberedSplit(storageKey: "ProjectChatFraction", minLeading: 360, minTrailing: 300, defaultFraction: 0.34) {
                 centerWithRuns
             } trailing: {
@@ -519,8 +530,8 @@ struct ProjectView: View {
 
     private var chosenTask: ProjectTask? { taskID.flatMap(workspace.task) }
 
-    /// The chosen task's chat beside the code. Tasks are chosen in one place — the sidebar or the board — so
-    /// without one this column starts a new task instead of listing them again.
+    /// The chosen task's chat beside the code. Tasks are made and chosen in one place — Tasks — so without a
+    /// task chosen the column isn't there.
     private var chatColumn: some View {
         VStack(spacing: 0) {
             if let task = chosenTask {
@@ -538,10 +549,6 @@ struct ProjectView: View {
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 TaskDetail(task: task, workspace: workspace, open: { taskID = $0 })
                     .id(task.id)
-            } else {
-                QuickTaskComposer(hasTasks: !workspace.tasks.isEmpty) { title, details in
-                    if let task = workspace.create(title: title, details: details) { taskID = task.id }
-                }
             }
         }
         .frame(maxHeight: .infinity)
@@ -566,10 +573,14 @@ struct ProjectView: View {
                     Picker("View", selection: $mode) {
                         Text("Tasks").tag(Mode.agents)
                         Text("Code").tag(Mode.editor)
+                        Text("Git").tag(Mode.git)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .fixedSize()
+                    .background {
+                        Button("Git", action: toggleGit).keyboardShortcut("9", modifiers: .command).hidden()
+                    }
                 }
             }
         }
@@ -601,13 +612,16 @@ struct ProjectView: View {
                     .keyboardShortcut("`", modifiers: .control)
                     .help("Terminal (⌃`)")
                     .accessibilityLabel("Terminal")
-                    Button(action: openGit) {
-                        Image(systemName: "arrow.triangle.branch")
-                            .foregroundStyle(.secondary)
+                    // Tasks | Code | Git has Git in its switch; the other layouts have this button. ⌘9 works in all.
+                    if layout != .modes {
+                        Button(action: toggleGit) {
+                            Image(systemName: "arrow.triangle.branch")
+                                .foregroundStyle(mode == .git ? StudioColor.accent : .secondary)
+                        }
+                        .keyboardShortcut("9", modifiers: .command)
+                        .help("Git: the log, branches, commit and push (⌘9)")
+                        .accessibilityLabel("Git")
                     }
-                    .keyboardShortcut("9", modifiers: .command)
-                    .help("Git: the log, branches, commit and push, in a window of its own (⌘9)")
-                    .accessibilityLabel("Git")
                     Button(action: edit) {
                         Image(systemName: "slider.horizontal.3")
                     }
@@ -646,7 +660,7 @@ struct ProjectView: View {
                     .keyboardShortcut("j")
                     .help("Show or hide the bottom panel: runs, debugger and terminal (⌘J)")
                     .accessibilityLabel("Bottom panel")
-                    if layout == .ide || (layout == .modes && mode == .editor) {
+                    if chosenTask != nil, layout == .ide || (layout == .modes && mode == .editor) {
                         Button {
                             withAnimation(.snappy) { showsChat.toggle() }
                         } label: {
@@ -704,7 +718,7 @@ struct ProjectView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             case .changes:
-                ChangesPanel(changes: workspace.changes) { workspace.git.showCommit(in: .project) }
+                ChangesPanel(changes: workspace.changes) { workspace.git.showsCommit = true }
                     .onAppear { workspace.changes.refresh() }
             case .project:
                 ScrollView {
@@ -1210,7 +1224,7 @@ private struct EditorHome: View {
                 .foregroundStyle(.tertiary)
             Text(hasFiles ? "Pick a file’s tab above" : "Open a file from the tree")
                 .font(.title3.weight(.semibold))
-            Text("Run, debug and profile from the bar over a file; tasks and agents are in the Agents mode.")
+            Text("Run, debug and profile from the bar over a file; tasks and their agents are in Tasks, history and branches in Git.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 380)
@@ -1249,46 +1263,5 @@ private struct ProjectTitle: View {
         case .ssh: .orange
         case .sandbox, .container: StudioColor.accent
         }
-    }
-}
-
-/// A new task started where the code is: its first line is the title, the rest what it is about.
-private struct QuickTaskComposer: View {
-    let hasTasks: Bool
-    let start: (String, String) -> Void
-    @State private var text = ""
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Spacer()
-            Text("New Task").font(.headline)
-            Text(hasTasks ? "Pick a task in the sidebar or on the board to talk about it here, or start one." : "A task’s chat with its agents shows here.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            TextField("What should the agents do?", text: $text, axis: .vertical)
-                .lineLimit(3...10)
-                .textFieldStyle(.plain)
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius: 8).fill(StudioColor.hairline.opacity(0.35)))
-                .focused($focused)
-            HStack {
-                Text("⌘↩ to start").font(.caption).foregroundStyle(.tertiary)
-                Spacer()
-                Button("Start Task", action: send)
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            Spacer()
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func send() {
-        let lines = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
-        guard let first = lines.first.map({ String($0).trimmingCharacters(in: .whitespaces) }), !first.isEmpty else { return }
-        start(first, lines.count > 1 ? String(lines[1]).trimmingCharacters(in: .whitespacesAndNewlines) : "")
-        text = ""
     }
 }

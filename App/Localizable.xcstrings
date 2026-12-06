@@ -7755,16 +7755,6 @@
         }
       }
     },
-    "Run, debug and profile from the bar over a file; tasks and agents are in the Agents mode.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Запуск, отладка и профилирование — с панели над файлом; задачи и агенты — в режиме «Агенты»."
-          }
-        }
-      }
-    },
     "Subtask of %@": {
       "localizations": {
         "ru": {
@@ -15278,26 +15268,6 @@
         }
       }
     },
-    "No Project": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Нет проекта"
-          }
-        }
-      }
-    },
-    "Open a project in AI Studio, then Git (⌘9).": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Откройте проект в AI Studio, затем Git (⌘9)."
-          }
-        }
-      }
-    },
     "HEAD": {
       "localizations": {
         "ru": {
@@ -15358,16 +15328,6 @@
         }
       }
     },
-    "Git: the log, branches, commit and push, in a window of its own (⌘9)": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git: лог, ветки, коммит и push — в отдельном окне (⌘9)"
-          }
-        }
-      }
-    },
     "Subject": {
       "localizations": {
         "ru": {
@@ -15384,6 +15344,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Хеш"
+          }
+        }
+      }
+    },
+    "Run, debug and profile from the bar over a file; tasks and their agents are in Tasks, history and branches in Git.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск, отладка и профилирование — с панели над файлом; задачи и их агенты — в «Задачах», история и ветки — в Git."
+          }
+        }
+      }
+    },
+    "Git: the log, branches, commit and push (⌘9)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git: лог, ветки, коммит и push (⌘9)"
           }
         }
       }
