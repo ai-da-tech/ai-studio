@@ -218,9 +218,10 @@ final class AgentSession {
                     onUsage: { subagentSink.yield(.usage($0)) }
                 ))
             }
+            let profileID = profile.id
             Task {
                 for await event in subagentEvents {
-                    if case .usage(let usage) = event { onUsage(profile.id, provider, model, usage) } else { turns[index].transcript.apply(event) }
+                    if case .usage(let usage) = event { onUsage(profileID, provider, model, usage) } else { turns[index].transcript.apply(event) }
                 }
             }
             defer { subagentSink.finish() }
