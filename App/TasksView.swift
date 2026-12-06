@@ -711,7 +711,7 @@ struct NewTaskSheet: View {
                     }
                     TextEditor(text: $details)
                         .font(.body)
-                        .frame(minHeight: 120)
+                        .frame(minHeight: 200)
                         .scrollContentBackground(.hidden)
                         .padding(4)
                         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
@@ -762,7 +762,7 @@ struct NewTaskSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 560, height: 520)
+        .frame(minWidth: 780, idealWidth: 820, minHeight: 600, idealHeight: 660)
         .fileImporter(isPresented: $choosesFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { add(urls) }
         }

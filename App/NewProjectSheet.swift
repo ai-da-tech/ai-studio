@@ -79,7 +79,7 @@ struct NewProjectSheet: View {
             Divider()
             footer
         }
-        .frame(width: 600, height: 660)
+        .frame(minWidth: 780, idealWidth: 820, minHeight: 700, idealHeight: 760)
         .disabled(progress != nil)
     }
 
