@@ -17137,6 +17137,56 @@
           }
         }
       }
+    },
+    "Glossary…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Глоссарий…"
+          }
+        }
+      }
+    },
+    "Glossary": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Глоссарий"
+          }
+        }
+      }
+    },
+    "Names and words recognition should know, and how they come out wrong": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена и слова, которые распознавание должно знать, и как они слышатся неверно"
+          }
+        }
+      }
+    },
+    "Names, products and words of your calls that speech recognition doesn’t know, one a line; it hears them more readily. After a colon, how one comes out wrong, separated by commas: that is put right in the transcript. Lines starting with # are notes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена, продукты и слова ваших звонков, которых не знает распознавание речи, по одному в строке, — их оно услышит охотнее. После двоеточия через запятую — как слово слышится неверно: в расшифровке это исправится. Строки с # — заметки."
+          }
+        }
+      }
+    },
+    "%lld terms": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Терминов: %lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

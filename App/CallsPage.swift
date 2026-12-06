@@ -42,6 +42,7 @@ struct CallsPage: View {
 /// Start and stop, the language and whether the others are heard.
 private struct RecordBar: View {
     @Bindable var calls: CallRecorder
+    @State private var editsGlossary = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -72,6 +73,8 @@ private struct RecordBar: View {
                 }
                 .fixedSize()
                 .help("The others are what this Mac plays — the call app or a browser tab. It needs Screen & System Audio Recording permission.")
+                Button("Glossary…") { editsGlossary = true }
+                    .help("Names and words recognition should know, and how they come out wrong")
                 if let error = calls.errorMessage {
                     Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure).lineLimit(2)
                 }
@@ -85,6 +88,37 @@ private struct RecordBar: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+        .sheet(isPresented: $editsGlossary) { GlossaryEditor(calls: calls) }
+    }
+}
+
+/// The calls' glossary: a term a line, and after a colon how it comes out wrong.
+private struct GlossaryEditor: View {
+    @Bindable var calls: CallRecorder
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Glossary").font(.title3.weight(.semibold))
+            Text("Names, products and words of your calls that speech recognition doesn’t know, one a line; it hears them more readily. After a colon, how one comes out wrong, separated by commas: that is put right in the transcript. Lines starting with # are notes.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextEditor(text: $calls.glossaryText)
+                .font(.body.monospaced())
+                .frame(minHeight: 220)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(StudioColor.hairline))
+            Text(verbatim: "Kubernetes: кубер нетис, кубернетис\nai-da: айда")
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+            HStack {
+                Text("\(calls.glossary.terms.count) terms").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 520)
     }
 }
 

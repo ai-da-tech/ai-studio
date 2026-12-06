@@ -42,7 +42,8 @@ public final class StreamTranscriber: Sendable {
     private let results: Task<Void, Never>
 
     /// Prepares the analyzer for `locale`, downloading its model when it isn't on this Mac yet.
-    public static func make(speaker: Speaker, locale: Locale) async throws -> StreamTranscriber {
+    /// `terms` — the glossary's — are heard more readily.
+    public static func make(speaker: Speaker, locale: Locale, terms: [String] = []) async throws -> StreamTranscriber {
         let module: any SpeechModule
         let found: Locale
         if let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) {
@@ -61,10 +62,10 @@ public final class StreamTranscriber: Sendable {
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else {
             throw TranscriptionError("Speech recognition has no audio format for \(found.identifier).")
         }
-        return try await StreamTranscriber(speaker: speaker, locale: found, module: module, format: format)
+        return try await StreamTranscriber(speaker: speaker, locale: found, module: module, format: format, terms: terms)
     }
 
-    private init(speaker: Speaker, locale: Locale, module: any SpeechModule, format: AVAudioFormat) async throws {
+    private init(speaker: Speaker, locale: Locale, module: any SpeechModule, format: AVAudioFormat, terms: [String]) async throws {
         self.speaker = speaker
         self.locale = locale
         self.format = format
@@ -74,6 +75,11 @@ public final class StreamTranscriber: Sendable {
         self.output = output
         self.heard = heard
         analyzer = SpeechAnalyzer(modules: [module])
+        if !terms.isEmpty {
+            let context = AnalysisContext()
+            context.contextualStrings[.general] = terms
+            try await analyzer.setContext(context)
+        }
         try await analyzer.prepareToAnalyze(in: format)
         try await analyzer.start(inputSequence: inputs)
         results = Task {

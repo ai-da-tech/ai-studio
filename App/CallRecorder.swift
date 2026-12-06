@@ -37,6 +37,15 @@ final class CallRecorder {
         didSet { UserDefaults.standard.set(withSystemAudio, forKey: "calls.systemAudio") }
     }
 
+    /// The words of the user's calls recognition doesn't know, one a line, with how they come out wrong.
+    var glossaryText: String {
+        didSet {
+            UserDefaults.standard.set(glossaryText, forKey: "calls.glossary")
+            glossary = Glossary(glossaryText)
+        }
+    }
+    private(set) var glossary: Glossary
+
     /// The languages offered first; Speech on this Mac knows many more.
     static let languages = ["ru_RU", "en_US", "uk_UA", "de_DE", "fr_FR", "es_ES", "it_IT", "pl_PL", "pt_BR", "zh_CN", "ja_JP"]
 
@@ -50,6 +59,8 @@ final class CallRecorder {
         let fallback = Self.languages.first { $0.hasPrefix(preferred?.language.languageCode?.identifier ?? "en") } ?? "en_US"
         language = UserDefaults.standard.string(forKey: "calls.language") ?? fallback
         withSystemAudio = UserDefaults.standard.object(forKey: "calls.systemAudio") as? Bool ?? true
+        glossaryText = UserDefaults.standard.string(forKey: "calls.glossary") ?? ""
+        glossary = Glossary(UserDefaults.standard.string(forKey: "calls.glossary") ?? "")
         guard let store else { return }
         _ = try? store.closeUnfinished()
         Task { [weak self] in
@@ -81,7 +92,8 @@ final class CallRecorder {
         let meeting = Meeting(title: Self.title(), locale: language)
         Task {
             do {
-                let session = try await CallSession.start(locale: Locale(identifier: language), source: withSystemAudio ? .microphoneAndSystem : .microphone)
+                let session = try await CallSession.start(locale: Locale(identifier: language), source: withSystemAudio ? .microphoneAndSystem : .microphone,
+                                                         glossary: glossary)
                 try store.add(meeting)
                 self.session = session
                 current = meeting
@@ -104,9 +116,9 @@ final class CallRecorder {
         if heard.isFinal {
             live[heard.speaker] = nil
             guard !heard.text.isEmpty else { return }
-            try? store?.append(MeetingLine(meetingID: meeting, speaker: heard.speaker.rawValue, text: heard.text, start: heard.start, end: heard.end))
+            try? store?.append(MeetingLine(meetingID: meeting, speaker: heard.speaker.rawValue, text: glossary.apply(to: heard.text), start: heard.start, end: heard.end))
         } else {
-            live[heard.speaker] = heard.text
+            live[heard.speaker] = glossary.apply(to: heard.text)
         }
     }
 

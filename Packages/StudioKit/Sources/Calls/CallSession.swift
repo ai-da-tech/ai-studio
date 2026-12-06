@@ -25,12 +25,13 @@ public final class CallSession: Sendable {
     private let merge: Task<Void, Never>
 
     /// Asks for the microphone (and, with the system's sound, for recording the screen) the first time.
-    public static func start(locale: Locale, source: Source) async throws -> CallSession {
+    /// The glossary's terms are heard more readily.
+    public static func start(locale: Locale, source: Source, glossary: Glossary = Glossary("")) async throws -> CallSession {
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
             throw TranscriptionError("Allow AI Studio to use the microphone in System Settings → Privacy & Security.")
         }
-        let me = try await StreamTranscriber.make(speaker: .me, locale: locale)
-        let others = source == .microphoneAndSystem ? try await StreamTranscriber.make(speaker: .others, locale: locale) : nil
+        let me = try await StreamTranscriber.make(speaker: .me, locale: locale, terms: glossary.terms)
+        let others = source == .microphoneAndSystem ? try await StreamTranscriber.make(speaker: .others, locale: locale, terms: glossary.terms) : nil
         return try await CallSession(me: me, others: others)
     }
 

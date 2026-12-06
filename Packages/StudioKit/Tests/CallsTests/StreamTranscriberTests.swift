@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 /// Speech that `say` makes, read back through the transcriber in chunks as a microphone gives them.
-private func transcribe(_ text: String, voice: String, locale: String) async throws -> String {
+private func transcribe(_ text: String, voice: String, locale: String, terms: [String] = []) async throws -> String {
     let file = FileManager.default.temporaryDirectory.appending(path: "speech-\(UUID().uuidString).aiff")
     defer { try? FileManager.default.removeItem(at: file) }
     let say = Process()
@@ -13,7 +13,7 @@ private func transcribe(_ text: String, voice: String, locale: String) async thr
     try say.run()
     say.waitUntilExit()
 
-    let transcriber = try await StreamTranscriber.make(speaker: .others, locale: Locale(identifier: locale))
+    let transcriber = try await StreamTranscriber.make(speaker: .others, locale: Locale(identifier: locale), terms: terms)
     let collected = Task {
         var final: [String] = []
         for await heard in transcriber.heard where heard.isFinal && !heard.text.isEmpty { final.append(heard.text) }
@@ -45,5 +45,31 @@ private func words(_ text: String) -> Set<String> {
     func russianSpeechBecomesText() async throws {
         let text = try await transcribe("Релиз готов. Проверьте, пожалуйста, изменения до пятницы.", voice: "Milena", locale: "ru-RU")
         #expect(words(text).isSuperset(of: ["релиз", "готов", "пятницы"]), "\(text)")
+    }
+
+    /// The glossary's terms go to the analyzer, which still hears the rest.
+    @Test(.timeLimit(.minutes(5)))
+    func aGlossaryIsTaken() async throws {
+        let text = try await transcribe("Релиз готов. Проверьте, пожалуйста, изменения до пятницы.", voice: "Milena", locale: "ru-RU", terms: ["Kubernetes", "ai-da"])
+        #expect(words(text).isSuperset(of: ["релиз", "готов"]), "\(text)")
+    }
+}
+
+@Suite struct GlossaryTests {
+    @Test func termsAndCorrections() {
+        let glossary = Glossary("""
+            # products
+            Kubernetes: кубер нетис, кубернетис
+            AI Studio
+            Kubernetes
+            ai-da: айда, ай да
+
+            """)
+        #expect(glossary.terms == ["Kubernetes", "AI Studio", "ai-da"])
+        #expect(glossary.apply(to: "Разверни в Кубер Нетис, айда!") == "Разверни в Kubernetes, ai-da!")
+        // Whole words only: a correction inside a word is left alone.
+        #expect(glossary.apply(to: "найдаля") == "найдаля")
+        #expect(glossary.apply(to: "ай да молодец") == "ai-da молодец")
+        #expect(Glossary("").isEmpty && Glossary("\n# only a comment").isEmpty)
     }
 }
