@@ -39,11 +39,14 @@ public final class StreamTranscriber: Sendable {
     private let input: AsyncStream<AnalyzerInput>.Continuation
     private let output: AsyncStream<HeardText>.Continuation
     private let converter = Mutex<AVAudioConverter?>(nil)
+    /// Where what is heard is kept, when it is.
+    private let file: Mutex<FileBox?>
     private let results: Task<Void, Never>
 
     /// Prepares the analyzer for `locale`, downloading its model when it isn't on this Mac yet.
     /// `terms` — the glossary's — are heard more readily.
-    public static func make(speaker: Speaker, locale: Locale, terms: [String] = []) async throws -> StreamTranscriber {
+    /// With `recording`, what it hears is also kept there as AAC, in the analyzer's format (small: speech quality).
+    public static func make(speaker: Speaker, locale: Locale, terms: [String] = [], recording: URL? = nil) async throws -> StreamTranscriber {
         let module: any SpeechModule
         let found: Locale
         if let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) {
@@ -62,13 +65,21 @@ public final class StreamTranscriber: Sendable {
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else {
             throw TranscriptionError("Speech recognition has no audio format for \(found.identifier).")
         }
-        return try await StreamTranscriber(speaker: speaker, locale: found, module: module, format: format, terms: terms)
+        return try await StreamTranscriber(speaker: speaker, locale: found, module: module, format: format, terms: terms, recording: recording)
     }
 
-    private init(speaker: Speaker, locale: Locale, module: any SpeechModule, format: AVAudioFormat, terms: [String]) async throws {
+    private init(speaker: Speaker, locale: Locale, module: any SpeechModule, format: AVAudioFormat, terms: [String], recording: URL?) async throws {
         self.speaker = speaker
         self.locale = locale
         self.format = format
+        if let recording {
+            try FileManager.default.createDirectory(at: recording.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: format.sampleRate,
+                                           AVNumberOfChannelsKey: format.channelCount, AVEncoderBitRateKey: 32_000]
+            file = Mutex(FileBox(try AVAudioFile(forWriting: recording, settings: settings, commonFormat: format.commonFormat, interleaved: format.isInterleaved)))
+        } else {
+            file = Mutex(nil)
+        }
         let (inputs, input) = AsyncStream.makeStream(of: AnalyzerInput.self)
         let (heard, output) = AsyncStream.makeStream(of: HeardText.self)
         self.input = input
@@ -110,6 +121,7 @@ public final class StreamTranscriber: Sendable {
     /// Feeds audio, as a microphone tap or a capture stream delivers it.
     public func append(_ buffer: AVAudioPCMBuffer) {
         guard let converted = convert(buffer) else { return }
+        file.withLock { try? $0?.file.write(from: converted) }
         input.yield(AnalyzerInput(buffer: converted))
     }
 
@@ -141,7 +153,17 @@ public final class StreamTranscriber: Sendable {
     /// Ends the stream: what is still being heard is finalized, then `heard` ends.
     public func finish() async {
         input.finish()
+        file.withLock { box in
+            box?.file.close()
+            box = nil
+        }
         try? await analyzer.finalizeAndFinishThroughEndOfInput()
         await results.value
     }
+}
+
+/// An audio file being written, handed between threads under a lock.
+private final class FileBox: @unchecked Sendable {
+    let file: AVAudioFile
+    init(_ file: AVAudioFile) { self.file = file }
 }

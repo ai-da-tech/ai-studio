@@ -26,12 +26,15 @@ public final class CallSession: Sendable {
 
     /// Asks for the microphone (and, with the system's sound, for recording the screen) the first time.
     /// The glossary's terms are heard more readily.
-    public static func start(locale: Locale, source: Source, glossary: Glossary = Glossary("")) async throws -> CallSession {
+    /// With `recordings`, each side's sound is kept there too, as `me.m4a` and `others.m4a`.
+    public static func start(locale: Locale, source: Source, glossary: Glossary = Glossary(""), recordings: URL? = nil) async throws -> CallSession {
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
             throw TranscriptionError("Allow AI Studio to use the microphone in System Settings → Privacy & Security.")
         }
-        let me = try await StreamTranscriber.make(speaker: .me, locale: locale, terms: glossary.terms)
-        let others = source == .microphoneAndSystem ? try await StreamTranscriber.make(speaker: .others, locale: locale, terms: glossary.terms) : nil
+        let me = try await StreamTranscriber.make(speaker: .me, locale: locale, terms: glossary.terms,
+                                                   recording: recordings?.appending(path: "me.m4a"))
+        let others = source == .microphoneAndSystem ? try await StreamTranscriber.make(speaker: .others, locale: locale, terms: glossary.terms,
+                                                                                                  recording: recordings?.appending(path: "others.m4a")) : nil
         return try await CallSession(me: me, others: others)
     }
 

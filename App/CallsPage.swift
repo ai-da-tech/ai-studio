@@ -1,3 +1,5 @@
+import AVFoundation
+import AppKit
 import Calls
 import Store
 import StudioArt
@@ -73,6 +75,9 @@ private struct RecordBar: View {
                 }
                 .fixedSize()
                 .help("The others are what this Mac plays — the call app or a browser tab. It needs Screen & System Audio Recording permission.")
+                Toggle("Keep the Audio", isOn: $calls.keepsAudio)
+                    .toggleStyle(.checkbox)
+                    .help("Keep each side's sound with the meeting on this Mac, to listen to again")
                 Button("Glossary…") { editsGlossary = true }
                     .help("Names and words recognition should know, and how they come out wrong")
                 if let error = calls.errorMessage {
@@ -170,6 +175,48 @@ private struct MeetingList: View {
 }
 
 /// One meeting: its summary, then what was said, with what is being said now at the end.
+/// A meeting's kept sound: each side played on its own, and its files in Finder.
+private struct MeetingAudio: View {
+    let id: Meeting.ID
+    @State private var player: AVAudioPlayer?
+    @State private var playing: Speaker?
+
+    var body: some View {
+        let audio = CallRecorder.audio(of: id)
+        if !audio.isEmpty {
+            HStack(spacing: 10) {
+                Text("Audio").font(.headline)
+                ForEach(audio, id: \.0) { speaker, file in
+                    Button(speaker == .me ? "Me" : "Others", systemImage: playing == speaker ? "pause.fill" : "play.fill") { toggle(speaker, file) }
+                        .controlSize(.small)
+                }
+                Spacer()
+                Button("Show in Finder", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting(audio.map(\.1)) }
+                    .controlSize(.small)
+            }
+            .onDisappear { player?.stop() }
+            // Back to Play once the side has played to its end.
+            .task(id: playing) {
+                guard let player, playing != nil else { return }
+                while player.isPlaying { try? await Task.sleep(for: .milliseconds(300)) }
+                if !Task.isCancelled { playing = nil }
+            }
+        }
+    }
+
+    private func toggle(_ speaker: Speaker, _ file: URL) {
+        if playing == speaker {
+            player?.stop()
+            playing = nil
+            return
+        }
+        player?.stop()
+        player = try? AVAudioPlayer(contentsOf: file)
+        player?.play()
+        playing = player == nil ? nil : speaker
+    }
+}
+
 private struct MeetingDetail: View {
     let meeting: Meeting
     let calls: CallRecorder
@@ -187,6 +234,7 @@ private struct MeetingDetail: View {
                         .font(.title2.weight(.semibold))
                         .onSubmit { calls.rename(meeting, to: title) }
                     summary
+                    if !isCurrent { MeetingAudio(id: meeting.id) }
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Transcript").font(.headline)
                         if lines.isEmpty && !isCurrent {

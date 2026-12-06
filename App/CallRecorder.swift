@@ -45,6 +45,23 @@ final class CallRecorder {
         }
     }
     private(set) var glossary: Glossary
+    /// Whether each side's sound is kept with the meeting, beside its transcript; off unless the user turns it on.
+    var keepsAudio: Bool {
+        didSet { UserDefaults.standard.set(keepsAudio, forKey: "calls.keepAudio") }
+    }
+
+    /// Where a meeting's sound is kept: `me.m4a` and `others.m4a`, in AI Studio's own folder.
+    static func recordings(of id: Meeting.ID) -> URL {
+        URL.applicationSupportDirectory.appending(path: "AI Studio/Recordings/\(id.uuidString)", directoryHint: .isDirectory)
+    }
+
+    /// The meeting's kept sound, each side that has some.
+    static func audio(of id: Meeting.ID) -> [(Speaker, URL)] {
+        Speaker.allCases.compactMap { speaker in
+            let file = recordings(of: id).appending(path: "\(speaker.rawValue).m4a")
+            return FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) ? (speaker, file) : nil
+        }
+    }
 
     /// The languages offered first; Speech on this Mac knows many more.
     static let languages = ["ru_RU", "en_US", "uk_UA", "de_DE", "fr_FR", "es_ES", "it_IT", "pl_PL", "pt_BR", "zh_CN", "ja_JP"]
@@ -61,6 +78,7 @@ final class CallRecorder {
         withSystemAudio = UserDefaults.standard.object(forKey: "calls.systemAudio") as? Bool ?? true
         glossaryText = UserDefaults.standard.string(forKey: "calls.glossary") ?? ""
         glossary = Glossary(UserDefaults.standard.string(forKey: "calls.glossary") ?? "")
+        keepsAudio = UserDefaults.standard.bool(forKey: "calls.keepAudio")
         guard let store else { return }
         _ = try? store.closeUnfinished()
         Task { [weak self] in
@@ -93,7 +111,7 @@ final class CallRecorder {
         Task {
             do {
                 let session = try await CallSession.start(locale: Locale(identifier: language), source: withSystemAudio ? .microphoneAndSystem : .microphone,
-                                                         glossary: glossary)
+                                                         glossary: glossary, recordings: keepsAudio ? Self.recordings(of: meeting.id) : nil)
                 try store.add(meeting)
                 self.session = session
                 current = meeting
@@ -150,6 +168,7 @@ final class CallRecorder {
     func remove(_ meeting: Meeting) {
         guard meeting.id != current?.id else { return }
         try? store?.remove(meeting.id)
+        try? FileManager.default.removeItem(at: Self.recordings(of: meeting.id))
         MeetingSpotlight.remove(meeting.id)
         if selected == meeting.id { selected = nil }
     }

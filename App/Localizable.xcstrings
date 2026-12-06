@@ -17187,6 +17187,36 @@
           }
         }
       }
+    },
+    "Keep the Audio": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранять звук"
+          }
+        }
+      }
+    },
+    "Keep each side's sound with the meeting on this Mac, to listen to again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранять звук каждой стороны вместе со встречей на этом Mac, чтобы переслушать"
+          }
+        }
+      }
+    },
+    "Audio": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Звук"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
