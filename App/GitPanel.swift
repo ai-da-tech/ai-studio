@@ -18,6 +18,7 @@ struct GitPanel: View {
     @State private var conflictPath: String?
     @State private var naming: Naming?
     @State private var showsStash = false
+    @State private var showsBranchAcross = false
     @AppStorage("GitTagsExpanded") private var tagsExpanded = false
     @AppStorage("GitRemotesExpanded") private var remotesExpanded = true
     @AppStorage("GitRepositoriesExpanded") private var repositoriesExpanded = true
@@ -70,8 +71,11 @@ struct GitPanel: View {
             guard !git.log.isEmpty else { return }
             if UserDefaults.standard.bool(forKey: "StudioGitPush") { git.showsPush = true }
             if UserDefaults.standard.bool(forKey: "StudioGitCommitWindow") { git.showsCommit = true }
+            // `-StudioBranchAcross <name>` opens Branch in Repositories with the name.
+            if UserDefaults.standard.string(forKey: "StudioBranchAcross") != nil { showsBranchAcross = true }
         }
         #endif
+        .sheet(isPresented: $showsBranchAcross) { BranchAcrossSheet(git: git) { showsBranchAcross = false } }
         .sheet(isPresented: $showsStash) { StashChangesSheet(git: git) { showsStash = false } }
         .sheet(isPresented: $showsCleanUp) { CleanUpSheet(git: git) { showsCleanUp = false } }
         .sheet(item: Binding(get: { interactiveBase.map(Identified.init) }, set: { interactiveBase = $0?.value })) { base in
@@ -175,6 +179,7 @@ struct GitPanel: View {
                     Button("Fetch All Repositories", systemImage: "arrow.down.circle") {
                         git.performAll({ String(localized: "Fetching \($0) of \($1)…") }) { try await $0.fetch() }
                     }
+                    Button("Branch in Repositories…", systemImage: "arrow.triangle.branch") { showsBranchAcross = true }
                     Button("Update All Repositories", systemImage: "arrow.triangle.2.circlepath") {
                         // A repository on a detached HEAD or a branch tracking nothing has nothing to update from.
                         git.performAll({ String(localized: "Updating \($0) of \($1)…") }, skips: { $0?.branch == nil || $0?.hasUpstream == false }) {
@@ -310,19 +315,18 @@ struct GitPanel: View {
             Image(systemName: isShown ? "shippingbox.fill" : "shippingbox")
                 .foregroundStyle(isShown ? StudioColor.accent : .secondary)
                 .frame(width: 16)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: (root as NSString).lastPathComponent)
-                    .fontWeight(isShown ? .semibold : .regular)
-                    .lineLimit(1)
-                if let summary {
-                    HStack(spacing: 4) {
-                        Text(verbatim: summary.branch ?? String(localized: "detached HEAD")).lineLimit(1).truncationMode(.middle)
-                        if summary.ahead > 0 { Text(verbatim: "↑\(summary.ahead)").foregroundStyle(StudioColor.success) }
-                        if summary.behind > 0 { Text(verbatim: "↓\(summary.behind)").foregroundStyle(StudioColor.accent) }
-                    }
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+            Text(verbatim: (root as NSString).lastPathComponent)
+                .fontWeight(isShown ? .semibold : .regular)
+                .lineLimit(1)
+                .layoutPriority(1)
+            if let summary {
+                HStack(spacing: 4) {
+                    Text(verbatim: summary.branch ?? String(localized: "detached HEAD")).lineLimit(1).truncationMode(.middle)
+                    if summary.ahead > 0 { Text(verbatim: "↑\(summary.ahead)").foregroundStyle(StudioColor.success) }
+                    if summary.behind > 0 { Text(verbatim: "↓\(summary.behind)").foregroundStyle(StudioColor.accent) }
                 }
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
             if count > 0 {

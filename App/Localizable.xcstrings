@@ -15547,6 +15547,166 @@
           }
         }
       }
+    },
+    "Branch in Repositories": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ветка в репозиториях"
+          }
+        }
+      }
+    },
+    "Branch in Repositories…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ветка в репозиториях…"
+          }
+        }
+      }
+    },
+    "Switch the chosen repositories to one branch by its name — the local branch, else the remote’s — and make it where it is missing.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключить выбранные репозитории на одну ветку по имени — локальную, иначе с сервера — и создать её, где её нет."
+          }
+        }
+      }
+    },
+    "Branch name, such as feat/SHN-123": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя ветки, например feat/SHN-123"
+          }
+        }
+      }
+    },
+    "In Several": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Есть в нескольких"
+          }
+        }
+      }
+    },
+    "Branches more than one repository has": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ветки, которые есть больше чем в одном репозитории"
+          }
+        }
+      }
+    },
+    "Create it where it doesn’t exist, from the current branch": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать, где её нет, от текущей ветки"
+          }
+        }
+      }
+    },
+    "Switch %lld Repositories": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключить репозитории: %lld"
+          }
+        }
+      }
+    },
+    "on it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "уже на ней"
+          }
+        }
+      }
+    },
+    "switched": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "переключён"
+          }
+        }
+      }
+    },
+    "created": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "создана"
+          }
+        }
+      }
+    },
+    "not there": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нет"
+          }
+        }
+      }
+    },
+    "failed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ошибка"
+          }
+        }
+      }
+    },
+    "has it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "есть"
+          }
+        }
+      }
+    },
+    "on the remote": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на сервере"
+          }
+        }
+      }
+    },
+    "will be made": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "будет создана"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

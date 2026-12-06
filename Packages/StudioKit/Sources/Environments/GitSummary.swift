@@ -41,3 +41,54 @@ extension GitRepository {
         return summary
     }
 }
+
+/// What switching a repository to a branch by name did.
+public enum BranchSwitch: Sendable, Equatable {
+    /// It was on that branch already.
+    case alreadyOn
+    /// Switched to its local branch, or to a new one tracking the remote's.
+    case switched
+    /// Made from where it was, and switched to.
+    case created
+    /// Neither it nor its remotes have the branch, and it wasn't to be made.
+    case missing
+}
+
+extension GitRepository {
+    /// Local branch names and remote ones (`origin/x`), for finding a branch by name across repositories.
+    public func branchNames() async throws -> (local: Set<String>, remote: Set<String>) {
+        let lines = Self.lines(try await git("for-each-ref --format='%(refname)' refs/heads refs/remotes"))
+        var local = Set<String>(), remote = Set<String>()
+        for line in lines {
+            if line.hasPrefix("refs/heads/") {
+                local.insert(String(line.dropFirst("refs/heads/".count)))
+            } else if line.hasPrefix("refs/remotes/"), !line.hasSuffix("/HEAD") {
+                remote.insert(String(line.dropFirst("refs/remotes/".count)))
+            }
+        }
+        return (local, remote)
+    }
+
+    /// Switches to the branch `name`: its local branch, else a remote's (tracked), else — when `creating` — one
+    /// made where the repository is. Local changes are put aside and back, as Checkout does.
+    public func switchBranch(named name: String, creating: Bool) async throws -> BranchSwitch {
+        if (try? await git("symbolic-ref -q --short HEAD"))?.trimmingCharacters(in: .whitespacesAndNewlines) == name { return .alreadyOn }
+        let names = try await branchNames()
+        func branch(_ name: String, remote: Bool) -> GitBranch {
+            GitBranch(name: name, isRemote: remote, isCurrent: false, upstream: nil, ahead: 0, behind: 0, upstreamGone: false,
+                      commit: "", subject: "", date: .distantPast)
+        }
+        if names.local.contains(name) {
+            try await checkout(branch(name, remote: false))
+            return .switched
+        }
+        if let remote = names.remote.sorted(by: { ($0.hasPrefix("origin/") ? 0 : 1, $0) < ($1.hasPrefix("origin/") ? 0 : 1, $1) })
+            .first(where: { $0.split(separator: "/", maxSplits: 1).last.map(String.init) == name }) {
+            try await checkout(branch(remote, remote: true))
+            return .switched
+        }
+        guard creating else { return .missing }
+        try await newBranch(name, from: nil)
+        return .created
+    }
+}

@@ -71,3 +71,34 @@ import Testing
         #expect(try await GitRepository(root: folder, host: host).summary() == GitSummary(branch: "trunk"))
     }
 }
+
+@Suite struct BranchSwitchTests {
+    private func repository(_ name: String, in folder: URL) async throws -> GitRepository {
+        let root = folder.appending(path: name)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let path = root.path(percentEncoded: false)
+        _ = try await LocalHost().run("git init -q -b main && git -c user.name=T -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m one",
+                                      in: path, timeout: .seconds(60))
+        return GitRepository(root: path, host: LocalHost())
+    }
+
+    @Test func aBranchByNameAcrossRepositories() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "branchswitch-\(UUID().uuidString.prefix(8))")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = try await repository("a", in: folder)
+        let second = try await repository("b", in: folder)
+        _ = try await LocalHost().run("git branch feat/x", in: first.root, timeout: .seconds(30))
+        // A clone of the first has the branch only on its remote.
+        _ = try await LocalHost().run("git clone -q \(Shell.quote(first.root)) c", in: folder.path(percentEncoded: false), timeout: .seconds(60))
+        let clone = GitRepository(root: folder.appending(path: "c").path(percentEncoded: false), host: LocalHost())
+
+        #expect(try await first.switchBranch(named: "feat/x", creating: false) == .switched)
+        #expect(try await first.switchBranch(named: "feat/x", creating: false) == .alreadyOn)
+        #expect(try await second.switchBranch(named: "feat/x", creating: false) == .missing)
+        #expect(try await second.switchBranch(named: "feat/x", creating: true) == .created)
+        #expect(try await clone.switchBranch(named: "feat/x", creating: false) == .switched)
+        let tracking = try await LocalHost().run("git rev-parse --abbrev-ref feat/x@{upstream}", in: clone.root, timeout: .seconds(30))
+        #expect(tracking.output.trimmingCharacters(in: .whitespacesAndNewlines) == "origin/feat/x")
+        #expect(try await second.branchNames().local == ["main", "feat/x"])
+    }
+}

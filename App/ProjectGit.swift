@@ -49,6 +49,19 @@ final class ProjectGit {
         return GitRepository(root: root, host: host)
     }
 
+    /// Another repository of the project, on the same host.
+    func repository(at root: String) -> GitRepository? {
+        guard let host, roots.contains(root) else { return nil }
+        return GitRepository(root: root, host: host)
+    }
+
+    /// Reads everything again after work done on several repositories at once.
+    func reload() async {
+        await refresh()
+        await refreshSummaries()
+        changed()
+    }
+
     var removable: [GitBranch] { GitRepository.removable(branches, defaultBranch: defaultBranch) }
 
     func configure(host: any ProjectHost, roots: [String]) {

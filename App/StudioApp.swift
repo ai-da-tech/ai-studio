@@ -205,7 +205,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var configured = project
         configured.agentIDs = ["default", "lead", "dev", "review"]
         let editor = ((("~/Sources/ai-da/ai-editor") as NSString).expandingTildeInPath)
-        configured.repositories.append(ProjectRepository(name: "ai-editor", source: .folder(path: editor), path: editor))
+        if UserDefaults.standard.string(forKey: "StudioDemoFolder") == nil {
+            configured.repositories.append(ProjectRepository(name: "ai-editor", source: .folder(path: editor), path: editor))
+        }
         // `-StudioDemoTeam YES` gives the demo project the ladder of subagents.
         if UserDefaults.standard.bool(forKey: "StudioDemoTeam") {
             configured.team = TeamTemplate.ladder.agents

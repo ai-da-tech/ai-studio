@@ -128,7 +128,7 @@ struct ProjectView: View {
         .onChange(of: taskID) { _, id in if id != nil { mode = .agents } }
         .task(id: project.id) {
             try? await Task.sleep(for: .milliseconds(500))
-            if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.string(forKey: "StudioMode") == nil { taskID = workspace.tasks.first(where: { $0.assignee == "lead" })?.id }
+            if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.string(forKey: "StudioMode") == nil, !UserDefaults.standard.bool(forKey: "StudioGit") { taskID = workspace.tasks.first(where: { $0.assignee == "lead" })?.id }
             // `-StudioTerminal YES` opens the Terminal tab with a shell; `-StudioTerminals <n>` with n shells of the
             // offered kinds.
             if UserDefaults.standard.bool(forKey: "StudioTerminal") {
