@@ -1,0 +1,237 @@
+import AppKit
+import BuiltinTools
+import StudioArt
+import SwiftUI
+
+/// Window → Simulator: a simulator's screen as it changes, to watch what an agent does there and take over — a click
+/// taps, a drag swipes, typed text goes to the focused field, and Home, Lock and Return are at hand. Simulators run
+/// without a window of their own, so this is where one is seen. Through AXe, installed from Components.
+struct SimulatorWindow: View {
+    @AppStorage("simulator.device") private var udid = ""
+    @State private var devices: [SimulatorStream.Device] = []
+    @State private var frame: NSImage?
+    @State private var stream: SimulatorStream?
+    @State private var screen: CGSize?
+    @State private var problem: String?
+    @State private var busy = false
+    @State private var text = ""
+    @Environment(\.openWindow) private var openWindow
+    private var axe: URL? {
+        #if DEBUG
+        // `-StudioAXe <path>` uses that AXe, so a copy started for screenshots installs nothing.
+        if let path = UserDefaults.standard.string(forKey: "StudioAXe") { return URL(filePath: path) }
+        #endif
+        return ToolUpdates.axe.installed?.executable
+    }
+
+    var body: some View {
+        Group {
+            if axe == nil {
+                ContentUnavailableView {
+                    Label("AXe isn’t installed", systemImage: "iphone")
+                } description: {
+                    Text("AI Studio shows and drives simulators through AXe, installed from its releases.")
+                } actions: {
+                    Button("Components…") { openWindow(id: "components") }
+                        .buttonStyle(.borderedProminent)
+                }
+            } else {
+                VStack(spacing: 0) {
+                    toolbar
+                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                    screenView
+                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                    typingBar
+                }
+            }
+        }
+        .frame(minWidth: 380, idealWidth: 460, minHeight: 640, idealHeight: 900)
+        .task { await loadDevices() }
+        .onChange(of: udid) { restart() }
+        .onDisappear { stopStream() }
+    }
+
+    private var selected: SimulatorStream.Device? { devices.first { $0.udid == udid } }
+
+    private var toolbar: some View {
+        HStack(spacing: 8) {
+            Picker("Simulator", selection: $udid) {
+                if devices.isEmpty { Text("No simulators").tag("") }
+                ForEach(devices) { device in
+                    Text(verbatim: "\(device.isBooted ? "● " : "")\(device.name) (\(device.runtime))").tag(device.udid)
+                }
+            }
+            .labelsHidden()
+            .frame(maxWidth: 260)
+            if busy { ProgressView().controlSize(.small) }
+            Spacer()
+            if let selected {
+                if selected.isBooted {
+                    iconButton("Home", "house") { press("home") }
+                    iconButton("Lock", "lock") { press("lock") }
+                    iconButton("Scroll Down", "arrow.up") { swipe(up: true) }
+                    iconButton("Scroll Up", "arrow.down") { swipe(up: false) }
+                    Button("Shut Down") { Task { await power(on: false) } }
+                } else {
+                    Button("Start") { Task { await power(on: true) } }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+            iconButton("Refresh", "arrow.clockwise") { Task { await loadDevices() } }
+        }
+        .controlSize(.small)
+        .buttonStyle(.bordered)
+        .disabled(busy)
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+    }
+
+    @ViewBuilder private var screenView: some View {
+        ZStack {
+            Color.black.opacity(0.85)
+            if let frame, selected?.isBooted == true {
+                GeometryReader { geometry in
+                    let fitted = fit(frame.size, in: geometry.size)
+                    Image(nsImage: frame)
+                        .resizable()
+                        .frame(width: fitted.width, height: fitted.height)
+                        .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+                        .gesture(DragGesture(minimumDistance: 0).onEnded { drag in
+                            let origin = CGPoint(x: (geometry.size.width - fitted.width) / 2, y: (geometry.size.height - fitted.height) / 2)
+                            touched(from: drag.startLocation, to: drag.location, origin: origin, fitted: fitted)
+                        })
+                }
+            } else {
+                VStack(spacing: 8) {
+                    Image(systemName: "iphone").font(.system(size: 40)).foregroundStyle(.secondary)
+                    Text(selected == nil ? "Pick a simulator." : selected?.isBooted == true ? "Waiting for its screen…" : "It isn’t running.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if let problem {
+                VStack {
+                    Spacer()
+                    Text(verbatim: problem)
+                        .font(.caption)
+                        .padding(8)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                        .textSelection(.enabled)
+                        .padding(10)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var typingBar: some View {
+        HStack(spacing: 8) {
+            TextField("Type into the focused field", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { send(text) }
+            Button("Return") { press("return") }
+            Button { press("backspace") } label: { Image(systemName: "delete.left") }
+                .help("Delete Backward")
+                .accessibilityLabel("Delete Backward")
+        }
+        .controlSize(.small)
+        .disabled(selected?.isBooted != true)
+        .padding(10)
+    }
+
+    private func iconButton(_ title: LocalizedStringKey, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol).frame(width: 14) }
+            .help(Text(title))
+            .accessibilityLabel(Text(title))
+    }
+
+    // MARK: Doing
+
+    private func hands() -> SimulatorHands? {
+        guard let axe, let selected, selected.isBooted else { return nil }
+        return SimulatorHands(axe: axe, udid: selected.udid)
+    }
+
+    /// A click taps where it is; a drag swipes along it. In the screen's points, from the picture's.
+    private func touched(from start: CGPoint, to end: CGPoint, origin: CGPoint, fitted: CGSize) {
+        guard let hands = hands(), let screen else { return }
+        func point(_ location: CGPoint) -> CGPoint {
+            CGPoint(x: min(max((location.x - origin.x) / fitted.width, 0), 1) * screen.width,
+                    y: min(max((location.y - origin.y) / fitted.height, 0), 1) * screen.height)
+        }
+        let distance = hypot(end.x - start.x, end.y - start.y)
+        Task {
+            let failure = distance < 6 ? await hands.tap(point(end)) : await hands.swipe(from: point(start), to: point(end))
+            problem = failure
+        }
+    }
+
+    private func swipe(up: Bool) {
+        guard let hands = hands(), let screen else { return }
+        let x = screen.width / 2
+        let (from, to) = up ? (screen.height * 0.7, screen.height * 0.3) : (screen.height * 0.3, screen.height * 0.7)
+        Task { problem = await hands.swipe(from: CGPoint(x: x, y: from), to: CGPoint(x: x, y: to)) }
+    }
+
+    private func press(_ button: String) {
+        guard let hands = hands() else { return }
+        Task { problem = await hands.press(button) }
+    }
+
+    private func send(_ typed: String) {
+        guard let hands = hands(), !typed.isEmpty else { return }
+        text = ""
+        Task { problem = await hands.type(typed) }
+    }
+
+    private func power(on: Bool) async {
+        guard let selected else { return }
+        busy = true
+        problem = on ? await SimulatorHands.boot(selected.udid) : await SimulatorHands.shutDown(selected.udid)
+        busy = false
+        await loadDevices()
+    }
+
+    private func loadDevices() async {
+        devices = await SimulatorStream.devices()
+        if selected == nil { udid = devices.first?.udid ?? "" }
+        restart()
+    }
+
+    // MARK: The stream
+
+    private func restart() {
+        stopStream()
+        frame = nil
+        screen = nil
+        guard let axe, let selected, selected.isBooted else { return }
+        let udid = selected.udid
+        Task { screen = await SimulatorHands(axe: axe, udid: udid).screenSize() }
+        do {
+            stream = try SimulatorStream(axe: axe, udid: udid) { data in
+                Task { @MainActor in
+                    guard self.udid == udid, let image = NSImage(data: data) else { return }
+                    frame = image
+                }
+            } onEnd: { message in
+                Task { @MainActor in
+                    guard self.udid == udid else { return }
+                    if !message.isEmpty { problem = message }
+                }
+            }
+            problem = nil
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    private func stopStream() {
+        stream?.stop()
+        stream = nil
+    }
+
+    private func fit(_ image: CGSize, in box: CGSize) -> CGSize {
+        guard image.width > 0, image.height > 0 else { return box }
+        let scale = min(box.width / image.width, box.height / image.height)
+        return CGSize(width: image.width * scale, height: image.height * scale)
+    }
+}

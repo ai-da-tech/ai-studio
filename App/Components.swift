@@ -26,6 +26,7 @@ final class ComponentSetup {
         Component(updates: .compose, purpose: "docker compose, without Docker Desktop", isOptional: false),
         Component(updates: .buildx, purpose: "docker buildx, without Docker Desktop", isOptional: false),
         Component(updates: .plantUML, purpose: "Draws PlantUML diagrams in the editor", isOptional: false),
+        Component(updates: .axe, purpose: "Lets agents tap, type and swipe on iOS simulators and read their screens’ accessibility tree", isOptional: true),
         Component(updates: .engine, purpose: "Runs open models on this Mac's GPU, privately; models are downloaded in Settings → Local Models", isOptional: true),
     ]
 

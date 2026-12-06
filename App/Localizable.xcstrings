@@ -16977,6 +16977,166 @@
           }
         }
       }
+    },
+    "Simulator": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Симулятор"
+          }
+        }
+      }
+    },
+    "AXe isn’t installed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AXe не установлен"
+          }
+        }
+      }
+    },
+    "AI Studio shows and drives simulators through AXe, installed from its releases.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio показывает симуляторы и управляет ими через AXe, который ставится из его релизов."
+          }
+        }
+      }
+    },
+    "No simulators": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Симуляторов нет"
+          }
+        }
+      }
+    },
+    "Home": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Домой"
+          }
+        }
+      }
+    },
+    "Lock": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заблокировать"
+          }
+        }
+      }
+    },
+    "Scroll Down": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прокрутить вниз"
+          }
+        }
+      }
+    },
+    "Scroll Up": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прокрутить вверх"
+          }
+        }
+      }
+    },
+    "Shut Down": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключить"
+          }
+        }
+      }
+    },
+    "Pick a simulator.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите симулятор."
+          }
+        }
+      }
+    },
+    "Waiting for its screen…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Жду его экран…"
+          }
+        }
+      }
+    },
+    "It isn’t running.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Он не запущен."
+          }
+        }
+      }
+    },
+    "Type into the focused field": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ввод в поле с фокусом"
+          }
+        }
+      }
+    },
+    "Return": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ввод"
+          }
+        }
+      }
+    },
+    "Delete Backward": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить символ слева"
+          }
+        }
+      }
+    },
+    "Lets agents tap, type and swipe on iOS simulators and read their screens’ accessibility tree": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Даёт агентам нажимать, печатать и свайпать в iOS-симуляторах и читать дерево доступности их экрана"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

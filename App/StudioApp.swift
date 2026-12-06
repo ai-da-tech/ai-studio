@@ -20,6 +20,10 @@ struct StudioApp: App {
                 CheckForUpdatesButton()
                 ComponentsButton()
             }
+            CommandGroup(before: .windowList) {
+                SimulatorButton()
+                Divider()
+            }
             FileCommands()
             ProjectLayoutCommands()
         }
@@ -28,6 +32,11 @@ struct StudioApp: App {
             SoftwareUpdateView(update: appDelegate.softwareUpdate)
         }
         .windowResizability(.contentSize)
+
+        Window("Simulator", id: "simulator") {
+            SimulatorWindow()
+        }
+        .defaultSize(width: 460, height: 900)
 
         Window("Components", id: "components") {
             ComponentsView(setup: .shared)
@@ -71,6 +80,19 @@ private struct ComponentsButton: View {
             openWindow(id: "components")
             NSApp.activate()
         }
+    }
+}
+
+/// Window → Simulator: a simulator's screen, live, to watch an agent and take over.
+private struct SimulatorButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Simulator") {
+            openWindow(id: "simulator")
+            NSApp.activate()
+        }
+        .keyboardShortcut("y", modifiers: [.command, .shift])
     }
 }
 
@@ -158,6 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ToolUpdates.lima.checkInBackground()
         ToolUpdates.compose.checkInBackground()
         ToolUpdates.buildx.checkInBackground()
+        ToolUpdates.axe.checkInBackground()
         // Apple containers made with the gateway have no other way out; started if their services run.
         // Not in a copy started for screenshots: it shares the real one's settings, the gateway's port among them.
         let isDemo = UserDefaults.standard.bool(forKey: "StudioDemo") || UserDefaults.standard.string(forKey: "StudioSection") != nil

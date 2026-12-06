@@ -7,7 +7,12 @@ import Foundation
 /// its screen. Simulators start without a window, so nothing comes in front of the user. Anything that changes a
 /// simulator goes through the permission gate; looking at one doesn't.
 public struct SimulatorTools: Sendable {
-    public init() {}
+    /// AXe, when installed: with it agents tap, type, swipe and read the screen's accessibility tree.
+    let axe: AXe?
+
+    public init(axe: URL? = nil) {
+        self.axe = axe.map(AXe.init)
+    }
 
     /// Whether this Mac has Xcode, which brings the simulators.
     public static var isAvailable: Bool {
@@ -17,8 +22,12 @@ public struct SimulatorTools: Sendable {
     }
 
     public var all: [any Tool] {
-        [ListSimulatorsTool(), BootSimulatorTool(), InstallOnSimulatorTool(), LaunchOnSimulatorTool(),
-         OpenURLOnSimulatorTool(), SimulatorScreenTool(), ShutDownSimulatorTool()]
+        var tools: [any Tool] = [ListSimulatorsTool(), BootSimulatorTool(), InstallOnSimulatorTool(), LaunchOnSimulatorTool(),
+                                 OpenURLOnSimulatorTool(), SimulatorScreenTool(), ShutDownSimulatorTool()]
+        if let axe {
+            tools += [SimulatorUITool(axe: axe), SimulatorTapTool(axe: axe), SimulatorTypeTool(axe: axe), SimulatorSwipeTool(axe: axe), SimulatorButtonTool(axe: axe)] as [any Tool]
+        }
+        return tools
     }
 }
 

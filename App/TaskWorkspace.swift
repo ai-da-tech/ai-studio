@@ -459,7 +459,7 @@ final class TaskWorkspace {
             root: ProjectHosts.folders(of: project).first ?? "/", isSandbox: place == .sandbox
         )
         // Simulators are on this Mac whatever the project's place, for apps built here or through Xcode.
-        let simulators = SimulatorTools.isAvailable ? SimulatorTools().all : []
+        let simulators = SimulatorTools.isAvailable ? SimulatorTools(axe: ToolUpdates.axe.installed?.executable).all : []
         return BuiltinTools.all().filter { !HostTools.names.contains($0.spec.name) } + host.all + runTools.all + debugTools.all + simulators
     }
 
