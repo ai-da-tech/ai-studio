@@ -16347,6 +16347,146 @@
           }
         }
       }
+    },
+    "Search settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск настроек"
+          }
+        }
+      }
+    },
+    "No settings match": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего не найдено"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки"
+          }
+        }
+      }
+    },
+    "Downloaded Models": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачанные модели"
+          }
+        }
+      }
+    },
+    "Install the engine below to run models here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установите движок ниже, чтобы запускать модели здесь."
+          }
+        }
+      }
+    },
+    "All use it, as the default provider": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все: это провайдер по умолчанию"
+          }
+        }
+      }
+    },
+    "Only those set to it on the Agents page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только те, кому он задан на странице «Агенты»"
+          }
+        }
+      }
+    },
+    "Make It the Default": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделать по умолчанию"
+          }
+        }
+      }
+    },
+    "“Use” on a model below runs it here. The default provider is also chosen in Settings → Providers; an agent can have its own on the Agents page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Использовать» у модели ниже запускает её здесь. Провайдер по умолчанию выбирается и в Настройки → Провайдеры; у агента может быть свой на странице «Агенты»."
+          }
+        }
+      }
+    },
+    "No models yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Моделей пока нет."
+          }
+        }
+      }
+    },
+    "Find One…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти…"
+          }
+        }
+      }
+    },
+    "Downloading": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачиваются"
+          }
+        }
+      }
+    },
+    "Show More (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ещё (%lld)"
+          }
+        }
+      }
+    },
+    "Models Folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка моделей"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

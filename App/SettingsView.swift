@@ -6,25 +6,63 @@ import LocalInference
 import StudioArt
 import SwiftUI
 
-/// Settings, as pages in groups down a sidebar: AI Studio itself, its agents, the code editor, connections.
-/// What agents may do without asking is on the Tools page; a project's own settings are in Edit Project.
+/// Settings, as JetBrains has them: a window to resize, pages in groups down a sidebar with a search over the
+/// pages and the settings on them, and where the page is above it. What agents may do without asking is on the
+/// Tools page; a project's own settings are in Edit Project.
 struct SettingsView: View {
     @AppStorage(SettingsPage.key) private var page = SettingsPage.general
+    @State private var search = ""
+
+    private var found: [SettingsPage] { SettingsPage.allCases.filter { $0.matches(search) } }
 
     var body: some View {
         NavigationSplitView {
             List(selection: $page) {
                 ForEach(SettingsPage.Group.allCases, id: \.self) { group in
-                    Section(group.title) {
-                        ForEach(SettingsPage.allCases.filter { $0.group == group }) { page in
-                            Label(page.title, systemImage: page.symbol).tag(page)
+                    let pages = found.filter { $0.group == group }
+                    if !pages.isEmpty {
+                        Section(group.title) {
+                            ForEach(pages) { page in
+                                Label(page.title, systemImage: page.symbol).tag(page)
+                            }
                         }
                     }
                 }
             }
-            .navigationSplitViewColumnWidth(205)
+            .overlay {
+                if found.isEmpty { Text("No settings match").foregroundStyle(.secondary) }
+            }
+            .searchable(text: $search, placement: .sidebar, prompt: Text("Search settings"))
+            .onChange(of: search) {
+                // The first page that has it, unless the one shown does.
+                if !page.matches(search), let first = found.first { page = first }
+            }
+            .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 320)
             .toolbar(removing: .sidebarToggle)
         } detail: {
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    Text(page.group.title).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                    Text(page.title).fontWeight(.semibold)
+                    Spacer()
+                }
+                .font(.callout)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                Divider()
+                pageBody
+            }
+            .navigationTitle("Settings")
+        }
+        .frame(minWidth: 920, idealWidth: 1180, minHeight: 640, idealHeight: 800)
+        #if DEBUG
+        // `-StudioSettingsSearch <text>` types it into the search, for screenshots.
+        .onAppear { if let text = UserDefaults.standard.string(forKey: "StudioSettingsSearch") { search = text } }
+        #endif
+    }
+
+    @ViewBuilder private var pageBody: some View {
             Group {
                 switch page {
                 case .general: GeneralSettings()
@@ -40,9 +78,7 @@ struct SettingsView: View {
                 case .messengers: MessengersSettings()
                 }
             }
-            .navigationTitle(page.title)
-        }
-        .frame(width: 780, height: 600)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -91,6 +127,23 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The title as text, for the search.
+    var titleResource: LocalizedStringResource {
+        switch self {
+        case .general: "General"
+        case .projects: "Projects"
+        case .sandboxes: "Sandboxes"
+        case .docker: "Docker"
+        case .providers: "Providers"
+        case .localModels: "Local Models"
+        case .memory: "Memory"
+        case .skills: "Skills"
+        case .editor: "Editor"
+        case .languages: "Languages"
+        case .messengers: "Messengers"
+        }
+    }
+
     var symbol: String {
         switch self {
         case .general: "gearshape"
@@ -105,6 +158,38 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .languages: "chevron.left.forwardslash.chevron.right"
         case .messengers: "bubble.left.and.bubble.right"
         }
+    }
+
+    /// What is on the page, for the search: in English and Russian, as the user may type either.
+    var keywords: [String] {
+        switch self {
+        case .general: ["appearance", "theme", "dark", "light", "language", "launch", "login", "notifications", "updates", "menu bar", "layout",
+                        "тема", "оформление", "язык", "запуск", "уведомления", "обновления", "раскладка"]
+        case .projects: ["projects", "folders", "repositories", "layout", "проекты", "папки", "репозитории"]
+        case .sandboxes: ["sandbox", "sbx", "cpu", "memory", "network", "hosts", "environment", "container", "apple container",
+                          "песочница", "процессоры", "память", "сеть", "хосты", "окружение", "контейнер"]
+        case .docker: ["docker", "lima", "engine", "compose", "buildx", "context", "докер", "движок"]
+        case .providers: ["provider", "model", "api key", "keys", "effort", "context", "openai", "anthropic", "claude", "deepseek", "gemini",
+                          "grok", "openrouter", "ollama", "lm studio", "codex", "chatgpt", "subscription",
+                          "провайдер", "модель", "ключ", "усилие", "контекст", "подписка"]
+        case .localModels: ["local", "mistral.rs", "hugging face", "download", "quantization", "offline", "gpu", "qwen", "llm", "lm studio",
+                            "локальн", "скачать", "квантизация", "без сети", "модели", "нейросеть", "ллм"]
+        case .memory: ["memory", "notes", "remember", "память", "заметки"]
+        case .skills: ["skills", "skill.md", "навыки"]
+        case .editor: ["editor", "font", "tab", "indent", "format on save", "minimap", "line numbers", "wrap",
+                       "редактор", "шрифт", "отступ", "форматирование", "номера строк", "перенос"]
+        case .languages: ["languages", "language server", "lsp", "debugger", "go", "dart", "flutter", "swift", "python", "rust", "typescript", "java", "kotlin",
+                          "языки", "отладчик", "отладка"]
+        case .messengers: ["messengers", "telegram", "discord", "bot", "мессенджеры", "телеграм", "бот"]
+        }
+    }
+
+    /// Whether the search finds it: by its title, its group's or what is on it.
+    func matches(_ search: String) -> Bool {
+        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !query.isEmpty else { return true }
+        let titles = [String(localized: titleResource), rawValue]
+        return (titles + keywords).contains { $0.lowercased().contains(query) }
     }
 
     /// Opens Settings on this page.

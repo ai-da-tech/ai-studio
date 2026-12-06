@@ -31,6 +31,9 @@ struct StudioApp: App {
         Settings {
             SettingsView()
         }
+        // Large enough to read every page, and as large as one likes: JetBrains' settings are a big window.
+        .defaultSize(width: 1180, height: 800)
+        .windowResizability(.contentMinSize)
 
         MenuBarExtra {
             StatusMenu()

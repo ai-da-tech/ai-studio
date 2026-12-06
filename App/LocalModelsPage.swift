@@ -2,11 +2,16 @@ import AppKit
 import LocalInference
 import StudioArt
 import SwiftUI
+import Updates
 
-/// Settings → Models on this Mac, as LM Studio has it: the models downloaded here — use one, remove one — the
-/// downloads going on, Hugging Face searched for more with what each needs of this Mac's memory, and the engine
-/// that runs them with how it loads them.
+/// Settings → Local Models, as LM Studio has it, in two tabs. On this Mac: which model runs and whether agents use
+/// it by default, the models downloaded here — choose one, remove one — the downloads going on, and the engine that
+/// runs them with how it loads them. Find: Hugging Face searched, with what each model needs of this Mac's memory.
 struct LocalModelsSettings: View {
+    enum Tab: String { case here, find }
+    @AppStorage("localModels.tab") private var tab = Tab.here
+    /// How many results are shown; more on asking.
+    @State private var resultLimit = 12
     @AppStorage(ProviderSettings.providerKey) private var providerID = ProviderKind.openAI.rawValue
     @AppStorage(ProviderSettings.modelKey(for: .localEngine)) private var engineModel = ""
     @AppStorage(LocalEngineOptions.quantizationKey) private var quantization = "4"
@@ -28,22 +33,43 @@ struct LocalModelsSettings: View {
     private var quantizationValue: String? { quantization.isEmpty ? nil : quantization }
 
     var body: some View {
-        Form {
-            Section {
-                if models.isEmpty && downloads.jobs.isEmpty {
-                    Text("No models yet: find one below and download it.").foregroundStyle(.secondary)
-                }
-                ForEach(models) { model in modelRow(model) }
-                ForEach(downloads.jobs.values.sorted { $0.id < $1.id }, id: \.id) { job in jobRow(job) }
-            } header: {
-                Text("On this Mac")
-            } footer: {
-                Text("“Use” makes it the model agents run here when “On this Mac · mistral.rs” is their provider — and that the default provider. An agent can have it as its own on the Agents page.")
+        VStack(spacing: 0) {
+            Picker("", selection: $tab) {
+                Text("On this Mac").tag(Tab.here)
+                Text("Find on Hugging Face").tag(Tab.find)
             }
-            searchSection
-            LocalEngineSection(model: inUse, isDefault: isDefault)
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.top, 14)
+            Form {
+                switch tab {
+                case .here:
+                    usageSection
+                    Section {
+                        if models.isEmpty && downloads.jobs.isEmpty {
+                            HStack {
+                                Text("No models yet.").foregroundStyle(.secondary)
+                                Button("Find One…") { tab = .find }
+                            }
+                        }
+                        ForEach(models) { model in modelRow(model) }
+                        ForEach(jobs, id: \.id) { job in jobRow(job) }
+                    } header: {
+                        Text("Downloaded Models")
+                    }
+                    LocalEngineSection(model: inUse, isDefault: isDefault)
+                case .find:
+                    if !jobs.isEmpty {
+                        Section("Downloading") {
+                            ForEach(jobs, id: \.id) { job in jobRow(job) }
+                        }
+                    }
+                    searchSection
+                }
+            }
+            .formStyle(.grouped)
         }
-        .formStyle(.grouped)
         .task { await reload() }
         .task(id: downloads.finished) { await reload() }
         .task(id: query) {
@@ -63,7 +89,36 @@ struct LocalModelsSettings: View {
         }
     }
 
+    private var jobs: [ModelDownloads.Job] { downloads.jobs.values.sorted { $0.id < $1.id } }
+
     // MARK: On this Mac
+
+    /// Which model runs here, and whether agents use it by default or only when one is set to it.
+    private var usageSection: some View {
+        Section {
+            LabeledContent("Model") {
+                Text(verbatim: inUse).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+            if ToolUpdates.engine.installed == nil {
+                Label("Install the engine below to run models here.", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(StudioColor.waiting)
+            }
+            LabeledContent("Agents") {
+                if isDefault {
+                    Text("All use it, as the default provider").foregroundStyle(.secondary)
+                } else {
+                    HStack(spacing: 8) {
+                        Text("Only those set to it on the Agents page").foregroundStyle(.secondary)
+                        Button("Make It the Default") { providerID = ProviderKind.localEngine.rawValue }
+                    }
+                }
+            }
+        } header: {
+            Text("In use")
+        } footer: {
+            Text("“Use” on a model below runs it here. The default provider is also chosen in Settings → Providers; an agent can have its own on the Agents page.")
+        }
+    }
 
     private func modelRow(_ model: LocalModel) -> some View {
         let used = model.engineModel == inUse
@@ -72,9 +127,9 @@ struct LocalModelsSettings: View {
             Image(systemName: "cube.box").foregroundStyle(used ? StudioColor.accent : .secondary)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(verbatim: model.name).fontWeight(used ? .semibold : .regular)
+                    Text(verbatim: model.name).fontWeight(used ? .semibold : .regular).lineLimit(1)
                     if used {
-                        Text(isDefault ? "In use" : "Chosen").font(.caption2).foregroundStyle(StudioColor.accent)
+                        Text("In use").font(.caption2).foregroundStyle(StudioColor.accent)
                             .padding(.horizontal, 5).background(Capsule().fill(StudioColor.accent.opacity(0.15)))
                     }
                 }
@@ -91,7 +146,7 @@ struct LocalModelsSettings: View {
             Spacer()
             if used, engine.state == .running { Text("Running").font(.caption).foregroundStyle(StudioColor.success) }
             Button("Use") { use(model) }
-                .disabled(used && isDefault)
+                .disabled(used)
             Menu {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.folder]) }
                 Button("Open on Hugging Face") { NSWorkspace.shared.open(ModelHub.site.appending(path: model.id)) }
@@ -155,9 +210,13 @@ struct LocalModelsSettings: View {
             if let searchProblem {
                 Text(verbatim: searchProblem).font(.caption).foregroundStyle(StudioColor.failure)
             }
-            ForEach(shown) { model in
+            ForEach(shown.prefix(resultLimit)) { model in
                 resultRow(model)
                 if chosen?.id == model.id { details(model) }
+            }
+            if shown.count > resultLimit {
+                Button("Show More (\(shown.count - resultLimit))") { resultLimit += 12 }
+                    .buttonStyle(.borderless)
             }
         } header: {
             Text("Find on Hugging Face")
@@ -180,7 +239,7 @@ struct LocalModelsSettings: View {
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(verbatim: model.name).fontWeight(.medium)
+                    Text(verbatim: model.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                     Text(verbatim: model.owner).font(.caption).foregroundStyle(.secondary)
                     if let size = model.size {
                         Text(verbatim: size).font(.caption.monospacedDigit().weight(.semibold))
@@ -238,8 +297,9 @@ struct LocalModelsSettings: View {
                     HStack {
                         Button("Open on Hugging Face") { NSWorkspace.shared.open(ModelHub.site.appending(path: model.id)) }
                         Spacer()
-                        if downloads.jobs[model.id] != nil {
-                            Text("Downloading…").foregroundStyle(.secondary)
+                        if let job = downloads.jobs[model.id] {
+                            ProgressView(value: job.fraction).frame(width: 160)
+                            Button("Cancel") { downloads.cancel(model.id) }
                         } else if models.contains(where: { $0.id == model.id && !$0.isCached }) {
                             Text("Downloaded").foregroundStyle(.secondary)
                         } else {
@@ -275,6 +335,7 @@ struct LocalModelsSettings: View {
         defer { searching = false }
         do {
             results = try await ModelHub.search(query)
+            resultLimit = 12
             searchProblem = nil
         } catch is CancellationError {
         } catch {
@@ -308,9 +369,9 @@ struct LocalModelsSettings: View {
         }
     }
 
+    /// Runs it here; whether agents use it by default stays as it was.
     private func use(_ model: LocalModel) {
         engineModel = model.engineModel
-        providerID = ProviderKind.localEngine.rawValue
         engine.stop()
     }
 

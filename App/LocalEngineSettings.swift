@@ -74,7 +74,7 @@ struct LocalEngineSection: View {
                     .defaultScrollAnchor(.bottom)
                     .frame(height: 140)
                 }
-                LabeledContent("Models") {
+                LabeledContent("Models Folder") {
                     HStack {
                         Text(modelsSize.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "—")
                             .foregroundStyle(.secondary)
@@ -142,11 +142,6 @@ struct LocalEngineSection: View {
                     .disabled(checking)
                     .help("Starts the model if needed, then measures its speed and whether it calls tools")
             }
-        }
-        if !isDefault {
-            Text("Agents use it once “On this Mac · mistral.rs” is the provider above, or an agent’s own.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 
