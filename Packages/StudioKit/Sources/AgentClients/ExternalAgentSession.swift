@@ -51,6 +51,8 @@ public actor ExternalAgentSession {
     private let folder: String
     private var sessionID: String?
     private var updates: AsyncStream<AgentUpdate>.Continuation?
+    /// Notifications taken off the connection's stream and handled.
+    private var handled = 0
     private var terminals: [String: Terminal] = [:]
     private let permission: @Sendable (AgentPermissionRequest) async -> String?
 
@@ -84,8 +86,9 @@ public actor ExternalAgentSession {
             return try await self.answer(method, params)
         }
         Task { [connection] in
-            for await notification in connection.notifications where notification.method == "session/update" {
-                self.received(notification.params["update"] ?? .null)
+            for await notification in connection.notifications {
+                if notification.method == "session/update" { self.received(notification.params["update"] ?? .null) }
+                self.countHandled()
             }
             self.finishUpdates("ended")
         }
@@ -129,10 +132,12 @@ public actor ExternalAgentSession {
         updates = continuation
         Task {
             do {
-                let result = try await connection.request("session/prompt", .object([
+                let (result, notifications) = try await connection.counted("session/prompt", .object([
                     "sessionId": .string(sessionID),
                     "prompt": .array([.object(["type": .string("text"), "text": .string(text)])]),
                 ]))
+                // The turn's last words came as notifications before the answer: they go out before it ends.
+                await handled(notifications)
                 finishUpdates(result["stopReason"]?.stringValue ?? "end_turn")
             } catch {
                 updates?.yield(.message("\n\(error.localizedDescription)"))
@@ -151,6 +156,16 @@ public actor ExternalAgentSession {
         for terminal in terminals.values { terminal.command.stop() }
         terminals = [:]
         connection.close()
+    }
+
+    private func countHandled() { handled += 1 }
+
+    /// Waits until `count` notifications have been handled, two seconds at most.
+    private func handled(_ count: Int) async {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while handled < count, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(2))
+        }
     }
 
     private func finishUpdates(_ reason: String) {

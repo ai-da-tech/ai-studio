@@ -30,7 +30,9 @@ public actor ACPConnection {
     private let channel: any ByteChannel
     private var handler: Handler = { method, _ in throw RemoteError(code: -32601, message: "Method not found: \(method)") }
     private var nextID = 0
-    private var waiting: [Int: CheckedContinuation<JSONValue, any Error>] = [:]
+    private var waiting: [Int: CheckedContinuation<(JSONValue, Int), any Error>] = [:]
+    /// Notifications put on the stream so far.
+    private var notified = 0
     private var buffer = Data()
     private var ended = false
 
@@ -45,11 +47,18 @@ public actor ACPConnection {
     }
 
     public func request(_ method: String, _ params: JSONValue = .object([:])) async throws -> JSONValue {
+        try await counted(method, params).result
+    }
+
+    /// A request's result, and how many notifications came before it: those the agent sent while it worked, which
+    /// whoever reads the stream should have handled before taking the request as done.
+    public func counted(_ method: String, _ params: JSONValue = .object([:])) async throws -> (result: JSONValue, notifications: Int) {
         guard !ended else { throw RemoteError(code: -32099, message: "The agent has exited.") }
         nextID += 1
         let id = nextID
         try write(["jsonrpc": .string("2.0"), "id": .number(Double(id)), "method": .string(method), "params": params])
-        return try await withCheckedThrowingContinuation { waiting[id] = $0 }
+        let (result, count) = try await withCheckedThrowingContinuation { waiting[id] = $0 }
+        return (result, count)
     }
 
     public func notify(_ method: String, _ params: JSONValue = .object([:])) throws {
@@ -105,6 +114,7 @@ public actor ACPConnection {
                 }
             }
         case (let method?, _):
+            notified += 1
             sink.yield(Notification(method: method, params: message["params"] ?? .null))
         case (nil, let id?):
             guard let number = id.intValue, let continuation = waiting.removeValue(forKey: number) else { return }
@@ -114,7 +124,7 @@ public actor ACPConnection {
                     message: error["message"]?.stringValue ?? "The agent returned an error."
                 ))
             } else {
-                continuation.resume(returning: message["result"] ?? .null)
+                continuation.resume(returning: (message["result"] ?? .null, notified))
             }
         default:
             break
