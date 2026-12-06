@@ -10,9 +10,9 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
-    /// Calls are hidden for now (decided 2026-12-01): the section, its menu bar item and ⌘K leave it out;
-    /// `-StudioCalls YES` shows them again.
-    static var showsCalls: Bool { UserDefaults.standard.bool(forKey: "StudioCalls") }
+    /// Calls are shown again (the user, 2026-12-06, after hiding them on 2026-12-01); `-StudioCalls NO` hides the
+    /// section, its menu bar item and its place in ⌘K.
+    static var showsCalls: Bool { UserDefaults.standard.object(forKey: "StudioCalls") as? Bool ?? true }
 
     /// Sections the user works in, then sections that set AI Studio up.
     static let setup: [Self] = [.automations, .agents, .tools, .containers, .sandboxes]
