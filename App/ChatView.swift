@@ -30,7 +30,9 @@ struct ChatView<History: View>: View {
                         }
                         history()
                         ForEach(session.turns.filter { showsFinishedTurns || !$0.transcript.isFinished && $0.errorMessage == nil }) { turn in
-                            TurnView(turn: turn)
+                            TurnView(turn: turn, isLast: turn.id == session.turns.last?.id && !session.isRunning) {
+                                session.ask(String(localized: "Continue."))
+                            }
                         }
                         Color.clear.frame(height: 1).id("end")
                     }
@@ -179,6 +181,9 @@ extension ChatView where History == EmptyView {
 /// A question, then the agent's steps and answer.
 private struct TurnView: View {
     let turn: AgentSession.Turn
+    /// The conversation's last turn, with nothing running: a paused run can be continued from it.
+    var isLast = false
+    var carryOn: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -207,6 +212,17 @@ private struct TurnView: View {
                         .foregroundStyle(.secondary)
                 }
                 RunView(transcript: turn.transcript)
+                if let steps = turn.transcript.pausedAfter {
+                    HStack(spacing: 10) {
+                        Label("Paused after \(steps) steps; the work so far is kept.", systemImage: "pause.circle")
+                            .font(.callout)
+                            .foregroundStyle(StudioColor.waiting)
+                        if isLast {
+                            Button("Continue", action: carryOn)
+                                .controlSize(.small)
+                        }
+                    }
+                }
                 if turn.transcript.isRefused {
                     Text("The model declined to continue.")
                         .foregroundStyle(StudioColor.waiting)

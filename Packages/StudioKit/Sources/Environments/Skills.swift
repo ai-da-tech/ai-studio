@@ -11,8 +11,31 @@ public struct Skill: Sendable {
     /// The `SKILL.md`, on `host`.
     public let path: String
     public let host: any ProjectHost
-    /// Where it comes from, for people: "~/.claude/skills", "lime/.claude/skills".
+    /// Where it comes from, for people: "~/.claude/skills", "lime/.claude/skills", "AI Studio".
     public let origin: String
+    /// The instructions of a skill AI Studio comes with, which has no file; nil for one read from a `SKILL.md`.
+    public let content: String?
+
+    public var isBuiltIn: Bool { content != nil }
+
+    public init(name: String, description: String, path: String, host: any ProjectHost, origin: String) {
+        self.name = name
+        self.description = description
+        self.path = path
+        self.host = host
+        self.origin = origin
+        self.content = nil
+    }
+
+    /// A built-in skill.
+    public init(name: String, description: String, content: String, origin: String) {
+        self.name = name
+        self.description = description
+        self.path = ""
+        self.host = LocalHost()
+        self.origin = origin
+        self.content = content
+    }
 }
 
 public enum Skills {
@@ -79,9 +102,10 @@ public enum Skills {
         return skills
     }
 
-    /// This Mac's skills.
+    /// This Mac's skills, then the built-in ones that are on; a skill of the user's replaces a built-in one of
+    /// the same name.
     public static func onMac() async -> [Skill] {
-        await find(in: macFolders, on: LocalHost()) { $0.replacingOccurrences(of: NSHomeDirectory(), with: "~") }
+        await find(in: macFolders, on: LocalHost()) { $0.replacingOccurrences(of: NSHomeDirectory(), with: "~") } + BuiltInSkills.enabled()
     }
 
     /// A project's skills, in its repositories' folders of skills.
@@ -144,6 +168,9 @@ public struct SkillBook: Sendable {
             let name = (arguments["name"]?.stringValue ?? "").trimmingCharacters(in: .whitespaces).lowercased()
             guard let skill = book.skills.first(where: { $0.name.lowercased() == name }) else {
                 return ToolResult("There is no skill named \(name). The skills: " + book.skills.map(\.name).joined(separator: ", "), isError: true)
+            }
+            if let content = skill.content {
+                return ToolResult("Skill \(skill.name), built into AI Studio.\n\n" + content)
             }
             let text = String(decoding: try await skill.host.read(skill.path), as: UTF8.self)
             let folder = (skill.path as NSString).deletingLastPathComponent

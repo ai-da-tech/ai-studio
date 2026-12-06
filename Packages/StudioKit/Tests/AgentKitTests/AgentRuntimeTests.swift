@@ -126,16 +126,19 @@ private let profile = AgentProfile(id: "test", displayName: "Test", systemPrompt
     #expect(result.isError)
 }
 
-@Test func stepLimitStopsAnEndlessAgent() async throws {
+@Test func theStepLimitPausesAnEndlessAgentAndKeepsItsWork() async throws {
     let backend = ScriptedBackend([use(ToolCall(id: "1", name: "echo"))])
     var limited = profile
     limited.maxSteps = 3
     let runtime = AgentRuntime(backend: backend, tools: [EchoTool()])
 
-    await #expect(throws: AgentError.stepLimitReached(3)) {
-        _ = try await collect(runtime.run(limited, messages: [.user("Loop")]))
-    }
+    let events = try await collect(runtime.run(limited, messages: [.user("Loop")]))
     #expect(backend.recorded.count == 3)
+    #expect(events.contains(.stepLimitReached(3)))
+    guard case .finished(let transcript) = events.last else { Issue.record("No finished event"); return }
+    // The question, three calls with their results, and the note the model reads when asked to go on.
+    #expect(transcript.count == 8)
+    #expect(transcript.last?.role == .assistant && transcript.last?.text.contains("Paused by AI Studio after 3 steps") == true)
 }
 
 @Test func profileLimitsTheToolsOffered() async throws {
@@ -184,6 +187,24 @@ private let profile = AgentProfile(id: "test", displayName: "Test", systemPrompt
     await #expect(throws: AgentError.outputLimitReached) {
         _ = try await collect(runtime.run(profile, messages: [.user("Go")]))
     }
+    // It was asked once more with room to finish before giving up.
+    #expect(backend.recorded.map(\.maxTokens) == [profile.maxTokens, AgentRuntime.retryOutputLimit])
+}
+
+@Test func aToolCallCutOffByTheOutputLimitIsAskedAgainWithRoom() async throws {
+    let call = ToolCall(id: "1", name: "echo")
+    let backend = ScriptedBackend([
+        [.finished(ModelTurn(parts: [.toolCall(ToolCall(id: "0", name: "echo"))], stopReason: .maxTokens))],
+        use(call),
+        reply("Done"),
+    ])
+    let runtime = AgentRuntime(backend: backend, tools: [EchoTool()])
+
+    let events = try await collect(runtime.run(profile, messages: [.user("Go")]))
+    #expect(events.contains(.toolStarted(call)))
+    guard case .finished(let transcript) = events.last else { Issue.record("No finished event"); return }
+    // The cut-off turn isn't kept: the retried one is.
+    #expect(transcript[1].parts == [.toolCall(call)])
 }
 
 @Test func aToolThatAlwaysAsksIsNeverRunUnasked() async {

@@ -28,6 +28,8 @@ public struct RunTranscript: Sendable, Equatable {
     public private(set) var isRefused = false
     /// The conversation's earlier turns were summed up before this run.
     public private(set) var isCompacted = false
+    /// The run paused after this many steps, its work kept.
+    public private(set) var pausedAfter: Int?
 
     public init() {}
 
@@ -59,6 +61,8 @@ public struct RunTranscript: Sendable, Equatable {
             break
         case .compacted:
             isCompacted = true
+        case .stepLimitReached(let steps):
+            pausedAfter = steps
         }
     }
 

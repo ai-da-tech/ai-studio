@@ -110,6 +110,7 @@ public struct SubagentTool: Tool {
         """
         let runtime = AgentRuntime(backend: setup.backend, tools: tools, gate: setup.gate)
         var answer = ""
+        var paused: Int?
         do {
             for try await event in runtime.run(profile, messages: [.user(job.prompt)]) {
                 switch event {
@@ -117,7 +118,12 @@ public struct SubagentTool: Tool {
                 case .toolFinished(let call, let result): report(.toolFinished(Self.named(call, job, number), result))
                 case .toolDenied(let call): report(.toolDenied(Self.named(call, job, number)))
                 case .usage(let usage): onUsage(usage)
-                case .finished(let all): answer = all.last(where: { $0.role == .assistant })?.text ?? ""
+                case .finished(let all):
+                    // Paused at its step limit, the last message is AI Studio's note: the report is what came before.
+                    let own = paused == nil ? all : Array(all.dropLast())
+                    answer = own.last(where: { $0.role == .assistant && !$0.text.isEmpty })?.text ?? ""
+                    if let paused { answer = "Stopped at its limit of \(paused) steps before finishing. What it had so far:\n\n" + answer }
+                case .stepLimitReached(let steps): paused = steps
                 case .text, .refused, .compacted: break
                 }
             }

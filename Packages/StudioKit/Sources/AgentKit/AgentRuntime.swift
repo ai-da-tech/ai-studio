@@ -14,10 +14,11 @@ public enum AgentEvent: Sendable, Equatable {
     case usage(TokenUsage)
     /// The conversation grew past most of its context, so its earlier turns were replaced by this summary.
     case compacted(String)
+    /// The run used the agent's steps and paused with its work kept; asking again carries on.
+    case stepLimitReached(Int)
 }
 
 public enum AgentError: Error, Equatable {
-    case stepLimitReached(Int)
     /// The output limit cut a turn off in the middle of a tool call.
     case outputLimitReached
     /// The backend's stream ended without a finished turn.
@@ -75,14 +76,13 @@ public struct AgentRuntime: Sendable {
                 effort: profile.effort,
                 context: profile.context
             )
-            var turn: ModelTurn?
-            for try await event in backend.stream(request) {
-                switch event {
-                case .text(let fragment): emit(.text(fragment))
-                case .finished(let finished): turn = finished
-                }
+            var turn = try await ask(request, emit: emit)
+            // Thinking counts toward the output limit, so a turn can run out in the middle of a tool call (a whole
+            // file being written). It is asked once more with room to finish; the cut-off turn isn't kept.
+            if turn.stopReason == .maxTokens, !turn.toolCalls.isEmpty, profile.maxTokens < Self.retryOutputLimit,
+               let retried = try? await ask(request.with(maxTokens: Self.retryOutputLimit), emit: emit) {
+                turn = retried
             }
-            guard let turn else { throw AgentError.incompleteTurn }
             if let usage = turn.usage { emit(.usage(usage)) }
             let calls = turn.toolCalls
             switch turn.stopReason {
@@ -108,7 +108,27 @@ public struct AgentRuntime: Sendable {
             transcript.append(ModelMessage(role: .tool, parts: results))
             sent.append(ModelMessage(role: .tool, parts: results))
         }
-        throw AgentError.stepLimitReached(profile.maxSteps)
+        // Out of steps: the work so far stays in the conversation, with a note the model sees on the next run,
+        // and the user can say to go on.
+        let note = ModelMessage(role: .assistant, parts: [.text("[Paused by AI Studio after \(profile.maxSteps) steps; the work above is kept. Asked to continue, I pick up from here.]")])
+        transcript.append(note)
+        emit(.stepLimitReached(profile.maxSteps))
+        return transcript
+    }
+
+    /// The output limit a turn cut off in a tool call is asked again with.
+    static let retryOutputLimit = 64_000
+
+    private func ask(_ request: ModelRequest, emit: (AgentEvent) -> Void) async throws -> ModelTurn {
+        var turn: ModelTurn?
+        for try await event in backend.stream(request) {
+            switch event {
+            case .text(let fragment): emit(.text(fragment))
+            case .finished(let finished): turn = finished
+            }
+        }
+        guard let turn else { throw AgentError.incompleteTurn }
+        return turn
     }
 
     /// The conversation, its earlier turns summed up by the model when it has grown past three quarters of the

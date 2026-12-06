@@ -69,6 +69,11 @@ public struct ModelRequest: Sendable {
         self.effort = effort
         self.context = context
     }
+
+    /// The same request with another output limit.
+    public func with(maxTokens: Int) -> ModelRequest {
+        ModelRequest(model: model, system: system, messages: messages, tools: tools, maxTokens: maxTokens, effort: effort, context: context)
+    }
 }
 
 public enum StopReason: Sendable, Equatable {

@@ -14167,6 +14167,66 @@
           }
         }
       }
+    },
+    "Continue.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжай."
+          }
+        }
+      }
+    },
+    "Paused after %lld steps; the work so far is kept.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановлено после %lld шагов; сделанное сохранено."
+          }
+        }
+      }
+    },
+    "replaced by yours": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "заменён вашим"
+          }
+        }
+      }
+    },
+    "Show Instructions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать инструкции"
+          }
+        }
+      }
+    },
+    "Built into AI Studio": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенные в AI Studio"
+          }
+        }
+      }
+    },
+    "Written after Anthropic’s guidance for agents. A skill of yours or a project’s with the same name replaces one of these.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Написаны по рекомендациям Anthropic для агентов. Ваш скилл или скилл проекта с тем же именем заменяет встроенный."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
