@@ -18,7 +18,7 @@ public actor MCPConnection {
 
     /// Where command-line tools live; apps started from the Dock don't have Homebrew's folders on their PATH.
     /// AI Studio's own folder comes first: programs it installed, such as atlassian-mcp.
-    static let toolPath = "\(URL.applicationSupportDirectory.appending(path: "AI Studio/bin").path(percentEncoded: false)):/opt/homebrew/bin:/usr/local/bin:\(NSHomeDirectory())/.local/bin:\(NSHomeDirectory())/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    public static let toolPath = "\(URL.applicationSupportDirectory.appending(path: "AI Studio/bin").path(percentEncoded: false)):/opt/homebrew/bin:/usr/local/bin:\(NSHomeDirectory())/.local/bin:\(NSHomeDirectory())/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
     public init(config: MCPServerConfig, workingDirectory: URL? = nil) {
         self.config = config

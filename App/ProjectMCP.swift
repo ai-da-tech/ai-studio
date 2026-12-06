@@ -72,6 +72,25 @@ final class ProjectMCP {
         self.tools = tools
     }
 
+    /// A MongoDB the project has as an MCP server: its name and connection string, read from the Keychain, for the
+    /// Databases page's own helper — the same database agents reach through the server.
+    struct MongoConnection: Hashable {
+        let name: String
+        let uri: String
+        /// The server was set read-only; the page then changes nothing either.
+        let readOnly: Bool
+    }
+
+    func mongoConnections() -> [MongoConnection] {
+        servers.compactMap { server in
+            guard case .stdio(_, _, let env) = server.transport, env["MDB_MCP_CONNECTION_STRING"] != nil,
+                  let resolved = try? MCPSecrets.resolve(server, from: vault),
+                  case .stdio(_, _, let filled) = resolved.transport, let uri = filled["MDB_MCP_CONNECTION_STRING"], !uri.isEmpty
+            else { return nil }
+            return MongoConnection(name: server.name, uri: uri, readOnly: (filled["MDB_MCP_READ_ONLY"] ?? "").lowercased() == "true")
+        }
+    }
+
     /// Takes the project's servers as edited; running ones restart only when something changed.
     func update(servers: [MCPServerConfig], workingDirectory: URL?) {
         guard servers != self.servers || workingDirectory != self.workingDirectory else { return }

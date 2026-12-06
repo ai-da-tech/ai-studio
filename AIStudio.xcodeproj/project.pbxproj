@@ -27,6 +27,7 @@
 		AA00000000000000000000FC /* LanguageServers in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000FD /* LanguageServers */; };
 		AA00000000000000000000EC /* Orchestration in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000ED /* Orchestration */; };
 		AA00000000000000000000EE /* MCPKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000EF /* MCPKit */; };
+		AA0000000000000000000108 /* Databases in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000109 /* Databases */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -70,6 +71,7 @@
 				AA00000000000000000000FC /* LanguageServers in Frameworks */,
 				AA00000000000000000000EC /* Orchestration in Frameworks */,
 				AA00000000000000000000EE /* MCPKit in Frameworks */,
+				AA0000000000000000000108 /* Databases in Frameworks */,
 				AA00000000000000000000E2 /* Providers in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -133,6 +135,7 @@
 				AA00000000000000000000FD /* LanguageServers */,
 				AA00000000000000000000ED /* Orchestration */,
 				AA00000000000000000000EF /* MCPKit */,
+				AA0000000000000000000109 /* Databases */,
 				AA00000000000000000000E3 /* Providers */,
 			);
 			productName = AIStudio;
@@ -393,6 +396,10 @@
 		AA00000000000000000000EF /* MCPKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MCPKit;
+		};
+		AA0000000000000000000109 /* Databases */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Databases;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

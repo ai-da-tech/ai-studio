@@ -1,5 +1,6 @@
 import AgentKit
 import AppKit
+import Databases
 import MCPKit
 import Observation
 import StudioArt
@@ -10,10 +11,12 @@ enum DatabaseItem: Hashable {
     case console(server: String)
     case table(server: String, name: String)
     case collection(server: String, database: String, name: String)
+    /// A collection of a MongoDB the page reaches with its own helper.
+    case mongo(connection: String, database: String, collection: String)
 
     var server: String {
         switch self {
-        case .console(let server), .table(let server, _), .collection(let server, _, _): server
+        case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _): server
         }
     }
 }
@@ -68,6 +71,37 @@ final class ProjectDatabases {
     private(set) var collections: [String: [String]] = [:]
     private(set) var errors: [String: String] = [:]
     private var targets: [DatabaseItem: DatabaseTarget] = [:]
+    /// The project's MongoDBs, through the helper, in the order of its servers.
+    private(set) var mongo: [MongoBrowser] = []
+
+    /// Keeps a browser for each MongoDB connection: new ones connect, gone or changed ones close.
+    func sync(_ connections: [ProjectMCP.MongoConnection]) {
+        let kept = mongo.filter { connections.contains($0.connection) }
+        for browser in mongo where !connections.contains(browser.connection) { browser.close() }
+        mongo = connections.map { connection in kept.first { $0.connection == connection } ?? MongoBrowser(connection) }
+        for browser in mongo where browser.session == nil {
+            Task {
+                await browser.connect()
+                #if DEBUG
+                // `-StudioDatabase db.collection` opens that collection, for screenshots.
+                if let wanted = UserDefaults.standard.string(forKey: "StudioDatabase"), let dot = wanted.firstIndex(of: ".") {
+                    selection = .mongo(connection: browser.name, database: String(wanted[..<dot]), collection: String(wanted[wanted.index(after: dot)...]))
+                }
+                #endif
+                // Nothing chosen yet: the first collection of the first of the user's databases.
+                if selection == nil, let database = browser.userDatabases.first?.name {
+                    await browser.loadCollections(of: database)
+                    if selection == nil, let collection = browser.collections[database]?.first?.name {
+                        selection = .mongo(connection: browser.name, database: database, collection: collection)
+                    }
+                }
+            }
+        }
+    }
+
+    func browser(_ name: String) -> MongoBrowser? {
+        mongo.first { $0.name == name }
+    }
 
     func target(_ item: DatabaseItem) -> DatabaseTarget {
         // A table opens its server's console with a query of it.
@@ -136,21 +170,28 @@ struct DatabasesPage: View {
     let editProject: () -> Void
 
     var body: some View {
-        let servers = DatabaseServer.all(in: mcp.tools)
-        if servers.isEmpty {
+        // A MongoDB the page reaches itself isn't listed again through its MCP server.
+        let servers = DatabaseServer.all(in: mcp.tools).filter { model.browser($0.name) == nil }
+        Group {
+        if servers.isEmpty, model.mongo.isEmpty {
             empty
         } else {
             HSplitView {
                 sidebar(servers)
                     .frame(minWidth: 200, idealWidth: 240, maxWidth: 360)
                 Group {
-                    if let item = model.selection, let server = servers.first(where: { $0.name == item.server }) {
+                    if case .mongo(let name, let database, let collection)? = model.selection, let browser = model.browser(name) {
+                        MongoCollectionPage(browser: browser, state: browser.state(of: database, collection))
+                            .id(model.selection)
+                    } else if let item = model.selection, let server = servers.first(where: { $0.name == item.server }) {
                         switch item {
                         case .console, .table:
                             SQLConsoleView(server: server, target: model.target(item))
                         case .collection(_, let database, let name):
                             CollectionView(server: server, database: database, collection: name, target: model.target(item))
                                 .id(item)
+                        case .mongo:
+                            EmptyView()
                         }
                     } else {
                         note("Choose a database on the left.")
@@ -161,11 +202,15 @@ struct DatabasesPage: View {
             }
             .task(id: servers.map(\.name)) {
                 for server in servers { model.load(server) }
-                if model.selection == nil || !servers.contains(where: { $0.name == model.selection?.server }) {
+                let known = servers.map(\.name) + model.mongo.map(\.name)
+                if model.selection == nil || !known.contains(model.selection?.server ?? "") {
                     model.selection = servers.first.map { $0.kind == .sql ? .console(server: $0.name) : nil } ?? nil
                 }
             }
         }
+        }
+        // The project's MongoDBs, read again when its servers change.
+        .task(id: mcp.statuses.keys.sorted()) { model.sync(mcp.mongoConnections()) }
     }
 
     private var empty: some View {
@@ -206,6 +251,9 @@ struct DatabasesPage: View {
 
     private func sidebar(_ servers: [DatabaseServer]) -> some View {
         List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
+            ForEach(model.mongo, id: \.name) { browser in
+                MongoSidebarSection(browser: browser)
+            }
             ForEach(servers, id: \.name) { server in
                 Section {
                     switch server.kind {
@@ -580,6 +628,75 @@ private struct QueryTableView: View {
         table.columns.indices.map { column in
             let longest = table.rows.prefix(200).map { ($0[column] ?? "NULL").count }.max() ?? 0
             return min(320, max(40, CGFloat(max(longest, table.columns[column].count)) * 7))
+        }
+    }
+}
+
+/// A MongoDB in the sidebar: its databases, each opening to its collections.
+private struct MongoSidebarSection: View {
+    let browser: MongoBrowser
+
+    var body: some View {
+        Section {
+            switch browser.state {
+            case .connecting:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("Connecting…").foregroundStyle(.secondary)
+                }
+            case .failed(let message):
+                Text(verbatim: message)
+                    .font(.caption)
+                    .foregroundStyle(StudioColor.failure)
+                    .lineLimit(4)
+                    .help(Text(verbatim: message))
+            case .connected:
+                ForEach(browser.databases, id: \.name) { database in
+                    DisclosureGroup {
+                        ForEach(browser.collections[database.name] ?? [], id: \.name) { collection in
+                            Label {
+                                Text(verbatim: collection.name)
+                            } icon: {
+                                Image(systemName: collection.type == "view" ? "eye" : "doc.on.doc")
+                            }
+                            .tag(DatabaseItem.mongo(connection: browser.name, database: database.name, collection: collection.name))
+                        }
+                    } label: {
+                        Label {
+                            HStack {
+                                Text(verbatim: database.name)
+                                Spacer()
+                                if let size = database.sizeOnDisk {
+                                    Text(verbatim: ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+                                        .font(.caption)
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                        } icon: {
+                            Image(systemName: "cylinder")
+                        }
+                    }
+                    .task { await browser.loadCollections(of: database.name) }
+                }
+            }
+        } header: {
+            HStack {
+                Image(systemName: "leaf")
+                Text(verbatim: browser.name)
+                if case .connected(let server) = browser.state {
+                    Text(verbatim: [server.version, server.topology == "standalone" ? nil : server.topology].compactMap { $0 }.joined(separator: " · "))
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer()
+                Button {
+                    Task { await browser.reload() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .help("Connect again")
+                .accessibilityLabel("Connect again")
+            }
         }
     }
 }

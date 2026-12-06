@@ -686,7 +686,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Название"
+            "value": "Имя"
           }
         }
       }
@@ -1686,7 +1686,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проект"
+            "value": "Проекция"
           }
         }
       }
@@ -2686,7 +2686,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Подключаю…"
+            "value": "Подключение…"
           }
         }
       }
@@ -17945,6 +17945,718 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld строки%@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "$out and $merge write, and this connection is read-only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "$out и $merge пишут, а это соединение только для чтения"
+          }
+        }
+      }
+    },
+    "Add Data": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить данные"
+          }
+        }
+      }
+    },
+    "Adjust the filter and press Find.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задайте фильтр и нажмите «Найти»."
+          }
+        }
+      }
+    },
+    "Aggregations": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агрегации"
+          }
+        }
+      }
+    },
+    "An array of stages, as in mongosh": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Массив стадий, как в mongosh"
+          }
+        }
+      }
+    },
+    "Analyze a sample of the collection to see its fields and their types.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проанализируйте выборку коллекции, чтобы увидеть её поля и их типы."
+          }
+        }
+      }
+    },
+    "Analyze": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Анализировать"
+          }
+        }
+      }
+    },
+    "Clear the query bar and find again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить строку запроса и найти заново"
+          }
+        }
+      }
+    },
+    "Collation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сопоставление"
+          }
+        }
+      }
+    },
+    "Connect again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключиться заново"
+          }
+        }
+      }
+    },
+    "Copy document": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать документ"
+          }
+        }
+      }
+    },
+    "Create Index": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать индекс"
+          }
+        }
+      }
+    },
+    "Create Index…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать индекс…"
+          }
+        }
+      }
+    },
+    "Delete document": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить документ"
+          }
+        }
+      }
+    },
+    "Delete this document?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить этот документ?"
+          }
+        }
+      }
+    },
+    "Documents examined": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просмотрено документов"
+          }
+        }
+      }
+    },
+    "Documents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документы"
+          }
+        }
+      }
+    },
+    "Drop index": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить индекс"
+          }
+        }
+      }
+    },
+    "Drop this index?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить этот индекс?"
+          }
+        }
+      }
+    },
+    "Drop “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить «%@»"
+          }
+        }
+      }
+    },
+    "Edit Document": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правка документа"
+          }
+        }
+      }
+    },
+    "Edit document": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить документ"
+          }
+        }
+      }
+    },
+    "Explain shows how the server runs the Documents query: the plan, the indexes it uses, what it reads.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain показывает, как сервер выполняет запрос из «Документов»: план, какие индексы он берёт и что читает."
+          }
+        }
+      }
+    },
+    "Explain": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain"
+          }
+        }
+      }
+    },
+    "Find the documents (⌘↩)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти документы (⌘↩)"
+          }
+        }
+      }
+    },
+    "First %lld results · %lld ms": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первые %lld результатов · %lld мс"
+          }
+        }
+      }
+    },
+    "First page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первая страница"
+          }
+        }
+      }
+    },
+    "Indexes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Индексы"
+          }
+        }
+      }
+    },
+    "Insert Document": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставка документа"
+          }
+        }
+      }
+    },
+    "Insert a document, or an array of them": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставить документ или массив документов"
+          }
+        }
+      }
+    },
+    "JSON": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON"
+          }
+        }
+      }
+    },
+    "Keys examined": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просмотрено ключей"
+          }
+        }
+      }
+    },
+    "List": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список"
+          }
+        }
+      }
+    },
+    "Max Time MS": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max Time MS"
+          }
+        }
+      }
+    },
+    "Next page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следующая страница"
+          }
+        }
+      }
+    },
+    "No documents match the filter.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Под фильтр не подходит ни один документ."
+          }
+        }
+      }
+    },
+    "Previous page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предыдущая страница"
+          }
+        }
+      }
+    },
+    "Properties": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свойства"
+          }
+        }
+      }
+    },
+    "Queries that use it get slower until it is built again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запросы, которые им пользуются, замедлятся, пока его не построят снова."
+          }
+        }
+      }
+    },
+    "Querying…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запрос…"
+          }
+        }
+      }
+    },
+    "Raw Plan": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "План целиком"
+          }
+        }
+      }
+    },
+    "Reset": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить"
+          }
+        }
+      }
+    },
+    "Returned": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возвращено"
+          }
+        }
+      }
+    },
+    "Sample": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выборка"
+          }
+        }
+      }
+    },
+    "Schema": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Схема"
+          }
+        }
+      }
+    },
+    "Skip": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пропустить"
+          }
+        }
+      }
+    },
+    "Table": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Таблица"
+          }
+        }
+      }
+    },
+    "The Documents query: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запрос из «Документов»: %@"
+          }
+        }
+      }
+    },
+    "The project's MongoDB server is set read-only, so nothing is changed here either.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MongoDB-сервер проекта настроен только на чтение, поэтому и здесь ничего не меняется."
+          }
+        }
+      }
+    },
+    "Time, ms": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время, мс"
+          }
+        }
+      }
+    },
+    "Usage": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использование"
+          }
+        }
+      }
+    },
+    "Write a pipeline and press ⌘↩.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напишите конвейер и нажмите ⌘↩."
+          }
+        }
+      }
+    },
+    "Written as in mongosh: ObjectId('…'), ISODate('…'), NumberLong(…) keep their types.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пишется как в mongosh: ObjectId('…'), ISODate('…'), NumberLong(…) сохраняют свои типы."
+          }
+        }
+      }
+    },
+    "%@ is deleted from %@ for good.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ будет удалён из %@ навсегда."
+          }
+        }
+      }
+    },
+    "%lld sampled · %lld fields · %lld ms": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выборка %lld · полей %lld · %lld мс"
+          }
+        }
+      }
+    },
+    "of documents matching %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "из документов под фильтр %@"
+          }
+        }
+      }
+    },
+    "%lld matched": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подходит: %lld"
+          }
+        }
+      }
+    },
+    "%lld total": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всего: %lld"
+          }
+        }
+      }
+    },
+    "length %lld–%lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "длина %lld–%lld"
+          }
+        }
+      }
+    },
+    "%lld unique": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "уникальных: %lld"
+          }
+        }
+      }
+    },
+    "Since %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С %@"
+          }
+        }
+      }
+    },
+    "unique": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "уникальный"
+          }
+        }
+      }
+    },
+    "sparse": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "разреженный"
+          }
+        }
+      }
+    },
+    "hidden": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "скрытый"
+          }
+        }
+      }
+    },
+    "partial %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "частичный %@"
+          }
+        }
+      }
+    },
+    "The MongoDB helper is missing from the app.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В приложении нет помощника MongoDB."
+          }
+        }
+      }
+    },
+    "%lld indexes": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld index"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld indexes"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld индекс"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld индекса"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld индексов"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld индекса"
                 }
               }
             }
