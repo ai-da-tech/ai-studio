@@ -4,8 +4,10 @@ import MCPKit
 import Network
 import Security
 
-/// One cluster's API server, read only: every request is a GET. It trusts the cluster's own certificate
-/// authorities from the kubeconfig and signs in with its token, token file or credential plugin.
+/// One cluster's API server. Lists, objects and logs are read with GET; what the user starts on purpose — a port
+/// forward, a shell, a debug container — opens a stream or adds the container, after the page has asked. It trusts
+/// the cluster's own certificate authorities from the kubeconfig and signs in with its token, token file or
+/// credential plugin.
 public actor KubeClient {
     public struct Failure: Error, LocalizedError, Sendable {
         public let message: String
@@ -13,6 +15,11 @@ public actor KubeClient {
         public let status: Int?
         public var errorDescription: String? { message }
         public var isForbidden: Bool { status == 403 }
+
+        public init(message: String, status: Int?) {
+            self.message = message
+            self.status = status
+        }
     }
 
     public let context: KubeContext
@@ -53,6 +60,43 @@ public actor KubeClient {
 
     public func version() async throws -> String {
         try await get("/version")["gitVersion"]?.string ?? ""
+    }
+
+    /// A WebSocket to `path`, multiplexed as Kubernetes does.
+    func stream(_ path: String, query: [URLQueryItem]) async throws -> KubeStream {
+        var components = URLComponents(url: context.server, resolvingAgainstBaseURL: false)!
+        components.scheme = components.scheme == "http" ? "ws" : "wss"
+        components.path = (components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path) + path
+        // Strictly: `&`, `=` and `+` in a command's words would otherwise split or change them.
+        let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        components.percentEncodedQueryItems = query.map {
+            URLQueryItem(name: $0.name, value: $0.value?.addingPercentEncoding(withAllowedCharacters: unreserved))
+        }
+        guard let url = components.url else { throw Failure(message: "Not an address: \(path)", status: nil) }
+        var request = URLRequest(url: url)
+        request.setValue("v4.channel.k8s.io", forHTTPHeaderField: "Sec-WebSocket-Protocol")
+        if let token = try await bearer() { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        return KubeStream(task: session.webSocketTask(with: request))
+    }
+
+    /// A request that changes something; only adding a debug container uses it.
+    func change(_ method: String, _ path: String, body: Data, type: String) async throws -> Data {
+        var components = URLComponents(url: context.server, resolvingAgainstBaseURL: false)!
+        components.path = (components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path) + path
+        guard let url = components.url else { throw Failure(message: "Not an address: \(path)", status: nil) }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.httpBody = body
+        request.setValue(type, forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token = try await bearer() { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (data, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            let message = JSONNode.parse(String(decoding: data, as: UTF8.self))?["message"]?.string
+            throw Failure(message: message ?? HTTPURLResponse.localizedString(forStatusCode: status), status: status)
+        }
+        return data
     }
 
     private func fetch(_ path: String, query: [String: String]) async throws -> Data {

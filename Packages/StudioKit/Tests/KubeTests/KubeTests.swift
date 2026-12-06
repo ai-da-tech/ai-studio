@@ -73,3 +73,51 @@ func aTestClusterIsRead() async throws {
         _ = try await client.text(KubeKind.pods.path(of: pod.name, namespace: pod.namespace) + "/log", query: ["container": container, "tailLines": "5"])
     }
 }
+
+/// `STUDIO_KUBE_POD` is `namespace/pod/container/port` of a running pod in the `STUDIO_KUBE_LIVE` context: a
+/// command runs in it, and its port is forwarded and asked for once. Nothing in the pod changes.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_KUBE_POD"] != nil))
+func aPodRunsACommandAndForwardsItsPort() async throws {
+    let environment = ProcessInfo.processInfo.environment
+    let parts = environment["STUDIO_KUBE_POD"]!.split(separator: "/").map(String.init)
+    let context = try #require(try await KubeConfig.load().contexts.first { $0.name == environment["STUDIO_KUBE_LIVE"] })
+    let client = try KubeClient(context)
+
+    let stream = try await client.exec(pod: parts[1], namespace: parts[0], container: parts[2], command: ["sh", "-c", "echo out-$((6*7)); echo err >&2"], tty: false)
+    var output = ""
+    var outcome = ""
+    for try await message in stream.messages {
+        switch message.channel {
+        case 1, 2: output += String(decoding: message.data, as: UTF8.self)
+        case 3: outcome = String(decoding: message.data, as: UTF8.self)
+        default: break
+        }
+    }
+    #expect(output.contains("out-42") && output.contains("err"))
+    #expect(outcome.contains("Success"))
+
+    let forward = try KubePortForward(client: client, pod: parts[1], namespace: parts[0], remotePort: Int(parts[3])!)
+    let port = try await forward.start()
+    defer { forward.stop() }
+    let (_, response) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port)/")!)
+    #expect((response as? HTTPURLResponse)?.statusCode != nil)
+}
+
+/// `STUDIO_KUBE_DEBUG` is `namespace/pod/container` in the `STUDIO_KUBE_LIVE` context: an ephemeral busybox is
+/// added beside the container, answers one command and exits. It stays in the pod's spec, ended, until the pod
+/// is replaced, as with `kubectl debug`.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_KUBE_DEBUG"] != nil))
+func aDebugContainerAnswersBesideThePod() async throws {
+    let environment = ProcessInfo.processInfo.environment
+    let parts = environment["STUDIO_KUBE_DEBUG"]!.split(separator: "/").map(String.init)
+    let context = try #require(try await KubeConfig.load().contexts.first { $0.name == environment["STUDIO_KUBE_LIVE"] })
+    let client = try KubeClient(context)
+    let name = try await client.addDebugContainer(pod: parts[1], namespace: parts[0], target: parts[2], image: "busybox:1.37")
+    let stream = try await client.attach(pod: parts[1], namespace: parts[0], container: name)
+    try await stream.send(Data("echo debug-$((6*7)); exit\n".utf8))
+    var output = ""
+    for try await message in stream.messages where message.channel == 1 {
+        output += String(decoding: message.data, as: UTF8.self)
+    }
+    #expect(output.contains("debug-42"))
+}

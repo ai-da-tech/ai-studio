@@ -19107,48 +19107,68 @@
     "Done: %lld rows changed · %lld ms": {
       "localizations": {
         "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Done: %lld row changed · %lld ms"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Done: %lld rows changed · %lld ms"
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done: %#@rows@ · %2$lld ms"
+          },
+          "substitutions": {
+            "rows": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg row changed"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg rows changed"
+                    }
+                  }
                 }
               }
             }
           }
         },
         "ru": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Готово: изменена %lld строка · %lld мс"
-                }
-              },
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Готово: изменены %lld строки · %lld мс"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Готово: изменено %lld строк · %lld мс"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Готово: изменено %lld строк · %lld мс"
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово: %#@rows@ · %2$lld мс"
+          },
+          "substitutions": {
+            "rows": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "изменена %arg строка"
+                    }
+                  },
+                  "few": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "изменены %arg строки"
+                    }
+                  },
+                  "many": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "изменено %arg строк"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "изменено %arg строк"
+                    }
+                  }
                 }
               }
             }
@@ -20184,6 +20204,306 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Copy the address": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать адрес"
+          }
+        }
+      }
+    },
+    "Open in the browser": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в браузере"
+          }
+        }
+      }
+    },
+    "Stop forwarding": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить проброс"
+          }
+        }
+      }
+    },
+    "Forward a Port": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проброс порта"
+          }
+        }
+      }
+    },
+    "Forward a Port…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пробросить порт…"
+          }
+        }
+      }
+    },
+    "Service %@ in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервис %1$@ в %2$@"
+          }
+        }
+      }
+    },
+    "Pod %@ in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Под %1$@ в %2$@"
+          }
+        }
+      }
+    },
+    "Another…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другой…"
+          }
+        }
+      }
+    },
+    "Port in the pod": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порт в поде"
+          }
+        }
+      }
+    },
+    "Port on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порт на этом Mac"
+          }
+        }
+      }
+    },
+    "Any free one": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Любой свободный"
+          }
+        }
+      }
+    },
+    "Connections to 127.0.0.1 on this Mac go to the pod, until you stop it or AI Studio quits. Kubernetes counts it as an action on the pod.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключения к 127.0.0.1 на этом Mac идут в под, пока вы не остановите проброс или не закроете AI Studio. Kubernetes считает это действием над подом."
+          }
+        }
+      }
+    },
+    "Forward": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пробросить"
+          }
+        }
+      }
+    },
+    "The service selects no pods.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервис не выбирает ни одного пода."
+          }
+        }
+      }
+    },
+    "No pod of the service is running.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни один под сервиса не запущен."
+          }
+        }
+      }
+    },
+    "A debug container beside %@, sharing its processes. Press Return for a prompt.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отладочный контейнер рядом с %@, процессы у них общие. Нажмите Return, чтобы появилось приглашение."
+          }
+        }
+      }
+    },
+    "Closed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыто."
+          }
+        }
+      }
+    },
+    "ended": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "завершена"
+          }
+        }
+      }
+    },
+    "Open a Shell…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть оболочку…"
+          }
+        }
+      }
+    },
+    "Bash or sh inside the container, as kubectl exec -it runs it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bash или sh внутри контейнера, как запускает kubectl exec -it."
+          }
+        }
+      }
+    },
+    "Debug image": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Образ для отладки"
+          }
+        }
+      }
+    },
+    "Add a Debug Container…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить отладочный контейнер…"
+          }
+        }
+      }
+    },
+    "For an image without a shell or tools: a container from this image joins the pod beside the one chosen, sees its processes, and opens a shell — kubectl debug. It stays in the pod's description, ended, until the pod is replaced.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для образа без оболочки и инструментов: контейнер из этого образа встаёт в под рядом с выбранным, видит его процессы и открывает оболочку — как kubectl debug. Он остаётся в описании пода, завершённым, пока под не заменят."
+          }
+        }
+      }
+    },
+    "Add a debug container to %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить отладочный контейнер в %@?"
+          }
+        }
+      }
+    },
+    "Open a shell in %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть оболочку в %@?"
+          }
+        }
+      }
+    },
+    "Add and Open": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить и открыть"
+          }
+        }
+      }
+    },
+    "The pod gets a container from %@ beside %@. It can't be taken out of the pod again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В поде появится контейнер из %1$@ рядом с %2$@. Убрать его из пода потом нельзя."
+          }
+        }
+      }
+    },
+    "Commands you type run in %@ as its user.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введённые команды выполняются в %@ от его пользователя."
+          }
+        }
+      }
+    },
+    "Port Forwards": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пробросы портов"
+          }
+        }
+      }
+    },
+    "Shell": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оболочка"
           }
         }
       }

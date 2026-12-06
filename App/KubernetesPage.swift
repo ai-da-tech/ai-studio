@@ -4,6 +4,7 @@ import Kube
 import Observation
 import StudioArt
 import SwiftUI
+import Terminals
 
 /// What the Kubernetes page shows: a kind of object in one cluster.
 struct KubeSelection: Hashable {
@@ -75,6 +76,20 @@ final class KubeCluster {
     /// The namespace shown; all of them (or of the filter) when empty.
     var namespace = ""
     private var lists: [String: KubeListState] = [:]
+    /// Ports of this cluster's pods on this Mac.
+    private(set) var forwards: [KubeForward] = []
+
+    func forward(pod: String, namespace: String, port: Int, localPort: UInt16) async throws {
+        guard let client else { return }
+        let forward = try KubePortForward(client: client, pod: pod, namespace: namespace, remotePort: port, localPort: localPort)
+        _ = try await forward.start()
+        forwards.append(KubeForward(forward: forward, context: context.name))
+    }
+
+    func stop(_ item: KubeForward) {
+        item.forward.stop()
+        forwards.removeAll { $0.id == item.id }
+    }
 
     init(_ context: KubeContext, namespaces: [String]) {
         self.context = context
@@ -100,6 +115,8 @@ final class KubeCluster {
     }
 
     func reconnect() async {
+        for item in forwards { item.forward.stop() }
+        forwards = []
         client = nil
         lists = [:]
         await connect()
@@ -117,7 +134,7 @@ final class KubeCluster {
 @MainActor
 @Observable
 final class KubeListState {
-    enum Tab: String { case object, logs, events }
+    enum Tab: String { case object, logs, shell, events }
 
     let kind: KubeKind
     private(set) var rows: [KubeRow] = []
@@ -131,6 +148,8 @@ final class KubeListState {
     private(set) var logs: String?
     private(set) var logsError: String?
     private(set) var events: [KubeRow]?
+    /// Shells opened in pods, by the pod's row; they stay while the user looks elsewhere.
+    var shells: [String: KubeShell] = [:]
 
     init(kind: KubeKind) {
         self.kind = kind
@@ -306,6 +325,14 @@ struct KubernetesPage: View {
                     }
                 }
             }
+            let forwards = model.clusters.flatMap { cluster in cluster.forwards.map { (cluster, $0) } }
+            if !forwards.isEmpty {
+                Section("Port Forwards") {
+                    ForEach(forwards, id: \.1.id) { cluster, item in
+                        KubeForwardRow(item: item) { cluster.stop(item) }
+                    }
+                }
+            }
             if let error = model.error {
                 Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure)
             }
@@ -328,7 +355,7 @@ private struct KubeListPage: View {
                 table
                     .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
                 if let row = state.pickedRow, let client = cluster.client {
-                    KubeObjectView(state: state, row: row, client: client)
+                    KubeObjectView(state: state, row: row, client: client, cluster: cluster)
                         .frame(minWidth: 320, idealWidth: 480, maxWidth: 900, maxHeight: .infinity)
                 }
             }
@@ -337,6 +364,18 @@ private struct KubeListPage: View {
             guard let client = cluster.client else { return }
             while !Task.isCancelled {
                 await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter)
+                #if DEBUG
+                // `-StudioKubePick prefix` picks that pod, `-StudioKubeShell YES` opens its shell, `-StudioKubeForward
+                // port` forwards that port: for screenshots.
+                let defaults = UserDefaults.standard
+                if state.picked == nil, let wanted = defaults.string(forKey: "StudioKubePick"), let row = state.rows.first(where: { $0.name.hasPrefix(wanted) }) {
+                    state.picked = row.id
+                    if defaults.bool(forKey: "StudioKubeShell") { state.tab = .shell }
+                    if let port = defaults.string(forKey: "StudioKubeForward").flatMap(Int.init) {
+                        try? await cluster.forward(pod: row.name, namespace: row.namespace ?? "", port: port, localPort: 0)
+                    }
+                }
+                #endif
                 try? await Task.sleep(for: .seconds(15))
             }
         }
@@ -348,12 +387,6 @@ private struct KubeListPage: View {
             Image(systemName: state.kind.symbol).foregroundStyle(.secondary)
             Text(LocalizedStringKey(state.kind.title)).font(.headline)
             Text(verbatim: cluster.context.name).foregroundStyle(.tertiary)
-            Text("Read only")
-                .font(.caption)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(.quaternary, in: Capsule())
-                .help("The page only reads the cluster; changes go through the project's MCP server, with your permission.")
             Spacer()
             if state.kind.namespaced {
                 Picker("Namespace", selection: $cluster.namespace) {
@@ -466,15 +499,30 @@ private struct KubeObjectView: View {
     @Bindable var state: KubeListState
     let row: KubeRow
     let client: KubeClient
+    let cluster: KubeCluster
+    @State private var forwarding = false
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Text(verbatim: row.name).font(.headline).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 Spacer()
+                if state.kind == .pods || state.kind == .services {
+                    Button {
+                        forwarding = true
+                    } label: {
+                        Image(systemName: "arrow.left.arrow.right")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Forward a Port…")
+                    .accessibilityLabel("Forward a Port…")
+                }
                 Picker("Show", selection: $state.tab) {
                     Text("Object").tag(KubeListState.Tab.object)
-                    if state.kind == .pods { Text("Logs").tag(KubeListState.Tab.logs) }
+                    if state.kind == .pods {
+                        Text("Logs").tag(KubeListState.Tab.logs)
+                        Text("Shell").tag(KubeListState.Tab.shell)
+                    }
                     Text("Events").tag(KubeListState.Tab.events)
                 }
                 .pickerStyle(.segmented)
@@ -484,14 +532,19 @@ private struct KubeObjectView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            switch state.tab == .logs && state.kind != .pods ? .object : state.tab {
+            switch (state.tab == .logs || state.tab == .shell) && state.kind != .pods ? .object : state.tab {
             case .object:
                 monospaced(row.object.shown().pretty())
             case .logs:
                 logs
+            case .shell:
+                KubeShellView(state: state, row: row, client: client)
             case .events:
                 events
             }
+        }
+        .sheet(isPresented: $forwarding) {
+            KubeForwardSheet(row: row, kind: state.kind, client: client, cluster: cluster)
         }
         .task(id: "\(row.id)|\(state.tab)|\(state.container)") {
             switch state.tab {
