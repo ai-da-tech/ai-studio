@@ -27,6 +27,8 @@ final class ProjectGit {
     }
     private(set) var stashes: [GitStash] = []
     private(set) var tags: [String] = []
+    /// Every repository's branch and ahead/behind, by root, for the lists of the project's repositories.
+    private(set) var summaries: [String: GitSummary] = [:]
     /// True until the first log of a repository has been read.
     private(set) var loadingLog = false
     /// The Commit and Push windows, shown over the project page so the Changes panel and the Git page both open them.
@@ -53,6 +55,22 @@ final class ProjectGit {
         self.host = host
         self.roots = roots
         if root == nil || !roots.contains(root ?? "") { root = roots.first } else { Task { await refresh() } }
+        Task { await refreshSummaries() }
+    }
+
+    /// Reads every repository's summary at once.
+    func refreshSummaries() async {
+        guard let host else { return }
+        let roots = roots
+        let read = await withTaskGroup(of: (String, GitSummary?).self) { group in
+            for root in roots {
+                group.addTask { (root, try? await GitRepository(root: root, host: host).summary()) }
+            }
+            var read: [String: GitSummary] = [:]
+            for await (root, summary) in group { if let summary { read[root] = summary } }
+            return read
+        }
+        if read != summaries { summaries = read }
     }
 
     /// Commit, then Push once the Commit window has gone.
@@ -97,6 +115,7 @@ final class ProjectGit {
             do { try await action(repository) } catch { self.error = error.localizedDescription }
             busy = nil
             await refresh()
+            await refreshSummaries()
             changed()
         }
     }

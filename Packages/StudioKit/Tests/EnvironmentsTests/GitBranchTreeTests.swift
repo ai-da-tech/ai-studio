@@ -46,3 +46,28 @@ import Testing
         #expect(try await GitRepository(root: folder, host: host).tags() == ["v2", "v1"])
     }
 }
+
+@Suite struct GitSummaryTests {
+    @Test func readsTheBranchHeaders() {
+        let summary = GitRepository.parseSummary("""
+            # branch.oid 0123
+            # branch.head feat/x
+            # branch.upstream origin/feat/x
+            # branch.ab +2 -5
+            1 .M N... 100644 100644 100644 a b file.txt
+            """)
+        #expect(summary == GitSummary(branch: "feat/x", ahead: 2, behind: 5, hasUpstream: true))
+        #expect(GitRepository.parseSummary("# branch.oid 0123\n# branch.head (detached)\n") == GitSummary())
+    }
+
+    @Test func aRealRepository() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "gitsummary-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let host = LocalHost()
+        let folder = root.path(percentEncoded: false)
+        _ = try await host.run("git init -q -b trunk && git -c user.name=T -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m one",
+                               in: folder, timeout: .seconds(60))
+        #expect(try await GitRepository(root: folder, host: host).summary() == GitSummary(branch: "trunk"))
+    }
+}

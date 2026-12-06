@@ -477,7 +477,7 @@ struct ProjectView: View {
 
     @ViewBuilder private var layoutBody: some View {
         if mode == .git {
-            GitPanel(git: workspace.git) { title, details in
+            GitPanel(git: workspace.git, changes: Dictionary(workspace.changes.repositories.map { ($0.root, $0.files.count) }, uniquingKeysWith: { first, _ in first })) { title, details in
                 if let task = workspace.create(title: title, details: details) {
                     taskID = task.id
                     mode = .agents
@@ -690,7 +690,13 @@ struct ProjectView: View {
             switch panel {
             case .files:
                 if !fileRoots.isEmpty {
-                    FileTree(roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: $treeSelection)
+                    FileTree(roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: $treeSelection,
+                             summaries: workspace.git.summaries,
+                             changes: Dictionary(workspace.changes.repositories.map { ($0.root, $0.files.count) }, uniquingKeysWith: { first, _ in first }),
+                             showInGit: { root in
+                                 workspace.git.root = root
+                                 if mode != .git { toggleGit() }
+                             })
                 } else if loadingRoots {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

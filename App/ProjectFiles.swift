@@ -8,13 +8,22 @@ import StudioArt
 import SwiftUI
 
 /// The project's files as a tree, read lazily: a folder's contents load when it is opened. A project with
-/// several repositories shows each as a folder at the top, open from the start.
+/// several repositories shows each at the top with its branch and changes — open from the start when there are a
+/// few, closed when there are many — and a switch to show one of them alone.
 struct FileTree: View {
     let roots: [URL]
     /// Where the files are: this Mac, an SSH host or a sandbox.
     let host: any ProjectHost
     let isLocal: Bool
     @Binding var selection: URL?
+    /// Each repository's branch and ahead/behind, by its path.
+    var summaries: [String: GitSummary] = [:]
+    /// How many files each repository has changed, by its path.
+    var changes: [String: Int] = [:]
+    /// Opens the Git page on a repository.
+    var showInGit: ((String) -> Void)?
+    /// The one repository shown alone; nil for all.
+    @State private var focused: URL?
     /// The row the list has selected, by click or arrow keys; a file there is opened.
     @State private var highlight: URL?
     @State private var expanded: Set<URL> = []
@@ -26,7 +35,110 @@ struct FileTree: View {
     /// Folders that are tools' output rather than the project's own files.
     static let skipped: Set<String> = [".git", ".DS_Store", "node_modules", ".build", "DerivedData", ".swiftpm", "build", "dist", "target", ".gradle", ".idea", "Pods", "__pycache__", ".venv"]
 
+    private var isMultiRoot: Bool { roots.count > 1 }
+
+    static func key(_ url: URL) -> String {
+        let path = url.path(percentEncoded: false)
+        return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+    }
+
     var body: some View {
+        VStack(spacing: 0) {
+            if isMultiRoot { repositoryBar }
+            list
+        }
+    }
+
+    /// Which repositories show — all, or one alone — and closing them all.
+    private var repositoryBar: some View {
+        HStack(spacing: 6) {
+            Menu {
+                Button {
+                    focused = nil
+                } label: {
+                    checked(String(localized: "All Repositories (\(roots.count))"), focused == nil)
+                }
+                Divider()
+                ForEach(roots, id: \.self) { root in
+                    Button {
+                        focus(root)
+                    } label: {
+                        let summary = summaries[Self.key(root)]
+                        let count = changes[Self.key(root)] ?? 0
+                        checked(root.lastPathComponent + (summary?.branch.map { "  ·  \($0)" } ?? "") + (count > 0 ? "  ·  \(count)" : ""),
+                                focused == root)
+                    }
+                }
+            } label: {
+                Label {
+                    Text(verbatim: focused?.lastPathComponent ?? String(localized: "All Repositories (\(roots.count))"))
+                } icon: {
+                    Image(systemName: "square.stack.3d.up")
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Show every repository, or one alone")
+            Spacer()
+            if focused != nil {
+                Button { focused = nil } label: { Image(systemName: "xmark.circle.fill") }
+                    .help("Show All Repositories")
+                    .accessibilityLabel("Show All Repositories")
+            }
+            Button {
+                expanded = []
+            } label: {
+                Image(systemName: "arrow.down.right.and.arrow.up.left")
+            }
+            .help("Collapse All")
+            .accessibilityLabel("Collapse All")
+        }
+        .buttonStyle(.borderless)
+        .controlSize(.small)
+        .padding(.horizontal, 10)
+        .frame(height: 28)
+    }
+
+    @ViewBuilder private func checked(_ title: String, _ isChecked: Bool) -> some View {
+        if isChecked { Label(title, systemImage: "checkmark") } else { Text(verbatim: title) }
+    }
+
+    private func focus(_ root: URL) {
+        focused = root
+        if !expanded.contains(root) { toggle(root) }
+    }
+
+    /// A repository at the top: its name, branch, ahead/behind and how many files it changed.
+    private func repositoryRow(_ root: URL) -> some View {
+        let summary = summaries[Self.key(root)]
+        let count = changes[Self.key(root)] ?? 0
+        return HStack(spacing: 6) {
+            Image(systemName: "shippingbox").foregroundStyle(StudioColor.accent).frame(width: 16)
+            Text(verbatim: root.lastPathComponent).fontWeight(.semibold).lineLimit(1)
+            if let summary {
+                HStack(spacing: 3) {
+                    Image(systemName: "arrow.triangle.branch").imageScale(.small)
+                    Text(verbatim: summary.branch ?? String(localized: "detached HEAD")).lineLimit(1).truncationMode(.middle)
+                    if summary.ahead > 0 { Text(verbatim: "↑\(summary.ahead)").foregroundStyle(StudioColor.success) }
+                    if summary.behind > 0 { Text(verbatim: "↓\(summary.behind)").foregroundStyle(StudioColor.accent) }
+                }
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            if count > 0 {
+                Text(verbatim: "\(count)")
+                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(StudioColor.waiting.opacity(0.2)))
+                    .foregroundStyle(StudioColor.waiting)
+                    .help("\(count) changed files")
+            }
+        }
+    }
+
+    private var list: some View {
         List(selection: $highlight) {
             ForEach(rows, id: \.entry.url) { row in
                 HStack(spacing: 4) {
@@ -38,10 +150,14 @@ struct FileTree: View {
                     } else {
                         Color.clear.frame(width: 12)
                     }
-                    FileIcon(fileName: row.entry.url.lastPathComponent, isFolder: row.entry.isFolder, size: 16)
-                    Text(verbatim: row.entry.url.lastPathComponent)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    if isMultiRoot, row.depth == 0 {
+                        repositoryRow(row.entry.url)
+                    } else {
+                        FileIcon(fileName: row.entry.url.lastPathComponent, isFolder: row.entry.isFolder, size: 16)
+                        Text(verbatim: row.entry.url.lastPathComponent)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                 }
                 .padding(.leading, CGFloat(row.depth) * 14)
                 .contentShape(Rectangle())
@@ -53,6 +169,17 @@ struct FileTree: View {
         }
         .contextMenu(forSelectionType: URL.self) { urls in
             if let url = urls.first, let entry = rows.first(where: { $0.entry.url == url })?.entry {
+                if isMultiRoot, roots.contains(url) {
+                    if let showInGit {
+                        Button("Show in Git", systemImage: "arrow.triangle.branch") { showInGit(Self.key(url)) }
+                    }
+                    if focused == url {
+                        Button("Show All Repositories", systemImage: "square.stack.3d.up") { focused = nil }
+                    } else {
+                        Button("Show Only This Repository", systemImage: "scope") { focus(url) }
+                    }
+                    Divider()
+                }
                 if !entry.isFolder {
                     Button("History…", systemImage: "clock.arrow.circlepath") { history = url }
                     Button("Annotate…", systemImage: "person.text.rectangle") { annotated = url }
@@ -101,7 +228,9 @@ struct FileTree: View {
             }
         }
         .task(id: roots) {
-            expanded = roots.count > 1 ? Set(roots) : []
+            // A few repositories open from the start; many start closed, so each is a line to choose from.
+            expanded = roots.count > 1 && roots.count <= 3 ? Set(roots) : []
+            if let focused, !roots.contains(focused) { self.focused = nil }
             children = [:]
             for root in roots { load(root) }
         }
@@ -124,7 +253,7 @@ struct FileTree: View {
         if roots.count == 1, let root = roots.first {
             add(root, depth: 0)
         } else {
-            for root in roots {
+            for root in roots where focused == nil || focused == root {
                 result.append(Row(entry: FileEntry(url: root, isFolder: true), depth: 0))
                 if expanded.contains(root) { add(root, depth: 1) }
             }

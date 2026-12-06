@@ -15367,6 +15367,96 @@
           }
         }
       }
+    },
+    "All Repositories (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все репозитории (%lld)"
+          }
+        }
+      }
+    },
+    "Show every repository, or one alone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать все репозитории или один"
+          }
+        }
+      }
+    },
+    "Show All Repositories": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать все репозитории"
+          }
+        }
+      }
+    },
+    "Collapse All": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свернуть всё"
+          }
+        }
+      }
+    },
+    "%lld changed files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменённых файлов: %lld"
+          }
+        }
+      }
+    },
+    "Show in Git": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать в Git"
+          }
+        }
+      }
+    },
+    "Show Only This Repository": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только этот репозиторий"
+          }
+        }
+      }
+    },
+    "Repositories (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозитории (%lld)"
+          }
+        }
+      }
+    },
+    "Copy Path": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать путь"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

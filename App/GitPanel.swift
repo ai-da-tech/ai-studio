@@ -7,6 +7,8 @@ import SwiftUI
 /// the chosen commit on the right; Commit, Fetch, Update and Push in the bar above.
 struct GitPanel: View {
     let git: ProjectGit
+    /// How many files each repository has changed, by its root.
+    var changes: [String: Int] = [:]
     /// Starts a task for the agents with a title and what it is about.
     let askAgents: (String, String) -> Void
     @State private var search = ""
@@ -18,9 +20,10 @@ struct GitPanel: View {
     @State private var showsStash = false
     @AppStorage("GitTagsExpanded") private var tagsExpanded = false
     @AppStorage("GitRemotesExpanded") private var remotesExpanded = true
+    @AppStorage("GitRepositoriesExpanded") private var repositoriesExpanded = true
 
     /// What the sidebar has chosen.
-    enum Place: Hashable { case all, current, branch(String), tag(String), stashes }
+    enum Place: Hashable { case all, current, branch(String), tag(String), stashes, repository(String) }
 
     struct Naming: Identifiable {
         enum Kind { case newBranch(from: String?), rename(String), fromStash(GitStash) }
@@ -51,9 +54,15 @@ struct GitPanel: View {
                 }
             }
         }
-        .task { await git.refresh() }
+        .task {
+            await git.refresh()
+            await git.refreshSummaries()
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await git.refresh() }
+            Task {
+                await git.refresh()
+                await git.refreshSummaries()
+            }
         }
         #if DEBUG
         // `-StudioGitPush YES` and `-StudioGitCommitWindow YES` open Push and Commit, for screenshots.
@@ -110,15 +119,12 @@ struct GitPanel: View {
 
     private var bar: some View {
         HStack(spacing: 10) {
-            if git.roots.count > 1 {
-                Picker("Repository", selection: Binding(get: { git.root ?? "" }, set: { git.root = $0 })) {
-                    ForEach(git.roots, id: \.self) { Text(verbatim: ($0 as NSString).lastPathComponent).tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
-                .help("Repository")
-            }
             HStack(spacing: 5) {
+                if git.roots.count > 1, let root = git.root {
+                    Image(systemName: "shippingbox").foregroundStyle(StudioColor.accent)
+                    Text(verbatim: (root as NSString).lastPathComponent).fontWeight(.semibold)
+                    Text(verbatim: "·").foregroundStyle(.tertiary)
+                }
                 Image(systemName: "arrow.triangle.branch").foregroundStyle(StudioColor.accent)
                 Text(verbatim: git.state.branch ?? (git.branches.isEmpty ? "" : String(localized: "detached HEAD"))).fontWeight(.semibold)
                 if let current = currentBranch {
@@ -206,18 +212,27 @@ struct GitPanel: View {
             }
         } set: { place in
             guard let place else { return }
+            if case .repository(let root) = place {
+                git.root = root
+                return
+            }
             showsStashes = place == .stashes
             switch place {
             case .all: git.logScope = .all
             case .current: git.logScope = .current
             case .branch(let name), .tag(let name): git.logScope = .branch(name)
-            case .stashes: break
+            case .stashes, .repository: break
             }
         }
     }
 
     private var sidebar: some View {
         List(selection: place) {
+            if git.roots.count > 1 {
+                Section("Repositories (\(git.roots.count))", isExpanded: $repositoriesExpanded) {
+                    ForEach(git.roots, id: \.self) { root in repositoryRow(root).tag(Place.repository(root)) }
+                }
+            }
             Section {
                 Label("All Branches", systemImage: "point.3.connected.trianglepath.dotted").tag(Place.all)
                 Label {
@@ -274,6 +289,42 @@ struct GitPanel: View {
         }
     }
 
+    /// A repository of the project: the one shown marked, its branch, ahead/behind and changed files.
+    private func repositoryRow(_ root: String) -> some View {
+        let summary = git.summaries[root]
+        let count = changes[root] ?? 0
+        let isShown = git.root == root
+        return HStack(spacing: 6) {
+            Image(systemName: isShown ? "shippingbox.fill" : "shippingbox")
+                .foregroundStyle(isShown ? StudioColor.accent : .secondary)
+                .frame(width: 16)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: (root as NSString).lastPathComponent)
+                    .fontWeight(isShown ? .semibold : .regular)
+                    .lineLimit(1)
+                if let summary {
+                    HStack(spacing: 4) {
+                        Text(verbatim: summary.branch ?? String(localized: "detached HEAD")).lineLimit(1).truncationMode(.middle)
+                        if summary.ahead > 0 { Text(verbatim: "↑\(summary.ahead)").foregroundStyle(StudioColor.success) }
+                        if summary.behind > 0 { Text(verbatim: "↓\(summary.behind)").foregroundStyle(StudioColor.accent) }
+                    }
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 4)
+            if count > 0 {
+                Text(verbatim: "\(count)")
+                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(StudioColor.waiting.opacity(0.2)))
+                    .foregroundStyle(StudioColor.waiting)
+            }
+        }
+        .help(Text(verbatim: root))
+    }
+
     private func branch(named name: String) -> GitBranch? {
         git.branches.first { $0.name == name && !$0.isRemote } ?? git.branches.first { $0.name == name }
     }
@@ -322,6 +373,11 @@ struct GitPanel: View {
             Button("Stash Changes…") { showsStash = true }
         case .all, .current:
             Button("Refresh") { Task { await git.refresh() } }
+        case .repository(let root):
+            Button("Copy Path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(root, forType: .string)
+            }
         }
     }
 
