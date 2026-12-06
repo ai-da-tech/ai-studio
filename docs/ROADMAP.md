@@ -80,6 +80,10 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 - `MCPKit` on the MCP Swift SDK: start stdio servers with the tools' PATH (npx, uv, uvx), connect HTTP ones, list their tools as AgentKit tools — risk from the tool's annotations (`readOnlyHint` → read, `openWorldHint: false` → write, else external) — and give agents the project's servers; a server that exits fails at once with its stderr; status and Reconnect on the project page — done. Checked against atlassian-mcp (43 tools).
 - Secrets (tokens, passwords and connection strings in env and headers) live in the Keychain; the project keeps references, filled in only when a server starts; old projects' secrets moved once at launch — done (`Secrets`, `MCPSecrets`).
 
+- Databases page in the project (Tasks | Code | Git | Databases, a button in the other layouts): every MCP server that is a database, in one list — a SQL server (one with a query tool, `sql` or `query`) gets a console with its tables (MCP Toolbox's `list_tables`); a statement that doesn't start with SELECT asks first; rows in a grid with NULLs, the time and Copy as TSV. MongoDB's own server: databases → collections, find with filter, sort, fields and limit in mongosh syntax (`ObjectId('…')`, `ISODate(…)`), the count, aggregate ($out / $merge ask first), the picked document's JSON beside the table — done; checked against Postgres 17 and MongoDB 8.
+- [ ] MongoDB as in the user's mongo-compass extension: its core ported to a Node helper on the `mongodb` and `bson` packages (approved 2026-12-06), native screens — Documents (List / Table / JSON, pages, edit, insert, delete), Aggregations, Schema, Indexes, Explain — several connections per project, the same ones given to agents through MongoDB's MCP server.
+- [ ] Kubernetes the same way, from the user's kuberneties extension: several clusters per project, read-only by default.
+
 **Done when** the GitHub and filesystem servers work and the agent picks their tools on its own.
 
 ## The working model
@@ -232,7 +236,7 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 | Code | View and diff only; a full editor is out of scope |
 | Work model | Projects → tasks → agents, coordinated by `@lead`; each project runs in one environment: local, SSH or sandbox (a Docker Sandbox or an Apple container). Xcode, simulators and devices: an MCP server on the Mac |
 | License | Apache-2.0 |
-| Dependencies | Few and deliberate: MCP Swift SDK, GRDB, CodeEditSourceEditor (the code editor, tree-sitter based) |
+| Dependencies | Few and deliberate: MCP Swift SDK, GRDB, CodeEditSourceEditor (the code editor, tree-sitter based); for MongoDB a Node helper on the `mongodb` and `bson` npm packages, ported from the user's mongo-compass extension |
 | Storage | SQLite |
 | Bundle ID | `tech.ai-da.studio` |
 | Default icon | Lunar halo with mock moons (variant C) in graphite and white, matching the monochrome interface; flat variant E at 16–32 px, also graphite |

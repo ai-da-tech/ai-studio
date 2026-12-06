@@ -1,0 +1,585 @@
+import AgentKit
+import AppKit
+import MCPKit
+import Observation
+import StudioArt
+import SwiftUI
+
+/// What the Databases page shows: a SQL server's console, or a MongoDB collection.
+enum DatabaseItem: Hashable {
+    case console(server: String)
+    case table(server: String, name: String)
+    case collection(server: String, database: String, name: String)
+
+    var server: String {
+        switch self {
+        case .console(let server), .table(let server, _), .collection(let server, _, _): server
+        }
+    }
+}
+
+/// A console's or a collection's state, kept while the user goes between them.
+@MainActor
+@Observable
+final class DatabaseTarget {
+    var query = ""
+    var filter = ""
+    var sort = ""
+    var projection = ""
+    var limit = 50
+    var pipeline = "[\n  { $match: {} }\n]"
+    var aggregating = false
+    private(set) var outcome: QueryOutcome?
+    private(set) var took: Duration?
+    private(set) var count: Int?
+    private(set) var isRunning = false
+    private var running: Task<Void, Never>?
+
+    func run(_ work: @escaping @MainActor () async -> QueryOutcome) {
+        running?.cancel()
+        isRunning = true
+        let clock = ContinuousClock()
+        let start = clock.now
+        running = Task {
+            let outcome = await work()
+            guard !Task.isCancelled else { return }
+            self.outcome = outcome
+            took = clock.now - start
+            isRunning = false
+        }
+    }
+
+    func cancel() {
+        running?.cancel()
+        running = nil
+        isRunning = false
+    }
+
+    func setCount(_ count: Int?) { self.count = count }
+}
+
+/// The project's databases, found among its MCP servers, with what has been read of them.
+@MainActor
+@Observable
+final class ProjectDatabases {
+    var selection: DatabaseItem?
+    private(set) var tables: [String: [String]] = [:]
+    private(set) var databases: [String: [String]] = [:]
+    private(set) var collections: [String: [String]] = [:]
+    private(set) var errors: [String: String] = [:]
+    private var targets: [DatabaseItem: DatabaseTarget] = [:]
+
+    func target(_ item: DatabaseItem) -> DatabaseTarget {
+        // A table opens its server's console with a query of it.
+        let key: DatabaseItem = if case .table(let server, _) = item { .console(server: server) } else { item }
+        if let target = targets[key] { return target }
+        let target = DatabaseTarget()
+        targets[key] = target
+        return target
+    }
+
+    /// Reads what a server holds: its tables, or its databases.
+    func load(_ server: DatabaseServer) {
+        Task {
+            do {
+                switch server.kind {
+                case .sql: tables[server.name] = try await server.tables()
+                case .mongo:
+                    let names = try await server.databases()
+                    // The server's own databases last.
+                    let system: Set = ["admin", "config", "local"]
+                    databases[server.name] = names.filter { !system.contains($0) } + names.filter { system.contains($0) }
+                    // Nothing chosen yet: the first collection of the first database of the user's.
+                    if selection == nil, let first = names.first(where: { !system.contains($0) }) {
+                        let found = try await server.collections(in: first).sorted()
+                        collections["\(server.name)/\(first)"] = found
+                        if selection == nil, let collection = found.first {
+                            selection = .collection(server: server.name, database: first, name: collection)
+                        }
+                    }
+                }
+                errors[server.name] = nil
+            } catch {
+                errors[server.name] = error.localizedDescription
+            }
+        }
+    }
+
+    func collections(of database: String, on server: String) -> [String]? {
+        collections["\(server)/\(database)"]
+    }
+
+    func loadCollections(of database: String, on server: DatabaseServer) {
+        guard collections["\(server.name)/\(database)"] == nil else { return }
+        Task {
+            do {
+                collections["\(server.name)/\(database)"] = try await server.collections(in: database).sorted()
+            } catch {
+                errors[server.name] = error.localizedDescription
+            }
+        }
+    }
+
+    func forget() {
+        tables = [:]
+        databases = [:]
+        collections = [:]
+        errors = [:]
+    }
+}
+
+/// The project's Databases page: its databases on the left — each MCP server that is one, with its tables or
+/// its databases and collections — and the chosen one on the right.
+struct DatabasesPage: View {
+    let model: ProjectDatabases
+    let mcp: ProjectMCP
+    let editProject: () -> Void
+
+    var body: some View {
+        let servers = DatabaseServer.all(in: mcp.tools)
+        if servers.isEmpty {
+            empty
+        } else {
+            HSplitView {
+                sidebar(servers)
+                    .frame(minWidth: 200, idealWidth: 240, maxWidth: 360)
+                Group {
+                    if let item = model.selection, let server = servers.first(where: { $0.name == item.server }) {
+                        switch item {
+                        case .console, .table:
+                            SQLConsoleView(server: server, target: model.target(item))
+                        case .collection(_, let database, let name):
+                            CollectionView(server: server, database: database, collection: name, target: model.target(item))
+                                .id(item)
+                        }
+                    } else {
+                        note("Choose a database on the left.")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+                .frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .task(id: servers.map(\.name)) {
+                for server in servers { model.load(server) }
+                if model.selection == nil || !servers.contains(where: { $0.name == model.selection?.server }) {
+                    model.selection = servers.first.map { $0.kind == .sql ? .console(server: $0.name) : nil } ?? nil
+                }
+            }
+        }
+    }
+
+    private var empty: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "cylinder.split.1x2")
+                .font(.largeTitle)
+                .foregroundStyle(.tertiary)
+            if mcp.statuses.values.contains(where: { if case .connecting = $0 { true } else { false } }) {
+                Text("Connecting the project's MCP servers…")
+            } else {
+                Text("No databases in this project")
+                    .font(.headline)
+                note("Add each database the project uses as an MCP server — MongoDB, Postgres, MySQL, SQL Server, ClickHouse. Agents work with them through it, and you see them here.")
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 440)
+                Button("Add a Database…", action: editProject)
+            }
+            failures
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Servers that didn't start: one of them may be the database the user is looking for.
+    @ViewBuilder private var failures: some View {
+        let failed = mcp.statuses.compactMap { name, status -> (String, String)? in
+            if case .failed(let message) = status { (name, message) } else { nil }
+        }.sorted { $0.0 < $1.0 }
+        ForEach(failed, id: \.0) { name, message in
+            Label {
+                Text(verbatim: "\(name): \(message)").lineLimit(2)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.failure)
+            }
+            .font(.caption)
+            .help(Text(verbatim: message))
+        }
+    }
+
+    private func sidebar(_ servers: [DatabaseServer]) -> some View {
+        List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
+            ForEach(servers, id: \.name) { server in
+                Section {
+                    switch server.kind {
+                    case .sql:
+                        Label("Query", systemImage: "terminal").tag(DatabaseItem.console(server: server.name))
+                        ForEach(model.tables[server.name] ?? [], id: \.self) { table in
+                            Label { Text(verbatim: table) } icon: { Image(systemName: "tablecells") }
+                                .tag(DatabaseItem.table(server: server.name, name: table))
+                        }
+                    case .mongo:
+                        ForEach(model.databases[server.name] ?? [], id: \.self) { database in
+                            DisclosureGroup {
+                                ForEach(model.collections(of: database, on: server.name) ?? [], id: \.self) { collection in
+                                    Label { Text(verbatim: collection) } icon: { Image(systemName: "doc.on.doc") }
+                                        .tag(DatabaseItem.collection(server: server.name, database: database, name: collection))
+                                }
+                            } label: {
+                                Label { Text(verbatim: database) } icon: { Image(systemName: "cylinder") }
+                            }
+                            .onAppear { model.loadCollections(of: database, on: server) }
+                        }
+                    }
+                    if let error = model.errors[server.name] {
+                        Text(verbatim: error)
+                            .font(.caption)
+                            .foregroundStyle(StudioColor.failure)
+                            .lineLimit(3)
+                    }
+                } header: {
+                    HStack {
+                        Image(systemName: server.kind == .mongo ? "leaf" : "cylinder.split.1x2")
+                        Text(verbatim: server.name)
+                        Spacer()
+                        Button {
+                            model.forget()
+                            for server in servers { model.load(server) }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Read again")
+                        .accessibilityLabel("Read again")
+                    }
+                }
+            }
+            failures
+        }
+        .listStyle(.sidebar)
+        .onChange(of: model.selection) { _, item in
+            // A table: its first rows in the console.
+            if case .table(let server, let name) = item, let database = servers.first(where: { $0.name == server }) {
+                let target = model.target(item!)
+                target.query = "SELECT * FROM \(name) LIMIT 100"
+                target.run { await database.query(target.query) }
+            }
+        }
+    }
+}
+
+// MARK: SQL
+
+private struct SQLConsoleView: View {
+    let server: DatabaseServer
+    @Bindable var target: DatabaseTarget
+    @State private var asksToRun = false
+
+    var body: some View {
+        VSplitView {
+            HStack(alignment: .top, spacing: 0) {
+                TextEditor(text: $target.query)
+                    .font(.system(size: 12, design: .monospaced))
+                    .scrollContentBackground(.hidden)
+                    .padding(6)
+                    .accessibilityLabel("Query")
+                VStack(alignment: .trailing, spacing: 6) {
+                    if target.isRunning {
+                        Button("Stop") { target.cancel() }
+                    } else {
+                        Button {
+                            if SQLStatement.onlyReads(target.query) { run() } else { asksToRun = true }
+                        } label: {
+                            Label("Run", systemImage: "play.fill")
+                        }
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .disabled(target.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .help("Run the query (⌘↩)")
+                    }
+                }
+                .padding(8)
+            }
+            .frame(minHeight: 80, idealHeight: 140)
+            OutcomeView(target: target, empty: "Write a query and press ⌘↩.")
+                .frame(minHeight: 120)
+        }
+        .confirmationDialog("Run a statement that may change the database?", isPresented: $asksToRun) {
+            Button("Run on “\(server.name)”", role: .destructive, action: run)
+        } message: {
+            Text("It doesn't start with SELECT, so it may write. It runs as the server's user, with no undo.")
+        }
+    }
+
+    private func run() {
+        let sql = target.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        target.run { await server.query(sql) }
+    }
+}
+
+// MARK: MongoDB
+
+private struct CollectionView: View {
+    let server: DatabaseServer
+    let database: String
+    let collection: String
+    @Bindable var target: DatabaseTarget
+    @State private var asksToRun = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            bar
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            OutcomeView(target: target, empty: "Press Find to see the documents.")
+        }
+        .task {
+            if target.outcome == nil { find() }
+        }
+        .confirmationDialog("Run a pipeline that writes?", isPresented: $asksToRun) {
+            Button("Run on “\(database).\(collection)”", role: .destructive, action: aggregate)
+        } message: {
+            Text("It has $out or $merge, which write its result into a collection.")
+        }
+    }
+
+    private var bar: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(verbatim: "\(database).\(collection)")
+                    .font(.headline)
+                if let count = target.count {
+                    Text("\(count) documents").foregroundStyle(.secondary)
+                }
+                Spacer()
+                Picker("Query", selection: $target.aggregating) {
+                    Text("Find").tag(false)
+                    Text("Aggregate").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+            if target.aggregating {
+                HStack(alignment: .top) {
+                    TextEditor(text: $target.pipeline)
+                        .font(.system(size: 12, design: .monospaced))
+                        .frame(height: 90)
+                        .scrollContentBackground(.hidden)
+                        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))
+                        .accessibilityLabel("Pipeline")
+                    runButton
+                }
+            } else {
+                HStack(spacing: 8) {
+                    field("Filter", text: $target.filter, prompt: "{ status: 'new' }")
+                        .frame(minWidth: 200)
+                    field("Sort", text: $target.sort, prompt: "{ _id: -1 }")
+                        .frame(maxWidth: 160)
+                    field("Fields", text: $target.projection, prompt: "{ name: 1 }")
+                        .frame(maxWidth: 160)
+                    Picker("Limit", selection: $target.limit) {
+                        ForEach([20, 50, 100, 500, 1000], id: \.self) { Text(verbatim: "\($0)").tag($0) }
+                    }
+                    .fixedSize()
+                    .help("At most this many documents")
+                    runButton
+                }
+            }
+        }
+        .controlSize(.small)
+        .padding(10)
+    }
+
+    private func field(_ title: LocalizedStringKey, text: Binding<String>, prompt: String) -> some View {
+        TextField(title, text: text, prompt: Text(verbatim: prompt))
+            .font(.system(size: 12, design: .monospaced))
+            .textFieldStyle(.roundedBorder)
+            .onSubmit(find)
+            .help(title)
+    }
+
+    @ViewBuilder private var runButton: some View {
+        if target.isRunning {
+            Button("Stop") { target.cancel() }
+        } else if target.aggregating {
+            Button("Run", systemImage: "play.fill") {
+                if target.pipeline.contains("$out") || target.pipeline.contains("$merge") { asksToRun = true } else { aggregate() }
+            }
+            .keyboardShortcut(.return, modifiers: .command)
+            .help("Run the pipeline (⌘↩)")
+        } else {
+            Button("Find", systemImage: "magnifyingglass", action: find)
+                .keyboardShortcut(.return, modifiers: .command)
+                .help("Find the documents (↩)")
+        }
+    }
+
+    private func find() {
+        let (server, database, collection) = (server, database, collection)
+        let (filter, sort, projection, limit) = (target.filter, target.sort, target.projection, target.limit)
+        let target = target
+        target.run { await server.find(database: database, collection: collection, filter: filter, sort: sort, projection: projection, limit: limit) }
+        Task { target.setCount(try? await server.count(database: database, collection: collection, filter: filter)) }
+    }
+
+    private func aggregate() {
+        let (server, database, collection, pipeline) = (server, database, collection, target.pipeline)
+        target.run { await server.aggregate(database: database, collection: collection, pipeline: pipeline) }
+    }
+}
+
+// MARK: Results
+
+/// A query's outcome: rows or documents as a table — a document's whole JSON beside it when one is picked — or
+/// what the database said.
+private struct OutcomeView: View {
+    let target: DatabaseTarget
+    let empty: LocalizedStringKey
+    @State private var picked: Int?
+
+    var body: some View {
+        if target.isRunning {
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            switch target.outcome {
+            case nil:
+                note(empty).frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .done:
+                Text("Done, no rows came back\(tookText).")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .failed(let message):
+                said(message, color: StudioColor.failure)
+            case .text(let text):
+                said(text, color: .primary)
+            case .rows(let table):
+                withFooter(table, count: table.rows.count) {
+                    QueryTableView(table: table, picked: .constant(nil))
+                }
+            case .documents(let raw):
+                let documents = raw.map(MongoDocument.init)
+                let table = QueryTable(columns: MongoDocument.columns(of: documents), rows: documents.map { document in
+                    let fields = Dictionary(document.fields.map { ($0.name, $0.value) }, uniquingKeysWith: { first, _ in first })
+                    return MongoDocument.columns(of: documents).map { fields[$0] ?? nil }
+                })
+                withFooter(table, count: documents.count) {
+                    HSplitView {
+                        QueryTableView(table: table, picked: $picked)
+                            .frame(minWidth: 300, maxWidth: .infinity)
+                        if let picked, documents.indices.contains(picked) {
+                            ScrollView {
+                                Text(verbatim: documents[picked].pretty)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(8)
+                            }
+                            .frame(minWidth: 220, idealWidth: 340, maxWidth: 600)
+                        }
+                    }
+                    .onChange(of: raw) { picked = nil }
+                }
+            }
+        }
+    }
+
+    private func said(_ text: String, color: Color) -> some View {
+        ScrollView {
+            Text(verbatim: text)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(color)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8)
+        }
+    }
+
+    private func withFooter(_ table: QueryTable, count: Int, @ViewBuilder content: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            content()
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            HStack {
+                Text("\(count) rows\(tookText)")
+                Spacer()
+                Button("Copy as TSV") { copy(table) }
+                    .buttonStyle(.borderless)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .frame(height: 22)
+        }
+    }
+
+    private var tookText: String {
+        guard let took = target.took else { return "" }
+        return " · " + took.formatted(.units(allowed: [.seconds, .milliseconds], width: .narrow, maximumUnitCount: 1))
+    }
+
+    private func copy(_ table: QueryTable) {
+        let clean = { (cell: String?) in (cell ?? "").replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ") }
+        let lines = [table.columns.joined(separator: "\t")] + table.rows.map { $0.map(clean).joined(separator: "\t") }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
+    }
+}
+
+/// Rows in a grid that scrolls both ways; columns as wide as their content, up to a limit. A click picks a row.
+private struct QueryTableView: View {
+    let table: QueryTable
+    @Binding var picked: Int?
+    /// More rows than this are not drawn; the count below says how many came.
+    private let shownRows = 2_000
+
+    var body: some View {
+        let widths = columnWidths
+        ScrollView([.horizontal, .vertical]) {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+                Section {
+                    ForEach(Array(table.rows.prefix(shownRows).enumerated()), id: \.offset) { index, row in
+                        HStack(spacing: 0) {
+                            ForEach(Array(row.enumerated()), id: \.offset) { column, cell in
+                                Group {
+                                    if let cell {
+                                        Text(verbatim: cell)
+                                    } else {
+                                        Text(verbatim: "NULL").foregroundStyle(.tertiary)
+                                    }
+                                }
+                                .lineLimit(1)
+                                .frame(width: widths[column], alignment: .leading)
+                                .padding(.horizontal, 6)
+                            }
+                        }
+                        .frame(height: 20)
+                        .background(background(index))
+                        .contentShape(Rectangle())
+                        .onTapGesture { picked = picked == index ? nil : index }
+                    }
+                } header: {
+                    HStack(spacing: 0) {
+                        ForEach(Array(table.columns.enumerated()), id: \.offset) { column, name in
+                            Text(verbatim: name)
+                                .bold()
+                                .lineLimit(1)
+                                .frame(width: widths[column], alignment: .leading)
+                                .padding(.horizontal, 6)
+                        }
+                    }
+                    .frame(height: 22)
+                    .background(.bar)
+                }
+            }
+            .font(.system(size: 11, design: .monospaced))
+        }
+    }
+
+    private func background(_ index: Int) -> AnyShapeStyle {
+        if picked == index { return AnyShapeStyle(StudioColor.accent.opacity(0.25)) }
+        return index.isMultiple(of: 2) ? AnyShapeStyle(.clear) : AnyShapeStyle(.quaternary.opacity(0.3))
+    }
+
+    /// About 7 points a character of the longest of the first rows, between 40 and 320.
+    private var columnWidths: [CGFloat] {
+        table.columns.indices.map { column in
+            let longest = table.rows.prefix(200).map { ($0[column] ?? "NULL").count }.max() ?? 0
+            return min(320, max(40, CGFloat(max(longest, table.columns[column].count)) * 7))
+        }
+    }
+}

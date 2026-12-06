@@ -29,6 +29,8 @@ final class TaskWorkspace {
     let mcp: ProjectMCP
     /// What the project can run, and its runs.
     let runs: ProjectRuns
+    /// The Databases page: the project's databases, through its MCP servers.
+    let databases = ProjectDatabases()
     /// Its launch.json configurations, breakpoints and debug sessions.
     let debugger: ProjectDebugger
     /// Where the project's Flutter apps run and debug.

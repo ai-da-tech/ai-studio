@@ -266,6 +266,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // `-StudioDemoSandbox <name>` runs the demo project in that sbx sandbox, to check its network views.
         if UserDefaults.standard.string(forKey: "StudioDemoSandbox") != nil { configured.environment = .sandbox(kit: "shell") }
+        // `-StudioDemoPostgres postgres://user:password@host:port/database` connects MCP Toolbox's Postgres server
+        // to that database, for the Databases page.
+        if let address = UserDefaults.standard.string(forKey: "StudioDemoPostgres"), let url = URLComponents(string: address) {
+            configured.mcpServers.append(MCPServerConfig(name: "postgres", transport: .stdio(
+                command: "npx", args: ["-y", "@toolbox-sdk/server", "--prebuilt=postgres", "--stdio"],
+                env: ["POSTGRES_HOST": url.host ?? "127.0.0.1", "POSTGRES_PORT": String(url.port ?? 5432),
+                      "POSTGRES_DATABASE": String(url.path.dropFirst()), "POSTGRES_USER": url.user ?? "postgres",
+                      "POSTGRES_PASSWORD": url.password ?? ""])))
+        }
+        // `-StudioDemoMongo mongodb://host:port` connects MongoDB's MCP server to that database.
+        if let address = UserDefaults.standard.string(forKey: "StudioDemoMongo") {
+            configured.mcpServers.append(MCPServerConfig(name: "mongo", transport: .stdio(
+                command: "npx", args: ["-y", "mongodb-mcp-server@latest"], env: ["MDB_MCP_CONNECTION_STRING": address, "MDB_MCP_READ_ONLY": "true"])))
+        }
         configured.taskSources = [
             TaskSourceConfig(kind: .githubIssues(repository: "ai-da-tech/ai-studio"), labels: ["ai-studio"], handTo: "dev"),
             TaskSourceConfig(kind: .githubPullRequests(repository: "ai-da-tech/ai-studio", waitingFor: .review), handTo: "review"),

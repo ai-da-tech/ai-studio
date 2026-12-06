@@ -36,7 +36,7 @@ struct ProjectView: View {
     @State private var modeBeforeGit = Mode.agents
 
     enum Mode: String, CaseIterable {
-        case agents, editor, git
+        case agents, editor, git, databases
         static func key(_ project: Project.ID) -> String { "ProjectMode.\(project.uuidString)" }
     }
     @State private var treeSelection: URL?
@@ -204,7 +204,7 @@ struct ProjectView: View {
         .focusedSceneValue(\.findInFiles, fileRoots.isEmpty ? nil : ProjectMenuAction { showsFindInFiles = true })
         .onChange(of: activeTab) { _, tab in
             // A file opened from the Git page or the Tasks side shows in the code.
-            if mode == .git, tab != .tasks { mode = layout == .modes ? .editor : modeBeforeGit }
+            if mode == .git || mode == .databases, tab != .tasks { mode = layout == .modes ? .editor : modeBeforeGit }
             if layout == .modes, tab != .tasks, mode == .agents { mode = .editor }
         }
         .onChange(of: workspace.changes.shown?.file.path) { _, path in
@@ -283,12 +283,22 @@ struct ProjectView: View {
             : Text("Save changes to \(closing.count) files?")
     }
 
+    /// The Databases page, or back to where the project was.
+    private func toggleDatabases() {
+        if mode == .databases {
+            mode = modeBeforeGit
+        } else {
+            if mode != .git { modeBeforeGit = mode }
+            mode = .databases
+        }
+    }
+
     /// ⌘9: the Git page, or back to where the project was.
     private func toggleGit() {
         if mode == .git {
             mode = modeBeforeGit
         } else {
-            modeBeforeGit = mode
+            if mode != .databases { modeBeforeGit = mode }
             mode = .git
         }
     }
@@ -524,6 +534,8 @@ struct ProjectView: View {
                     mode = .agents
                 }
             }
+        } else if mode == .databases {
+            DatabasesPage(model: workspace.databases, mcp: workspace.mcp, editProject: edit)
         } else {
             projectLayout
         }
@@ -620,6 +632,7 @@ struct ProjectView: View {
                         Text("Tasks").tag(Mode.agents)
                         Text("Code").tag(Mode.editor)
                         Text("Git").tag(Mode.git)
+                        Text("Databases").tag(Mode.databases)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -667,6 +680,12 @@ struct ProjectView: View {
                         .keyboardShortcut("9", modifiers: .command)
                         .help("Git: the log, branches, commit and push (⌘9)")
                         .accessibilityLabel("Git")
+                        Button(action: toggleDatabases) {
+                            Image(systemName: "cylinder.split.1x2")
+                                .foregroundStyle(mode == .databases ? StudioColor.accent : .secondary)
+                        }
+                        .help("Databases: the project's databases, as its MCP servers reach them")
+                        .accessibilityLabel("Databases")
                     }
                     Button(action: edit) {
                         Image(systemName: "slider.horizontal.3")

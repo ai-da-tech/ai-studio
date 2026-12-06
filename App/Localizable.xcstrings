@@ -17557,6 +17557,400 @@
           }
         }
       }
+    },
+    "Databases: the project's databases, as its MCP servers reach them": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Базы данных: базы проекта через его MCP-серверы"
+          }
+        }
+      }
+    },
+    "Choose a database on the left.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите базу слева."
+          }
+        }
+      }
+    },
+    "Connecting the project's MCP servers…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключаются MCP-серверы проекта…"
+          }
+        }
+      }
+    },
+    "No databases in this project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В проекте нет баз данных"
+          }
+        }
+      }
+    },
+    "Add each database the project uses as an MCP server — MongoDB, Postgres, MySQL, SQL Server, ClickHouse. Agents work with them through it, and you see them here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте каждую базу проекта как MCP-сервер — MongoDB, Postgres, MySQL, SQL Server, ClickHouse. Агенты работают с ней через него, а вы видите её здесь."
+          }
+        }
+      }
+    },
+    "Add a Database…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить базу…"
+          }
+        }
+      }
+    },
+    "Query": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запрос"
+          }
+        }
+      }
+    },
+    "Read again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитать заново"
+          }
+        }
+      }
+    },
+    "Run the query (⌘↩)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнить запрос (⌘↩)"
+          }
+        }
+      }
+    },
+    "Write a query and press ⌘↩.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напишите запрос и нажмите ⌘↩."
+          }
+        }
+      }
+    },
+    "Run a statement that may change the database?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнить команду, которая может изменить базу?"
+          }
+        }
+      }
+    },
+    "Run on “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнить на «%@»"
+          }
+        }
+      }
+    },
+    "It doesn't start with SELECT, so it may write. It runs as the server's user, with no undo.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Она начинается не с SELECT и может что-то записать. Выполняется от пользователя сервера, отменить нельзя."
+          }
+        }
+      }
+    },
+    "Run a pipeline that writes?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнить конвейер, который пишет?"
+          }
+        }
+      }
+    },
+    "Run on “%@.%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнить на «%@.%@»"
+          }
+        }
+      }
+    },
+    "It has $out or $merge, which write its result into a collection.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В нём есть $out или $merge — они записывают результат в коллекцию."
+          }
+        }
+      }
+    },
+    "Find": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти"
+          }
+        }
+      }
+    },
+    "Aggregate": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агрегация"
+          }
+        }
+      }
+    },
+    "Sort": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сортировка"
+          }
+        }
+      }
+    },
+    "Fields": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поля"
+          }
+        }
+      }
+    },
+    "Limit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лимит"
+          }
+        }
+      }
+    },
+    "At most this many documents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не больше стольких документов"
+          }
+        }
+      }
+    },
+    "Run the pipeline (⌘↩)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнить конвейер (⌘↩)"
+          }
+        }
+      }
+    },
+    "Find the documents (↩)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти документы (↩)"
+          }
+        }
+      }
+    },
+    "Press Find to see the documents.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите «Найти», чтобы увидеть документы."
+          }
+        }
+      }
+    },
+    "Done, no rows came back%@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово, строк нет%@."
+          }
+        }
+      }
+    },
+    "Copy as TSV": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать как TSV"
+          }
+        }
+      }
+    },
+    "Pipeline": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конвейер"
+          }
+        }
+      }
+    },
+    "Not a query: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это не запрос: %@"
+          }
+        }
+      }
+    },
+    "%lld documents": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld document"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld documents"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld документ"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld документа"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld документов"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld документа"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rows%@": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld row%@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rows%@"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld строка%@"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld строки%@"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld строк%@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld строки%@"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version": "1.0"

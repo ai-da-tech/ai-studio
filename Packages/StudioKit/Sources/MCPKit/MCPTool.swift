@@ -5,11 +5,14 @@ import MCP
 /// An MCP server's tool as an agent tool: named after its server, with a risk from the tool's annotations.
 public struct MCPTool: AgentKit.Tool {
     public let spec: ToolSpec
+    /// The server's name, as the project's settings give it.
+    public let server: String
     let toolName: String
     let connection: MCPConnection
 
     init(_ tool: MCP.Tool, server: String, name: String, connection: MCPConnection) {
         self.toolName = tool.name
+        self.server = server
         self.connection = connection
         let about = [tool.title, tool.description].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
         spec = ToolSpec(
