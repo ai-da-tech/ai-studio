@@ -64,6 +64,10 @@ struct GitPanel: View {
             }
         }
         .task { await git.refresh() }
+        #if DEBUG
+        // `-StudioGitPush YES` opens Push, for screenshots.
+        .onChange(of: git.log.isEmpty) { if !git.log.isEmpty, UserDefaults.standard.bool(forKey: "StudioGitPush") { showsPush = true } }
+        #endif
         .sheet(isPresented: $showsPush) { PushSheet(git: git) { showsPush = false } }
         .sheet(isPresented: $showsCleanUp) { CleanUpSheet(git: git) { showsCleanUp = false } }
         .sheet(item: Binding(get: { interactiveBase.map(Identified.init) }, set: { interactiveBase = $0?.value })) { base in
@@ -95,8 +99,16 @@ struct GitPanel: View {
                 .labelsHidden()
                 .fixedSize()
             }
-            Label { Text(verbatim: git.state.branch ?? String(localized: "detached HEAD")) } icon: { Image(systemName: "arrow.triangle.branch") }
-                .font(.callout.weight(.medium))
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.triangle.branch").foregroundStyle(StudioColor.accent)
+                Text(verbatim: git.state.branch ?? (git.branches.isEmpty ? "" : String(localized: "detached HEAD"))).fontWeight(.semibold)
+                if let current = currentBranch {
+                    if current.ahead > 0 { Text(verbatim: "↑\(current.ahead)").foregroundStyle(StudioColor.success) }
+                    if current.behind > 0 { Text(verbatim: "↓\(current.behind)").foregroundStyle(StudioColor.accent) }
+                }
+            }
+            .font(.callout.monospacedDigit())
+            .padding(.trailing, 4)
             Picker("View", selection: $mode) {
                 Text("Log").tag(Mode.log)
                 Text("Branches").tag(Mode.branches)
@@ -120,46 +132,68 @@ struct GitPanel: View {
                     Text("Remote").tag(Filter.remote)
                     Text("Can Go (\(git.removable.count))").tag(Filter.removable)
                 }
-                .pickerStyle(.segmented)
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()
             }
-            TextField("Filter", text: $search)
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.small)
-                .frame(maxWidth: 160)
+            HStack(spacing: 4) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
+                TextField(mode == .log ? "Message, author, hash" : "Branch or commit", text: $search)
+                    .textFieldStyle(.plain)
+                if !search.isEmpty {
+                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                        .accessibilityLabel("Clear")
+                }
+            }
+            .font(.callout)
+            .padding(.horizontal, 7)
+            .frame(width: 200, height: 22)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
             Spacer()
             if let busy = git.busy {
                 ProgressView().controlSize(.small)
                 Text(verbatim: busy).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            Button { git.perform(String(localized: "Fetching…")) { try await $0.fetch() } } label: { Image(systemName: "arrow.down.circle") }
+            HStack(spacing: 2) {
+                Button { git.perform(String(localized: "Fetching…")) { try await $0.fetch() } } label: {
+                    Label("Fetch", systemImage: "arrow.down.circle")
+                }
                 .help("Fetch every remote and forget the branches they deleted")
-                .accessibilityLabel("Fetch")
-            Button { git.perform(String(localized: "Updating…")) { try await $0.update() } } label: { Image(systemName: "arrow.triangle.2.circlepath") }
+                Button { git.perform(String(localized: "Updating…")) { try await $0.update() } } label: {
+                    Label("Update", systemImage: "arrow.triangle.2.circlepath")
+                }
                 .help("Update Project: rebase the branch on its upstream, local changes put aside and back")
-                .accessibilityLabel("Update Project")
-            Button { showsPush = true } label: { Image(systemName: "arrow.up.circle") }
+                Button { showsPush = true } label: {
+                    Label(currentBranch.map { $0.ahead > 0 ? String(localized: "Push \($0.ahead)") : String(localized: "Push") } ?? String(localized: "Push"),
+                          systemImage: "arrow.up.circle")
+                }
                 .help("Push: see the commits that go and send them")
-                .accessibilityLabel("Push")
                 .disabled(git.state.operation != nil)
-            Button { interactiveBase = git.defaultBranch ?? "" } label: { Image(systemName: "list.number") }
-                .help("Interactive Rebase: reorder, reword, squash and drop the branch's commits")
-                .accessibilityLabel("Interactive Rebase")
-            Button("Clean Up…") { showsCleanUp = true }
-                .disabled(git.removable.isEmpty)
-                .help("Delete the branches that are merged or whose remote branch is gone")
-            Button { Task { await git.refresh() } } label: { Image(systemName: "arrow.clockwise") }
-                .help("Refresh")
-                .accessibilityLabel("Refresh")
+            }
+            .labelStyle(.titleAndIcon)
+            .buttonStyle(.accessoryBar)
+            Menu {
+                Button("Interactive Rebase…", systemImage: "list.number") { interactiveBase = git.defaultBranch ?? "" }
+                Button(git.removable.isEmpty ? "Clean Up Branches…" : "Clean Up \(git.removable.count) Branches…", systemImage: "trash") { showsCleanUp = true }
+                    .disabled(git.removable.isEmpty)
+                Divider()
+                Button("Refresh", systemImage: "arrow.clockwise") { Task { await git.refresh() } }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More: Interactive Rebase, Clean Up, Refresh")
         }
         .buttonStyle(.borderless)
         .controlSize(.small)
         .padding(.horizontal, 10)
-        .frame(height: 32)
+        .frame(height: 36)
         .disabled(git.busy != nil)
     }
+
+    private var currentBranch: GitBranch? { git.branches.first(where: \.isCurrent) }
 
     // MARK: Branches
 

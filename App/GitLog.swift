@@ -228,46 +228,138 @@ private struct CommitDetailsView: View {
     @State private var diff: FileDiff?
     @State private var error: String?
 
+    /// The message's first line, and the rest without the blank line between.
+    private var message: (subject: String, body: String) {
+        let text = details?.message ?? entry.subject
+        let parts = text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        return (String(parts.first ?? ""), parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespacesAndNewlines) : "")
+    }
+
     var body: some View {
         VSplitView {
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(verbatim: details?.message ?? entry.subject)
-                        .font(.callout)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack(spacing: 6) {
-                        Text(verbatim: entry.author).fontWeight(.medium)
-                        if !entry.email.isEmpty { Text(verbatim: "<\(entry.email)>").foregroundStyle(.secondary) }
+                VStack(alignment: .leading, spacing: 12) {
+                    header
+                    if let error {
+                        Label { Text(verbatim: error).textSelection(.enabled) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
+                            .font(.caption)
+                            .foregroundStyle(StudioColor.failure)
                     }
-                    .font(.caption)
+                    files
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: 140, idealHeight: 260)
+            diffPane
+                .frame(minHeight: 120, maxHeight: .infinity)
+        }
+        .task(id: entry.id) { await load() }
+        .task(id: file) { await loadDiff() }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: message.subject)
+                .font(.headline)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            if !message.body.isEmpty {
+                Text(verbatim: message.body)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !entry.refs.isEmpty {
+                HStack(spacing: 4) { ForEach(entry.refs, id: \.self) { RefBadge(ref: $0) } }
+            }
+            HStack(spacing: 8) {
+                Avatar(name: entry.author, key: entry.email)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 4) {
+                        Text(verbatim: entry.author).fontWeight(.medium)
+                        if !entry.email.isEmpty { Text(verbatim: entry.email).foregroundStyle(.tertiary) }
+                    }
                     HStack(spacing: 6) {
                         Text(entry.date, format: .dateTime.day().month(.abbreviated).year().hour().minute())
                         Text(verbatim: "·")
-                        Text(verbatim: entry.short).font(.caption.monospaced()).textSelection(.enabled)
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(entry.hash, forType: .string)
+                        } label: {
+                            Label { Text(verbatim: entry.short).font(.caption.monospaced()) } icon: { Image(systemName: "doc.on.doc") }
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Copy Revision Number")
                         if entry.isMerge { Text("merge of \(entry.parents.count)") }
                     }
-                    .font(.caption)
                     .foregroundStyle(.secondary)
-                    if let error {
-                        Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure).textSelection(.enabled)
-                    }
-                    if let details {
-                        Text(entry.isMerge ? "\(details.files.count) files changed against the first parent" : "\(details.files.count) files changed")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(details.files) { changed in
-                                fileRow(changed)
-                            }
-                        }
-                    } else if error == nil {
-                        ProgressView().controlSize(.small)
+                }
+                .font(.caption)
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    @ViewBuilder private var files: some View {
+        if let details {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(entry.isMerge ? "\(details.files.count) files changed against the first parent" : "\(details.files.count) files changed")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(details.files) { fileRow($0) }
+                }
+                .padding(4)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.035)))
+            }
+        } else if error == nil {
+            ProgressView().controlSize(.small)
+        }
+    }
+
+    private func fileRow(_ changed: GitCommitFile) -> some View {
+        let name = (changed.path as NSString).lastPathComponent
+        let folder = (changed.path as NSString).deletingLastPathComponent
+        return HStack(spacing: 6) {
+            FileIcon(fileName: name)
+            Text(verbatim: name).lineLimit(1)
+            Text(verbatim: changed.oldPath.map { "← \($0)" } ?? folder)
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .truncationMode(.head)
+            Spacer(minLength: 4)
+            Text(verbatim: changed.letter)
+                .font(.caption.monospaced().weight(.bold))
+                .foregroundStyle(changed.kind.color)
+        }
+        .font(.callout)
+        .padding(.vertical, 3)
+        .padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: 5).fill(file == changed ? StudioColor.accent.opacity(0.2) : .clear))
+        .contentShape(Rectangle())
+        .onTapGesture { file = changed }
+        .help(Text(verbatim: changed.oldPath.map { "\($0) → \(changed.path)" } ?? changed.path))
+    }
+
+    @ViewBuilder private var diffPane: some View {
+        VStack(spacing: 0) {
+            if let file {
+                HStack(spacing: 8) {
+                    FileIcon(fileName: (file.path as NSString).lastPathComponent)
+                    Text(verbatim: file.path).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    if let diff, !diff.isBinary {
+                        Text(verbatim: "+\(diff.added)").foregroundStyle(StudioColor.success)
+                        Text(verbatim: "−\(diff.removed)").foregroundStyle(StudioColor.failure)
                     }
                 }
-                .padding(12)
+                .font(.callout.monospacedDigit())
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
             }
-            .frame(minHeight: 120, idealHeight: 220)
             Group {
                 if let diff {
                     if diff.isBinary {
@@ -288,30 +380,7 @@ private struct CommitDetailsView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .frame(minHeight: 120, maxHeight: .infinity)
         }
-        .task(id: entry.id) { await load() }
-        .task(id: file) { await loadDiff() }
-    }
-
-    private func fileRow(_ changed: GitCommitFile) -> some View {
-        HStack(spacing: 6) {
-            Text(verbatim: changed.letter)
-                .font(.caption.monospaced().weight(.bold))
-                .foregroundStyle(changed.kind.color)
-                .frame(width: 12)
-            FileIcon(fileName: (changed.path as NSString).lastPathComponent)
-            Text(verbatim: changed.oldPath.map { "\($0) → \(changed.path)" } ?? changed.path)
-                .font(.callout)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 2)
-        .padding(.horizontal, 4)
-        .background(RoundedRectangle(cornerRadius: 4).fill(file == changed ? StudioColor.accent.opacity(0.18) : .clear))
-        .contentShape(Rectangle())
-        .onTapGesture { file = changed }
     }
 
     private func load() async {
@@ -333,6 +402,23 @@ private struct CommitDetailsView: View {
         diff = nil
         guard let file, let repository = git.repository else { return }
         do { diff = try await repository.diff(of: file, in: entry) } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// A person's initials in a circle of a colour of their own.
+private struct Avatar: View {
+    let name: String
+    let key: String
+
+    var body: some View {
+        let initials = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
+        let index = (key.isEmpty ? name : key).unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+        let color = GraphCell.palette[index % GraphCell.palette.count]
+        Text(verbatim: initials.isEmpty ? "?" : initials)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 24, height: 24)
+            .background(Circle().fill(color.gradient))
     }
 }
 

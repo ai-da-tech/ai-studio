@@ -14597,6 +14597,106 @@
           }
         }
       }
+    },
+    "Fetch": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch"
+          }
+        }
+      }
+    },
+    "Update": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить"
+          }
+        }
+      }
+    },
+    "Push %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push %lld"
+          }
+        }
+      }
+    },
+    "Message, author, hash": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщение, автор, хеш"
+          }
+        }
+      }
+    },
+    "Branch or commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ветка или коммит"
+          }
+        }
+      }
+    },
+    "Clear": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить"
+          }
+        }
+      }
+    },
+    "Interactive Rebase…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Интерактивный rebase…"
+          }
+        }
+      }
+    },
+    "Clean Up Branches…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Почистить ветки…"
+          }
+        }
+      }
+    },
+    "Clean Up %lld Branches…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Почистить ветки (%lld)…"
+          }
+        }
+      }
+    },
+    "More: Interactive Rebase, Clean Up, Refresh": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё: интерактивный rebase, чистка веток, обновление"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
