@@ -120,6 +120,8 @@ package enum ProcessRunner {
     private final class ProcessBox: @unchecked Sendable {
         let process = Process()
         let stopped = Mutex(false)
+        /// Set when the timeout stopped it.
+        let timedOut = Mutex(false)
 
         /// Stops the program and everything it started: `Process` puts the child in a process group of its own,
         /// so the group gets SIGTERM, then SIGKILL two seconds later if anything is still there.
@@ -174,7 +176,6 @@ package enum ProcessRunner {
         let inputPipe = input.map { _ in Pipe() }
         process.standardInput = inputPipe ?? FileHandle.nullDevice
         let buffer = Mutex(OutputBuffer(limit: limit))
-        let timedOut = Mutex(false)
         // Reading and keeping happen under the lock, so the end below can't take the text while a chunk already
         // read is still on its way into the buffer.
         pipe.fileHandleForReading.readabilityHandler = { handle in
@@ -192,7 +193,7 @@ package enum ProcessRunner {
                         return buffer.text
                     }
                     continuation.resume(returning: ProcessOutput(
-                        status: finished.terminationStatus, output: text, timedOut: timedOut.withLock { $0 }
+                        status: finished.terminationStatus, output: text, timedOut: box.timedOut.withLock { $0 }
                     ))
                 }
                 do {
@@ -210,11 +211,12 @@ package enum ProcessRunner {
                     continuation.resume(throwing: error)
                     return
                 }
-                timer.withLock { $0 = Task {
+                let watchdog = Task { [box] in
                     guard (try? await Task.sleep(for: timeout)) != nil, box.process.isRunning else { return }
-                    timedOut.withLock { $0 = true }
+                    box.timedOut.withLock { $0 = true }
                     box.stop()
-                } }
+                }
+                timer.withLock { $0 = watchdog }
                 // Cancelled while starting: the handler below ran before there was a process to stop.
                 if Task.isCancelled { box.stop() }
             }
