@@ -15707,6 +15707,106 @@
           }
         }
       }
+    },
+    "%lld repositories with changes; one message, a commit in each with files checked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозиториев с изменениями: %lld; одно сообщение, по коммиту в каждом, где отмечены файлы"
+          }
+        }
+      }
+    },
+    "Change the last commit instead of making a new one": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить последний коммит вместо нового"
+          }
+        }
+      }
+    },
+    "Amend works in one repository at a time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amend работает в одном репозитории за раз"
+          }
+        }
+      }
+    },
+    "%lld commits, one per repository": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммитов: %lld, по одному на репозиторий"
+          }
+        }
+      }
+    },
+    "Commit and Push": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммит и Push"
+          }
+        }
+      }
+    },
+    "Each repository goes to the branch it tracks; one tracking nothing is left to push from the Git page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый репозиторий отправляется в отслеживаемую ветку; без неё — остаётся для Push со страницы Git"
+          }
+        }
+      }
+    },
+    "Commit, then choose where to push": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закоммитить, затем выбрать, куда отправить"
+          }
+        }
+      }
+    },
+    "Commit %lld Repositories": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммит в репозитории: %lld"
+          }
+        }
+      }
+    },
+    "%@: committed, not pushed — its branch tracks nothing; push it from the Git page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: закоммичено, не отправлено — ветка ничего не отслеживает; отправьте со страницы Git"
+          }
+        }
+      }
+    },
+    "%@: committed, the push failed — %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: закоммичено, push не удался — %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

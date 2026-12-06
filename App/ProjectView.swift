@@ -73,8 +73,7 @@ struct ProjectView: View {
             SandboxApprovalBar(watch: workspace.network) { showsNetwork = true }
             Rectangle().fill(.clear).frame(height: 0)
                 .sheet(isPresented: Binding(get: { workspace.git.showsCommit }, set: { workspace.git.showsCommit = $0 })) {
-                    CommitSheet(git: workspace.git, done: { workspace.git.showsCommit = false }, push: { workspace.git.pushAfterCommit() },
-                                changes: changeCounts)
+                    CommitSheet(git: workspace.git, done: { workspace.git.showsCommit = false }, push: { workspace.git.pushAfterCommit() })
                 }
             Rectangle().fill(.clear).frame(height: 0)
                 .sheet(isPresented: Binding(get: { workspace.git.showsPush }, set: { workspace.git.showsPush = $0 })) {
