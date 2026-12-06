@@ -25,7 +25,7 @@ import Testing
 }
 
 /// Real language servers on this Mac, where they are installed.
-@Suite(.serialized) struct LiveLanguageServerTests {
+@Suite(.serialized, .disabled(if: ProcessInfo.processInfo.environment["STUDIO_CI"] != nil, "Needs this Mac's toolchains and speech models")) struct LiveLanguageServerTests {
     struct Probe {
         let files: [String: String]
         let file: String

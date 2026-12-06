@@ -34,7 +34,7 @@ private func words(_ text: String) -> Set<String> {
     Set(text.lowercased().split { !$0.isLetter }.map(String.init))
 }
 
-@Suite(.serialized) struct StreamTranscriberTests {
+@Suite(.serialized, .disabled(if: ProcessInfo.processInfo.environment["STUDIO_CI"] != nil, "Needs this Mac's toolchains and speech models")) struct StreamTranscriberTests {
     @Test(.timeLimit(.minutes(5)))
     func englishSpeechBecomesText() async throws {
         let text = try await transcribe("The release is ready. Please review the pull request before Friday.", voice: "Samantha", locale: "en-US")

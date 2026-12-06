@@ -469,7 +469,7 @@ import Testing
 
 /// The editor's Debug for Python, C++ and Rust on this Mac's real tools: built where it must be, stopped at the
 /// breakpoint, locals with their values as people read them.
-@Suite(.serialized) struct LiveEditorDebugTests {
+@Suite(.serialized, .disabled(if: ProcessInfo.processInfo.environment["STUDIO_CI"] != nil, "Needs this Mac's toolchains and speech models")) struct LiveEditorDebugTests {
     static func folder() throws -> String {
         let url = FileManager.default.temporaryDirectory.appending(path: "dap-editor-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -662,7 +662,7 @@ extension LiveEditorDebugTests {
 
 /// The editor's Debug inside a sandbox made with AI Studio's kits (`kits/`), for each language named in
 /// `STUDIO_KIT_LANGUAGES` (go, python, node, dotnet, rust, flutter, swift…) in the sandbox `STUDIO_KIT_SANDBOX`.
-@Suite(.serialized) struct LiveKitDebugTests {
+@Suite(.serialized, .disabled(if: ProcessInfo.processInfo.environment["STUDIO_CI"] != nil, "Needs this Mac's toolchains and speech models")) struct LiveKitDebugTests {
     struct Probe {
         let folder: String
         let file: String

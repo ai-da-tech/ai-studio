@@ -23,6 +23,10 @@ jobs:
       # its Bundle.module is missing; xcodebuild compiles it.
       - name: Core tests
         working-directory: Packages/StudioKit
+        # xcodebuild hands TEST_RUNNER_* to the tests without the prefix: the live suites that need this Mac's
+        # toolchains and speech models skip themselves on the runner.
+        env:
+          TEST_RUNNER_STUDIO_CI: "1"
         run: |
           status=0
           xcodebuild test -scheme StudioKit-Package -destination 'platform=macOS' \
