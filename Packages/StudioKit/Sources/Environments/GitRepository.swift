@@ -390,6 +390,22 @@ public struct GitRepository: Sendable {
         return result.output
     }
 
+    /// Runs a shell command whose output may be large — a long log, a big diff, a blame — with its standard output
+    /// into a file on the host, read back whole: what the host returns of a command is cut to keep agents'
+    /// context small. `allowing` are the exit statuses that aren't failures.
+    func large(_ command: String, allowing: Set<Int32> = [0], timeout: Duration = .seconds(120)) async throws -> String {
+        let file = try await git(raw: "mktemp").trimmingCharacters(in: .whitespacesAndNewlines)
+        let result = try await host.run("( \(command) ) > \(Shell.quote(file))", in: root, timeout: timeout)
+        defer { Task { [host, root] in _ = try? await host.run("rm -f \(Shell.quote(file))", in: root, timeout: .seconds(30)) } }
+        guard allowing.contains(result.status) else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return String(decoding: try await host.read(file), as: UTF8.self)
+    }
+
+    /// `git` with large output, as `large` runs it.
+    func gitLarge(_ arguments: String, timeout: Duration = .seconds(120)) async throws -> String {
+        try await large("GIT_EDITOR=true GIT_TERMINAL_PROMPT=0 git \(arguments)", timeout: timeout)
+    }
+
     // MARK: Parsing
 
     static func lines(_ output: String) -> [String] {

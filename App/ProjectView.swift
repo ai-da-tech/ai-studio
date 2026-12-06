@@ -71,6 +71,14 @@ struct ProjectView: View {
                 }
             SandboxApprovalBar(watch: workspace.network) { showsNetwork = true }
             Rectangle().fill(.clear).frame(height: 0)
+                .sheet(isPresented: Binding(get: { workspace.git.showsCommit }, set: { workspace.git.showsCommit = $0 })) {
+                    CommitSheet(git: workspace.git, done: { workspace.git.showsCommit = false }, push: { workspace.git.pushAfterCommit() })
+                }
+            Rectangle().fill(.clear).frame(height: 0)
+                .sheet(isPresented: Binding(get: { workspace.git.showsPush }, set: { workspace.git.showsPush = $0 })) {
+                    PushSheet(git: workspace.git) { workspace.git.showsPush = false }
+                }
+            Rectangle().fill(.clear).frame(height: 0)
                 .confirmationDialog(closingTitle, isPresented: Binding(get: { !closing.isEmpty }, set: { if !$0 { closing = [] } })) {
                     Button(closing.count > 1 ? "Save All" : "Save") {
                         let saving = closing
@@ -694,7 +702,7 @@ struct ProjectView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             case .changes:
-                ChangesPanel(changes: workspace.changes)
+                ChangesPanel(changes: workspace.changes) { workspace.git.showsCommit = true }
                     .onAppear { workspace.changes.refresh() }
             case .project:
                 ScrollView {

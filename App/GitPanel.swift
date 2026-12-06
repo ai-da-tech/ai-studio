@@ -15,19 +15,20 @@ struct GitPanel: View {
     @State private var interactiveBase: String?
     @State private var conflictPath: String?
     @State private var naming: Naming?
-    @State private var showsPush = false
+    @State private var showsStash = false
     @AppStorage("GitPanelMode") private var mode = Mode.log
 
-    enum Mode: String { case log, branches }
+    enum Mode: String { case log, branches, stashes }
     enum Filter: Hashable { case local, remote, removable }
 
     struct Naming: Identifiable {
-        enum Kind { case newBranch(from: String?), rename(String) }
+        enum Kind { case newBranch(from: String?), rename(String), fromStash(GitStash) }
         let kind: Kind
         var id: String {
             switch kind {
             case .newBranch(let from): "new-\(from ?? "")"
             case .rename(let name): "rename-\(name)"
+            case .fromStash(let stash): "stash-\(stash.hash)"
             }
         }
     }
@@ -61,14 +62,20 @@ struct GitPanel: View {
                            rebaseInteractively: { interactiveBase = $0 })
             case .branches:
                 branchTable
+            case .stashes:
+                GitStashView(git: git, search: search, branch: { naming = Naming(kind: .fromStash($0)) }, stashChanges: { showsStash = true })
             }
         }
         .task { await git.refresh() }
         #if DEBUG
         // `-StudioGitPush YES` opens Push, for screenshots.
-        .onChange(of: git.log.isEmpty) { if !git.log.isEmpty, UserDefaults.standard.bool(forKey: "StudioGitPush") { showsPush = true } }
+        .onChange(of: git.log.isEmpty) {
+            guard !git.log.isEmpty else { return }
+            if UserDefaults.standard.bool(forKey: "StudioGitPush") { git.showsPush = true }
+            if UserDefaults.standard.bool(forKey: "StudioGitCommitWindow") { git.showsCommit = true }
+        }
         #endif
-        .sheet(isPresented: $showsPush) { PushSheet(git: git) { showsPush = false } }
+        .sheet(isPresented: $showsStash) { StashChangesSheet(git: git) { showsStash = false } }
         .sheet(isPresented: $showsCleanUp) { CleanUpSheet(git: git) { showsCleanUp = false } }
         .sheet(item: Binding(get: { interactiveBase.map(Identified.init) }, set: { interactiveBase = $0?.value })) { base in
             InteractiveRebaseSheet(git: git, base: base.value) { interactiveBase = nil }
@@ -83,6 +90,7 @@ struct GitPanel: View {
                 switch naming.kind {
                 case .newBranch(let from): git.perform(String(localized: "Creating \(name)…")) { try await $0.newBranch(name, from: from) }
                 case .rename(let old): git.perform(String(localized: "Renaming \(old)…")) { try await $0.rename(old, to: name) }
+                case .fromStash(let stash): git.perform(String(localized: "Creating \(name)…")) { try await $0.branch(name, from: stash) }
                 }
             }
         }
@@ -112,6 +120,7 @@ struct GitPanel: View {
             Picker("View", selection: $mode) {
                 Text("Log").tag(Mode.log)
                 Text("Branches").tag(Mode.branches)
+                Text(git.stashes.isEmpty ? "Stashes" : "Stashes (\(git.stashes.count))").tag(Mode.stashes)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -126,6 +135,8 @@ struct GitPanel: View {
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()
+            case .stashes:
+                EmptyView()
             case .branches:
                 Picker("Show", selection: $filter) {
                     Text("Local").tag(Filter.local)
@@ -138,7 +149,7 @@ struct GitPanel: View {
             }
             HStack(spacing: 4) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
-                TextField(mode == .log ? "Message, author, hash" : "Branch or commit", text: $search)
+                TextField(mode == .log ? "Message, author, hash" : mode == .stashes ? "Stash message" : "Branch or commit", text: $search)
                     .textFieldStyle(.plain)
                 if !search.isEmpty {
                     Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
@@ -154,6 +165,13 @@ struct GitPanel: View {
                 ProgressView().controlSize(.small)
                 Text(verbatim: busy).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
+            Button { git.showsCommit = true } label: { Label("Commit…", systemImage: "checkmark.seal") }
+                .labelStyle(.titleAndIcon)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .keyboardShortcut("k", modifiers: [.command, .option])
+                .help("Commit: choose the files and hunks and write the message (⌥⌘K)")
+                .disabled(git.state.operation != nil && git.state.operation != .merge)
             HStack(spacing: 2) {
                 Button { git.perform(String(localized: "Fetching…")) { try await $0.fetch() } } label: {
                     Label("Fetch", systemImage: "arrow.down.circle")
@@ -163,7 +181,7 @@ struct GitPanel: View {
                     Label("Update", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .help("Update Project: rebase the branch on its upstream, local changes put aside and back")
-                Button { showsPush = true } label: {
+                Button { git.showsPush = true } label: {
                     Label(currentBranch.map { $0.ahead > 0 ? String(localized: "Push \($0.ahead)") : String(localized: "Push") } ?? String(localized: "Push"),
                           systemImage: "arrow.up.circle")
                 }
@@ -173,6 +191,7 @@ struct GitPanel: View {
             .labelStyle(.titleAndIcon)
             .buttonStyle(.accessoryBar)
             Menu {
+                Button("Stash Changes…", systemImage: "tray.and.arrow.down") { showsStash = true }
                 Button("Interactive Rebase…", systemImage: "list.number") { interactiveBase = git.defaultBranch ?? "" }
                 Button(git.removable.isEmpty ? "Clean Up Branches…" : "Clean Up \(git.removable.count) Branches…", systemImage: "trash") { showsCleanUp = true }
                     .disabled(git.removable.isEmpty)
@@ -680,6 +699,7 @@ private struct NameSheet: View {
             switch naming.kind {
             case .newBranch(let from): Text("New Branch from \(from ?? "HEAD")").font(.headline)
             case .rename(let old): Text("Rename \(old)").font(.headline)
+            case .fromStash(let stash): Text("New Branch from \(stash.ref)").font(.headline)
             }
             TextField("Name", text: $name).textFieldStyle(.roundedBorder).onSubmit(submit)
             HStack {

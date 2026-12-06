@@ -19,8 +19,16 @@ jobs:
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
           xcodebuild -version
 
+      # xcodebuild, not `swift test`: the runner's SwiftPM leaves CodeEditSymbols' asset catalog uncompiled, so
+      # its Bundle.module is missing; xcodebuild compiles it.
       - name: Core tests
-        run: swift test --package-path Packages/StudioKit
+        working-directory: Packages/StudioKit
+        run: |
+          status=0
+          xcodebuild test -scheme StudioKit-Package -destination 'platform=macOS' \
+            -skipPackagePluginValidation -skipMacroValidation > test.log 2>&1 || status=$?
+          grep -E '✘|error:|Test run with|\*\* TEST' test.log || tail -50 test.log
+          exit $status
 
       - name: Build the app
         run: bash scripts/build.sh

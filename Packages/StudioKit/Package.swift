@@ -79,7 +79,7 @@ let package = Package(
         .target(name: "Terminals", dependencies: ["Environments", .product(name: "SwiftTerm", package: "SwiftTerm")]),
         .target(name: "LocalInference", dependencies: ["AgentKit", "Providers", "Updates"]),
         .target(name: "Messengers", dependencies: ["AgentKit"]),
-        .target(name: "Containers", dependencies: ["Updates"]),
+        .target(name: "Containers", dependencies: ["Updates", "AgentKit"]),
         .executableTarget(name: "RenderIcons"),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
@@ -97,7 +97,7 @@ let package = Package(
         .testTarget(name: "CallsTests", dependencies: ["Calls"]),
         .testTarget(name: "LanguageServersTests", dependencies: ["LanguageServers", "Environments", "AgentKit"]),
         .testTarget(name: "LocalInferenceTests", dependencies: ["LocalInference", "AgentKit", "Updates"]),
-        .testTarget(name: "ContainersTests", dependencies: ["Containers", "Updates"]),
+        .testTarget(name: "ContainersTests", dependencies: ["Containers", "Updates", "AgentKit"]),
         .testTarget(name: "MessengersTests", dependencies: ["Messengers", "AgentKit"]),
         .testTarget(name: "StoreTests", dependencies: ["Store", .product(name: "GRDB", package: "GRDB.swift")])
     ]

@@ -21,6 +21,7 @@ struct FileTree: View {
     @State private var children: [URL: [FileEntry]] = [:]
     /// The file whose git history is shown.
     @State private var history: URL?
+    @State private var annotated: URL?
 
     /// Folders that are tools' output rather than the project's own files.
     static let skipped: Set<String> = [".git", ".DS_Store", "node_modules", ".build", "DerivedData", ".swiftpm", "build", "dist", "target", ".gradle", ".idea", "Pods", "__pycache__", ".venv"]
@@ -54,6 +55,7 @@ struct FileTree: View {
             if let url = urls.first, let entry = rows.first(where: { $0.entry.url == url })?.entry {
                 if !entry.isFolder {
                     Button("History…", systemImage: "clock.arrow.circlepath") { history = url }
+                    Button("Annotate…", systemImage: "person.text.rectangle") { annotated = url }
                 }
                 if isLocal {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
@@ -91,6 +93,11 @@ struct FileTree: View {
         .sheet(isPresented: Binding(get: { history != nil }, set: { if !$0 { history = nil } })) {
             if let history {
                 FileHistorySheet(file: history.path(percentEncoded: false), host: host) { self.history = nil }
+            }
+        }
+        .sheet(isPresented: Binding(get: { annotated != nil }, set: { if !$0 { annotated = nil } })) {
+            if let annotated {
+                AnnotateSheet(file: annotated.path(percentEncoded: false), host: host) { self.annotated = nil }
             }
         }
         .task(id: roots) {
@@ -297,6 +304,7 @@ struct FileViewer: View {
     var languages: ProjectLanguages?
     @State private var editorProblem: String?
     @State private var showsHistory = false
+    @State private var showsAnnotate = false
     /// Opens another of the project's files in its tab, as a link in a Markdown page does.
     var openFile: (URL) -> Void = { _ in }
     /// Previewed files shown as their source, to edit.
@@ -441,6 +449,17 @@ struct FileViewer: View {
                     #if DEBUG
                     // `-StudioHistory YES` opens the open file's history, for screenshots.
                     .task { if UserDefaults.standard.bool(forKey: "StudioHistory") { try? await Task.sleep(for: .seconds(1)); showsHistory = true } }
+                    #endif
+                Button { showsAnnotate = true } label: { Image(systemName: "person.text.rectangle") }
+                    .buttonStyle(.borderless)
+                    .help("Annotate: who last changed each line")
+                    .accessibilityLabel("Annotate")
+                    .sheet(isPresented: $showsAnnotate) {
+                        AnnotateSheet(file: url.path(percentEncoded: false), host: files.host) { showsAnnotate = false }
+                    }
+                    #if DEBUG
+                    // `-StudioAnnotate YES` annotates the open file, for screenshots.
+                    .task { if UserDefaults.standard.bool(forKey: "StudioAnnotate") { try? await Task.sleep(for: .seconds(1)); showsAnnotate = true } }
                     #endif
                 ExternalEditorButton(target: editorTarget, problem: $editorProblem)
                 if let buffer = files.buffer(url) {

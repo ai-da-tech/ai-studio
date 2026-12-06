@@ -175,9 +175,10 @@ package enum ProcessRunner {
         process.standardInput = inputPipe ?? FileHandle.nullDevice
         let buffer = Mutex(OutputBuffer(limit: limit))
         let timedOut = Mutex(false)
+        // Reading and keeping happen under the lock, so the end below can't take the text while a chunk already
+        // read is still on its way into the buffer.
         pipe.fileHandleForReading.readabilityHandler = { handle in
-            let chunk = handle.availableData
-            buffer.withLock { $0.append(chunk) }
+            buffer.withLock { $0.append(handle.availableData) }
         }
         let result: ProcessOutput = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -185,9 +186,9 @@ package enum ProcessRunner {
                 process.terminationHandler = { finished in
                     timer.withLock { $0?.cancel() }
                     pipe.fileHandleForReading.readabilityHandler = nil
-                    let rest = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
+                    // A chunk being read now finishes first; the rest comes after it, in order.
                     let text = buffer.withLock { buffer in
-                        buffer.append(rest)
+                        buffer.append((try? pipe.fileHandleForReading.readToEnd()) ?? Data())
                         return buffer.text
                     }
                     continuation.resume(returning: ProcessOutput(

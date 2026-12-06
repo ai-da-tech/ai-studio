@@ -14697,6 +14697,586 @@
           }
         }
       }
+    },
+    "Commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммит"
+          }
+        }
+      }
+    },
+    "Commit…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммит…"
+          }
+        }
+      }
+    },
+    "Commit: choose the files and hunks and write the message (⌥⌘K)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммит: выбрать файлы и куски и написать сообщение (⌥⌘K)"
+          }
+        }
+      }
+    },
+    "Choose the files and hunks to commit and write the message (⌥⌘K)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать файлы и куски для коммита и написать сообщение (⌥⌘K)"
+          }
+        }
+      }
+    },
+    "%lld of %lld files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld из %lld файлов"
+          }
+        }
+      }
+    },
+    "Nothing to commit: the working copy is clean.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммитить нечего: рабочая копия чистая."
+          }
+        }
+      }
+    },
+    "Part of the file goes in: the hunks checked on the right": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В коммит идёт часть файла: куски, отмеченные справа"
+          }
+        }
+      }
+    },
+    "Include in the commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включить в коммит"
+          }
+        }
+      }
+    },
+    "%lld of %lld hunks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld из %lld кусков"
+          }
+        }
+      }
+    },
+    "A binary file: it goes in whole.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Двоичный файл: идёт целиком."
+          }
+        }
+      }
+    },
+    "No changes in the text: it goes in whole.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменений в тексте нет: идёт целиком."
+          }
+        }
+      }
+    },
+    "Pick a file to choose what of it goes in.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите файл, чтобы решить, что из него войдёт."
+          }
+        }
+      }
+    },
+    "Commit message: a short summary, then a blank line and the details": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщение коммита: краткая суть, пустая строка, затем подробности"
+          }
+        }
+      }
+    },
+    "Amend the last commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправить последний коммит (amend)"
+          }
+        }
+      }
+    },
+    "Commit and Push…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммит и Push…"
+          }
+        }
+      }
+    },
+    "Amend Commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправить коммит"
+          }
+        }
+      }
+    },
+    "Stashes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stash"
+          }
+        }
+      }
+    },
+    "Stashes (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stash (%lld)"
+          }
+        }
+      }
+    },
+    "Stash message": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщение stash"
+          }
+        }
+      }
+    },
+    "Stash Changes…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отложить изменения…"
+          }
+        }
+      }
+    },
+    "No Stashes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет отложенных изменений"
+          }
+        }
+      }
+    },
+    "Stash Changes puts the working copy’s changes aside until you bring them back.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Отложить изменения» убирает изменения рабочей копии в сторону, пока вы их не вернёте."
+          }
+        }
+      }
+    },
+    "Apply": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применить"
+          }
+        }
+      }
+    },
+    "Pop": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применить и удалить"
+          }
+        }
+      }
+    },
+    "Branch…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ветка…"
+          }
+        }
+      }
+    },
+    "Drop…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить…"
+          }
+        }
+      }
+    },
+    "Drop": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        }
+      }
+    },
+    "Bring the changes back and keep the stash": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть изменения и оставить stash"
+          }
+        }
+      }
+    },
+    "Bring the changes back and drop the stash": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть изменения и удалить stash"
+          }
+        }
+      }
+    },
+    "A new branch at the commit the stash was made on, with its changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая ветка от коммита, на котором сделан stash, с его изменениями"
+          }
+        }
+      }
+    },
+    "New files: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые файлы: %@"
+          }
+        }
+      }
+    },
+    "Pick a stash to see what it holds.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите stash, чтобы увидеть, что в нём."
+          }
+        }
+      }
+    },
+    "Drop %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить %@?"
+          }
+        }
+      }
+    },
+    "Its changes are gone for good.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его изменения пропадут навсегда."
+          }
+        }
+      }
+    },
+    "Dropping %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаление %@…"
+          }
+        }
+      }
+    },
+    "Popping %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применение и удаление %@…"
+          }
+        }
+      }
+    },
+    "Applying %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применение %@…"
+          }
+        }
+      }
+    },
+    "Stash Changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отложить изменения"
+          }
+        }
+      }
+    },
+    "The working copy’s changes go aside and the files go back to the last commit; Apply or Pop brings them back.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменения рабочей копии уходят в сторону, файлы возвращаются к последнему коммиту; «Применить» возвращает их."
+          }
+        }
+      }
+    },
+    "Message": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщение"
+          }
+        }
+      }
+    },
+    "What the changes are": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что это за изменения"
+          }
+        }
+      }
+    },
+    "New files too": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "И новые файлы"
+          }
+        }
+      }
+    },
+    "Stash": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отложить"
+          }
+        }
+      }
+    },
+    "Stashing…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откладываю…"
+          }
+        }
+      }
+    },
+    "Annotate": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annotate"
+          }
+        }
+      }
+    },
+    "Annotate…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annotate…"
+          }
+        }
+      }
+    },
+    "%@ — who last changed each line": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — кто последним менял каждую строку"
+          }
+        }
+      }
+    },
+    "Not committed yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё не закоммичено"
+          }
+        }
+      }
+    },
+    "The file has no lines.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В файле нет строк."
+          }
+        }
+      }
+    },
+    "Click a line to see the commit that changed it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите на строку, чтобы увидеть коммит, который её изменил."
+          }
+        }
+      }
+    },
+    "Annotate: who last changed each line": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annotate: кто последним менял каждую строку"
+          }
+        }
+      }
+    },
+    "New Changelist…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый список изменений…"
+          }
+        }
+      }
+    },
+    "Move to Changelist": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переместить в список изменений"
+          }
+        }
+      }
+    },
+    "active": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "активный"
+          }
+        }
+      }
+    },
+    "Set Active": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделать активным"
+          }
+        }
+      }
+    },
+    "New Changelist": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый список изменений"
+          }
+        }
+      }
+    },
+    "Rename Changelist": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовать список изменений"
+          }
+        }
+      }
+    },
+    "Create": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

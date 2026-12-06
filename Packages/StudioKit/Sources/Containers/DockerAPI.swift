@@ -219,6 +219,20 @@ public struct DockerAPI: Sendable {
         }
     }
 
+    /// Runs a command inside a running container through `sh -c`, as `docker exec` does, and returns what it
+    /// printed (stdout and stderr together) and its exit code.
+    public func exec(_ id: String, command: String, workingDirectory: String? = nil) async throws -> (output: String, exitCode: Int?) {
+        var create: [String: Any] = ["AttachStdout": true, "AttachStderr": true, "Tty": false, "Cmd": ["sh", "-c", command]]
+        if let workingDirectory, !workingDirectory.isEmpty { create["WorkingDir"] = workingDirectory }
+        let created = try await call("POST", "/containers/\(Self.escaped(id))/exec", body: try JSONSerialization.data(withJSONObject: create))
+        guard let execID = (try? JSONSerialization.jsonObject(with: created) as? [String: Any])?["Id"] as? String else {
+            throw EngineError("The Docker Engine didn’t start the command.")
+        }
+        let output = try await call("POST", "/exec/\(Self.escaped(execID))/start", body: try JSONSerialization.data(withJSONObject: ["Detach": false, "Tty": false]))
+        let inspected = try? await json("GET", "/exec/\(Self.escaped(execID))/json") as? [String: Any]
+        return (String(decoding: Self.demultiplexed(output), as: UTF8.self), inspected?["ExitCode"] as? Int)
+    }
+
     /// A container's last `tail` lines of output, stdout and stderr together.
     public func logs(_ id: String, tail: Int = 500) async throws -> String {
         let data = try await call("GET", "/containers/\(Self.escaped(id))/logs?stdout=1&stderr=1&timestamps=0&tail=\(tail)")

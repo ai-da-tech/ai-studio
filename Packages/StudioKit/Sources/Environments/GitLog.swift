@@ -178,7 +178,7 @@ extension GitRepository {
         }
         // A repository without commits has nothing to show rather than an error.
         guard (try? await git("rev-parse -q --verify HEAD")) != nil else { return [] }
-        let output = try await git("log --topo-order --max-count=\(limit) --format=\(Shell.quote(Self.logFormat)) \(revisions) --", timeout: .seconds(120))
+        let output = try await gitLarge("log --topo-order --max-count=\(limit) --format=\(Shell.quote(Self.logFormat)) \(revisions) --")
         return Self.parseLog(output)
     }
 
@@ -187,9 +187,9 @@ extension GitRepository {
         let hash = Shell.quote(entry.hash)
         let message = try await git("show -s --format=%B \(hash)").trimmingCharacters(in: .whitespacesAndNewlines)
         let files = if let parent = entry.parents.first {
-            try await git("diff --name-status -z -M \(Shell.quote(parent)) \(hash)")
+            try await gitLarge("diff --name-status -z -M \(Shell.quote(parent)) \(hash)")
         } else {
-            try await git("diff-tree --root -r -M --no-commit-id --name-status -z \(hash)")
+            try await gitLarge("diff-tree --root -r -M --no-commit-id --name-status -z \(hash)")
         }
         return GitCommitDetails(message: message, files: Self.parseNameStatus(files))
     }
@@ -198,9 +198,9 @@ extension GitRepository {
     public func diff(of file: GitCommitFile, in entry: GitLogEntry) async throws -> FileDiff {
         let paths = ([file.oldPath].compactMap { $0 } + [file.path]).map(Shell.quote).joined(separator: " ")
         let output = if let parent = entry.parents.first {
-            try await git("diff --no-color -M \(Shell.quote(parent)) \(Shell.quote(entry.hash)) -- \(paths)")
+            try await gitLarge("diff --no-color --no-ext-diff -M \(Shell.quote(parent)) \(Shell.quote(entry.hash)) -- \(paths)")
         } else {
-            try await git("show --no-color --format= \(Shell.quote(entry.hash)) -- \(paths)")
+            try await gitLarge("show --no-color --no-ext-diff --format= \(Shell.quote(entry.hash)) -- \(paths)")
         }
         return GitChanges.parseDiff(output)
     }
@@ -258,7 +258,7 @@ extension GitRepository {
         let remoteRef = "refs/remotes/\(target.remote)/\(target.remoteBranch)"
         let exists = (try? await git("rev-parse -q --verify \(Shell.quote(remoteRef))")) != nil
         let range = exists ? "\(Shell.quote(remoteRef))..HEAD" : "HEAD --not --remotes"
-        return Self.parseLog(try await git("log --topo-order --max-count=\(limit) --format=\(Shell.quote(Self.logFormat)) \(range) --"))
+        return Self.parseLog(try await gitLarge("log --topo-order --max-count=\(limit) --format=\(Shell.quote(Self.logFormat)) \(range) --"))
     }
 
     /// Pushes the current branch, setting it to track the remote branch when it doesn't yet. `force` replaces

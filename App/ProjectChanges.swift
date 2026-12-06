@@ -148,6 +148,8 @@ extension ChangedFile.Kind {
 /// The side panel's list of changed files, by repository.
 struct ChangesPanel: View {
     let changes: ProjectChanges
+    /// Opens the Commit window.
+    var commit: (() -> Void)?
     /// Files listed per repository; a folder of untracked files can hold thousands.
     static let shownLimit = 300
     @State private var filter = ""
@@ -166,6 +168,12 @@ struct ChangesPanel: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 if changes.isLoading { ProgressView().controlSize(.mini) }
+                if let commit, changes.count > 0 {
+                    Button("Commit…", action: commit)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .help("Choose the files and hunks to commit and write the message (⌥⌘K)")
+                }
                 if let error = changes.actionError {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(StudioColor.waiting)

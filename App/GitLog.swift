@@ -220,7 +220,7 @@ private struct RefBadge: View {
 }
 
 /// A commit's message, who and when, its files, and the chosen file's diff against the first parent.
-private struct CommitDetailsView: View {
+struct CommitDetailsView: View {
     let git: ProjectGit
     let entry: GitLogEntry
     @State private var details: GitCommitDetails?
@@ -274,6 +274,13 @@ private struct CommitDetailsView: View {
             if !entry.refs.isEmpty {
                 HStack(spacing: 4) { ForEach(entry.refs, id: \.self) { RefBadge(ref: $0) } }
             }
+            if !entry.author.isEmpty {
+                authorLine
+            }
+        }
+    }
+
+    private var authorLine: some View {
             HStack(spacing: 8) {
                 Avatar(name: entry.author, key: entry.email)
                 VStack(alignment: .leading, spacing: 1) {
@@ -299,7 +306,6 @@ private struct CommitDetailsView: View {
                 .font(.caption)
             }
             .padding(.top, 2)
-        }
     }
 
     @ViewBuilder private var files: some View {

@@ -20,6 +20,10 @@ final class ProjectGit {
     var logScope = GitLogScope.all {
         didSet { if oldValue != logScope { Task { await refresh() } } }
     }
+    private(set) var stashes: [GitStash] = []
+    /// The Commit and Push windows, shown over the project page so the Changes panel can open them too.
+    var showsCommit = false
+    var showsPush = false
     /// What is running now, as a title; nil when idle.
     private(set) var busy: String?
     var error: String?
@@ -40,14 +44,24 @@ final class ProjectGit {
         if root == nil || !roots.contains(root ?? "") { root = roots.first } else { Task { await refresh() } }
     }
 
+    /// Commit, then Push once the Commit window has gone.
+    func pushAfterCommit() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            showsPush = true
+        }
+    }
+
     func refresh() async {
         guard let repository else { return }
         do {
             async let branches = repository.branches()
             async let state = repository.state()
             async let log = repository.log(logScope)
+            async let stashes = repository.stashes()
             self.branches = try await branches
             self.state = try await state
+            self.stashes = (try? await stashes) ?? []
             let entries = try await log
             if entries != self.log {
                 self.log = entries
