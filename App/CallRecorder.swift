@@ -45,6 +45,17 @@ final class CallRecorder {
         }
     }
     private(set) var glossary: Glossary
+    /// Whether the default agent gives hints while a call is recorded — the recent lines go to its model.
+    var hintsOn: Bool {
+        didSet { UserDefaults.standard.set(hintsOn, forKey: "calls.hints") }
+    }
+    /// Hints for the call being recorded, newest first.
+    private(set) var hints: [CallHint] = []
+    private(set) var hinting = false
+    private var lastHint = Date.distantPast
+    /// The call's last lines, for the hints.
+    private var recent: [String] = []
+
     /// Whether each side's sound is kept with the meeting, beside its transcript; off unless the user turns it on.
     var keepsAudio: Bool {
         didSet { UserDefaults.standard.set(keepsAudio, forKey: "calls.keepAudio") }
@@ -79,6 +90,7 @@ final class CallRecorder {
         glossaryText = UserDefaults.standard.string(forKey: "calls.glossary") ?? ""
         glossary = Glossary(UserDefaults.standard.string(forKey: "calls.glossary") ?? "")
         keepsAudio = UserDefaults.standard.bool(forKey: "calls.keepAudio")
+        hintsOn = UserDefaults.standard.bool(forKey: "calls.hints")
         guard let store else { return }
         _ = try? store.closeUnfinished()
         Task { [weak self] in
@@ -107,6 +119,9 @@ final class CallRecorder {
         state = .starting
         errorMessage = nil
         live = [:]
+        hints = []
+        recent = []
+        lastHint = .distantPast
         let meeting = Meeting(title: Self.title(), locale: language)
         Task {
             do {
@@ -134,7 +149,11 @@ final class CallRecorder {
         if heard.isFinal {
             live[heard.speaker] = nil
             guard !heard.text.isEmpty else { return }
-            try? store?.append(MeetingLine(meetingID: meeting, speaker: heard.speaker.rawValue, text: glossary.apply(to: heard.text), start: heard.start, end: heard.end))
+            let text = glossary.apply(to: heard.text)
+            try? store?.append(MeetingLine(meetingID: meeting, speaker: heard.speaker.rawValue, text: text, start: heard.start, end: heard.end))
+            recent.append((heard.speaker == .me ? "Me: " : "Others: ") + text)
+            if recent.count > 40 { recent.removeFirst(recent.count - 40) }
+            if heard.speaker == .others { hint() }
         } else {
             live[heard.speaker] = glossary.apply(to: heard.text)
         }
@@ -193,7 +212,51 @@ final class CallRecorder {
         }
     }
 
+    /// After the others said something, at most every 20 seconds: what might help the user answer.
+    private func hint() {
+        guard hintsOn, !hinting, Date.now.timeIntervalSince(lastHint) > 20 else { return }
+        hinting = true
+        lastHint = .now
+        let transcript = recent.joined(separator: "\n")
+        let terms = glossary.terms
+        Task {
+            defer { hinting = false }
+            do {
+                let answer = try await Self.ask(system: Self.hintPrompt + (terms.isEmpty ? "" : "\nThe user's glossary: " + terms.joined(separator: ", ")),
+                                                user: "The call so far, last lines at the end:\n\n" + transcript)
+                guard let hint = CallHint(answer: answer), state == .recording else { return }
+                hints.insert(hint, at: 0)
+                if hints.count > 6 { hints.removeLast(hints.count - 6) }
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private static let hintPrompt = """
+    You quietly help the user during a live call, shown in a small panel they glance at. "Me" is the user; \
+    "Others" is everyone else. The transcript comes from speech recognition, so some words are wrong.
+    Look at what the others said last. If they asked something or brought up something the user may need — a \
+    fact, a number, a term, an answer, a question worth asking back — give at most two hints of one short line \
+    each, as "- " lines, in the transcript's language. If nothing would help right now, answer exactly NONE. \
+    Don't repeat what was said, don't sum up, don't invent facts about the user's work.
+    """
+
     private static func summary(of transcript: String) async throws -> String {
+        try await ask(system: """
+        You sum up meetings from their transcript. "Me" is the user; "Others" is everyone else on the call, \
+        not told apart. The transcript was made by speech recognition, so some words are wrong: read through them.
+        Write in the transcript's language, in plain text with "- " lists and **bold** headings, without tables:
+        **Summary** — two to four sentences.
+        **Decisions** — what was agreed.
+        **Action items** — who does what, by when, as said.
+        **Open questions** — what was left unanswered.
+        Leave out a heading with nothing under it. Don't invent anything that wasn't said.
+        """, user: "Transcript:\n\n" + transcript)
+    }
+
+    /// One answer from the default agent's model, without tools.
+    private static func ask(system: String, user: String) async throws -> String {
         let agent = AgentProfile.general
         let (provider, model) = ProviderSettings.choice(for: agent.id)
         let key = try? provider.keychain.read()
@@ -203,19 +266,10 @@ final class CallRecorder {
         var profile = agent
         ProviderSettings.configure(&profile, provider: provider, model: model)
         profile.window = await ProviderSettings.window(for: provider, model: model)
-        profile.systemPrompt = """
-        You sum up meetings from their transcript. "Me" is the user; "Others" is everyone else on the call, \
-        not told apart. The transcript was made by speech recognition, so some words are wrong: read through them.
-        Write in the transcript's language, in plain text with "- " lists and **bold** headings, without tables:
-        **Summary** — two to four sentences.
-        **Decisions** — what was agreed.
-        **Action items** — who does what, by when, as said.
-        **Open questions** — what was left unanswered.
-        Leave out a heading with nothing under it. Don't invent anything that wasn't said.
-        """
+        profile.systemPrompt = system
         let runtime = AgentRuntime(backend: provider.backend(apiKey: key), tools: [], gate: RiskPolicy())
         var answer = ""
-        for try await event in runtime.run(profile, messages: [.user("Transcript:\n\n" + transcript)]) {
+        for try await event in runtime.run(profile, messages: [.user(user)]) {
             if case .finished(let all) = event { answer = all.last(where: { $0.role == .assistant })?.text ?? "" }
         }
         return answer.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -234,6 +288,20 @@ final class CallRecorder {
             }
         }
         return String(localized: "Call on \(Date.now.formatted(date: .abbreviated, time: .shortened))")
+    }
+}
+
+/// A hint for the call: a line or two from the default agent.
+struct CallHint: Identifiable, Equatable {
+    let id = UUID()
+    let text: String
+    let at = Date.now
+
+    /// Nil when the agent had nothing to say.
+    init?(answer: String) {
+        let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.uppercased().trimmingCharacters(in: .punctuationCharacters) != "NONE" else { return nil }
+        self.text = text
     }
 }
 

@@ -87,3 +87,18 @@ extension StreamTranscriberTests {
         #expect(Glossary("").isEmpty && Glossary("\n# only a comment").isEmpty)
     }
 }
+
+@Suite struct CallDetectorTests {
+    @Test func theCallAppIsNamed() {
+        #expect(CallDetector.callApp(amongTakingInput: ["com.google.Chrome.helper", "us.zoom.xos"]) == "Zoom")
+        #expect(CallDetector.callApp(amongTakingInput: ["com.google.Chrome.helper"]) == "Google Chrome")
+        #expect(CallDetector.callApp(amongTakingInput: ["com.apple.VoiceMemos"]) == nil)
+        #expect(CallDetector.callApp(amongTakingInput: []) == nil)
+    }
+
+    /// Asking Core Audio works on this Mac; nothing here takes the microphone, so nothing of ours is listed.
+    @Test func coreAudioAnswers() {
+        let taking = CallDetector.takingInput()
+        #expect(!taking.contains { $0.hasPrefix("tech.ai-da") })
+    }
+}

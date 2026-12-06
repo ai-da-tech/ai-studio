@@ -45,6 +45,7 @@ struct CallsPage: View {
 private struct RecordBar: View {
     @Bindable var calls: CallRecorder
     @State private var editsGlossary = false
+    @AppStorage(CallWatcher.enabledKey) private var offers = true
 
     var body: some View {
         HStack(spacing: 12) {
@@ -75,11 +76,17 @@ private struct RecordBar: View {
                 }
                 .fixedSize()
                 .help("The others are what this Mac plays — the call app or a browser tab. It needs Screen & System Audio Recording permission.")
-                Toggle("Keep the Audio", isOn: $calls.keepsAudio)
-                    .toggleStyle(.checkbox)
-                    .help("Keep each side's sound with the meeting on this Mac, to listen to again")
                 Button("Glossary…") { editsGlossary = true }
                     .help("Names and words recognition should know, and how they come out wrong")
+                Menu {
+                    Toggle("Keep the Audio", isOn: $calls.keepsAudio)
+                    Toggle("Offer to Record Calls", isOn: $offers)
+                    Toggle("Hints During the Call", isOn: $calls.hintsOn)
+                } label: {
+                    Label("Options", systemImage: "slider.horizontal.3")
+                }
+                .fixedSize()
+                .help("Keep each side's sound; offer to record when a call app takes the microphone; hints from the default agent during the call, which sends it the recent lines")
                 if let error = calls.errorMessage {
                     Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure).lineLimit(2)
                 }
@@ -94,6 +101,9 @@ private struct RecordBar: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .sheet(isPresented: $editsGlossary) { GlossaryEditor(calls: calls) }
+        .onChange(of: offers) {
+            if offers { AppDelegate.current?.callWatcher?.start() } else { AppDelegate.current?.callWatcher?.stopWatching() }
+        }
     }
 }
 
@@ -217,7 +227,7 @@ private struct MeetingAudio: View {
     }
 }
 
-private struct MeetingDetail: View {
+struct MeetingDetail: View {
     let meeting: Meeting
     let calls: CallRecorder
     @State private var lines: [MeetingLine] = []
@@ -233,6 +243,12 @@ private struct MeetingDetail: View {
                         .textFieldStyle(.plain)
                         .font(.title2.weight(.semibold))
                         .onSubmit { calls.rename(meeting, to: title) }
+                    if isCurrent && calls.hintsOn {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Hints").font(.headline)
+                            CallHintsView(calls: calls)
+                        }
+                    }
                     summary
                     if !isCurrent { MeetingAudio(id: meeting.id) }
                     VStack(alignment: .leading, spacing: 10) {
@@ -313,6 +329,33 @@ private struct LineRow: View {
                 .frame(width: 64, alignment: .leading)
             Text(verbatim: text)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// The hints for the call being recorded, newest first.
+struct CallHintsView: View {
+    let calls: CallRecorder
+
+    var body: some View {
+        if !calls.hintsOn {
+            Text("Hints are off; turn them on in Calls → Options.").font(.caption).foregroundStyle(.secondary)
+        } else if calls.hints.isEmpty {
+            HStack(spacing: 6) {
+                if calls.hinting { ProgressView().controlSize(.mini) }
+                Text("Hints come when the others ask or bring something up.").font(.caption).foregroundStyle(.secondary)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(calls.hints.prefix(3)) { hint in
+                    Text(MeetingDetail.markdown(hint.text))
+                        .font(.callout)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                        .background(StudioColor.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+            }
         }
     }
 }

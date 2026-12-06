@@ -140,6 +140,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let softwareUpdate = SoftwareUpdate()
     let automations: Automations
     let calls: CallRecorder
+    /// Offers to record a call when one starts; made at launch, after `calls`.
+    private(set) var callWatcher: CallWatcher?
 
     override init() {
         do {
@@ -181,6 +183,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ToolUpdates.compose.checkInBackground()
         ToolUpdates.buildx.checkInBackground()
         ToolUpdates.axe.checkInBackground()
+        callWatcher = CallWatcher(calls: calls)
+        callWatcher?.start()
         // Apple containers made with the gateway have no other way out; started if their services run.
         // Not in a copy started for screenshots: it shares the real one's settings, the gateway's port among them.
         let isDemo = UserDefaults.standard.bool(forKey: "StudioDemo") || UserDefaults.standard.string(forKey: "StudioSection") != nil

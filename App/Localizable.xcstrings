@@ -17217,6 +17217,116 @@
           }
         }
       }
+    },
+    "Call": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Звонок"
+          }
+        }
+      }
+    },
+    "A call in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Звонок в %@"
+          }
+        }
+      }
+    },
+    "Transcribe it on this Mac?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расшифровать его на этом Mac?"
+          }
+        }
+      }
+    },
+    "Not Now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не сейчас"
+          }
+        }
+      }
+    },
+    "Record": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записать"
+          }
+        }
+      }
+    },
+    "Offer to Record Calls": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предлагать записать звонок"
+          }
+        }
+      }
+    },
+    "Hints During the Call": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подсказки во время звонка"
+          }
+        }
+      }
+    },
+    "Keep each side's sound; offer to record when a call app takes the microphone; hints from the default agent during the call, which sends it the recent lines": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранять звук каждой стороны; предлагать запись, когда приложение для звонков берёт микрофон; подсказки агента по умолчанию во время звонка — ему уходят последние реплики"
+          }
+        }
+      }
+    },
+    "Hints": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подсказки"
+          }
+        }
+      }
+    },
+    "Hints are off; turn them on in Calls → Options.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подсказки выключены; включите их в «Звонки → Параметры»."
+          }
+        }
+      }
+    },
+    "Hints come when the others ask or bring something up.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подсказки появятся, когда собеседники что-то спросят или упомянут."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
