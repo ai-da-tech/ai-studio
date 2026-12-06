@@ -40,10 +40,17 @@ struct SandboxSettings: View {
             Section {
                 hostsField("Allowed hosts", text: $allowed, prompt: "api.example.com\n*.corp.example.com")
                 hostsField("Blocked hosts", text: $denied, prompt: "*.ads.example\ntelemetry.example.com")
+                Picker("Apple containers", selection: $defaults.containerNetwork) {
+                    Text("Through AI Studio’s gateway").tag(SandboxDefaults.ContainerNetwork.gateway)
+                    Text("Straight to the internet").tag(SandboxDefaults.ContainerNetwork.open)
+                }
+                if defaults.containerNetwork == .gateway {
+                    Toggle("Only the allowed hosts and package registries", isOn: $defaults.onlyAllowedHosts)
+                }
             } header: {
                 Text("Network")
             } footer: {
-                Text("A new Docker Sandbox reaches the internet as sbx’s global policy allows, plus these hosts; blocked hosts it never reaches, whatever else allows them. A sandbox’s own rules are under Sandbox Network on its project’s page.")
+                Text("A new Docker Sandbox reaches the internet as sbx’s global policy allows, plus these hosts; blocked hosts it never reaches, whatever else allows them. A sandbox’s own rules are under Sandbox Network on its project’s page. A new Apple container with the gateway is on a network that reaches only this Mac: everything it fetches goes through AI Studio, which lets these hosts through or not, at once for every container; agents’ API keys stay on the Mac there either way.")
             }
             Section {
                 hostsField("Variables", text: $environment, prompt: "TZ=Europe/Moscow\nGOFLAGS=-mod=mod")
@@ -86,5 +93,7 @@ struct SandboxSettings: View {
         saved.deniedHosts = SandboxDefaults.lines(denied)
         saved.environment = SandboxDefaults.lines(environment.replacingOccurrences(of: ",", with: "\u{1}")).map { $0.replacingOccurrences(of: "\u{1}", with: ",") }
         SandboxDefaults.current = saved
+        // The gateway applies the hosts at once, to the containers already made too.
+        ContainerGateway.shared.update(policy: saved.gatewayPolicy)
     }
 }

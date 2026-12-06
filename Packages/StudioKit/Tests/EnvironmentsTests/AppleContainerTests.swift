@@ -84,6 +84,61 @@ import Testing
         #expect(ProjectContainer(project: own).runArguments(image: "ubuntu:24.04", folders: [], defaults: SandboxDefaults()).suffix(4) == ["--entrypoint", "sleep", "ubuntu:24.04", "infinity"])
     }
 
+    @Test func throughTheGatewayOnItsNetwork() {
+        let arguments = ProjectContainer(project: project).runArguments(image: "img", folders: [], defaults: SandboxDefaults(), gateway: ("192.168.128.1", 47_100))
+        let joined = arguments.joined(separator: " ")
+        #expect(joined.contains("--network ai-studio"))
+        #expect(joined.contains("--env HTTPS_PROXY=http://192.168.128.1:47100") && joined.contains("--env NO_PROXY=localhost,127.0.0.1,192.168.128.1"))
+        #expect(!ProjectContainer(project: project).runArguments(image: "img", folders: [], defaults: SandboxDefaults()).contains("--network"))
+    }
+
+    @Test func readsNetworksAndAContainersWayToTheMac() {
+        let networks = ContainerNetworking.networks(inList: Data("""
+            [{"configuration":{"mode":"hostOnly","name":"ai-studio"},"id":"ai-studio","status":{"ipv4Gateway":"192.168.128.1","ipv4Subnet":"192.168.128.0/24"}},
+             {"configuration":{"mode":"nat","name":"default"},"id":"default","status":{"ipv4Gateway":"192.168.64.1","ipv4Subnet":"192.168.64.0/24"}}]
+            """.utf8))
+        #expect(networks == [ContainerNetworking.Network(name: "ai-studio", gateway: "192.168.128.1", subnet: "192.168.128.0/24", isHostOnly: true),
+                             ContainerNetworking.Network(name: "default", gateway: "192.168.64.1", subnet: "192.168.64.0/24", isHostOnly: false)])
+        let list = Data("""
+            [{"configuration":{"id":"a"},"status":{"state":"stopped","networks":[]}},
+             {"configuration":{"id":"b"},"status":{"state":"running","networks":[{"ipv4Address":"192.168.128.2/24","ipv4Gateway":"192.168.128.1","network":"ai-studio"}]}}]
+            """.utf8)
+        #expect(ContainerNetworking.gateway(of: "b", inList: list) == "192.168.128.1")
+        #expect(ContainerNetworking.gateway(of: "a", inList: list) == nil)
+    }
+
+    @Test func listsContainersImagesAndDisk() {
+        let containers = ContainerManager.containers(inList: Data("""
+            [{"configuration":{"id":"buildkit","creationDate":"2026-12-04T20:10:02Z","image":{"reference":"ghcr.io/apple/container-builder-shim/builder:0.13.3"},
+              "labels":{"com.apple.container.resource.role":"builder"},"networks":[{"network":"default"}],"resources":{"cpus":2,"memoryInBytes":2147483648}},
+              "id":"buildkit","status":{"networks":[],"state":"stopped"}},
+             {"configuration":{"id":"ai-studio-app-1","image":{"reference":"docker.io/library/ai-studio-sandbox:abc"},"labels":{},
+              "networks":[{"network":"ai-studio"}],"resources":{"cpus":4,"memoryInBytes":8589934592}},
+              "status":{"state":"running","networks":[{"ipv4Address":"192.168.128.2/24","ipv4Gateway":"192.168.128.1","network":"ai-studio"}]}}]
+            """.utf8))
+        #expect(containers.map(\.name) == ["ai-studio-app-1", "buildkit"])
+        let app = containers[0]
+        #expect(app.isRunning && app.usesGateway && app.address == "192.168.128.2" && app.cpus == 4 && app.memoryBytes == 8_589_934_592)
+        #expect(app.imageTitle == "ai-studio-sandbox:abc")
+        #expect(containers[1].isBuilder && !containers[1].isRunning && containers[1].createdAt != nil && !containers[1].usesGateway)
+
+        let images = ContainerManager.images(inList: Data("""
+            [{"configuration":{"name":"docker.io/library/debian:trixie-slim","creationDate":"2026-12-04T20:12:24Z"},"id":"x","variants":[{"size":30199541},{"size":10}]}]
+            """.utf8))
+        #expect(images == [ContainerManager.Image(name: "docker.io/library/debian:trixie-slim", size: 30_199_551, createdAt: images.first?.createdAt)])
+        #expect(images[0].title == "debian:trixie-slim")
+
+        let usage = ContainerManager.usage(in: Data(#"{"containers":{"active":0,"reclaimable":5,"sizeInBytes":9,"total":1},"images":{"active":1,"reclaimable":2,"sizeInBytes":3,"total":5}}"#.utf8))
+        #expect(usage.map(\.type) == ["images", "containers"] && usage[1].reclaimable == 5 && usage[0].total == 5)
+    }
+
+    @Test func settingsSavedBeforeTheGatewayStillRead() throws {
+        let old = Data(#"{"cpus":2,"memoryGiB":4,"allowedHosts":["a.io"],"deniedHosts":[],"environment":[]}"#.utf8)
+        let defaults = try JSONDecoder().decode(SandboxDefaults.self, from: old)
+        #expect(defaults.cpus == 2 && defaults.allowedHosts == ["a.io"] && defaults.containerNetwork == .gateway && !defaults.onlyAllowedHosts)
+        #expect(defaults.gatewayPolicy == GatewayPolicy(allowed: ["a.io"]))
+    }
+
     @Test func clonesKeepTheMacsOrigin() {
         let script = ProjectContainer.cloneScript([(0, "/Users/me/my app", "git@github.com:me/app.git"), (1, "/Users/me/lib", nil)])
         #expect(script == "sudo mkdir -p '/Users/me/my app' && sudo chown \"$(id -u):$(id -g)\" '/Users/me/my app' && git clone -q /ai-studio/origin/0 '/Users/me/my app'"
@@ -116,6 +171,45 @@ import Testing
 /// first run builds the image, which takes a while.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_CONTAINER_LIVE"] != nil), .serialized)
 struct LiveAppleContainerTests {
+    /// Made with the gateway, a container reaches the internet only through it: hosts it allows, not those it
+    /// blocks, nothing straight; and an API's key is put in on the way, the container holding a placeholder.
+    @Test(.timeLimit(.minutes(30)))
+    func aContainerGoesOutOnlyThroughTheGateway() async throws {
+        #expect(await AppleContainers.status() == .running)
+        let folder = URL.temporaryDirectory.appending(path: "ais-gateway-\(UUID().uuidString.prefix(6))/app", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+        let path = folder.path(percentEncoded: false).trimmingSuffix("/")
+        let project = Project(name: "Gateway \(UUID().uuidString.prefix(4))",
+                              repositories: [ProjectRepository(name: "app", source: .folder(path: path), path: path)],
+                              environment: .container(image: ""))
+        let container = ProjectContainer(project: project)
+        try await container.create { print("·", $0) }
+        defer { Task { try? await container.remove() } }
+        let host = ContainerHost(name: container.name)
+        let address = try #require(await ContainerNetworking.gateway(of: container.name))
+        let port = try #require(ContainerGateway.shared.port)
+
+        func status(_ url: String, _ options: String = "") async throws -> String {
+            try await host.run("curl -s -o /dev/null -w '%{http_code}' --max-time 15 \(options) \(url) || true", in: "/", timeout: .seconds(60))
+                .output.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        #expect(try await status("https://example.com") == "200")
+        #expect(try await status("https://example.com", "--noproxy '*'") == "000")
+        ContainerGateway.shared.update(policy: GatewayPolicy(denied: ["example.com"]))
+        #expect(try await status("https://example.com") == "000")
+        #expect(ContainerGateway.shared.requests.contains { $0.host == "example.com" && !$0.isAllowed })
+        // sudo keeps the proxy.
+        ContainerGateway.shared.update(policy: GatewayPolicy())
+        let sudo = try await host.run("sudo sh -c 'echo $HTTPS_PROXY'", in: "/", timeout: .seconds(30))
+        #expect(sudo.output.contains("http://\(address):\(port)"))
+        // An API through its route: Anthropic answers 401 to a key that isn't one, so the request got there with
+        // the key put in, not the placeholder.
+        ContainerGateway.shared.setKey("sk-ant-not-a-real-key", placeholder: "ais-test-placeholder")
+        let api = try await host.run("curl -s --max-time 30 http://\(address):\(port)/anthropic/v1/models -H 'x-api-key: ais-test-placeholder' -H 'anthropic-version: 2023-06-01'", in: "/", timeout: .seconds(60))
+        #expect(api.output.contains("authentication_error"), "\(api.output)")
+    }
+
     @Test(.timeLimit(.minutes(30)))
     func aContainerClonesWorksAndGivesItsCommitsBack() async throws {
         #expect(await AppleContainers.status() == .running)

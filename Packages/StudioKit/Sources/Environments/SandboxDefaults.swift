@@ -13,13 +13,44 @@ public struct SandboxDefaults: Codable, Sendable, Equatable {
     public var deniedHosts: [String]
     /// `KEY=VALUE` lines given to every new one; not for secrets, which stay in the keychain.
     public var environment: [String]
+    /// How a new Apple container reaches the internet.
+    public var containerNetwork: ContainerNetwork
+    /// Through the gateway, only the allowed hosts (and the package registries) rather than all but the blocked.
+    public var onlyAllowedHosts: Bool
 
-    public init(cpus: Int = 0, memoryGiB: Int = 0, allowedHosts: [String] = [], deniedHosts: [String] = [], environment: [String] = []) {
+    public enum ContainerNetwork: String, Codable, Sendable, CaseIterable {
+        /// On a network that reaches only this Mac, everything through AI Studio's gateway and its hosts.
+        case gateway
+        /// On the default network, straight to the internet.
+        case open
+    }
+
+    public init(cpus: Int = 0, memoryGiB: Int = 0, allowedHosts: [String] = [], deniedHosts: [String] = [], environment: [String] = [],
+                containerNetwork: ContainerNetwork = .gateway, onlyAllowedHosts: Bool = false) {
         self.cpus = cpus
         self.memoryGiB = memoryGiB
         self.allowedHosts = allowedHosts
         self.deniedHosts = deniedHosts
         self.environment = environment
+        self.containerNetwork = containerNetwork
+        self.onlyAllowedHosts = onlyAllowedHosts
+    }
+
+    /// Settings saved before the container network was one read as they were, with the gateway.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        cpus = try container.decodeIfPresent(Int.self, forKey: .cpus) ?? 0
+        memoryGiB = try container.decodeIfPresent(Int.self, forKey: .memoryGiB) ?? 0
+        allowedHosts = try container.decodeIfPresent([String].self, forKey: .allowedHosts) ?? []
+        deniedHosts = try container.decodeIfPresent([String].self, forKey: .deniedHosts) ?? []
+        environment = try container.decodeIfPresent([String].self, forKey: .environment) ?? []
+        containerNetwork = try container.decodeIfPresent(ContainerNetwork.self, forKey: .containerNetwork) ?? .gateway
+        onlyAllowedHosts = try container.decodeIfPresent(Bool.self, forKey: .onlyAllowedHosts) ?? false
+    }
+
+    /// What the gateway lets through.
+    public var gatewayPolicy: GatewayPolicy {
+        GatewayPolicy(allowed: allowedHosts, denied: deniedHosts, onlyAllowed: onlyAllowedHosts)
     }
 
     public static let key = "SandboxDefaults"

@@ -49,7 +49,17 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
         }
     }
 
-    /// What the agent holds for its key in a sandbox; fixed per agent, so a sandbox made earlier still matches.
+    /// In an Apple container, where AI Studio's gateway keeps the key: the variable that points the agent at its
+    /// API and the gateway's path for it, which sends requests on to the API with the key.
+    public var gatewayRoute: (variable: String, path: String)? {
+        switch id {
+        case "claude-acp": ("ANTHROPIC_BASE_URL", "anthropic")
+        case "codex-acp": ("OPENAI_BASE_URL", "openai/v1")
+        default: nil
+        }
+    }
+
+    /// What the agent holds for its key in a sandbox or container; fixed per agent, so a sandbox made earlier still matches.
     public var keyPlaceholder: String { "ai-studio-\(id)-key-placeholder" }
 
     /// Where binary agents are unpacked on a host.

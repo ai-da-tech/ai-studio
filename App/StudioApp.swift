@@ -158,6 +158,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ToolUpdates.lima.checkInBackground()
         ToolUpdates.compose.checkInBackground()
         ToolUpdates.buildx.checkInBackground()
+        // Apple containers made with the gateway have no other way out; started if their services run.
+        // Not in a copy started for screenshots: it shares the real one's settings, the gateway's port among them.
+        let isDemo = UserDefaults.standard.bool(forKey: "StudioDemo") || UserDefaults.standard.string(forKey: "StudioSection") != nil
+        if AppleContainers.executable != nil, !isDemo {
+            Task { _ = try? await ContainerNetworking.prepareGateway() }
+        }
         if UserDefaults.standard.bool(forKey: DockPresence.defaultsKey) { DockPresence.apply() }
         if AppTheme.current != .system { AppTheme.apply() }
         #if DEBUG

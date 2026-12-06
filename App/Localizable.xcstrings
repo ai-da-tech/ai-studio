@@ -16627,6 +16627,356 @@
           }
         }
       }
+    },
+    "Docker Sandboxes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песочницы Docker"
+          }
+        }
+      }
+    },
+    "Apple Containers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнеры Apple"
+          }
+        }
+      }
+    },
+    "Apple containers on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнеры Apple на этом Маке"
+          }
+        }
+      }
+    },
+    "Each container is a small Linux virtual machine of its own. Install container from its releases, then come back.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый контейнер — отдельная небольшая виртуальная машина Linux. Установите container из его релизов и вернитесь сюда."
+          }
+        }
+      }
+    },
+    "Releases on GitHub": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Релизы на GitHub"
+          }
+        }
+      }
+    },
+    "Show or hide the disk and the gateway (⌥⌘0)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать или скрыть диск и шлюз (⌥⌘0)"
+          }
+        }
+      }
+    },
+    "Everything inside goes with it: changes not taken to the Mac and installed tools. The folders it was made from stay.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё внутри удалится вместе с ним: изменения, не перенесённые на Мак, и установленные инструменты. Папки, из которых он сделан, останутся."
+          }
+        }
+      }
+    },
+    "Remove the stopped containers?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить остановленные контейнеры?"
+          }
+        }
+      }
+    },
+    "Remove the images no container uses?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить образы, которые не использует ни один контейнер?"
+          }
+        }
+      }
+    },
+    "Remove Unused Images": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить неиспользуемые образы"
+          }
+        }
+      }
+    },
+    "A project’s container made later builds or downloads its image again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнер проекта, созданный позже, снова соберёт или скачает свой образ."
+          }
+        }
+      }
+    },
+    "No containers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнеров нет"
+          }
+        }
+      }
+    },
+    "A project set to run in an Apple container makes its own on its page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект, работающий в контейнере Apple, создаёт свой контейнер на странице проекта."
+          }
+        }
+      }
+    },
+    "%lld containers · %lld running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнеров: %lld · работают: %lld"
+          }
+        }
+      }
+    },
+    "Remove every stopped container": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить все остановленные контейнеры"
+          }
+        }
+      }
+    },
+    "Gateway": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шлюз"
+          }
+        }
+      }
+    },
+    "On a network that reaches only this Mac: it goes out through AI Studio’s gateway, under Settings → Sandboxes’ hosts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В сети, которая ведёт только к этому Маку: наружу ходит через шлюз AI Studio, по хостам из «Настройки → Песочницы»"
+          }
+        }
+      }
+    },
+    "Open network": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открытая сеть"
+          }
+        }
+      }
+    },
+    "Straight to the internet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напрямую в интернет"
+          }
+        }
+      }
+    },
+    "Apple’s image builder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сборщик образов Apple"
+          }
+        }
+      }
+    },
+    "%lld CPU, %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld CPU, %@"
+          }
+        }
+      }
+    },
+    "New containers go straight to the internet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые контейнеры выходят в интернет напрямую."
+          }
+        }
+      }
+    },
+    "New containers reach only the allowed hosts and package registries, through AI Studio’s gateway.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые контейнеры через шлюз AI Studio видят только разрешённые хосты и реестры пакетов."
+          }
+        }
+      }
+    },
+    "New containers reach every host but the blocked ones, through AI Studio’s gateway.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые контейнеры через шлюз AI Studio видят все хосты, кроме запрещённых."
+          }
+        }
+      }
+    },
+    "Listening on port %@ for the containers’ networks only.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слушает порт %@ только для сетей контейнеров."
+          }
+        }
+      }
+    },
+    "No requests through it yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запросов через него пока не было."
+          }
+        }
+      }
+    },
+    "Hosts in Settings…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хосты в настройках…"
+          }
+        }
+      }
+    },
+    "Remove Unused Images…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить неиспользуемые образы…"
+          }
+        }
+      }
+    },
+    "Apple containers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнеры Apple"
+          }
+        }
+      }
+    },
+    "Through AI Studio’s gateway": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Через шлюз AI Studio"
+          }
+        }
+      }
+    },
+    "Only the allowed hosts and package registries": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только разрешённые хосты и реестры пакетов"
+          }
+        }
+      }
+    },
+    "A new Docker Sandbox reaches the internet as sbx’s global policy allows, plus these hosts; blocked hosts it never reaches, whatever else allows them. A sandbox’s own rules are under Sandbox Network on its project’s page. A new Apple container with the gateway is on a network that reaches only this Mac: everything it fetches goes through AI Studio, which lets these hosts through or not, at once for every container; agents’ API keys stay on the Mac there either way.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая песочница Docker выходит в интернет так, как разрешает глобальная политика sbx, плюс эти хосты; запрещённые хосты недоступны ей, даже если что-то другое их разрешает. Собственные правила песочницы — в «Сети песочницы» на странице её проекта. Новый контейнер Apple со шлюзом живёт в сети, которая ведёт только к этому Маку: всё, что он скачивает, идёт через AI Studio, которая пропускает эти хосты или нет — сразу для всех контейнеров; ключи API агентов в любом случае остаются на Маке."
+          }
+        }
+      }
+    },
+    "Preparing the gateway…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готовлю шлюз…"
+          }
+        }
+      }
+    },
+    "The container network %@ wasn’t made.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеть контейнеров %@ не создалась."
+          }
+        }
+      }
+    },
+    "Can’t find how the container reaches this Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось узнать, как контейнер обращается к этому Маку."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -254,8 +254,14 @@ public struct ProjectContainer: Sendable {
     }
 
     /// The arguments of `container run` that make it.
-    package func runArguments(image: String, folders: [(URL, isRepository: Bool)], defaults: SandboxDefaults = .current) -> [String] {
+    /// `gateway`: the address and port of AI Studio's gateway on its network, which the container joins.
+    package func runArguments(image: String, folders: [(URL, isRepository: Bool)], defaults: SandboxDefaults = .current,
+                              gateway: (address: String, port: UInt16)? = nil) -> [String] {
         var arguments = ["run", "--detach", "--name", name] + defaults.containerArguments
+        if let gateway {
+            arguments += ["--network", ContainerNetworking.networkName]
+            arguments += ContainerNetworking.proxyEnvironment(gateway: gateway.address, port: gateway.port).flatMap { ["--env", $0] }
+        }
         for (index, folder) in folders.enumerated() {
             let path = folder.0.path(percentEncoded: false).trimmingSuffix("/")
             let target = folder.isRepository ? Self.origin(index) : path
@@ -309,8 +315,17 @@ public struct ProjectContainer: Sendable {
         let repositories = folders.map { (folder: URL) -> (URL, isRepository: Bool) in
             (folder, FileManager.default.fileExists(atPath: folder.appending(path: ".git").path(percentEncoded: false)))
         }
+        var gateway: (address: String, port: UInt16)?
+        if SandboxDefaults.current.containerNetwork == .gateway {
+            progress(String(localized: "Preparing the gateway…"))
+            let network = try await ContainerNetworking.ensureNetwork()
+            gateway = (network.gateway, try await ContainerNetworking.prepareGateway())
+        }
         progress(String(localized: "Starting the container…"))
-        try await AppleContainers.checked(runArguments(image: image, folders: repositories), timeout: .seconds(600))
+        try await AppleContainers.checked(runArguments(image: image, folders: repositories, gateway: gateway), timeout: .seconds(600))
+        if gateway != nil {
+            _ = try? await ContainerHost(name: name).run(ContainerNetworking.sudoKeepsProxy, in: "/", timeout: .seconds(60))
+        }
         var clones: [(index: Int, path: String, origin: String?)] = []
         for (index, folder) in repositories.enumerated() where folder.isRepository {
             let path = folder.0.path(percentEncoded: false).trimmingSuffix("/")
@@ -326,6 +341,8 @@ public struct ProjectContainer: Sendable {
     }
 
     public func start() async throws {
+        // Its way out, if it was made with the gateway.
+        _ = try? await ContainerNetworking.prepareGateway()
         try await AppleContainers.checked(["start", name], timeout: .seconds(120))
     }
 

@@ -288,7 +288,7 @@ struct MainWindow: View {
         case .section(.containers):
             ContainersPage()
         case .section(.sandboxes):
-            SandboxesPage(projects: projects)
+            SandboxesSection(projects: projects)
         case .section(.feed):
             FeedView(automations: automations) { project, task in selection = .task(project.id, task.id) } openChat: { chat in selection = .chat(chat.id) }
         case .section(.automations):

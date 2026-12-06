@@ -45,6 +45,7 @@ struct SandboxesPage: View {
                 content
             }
         } accessory: {
+            SandboxKindPicker()
             if model.daemon == .running {
                 PanelToggle(side: .trailing, shown: $showsInspector, help: "Show or hide the details and the disk (⌥⌘0)")
             }
