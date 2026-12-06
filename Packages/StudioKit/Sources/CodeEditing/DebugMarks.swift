@@ -67,6 +67,15 @@ public final class DebugMarks {
         let range = NSRange(location: position.range.location, length: 0)
         controller.setCursorPositions([CursorPosition(range: range)], scrollToVisible: true)
         controller.textView.scrollToRange(range, center: true)
+        // A file opened at a line scrolls before it is first shown: its gutter kept showing the first lines beside
+        // the line's text, and once the scroll view caught up the line sat at the top. Once more after that pass.
+        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated {
+            guard let self, let controller = self.controller, let scrollView = controller.scrollView else { return }
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+            controller.textView.scrollToRange(range, center: true)
+            self.gutter?.needsDisplay = true
+            self.overlay?.needsDisplay = true
+        } }
     }
 
     fileprivate func install(in controller: TextViewController) {
