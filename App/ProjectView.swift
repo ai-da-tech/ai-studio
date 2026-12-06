@@ -36,7 +36,7 @@ struct ProjectView: View {
     @State private var modeBeforeGit = Mode.agents
 
     enum Mode: String, CaseIterable {
-        case agents, editor, git, databases
+        case agents, editor, git, databases, kubernetes
         static func key(_ project: Project.ID) -> String { "ProjectMode.\(project.uuidString)" }
     }
     @State private var treeSelection: URL?
@@ -204,7 +204,7 @@ struct ProjectView: View {
         .focusedSceneValue(\.findInFiles, fileRoots.isEmpty ? nil : ProjectMenuAction { showsFindInFiles = true })
         .onChange(of: activeTab) { _, tab in
             // A file opened from the Git page or the Tasks side shows in the code.
-            if mode == .git || mode == .databases, tab != .tasks { mode = layout == .modes ? .editor : modeBeforeGit }
+            if mode == .git || mode == .databases || mode == .kubernetes, tab != .tasks { mode = layout == .modes ? .editor : modeBeforeGit }
             if layout == .modes, tab != .tasks, mode == .agents { mode = .editor }
         }
         .onChange(of: workspace.changes.shown?.file.path) { _, path in
@@ -284,12 +284,18 @@ struct ProjectView: View {
     }
 
     /// The Databases page, or back to where the project was.
-    private func toggleDatabases() {
-        if mode == .databases {
+    private func toggleDatabases() { toggle(.databases) }
+
+    /// The Kubernetes page, or back to where the project was.
+    private func toggleKubernetes() { toggle(.kubernetes) }
+
+    /// A page of its own — Git, Databases, Kubernetes — or back to where the project was before any of them.
+    private func toggle(_ page: Mode) {
+        if mode == page {
             mode = modeBeforeGit
         } else {
-            if mode != .git { modeBeforeGit = mode }
-            mode = .databases
+            if ![.git, .databases, .kubernetes].contains(mode) { modeBeforeGit = mode }
+            mode = page
         }
     }
 
@@ -298,7 +304,7 @@ struct ProjectView: View {
         if mode == .git {
             mode = modeBeforeGit
         } else {
-            if mode != .databases { modeBeforeGit = mode }
+            if ![.databases, .kubernetes].contains(mode) { modeBeforeGit = mode }
             mode = .git
         }
     }
@@ -536,6 +542,8 @@ struct ProjectView: View {
             }
         } else if mode == .databases {
             DatabasesPage(model: workspace.databases, mcp: workspace.mcp, editProject: edit)
+        } else if mode == .kubernetes {
+            KubernetesPage(model: workspace.kubernetes, mcp: workspace.mcp, editProject: edit)
         } else {
             projectLayout
         }
@@ -633,6 +641,7 @@ struct ProjectView: View {
                         Text("Code").tag(Mode.editor)
                         Text("Git").tag(Mode.git)
                         Text("Databases").tag(Mode.databases)
+                        Text("Kubernetes").tag(Mode.kubernetes)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -686,6 +695,12 @@ struct ProjectView: View {
                         }
                         .help("Databases: the project's databases, as its MCP servers reach them")
                         .accessibilityLabel("Databases")
+                        Button(action: toggleKubernetes) {
+                            Image(systemName: "helm")
+                                .foregroundStyle(mode == .kubernetes ? StudioColor.accent : .secondary)
+                        }
+                        .help("Kubernetes: the project's clusters, read only")
+                        .accessibilityLabel("Kubernetes")
                     }
                     Button(action: edit) {
                         Image(systemName: "slider.horizontal.3")

@@ -13,6 +13,11 @@ public indirect enum JSONNode: Sendable, Equatable {
     public struct Field: Sendable, Equatable {
         public let key: String
         public let value: JSONNode
+
+        public init(key: String, value: JSONNode) {
+            self.key = key
+            self.value = value
+        }
     }
 
     public static func parse(_ text: String) -> JSONNode? {

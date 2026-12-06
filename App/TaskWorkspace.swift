@@ -31,6 +31,8 @@ final class TaskWorkspace {
     let runs: ProjectRuns
     /// The Databases page: the project's databases, through its MCP servers.
     let databases = ProjectDatabases()
+    /// The Kubernetes page: the clusters of the project's Kubernetes MCP servers.
+    let kubernetes = ProjectKubernetes()
     /// Its launch.json configurations, breakpoints and debug sessions.
     let debugger: ProjectDebugger
     /// Where the project's Flutter apps run and debug.

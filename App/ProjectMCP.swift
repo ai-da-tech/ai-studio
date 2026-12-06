@@ -110,6 +110,28 @@ final class ProjectMCP {
         }
     }
 
+    /// A Kubernetes MCP server of the project: which kubeconfig, which of its contexts and namespaces.
+    struct KubeTarget: Hashable {
+        let name: String
+        let kubeconfig: String?
+        /// The contexts it allows; any but production ones when empty.
+        let contexts: [String]
+        let namespaces: [String]
+    }
+
+    func kubeTargets() -> [KubeTarget] {
+        servers.compactMap { server in
+            guard case .stdio(let command, _, let env) = server.transport,
+                  command.hasSuffix("k8s-mcp") || env.keys.contains(where: { $0.hasPrefix("KUBE_") })
+            else { return nil }
+            func list(_ name: String) -> [String] {
+                (env[name] ?? "").split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
+            }
+            let path = env["KUBECONFIG"].flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+            return KubeTarget(name: server.name, kubeconfig: path, contexts: list("KUBE_CONTEXTS_ALLOWED"), namespaces: list("KUBE_NAMESPACES_FILTER"))
+        }
+    }
+
     /// Takes the project's servers as edited; running ones restart only when something changed.
     func update(servers: [MCPServerConfig], workingDirectory: URL?) {
         guard servers != self.servers || workingDirectory != self.workingDirectory else { return }

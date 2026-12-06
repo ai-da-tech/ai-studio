@@ -1,0 +1,174 @@
+import Foundation
+import MCPKit
+
+/// One context of a kubeconfig, with what reaching its API server takes.
+public struct KubeContext: Sendable, Hashable, Identifiable {
+    public enum Credentials: Sendable, Hashable {
+        case none
+        case token(String)
+        case tokenFile(String)
+        /// A credential plugin, as kubectl runs it: its JSON answer holds the token.
+        case exec(command: String, args: [String], env: [String: String])
+        /// A client certificate and key; not taken yet.
+        case clientCertificate
+    }
+
+    public let name: String
+    public let cluster: String
+    public let server: URL
+    public let namespace: String?
+    /// The cluster's certificate authorities, DER, from the kubeconfig.
+    public let authorities: [Data]
+    public let insecure: Bool
+    public let serverName: String?
+    public let credentials: Credentials
+
+    public var id: String { name }
+
+    /// A context whose name or cluster says production. AI Studio never connects to one.
+    public var looksLikeProduction: Bool {
+        [name, cluster].contains { $0.range(of: "prod", options: .caseInsensitive) != nil }
+    }
+}
+
+public enum KubeConfig {
+    public struct Failure: Error, LocalizedError, Sendable {
+        public let message: String
+        public var errorDescription: String? { message }
+    }
+
+    /// The contexts of the kubeconfig — `path`, or KUBECONFIG and ~/.kube/config as kubectl takes them — read by
+    /// kubectl itself, with its secrets, which stay in memory.
+    public static func load(path: String? = nil) async throws -> (contexts: [KubeContext], current: String?) {
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = MCPConnection.toolPath
+        if let path, !path.trimmingCharacters(in: .whitespaces).isEmpty {
+            environment["KUBECONFIG"] = path.split(separator: ":").map { ($0 as NSString).expandingTildeInPath }.joined(separator: ":")
+        }
+        let output = try await run(["kubectl", "config", "view", "--raw", "-o", "json"], environment: environment)
+        return try parse(output)
+    }
+
+    /// kubectl's JSON view of a kubeconfig.
+    public static func parse(_ data: Data) throws -> (contexts: [KubeContext], current: String?) {
+        struct File: Decodable {
+            struct Named<T: Decodable>: Decodable { let name: String; let value: T?
+                enum CodingKeys: String, CodingKey { case name, cluster, user, context }
+                init(from decoder: any Decoder) throws {
+                    let c = try decoder.container(keyedBy: CodingKeys.self)
+                    name = try c.decode(String.self, forKey: .name)
+                    value = try c.decodeIfPresent(T.self, forKey: .cluster) ?? c.decodeIfPresent(T.self, forKey: .user) ?? c.decodeIfPresent(T.self, forKey: .context)
+                }
+            }
+            struct Cluster: Decodable {
+                let server: String?
+                let authorityData: String?
+                let authority: String?
+                let insecure: Bool?
+                let serverName: String?
+                enum CodingKeys: String, CodingKey {
+                    case server, authorityData = "certificate-authority-data", authority = "certificate-authority"
+                    case insecure = "insecure-skip-tls-verify", serverName = "tls-server-name"
+                }
+            }
+            struct User: Decodable {
+                struct Exec: Decodable {
+                    struct Variable: Decodable { let name: String; let value: String }
+                    let command: String
+                    let args: [String]?
+                    let env: [Variable]?
+                }
+                let token: String?
+                let tokenFile: String?
+                let certificateData: String?
+                let certificate: String?
+                let exec: Exec?
+                enum CodingKeys: String, CodingKey {
+                    case token, tokenFile, exec, certificateData = "client-certificate-data", certificate = "client-certificate"
+                }
+            }
+            struct Context: Decodable { let cluster: String; let user: String?; let namespace: String? }
+            let clusters: [Named<Cluster>]?
+            let users: [Named<User>]?
+            let contexts: [Named<Context>]?
+            let current: String?
+            enum CodingKeys: String, CodingKey { case clusters, users, contexts, current = "current-context" }
+        }
+        let file: File
+        do {
+            file = try JSONDecoder().decode(File.self, from: data)
+        } catch {
+            throw Failure(message: "The kubeconfig wasn't understood: \(error.localizedDescription)")
+        }
+        let clusters = Dictionary((file.clusters ?? []).map { ($0.name, $0.value) }, uniquingKeysWith: { first, _ in first })
+        let users = Dictionary((file.users ?? []).map { ($0.name, $0.value) }, uniquingKeysWith: { first, _ in first })
+        let contexts: [KubeContext] = (file.contexts ?? []).compactMap { named in
+            guard let context = named.value, let cluster = clusters[context.cluster] ?? nil,
+                  let address = cluster.server, let server = URL(string: address) else { return nil }
+            var authorities: [Data] = []
+            if let encoded = cluster.authorityData, let pem = Data(base64Encoded: encoded) {
+                authorities = certificates(inPEM: pem)
+            } else if let path = cluster.authority, let pem = FileManager.default.contents(atPath: (path as NSString).expandingTildeInPath) {
+                authorities = certificates(inPEM: pem)
+            }
+            let user = context.user.flatMap { users[$0] ?? nil }
+            let credentials: KubeContext.Credentials =
+                if let token = user?.token, !token.isEmpty { .token(token) }
+                else if let file = user?.tokenFile { .tokenFile(file) }
+                else if let exec = user?.exec { .exec(command: exec.command, args: exec.args ?? [], env: Dictionary((exec.env ?? []).map { ($0.name, $0.value) }, uniquingKeysWith: { _, last in last })) }
+                else if user?.certificateData != nil || user?.certificate != nil { .clientCertificate }
+                else { .none }
+            return KubeContext(name: named.name, cluster: context.cluster, server: server, namespace: context.namespace,
+                               authorities: authorities, insecure: cluster.insecure ?? false, serverName: cluster.serverName, credentials: credentials)
+        }
+        return (contexts, file.current)
+    }
+
+    /// The DER of each certificate in PEM text; DER itself when it isn't PEM.
+    static func certificates(inPEM data: Data) -> [Data] {
+        let text = String(decoding: data, as: UTF8.self)
+        guard text.contains("-----BEGIN") else { return [data] }
+        var found: [Data] = []
+        var body: String?
+        for line in text.split(whereSeparator: \.isNewline) {
+            if line.hasPrefix("-----BEGIN CERTIFICATE") {
+                body = ""
+            } else if line.hasPrefix("-----END"), let collected = body {
+                if let der = Data(base64Encoded: collected) { found.append(der) }
+                body = nil
+            } else if body != nil {
+                body! += line.trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return found
+    }
+
+    static func run(_ arguments: [String], environment: [String: String]) async throws -> Data {
+        try await Task.detached {
+            let process = Process()
+            process.executableURL = URL(filePath: "/usr/bin/env")
+            process.arguments = arguments
+            process.environment = environment
+            let output = Pipe()
+            let errors = Pipe()
+            process.standardOutput = output
+            process.standardError = errors
+            process.standardInput = FileHandle.nullDevice
+            do {
+                try process.run()
+            } catch {
+                throw Failure(message: "\(arguments[0]) couldn't start: \(error.localizedDescription)")
+            }
+            // Read while it writes, so a big answer doesn't fill the pipe and stall it.
+            async let said = Task.detached { errors.fileHandleForReading.readDataToEndOfFile() }.value
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            let complaint = await said
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else {
+                let message = String(decoding: complaint, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                throw Failure(message: message.isEmpty ? "\(arguments[0]) failed (\(process.terminationStatus))." : message)
+            }
+            return data
+        }.value
+    }
+}

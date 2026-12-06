@@ -23,6 +23,8 @@ let package = Package(
         // MCP servers: connecting a project's servers and giving their tools to agents.
         .library(name: "MCPKit", targets: ["MCPKit"]),
         .library(name: "Databases", targets: ["Databases"]),
+        // Kubernetes clusters, read straight from their API servers: kubeconfig contexts, objects, logs.
+        .library(name: "Kube", targets: ["Kube"]),
         // @lead: the tools it runs a goal's tasks with.
         .library(name: "Orchestration", targets: ["Orchestration"]),
         // The code editor for the project's files: CodeEdit's source editor, in AI Studio's colours.
@@ -70,6 +72,7 @@ let package = Package(
         .target(name: "Orchestration", dependencies: ["AgentKit", "Store"]),
         .target(name: "MCPKit", dependencies: ["AgentKit", "Store", .product(name: "MCP", package: "swift-sdk")]),
         .target(name: "Databases", dependencies: ["MCPKit"]),
+        .target(name: "Kube", dependencies: ["MCPKit", "Databases"]),
         .target(name: "CodeEditing", dependencies: ["Updates", .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),
         .target(name: "Running", dependencies: ["AgentKit", "Environments"]),
         .target(name: "Debugging", dependencies: ["AgentKit", "Environments", "Running", "LanguageServers"]),
@@ -89,6 +92,7 @@ let package = Package(
         .testTarget(name: "StudioArtTests", dependencies: ["StudioArt"]),
         .testTarget(name: "CodeEditingTests", dependencies: ["CodeEditing", "Updates", .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),
         .testTarget(name: "DatabasesTests", dependencies: ["Databases"]),
+        .testTarget(name: "KubeTests", dependencies: ["Kube", "Databases"]),
         .testTarget(name: "MCPKitTests", dependencies: ["MCPKit", "AgentKit", "Store", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "OrchestrationTests", dependencies: ["Orchestration", "AgentKit", "Store", "Providers"]),
         .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store", "AgentKit", "Secrets"]),

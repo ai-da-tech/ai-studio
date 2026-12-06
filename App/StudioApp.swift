@@ -294,6 +294,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 command: "uvx", args: ["--from", "redis-mcp-server@latest", "redis-mcp-server"],
                 env: ["REDIS_HOST": url.host ?? "127.0.0.1", "REDIS_PORT": String(url.port ?? 6379)])))
         }
+        // `-StudioDemoKube context,context` gives the demo project the Kubernetes server for those contexts.
+        if let contexts = UserDefaults.standard.string(forKey: "StudioDemoKube") {
+            configured.mcpServers.append(MCPServerConfig(name: "kubernetes", transport: .stdio(
+                command: "k8s-mcp", args: ["stdio"], env: ["KUBE_CONTEXTS_ALLOWED": contexts])))
+        }
         // `-StudioDemoMongo mongodb://host:port` connects MongoDB's MCP server to that database.
         if let address = UserDefaults.standard.string(forKey: "StudioDemoMongo") {
             configured.mcpServers.append(MCPServerConfig(name: "mongo", transport: .stdio(
