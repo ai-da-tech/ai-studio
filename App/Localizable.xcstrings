@@ -17327,6 +17327,36 @@
           }
         }
       }
+    },
+    "Getting the microphone…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включаю микрофон…"
+          }
+        }
+      }
+    },
+    "Stop Dictating": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить диктовку"
+          }
+        }
+      }
+    },
+    "Dictate: transcribed on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диктовать: расшифровка на этом Mac"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

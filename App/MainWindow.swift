@@ -211,6 +211,10 @@ struct MainWindow: View {
             if UserDefaults.standard.bool(forKey: "StudioShowMCPCatalog") { showsMCPCatalog = true }
             // `-StudioSection inbox|agents|tools` opens that section.
             if let section = UserDefaults.standard.string(forKey: "StudioSection").flatMap(SidebarItem.init(rawValue:)) { selection = .section(section) }
+            // `-StudioNewTask YES` opens New Task on the first project.
+            if UserDefaults.standard.bool(forKey: "StudioNewTask") {
+                Task { try? await Task.sleep(for: .seconds(0.5)); newTaskProject = projects.projects.first }
+            }
             // `-StudioChat YES` opens the latest chat.
             if UserDefaults.standard.bool(forKey: "StudioChat") {
                 Task { try? await Task.sleep(for: .seconds(0.5)); if let chat = chats.chats.first { selection = .chat(chat.id) } }

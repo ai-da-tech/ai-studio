@@ -679,9 +679,16 @@ struct NewTaskSheet: View {
             SheetHeader(title: isEditing ? "Edit Task" : "New Task", subtitle: "What should be done; agents get it with everything done on it so far")
             Divider()
             Form {
-                TextField("Title", text: $title, prompt: Text("Cancel stops the whole process group"))
+                HStack {
+                    TextField("Title", text: $title, prompt: Text("Cancel stops the whole process group"))
+                    DictationButton(text: $title)
+                }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Details")
+                    HStack {
+                        Text("Details")
+                        Spacer()
+                        DictationButton(text: $details)
+                    }
                     TextEditor(text: $details)
                         .font(.body)
                         .frame(minHeight: 120)
