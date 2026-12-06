@@ -15867,6 +15867,136 @@
           }
         }
       }
+    },
+    "Find in Files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти в файлах"
+          }
+        }
+      }
+    },
+    "Find in Files…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти в файлах…"
+          }
+        }
+      }
+    },
+    "Text to find in the project's files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текст для поиска в файлах проекта"
+          }
+        }
+      }
+    },
+    "Match Case": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учитывать регистр"
+          }
+        }
+      }
+    },
+    "Words": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слова целиком"
+          }
+        }
+      }
+    },
+    "Regular Expression": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Регулярное выражение"
+          }
+        }
+      }
+    },
+    "File Mask": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Маска файлов"
+          }
+        }
+      }
+    },
+    "File mask, such as *.go, *.dart": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Маска файлов, например *.go, *.dart"
+          }
+        }
+      }
+    },
+    "%lld lines in %lld files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Строк: %lld в файлах: %lld"
+          }
+        }
+      }
+    },
+    "%lld lines in %lld files; the first %lld per repository": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Строк: %lld в файлах: %lld; первые %lld в каждом репозитории"
+          }
+        }
+      }
+    },
+    "Type at least two characters": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите хотя бы два символа"
+          }
+        }
+      }
+    },
+    "Searching…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищу…"
+          }
+        }
+      }
+    },
+    "Nothing found": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего не найдено"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -9,21 +9,24 @@ struct FileActions {
     let newChat: () -> Void
 }
 
-/// What File → Go to File… asks of the project shown.
-struct GoToFileAction {
+/// What the File menu asks of the project shown, such as Go to File.
+struct ProjectMenuAction {
     let run: () -> Void
 }
 
 extension FocusedValues {
     @Entry var fileActions: FileActions?
     /// Go to File in the project shown: across all its repositories.
-    @Entry var goToFile: GoToFileAction?
+    @Entry var goToFile: ProjectMenuAction?
+    /// Find in Files in the project shown.
+    @Entry var findInFiles: ProjectMenuAction?
 }
 
 /// File → New Chat, Add Project…, Open Project…: projects come in from here, not from the sidebar.
 struct FileCommands: Commands {
     @FocusedValue(\.fileActions) private var actions
     @FocusedValue(\.goToFile) private var goToFile
+    @FocusedValue(\.findInFiles) private var findInFiles
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -41,6 +44,9 @@ struct FileCommands: Commands {
             Button("Go to File…") { goToFile?.run() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(goToFile == nil)
+            Button("Find in Files…") { findInFiles?.run() }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .disabled(findInFiles == nil)
         }
     }
 }

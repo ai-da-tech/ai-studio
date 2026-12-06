@@ -41,6 +41,9 @@ struct ProjectView: View {
     }
     @State private var treeSelection: URL?
     @State private var showsGoToFile = false
+    @State private var showsFindInFiles = false
+    @State private var findQuery = ""
+    @State private var findOptions = TextSearch.Options()
     /// The project's files as Go to File read them last.
     @State private var fileIndex: [IndexedFile] = []
     @AppStorage("ShowsProjectPanel") private var showsPanel = true
@@ -71,6 +74,11 @@ struct ProjectView: View {
                 .sheet(isPresented: $showsGoToFile) {
                     GoToFile(roots: fileRoots.map { $0.path(percentEncoded: false) }, host: files.host, index: $fileIndex,
                              open: openFound, close: { showsGoToFile = false })
+                }
+            Rectangle().fill(.clear).frame(height: 0)
+                .sheet(isPresented: $showsFindInFiles) {
+                    FindInFiles(roots: fileRoots.map { $0.path(percentEncoded: false) }, host: files.host, query: $findQuery, options: $findOptions,
+                                open: openMatch, close: { showsFindInFiles = false })
                 }
             Rectangle().fill(.clear).frame(height: 0)
                 .sheet(isPresented: $showsNetwork) {
@@ -151,6 +159,11 @@ struct ProjectView: View {
             }
             // `-StudioGoToFile <query>` opens Go to File with that query.
             if UserDefaults.standard.string(forKey: "StudioGoToFile") != nil, !fileRoots.isEmpty { showsGoToFile = true }
+            // `-StudioFind <text>` opens Find in Files with that text.
+            if let text = UserDefaults.standard.string(forKey: "StudioFind"), !fileRoots.isEmpty {
+                findQuery = text
+                showsFindInFiles = true
+            }
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = fileRoots.first {
                 treeSelection = root.appending(path: path)
                 // `-StudioDemoBreakpoints YES` marks lines 3–6 of that file with each kind of breakpoint.
@@ -187,7 +200,8 @@ struct ProjectView: View {
         // In IDE the task's chat is beside the code; the tab stays.
         .onChange(of: taskID) { if layout != .ide { activeTab = .tasks } }
         // In Tasks | Code a file or a diff opened from anywhere shows on the Code side.
-        .focusedSceneValue(\.goToFile, fileRoots.isEmpty ? nil : GoToFileAction { showsGoToFile = true })
+        .focusedSceneValue(\.goToFile, fileRoots.isEmpty ? nil : ProjectMenuAction { showsGoToFile = true })
+        .focusedSceneValue(\.findInFiles, fileRoots.isEmpty ? nil : ProjectMenuAction { showsFindInFiles = true })
         .onChange(of: activeTab) { _, tab in
             // A file opened from the Git page or the Tasks side shows in the code.
             if mode == .git, tab != .tasks { mode = layout == .modes ? .editor : modeBeforeGit }
@@ -242,6 +256,13 @@ struct ProjectView: View {
         files.open(url)
         activeTab = .file(url)
         if layout == .modes, mode != .editor { mode = .editor }
+    }
+
+    /// Opens the file of a line Find in Files found, at that line.
+    private func openMatch(_ match: TextMatch) {
+        openFound(match.file)
+        let path = URL(filePath: match.root).appending(path: match.path).path(percentEncoded: false)
+        workspace.debugger.marks(for: path).reveal(line: match.line)
     }
 
     /// Closes a tab, asking first when its file has unsaved changes.
