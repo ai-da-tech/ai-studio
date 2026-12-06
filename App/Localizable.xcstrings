@@ -15807,6 +15807,66 @@
           }
         }
       }
+    },
+    "Go to File": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти к файлу"
+          }
+        }
+      }
+    },
+    "Go to File…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти к файлу…"
+          }
+        }
+      }
+    },
+    "File name or path; repo/ for one repository": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя или путь файла; repo/ — только в этом репозитории"
+          }
+        }
+      }
+    },
+    "File name or path": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя или путь файла"
+          }
+        }
+      }
+    },
+    "%lld files in %lld repositories": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлов: %lld, репозиториев: %lld"
+          }
+        }
+      }
+    },
+    "Reading the files…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читаю файлы…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

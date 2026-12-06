@@ -40,6 +40,9 @@ struct ProjectView: View {
         static func key(_ project: Project.ID) -> String { "ProjectMode.\(project.uuidString)" }
     }
     @State private var treeSelection: URL?
+    @State private var showsGoToFile = false
+    /// The project's files as Go to File read them last.
+    @State private var fileIndex: [IndexedFile] = []
     @AppStorage("ShowsProjectPanel") private var showsPanel = true
     @AppStorage("RunPanelHeight") private var runPanelHeight = 220.0
     @AppStorage(ProjectLayout.key) private var layout = ProjectLayout.unified
@@ -64,6 +67,11 @@ struct ProjectView: View {
                 }
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
             }
+            Rectangle().fill(.clear).frame(height: 0)
+                .sheet(isPresented: $showsGoToFile) {
+                    GoToFile(roots: fileRoots.map { $0.path(percentEncoded: false) }, host: files.host, index: $fileIndex,
+                             open: openFound, close: { showsGoToFile = false })
+                }
             Rectangle().fill(.clear).frame(height: 0)
                 .sheet(isPresented: $showsNetwork) {
                     if let sandbox = project.networkSandbox {
@@ -141,6 +149,8 @@ struct ProjectView: View {
                 // `-StudioPanelMaximized YES`: the panel fills the page.
                 if UserDefaults.standard.bool(forKey: "StudioPanelMaximized") { workspace.runs.isMaximized = true }
             }
+            // `-StudioGoToFile <query>` opens Go to File with that query.
+            if UserDefaults.standard.string(forKey: "StudioGoToFile") != nil, !fileRoots.isEmpty { showsGoToFile = true }
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = fileRoots.first {
                 treeSelection = root.appending(path: path)
                 // `-StudioDemoBreakpoints YES` marks lines 3–6 of that file with each kind of breakpoint.
@@ -177,6 +187,7 @@ struct ProjectView: View {
         // In IDE the task's chat is beside the code; the tab stays.
         .onChange(of: taskID) { if layout != .ide { activeTab = .tasks } }
         // In Tasks | Code a file or a diff opened from anywhere shows on the Code side.
+        .focusedSceneValue(\.goToFile, fileRoots.isEmpty ? nil : GoToFileAction { showsGoToFile = true })
         .onChange(of: activeTab) { _, tab in
             // A file opened from the Git page or the Tasks side shows in the code.
             if mode == .git, tab != .tasks { mode = layout == .modes ? .editor : modeBeforeGit }
@@ -223,6 +234,14 @@ struct ProjectView: View {
             files.open(url)
             activeTab = .file(url)
         }
+    }
+
+    /// Opens a file Go to File found, in the code.
+    private func openFound(_ file: IndexedFile) {
+        let url = URL(filePath: file.root).appending(path: file.path)
+        files.open(url)
+        activeTab = .file(url)
+        if layout == .modes, mode != .editor { mode = .editor }
     }
 
     /// Closes a tab, asking first when its file has unsaved changes.
@@ -427,6 +446,7 @@ struct ProjectView: View {
                 }
             }
             fileRoots = folders.map { URL(filePath: $0, directoryHint: .isDirectory) }
+            fileIndex = []
             languages.folders = folders
             rootsError = nil
             workspace.changes.configure(host: host, roots: folders)
