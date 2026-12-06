@@ -834,9 +834,15 @@ extension LiveEditorDebugTests {
         let raised = try #require(await nextStop())
         #expect(raised.reason == "exception", "\(raised)")
         try await session.step(.continue, thread: raised.thread)
+        // The program's last output can come after `terminated`: read on until it does, three seconds at most.
+        var ended = false
         for await event in session.events {
             if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
-            if event.name == "terminated" { break }
+            if event.name == "terminated", !ended {
+                ended = true
+                Task { try? await Task.sleep(for: .seconds(3)); await session.stop() }
+            }
+            if ended && output.contains("total") { break }
         }
         await session.stop()
         // 0+2+4+100+8: the changed value counted; the logpoint printed each step without stopping.

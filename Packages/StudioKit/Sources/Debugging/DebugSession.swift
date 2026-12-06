@@ -262,10 +262,8 @@ public actor DebugSession {
 
     private func forwardEvents(serverLog: String) {
         if !serverLog.isEmpty { console(serverLog) }
-        Task { [root, sink] in
-            await self.forward(root)
-            sink.finish()
-        }
+        forwarding += 1
+        Task { [root] in await self.forward(root) }
         Task { [channel] in
             for await text in channel.diagnostics { self.console(text) }
         }
@@ -278,8 +276,16 @@ public actor DebugSession {
         }
     }
 
+    /// Connections whose events are still being passed on: the stream ends after the last of them, so a child's
+    /// last output — debugpy's program runs in one — isn't lost when the root's connection ends first.
+    private var forwarding = 0
+
     /// Passes on a session's events, until its adapter connection ends.
     private func forward(_ client: DAPClient) async {
+        defer {
+            forwarding -= 1
+            if forwarding == 0 { sink.finish() }
+        }
         let id = ObjectIdentifier(client)
         for await event in client.events {
             if event.name == "initialized" { markInitialized(id) }
@@ -319,6 +325,7 @@ public actor DebugSession {
                 await self?.reverse(command, arguments)
             }
             children.append(child)
+            forwarding += 1
             Task { await self.forward(child) }
             // The program's own session takes the requests from now on — already when it first stops, which can
             // be before `begin` returns.
