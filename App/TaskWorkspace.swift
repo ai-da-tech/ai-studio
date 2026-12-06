@@ -464,7 +464,8 @@ final class TaskWorkspace {
         let xcode = XcodeTools(task: key, root: project.environment.kind == .local ? ProjectHosts.folders(of: project).first : nil)
         let simulators = SimulatorTools.isAvailable
             ? SimulatorTools(axe: ToolUpdates.axe.installed?.executable).all + DeviceTools().all + xcode.all : []
-        return BuiltinTools.all().filter { !HostTools.names.contains($0.spec.name) } + host.all + runTools.all + debugTools.all + simulators
+        let android = AndroidTools.available()?.all ?? []
+        return BuiltinTools.all().filter { !HostTools.names.contains($0.spec.name) } + host.all + runTools.all + debugTools.all + simulators + android
     }
 
     /// Where the project is, for the agent's instructions.
