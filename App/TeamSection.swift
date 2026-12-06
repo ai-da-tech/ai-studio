@@ -140,6 +140,8 @@ private struct TeamAgentSection: View {
                 ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
             }
             TextField("Model", text: $agent.model, prompt: Text(verbatim: modelPrompt))
+            EffortPicker(provider: ProviderKind(rawValue: agent.provider) ?? ProviderSettings.provider,
+                         effort: Binding(get: { agent.effort ?? "" }, set: { agent.effort = $0.isEmpty ? nil : $0 }), labeled: true)
             if !agent.isCoordinator {
                 TextField("When to call", text: $agent.whenToCall, prompt: Text("When the coordinator should call it"))
             }

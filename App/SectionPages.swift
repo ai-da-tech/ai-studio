@@ -285,6 +285,7 @@ struct AgentModelPicker: View {
     let agentID: String
     @AppStorage private var providerID: String
     @AppStorage private var model: String
+    @AppStorage private var effort: String
     // Follows the common choice while the agent has none of its own.
     @AppStorage(ProviderSettings.providerKey) private var commonProviderID = ProviderKind.openAI.rawValue
 
@@ -292,6 +293,7 @@ struct AgentModelPicker: View {
         self.agentID = agentID
         _providerID = AppStorage(wrappedValue: "", ProviderSettings.agentProviderKey(agentID))
         _model = AppStorage(wrappedValue: "", ProviderSettings.agentModelKey(agentID))
+        _effort = AppStorage(wrappedValue: "", ProviderSettings.agentEffortKey(agentID))
     }
 
     private var provider: ProviderKind? { ProviderKind(rawValue: providerID) }
@@ -306,6 +308,7 @@ struct AgentModelPicker: View {
             .labelsHidden()
             .fixedSize()
             .id(commonProviderID)
+            EffortPicker(provider: provider ?? ProviderSettings.provider, effort: $effort)
             if let provider {
                 if provider != .onDevice {
                     TextField("Model", text: $model, prompt: Text(verbatim: ProviderSettings.model(for: provider)))
@@ -320,5 +323,46 @@ struct AgentModelPicker: View {
                 }
             }
         }
+    }
+}
+
+/// An agent's own effort: its provider's setting, or one of the efforts the provider takes. Nothing when it takes none.
+struct EffortPicker: View {
+    let provider: ProviderKind
+    @Binding var effort: String
+    /// With its label, as in a form; without, as on an agent's card.
+    var labeled = false
+
+    var body: some View {
+        if !provider.efforts.isEmpty {
+            if labeled { picker } else {
+                HStack(spacing: 6) {
+                    Text("Effort").foregroundStyle(.secondary)
+                    picker
+                }
+            }
+        }
+    }
+
+    private var picker: some View {
+            Picker("Effort", selection: $effort) {
+                if let common = ProviderSettings.effort(for: provider) {
+                    Text("As in Settings: \(common)").tag("")
+                } else {
+                    Text("As in Settings").tag("")
+                }
+                Divider()
+                ForEach(provider.efforts, id: \.self) { Text(verbatim: $0).tag($0) }
+                if !effort.isEmpty, !provider.efforts.contains(effort) { Text(verbatim: effort).tag(effort) }
+            }
+            .labelsHidden(!labeled)
+            .fixedSize()
+            .help("How hard the agent's model thinks before it answers")
+    }
+}
+
+private extension View {
+    @ViewBuilder func labelsHidden(_ hidden: Bool) -> some View {
+        if hidden { labelsHidden() } else { self }
     }
 }

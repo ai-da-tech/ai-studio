@@ -34,3 +34,15 @@ import Testing
     try database.projects.update(project)
     #expect(try database.projects.all().first { $0.id == project.id }?.team == project.team)
 }
+
+@Test func anAgentKeepsItsEffortAndATeamSavedBeforeReadsWithout() throws {
+    var agent = ProjectAgent(handle: "planner", role: "Plans.")
+    agent.effort = "high"
+    let again = try JSONDecoder().decode(ProjectAgent.self, from: JSONEncoder().encode(agent))
+    #expect(again.effort == "high")
+    // A team saved before efforts were kept has none: the provider's setting.
+    var old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(agent)) as! [String: Any]
+    old["effort"] = nil
+    let before = try JSONDecoder().decode(ProjectAgent.self, from: JSONSerialization.data(withJSONObject: old))
+    #expect(before.effort == nil && before.handle == "planner")
+}

@@ -404,6 +404,7 @@ private struct AgentAndModelMenu: View {
     let agents: [AgentProfile]
     @AppStorage private var providerID: String
     @AppStorage private var modelID: String
+    @AppStorage private var effort: String
     @AppStorage(ProviderSettings.providerKey) private var commonProviderID = ProviderKind.openAI.rawValue
     @Environment(\.openSettings) private var openSettings
 
@@ -412,14 +413,17 @@ private struct AgentAndModelMenu: View {
         self.agents = agents
         _providerID = AppStorage(wrappedValue: "", ProviderSettings.agentProviderKey(session.agent.id))
         _modelID = AppStorage(wrappedValue: "", ProviderSettings.agentModelKey(session.agent.id))
+        _effort = AppStorage(wrappedValue: "", ProviderSettings.agentEffortKey(session.agent.id))
     }
+
+    private var effectiveProvider: ProviderKind { ProviderKind(rawValue: providerID) ?? ProviderSettings.provider }
 
     /// Built-in agents take a model from here; a team's are set in the team.
     private var choosesModel: Bool { AgentProfile.builtIn.contains { $0.id == session.agent.id } }
 
     var body: some View {
         // Read so the label follows a change made here or in Settings.
-        let _ = (providerID, modelID, commonProviderID)
+        let _ = (providerID, modelID, effort, commonProviderID)
         Menu {
             if agents.count > 1 {
                 Section("Who answers") {
@@ -444,6 +448,17 @@ private struct AgentAndModelMenu: View {
                         }
                     }
                     Button("Add a Key…", systemImage: "key") { SettingsPage.providers.open(with: openSettings) }
+                }
+                if !effectiveProvider.efforts.isEmpty {
+                    Section("Effort") {
+                        Toggle(isOn: Binding(get: { effort.isEmpty }, set: { if $0 { effort = "" } })) {
+                            Text("As in Settings")
+                            if let common = ProviderSettings.effort(for: effectiveProvider) { Text(verbatim: common) }
+                        }
+                        ForEach(effectiveProvider.efforts, id: \.self) { level in
+                            Toggle(level, isOn: Binding(get: { effort == level }, set: { if $0 { effort = level } }))
+                        }
+                    }
                 }
             }
         } label: {

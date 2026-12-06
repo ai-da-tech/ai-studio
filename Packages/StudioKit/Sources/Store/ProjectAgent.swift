@@ -39,6 +39,8 @@ public struct ProjectAgent: Identifiable, Hashable, Sendable, Codable {
     /// Dollars per million tokens read and written, to show its spend as money; nil shows tokens only.
     public var priceInput: Double?
     public var priceOutput: Double?
+    /// How hard its model thinks, in its provider's words (`low`, `high`…); nil or empty for the provider's setting.
+    public var effort: String?
 
     public init(id: UUID = UUID(), handle: String, role: String, provider: String = "", model: String = "", tools: Tools = .all,
                 whenToCall: String = "", tier: Tier = .standard, isCoordinator: Bool = false, maxSteps: Int = 30, dailyLimit: Int = 20) {

@@ -175,9 +175,10 @@ enum ProviderSettings {
 
     /// The profile set to run on `provider` and `model` with the effort and context chosen for that provider. The
     /// model's window comes with `window(for:model:)`, so a long conversation is summed up before it outgrows it.
-    static func configure(_ profile: inout AgentProfile, provider: ProviderKind, model: String) {
+    /// `effort` is an agent's own, which wins over the provider's.
+    static func configure(_ profile: inout AgentProfile, provider: ProviderKind, model: String, effort own: String? = nil) {
         profile.model = model
-        profile.effort = effort(for: provider)
+        if let own, !own.isEmpty, !provider.efforts.isEmpty { profile.effort = own } else { profile.effort = effort(for: provider) }
         profile.context = context(for: provider)
     }
 
@@ -222,6 +223,8 @@ enum ProviderSettings {
     static func agentProviderKey(_ agentID: String) -> String { "agent.\(agentID).provider" }
     /// An agent's own model on its provider; empty means that provider's model from the Model tab.
     static func agentModelKey(_ agentID: String) -> String { "agent.\(agentID).model" }
+    /// An agent's own effort; empty means its provider's.
+    static func agentEffortKey(_ agentID: String) -> String { "agent.\(agentID).effort" }
 
     static func ownProvider(for agentID: String) -> ProviderKind? {
         UserDefaults.standard.string(forKey: agentProviderKey(agentID)).flatMap(ProviderKind.init)
@@ -267,11 +270,15 @@ struct AgentPolicy {
     /// Paid per use: each call is approved, and there is a daily limit.
     var isPaid = false
     var dailyLimit = 0
+    /// Its own effort; nil for its provider's.
+    var effort: String?
 
     static func standard(_ agent: AgentProfile) -> AgentPolicy {
         let (provider, model) = ProviderSettings.choice(for: agent.id)
         // @architect only reads: every reading tool, its project's MCP servers' included, and nothing that changes.
-        return AgentPolicy(provider: provider, model: model, tools: agent.id == "architect" ? .readOnly : .all, summary: AgentsSection.modelSummary(agent.id))
+        var policy = AgentPolicy(provider: provider, model: model, tools: agent.id == "architect" ? .readOnly : .all, summary: AgentsSection.modelSummary(agent.id))
+        policy.effort = UserDefaults.standard.string(forKey: ProviderSettings.agentEffortKey(agent.id)).flatMap { $0.isEmpty ? nil : $0 }
+        return policy
     }
 
     /// The tools it may have of those offered.

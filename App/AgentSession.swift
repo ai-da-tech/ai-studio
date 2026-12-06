@@ -152,7 +152,7 @@ final class AgentSession {
             return
         }
         var profile = agent
-        ProviderSettings.configure(&profile, provider: provider, model: model)
+        ProviderSettings.configure(&profile, provider: provider, model: model, effort: rules.effort)
         if let workplace = workplace() {
             profile.systemPrompt += "\n\n" + workplace
         }
@@ -277,7 +277,7 @@ final class AgentSession {
             throw HostFailure(String(localized: "Add an API key for \(provider.title) in Settings → Providers, or pick another provider there."))
         }
         var profile = other
-        ProviderSettings.configure(&profile, provider: provider, model: model)
+        ProviderSettings.configure(&profile, provider: provider, model: model, effort: rules.effort)
         profile.window = await ProviderSettings.window(for: provider, model: model)
         if let workplace = workplace() { profile.systemPrompt += "\n\n" + workplace }
         if case let text?? = loadedInstructions { profile.systemPrompt += "\n\n" + text }

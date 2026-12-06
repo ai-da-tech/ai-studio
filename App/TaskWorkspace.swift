@@ -148,6 +148,7 @@ final class TaskWorkspace {
         rules.canConsult = member.isCoordinator
         rules.isPaid = member.tier == .paid
         rules.dailyLimit = member.dailyLimit
+        if let effort = member.effort, !effort.isEmpty { rules.effort = effort }
         return rules
     }
 

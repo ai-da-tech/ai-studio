@@ -15997,6 +15997,26 @@
           }
         }
       }
+    },
+    "As in Settings: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как в Настройках: %@"
+          }
+        }
+      }
+    },
+    "How hard the agent's model thinks before it answers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Насколько долго модель агента думает перед ответом"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
