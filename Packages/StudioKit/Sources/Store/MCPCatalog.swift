@@ -100,11 +100,16 @@ public enum MCPCatalog {
     }
 
     static let gitlab = MCPPreset(
-        id: "gitlab", name: "GitLab", summary: "Issues, merge requests and pipelines, through GitLab’s own server; signs in with OAuth in the browser on first start.",
-        category: .code, needs: "Node.js 20+", docs: URL(string: "https://docs.gitlab.com/user/model_context_protocol/mcp_server/")!,
-        fields: [.init("host", "GitLab host", placeholder: "gitlab.com", default: "gitlab.com", required: true)]
+        id: "gitlab", name: "GitLab",
+        summary: "Projects, issues, merge requests with diffs and comments, pipelines and job logs with AI Studio’s own GitLab server — nothing to install. Works with gitlab.com and self-managed GitLab; new issues and comments only when allowed.",
+        category: .code, needs: "", docs: URL(string: "https://docs.gitlab.com/user/profile/personal_access_tokens/")!,
+        fields: [
+            .init("GITLAB_HOST", "GitLab host", placeholder: "gitlab.com", default: "gitlab.com", required: true),
+            .init("GITLAB_TOKEN", "Access token", kind: .secret, placeholder: "glpat-… with read_api, or api for writes", required: true),
+            .init("GITLAB_ALLOW_WRITES", "Allow new issues and comments", kind: .toggle(value: "true")),
+        ]
     ) { values in
-        .stdio(command: "npx", args: ["-y", "mcp-remote", "https://\(values["host"] ?? "gitlab.com")/api/v4/mcp"], env: [:])
+        .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "gitlab"], env: environment(values, ["GITLAB_HOST", "GITLAB_TOKEN", "GITLAB_ALLOW_WRITES"]))
     }
 
     static let atlassian = MCPPreset(

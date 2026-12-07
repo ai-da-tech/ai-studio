@@ -3,14 +3,14 @@ import Foundation
 import Kafka
 import MCP
 
-/// The MCP servers built into AI Studio, served on stdin and stdout: `AIStudio mcp kafka`, `mcp sql`, `mcp mongodb`.
+/// The MCP servers built into AI Studio, served on stdin and stdout: `AIStudio mcp kafka`, `mcp sql`, `mcp mongodb`, `mcp gitlab`.
 public enum StudioServers {
     public static func run(_ arguments: [String], environment: [String: String] = ProcessInfo.processInfo.environment) async -> Int32 {
         func fail(_ message: String) -> Int32 {
             FileHandle.standardError.write(Data((message + "\n").utf8))
             return 2
         }
-        guard let kind = arguments.first else { return fail("Which server? kafka, sql or mongodb") }
+        guard let kind = arguments.first else { return fail("Which server? kafka, sql, mongodb or gitlab") }
         switch kind {
         case "kafka":
             guard let connection = KafkaConnection.from(environment: environment, arguments: Array(arguments.dropFirst())) else {
@@ -38,6 +38,11 @@ public enum StudioServers {
                                      tools: tools.tools) { await tools.call($0, $1) }
             await tools.close()
             return result
+        case "gitlab":
+            guard let token = environment["GITLAB_TOKEN"], !token.isEmpty else { return fail("Set GITLAB_TOKEN, an access token with the read_api scope (api for writes).") }
+            let tools = GitLabTools(host: environment["GITLAB_HOST"] ?? "gitlab.com", token: token, allowsWrites: environment["GITLAB_ALLOW_WRITES"]?.lowercased() == "true")
+            return await serve("gitlab", instructions: "GitLab through AI Studio: projects, issues, merge requests with diffs and comments, pipelines, jobs and their logs, files and search. Projects are named by their path, such as group/name.",
+                               tools: tools.tools) { await tools.call($0, $1) }
         default:
             return fail("No built-in server \(kind).")
         }
