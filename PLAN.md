@@ -32,6 +32,11 @@
   loopback-редирект, токены в Связке ключей); настройки `npx mcp-remote <url>` подключаются к URL напрямую. Проверить
   вход на настоящем сервере. Агенты реестра ACP с собственным бинарником (Claude Agent, Kilo, Sigit) запускают его вместо npx; Gemini CLI,
   Copilot, Qwen Code в реестре есть только как npm-пакеты — им Node по-прежнему нужен.
+- APM встроен (2026-12-07): `AIStudio mcp apm`, только чтение, один набор инструментов для Elastic APM (Elasticsearch,
+  `traces-apm*`/`logs-apm.error*`/`apm-*`) и Jaeger (HTTP API query-сервиса, туда же OpenTelemetry): сервисы, операции,
+  поиск трейсов (ошибки, длительность, свежие/медленные), трейс деревом спанов, ошибки по группам. Бэкенд определяется сам.
+  Jaeger проверен вживую (all-in-one + OTLP-трейс), Elastic — только на заглушках: **проверить на настоящем Elastic APM**.
+  Ядро node перевстроено (`embed-kits.py`) после Vue/Angular — новый тег на Docker Hub не опубликован, песочница соберёт сама.
 - `@codex` без Node (2026-12-07): свой адаптер `CodexAppServerSession` говорит с `codex app-server` напрямую (протокол
   из codex-rs/app-server-protocol) вместо codex-acp через npx; `codex` хоста, а если его нет — сборка OpenAI 0.174.0 из
   релизов GitHub с проверкой SHA-256. Спрашивает перед командами и правками (untrusted + workspace-write), вход — свой

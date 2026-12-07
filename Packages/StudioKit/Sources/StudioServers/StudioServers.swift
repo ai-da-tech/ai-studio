@@ -3,14 +3,14 @@ import Foundation
 import Kafka
 import MCP
 
-/// The MCP servers built into AI Studio, served on stdin and stdout: `AIStudio mcp kafka`, `mcp sql`, `mcp mongodb`, `mcp redis`, `mcp gitlab`.
+/// The MCP servers built into AI Studio, served on stdin and stdout: `AIStudio mcp kafka`, `mcp sql`, `mcp mongodb`, `mcp redis`, `mcp gitlab`, `mcp apm`.
 public enum StudioServers {
     public static func run(_ arguments: [String], environment: [String: String] = ProcessInfo.processInfo.environment) async -> Int32 {
         func fail(_ message: String) -> Int32 {
             FileHandle.standardError.write(Data((message + "\n").utf8))
             return 2
         }
-        guard let kind = arguments.first else { return fail("Which server? kafka, sql, mongodb, redis or gitlab") }
+        guard let kind = arguments.first else { return fail("Which server? kafka, sql, mongodb, redis, gitlab or apm") }
         switch kind {
         case "kafka":
             guard let connection = KafkaConnection.from(environment: environment, arguments: Array(arguments.dropFirst())) else {
@@ -49,6 +49,21 @@ public enum StudioServers {
             guard let token = environment["GITLAB_TOKEN"], !token.isEmpty else { return fail("Set GITLAB_TOKEN, an access token with the read_api scope (api for writes).") }
             let tools = GitLabTools(host: environment["GITLAB_HOST"] ?? "gitlab.com", token: token, allowsWrites: environment["GITLAB_ALLOW_WRITES"]?.lowercased() == "true")
             return await serve("gitlab", instructions: "GitLab through AI Studio: projects, issues, merge requests with diffs and comments, pipelines, jobs and their logs, files and search. Projects are named by their path, such as group/name.",
+                               tools: tools.tools) { await tools.call($0, $1) }
+        case "apm":
+            guard let url = environment["APM_URL"], !url.isEmpty else { return fail("Set APM_URL, Elasticsearch's address for Elastic APM or Jaeger's query service.") }
+            let credentials = (apiKey: environment["APM_API_KEY"], token: environment["APM_TOKEN"], username: environment["APM_USERNAME"], password: environment["APM_PASSWORD"])
+            let backend: APMTools.Backend
+            if let given = environment["APM_BACKEND"]?.lowercased(), !given.isEmpty, given != "auto" {
+                guard let known = APMTools.Backend(rawValue: given) else { return fail("APM_BACKEND is elastic, jaeger or auto.") }
+                backend = known
+            } else {
+                backend = await APMTools.detect(url: url, apiKey: credentials.apiKey, token: credentials.token, username: credentials.username, password: credentials.password)
+            }
+            let tools = APMTools(backend: backend, url: url, apiKey: credentials.apiKey, token: credentials.token, username: credentials.username,
+                                 password: credentials.password, indices: environment["APM_INDICES"])
+            let source = backend == .elastic ? "Elastic APM" : "Jaeger"
+            return await serve("apm", instructions: "\(source) through AI Studio, read-only: services, their operations, traces by service, operation, errors and duration, one trace as a tree of spans, and errors grouped. Start from apm_services or apm_errors; open a trace with apm_trace.",
                                tools: tools.tools) { await tools.call($0, $1) }
         default:
             return fail("No built-in server \(kind).")

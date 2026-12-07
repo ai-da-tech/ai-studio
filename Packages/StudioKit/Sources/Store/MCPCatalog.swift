@@ -66,7 +66,7 @@ public struct MCPPreset: Identifiable, Sendable {
 }
 
 public enum MCPCatalog {
-    public static let presets: [MCPPreset] = [xcode, github, gitlab, figma, atlassian, kubernetes, kafka, rabbitmq, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
+    public static let presets: [MCPPreset] = [xcode, github, gitlab, figma, atlassian, kubernetes, apm, kafka, rabbitmq, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
 
     /// Environment variables from fields whose ids are the variable names.
     private static func environment(_ values: [String: String], _ names: [String]) -> [String: String] {
@@ -168,6 +168,24 @@ public enum MCPCatalog {
             command: values["command"] ?? "k8s-mcp", args: ["stdio"],
             env: environment(values, ["KUBECONFIG", "KUBE_CONTEXTS_ALLOWED", "KUBE_CONTEXT", "KUBE_NAMESPACES_FILTER", "READ_ONLY_MODE"])
         )
+    }
+
+    static let apm = MCPPreset(
+        id: "apm", name: "APM",
+        summary: "Traces and errors with AI Studio’s own APM server — nothing to install. Elastic APM through Elasticsearch, or Jaeger, which OpenTelemetry sends to: services, their operations, slow and failed traces, one trace as a tree of spans, errors grouped. Read-only.",
+        category: .infrastructure, needs: "", docs: URL(string: "https://github.com/ai-da-tech/ai-studio/blob/main/docs/ROADMAP.md")!,
+        fields: [
+            .init("APM_URL", "Address", placeholder: "Elasticsearch, https://host:9200; or Jaeger's query service, http://host:16686", required: true),
+            .init("APM_BACKEND", "Backend", placeholder: "elastic or jaeger; found by itself when empty"),
+            .init("APM_API_KEY", "Elasticsearch API key", kind: .secret, placeholder: "The encoded key"),
+            .init("APM_USERNAME", "User", placeholder: "When it signs in with a user and password"),
+            .init("APM_PASSWORD", "Password", kind: .secret),
+            .init("APM_TOKEN", "Bearer token", kind: .secret, placeholder: "When a proxy in front of it wants one"),
+            .init("APM_INDICES", "Indices", placeholder: "traces-apm*,logs-apm.error*,apm-* by default"),
+        ]
+    ) { values in
+        .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "apm"],
+               env: environment(values, ["APM_URL", "APM_BACKEND", "APM_API_KEY", "APM_USERNAME", "APM_PASSWORD", "APM_TOKEN", "APM_INDICES"]))
     }
 
     static let kafka = MCPPreset(
