@@ -15,35 +15,79 @@ struct MongoToolsTests {
         MongoCompletion.Field(path: "_id", types: ["ObjectId"]),
         MongoCompletion.Field(path: "address.city", types: ["String"]),
         MongoCompletion.Field(path: "age", types: ["Int32"]),
+        MongoCompletion.Field(path: "created", types: ["Date"]),
         MongoCompletion.Field(path: "name", types: ["String"]),
+        MongoCompletion.Field(path: "tags", types: ["Array"], elementTypes: ["String"]),
     ]
 
-    @Test func completionOffersFieldsOperatorsAndValues() {
-        func labels(_ text: String, _ kind: MongoCompletion.Kind = .filter) -> [String] {
-            MongoCompletion.suggestions(text, kind: kind, fields: fields).map(\.label)
+    /// The labels offered with the caret at `|` in `text`.
+    func labels(_ text: String, _ kind: MongoCompletion.Kind = .filter) -> [String] {
+        let caret = text.utf16.distance(from: text.utf16.startIndex, to: text.range(of: "|")!.lowerBound.samePosition(in: text.utf16)!)
+        return MongoCompletion.suggestions(kind, text: text.replacingOccurrences(of: "|", with: ""), caret: caret, fields: fields).map(\.label)
+    }
+
+    /// `text` with the first suggestion named `label` put in at `|`; the caret shown as `|` again.
+    func apply(_ label: String, in text: String, _ kind: MongoCompletion.Kind = .filter, multiline: Bool = false) -> String {
+        let caret = text.utf16.distance(from: text.utf16.startIndex, to: text.range(of: "|")!.lowerBound.samePosition(in: text.utf16)!)
+        let plain = text.replacingOccurrences(of: "|", with: "")
+        guard let suggestion = MongoCompletion.suggestions(kind, text: plain, caret: caret, fields: fields, limit: 200).first(where: { $0.label == label }) else {
+            return "no \(label) in " + MongoCompletion.suggestions(kind, text: plain, caret: caret, fields: fields, limit: 200).map(\.label).joined(separator: ",")
         }
-        // A key at the top: fields and the root operators; the typed word narrows them.
-        #expect(labels("{ ").prefix(4) == ["_id", "address.city", "age", "name"])
-        #expect(labels("{ ").contains("$or"))
-        #expect(labels("{ na") == ["name"])
-        #expect(MongoCompletion.suggestions("{ na", kind: .filter, fields: fields).first?.text == "{ name: ")
-        #expect(MongoCompletion.suggestions("{ addr", kind: .filter, fields: fields).first?.text == #"{ "address.city": "#)
-        // Empty text starts the object.
-        #expect(MongoCompletion.suggestions("ag", kind: .filter, fields: fields).first?.text == "{ age: ")
-        // Inside a field's object: its operators.
-        #expect(labels("{ age: { $gt") == ["$gt", "$gte"])
-        #expect(MongoCompletion.suggestions("{ age: { $in", kind: .filter, fields: fields).first?.text == "{ age: { $in: [")
-        // After $or's bracket: fields again.
-        #expect(labels(#"{ $or: [{ na"#) == ["name"])
-        // A value: the field's own constructor first.
-        #expect(labels("{ _id: ").first == "ObjectId")
-        #expect(labels("{ _id: ISO") == ["ISODate"])
-        // Further keys after a comma.
-        #expect(labels(#"{ name: "Ann", ag"#) == ["age"])
+        let (result, at, _) = MongoCompletion.apply(suggestion, kind: kind, to: plain, caret: caret, multiline: multiline)
+        var units = Array(result.utf16)
+        units.insert(124, at: at)
+        return String(decoding: units, as: UTF16.self)
+    }
+
+    @Test func completionKnowsWhereTheCaretIs() {
+        // A key at the top: fields, then the root operators; the typed word narrows them.
+        #expect(labels("{ |").prefix(6) == ["_id", "address.city", "age", "created", "name", "tags"])
+        #expect(labels("{ |").contains("$or"))
+        #expect(labels("{ na|") == ["name"])
+        // A dotted path's last part finds it.
+        #expect(labels("{ cit|") == ["address.city"])
+        // Inside a field's object: its operators; in $text: the text ones.
+        // The operator typed whole isn't offered again; fields are found by a part of their name too.
+        #expect(labels("{ age: { $gt|") == ["$gte"])
+        #expect(labels("{ $text: { $|").first == "$search")
+        // A value by the field's type: numbers get comparisons, dates ISODate first, arrays their element type.
+        #expect(labels("{ age: |").prefix(3) == ["$gt", "$gte", "$lt"])
+        #expect(labels("{ created: |").first == "ISODate")
+        #expect(labels("{ tags: |").first == "\"…\"")
+        #expect(labels("{ name: { $exists: |") == ["true", "false"])
+        #expect(labels("{ name: { $type: |").first == "\"double\"")
+        // After $or's bracket: fields again; the caret in the middle of the text counts, not its end.
+        #expect(labels("{ $or: [{ na| }] }") == ["name"])
+        #expect(labels("{ ag|, name: 1 }") == ["age", "tags"])
+        // Inside a string: nothing.
+        #expect(labels(#"{ name: "Ann|"#).isEmpty)
         // Projection and sort.
-        #expect(labels("{ name: ", .project).prefix(2) == ["1", "0"])
-        #expect(labels("{ age: ", .sort) == ["1", "-1"])
-        #expect(labels(#"{ name: "{ x"#).isEmpty)
+        #expect(labels("{ name: |", .project).prefix(2) == ["1", "0"])
+        #expect(labels("{ age: |", .sort).prefix(2) == ["1", "-1"])
+        #expect(labels("{ |", .sort).last == "$natural")
+    }
+
+    @Test func completionPutsTheCaretInTheHole() {
+        #expect(apply("name", in: "na|") == "{ name: | }")
+        #expect(apply("name", in: "{ na|") == "{ name: |")
+        #expect(apply("address.city", in: "{ cit|") == #"{ "address.city": |"#)
+        #expect(apply("$in", in: "{ age: { $i|") == "{ age: { $in: [|]")
+        #expect(apply("ISODate", in: "{ created: |") == #"{ created: ISODate("|")"#)
+        #expect(apply("$regex", in: "{ name: |") == #"{ name: { $regex: /|/, $options: "i" }"#)
+        // Changing a key that is there keeps its value.
+        #expect(apply("tags", in: "{ ag|e: 30 }") == "{ tags|: 30 }")
+    }
+
+    @Test func completionKnowsPipelines() {
+        #expect(labels("[|", .pipeline).first == "$match")
+        #expect(apply("$match", in: "[|", .pipeline, multiline: true) == "[{\n  $match: {\n    |\n  }\n}")
+        #expect(labels("[{ $match: { na|", .pipeline) == ["name"])
+        #expect(labels("[{ $group: { _id: null, total: { $s|", .pipeline).contains("$sum"))
+        #expect(labels(#"[{ $group: { _id: "$a|"#, .pipeline) == ["$address.city", "$age"])
+        #expect(labels("[{ $lookup: { |", .pipeline).first == "from")
+        #expect(labels(#"[{ $lookup: { localField: "n|"#, .pipeline) == ["name"])
+        // A second key in a stage starts the next stage instead.
+        #expect(apply("$limit", in: "[{ $match: {} }, {\n  $match: {}, $li|", .pipeline, multiline: true).contains("}, {\n  $limit: |"))
     }
 
     @Test func pipelineStagesRoundTrip() throws {

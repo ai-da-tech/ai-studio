@@ -24331,6 +24331,16 @@
           }
         }
       }
+    },
+    "Fields and operators are offered as you type; ⎋ shows them, ↩ or ⇥ takes one": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поля и операторы предлагаются по мере ввода; ⎋ показывает их, ↩ или ⇥ — вставляет"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

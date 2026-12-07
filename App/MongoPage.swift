@@ -595,23 +595,17 @@ private struct MongoQueryBar: View {
     private func field(_ title: LocalizedStringKey, text: Binding<String>, prompt: String, completes kind: MongoCompletion.Kind? = nil) -> some View {
         HStack(spacing: 6) {
             Text(title).foregroundStyle(.secondary).fixedSize()
-            TextField(title, text: text, prompt: Text(verbatim: prompt))
-                .font(.system(size: 12, design: .monospaced))
-                .textFieldStyle(.roundedBorder)
-                .labelsHidden()
-                .onSubmit(find)
-                .textInputSuggestions {
-                    if let kind {
-                        // The collection's fields where a key goes, operators after $, values after a colon.
-                        ForEach(MongoCompletion.suggestions(text.wrappedValue, kind: kind, fields: state.completionFields)) { suggestion in
-                            HStack {
-                                Text(verbatim: suggestion.label).font(.system(size: 12, design: .monospaced))
-                                Text(verbatim: suggestion.detail).foregroundStyle(.secondary)
-                            }
-                            .textInputCompletion(suggestion.text)
-                        }
-                    }
-                }
+            if let kind {
+                // Completion under the caret, as the mongo-compass extension has it: ↑↓, ↩ or ⇥, ⎋.
+                MongoQueryField(text: text, prompt: prompt, kind: kind, fields: { [state] in state.completionFields }, submit: find)
+                    .help("Fields and operators are offered as you type; ⎋ shows them, ↩ or ⇥ takes one")
+            } else {
+                TextField(title, text: text, prompt: Text(verbatim: prompt))
+                    .font(.system(size: 12, design: .monospaced))
+                    .textFieldStyle(.roundedBorder)
+                    .labelsHidden()
+                    .onSubmit(find)
+            }
         }
     }
 
@@ -954,9 +948,7 @@ private struct MongoAggregationView: View {
                 if state.stages != nil {
                     MongoStagesView(state: state, session: session)
                 } else {
-                    TextEditor(text: $state.pipeline)
-                        .font(.system(size: 12, design: .monospaced))
-                        .scrollContentBackground(.hidden)
+                    MongoPipelineEditor(text: $state.pipeline, fields: { [state] in state.completionFields })
                         .padding(6)
                         .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))
                         .accessibilityLabel("Pipeline")
@@ -992,6 +984,7 @@ private struct MongoAggregationView: View {
             }
             .frame(minHeight: 160)
         }
+        .task { state.loadFields(session) }
         .confirmationDialog("Run a pipeline that writes?", isPresented: $asksToRun) {
             Button("Run on “\(state.namespace)”", role: .destructive) { state.aggregate(session) }
         } message: {
@@ -1107,9 +1100,8 @@ private struct MongoStagesView: View {
                     .accessibilityLabel("Remove the Stage")
             }
             .buttonStyle(.borderless)
-            TextEditor(text: binding.body)
-                .font(.system(size: 12, design: .monospaced))
-                .scrollContentBackground(.hidden)
+            MongoPipelineEditor(text: binding.body, fields: { [state] in state.completionFields },
+                                contextPrefix: { "[{ \(binding.wrappedValue.name): " })
                 .frame(minHeight: 44, idealHeight: CGFloat(min(8, stage.body.split(separator: "\n").count + 1)) * 16)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(4)
