@@ -527,6 +527,8 @@ struct DiffRow: View {
                 .frame(width: 18)
             if line.kind == .hunk || line.kind == .note {
                 Text(verbatim: line.text).foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             } else {
                 CodeText(text: line.text, runs: runs)
                     .fixedSize(horizontal: true, vertical: false)

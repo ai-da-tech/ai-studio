@@ -1,3 +1,4 @@
+import CodeEditing
 import Environments
 import StudioArt
 import SwiftUI
@@ -15,6 +16,8 @@ struct GitLogView: View {
     @State private var resetting: GitLogEntry?
     /// A commit opened across the whole page, at this file.
     @State private var reviewing: (entry: GitLogEntry, file: GitCommitFile?)?
+    /// The chosen commit's file whose diff is shown under the log.
+    @State private var chosenFile: GitCommitFile?
 
     private var query: String { search.trimmingCharacters(in: .whitespaces) }
 
@@ -37,28 +40,28 @@ struct GitLogView: View {
     }
 
     private var log: some View {
-        let shown = shown
-        return HSplitView {
-            GitLogTable(entries: shown.entries, graph: shown.graph, selection: chosen, select: { chosen = $0 }, menu: menuItems)
-                .overlay {
-                    if git.log.isEmpty {
-                        Text(git.loadingLog ? "Loading…" : "No commits yet.").foregroundStyle(.secondary)
-                    } else if shown.entries.isEmpty {
-                        Text("No commits match.").foregroundStyle(.secondary)
+        let entry = git.log.first { $0.id == chosen }
+        return VSplitView {
+            HSplitView {
+                table
+                Group {
+                    if let entry {
+                        CommitDetailsView(git: git, entry: entry, chosenFile: $chosenFile) { reviewing = (entry, $0) }
+                    } else {
+                        Text("Pick a commit to see what it changed.")
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                .frame(minWidth: 420, idealWidth: 700, maxWidth: .infinity, maxHeight: .infinity)
-            Group {
-                if let entry = git.log.first(where: { $0.id == chosen }) {
-                    CommitDetailsView(git: git, entry: entry) { reviewing = (entry, $0) }
-                } else {
-                    Text("Pick a commit to see what it changed.")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+                .frame(minWidth: 300, idealWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(minWidth: 300, idealWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minHeight: 180, idealHeight: 440, maxHeight: .infinity)
+            if let entry {
+                CommitDiffPane(git: git, entry: entry, file: chosenFile) { reviewing = (entry, $0) }
+                    .frame(minHeight: 120, idealHeight: 360, maxHeight: .infinity)
+            }
         }
+        .onChange(of: chosen) { chosenFile = nil }
         #if DEBUG
         // `-StudioGitCommit YES` chooses the newest commit, for screenshots of the details.
         .onChange(of: git.log.first?.id) {
@@ -74,6 +77,21 @@ struct GitLogView: View {
             Button("Hard — drop the commits and local changes", role: .destructive) { reset(entry, .hard) }
         } message: { _ in
             Text("The commits after it leave the branch. Hard also throws away uncommitted changes.")
+        }
+    }
+
+    private var table: some View {
+        let shown = shown
+        return Group {
+            GitLogTable(entries: shown.entries, graph: shown.graph, selection: chosen, select: { chosen = $0 }, menu: menuItems)
+                .overlay {
+                    if git.log.isEmpty {
+                        Text(git.loadingLog ? "Loading…" : "No commits yet.").foregroundStyle(.secondary)
+                    } else if shown.entries.isEmpty {
+                        Text("No commits match.").foregroundStyle(.secondary)
+                    }
+                }
+                .frame(minWidth: 420, idealWidth: 760, maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -148,11 +166,18 @@ struct CommitDetailsView: View {
     let git: ProjectGit
     let entry: GitLogEntry
     /// Opens the commit across the whole page, at a file.
+    /// The chosen file, kept by a page that shows its diff itself; without it the diff is under the files.
+    var chosenFile: Binding<GitCommitFile?>?
     var review: ((GitCommitFile?) -> Void)?
     @State private var details: GitCommitDetails?
-    @State private var file: GitCommitFile?
-    @State private var diff: FileDiff?
+    @State private var ownFile: GitCommitFile?
     @State private var error: String?
+
+    private var file: GitCommitFile? { chosenFile?.wrappedValue ?? ownFile }
+
+    private func choose(_ changed: GitCommitFile?) {
+        if let chosenFile { chosenFile.wrappedValue = changed } else { ownFile = changed }
+    }
 
     /// The message's first line, and the rest without the blank line between.
     private var message: (subject: String, body: String) {
@@ -162,7 +187,21 @@ struct CommitDetailsView: View {
     }
 
     var body: some View {
-        VSplitView {
+        Group {
+            if chosenFile != nil {
+                card
+            } else {
+                VSplitView {
+                    card.frame(minHeight: 140, idealHeight: 260)
+                    CommitDiffPane(git: git, entry: entry, file: ownFile, review: review)
+                        .frame(minHeight: 120, maxHeight: .infinity)
+                }
+            }
+        }
+        .task(id: entry.id) { await load() }
+    }
+
+    private var card: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     header
@@ -176,12 +215,6 @@ struct CommitDetailsView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(minHeight: 140, idealHeight: 260)
-            diffPane
-                .frame(minHeight: 120, maxHeight: .infinity)
-        }
-        .task(id: entry.id) { await load() }
-        .task(id: file) { await loadDiff() }
     }
 
     private var header: some View {
@@ -272,8 +305,42 @@ struct CommitDetailsView: View {
         .background(RoundedRectangle(cornerRadius: 5).fill(file == changed ? StudioColor.accent.opacity(0.2) : .clear))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { review?(changed) }
-        .onTapGesture { file = changed }
+        .onTapGesture { choose(changed) }
         .help(Text(verbatim: changed.oldPath.map { "\($0) → \(changed.path)" } ?? changed.path))
+    }
+
+    private func load() async {
+        details = nil
+        error = nil
+        guard let repository = git.repository else { return }
+        do {
+            let loaded = try await repository.details(of: entry)
+            details = loaded
+            if file == nil || !loaded.files.contains(where: { $0 == file }) { choose(loaded.files.first) }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// A commit's file's diff, coloured by its language, with a button that opens the commit across the page.
+struct CommitDiffPane: View {
+    let git: ProjectGit
+    let entry: GitLogEntry
+    let file: GitCommitFile?
+    var review: ((GitCommitFile?) -> Void)?
+    @State private var diff: FileDiff?
+    @State private var colours: [Int: [SyntaxRun]] = [:]
+    @State private var error: String?
+
+    private struct Key: Equatable {
+        let entry: GitLogEntry.ID
+        let file: GitCommitFile?
+    }
+
+    var body: some View {
+        diffPane
+            .task(id: Key(entry: entry.id, file: file)) { await loadDiff() }
     }
 
     @ViewBuilder private var diffPane: some View {
@@ -305,17 +372,21 @@ struct CommitDetailsView: View {
                     if diff.isBinary {
                         Text("A binary file.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        ScrollView([.vertical, .horizontal]) {
-                            LazyVStack(alignment: .leading, spacing: 0) {
-                                ForEach(Array(diff.lines.enumerated()), id: \.offset) { _, line in
-                                    DiffRow(line: line, runs: nil)
+                        GeometryReader { proxy in
+                            ScrollView([.vertical, .horizontal]) {
+                                LazyVStack(alignment: .leading, spacing: 0) {
+                                    ForEach(Array(diff.lines.enumerated()), id: \.offset) { index, line in
+                                        DiffRow(line: line, runs: colours[index])
+                                    }
                                 }
+                                .padding(.vertical, 6)
+                                // Every row as wide as the pane at least, so a line's colour runs to its edge.
+                                .frame(minWidth: proxy.size.width, alignment: .leading)
                             }
-                            .padding(.vertical, 6)
                         }
                     }
                 } else {
-                    Text(file == nil ? "Pick a file to see its diff." : "Loading…")
+                    Text(error ?? (file == nil ? String(localized: "Pick a file to see its diff.") : String(localized: "Loading…")))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -323,25 +394,19 @@ struct CommitDetailsView: View {
         }
     }
 
-    private func load() async {
-        details = nil
-        file = nil
-        diff = nil
-        error = nil
-        guard let repository = git.repository else { return }
-        do {
-            let loaded = try await repository.details(of: entry)
-            details = loaded
-            file = loaded.files.first
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
     private func loadDiff() async {
         diff = nil
+        colours = [:]
+        error = nil
         guard let file, let repository = git.repository else { return }
-        do { diff = try await repository.diff(of: file, in: entry) } catch { self.error = error.localizedDescription }
+        do {
+            let loaded = try await repository.diff(of: file, in: entry)
+            guard !Task.isCancelled else { return }
+            diff = loaded
+            colours = GitCommitReview.colours(of: loaded, path: file.path)
+        } catch {
+            if !Task.isCancelled { self.error = error.localizedDescription }
+        }
     }
 }
 

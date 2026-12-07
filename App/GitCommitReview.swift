@@ -91,13 +91,17 @@ struct GitCommitReview: View {
                 if diff.isBinary {
                     Text("A binary file.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    ScrollView([.vertical, .horizontal]) {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(diff.lines.enumerated()), id: \.offset) { index, line in
-                                DiffRow(line: line, runs: colours[index])
+                    GeometryReader { proxy in
+                        ScrollView([.vertical, .horizontal]) {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(Array(diff.lines.enumerated()), id: \.offset) { index, line in
+                                    DiffRow(line: line, runs: colours[index])
+                                }
                             }
+                            .padding(.vertical, 6)
+                            // Every row as wide as the pane at least, so a line's colour runs to its edge.
+                            .frame(minWidth: proxy.size.width, alignment: .leading)
                         }
-                        .padding(.vertical, 6)
                     }
                 }
             } else {
