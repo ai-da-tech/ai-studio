@@ -191,19 +191,8 @@ struct RabbitSidebarSection: View {
                     .tag(DatabaseItem.rabbit(connection: browser.name, part: .exchanges))
             }
         } header: {
-            HStack {
-                Image(systemName: "tray.2")
-                Text(verbatim: browser.name)
-                Text(verbatim: browser.entry.connection.place).foregroundStyle(.tertiary).lineLimit(1)
-                Spacer()
-                Button {
-                    Task { await browser.connect() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.borderless)
-                .help("Connect again")
-                .accessibilityLabel("Connect again")
+            ConnectionHeader(icon: "tray.2", name: browser.name, details: ["RabbitMQ", browser.entry.connection.place]) {
+                Task { await browser.connect() }
             }
         }
     }

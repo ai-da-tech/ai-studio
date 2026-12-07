@@ -192,6 +192,13 @@ func copyAsTSV(_ table: QueryTable) {
 struct SQLSidebarSection: View {
     @Bindable var browser: SQLBrowser
 
+    /// The engine and its version, as the server tells it ("PostgreSQL 16.4"), the engine's name alone until then.
+    private var engineVersion: String {
+        let title = browser.entry.connection.engine.title
+        guard case .connected(let version) = browser.state, !version.isEmpty else { return title }
+        return version.localizedCaseInsensitiveContains(title) ? version : "\(title) \(version)"
+    }
+
     var body: some View {
         Section {
             switch browser.state {
@@ -230,21 +237,8 @@ struct SQLSidebarSection: View {
                 }
             }
         } header: {
-            HStack {
-                Image(systemName: "cylinder.split.1x2")
-                Text(verbatim: browser.name)
-                if case .connected(let version) = browser.state {
-                    Text(verbatim: version).foregroundStyle(.tertiary).lineLimit(1)
-                }
-                Spacer()
-                Button {
-                    Task { await browser.reload() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.borderless)
-                .help("Connect again")
-                .accessibilityLabel("Connect again")
+            ConnectionHeader(icon: "cylinder.split.1x2", name: browser.name, details: [engineVersion, browser.entry.connection.place]) {
+                Task { await browser.reload() }
             }
         }
     }

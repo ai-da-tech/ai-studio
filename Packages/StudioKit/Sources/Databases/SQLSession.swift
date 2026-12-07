@@ -25,6 +25,14 @@ public struct SQLConnection: Sendable, Hashable {
     /// TLS: on, off, or the driver's default when nil.
     public var ssl: Bool?
 
+    /// Who and where, for the sidebar: `user@host:port/database`; no password.
+    public var place: String {
+        var text = port.map { "\(host):\($0)" } ?? host
+        if !user.isEmpty { text = "\(user)@\(text)" }
+        if !database.isEmpty { text += "/\(database)" }
+        return text
+    }
+
     public init(engine: Engine, host: String, port: Int? = nil, database: String = "", user: String = "", password: String = "", ssl: Bool? = nil) {
         self.engine = engine
         self.host = host

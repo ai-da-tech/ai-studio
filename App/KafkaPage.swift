@@ -295,19 +295,8 @@ struct KafkaSidebarSection: View {
                 row("Consumer Groups", browser.groups.count, icon: "person.3", part: .groups)
             }
         } header: {
-            HStack {
-                Image(systemName: "wave.3.right")
-                Text(verbatim: browser.name)
-                Text(verbatim: browser.entry.connection.place).foregroundStyle(.tertiary).lineLimit(1)
-                Spacer()
-                Button {
-                    Task { await browser.reconnect() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.borderless)
-                .help("Connect again")
-                .accessibilityLabel("Connect again")
+            ConnectionHeader(icon: "wave.3.right", name: browser.name, details: ["Kafka", browser.entry.connection.place]) {
+                Task { await browser.reconnect() }
             }
         }
         // The rows change from one to two when the cluster answers; a fresh section keeps the list from

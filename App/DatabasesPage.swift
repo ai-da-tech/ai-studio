@@ -816,6 +816,14 @@ struct QueryTableView: View {
 private struct MongoSidebarSection: View {
     let browser: MongoBrowser
 
+    /// "MongoDB 7.0.4", with the replica set or the kind of cluster when it isn't one server.
+    private var mongoVersion: String {
+        guard case .connected(let server) = browser.state else { return "MongoDB" }
+        let version = ["MongoDB", server.version].compactMap { $0 }.joined(separator: " ")
+        let topology = server.setName ?? (server.topology == "standalone" ? nil : server.topology)
+        return [version, topology].compactMap { $0 }.joined(separator: " · ")
+    }
+
     var body: some View {
         Section {
             switch browser.state {
@@ -860,22 +868,8 @@ private struct MongoSidebarSection: View {
                 }
             }
         } header: {
-            HStack {
-                Image(systemName: "leaf")
-                Text(verbatim: browser.name)
-                if case .connected(let server) = browser.state {
-                    Text(verbatim: [server.version, server.topology == "standalone" ? nil : server.topology].compactMap { $0 }.joined(separator: " · "))
-                        .foregroundStyle(.tertiary)
-                }
-                Spacer()
-                Button {
-                    Task { await browser.reload() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.borderless)
-                .help("Connect again")
-                .accessibilityLabel("Connect again")
+            ConnectionHeader(icon: "leaf", name: browser.name, details: [mongoVersion, (try? MongoURI(browser.connection.uri))?.place]) {
+                Task { await browser.reload() }
             }
         }
     }

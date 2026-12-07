@@ -21751,6 +21751,386 @@
           }
         }
       }
+    },
+    "Validation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Валидация"
+          }
+        }
+      }
+    },
+    "Stages": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стадии"
+          }
+        }
+      }
+    },
+    "Edit as": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Редактировать как"
+          }
+        }
+      }
+    },
+    "Export": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспорт"
+          }
+        }
+      }
+    },
+    "JSON Lines": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON Lines"
+          }
+        }
+      }
+    },
+    "CSV": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSV"
+          }
+        }
+      }
+    },
+    "Add Stage": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить стадию"
+          }
+        }
+      }
+    },
+    "Stage": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стадия"
+          }
+        }
+      }
+    },
+    "Move Up": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выше"
+          }
+        }
+      }
+    },
+    "Move Down": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ниже"
+          }
+        }
+      }
+    },
+    "Remove the Stage": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить стадию"
+          }
+        }
+      }
+    },
+    "Level": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уровень"
+          }
+        }
+      }
+    },
+    "Generate from Schema": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать по схеме"
+          }
+        }
+      }
+    },
+    "Check Documents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить документы"
+          }
+        }
+      }
+    },
+    "Revert": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть"
+          }
+        }
+      }
+    },
+    "Validator": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила"
+          }
+        }
+      }
+    },
+    "Exporting…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспорт…"
+          }
+        }
+      }
+    },
+    "Exporting… %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспорт… %lld"
+          }
+        }
+      }
+    },
+    "Exported %lld to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгружено %lld в %@"
+          }
+        }
+      }
+    },
+    "Export stopped": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспорт остановлен"
+          }
+        }
+      }
+    },
+    "First %lld documents out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первые %lld документов на выходе"
+          }
+        }
+      }
+    },
+    "Every document passes these rules.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все документы проходят эти правила."
+          }
+        }
+      }
+    },
+    "%lld documents don't pass these rules.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документов, не проходящих эти правила: %lld."
+          }
+        }
+      }
+    },
+    "Set these validation rules?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задать эти правила валидации?"
+          }
+        }
+      }
+    },
+    "Save on “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить в «%@»"
+          }
+        }
+      }
+    },
+    "From now on inserts and updates of %@ are checked against them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С этого момента вставки и изменения в %@ проверяются по ним."
+          }
+        }
+      }
+    },
+    "No rules: any document goes in. Write a query such as { $jsonSchema: { … } }, or generate one from the schema.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правил нет: принимается любой документ. Напишите запрос вроде { $jsonSchema: { … } } или создайте его по схеме."
+          }
+        }
+      }
+    },
+    "Write the pipeline as mongosh text, or build it stage by stage with each stage's output": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Писать конвейер текстом mongosh или собирать по стадиям, видя выход каждой"
+          }
+        }
+      }
+    },
+    "Write all the pipeline's results into a file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записать все результаты конвейера в файл"
+          }
+        }
+      }
+    },
+    "Write all the documents the filter finds into a file, with Project and Sort": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записать в файл все документы, найденные фильтром, с учётом Project и Sort"
+          }
+        }
+      }
+    },
+    "Leave the stage out of the pipeline without losing it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исключить стадию из конвейера, не удаляя её"
+          }
+        }
+      }
+    },
+    "The first documents out of this stage": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первые документы на выходе этой стадии"
+          }
+        }
+      }
+    },
+    "strict checks every insert and update; moderate leaves documents that already broke the rules alone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "strict проверяет каждую вставку и изменение; moderate не трогает документы, которые уже нарушали правила"
+          }
+        }
+      }
+    },
+    "error turns a write away; warn lets it in and logs it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "error отклоняет запись; warn пропускает её и пишет в журнал"
+          }
+        }
+      }
+    },
+    "Write $jsonSchema rules from a sample of the documents: their fields, types and the fields all of them have": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Написать правила $jsonSchema по выборке документов: их поля, типы и поля, которые есть у всех"
+          }
+        }
+      }
+    },
+    "Count the documents these rules would turn away": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Посчитать документы, которые эти правила отклонили бы"
+          }
+        }
+      }
+    },
+    "This connection is read-only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это подключение только для чтения"
+          }
+        }
+      }
+    },
+    "Set these rules on the collection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задать эти правила коллекции"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

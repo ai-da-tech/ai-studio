@@ -139,6 +139,13 @@ final class RedisBrowser {
 struct RedisSidebarSection: View {
     let browser: RedisBrowser
 
+    /// The engine and its version, as the server tells it ("PostgreSQL 16.4"), the engine's name alone until then.
+    private var engineVersion: String {
+        let title = browser.entry.connection.engine.title
+        guard case .connected(let version) = browser.state, !version.isEmpty else { return title }
+        return version.localizedCaseInsensitiveContains(title) ? version : "\(title) \(version)"
+    }
+
     var body: some View {
         Section {
             switch browser.state {
@@ -168,21 +175,8 @@ struct RedisSidebarSection: View {
                 .tag(DatabaseItem.redis(connection: browser.name))
             }
         } header: {
-            HStack {
-                Image(systemName: "memorychip")
-                Text(verbatim: browser.name)
-                if case .connected(let version) = browser.state {
-                    Text(verbatim: version).foregroundStyle(.tertiary).lineLimit(1)
-                }
-                Spacer()
-                Button {
-                    Task { await browser.reload() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.borderless)
-                .help("Connect again")
-                .accessibilityLabel("Connect again")
+            ConnectionHeader(icon: "memorychip", name: browser.name, details: [engineVersion, browser.entry.connection.place]) {
+                Task { await browser.reload() }
             }
         }
     }

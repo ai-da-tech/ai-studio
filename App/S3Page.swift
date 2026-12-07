@@ -296,19 +296,8 @@ struct S3SidebarSection: View {
                 }
             }
         } header: {
-            HStack {
-                Image(systemName: "externaldrive")
-                Text(verbatim: browser.name)
-                Text(verbatim: browser.entry.connection.place).foregroundStyle(.tertiary).lineLimit(1)
-                Spacer()
-                Button {
-                    Task { await browser.reload() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.borderless)
-                .help("Connect again")
-                .accessibilityLabel("Connect again")
+            ConnectionHeader(icon: "externaldrive", name: browser.name, details: ["S3", browser.entry.connection.place]) {
+                Task { await browser.reload() }
             }
         }
     }

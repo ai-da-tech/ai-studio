@@ -60,6 +60,16 @@ public struct MongoURI: Sendable, Equatable {
         if srv, hosts.count != 1 { throw MongoError(code: 0, message: "A mongodb+srv:// string names one host.") }
     }
 
+    /// Who and where, for the sidebar: `user@host:port/database`, the first host with how many more; no password.
+    public var place: String {
+        guard let first = hosts.first else { return "" }
+        var text = srv || first.port == 27017 ? first.host : "\(first.host):\(first.port)"
+        if hosts.count > 1 { text += " +\(hosts.count - 1)" }
+        if !user.isEmpty { text = "\(user)@\(text)" }
+        if !database.isEmpty { text += "/\(database)" }
+        return text
+    }
+
     func flag(_ name: String) -> Bool? {
         options[name.lowercased()].map { $0.lowercased() == "true" }
     }
@@ -413,6 +423,22 @@ actor MongoClient {
     }
 
     /// A cursor's documents up to `limit` (all when nil), the cursor closed after.
+    /// The cursor's documents batch by batch, for what may not fit in memory; `body` returning false stops early.
+    func eachBatch(_ reply: BSON.Document, database: String, _ body: ([BSON.Document]) async throws -> Bool) async throws {
+        guard let cursor = reply["cursor"]?.document else { return }
+        var id = cursor["id"] ?? .int64(0)
+        let collection = cursor["ns"]?.stringValue.map { String($0.drop { $0 != "." }.dropFirst()) } ?? ""
+        var goOn = try await body((cursor["firstBatch"]?.array ?? []).compactMap(\.document))
+        while goOn, id.number != 0 {
+            let next = try await run(["getMore": id, "collection": .string(collection), "batchSize": .int32(1000)], database: database)
+            id = next["cursor"]?.document?["id"] ?? .int64(0)
+            goOn = try await body((next["cursor"]?.document?["nextBatch"]?.array ?? []).compactMap(\.document))
+        }
+        if id.number != 0 {
+            _ = try? await run(["killCursors": .string(collection), "cursors": .array([id])], database: database)
+        }
+    }
+
     func documents(_ reply: BSON.Document, database: String, limit: Int?) async throws -> [BSON.Document] {
         guard let cursor = reply["cursor"]?.document else { return [] }
         var documents = (cursor["firstBatch"]?.array ?? []).compactMap(\.document)

@@ -61,6 +61,20 @@ final class MongoBrowser {
         let key = "\(database).\(collection)"
         if let state = collectionStates[key] { return state }
         let state = MongoCollectionState(database: database, collection: collection)
+        #if DEBUG
+        // `-StudioMongoSection validation` opens that section, for screenshots.
+        if let wanted = UserDefaults.standard.string(forKey: "StudioMongoSection"), let section = MongoCollectionState.Section(rawValue: wanted) {
+            state.section = section
+        }
+        // `-StudioMongoPipeline '[…]'` starts the aggregation with that pipeline, as stages.
+        // (Read from the arguments: the defaults would take "[…]" for a property list.)
+        let arguments = ProcessInfo.processInfo.arguments
+        if let flag = arguments.firstIndex(of: "-StudioMongoPipeline"), flag + 1 < arguments.count {
+            let pipeline = arguments[flag + 1]
+            state.pipeline = pipeline
+            state.showStages(true)
+        }
+        #endif
         collectionStates[key] = state
         return state
     }
@@ -75,7 +89,7 @@ final class MongoBrowser {
 @MainActor
 @Observable
 final class MongoCollectionState {
-    enum Section: String, CaseIterable { case documents, aggregations, schema, indexes, explain }
+    enum Section: String, CaseIterable { case documents, aggregations, schema, validation, indexes, explain }
     enum Look: String { case list, table, json }
 
     let database: String
@@ -92,6 +106,20 @@ final class MongoCollectionState {
     private(set) var schema: MongoSession.Schema?
     private(set) var indexes: [MongoSession.Index]?
     private(set) var explained: MongoSession.Explain?
+    /// The validation as the server has it, and as it's being edited.
+    private(set) var savedValidation: MongoSession.Validation?
+    var validation = MongoSession.Validation()
+    /// Documents the edited rules turn away, once counted.
+    private(set) var failing: Int?
+    /// Field paths of a sample, for the query bar's completion.
+    private(set) var completionFields: [MongoCompletion.Field] = []
+    private var fieldsLoaded = false
+    /// The pipeline's stages while the builder is open; nil when the pipeline is edited as text.
+    var stages: [MongoStage]?
+    private(set) var previews: [MongoStage.ID: StagePreview] = [:]
+    private(set) var exportStatus: String?
+    private(set) var isExporting = false
+    private var exporting: Task<Void, Never>?
     private(set) var error: String?
     private(set) var isRunning = false
     private var running: Task<Void, Never>?
@@ -156,6 +184,128 @@ final class MongoCollectionState {
     }
 
     func show(_ message: String) { error = message }
+
+    // MARK: Validation
+
+    func loadValidation(_ session: MongoSession) {
+        let (database, collection) = (database, collection)
+        run { state in
+            let loaded = try await session.validation(database, collection)
+            state.savedValidation = loaded
+            state.validation = loaded
+            state.failing = nil
+        }
+    }
+
+    /// Rules written from a sample's schema, into the editor; nothing is saved yet.
+    func generateValidation(_ session: MongoSession) {
+        let (database, collection, sample) = (database, collection, schemaSample)
+        run { state in
+            let schema = try await session.schema(database, collection, filter: "", sampleSize: sample)
+            state.validation.validator = MongoSession.validator(from: schema)
+            state.failing = nil
+        }
+    }
+
+    func countFailing(_ session: MongoSession) {
+        let (database, collection, validator) = (database, collection, validation.validator)
+        run { state in state.failing = try await session.failingValidation(database, collection, validator: validator) }
+    }
+
+    func saveValidation(_ session: MongoSession) {
+        let (database, collection, validation) = (database, collection, validation)
+        run { state in
+            try await session.setValidation(database, collection, validation)
+            let loaded = try await session.validation(database, collection)
+            state.savedValidation = loaded
+            state.validation = loaded
+        }
+    }
+
+    // MARK: Completion
+
+    func loadFields(_ session: MongoSession) {
+        guard !fieldsLoaded else { return }
+        fieldsLoaded = true
+        let (database, collection) = (database, collection)
+        Task { completionFields = (try? await session.fieldPaths(database, collection)) ?? [] }
+    }
+
+    // MARK: Pipeline builder
+
+    struct StagePreview {
+        var documents: [BSONDocument] = []
+        var error: String?
+        var isLoading = true
+    }
+
+    /// Opens the builder on the pipeline's text, or goes back to the text.
+    func showStages(_ shown: Bool) {
+        guard shown else {
+            stages = nil
+            previews = [:]
+            return
+        }
+        do {
+            stages = try MongoStage.parse(pipeline)
+        } catch {
+            show(error.localizedDescription)
+        }
+    }
+
+    /// The text follows the builder.
+    func stagesChanged() {
+        guard let stages else { return }
+        pipeline = MongoStage.pipeline(stages)
+    }
+
+    /// The first documents out of the stage, from the enabled stages up to it.
+    func preview(_ stage: MongoStage, _ session: MongoSession) {
+        guard let stages, let index = stages.firstIndex(where: { $0.id == stage.id }) else { return }
+        let texts = stages[...index].filter(\.isEnabled).map(\.text)
+        let (database, collection, id) = (database, collection, stage.id)
+        previews[id] = StagePreview()
+        Task {
+            do {
+                previews[id] = StagePreview(documents: try await session.preview(database, collection, stages: texts).documents, isLoading: false)
+            } catch {
+                previews[id] = StagePreview(error: error.localizedDescription, isLoading: false)
+            }
+        }
+    }
+
+    func hidePreview(_ stage: MongoStage) { previews[stage.id] = nil }
+
+    // MARK: Export
+
+    /// Writes what the filter (or the pipeline) finds into a file the user picks.
+    func export(_ format: MongoSession.ExportFormat, pipeline usesPipeline: Bool, _ session: MongoSession) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = collection + "." + (format == .csv ? "csv" : format == .json ? "json" : "jsonl")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let (database, collection, query, pipeline) = (database, collection, query, usesPipeline ? pipeline : nil)
+        exporting?.cancel()
+        isExporting = true
+        exportStatus = String(localized: "Exporting…")
+        exporting = Task {
+            do {
+                let count = try await session.export(database, collection, query: query, pipeline: pipeline, format: format, to: url) { count in
+                    Task { @MainActor in if self.isExporting { self.exportStatus = String(localized: "Exporting… \(count)") } }
+                }
+                exportStatus = String(localized: "Exported \(count) to \(url.lastPathComponent)")
+            } catch is CancellationError {
+                exportStatus = String(localized: "Export stopped")
+            } catch {
+                exportStatus = nil
+                show(error.localizedDescription)
+            }
+            isExporting = false
+        }
+    }
+
+    func stopExport() {
+        exporting?.cancel()
+    }
 }
 
 // MARK: The collection
@@ -174,6 +324,7 @@ struct MongoCollectionPage: View {
                 case .documents: MongoDocumentsView(browser: browser, state: state, session: session)
                 case .aggregations: MongoAggregationView(browser: browser, state: state, session: session)
                 case .schema: MongoSchemaView(state: state, session: session)
+                case .validation: MongoValidationView(browser: browser, state: state, session: session)
                 case .indexes: MongoIndexesView(browser: browser, state: state, session: session)
                 case .explain: MongoExplainView(state: state, session: session)
                 }
@@ -200,6 +351,7 @@ struct MongoCollectionPage: View {
                 Text("Documents").tag(MongoCollectionState.Section.documents)
                 Text("Aggregations").tag(MongoCollectionState.Section.aggregations)
                 Text("Schema").tag(MongoCollectionState.Section.schema)
+                Text("Validation").tag(MongoCollectionState.Section.validation)
                 Text("Indexes").tag(MongoCollectionState.Section.indexes)
                 Text("Explain").tag(MongoCollectionState.Section.explain)
             }
@@ -249,7 +401,10 @@ private struct MongoDocumentsView: View {
                 note("Adjust the filter and press Find.").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task { if state.found == nil { state.find(session) } }
+        .task {
+            if state.found == nil { state.find(session) }
+            state.loadFields(session)
+        }
         .sheet(item: $editing) { edited in
             MongoDocumentEditor(title: edited.original == nil ? Text("Insert Document") : Text("Edit Document"), text: edited.text) { text in
                 try await save(text, replacing: edited.original)
@@ -299,6 +454,7 @@ private struct MongoDocumentsView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
+            MongoExportMenu(state: state, pipeline: false, session: session)
             Spacer()
             status
             pagination
@@ -360,7 +516,7 @@ private struct MongoQueryBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                field("Filter", text: $state.query.filter, prompt: "{ field: 'value' }")
+                field("Filter", text: $state.query.filter, prompt: "{ field: 'value' }", completes: .filter)
                 Button {
                     withAnimation(.snappy) { state.showsOptions.toggle() }
                 } label: {
@@ -379,8 +535,8 @@ private struct MongoQueryBar: View {
             }
             if state.showsOptions {
                 HStack(spacing: 8) {
-                    field("Project", text: $state.query.project, prompt: "{ field: 1 }")
-                    field("Sort", text: $state.query.sort, prompt: "{ field: -1 }")
+                    field("Project", text: $state.query.project, prompt: "{ field: 1 }", completes: .project)
+                    field("Sort", text: $state.query.sort, prompt: "{ field: -1 }", completes: .sort)
                     field("Collation", text: $state.query.collation, prompt: "{ locale: 'en' }")
                 }
                 HStack(spacing: 8) {
@@ -396,7 +552,7 @@ private struct MongoQueryBar: View {
         .padding(.vertical, 8)
     }
 
-    private func field(_ title: LocalizedStringKey, text: Binding<String>, prompt: String) -> some View {
+    private func field(_ title: LocalizedStringKey, text: Binding<String>, prompt: String, completes kind: MongoCompletion.Kind? = nil) -> some View {
         HStack(spacing: 6) {
             Text(title).foregroundStyle(.secondary).fixedSize()
             TextField(title, text: text, prompt: Text(verbatim: prompt))
@@ -404,6 +560,18 @@ private struct MongoQueryBar: View {
                 .textFieldStyle(.roundedBorder)
                 .labelsHidden()
                 .onSubmit(find)
+                .textInputSuggestions {
+                    if let kind {
+                        // The collection's fields where a key goes, operators after $, values after a colon.
+                        ForEach(MongoCompletion.suggestions(text.wrappedValue, kind: kind, fields: state.completionFields)) { suggestion in
+                            HStack {
+                                Text(verbatim: suggestion.label).font(.system(size: 12, design: .monospaced))
+                                Text(verbatim: suggestion.detail).foregroundStyle(.secondary)
+                            }
+                            .textInputCompletion(suggestion.text)
+                        }
+                    }
+                }
         }
     }
 
@@ -718,8 +886,19 @@ private struct MongoAggregationView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("Pipeline").font(.subheadline.bold())
-                    Text("An array of stages, as in mongosh").font(.caption).foregroundStyle(.secondary)
+                    Picker("Edit as", selection: Binding(get: { state.stages != nil }, set: { state.showStages($0) })) {
+                        Text("Text").tag(false)
+                        Text("Stages").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .help("Write the pipeline as mongosh text, or build it stage by stage with each stage's output")
+                    if state.stages == nil {
+                        Text("An array of stages, as in mongosh").font(.caption).foregroundStyle(.secondary)
+                    }
                     Spacer()
+                    MongoExportMenu(state: state, pipeline: true, session: session)
                     if state.isRunning {
                         Button("Stop") { state.cancel() }
                     }
@@ -732,12 +911,16 @@ private struct MongoAggregationView: View {
                     .help(writes && browser.connection.readOnly ? Text("$out and $merge write, and this connection is read-only") : Text("Run the pipeline (⌘↩)"))
                 }
                 .controlSize(.small)
-                TextEditor(text: $state.pipeline)
-                    .font(.system(size: 12, design: .monospaced))
-                    .scrollContentBackground(.hidden)
-                    .padding(6)
-                    .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))
-                    .accessibilityLabel("Pipeline")
+                if state.stages != nil {
+                    MongoStagesView(state: state, session: session)
+                } else {
+                    TextEditor(text: $state.pipeline)
+                        .font(.system(size: 12, design: .monospaced))
+                        .scrollContentBackground(.hidden)
+                        .padding(6)
+                        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))
+                        .accessibilityLabel("Pipeline")
+                }
             }
             .padding(12)
             .frame(minHeight: 140, idealHeight: 220)
@@ -777,6 +960,222 @@ private struct MongoAggregationView: View {
     }
 
     private var writes: Bool { state.pipeline.contains("$out") || state.pipeline.contains("$merge") }
+}
+
+/// Export of what the filter or the pipeline finds: JSON, JSON Lines or CSV, into a file the user picks.
+private struct MongoExportMenu: View {
+    let state: MongoCollectionState
+    let pipeline: Bool
+    let session: MongoSession
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let status = state.exportStatus {
+                Text(verbatim: status).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            }
+            if state.isExporting {
+                Button("Stop") { state.stopExport() }.buttonStyle(.borderless)
+            } else {
+                Menu {
+                    Button("JSON") { state.export(.json, pipeline: pipeline, session) }
+                    Button("JSON Lines") { state.export(.jsonLines, pipeline: pipeline, session) }
+                    Button("CSV") { state.export(.csv, pipeline: pipeline, session) }
+                } label: {
+                    Label("Export", systemImage: "square.and.arrow.up")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help(pipeline ? Text("Write all the pipeline's results into a file") : Text("Write all the documents the filter finds into a file, with Project and Sort"))
+            }
+        }
+    }
+}
+
+/// The pipeline stage by stage, as Compass builds it: each stage's operator and value, on or off, moved, and the
+/// first documents out of it. The pipeline's text follows.
+private struct MongoStagesView: View {
+    @Bindable var state: MongoCollectionState
+    let session: MongoSession
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array((state.stages ?? []).enumerated()), id: \.element.id) { index, stage in
+                    card(index, stage)
+                }
+                Menu {
+                    ForEach(MongoStage.catalog, id: \.name) { item in
+                        Button {
+                            state.stages?.append(MongoStage(name: item.name, body: item.body))
+                            state.stagesChanged()
+                        } label: {
+                            Text(verbatim: "\(item.name) — \(item.detail)")
+                        }
+                    }
+                } label: {
+                    Label("Add Stage", systemImage: "plus")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func card(_ index: Int, _ stage: MongoStage) -> some View {
+        let binding = Binding<MongoStage>(
+            get: { state.stages?.first { $0.id == stage.id } ?? stage },
+            set: { changed in
+                guard let at = state.stages?.firstIndex(where: { $0.id == stage.id }) else { return }
+                state.stages?[at] = changed
+                state.stagesChanged()
+            })
+        let count = state.stages?.count ?? 0
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Toggle("On", isOn: binding.isEnabled)
+                    .labelsHidden()
+                    .help("Leave the stage out of the pipeline without losing it")
+                Text(verbatim: "\(index + 1)").foregroundStyle(.secondary).monospacedDigit()
+                Picker("Stage", selection: binding.name) {
+                    ForEach(MongoStage.catalog.map(\.name) + (MongoStage.catalog.contains { $0.name == stage.name } ? [] : [stage.name]), id: \.self) { name in
+                        Text(verbatim: name).tag(name)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                Spacer()
+                Button {
+                    if state.previews[stage.id] == nil { state.preview(stage, session) } else { state.hidePreview(stage) }
+                } label: { Image(systemName: state.previews[stage.id] == nil ? "eye" : "eye.slash") }
+                    .help("The first documents out of this stage")
+                    .accessibilityLabel("Preview")
+                Button { move(stage, by: -1) } label: { Image(systemName: "arrow.up") }
+                    .disabled(index == 0)
+                    .help("Move Up")
+                    .accessibilityLabel("Move Up")
+                Button { move(stage, by: 1) } label: { Image(systemName: "arrow.down") }
+                    .disabled(index == count - 1)
+                    .help("Move Down")
+                    .accessibilityLabel("Move Down")
+                Button {
+                    state.stages?.removeAll { $0.id == stage.id }
+                    state.hidePreview(stage)
+                    state.stagesChanged()
+                } label: { Image(systemName: "trash") }
+                    .help("Remove the Stage")
+                    .accessibilityLabel("Remove the Stage")
+            }
+            .buttonStyle(.borderless)
+            TextEditor(text: binding.body)
+                .font(.system(size: 12, design: .monospaced))
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: 44, idealHeight: CGFloat(min(8, stage.body.split(separator: "\n").count + 1)) * 16)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(4)
+                .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 5))
+                .opacity(stage.isEnabled ? 1 : 0.5)
+            if let preview = state.previews[stage.id] {
+                if preview.isLoading {
+                    ProgressView().controlSize(.small)
+                } else if let error = preview.error {
+                    Text(verbatim: error).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                } else {
+                    Text("First \(preview.documents.count) documents out").font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: preview.documents.map(\.shell).joined(separator: "\n"))
+                        .font(.system(size: 11, design: .monospaced))
+                        .lineLimit(12)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .padding(8)
+        .background(StudioColor.pane, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func move(_ stage: MongoStage, by offset: Int) {
+        guard var stages = state.stages, let at = stages.firstIndex(where: { $0.id == stage.id }), stages.indices.contains(at + offset) else { return }
+        stages.swapAt(at, at + offset)
+        state.stages = stages
+        state.stagesChanged()
+    }
+}
+
+// MARK: Validation
+
+/// The collection's validation rules: read, written by hand or from the schema of a sample, checked against the
+/// documents there, and saved with collMod after asking.
+private struct MongoValidationView: View {
+    let browser: MongoBrowser
+    @Bindable var state: MongoCollectionState
+    let session: MongoSession
+    @State private var asksToSave = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Picker("Level", selection: $state.validation.level) {
+                    Text(verbatim: "strict").tag("strict")
+                    Text(verbatim: "moderate").tag("moderate")
+                    Text(verbatim: "off").tag("off")
+                }
+                .fixedSize()
+                .help("strict checks every insert and update; moderate leaves documents that already broke the rules alone")
+                Picker("Action", selection: $state.validation.action) {
+                    Text(verbatim: "error").tag("error")
+                    Text(verbatim: "warn").tag("warn")
+                }
+                .fixedSize()
+                .help("error turns a write away; warn lets it in and logs it")
+                Spacer()
+                Button("Generate from Schema") { state.generateValidation(session) }
+                    .help("Write $jsonSchema rules from a sample of the documents: their fields, types and the fields all of them have")
+                Button("Check Documents") { state.countFailing(session) }
+                    .help("Count the documents these rules would turn away")
+                Button("Revert") { state.loadValidation(session) }
+                    .disabled(state.savedValidation == state.validation)
+                Button("Save") { asksToSave = true }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(browser.connection.readOnly || state.savedValidation == nil || state.savedValidation == state.validation)
+                    .help(browser.connection.readOnly ? Text("This connection is read-only") : Text("Set these rules on the collection"))
+            }
+            .controlSize(.small)
+            TextEditor(text: $state.validation.validator)
+                .font(.system(size: 12, design: .monospaced))
+                .scrollContentBackground(.hidden)
+                .padding(6)
+                .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))
+                .accessibilityLabel("Validator")
+                .overlay(alignment: .topLeading) {
+                    if state.validation.validator.isEmpty {
+                        Text("No rules: any document goes in. Write a query such as { $jsonSchema: { … } }, or generate one from the schema.")
+                            .foregroundStyle(.tertiary)
+                            .padding(11)
+                            .allowsHitTesting(false)
+                    }
+                }
+            HStack {
+                if let error = state.error {
+                    Text(verbatim: error).foregroundStyle(.red).textSelection(.enabled)
+                } else if state.isRunning {
+                    ProgressView().controlSize(.small)
+                } else if let failing = state.failing {
+                    Text(failing == 0 ? String(localized: "Every document passes these rules.") : String(localized: "\(failing) documents don't pass these rules."))
+                        .foregroundStyle(failing == 0 ? Color.secondary : StudioColor.waiting)
+                }
+                Spacer()
+            }
+            .font(.caption)
+        }
+        .padding(12)
+        .task { if state.savedValidation == nil { state.loadValidation(session) } }
+        .confirmationDialog("Set these validation rules?", isPresented: $asksToSave) {
+            Button("Save on “\(state.namespace)”") { state.saveValidation(session) }
+        } message: {
+            Text("From now on inserts and updates of \(state.namespace) are checked against them.")
+        }
+    }
 }
 
 // MARK: Schema
