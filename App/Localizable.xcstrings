@@ -24451,6 +24451,46 @@
           }
         }
       }
+    },
+    "Reading the task sources…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читаю источники задач…"
+          }
+        }
+      }
+    },
+    "%lld of %lld task sources can’t be read": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld из %lld источников задач не читаются"
+          }
+        }
+      }
+    },
+    "Task sources read %@ ago": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источники задач прочитаны %@ назад"
+          }
+        }
+      }
+    },
+    "Read Now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитать сейчас"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -13,14 +13,34 @@ public enum TaskSourceSync {
     public static func gitLabTokenAccount(server: String) -> String {
         GitLabMergeRequestOpener.tokenAccount(host: URL(string: server.hasPrefix("http") ? server : "https://" + server)?.host() ?? server)
     }
+    static func host(of server: String) -> String {
+        (URL(string: server.hasPrefix("http") ? server : "https://" + server)?.host() ?? server).lowercased()
+    }
+
+    /// The token of a GitLab MCP server among `servers` that reaches `host` (gitlab.com when it names none),
+    /// filled in from the keychain when the server keeps a reference.
+    static func mcpGitLabToken(host: String, in servers: [MCPServerConfig], vault: any SecretVault) -> String? {
+        for server in servers {
+            guard case .stdio(_, _, let env) = server.transport, let token = env["GITLAB_TOKEN"] ?? env["GITLAB_PERSONAL_ACCESS_TOKEN"], !token.isEmpty else { continue }
+            let serverHost = (env["GITLAB_HOST"] ?? env["GITLAB_API_URL"]).map { Self.host(of: $0) } ?? "gitlab.com"
+            guard serverHost == host else { continue }
+            guard let resolved = try? MCPSecrets.resolve(MCPServerConfig(name: server.name, transport: .stdio(command: "", args: [], env: ["GITLAB_TOKEN": token])), from: vault),
+                  case .stdio(_, _, let filled) = resolved.transport, let value = filled["GITLAB_TOKEN"], !value.isEmpty else { continue }
+            return value
+        }
+        return nil
+    }
+
     public static func jiraTokenAccount(site: String, email: String) -> String { "jira-token:\(email)@\(URL(string: site)?.host() ?? site)" }
 
+    /// `mcpServers` are the project's: a GitLab source without a token of its own reads with the token of the
+    /// project's GitLab MCP server on the same host.
     public static func run(
         _ source: TaskSourceConfig, project: Project.ID, tasks: TaskStore,
         vault: any SecretVault = KeychainVault(), transport: @escaping HTTPTransport = urlSessionTransport,
-        atlassianMCP: URL? = AtlassianMCP.installed()
+        atlassianMCP: URL? = AtlassianMCP.installed(), mcpServers: [MCPServerConfig] = []
     ) async throws -> SourceSyncResult {
-        let reader = try reader(for: source, vault: vault, transport: transport, atlassianMCP: atlassianMCP)
+        let reader = try reader(for: source, vault: vault, transport: transport, atlassianMCP: atlassianMCP, mcpServers: mcpServers)
         do {
             var result = try await sync(with: reader, source: source, project: project, tasks: tasks)
             if TrackerSyncSettings.load(for: source.id).isOn {
@@ -49,8 +69,12 @@ public enum TaskSourceSync {
     }
 
     /// `atlassianMCP` is the atlassian-mcp program Jira sources go through; nil for Jira's REST API.
-    static func reader(for source: TaskSourceConfig, vault: any SecretVault, transport: @escaping HTTPTransport, atlassianMCP: URL? = nil) throws -> any ItemReader {
+    static func reader(for source: TaskSourceConfig, vault: any SecretVault, transport: @escaping HTTPTransport, atlassianMCP: URL? = nil,
+                       mcpServers: [MCPServerConfig] = []) throws -> any ItemReader {
         func secret(_ account: String) -> String? { ((try? vault.read(account)) ?? nil).flatMap { $0.isEmpty ? nil : $0 } }
+        func gitLabToken(_ server: String) -> String? {
+            secret(gitLabTokenAccount(server: server)) ?? mcpGitLabToken(host: host(of: server), in: mcpServers, vault: vault)
+        }
         switch source.kind {
         case .githubIssues(let repository):
             return GitHubIssues(repository: repository, token: secret(gitHubTokenAccount), labels: source.labels, assignee: source.assignee, transport: transport)
@@ -77,10 +101,10 @@ public enum TaskSourceSync {
             }
             return try JiraIssues(site: site, email: email, token: token, jql: jql, transport: transport)
         case .gitlabIssues(let server, let project):
-            let api = try GitLabAPI(server: server, project: project, token: secret(gitLabTokenAccount(server: server)), transport: transport)
+            let api = try GitLabAPI(server: server, project: project, token: gitLabToken(server), transport: transport)
             return GitLabIssues(api: api, labels: source.labels, assignee: source.assignee)
         case .gitlabMergeRequests(let server, let project):
-            let api = try GitLabAPI(server: server, project: project, token: secret(gitLabTokenAccount(server: server)), transport: transport)
+            let api = try GitLabAPI(server: server, project: project, token: gitLabToken(server), transport: transport)
             return GitLabMergeRequests(api: api, labels: source.labels, reviewer: source.assignee)
         }
     }

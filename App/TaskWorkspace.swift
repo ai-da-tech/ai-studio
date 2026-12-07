@@ -559,7 +559,7 @@ final class TaskWorkspace {
             for source in sources {
                 do {
                     let isFirst = try store.tasks(from: source.id, in: projectID).isEmpty
-                    let result = try await TaskSourceSync.run(source, project: projectID, tasks: store, vault: vault)
+                    let result = try await TaskSourceSync.run(source, project: projectID, tasks: store, vault: vault, mcpServers: project.mcpServers)
                     sourceErrors[source.id] = nil
                     guard !isFirst, let handle = source.handTo, let agent = agents.first(where: { $0.id == handle }) else { continue }
                     for task in result.created where handedOut < Self.handOffLimit {
