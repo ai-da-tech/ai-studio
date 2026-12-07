@@ -76,13 +76,18 @@ private var sqlHelper: URL {
     URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../App/DatabaseHelper/sql-helper.js").standardizedFileURL
 }
 
-/// `STUDIO_SQL_LIVE` is a PostgreSQL server as `host:port:user:password`, with a scratch table made and dropped here.
+/// `STUDIO_SQL_LIVE` is a PostgreSQL server as `host:port:user:password`, or `…:tls` to go over TLS, with a scratch table made and dropped here.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_SQL_LIVE"] != nil))
-func postgresWorksThroughTheHelper() async throws {
+func postgresWorksOverItsOwnProtocol() async throws {
     let parts = ProcessInfo.processInfo.environment["STUDIO_SQL_LIVE"]!.split(separator: ":").map(String.init)
-    let session = SQLSession(helper: sqlHelper)
-    let version = try await session.connect(SQLConnection(engine: .postgres, host: parts[0], port: Int(parts[1]), database: "postgres", user: parts[2], password: parts[3], ssl: false))
+    let refused = SQLSession()
+    await #expect(throws: PGError.self) {
+        try await refused.connect(SQLConnection(engine: .postgres, host: parts[0], port: Int(parts[1]), database: "postgres", user: parts[2], password: "wrong", ssl: parts.count > 4))
+    }
+    let session = SQLSession()
+    let version = try await session.connect(SQLConnection(engine: .postgres, host: parts[0], port: Int(parts[1]), database: "postgres", user: parts[2], password: parts[3], ssl: parts.count > 4))
     #expect(version.hasPrefix("PostgreSQL"))
+    #expect(try await session.query("select ssl from pg_stat_ssl where pid = pg_backend_pid()").rows == [[parts.count > 4 ? "true" : "false"]])
     let table = "ai_studio_test_\(UUID().uuidString.prefix(6).lowercased())"
     let made = try await session.query("create table \(table) (id int primary key, name text); insert into \(table) select g, 'n' || g from generate_series(1, 30) g")
     #expect(made.columns.isEmpty)
@@ -102,11 +107,20 @@ func postgresWorksThroughTheHelper() async throws {
     #expect(try await session.query("select null::text as x").rows == [[nil]])
     #expect(try await session.query("update \(table) set name = 'x' where id <= 3").affected == 3)
     #expect(try await !session.explain("select * from \(table)").rows.isEmpty)
-    await #expect(throws: NodeHelper.Failure.self) { try await session.query("select nope from \(table)") }
+    await #expect(throws: PGError.self) { try await session.query("select nope from \(table)") }
+    let values = try await session.query("select true, '\\x0102'::bytea, '{\"a\": [1]}'::jsonb, 'Иван'::text, 1.50::numeric, array[1,2]")
+    #expect(values.rows == [["true", "\\x0102", #"{"a": [1]}"#, "Иван", "1.50", "{1,2}"]])
+    #expect(values.columns.map(\.type) == ["bool", "bytea", "jsonb", "text", "numeric", "_int4"])
+    let last = try await session.query("select 1 as one; select 'a;b' as two;")
+    #expect(last.columns.map(\.name) == ["two"] && last.rows == [["a;b"]])
+    #expect(try await session.query("").columns.isEmpty)
+    let started = Date.now
     let sleeper = Task { try await session.query("select pg_sleep(30)") }
     try await Task.sleep(for: .milliseconds(500))
     sleeper.cancel()
     await #expect(throws: (any Error).self) { try await sleeper.value }
+    #expect(Date.now.timeIntervalSince(started) < 5)
+    #expect(try await session.query("select 42").rows == [["42"]])
     _ = try await session.query("drop table \(table)")
     await session.close()
 }

@@ -17,14 +17,16 @@ public actor DBSocket {
     private var closed = false
     private let timeout: TimeInterval
 
-    public init(host: String, port: Int, timeout: TimeInterval = 30) {
+    /// `verifiesCertificate` false takes any certificate the server shows, as libpq's `sslmode=require` does: the
+    /// connection is encrypted, the server not checked.
+    public init(host: String, port: Int, timeout: TimeInterval = 30, verifiesCertificate: Bool = true) {
         self.host = host
         self.port = port
         self.timeout = timeout
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = timeout
         configuration.timeoutIntervalForResource = 7 * 24 * 3600
-        session = URLSession(configuration: configuration)
+        session = URLSession(configuration: configuration, delegate: verifiesCertificate ? nil : TrustingDelegate(), delegateQueue: nil)
         task = session.streamTask(withHostName: host, port: port)
         task.resume()
     }
@@ -114,5 +116,24 @@ public actor DBSocket {
         default:
             return error
         }
+    }
+}
+
+/// Takes the server's certificate as it is, for a connection asked to be encrypted without checking whom it reaches.
+private final class TrustingDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        Self.answer(challenge)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge)
+        async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        Self.answer(challenge)
+    }
+
+    static func answer(_ challenge: URLAuthenticationChallenge) -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust, let trust = challenge.protectionSpace.serverTrust {
+            return (.useCredential, URLCredential(trust: trust))
+        }
+        return (.performDefaultHandling, nil)
     }
 }
