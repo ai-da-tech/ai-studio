@@ -2,6 +2,7 @@ import Databases
 import Foundation
 import MCPKit
 import Network
+import Secrets
 import Security
 
 /// One cluster's API server. Lists, objects and logs are read with GET; what the user starts on purpose — a port
@@ -31,15 +32,20 @@ public actor KubeClient {
         if context.looksLikeProduction {
             throw Failure(message: "“\(context.name)” looks like a production cluster; AI Studio doesn't connect to those.", status: nil)
         }
-        if case .clientCertificate = context.credentials {
-            throw Failure(message: "“\(context.name)” signs in with a client certificate, which AI Studio doesn't take yet.", status: nil)
+        var client: ClientIdentity?
+        if case .clientCertificate(let certificate, let key) = context.credentials {
+            do {
+                client = try ClientIdentity.pem(certificate: certificate, key: key.isEmpty ? nil : key)
+            } catch {
+                throw Failure(message: "“\(context.name)”'s client certificate: \(error.localizedDescription)", status: nil)
+            }
         }
         self.context = context
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 30
         configuration.httpAdditionalHeaders = ["User-Agent": "AI Studio"]
         session = URLSession(configuration: configuration, delegate: TrustDelegate(authorities: context.authorities, insecure: context.insecure,
-                                                                                    serverName: context.serverName), delegateQueue: nil)
+                                                                                    serverName: context.serverName, client: client), delegateQueue: nil)
     }
 
     deinit { session.invalidateAndCancel() }
@@ -147,19 +153,26 @@ public actor KubeClient {
     }
 }
 
-/// Trusts the cluster's own authorities (or, where the kubeconfig says so, any certificate).
+/// Trusts the cluster's own authorities (or, where the kubeconfig says so, any certificate), and shows the
+/// client's certificate when the API server asks for one.
 private final class TrustDelegate: NSObject, URLSessionDelegate, Sendable {
     let authorities: [Data]
     let insecure: Bool
     let serverName: String?
+    let client: ClientIdentity?
 
-    init(authorities: [Data], insecure: Bool, serverName: String?) {
+    init(authorities: [Data], insecure: Bool, serverName: String?, client: ClientIdentity?) {
         self.authorities = authorities
         self.insecure = insecure
         self.serverName = serverName
+        self.client = client
     }
 
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodClientCertificate {
+            guard let client else { return (.performDefaultHandling, nil) }
+            return (.useCredential, URLCredential(identity: client.identity, certificates: client.chain.isEmpty ? nil : client.chain, persistence: .forSession))
+        }
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
               let trust = challenge.protectionSpace.serverTrust else { return (.performDefaultHandling, nil) }
         if insecure { return (.useCredential, URLCredential(trust: trust)) }

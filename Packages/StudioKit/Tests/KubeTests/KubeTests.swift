@@ -25,7 +25,7 @@ private let kubeconfig = #"""
     #expect(dev.credentials == .token("t0k"))
     #expect(dev.authorities == [Data([0x00, 0x01, 0x02])])
     #expect(contexts[1].credentials == .exec(command: "yc", args: ["k8s", "create-token"], env: ["A": "1"]))
-    #expect(contexts[2].credentials == .clientCertificate)
+    #expect(contexts[2].credentials == .clientCertificate(certificate: Data("x".utf8), key: Data("x".utf8)))
     // Production by its cluster's name, though the context's says nothing.
     #expect(!dev.looksLikeProduction && contexts[3].looksLikeProduction && contexts[3].insecure)
     #expect(throws: KubeClient.Failure.self) { try KubeClient(contexts[3]) }
@@ -151,4 +151,20 @@ private func listens(_ port: UInt16) -> Bool {
     dropped = nil
     try await Task.sleep(for: .milliseconds(200))
     #expect(!listens(second))
+}
+
+/// Against an HTTPS server that wants a client certificate and answers `/version` with JSON:
+/// `STUDIO_KUBE_MTLS=https://localhost:8443|folder`, the folder holding `ca.pem`, `client.pem` and `client.key`.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_KUBE_MTLS"] != nil))
+func anAPIServerTakesTheClientsCertificate() async throws {
+    let parts = try #require(ProcessInfo.processInfo.environment["STUDIO_KUBE_MTLS"]).split(separator: "|").map(String.init)
+    let (server, folder) = (parts[0], parts[1])
+    let config = #"{"clusters":[{"name":"c","cluster":{"server":"\#(server)","certificate-authority":"\#(folder)/ca.pem"}}],"# +
+        #""users":[{"name":"u","user":{"client-certificate":"\#(folder)/client.pem","client-key":"\#(folder)/client.key"}}],"# +
+        #""contexts":[{"name":"test","context":{"cluster":"c","user":"u"}}]}"#
+    let context = try #require(try KubeConfig.parse(Data(config.utf8)).contexts.first)
+    let version = try await KubeClient(context).get("/version")
+    #expect(version["gitVersion"]?.string == "v1.31.0")
+    let anonymous = try #require(try KubeConfig.parse(Data(config.replacingOccurrences(of: "client-", with: "unused-").utf8)).contexts.first)
+    await #expect(throws: (any Error).self) { _ = try await KubeClient(anonymous).get("/version") }
 }

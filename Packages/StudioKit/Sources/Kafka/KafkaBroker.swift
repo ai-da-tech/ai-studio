@@ -1,5 +1,7 @@
 import Foundation
 import Network
+import Secrets
+import Security
 
 /// One TCP (or TLS) connection to one broker: requests go one at a time, each waiting for its answer; SASL
 /// signs in first when the cluster asks for it.
@@ -75,7 +77,7 @@ actor KafkaBroker {
 
     private func open() async throws {
         guard let port = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { throw KafkaFailure(message: "A bad port in \(address).") }
-        let parameters: NWParameters = settings.security.usesTLS ? NWParameters(tls: NWProtocolTLS.Options(), tcp: NWProtocolTCP.Options()) : .tcp
+        let parameters: NWParameters = settings.security.usesTLS ? NWParameters(tls: try Self.tlsOptions(settings.tls, host: host, queue: queue), tcp: NWProtocolTCP.Options()) : .tcp
         let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: parameters)
         try await Self.within(.seconds(15), address: address) { [queue] in
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
@@ -105,6 +107,50 @@ actor KafkaBroker {
                 throw error
             }
         }
+    }
+
+    /// TLS with the cluster's own authorities and the client's certificate, when set.
+    static func tlsOptions(_ tls: KafkaConnection.TLS, host: String, queue: DispatchQueue) throws -> NWProtocolTLS.Options {
+        let options = NWProtocolTLS.Options()
+        guard !tls.isDefault else { return options }
+        func read(_ path: String, _ what: String) throws -> Data {
+            guard let data = FileManager.default.contents(atPath: path) else { throw KafkaFailure(message: "The \(what) \(path) can't be read.") }
+            return data
+        }
+        let client: ClientIdentity?
+        do {
+            if let keystore = tls.keystore {
+                client = try ClientIdentity.pkcs12(read(keystore, "keystore"), password: tls.keystorePassword ?? "")
+            } else if let certificate = tls.certificate {
+                client = try ClientIdentity.pem(certificate: read(certificate, "client certificate"), key: tls.key.map { try read($0, "client key") },
+                                                password: tls.keyPassword)
+            } else {
+                client = nil
+            }
+        } catch let failure as ClientIdentity.Failure {
+            throw KafkaFailure(message: "Client certificate: \(failure.message)")
+        }
+        if let client, let identity = sec_identity_create_with_certificates(client.identity, client.chain as CFArray) {
+            sec_protocol_options_set_local_identity(options.securityProtocolOptions, identity)
+        }
+        var authorities: [Data] = []
+        if let path = tls.authorities {
+            authorities = ClientIdentity.certificates(pem: try read(path, "certificate authority file")).map { SecCertificateCopyData($0) as Data }
+            guard !authorities.isEmpty else { throw KafkaFailure(message: "\(path) holds no PEM certificate.") }
+        }
+        if !authorities.isEmpty || !tls.checksHostName {
+            let name = tls.checksHostName ? host : nil
+            sec_protocol_options_set_verify_block(options.securityProtocolOptions, { _, trustRef, complete in
+                let trust = sec_trust_copy_ref(trustRef).takeRetainedValue()
+                if !authorities.isEmpty {
+                    SecTrustSetAnchorCertificates(trust, authorities.compactMap { SecCertificateCreateWithData(nil, $0 as CFData) } as CFArray)
+                    SecTrustSetAnchorCertificatesOnly(trust, true)
+                }
+                SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, name as CFString?))
+                complete(SecTrustEvaluateWithError(trust, nil))
+            }, queue)
+        }
+        return options
     }
 
     private func authenticate(on connection: NWConnection) async throws {

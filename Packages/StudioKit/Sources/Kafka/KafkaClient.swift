@@ -13,18 +13,58 @@ public struct KafkaConnection: Hashable, Sendable {
         case plain = "PLAIN", scramSHA256 = "SCRAM-SHA-256", scramSHA512 = "SCRAM-SHA-512"
     }
 
+    /// TLS beyond the system's defaults: the cluster's own authority, a client certificate, no host-name check.
+    /// Named as librdkafka names them; files are read when a broker is connected.
+    public struct TLS: Hashable, Sendable {
+        /// `ssl.ca.location`: PEM certificates of the authorities to trust instead of the system's.
+        public var authorities: String?
+        /// `ssl.certificate.location` and `ssl.key.location` (`ssl.key.password` when encrypted), PEM.
+        public var certificate: String?
+        public var key: String?
+        public var keyPassword: String?
+        /// `ssl.keystore.location` and `ssl.keystore.password`: PKCS#12.
+        public var keystore: String?
+        public var keystorePassword: String?
+        /// `ssl.endpoint.identification.algorithm` set to `none`: the broker's name isn't checked.
+        public var checksHostName = true
+
+        public init(authorities: String? = nil, certificate: String? = nil, key: String? = nil, keyPassword: String? = nil,
+                    keystore: String? = nil, keystorePassword: String? = nil, checksHostName: Bool = true) {
+            self.authorities = authorities
+            self.certificate = certificate
+            self.key = key
+            self.keyPassword = keyPassword
+            self.keystore = keystore
+            self.keystorePassword = keystorePassword
+            self.checksHostName = checksHostName
+        }
+
+        /// From librdkafka-named settings.
+        init(_ value: (String) -> String?) {
+            func path(_ name: String) -> String? { value(name).flatMap { $0.isEmpty ? nil : ($0 as NSString).expandingTildeInPath } }
+            self.init(authorities: path("ssl.ca.location"), certificate: path("ssl.certificate.location"), key: path("ssl.key.location"),
+                      keyPassword: value("ssl.key.password"), keystore: path("ssl.keystore.location"), keystorePassword: value("ssl.keystore.password"),
+                      checksHostName: value("ssl.endpoint.identification.algorithm").map { !["none", ""].contains($0.lowercased()) } ?? true)
+        }
+
+        /// Settings that don't change what the system does by default.
+        public var isDefault: Bool { self == TLS() }
+    }
+
     public let brokers: [String]
     public let security: Security
     public let mechanism: Mechanism
     public let user: String
     public let password: String
+    public let tls: TLS
 
-    public init(brokers: [String], security: Security, mechanism: Mechanism = .plain, user: String = "", password: String = "") {
+    public init(brokers: [String], security: Security, mechanism: Mechanism = .plain, user: String = "", password: String = "", tls: TLS = TLS()) {
         self.brokers = brokers
         self.security = security
         self.mechanism = mechanism
         self.user = user
         self.password = password
+        self.tls = tls
     }
 
     /// The first bootstrap broker, for the sidebar.
@@ -34,13 +74,17 @@ public struct KafkaConnection: Hashable, Sendable {
     /// with PLAIN by default, as Confluent Cloud wants; `KAFKA_SECURITY_PROTOCOL` and `KAFKA_SASL_MECHANISM` say
     /// otherwise), or the first direct connection of an mcp-confluent `--config` YAML
     /// (`kafka.bootstrap_servers`, `kafka.auth`, and `security.protocol`, `sasl.mechanisms`, `sasl.username`,
-    /// `sasl.password` among `kafka.extra_properties`; `${VAR}` filled from the environment).
+    /// `sasl.password` among `kafka.extra_properties`; `${VAR}` filled from the environment). TLS settings come as
+    /// `KAFKA_SSL_CA_LOCATION`, `KAFKA_SSL_CERTIFICATE_LOCATION`, `KAFKA_SSL_KEY_LOCATION`, `KAFKA_SSL_KEY_PASSWORD`,
+    /// `KAFKA_SSL_KEYSTORE_LOCATION`, `KAFKA_SSL_KEYSTORE_PASSWORD`, `KAFKA_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM`, or
+    /// as the same librdkafka properties (`ssl.ca.location`, …) among `kafka.extra_properties`.
     public static func from(environment env: [String: String], arguments: [String], readFile: (String) -> String? = { try? String(contentsOfFile: $0, encoding: .utf8) }) -> KafkaConnection? {
         if let servers = env["BOOTSTRAP_SERVERS"], !servers.isEmpty {
             let key = env["KAFKA_API_KEY"] ?? ""
             let security = env["KAFKA_SECURITY_PROTOCOL"].flatMap { Security(rawValue: $0.uppercased()) } ?? (key.isEmpty ? .plaintext : .saslSSL)
             let mechanism = env["KAFKA_SASL_MECHANISM"].flatMap { Mechanism(rawValue: $0.uppercased()) } ?? .plain
-            return KafkaConnection(brokers: list(servers), security: security, mechanism: mechanism, user: key, password: env["KAFKA_API_SECRET"] ?? "")
+            let tls = TLS { env["KAFKA_" + $0.uppercased().replacingOccurrences(of: ".", with: "_")] }
+            return KafkaConnection(brokers: list(servers), security: security, mechanism: mechanism, user: key, password: env["KAFKA_API_SECRET"] ?? "", tls: tls)
         }
         guard let index = arguments.firstIndex(of: "--config"), arguments.indices.contains(index + 1) else { return nil }
         let path = (arguments[index + 1] as NSString).expandingTildeInPath
@@ -57,7 +101,7 @@ public struct KafkaConnection: Hashable, Sendable {
         let security = extra("security.protocol").flatMap { Security(rawValue: $0.uppercased()) } ?? (user.isEmpty ? .plaintext : .saslSSL)
         let mechanism = extra("sasl.mechanisms").flatMap { Mechanism(rawValue: $0.uppercased()) }
             ?? extra("sasl.mechanism").flatMap { Mechanism(rawValue: $0.uppercased()) } ?? .plain
-        return KafkaConnection(brokers: list(servers), security: security, mechanism: mechanism, user: user, password: password)
+        return KafkaConnection(brokers: list(servers), security: security, mechanism: mechanism, user: user, password: password, tls: TLS(extra))
     }
 
     private static func list(_ servers: String) -> [String] {

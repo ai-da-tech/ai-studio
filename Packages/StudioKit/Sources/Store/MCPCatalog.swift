@@ -160,11 +160,19 @@ public enum MCPCatalog {
             .init("KAFKA_API_SECRET", "Password or API secret", kind: .secret),
             .init("KAFKA_SECURITY_PROTOCOL", "Security", placeholder: "SASL_SSL with a key, PLAINTEXT without; or SSL, SASL_PLAINTEXT"),
             .init("KAFKA_SASL_MECHANISM", "SASL mechanism", placeholder: "PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512"),
+            .init("KAFKA_SSL_CA_LOCATION", "Certificate authority", placeholder: "~/kafka/ca.pem — when the cluster's certificate is its own"),
+            .init("KAFKA_SSL_CERTIFICATE_LOCATION", "Client certificate", placeholder: "~/kafka/client.pem — for brokers that ask for one"),
+            .init("KAFKA_SSL_KEY_LOCATION", "Client key", placeholder: "~/kafka/client.key — PEM"),
+            .init("KAFKA_SSL_KEY_PASSWORD", "Client key password", kind: .secret, placeholder: "when the key is encrypted"),
+            .init("KAFKA_SSL_KEYSTORE_LOCATION", "Keystore", placeholder: "~/kafka/client.p12 — PKCS#12, instead of the certificate and key"),
+            .init("KAFKA_SSL_KEYSTORE_PASSWORD", "Keystore password", kind: .secret),
             .init("KAFKA_ALLOW_WRITES", "Allow producing", kind: .toggle(value: "true")),
         ]
     ) { values in
         .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "kafka"], env: environment(values, [
-            "BOOTSTRAP_SERVERS", "KAFKA_API_KEY", "KAFKA_API_SECRET", "KAFKA_SECURITY_PROTOCOL", "KAFKA_SASL_MECHANISM", "KAFKA_ALLOW_WRITES",
+            "BOOTSTRAP_SERVERS", "KAFKA_API_KEY", "KAFKA_API_SECRET", "KAFKA_SECURITY_PROTOCOL", "KAFKA_SASL_MECHANISM", "KAFKA_SSL_CA_LOCATION",
+            "KAFKA_SSL_CERTIFICATE_LOCATION", "KAFKA_SSL_KEY_LOCATION", "KAFKA_SSL_KEY_PASSWORD", "KAFKA_SSL_KEYSTORE_LOCATION",
+            "KAFKA_SSL_KEYSTORE_PASSWORD", "KAFKA_ALLOW_WRITES",
         ]))
     }
 

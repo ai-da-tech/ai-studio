@@ -9,8 +9,8 @@ public struct KubeContext: Sendable, Hashable, Identifiable {
         case tokenFile(String)
         /// A credential plugin, as kubectl runs it: its JSON answer holds the token.
         case exec(command: String, args: [String], env: [String: String])
-        /// A client certificate and key; not taken yet.
-        case clientCertificate
+        /// A client certificate and its key, PEM.
+        case clientCertificate(certificate: Data, key: Data)
     }
 
     public let name: String
@@ -82,9 +82,12 @@ public enum KubeConfig {
                 let tokenFile: String?
                 let certificateData: String?
                 let certificate: String?
+                let keyData: String?
+                let key: String?
                 let exec: Exec?
                 enum CodingKeys: String, CodingKey {
                     case token, tokenFile, exec, certificateData = "client-certificate-data", certificate = "client-certificate"
+                    case keyData = "client-key-data", key = "client-key"
                 }
             }
             struct Context: Decodable { let cluster: String; let user: String?; let namespace: String? }
@@ -116,12 +119,21 @@ public enum KubeConfig {
                 if let token = user?.token, !token.isEmpty { .token(token) }
                 else if let file = user?.tokenFile { .tokenFile(file) }
                 else if let exec = user?.exec { .exec(command: exec.command, args: exec.args ?? [], env: Dictionary((exec.env ?? []).map { ($0.name, $0.value) }, uniquingKeysWith: { _, last in last })) }
-                else if user?.certificateData != nil || user?.certificate != nil { .clientCertificate }
+                else if let user, user.certificateData != nil || user.certificate != nil {
+                    .clientCertificate(certificate: pem(user.certificateData, user.certificate), key: pem(user.keyData, user.key))
+                }
                 else { .none }
             return KubeContext(name: named.name, cluster: context.cluster, server: server, namespace: context.namespace,
                                authorities: authorities, insecure: cluster.insecure ?? false, serverName: cluster.serverName, credentials: credentials)
         }
         return (contexts, file.current)
+    }
+
+    /// PEM given inline as base64 (`…-data`) or as a file's path; empty when neither can be read.
+    static func pem(_ data: String?, _ path: String?) -> Data {
+        if let data, let decoded = Data(base64Encoded: data) { return decoded }
+        if let path, let contents = FileManager.default.contents(atPath: (path as NSString).expandingTildeInPath) { return contents }
+        return Data()
     }
 
     /// The DER of each certificate in PEM text; DER itself when it isn't PEM.

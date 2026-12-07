@@ -13,8 +13,8 @@ import Testing
         // The browser: a stray request first, then the redirect with the code.
         Task {
             _ = try? await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port)/favicon.ico")!)
-            let (data, response) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port)/callback?code=abc&state=xyz")!)
-            #expect((response as? HTTPURLResponse)?.statusCode == 200 && String(decoding: data, as: UTF8.self).contains("Signed in"))
+            let answer = try? await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port)/callback?code=abc&state=xyz")!)
+            #expect((answer?.1 as? HTTPURLResponse)?.statusCode == 200 && String(decoding: answer?.0 ?? Data(), as: UTF8.self).contains("Signed in"))
         }
     })
     let back = try await signIn.presentAuthorizationURL(URL(string: "https://auth.example.com/authorize?client_id=1")!)

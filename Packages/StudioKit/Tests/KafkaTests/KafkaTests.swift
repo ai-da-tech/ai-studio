@@ -170,3 +170,28 @@ func aLiveClusterSignsIn() async throws {
     let wrong = KafkaClient(KafkaConnection(brokers: [address], security: .saslPlaintext, mechanism: .scramSHA512, user: "bob", password: "nope"))
     await #expect(throws: (any Error).self) { _ = try await wrong.cluster() }
 }
+
+/// Against a Kafka whose SSL listener wants a client certificate, signed by its own authority:
+/// `STUDIO_KAFKA_MTLS=localhost:9093|folder`, the folder holding `ca.pem`, `client.pem` and `client.key`.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_KAFKA_MTLS"] != nil))
+func aLiveClusterTakesTheClientsCertificate() async throws {
+    let parts = try #require(ProcessInfo.processInfo.environment["STUDIO_KAFKA_MTLS"]).split(separator: "|").map(String.init)
+    let (address, folder) = (parts[0], parts[1])
+    let tls = KafkaConnection.TLS(authorities: folder + "/ca.pem", certificate: folder + "/client.pem", key: folder + "/client.key")
+    let client = KafkaClient(KafkaConnection(brokers: [address], security: .ssl, tls: tls))
+    let cluster = try await client.cluster()
+    #expect(!cluster.brokers.isEmpty)
+    await client.close()
+    // Without the certificate the broker turns the connection away; without the authority its certificate isn't trusted.
+    for refused in [KafkaConnection.TLS(authorities: folder + "/ca.pem"), KafkaConnection.TLS(certificate: folder + "/client.pem", key: folder + "/client.key")] {
+        let other = KafkaClient(KafkaConnection(brokers: [address], security: .ssl, tls: refused))
+        await #expect(throws: (any Error).self) { _ = try await other.cluster() }
+        await other.close()
+    }
+    // The same settings as the MCP server and the Databases page read them.
+    let read = try #require(KafkaConnection.from(environment: ["BOOTSTRAP_SERVERS": address, "KAFKA_SECURITY_PROTOCOL": "SSL",
+                                                               "KAFKA_SSL_CA_LOCATION": folder + "/ca.pem",
+                                                               "KAFKA_SSL_CERTIFICATE_LOCATION": folder + "/client.pem",
+                                                               "KAFKA_SSL_KEY_LOCATION": folder + "/client.key"], arguments: []))
+    #expect(read.tls == tls)
+}
