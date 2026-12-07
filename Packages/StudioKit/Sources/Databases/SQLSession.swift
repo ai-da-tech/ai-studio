@@ -188,14 +188,14 @@ public actor SQLSession {
 }
 
 extension SQLConnection {
-    /// The connection an MCP server's environment describes — MCP Toolbox's PostgreSQL, MySQL and SQL Server, ClickHouse's
+    /// The connection an MCP server's environment describes — AI Studio's own SQL server (as MCP Toolbox's PostgreSQL, MySQL and SQL Server were set), ClickHouse's
     /// and Redis's official servers — and whether the server was kept from writing. Nil for any other server.
     public static func from(environment env: [String: String]) -> (connection: SQLConnection, readOnly: Bool)? {
         func value(_ name: String) -> String { env[name]?.trimmingCharacters(in: .whitespaces) ?? "" }
         func on(_ name: String) -> Bool { value(name).lowercased() == "true" }
         for (prefix, engine) in [("POSTGRES", Engine.postgres), ("MYSQL", .mysql), ("MSSQL", .mssql)] where !value("\(prefix)_HOST").isEmpty {
             return (SQLConnection(engine: engine, host: value("\(prefix)_HOST"), port: Int(value("\(prefix)_PORT")), database: value("\(prefix)_DATABASE"),
-                                  user: value("\(prefix)_USER"), password: value("\(prefix)_PASSWORD")), false)
+                                  user: value("\(prefix)_USER"), password: value("\(prefix)_PASSWORD")), on("\(prefix)_READ_ONLY"))
         }
         if !value("CLICKHOUSE_HOST").isEmpty {
             return (SQLConnection(engine: .clickhouse, host: value("CLICKHOUSE_HOST"), port: Int(value("CLICKHOUSE_PORT")), database: value("CLICKHOUSE_DATABASE"),

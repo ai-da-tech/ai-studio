@@ -29,15 +29,16 @@ private func preset(_ id: String) throws -> MCPPreset {
     #expect(server.transport == .http(url: "https://api.githubcopilot.com/mcp/", headers: ["Authorization": "Bearer github_pat_x"]))
 }
 
-@Test func databasesRunThroughMCPToolboxWithTheirVariables() throws {
+@Test func databasesRunBuiltInWithToolboxsVariables() throws {
     let postgres = try preset("postgres")
     #expect(postgres.missing(["POSTGRES_DATABASE": "app"]).map(\.id) == ["POSTGRES_USER", "POSTGRES_PASSWORD"])
     let server = postgres.server(named: "db", values: ["POSTGRES_DATABASE": "app", "POSTGRES_USER": "me", "POSTGRES_PASSWORD": "pw"])
-    #expect(server.transport == .stdio(command: "npx", args: ["-y", "@toolbox-sdk/server", "--prebuilt=postgres", "--stdio"], env: [
+    #expect(server.transport == .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "sql"], env: [
         "POSTGRES_HOST": "localhost", "POSTGRES_PORT": "5432", "POSTGRES_DATABASE": "app", "POSTGRES_USER": "me", "POSTGRES_PASSWORD": "pw",
+        "POSTGRES_READ_ONLY": "true",
     ]))
-    if case .stdio(_, let args, _) = try preset("mssql").server(named: "x", values: [:]).transport {
-        #expect(args.contains("--prebuilt=mssql"))
+    if case .stdio(_, _, let env) = try preset("mssql").server(named: "x", values: ["MSSQL_READ_ONLY": "false"]).transport {
+        #expect(env["MSSQL_HOST"] == "localhost" && env["MSSQL_READ_ONLY"] == nil)
     }
 }
 
@@ -89,4 +90,14 @@ private func preset(_ id: String) throws -> MCPPreset {
     let preset = MCPCatalog.presets.first { $0.id == "xcode" }!
     #expect(preset.fields.isEmpty)
     #expect(preset.server(named: "Xcode", values: [:]).transport == .stdio(command: "/usr/bin/xcrun", args: ["mcpbridge"], env: [:]))
+}
+
+@Test func serversOnceRunWithNpxRunBuiltIn() {
+    let toolbox = MCPServerConfig(name: "pg", transport: .stdio(command: "npx", args: ["-y", "@toolbox-sdk/server", "--prebuilt=postgres", "--stdio"],
+                                                                env: ["POSTGRES_HOST": "db"]))
+    #expect(toolbox.resolvingBuiltin(executable: "/A/AIStudio").transport == .stdio(command: "/A/AIStudio", args: ["mcp", "sql"], env: ["POSTGRES_HOST": "db"]))
+    let mongo = MCPServerConfig(name: "m", transport: .stdio(command: "/opt/homebrew/bin/npx", args: ["-y", "mongodb-mcp-server@latest"], env: ["MDB_MCP_CONNECTION_STRING": "x"]))
+    #expect(mongo.resolvingBuiltin(executable: "/A/AIStudio").transport == .stdio(command: "/A/AIStudio", args: ["mcp", "mongodb"], env: ["MDB_MCP_CONNECTION_STRING": "x"]))
+    let bigquery = MCPServerConfig(name: "bq", transport: .stdio(command: "npx", args: ["-y", "@toolbox-sdk/server", "--prebuilt=bigquery"], env: [:]))
+    #expect(bigquery.builtinReplacement == nil)
 }

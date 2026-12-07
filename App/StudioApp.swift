@@ -281,11 +281,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // `-StudioDemoSandbox <name>` runs the demo project in that sbx sandbox, to check its network views.
         if UserDefaults.standard.string(forKey: "StudioDemoSandbox") != nil { configured.environment = .sandbox(kit: "shell") }
-        // `-StudioDemoPostgres postgres://user:password@host:port/database` connects MCP Toolbox's Postgres server
+        // `-StudioDemoPostgres postgres://user:password@host:port/database` connects AI Studio's own SQL server
         // to that database, for the Databases page.
         if let address = UserDefaults.standard.string(forKey: "StudioDemoPostgres"), let url = URLComponents(string: address) {
             configured.mcpServers.append(MCPServerConfig(name: "postgres", transport: .stdio(
-                command: "npx", args: ["-y", "@toolbox-sdk/server", "--prebuilt=postgres", "--stdio"],
+                command: MCPServerConfig.builtinCommand, args: ["mcp", "sql"],
                 env: ["POSTGRES_HOST": url.host ?? "127.0.0.1", "POSTGRES_PORT": String(url.port ?? 5432),
                       "POSTGRES_DATABASE": String(url.path.dropFirst()), "POSTGRES_USER": url.user ?? "postgres",
                       "POSTGRES_PASSWORD": url.password ?? ""])))
@@ -294,14 +294,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // the same for those, with their servers' settings.
         if let address = UserDefaults.standard.string(forKey: "StudioDemoMySQL"), let url = URLComponents(string: address) {
             configured.mcpServers.append(MCPServerConfig(name: "mysql", transport: .stdio(
-                command: "npx", args: ["-y", "@toolbox-sdk/server", "--prebuilt=mysql", "--stdio"],
+                command: MCPServerConfig.builtinCommand, args: ["mcp", "sql"],
                 env: ["MYSQL_HOST": url.host ?? "127.0.0.1", "MYSQL_PORT": String(url.port ?? 3306), "MYSQL_DATABASE": String(url.path.dropFirst()),
                       "MYSQL_USER": url.user ?? "root", "MYSQL_PASSWORD": url.password ?? ""])))
         }
         // `-StudioDemoMSSQL mssql://user:password@host:port/database` does the same for SQL Server.
         if let address = UserDefaults.standard.string(forKey: "StudioDemoMSSQL"), let url = URLComponents(string: address) {
             configured.mcpServers.append(MCPServerConfig(name: "mssql", transport: .stdio(
-                command: "npx", args: ["-y", "@toolbox-sdk/server", "--prebuilt=mssql", "--stdio"],
+                command: MCPServerConfig.builtinCommand, args: ["mcp", "sql"],
                 env: ["MSSQL_HOST": url.host ?? "127.0.0.1", "MSSQL_PORT": String(url.port ?? 1433), "MSSQL_DATABASE": String(url.path.dropFirst()),
                       "MSSQL_USER": url.user ?? "sa", "MSSQL_PASSWORD": url.password ?? ""])))
         }
@@ -339,10 +339,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             configured.mcpServers.append(MCPServerConfig(name: "kubernetes", transport: .stdio(
                 command: "k8s-mcp", args: ["stdio"], env: ["KUBE_CONTEXTS_ALLOWED": contexts])))
         }
-        // `-StudioDemoMongo mongodb://host:port` connects MongoDB's MCP server to that database.
+        // `-StudioDemoMongo mongodb://host:port` connects AI Studio's own MongoDB server to that database.
         if let address = UserDefaults.standard.string(forKey: "StudioDemoMongo") {
             configured.mcpServers.append(MCPServerConfig(name: "mongo", transport: .stdio(
-                command: "npx", args: ["-y", "mongodb-mcp-server@latest"], env: ["MDB_MCP_CONNECTION_STRING": address, "MDB_MCP_READ_ONLY": "true"])))
+                command: MCPServerConfig.builtinCommand, args: ["mcp", "mongodb"], env: ["MDB_MCP_CONNECTION_STRING": address, "MDB_MCP_READ_ONLY": "true"])))
         }
         configured.taskSources = [
             TaskSourceConfig(kind: .githubIssues(repository: "ai-da-tech/ai-studio"), labels: ["ai-studio"], handTo: "dev"),

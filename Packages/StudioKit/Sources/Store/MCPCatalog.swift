@@ -189,39 +189,40 @@ public enum MCPCatalog {
     }
 
     static let mongodb = MCPPreset(
-        id: "mongodb", name: "MongoDB", summary: "Collections, queries and indexes, with MongoDB’s official server.",
-        category: .databases, needs: "Node.js", docs: URL(string: "https://github.com/mongodb-js/mongodb-mcp-server")!,
+        id: "mongodb", name: "MongoDB",
+        summary: "Collections, queries, schema, indexes and plans with AI Studio’s own MongoDB server — nothing to install. Filters and documents in mongosh syntax; inserts, updates and deletes only when it isn’t read-only. The Databases page shows the data too.",
+        category: .databases, needs: "", docs: URL(string: "https://github.com/ai-da-tech/ai-studio/blob/main/docs/ROADMAP.md")!,
         fields: [
             .init("MDB_MCP_CONNECTION_STRING", "Connection string", kind: .secret, placeholder: "mongodb://user:password@host:27017/db", required: true),
             .init("MDB_MCP_READ_ONLY", "Read only", kind: .toggle(value: "true"), default: "true"),
         ]
     ) { values in
-        .stdio(command: "npx", args: ["-y", "mongodb-mcp-server@latest"], env: environment(values, ["MDB_MCP_CONNECTION_STRING", "MDB_MCP_READ_ONLY"]))
+        .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "mongodb"], env: environment(values, ["MDB_MCP_CONNECTION_STRING", "MDB_MCP_READ_ONLY"]))
     }
 
-    /// A database of Google’s MCP Toolbox, with its prebuilt tools for that engine.
-    private static func toolbox(_ id: String, _ name: String, prebuilt: String, prefix: String, port: String) -> MCPPreset {
+    /// A SQL database served by AI Studio's own SQL server, with the settings MCP Toolbox used for it.
+    private static func sql(_ id: String, _ name: String, prefix: String, port: String) -> MCPPreset {
         MCPPreset(
-            id: id, name: name, summary: "Schemas and SQL queries with MCP Toolbox for Databases.",
-            category: .databases, needs: "Node.js", docs: URL(string: "https://github.com/googleapis/mcp-toolbox")!,
+            id: id, name: name,
+            summary: "Tables, columns, indexes, plans and SQL with AI Studio’s own server — nothing to install. Queries run read-only; statements that change data only when it isn’t read-only. The Databases page shows the tables too.",
+            category: .databases, needs: "", docs: URL(string: "https://github.com/ai-da-tech/ai-studio/blob/main/docs/ROADMAP.md")!,
             fields: [
                 .init("\(prefix)_HOST", "Host", placeholder: "localhost", default: "localhost", required: true),
                 .init("\(prefix)_PORT", "Port", placeholder: port, default: port, required: true),
                 .init("\(prefix)_DATABASE", "Database", required: true),
                 .init("\(prefix)_USER", "User", required: true),
                 .init("\(prefix)_PASSWORD", "Password", kind: .secret, required: true),
+                .init("\(prefix)_READ_ONLY", "Read only", kind: .toggle(value: "true"), default: "true"),
             ]
         ) { values in
-            .stdio(
-                command: "npx", args: ["-y", "@toolbox-sdk/server", "--prebuilt=\(prebuilt)", "--stdio"],
-                env: environment(values, ["HOST", "PORT", "DATABASE", "USER", "PASSWORD"].map { "\(prefix)_\($0)" })
-            )
+            .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "sql"],
+                   env: environment(values, ["HOST", "PORT", "DATABASE", "USER", "PASSWORD", "READ_ONLY"].map { "\(prefix)_\($0)" }))
         }
     }
 
-    static let postgres = toolbox("postgres", "PostgreSQL", prebuilt: "postgres", prefix: "POSTGRES", port: "5432")
-    static let mysql = toolbox("mysql", "MySQL", prebuilt: "mysql", prefix: "MYSQL", port: "3306")
-    static let sqlServer = toolbox("mssql", "SQL Server", prebuilt: "mssql", prefix: "MSSQL", port: "1433")
+    static let postgres = sql("postgres", "PostgreSQL", prefix: "POSTGRES", port: "5432")
+    static let mysql = sql("mysql", "MySQL", prefix: "MYSQL", port: "3306")
+    static let sqlServer = sql("mssql", "SQL Server", prefix: "MSSQL", port: "1433")
 
     static let clickhouse = MCPPreset(
         id: "clickhouse", name: "ClickHouse", summary: "Databases, tables and SQL with ClickHouse’s official server; read-only unless writes are allowed.",
@@ -283,10 +284,29 @@ extension MCPServerConfig {
         if case .stdio(let command, _, _) = transport { command == Self.builtinCommand } else { false }
     }
 
-    /// The server with the built-in command replaced by AI Studio's executable.
-    public func resolvingBuiltin(executable: String) -> MCPServerConfig {
-        guard case .stdio(let command, let args, let env) = transport, command == Self.builtinCommand else { return self }
+    /// A server once run with npx that AI Studio now has built in — MongoDB's official server and MCP Toolbox's
+    /// PostgreSQL, MySQL and SQL Server — as the built-in one, with the same settings; nil for any other.
+    public var builtinReplacement: MCPServerConfig? {
+        guard case .stdio(let command, let args, let env) = transport, command == "npx" || command.hasSuffix("/npx") else { return nil }
         var server = self
+        if args.contains(where: { $0 == "mongodb-mcp-server" || $0.hasPrefix("mongodb-mcp-server@") }) {
+            server.transport = .stdio(command: Self.builtinCommand, args: ["mcp", "mongodb"], env: env)
+            return server
+        }
+        if args.contains(where: { $0 == "@toolbox-sdk/server" || $0.hasPrefix("@toolbox-sdk/server@") }),
+           let prebuilt = args.first(where: { $0.hasPrefix("--prebuilt=") })?.dropFirst("--prebuilt=".count), ["postgres", "mysql", "mssql"].contains(prebuilt) {
+            server.transport = .stdio(command: Self.builtinCommand, args: ["mcp", "sql"], env: env)
+            return server
+        }
+        return nil
+    }
+
+    /// The server with the built-in command replaced by AI Studio's executable; one AI Studio now has built in
+    /// runs as that.
+    public func resolvingBuiltin(executable: String) -> MCPServerConfig {
+        let config = builtinReplacement ?? self
+        guard case .stdio(let command, let args, let env) = config.transport, command == Self.builtinCommand else { return config }
+        var server = config
         server.transport = .stdio(command: executable, args: args, env: env)
         return server
     }

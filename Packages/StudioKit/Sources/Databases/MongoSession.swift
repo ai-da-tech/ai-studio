@@ -225,6 +225,40 @@ public actor MongoSession {
         return (reply["n"]?.int ?? 0) > 0
     }
 
+    /// Updates the documents matching `filter` with an update document or pipeline, in mongosh syntax: the first
+    /// one, or all with `many`. Returns how many matched and changed, and the `_id` of one inserted by `upsert`.
+    public func update(_ database: String, _ collection: String, filter: String, update: String, many: Bool, upsert: Bool = false)
+        async throws -> (matched: Int, modified: Int, upserted: String?) {
+        let change = try MongoShell.document(update)
+        if let fields = change.document, !fields.keys.isEmpty, !fields.keys.allSatisfy({ $0.hasPrefix("$") }) {
+            throw MongoError(code: 0, message: "An update takes operators such as $set, or a pipeline; to replace a document whole, replace it.")
+        }
+        let reply = try await connected().run(["update": .string(collection), "updates": .array([.document([
+            "q": try MongoShell.document(filter), "u": change, "multi": .bool(many), "upsert": .bool(upsert)
+        ])])], database: database)
+        try Self.checkWrites(reply)
+        let upserted = reply["upserted"]?.array?.first?.document?["_id"]?.shell()
+        return (reply["n"]?.int ?? 0, reply["nModified"]?.int ?? 0, upserted)
+    }
+
+    /// Deletes the documents matching `filter`, all of them or the first. Returns how many went.
+    public func delete(_ database: String, _ collection: String, filter: String, many: Bool) async throws -> Int {
+        let reply = try await connected().run(["delete": .string(collection), "deletes": .array([.document([
+            "q": try MongoShell.document(filter), "limit": .int32(many ? 0 : 1)
+        ])])], database: database)
+        try Self.checkWrites(reply)
+        return reply["n"]?.int ?? 0
+    }
+
+    /// The documents matching `filter`, counted by the server.
+    public func count(_ database: String, _ collection: String, filter: String, maxTimeMS: Int = 60_000) async throws -> Int {
+        let reply = try await connected().run(["aggregate": .string(collection),
+                                               "pipeline": .array([.document(["$match": try MongoShell.document(filter)]),
+                                                                   .document(["$count": .string("n")])]),
+                                               "cursor": .document([:]), "maxTimeMS": .int64(Int64(maxTimeMS))], database: database)
+        return reply["cursor"]?.document?["firstBatch"]?.array?.first?.document?["n"]?.int ?? 0
+    }
+
     public func indexes(_ database: String, _ collection: String) async throws -> [Index] {
         let client = try connected()
         let listed: [BSON.Document]
