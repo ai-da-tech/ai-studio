@@ -247,3 +247,56 @@ func clickHouseWorksOverHTTP() async throws {
     _ = try await session.query("DROP DATABASE \(scratch)")
     await session.close()
 }
+
+/// `STUDIO_MYSQL_LIVE` is a MySQL or MariaDB server as `host:port:user:password`, or `…:tls` to go over TLS; a scratch
+/// database is made and dropped.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_MYSQL_LIVE"] != nil))
+func mySQLWorksOverItsOwnProtocol() async throws {
+    let parts = ProcessInfo.processInfo.environment["STUDIO_MYSQL_LIVE"]!.split(separator: ":").map(String.init)
+    func connection(_ password: String) -> SQLConnection {
+        SQLConnection(engine: .mysql, host: parts[0], port: Int(parts[1]), user: parts[2], password: password, ssl: parts.count > 4)
+    }
+    await #expect(throws: MySQLError.self) { try await SQLSession().connect(connection("wrong")) }
+    let session = SQLSession()
+    #expect(try await session.connect(connection(parts[3])).hasPrefix("MySQL "))
+    #expect(try await session.query("SHOW SESSION STATUS LIKE 'Ssl_cipher'").rows.first?[1]?.isEmpty == (parts.count <= 4))
+    let scratch = "ai_studio_test_\(UUID().uuidString.prefix(6).lowercased())"
+    let made = try await session.query("""
+        CREATE DATABASE \(scratch); CREATE TABLE \(scratch).people (id INT PRIMARY KEY, name VARCHAR(40), born DATE, score DECIMAL(6,2),
+        data JSON, raw VARBINARY(8), UNIQUE KEY by_name (name)); CREATE VIEW \(scratch).named AS SELECT name FROM \(scratch).people
+        """)
+    #expect(made.columns.isEmpty)
+    #expect(try await session.query("INSERT INTO \(scratch).people VALUES (1, 'Ann', '1990-05-01', 12.50, '{\"a\": 1}', 0x0102), (2, NULL, NULL, NULL, NULL, NULL), (3, 'Иван', '2001-01-31', 7.00, '[]', '')").affected == 3)
+    let tree = try await session.tree()
+    #expect(tree.first { $0.schema == scratch }?.objects.map(\.name) == ["named", "people"])
+    let columns = try await session.columns(scratch, "people")
+    #expect(columns.map(\.name) == ["id", "name", "born", "score", "data", "raw"] && columns[0].primaryKey && columns[1].nullable)
+    #expect(try await session.indexes(scratch, "people").map(\.name) == ["by_name", "PRIMARY"])
+    var page = SQLSession.Page()
+    page.filter = "where id > 1"
+    page.orderBy = "id"
+    let rows = try await session.rows(scratch, "people", page)
+    #expect(rows.rows.map(\.[0]) == ["2", "3"] && rows.total == 2)
+    #expect(rows.rows[0][1] == nil && rows.rows[1][1] == "Иван")
+    let one = try await session.query("SELECT * FROM \(scratch).people WHERE id = 1")
+    #expect(one.rows == [["1", "Ann", "1990-05-01", "12.50", #"{"a": 1}"#, "\\x0102"]])
+    #expect(one.columns.map(\.type).prefix(4) == ["int", "varchar", "date", "decimal"])
+    let last = try await session.query("SELECT 1 AS a; SELECT 'x;y' AS b")
+    #expect(last.columns.map(\.name) == ["b"] && last.rows == [["x;y"]])
+    let started = Date.now
+    let capped = try await session.query("SELECT a.n FROM (SELECT 1 n UNION SELECT 2 UNION SELECT 3) a, information_schema.columns b, information_schema.columns c", maxRows: 5)
+    #expect(capped.rows.count == 5 && capped.truncated)
+    #expect(Date.now.timeIntervalSince(started) < 10)
+    #expect(try await session.query("SELECT 42").rows == [["42"]])
+    await #expect(throws: MySQLError.self) { try await session.query("SELECT nope FROM \(scratch).people") }
+    #expect(try await !session.explain("SELECT * FROM \(scratch).people").rows.isEmpty)
+    let sleeper = Task { try await session.query("SELECT SLEEP(30)") }
+    try await Task.sleep(for: .milliseconds(500))
+    let cancelled = Date.now
+    sleeper.cancel()
+    await #expect(throws: (any Error).self) { try await sleeper.value }
+    #expect(Date.now.timeIntervalSince(cancelled) < 5)
+    #expect(try await session.query("SELECT 'after'").rows == [["after"]])
+    _ = try await session.query("DROP DATABASE \(scratch)")
+    await session.close()
+}
