@@ -7,10 +7,26 @@ struct ConnectionHeader: View {
     let name: String
     var details: [String?] = []
     var help: LocalizedStringKey = "Connect again"
+    /// Whether what is under the header shows; a chevron before the icon folds it when given.
+    var isExpanded: Binding<Bool>?
     let reload: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
+            if let isExpanded {
+                Button {
+                    withAnimation(.snappy) { isExpanded.wrappedValue.toggle() }
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .rotationEffect(.degrees(isExpanded.wrappedValue ? 90 : 0))
+                        .frame(width: 12)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help(isExpanded.wrappedValue ? "Hide" : "Show")
+            }
             Image(systemName: icon)
                 .font(.body)
                 .foregroundStyle(.secondary)

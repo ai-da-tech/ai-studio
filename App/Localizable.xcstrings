@@ -24031,6 +24031,306 @@
           }
         }
       }
+    },
+    "mongosh Console": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Консоль mongosh"
+          }
+        }
+      }
+    },
+    "Filter databases and collections": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильтр баз и коллекций"
+          }
+        }
+      }
+    },
+    "Nothing matches. Collections of closed databases are matched once read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего не найдено. Коллекции закрытых баз ищутся, когда они прочитаны."
+          }
+        }
+      }
+    },
+    "Open mongosh": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть mongosh"
+          }
+        }
+      }
+    },
+    "Collapse All Databases": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свернуть все базы"
+          }
+        }
+      }
+    },
+    "Open mongosh in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть mongosh в %@"
+          }
+        }
+      }
+    },
+    "Dump Collection…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дамп коллекции…"
+          }
+        }
+      }
+    },
+    "Import Documents…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импорт документов…"
+          }
+        }
+      }
+    },
+    "Copy Namespace": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать пространство имён"
+          }
+        }
+      }
+    },
+    "Dump Database…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дамп базы…"
+          }
+        }
+      }
+    },
+    "Restore into %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановить в %@…"
+          }
+        }
+      }
+    },
+    "Dump %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дамп %@"
+          }
+        }
+      }
+    },
+    "mongodump %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mongodump %@"
+          }
+        }
+      }
+    },
+    "mongorestore %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mongorestore %@"
+          }
+        }
+      }
+    },
+    "Restore into %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановить в %@"
+          }
+        }
+      }
+    },
+    "A mongodump archive (.archive, .gz) or a dump folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Архив mongodump (.archive, .gz) или папка дампа"
+          }
+        }
+      }
+    },
+    "Restore %@ into %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановить %@ в %@?"
+          }
+        }
+      }
+    },
+    "Documents are added to %@. Name the database the dump was taken from; its collections go into %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документы добавятся в %@. Укажите базу, из которой снят дамп; её коллекции попадут в %@."
+          }
+        }
+      }
+    },
+    "Database in the dump": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "База в дампе"
+          }
+        }
+      }
+    },
+    "Drop each collection before restoring it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалять каждую коллекцию перед восстановлением"
+          }
+        }
+      }
+    },
+    "Import into %@.%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импорт в %@.%@"
+          }
+        }
+      }
+    },
+    "JSON: an array of documents, or one document a line (Extended JSON or as mongosh writes them)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON: массив документов или по документу в строке (Extended JSON или как пишет mongosh)"
+          }
+        }
+      }
+    },
+    "Imported %lld documents into %@.%@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортировано документов: %lld в %@.%@."
+          }
+        }
+      }
+    },
+    "%@ isn't installed. Install it with: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не установлен. Установите: %@"
+          }
+        }
+      }
+    },
+    "Read only server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер только для чтения"
+          }
+        }
+      }
+    },
+    "The MCP server is set read-only; mongosh connects with the same user, which may still write": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP-сервер настроен только на чтение; mongosh подключается тем же пользователем, который может писать"
+          }
+        }
+      }
+    },
+    "Without a Database": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без базы"
+          }
+        }
+      }
+    },
+    "Database": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "База"
+          }
+        }
+      }
+    },
+    "Start mongosh again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить mongosh заново"
+          }
+        }
+      }
+    },
+    "mongosh Isn't Installed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mongosh не установлен"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

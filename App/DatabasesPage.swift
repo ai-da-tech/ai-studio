@@ -16,6 +16,8 @@ enum DatabaseItem: Hashable {
     case collection(server: String, database: String, name: String)
     /// A collection of a MongoDB the page reaches with its own helper.
     case mongo(connection: String, database: String, collection: String)
+    /// A MongoDB's mongosh console.
+    case mongoShell(connection: String)
     /// A SQL database's console and tables, and a Redis's keys, through the helper.
     case sqlConsole(connection: String)
     case sqlTable(connection: String, schema: String, table: String)
@@ -33,7 +35,7 @@ enum DatabaseItem: Hashable {
 
     var server: String {
         switch self {
-        case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _),
+        case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _), .mongoShell(let server),
              .sqlConsole(let server), .sqlTable(let server, _, _), .redis(let server), .s3(let server, _), .rabbit(let server, _), .kafka(let server, _): server
         }
     }
@@ -224,6 +226,8 @@ final class ProjectDatabases {
                 await browser.connect()
                 #if DEBUG
                 // `-StudioDatabase db.collection` opens that collection, for screenshots.
+                // `-StudioDatabase mongosh` opens the console.
+                if UserDefaults.standard.string(forKey: "StudioDatabase") == "mongosh" { selection = .mongoShell(connection: browser.name) }
                 if let wanted = UserDefaults.standard.string(forKey: "StudioDatabase"), let dot = wanted.firstIndex(of: ".") {
                     selection = .mongo(connection: browser.name, database: String(wanted[..<dot]), collection: String(wanted[wanted.index(after: dot)...]))
                     browser.expanded.insert(String(wanted[..<dot]))
@@ -323,10 +327,24 @@ struct DatabasesPage: View {
             HSplitView {
                 sidebar(servers)
                     .frame(minWidth: 200, idealWidth: 240, maxWidth: 360)
+                    .sheet(item: Binding(get: { model.mongo.lazy.compactMap(\.job).first },
+                                         set: { if $0 == nil { for browser in model.mongo { browser.job = nil } } })) { job in
+                        MongoJobSheet(session: job) {
+                            for browser in model.mongo where browser.job?.id == job.id { browser.job = nil }
+                        }
+                    }
+                    .alert(model.mongo.lazy.compactMap(\.message).first ?? "", isPresented: Binding(
+                        get: { model.mongo.contains { $0.message != nil } },
+                        set: { if !$0 { for browser in model.mongo { browser.message = nil } } }
+                    )) {
+                        Button("OK") {}
+                    }
                 Group {
                     if case .mongo(let name, let database, let collection)? = model.selection, let browser = model.browser(name) {
                         MongoCollectionPage(browser: browser, state: browser.state(of: database, collection))
                             .id(model.selection)
+                    } else if case .mongoShell(let name)? = model.selection, let browser = model.browser(name) {
+                        MongoShellPage(browser: browser)
                     } else if case .sqlTable(let name, let schema, let table)? = model.selection, let browser = model.sqlBrowser(name) {
                         SQLTablePage(browser: browser, state: browser.table(schema, table))
                             .id(model.selection)
@@ -352,7 +370,7 @@ struct DatabasesPage: View {
                         case .collection(_, let database, let name):
                             CollectionView(server: server, database: database, collection: name, target: model.target(item))
                                 .id(item)
-                        case .mongo, .sqlConsole, .sqlTable, .redis, .s3, .rabbit, .kafka:
+                        case .mongo, .mongoShell, .sqlConsole, .sqlTable, .redis, .s3, .rabbit, .kafka:
                             EmptyView()
                         }
                     } else {
@@ -420,7 +438,7 @@ struct DatabasesPage: View {
     private func sidebar(_ servers: [DatabaseServer]) -> some View {
         List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
             ForEach(model.mongo, id: \.name) { browser in
-                MongoSidebarSection(browser: browser)
+                MongoSidebarSection(browser: browser) { model.selection = $0 }
             }
             ForEach(model.sql, id: \.name) { browser in
                 SQLSidebarSection(browser: browser)
@@ -815,9 +833,11 @@ struct QueryTableView: View {
     }
 }
 
-/// A MongoDB in the sidebar: its databases, each opening to its collections.
+/// A MongoDB in the sidebar: its console, then its databases, each opening to its collections; the whole of it
+/// folds away under its header, and a filter keeps only the databases and collections named so.
 private struct MongoSidebarSection: View {
     let browser: MongoBrowser
+    let select: (DatabaseItem) -> Void
 
     /// "MongoDB 7.0.4", with the replica set or the kind of cluster when it isn't one server.
     private var mongoVersion: String {
@@ -829,61 +849,114 @@ private struct MongoSidebarSection: View {
 
     var body: some View {
         Section {
-            switch browser.state {
-            case .connecting:
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.mini)
-                    Text("Connecting…").foregroundStyle(.secondary)
-                }
-            case .failed(let message):
-                Text(verbatim: message)
-                    .font(.caption)
-                    .foregroundStyle(StudioColor.failure)
-                    .lineLimit(4)
-                    .help(Text(verbatim: message))
-            case .connected:
-                ForEach(browser.databases, id: \.name) { database in
-                    DisclosureGroup(isExpanded: Binding(
-                        get: { browser.expanded.contains(database.name) },
-                        set: { open in
-                            if open {
-                                browser.expanded.insert(database.name)
-                                // A database's collections are read as it opens, not all of them at the start.
-                                Task { await browser.loadCollections(of: database.name) }
-                            } else {
-                                browser.expanded.remove(database.name)
-                            }
-                        }
-                    )) {
-                        ForEach(browser.collections[database.name] ?? [], id: \.name) { collection in
-                            Label {
-                                Text(verbatim: collection.name)
-                            } icon: {
-                                Image(systemName: collection.type == "view" ? "eye" : "doc.on.doc")
-                            }
-                            .tag(DatabaseItem.mongo(connection: browser.name, database: database.name, collection: collection.name))
-                        }
-                    } label: {
-                        Label {
-                            HStack {
-                                Text(verbatim: database.name)
-                                Spacer()
-                                if let size = database.sizeOnDisk {
-                                    Text(verbatim: ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
-                                        .font(.caption)
-                                        .foregroundStyle(.tertiary)
-                                }
-                            }
-                        } icon: {
-                            Image(systemName: "cylinder")
-                        }
+            if !browser.isCollapsed {
+                switch browser.state {
+                case .connecting:
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.mini)
+                        Text("Connecting…").foregroundStyle(.secondary)
+                    }
+                case .failed(let message):
+                    Text(verbatim: message)
+                        .font(.caption)
+                        .foregroundStyle(StudioColor.failure)
+                        .lineLimit(4)
+                        .help(Text(verbatim: message))
+                case .connected:
+                    Label("mongosh Console", systemImage: "terminal")
+                        .tag(DatabaseItem.mongoShell(connection: browser.name))
+                    if browser.databases.count > 6 {
+                        TextField("Filter", text: Binding(get: { browser.filter }, set: { browser.filter = $0 }),
+                                  prompt: Text("Filter databases and collections"))
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                    }
+                    ForEach(browser.shownDatabases, id: \.name) { database in
+                        databaseRow(database)
+                    }
+                    if !browser.filter.isEmpty, browser.shownDatabases.isEmpty {
+                        Text("Nothing matches. Collections of closed databases are matched once read.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
         } header: {
-            ConnectionHeader(icon: "leaf", name: browser.name, details: [mongoVersion, (try? MongoURI(browser.connection.uri))?.place]) {
+            ConnectionHeader(icon: "leaf", name: browser.name, details: [mongoVersion, (try? MongoURI(browser.connection.uri))?.place],
+                             isExpanded: Binding(get: { !browser.isCollapsed }, set: { browser.isCollapsed = !$0 })) {
                 Task { await browser.reload() }
             }
+            .contextMenu {
+                Button("Open mongosh") { browser.openShell(database: nil); select(.mongoShell(connection: browser.name)) }
+                Button("Collapse All Databases") { browser.expanded = [] }
+                    .disabled(browser.expanded.isEmpty)
+                Button(browser.isCollapsed ? "Show" : "Hide") { browser.isCollapsed.toggle() }
+            }
         }
+    }
+
+    private func databaseRow(_ database: MongoSession.Database) -> some View {
+        DisclosureGroup(isExpanded: Binding(
+            get: { browser.expanded.contains(database.name) },
+            set: { open in
+                if open {
+                    browser.expanded.insert(database.name)
+                    // A database's collections are read as it opens, not all of them at the start.
+                    Task { await browser.loadCollections(of: database.name) }
+                } else {
+                    browser.expanded.remove(database.name)
+                }
+            }
+        )) {
+            ForEach(browser.shownCollections(of: database.name), id: \.name) { collection in
+                Label {
+                    Text(verbatim: collection.name)
+                } icon: {
+                    Image(systemName: collection.type == "view" ? "eye" : "doc.on.doc")
+                }
+                .tag(DatabaseItem.mongo(connection: browser.name, database: database.name, collection: collection.name))
+                .contextMenu {
+                    Button("Open mongosh in \(database.name)") { shell(in: database.name) }
+                    Divider()
+                    Button("Dump Collection…") { browser.dump(database.name, collection: collection.name) }
+                    Button("Import Documents…") { browser.importDocuments(into: database.name, collection.name) }
+                        .disabled(browser.connection.readOnly)
+                    Divider()
+                    Button("Copy Namespace") { copy("\(database.name).\(collection.name)") }
+                }
+            }
+        } label: {
+            Label {
+                HStack {
+                    Text(verbatim: database.name)
+                    Spacer()
+                    if let size = database.sizeOnDisk {
+                        Text(verbatim: ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+            } icon: {
+                Image(systemName: "cylinder")
+            }
+            .contextMenu {
+                Button("Open mongosh in \(database.name)") { shell(in: database.name) }
+                Divider()
+                Button("Dump Database…") { browser.dump(database.name) }
+                Button("Restore into \(database.name)…") { browser.restore(into: database.name) }
+                    .disabled(browser.connection.readOnly)
+                Divider()
+                Button("Copy Name") { copy(database.name) }
+            }
+        }
+    }
+
+    private func shell(in database: String) {
+        browser.openShell(database: database)
+        select(.mongoShell(connection: browser.name))
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }

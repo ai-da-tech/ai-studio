@@ -1,8 +1,10 @@
 import AppKit
 import Databases
+import Environments
 import Observation
 import StudioArt
 import SwiftUI
+import Terminals
 
 /// One MongoDB of the project, through the helper that carries the mongo-compass extension's core: its
 /// databases and collections, read as the sidebar opens them.
@@ -19,9 +21,38 @@ final class MongoBrowser {
     private(set) var collections: [String: [MongoSession.Collection]] = [:]
     private(set) var session: MongoSession?
     private var collectionStates: [String: MongoCollectionState] = [:]
+    /// The databases folded away under the connection's header, kept between launches.
+    var isCollapsed: Bool {
+        didSet { UserDefaults.standard.set(isCollapsed, forKey: "MongoCollapsed." + connection.name) }
+    }
+    /// What the sidebar's filter keeps: databases, and collections already read, whose names hold it.
+    var filter = ""
+    /// The mongosh console, kept while the user looks elsewhere; and the database it was opened in.
+    var shell: TerminalSession?
+    var shellDatabase: String?
+    /// A dump or a restore running, shown in a sheet with its output.
+    var job: TerminalSession?
+    /// What an import came to, or why a tool couldn't start.
+    var message: String?
 
     init(_ connection: ProjectMCP.MongoConnection) {
         self.connection = connection
+        isCollapsed = UserDefaults.standard.bool(forKey: "MongoCollapsed." + connection.name)
+    }
+
+    var shownDatabases: [MongoSession.Database] {
+        let wanted = filter.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !wanted.isEmpty else { return databases }
+        return databases.filter { database in
+            database.name.lowercased().contains(wanted) || (collections[database.name] ?? []).contains { $0.name.lowercased().contains(wanted) }
+        }
+    }
+
+    func shownCollections(of database: String) -> [MongoSession.Collection] {
+        let all = collections[database] ?? []
+        let wanted = filter.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !wanted.isEmpty, !database.lowercased().contains(wanted) else { return all }
+        return all.filter { $0.name.lowercased().contains(wanted) }
     }
 
     var name: String { connection.name }

@@ -223,7 +223,11 @@ public actor MongoSession {
     /// One document or an array of them, written as in mongosh. Returns how many went in.
     public func insert(_ database: String, _ collection: String, documents: String) async throws -> Int {
         let parsed = try MongoShell.document(documents)
-        let items: [BSON] = parsed.array ?? [parsed]
+        return try await insert(database, collection, items: parsed.array ?? [parsed])
+    }
+
+    /// Inserts documents already read; those without an `_id` get one.
+    func insert(_ database: String, _ collection: String, items: [BSON]) async throws -> Int {
         let prepared: [BSON] = items.map { item in
             guard var document = item.document else { return item }
             if document["_id"] == nil { document.fields.insert(("_id", .objectId(BSON.newObjectId())), at: 0) }
