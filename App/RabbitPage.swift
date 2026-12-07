@@ -697,7 +697,7 @@ private struct RabbitPublishSheet: View {
                         Text(verbatim: exchange.name.isEmpty ? String(localized: "(default)") : exchange.name).tag(exchange.name)
                     }
                 }
-                TextField("Routing key", text: $draft.routingKey, prompt: Text(draft.exchange.isEmpty ? "the queue's name" : ""))
+                TextField("Routing key", text: $draft.routingKey, prompt: draft.exchange.isEmpty ? Text("the queue's name") : nil)
                 TextField("Content type", text: $draft.contentType)
                 TextField("Headers", text: $draft.headers, prompt: Text("name: value, a line each"), axis: .vertical)
                     .lineLimit(1...4)

@@ -1,0 +1,237 @@
+import Foundation
+import Network
+
+/// One TCP (or TLS) connection to one broker: requests go one at a time, each waiting for its answer; SASL
+/// signs in first when the cluster asks for it.
+actor KafkaBroker {
+    let host: String
+    let port: Int
+    private let settings: KafkaConnection
+    private var connection: NWConnection?
+    private var correlation: Int32 = 0
+    private var tail: Task<Void, Never>?
+    private let queue = DispatchQueue(label: "ai-studio.kafka.broker")
+
+    init(host: String, port: Int, settings: KafkaConnection) {
+        self.host = host
+        self.port = port
+        self.settings = settings
+    }
+
+    deinit { connection?.cancel() }
+
+    var address: String { "\(host):\(port)" }
+
+    func close() {
+        connection?.cancel()
+        connection = nil
+    }
+
+    /// A request's answer, past its header; requests made at once go in turn.
+    func request(_ api: Int16, version: Int16, _ body: Data, timeout: Duration = .seconds(30)) async throws -> KafkaReader {
+        let previous = tail
+        let task = Task<KafkaReader, any Error> {
+            await previous?.value
+            return try await self.exchange(api, version: version, body, timeout: timeout)
+        }
+        tail = Task { _ = try? await task.value }
+        return try await task.value
+    }
+
+    private func exchange(_ api: Int16, version: Int16, _ body: Data, timeout: Duration) async throws -> KafkaReader {
+        if connection == nil { try await open() }
+        guard let connection else { throw KafkaFailure(message: "No connection to \(address).") }
+        do {
+            return try await Self.within(timeout, address: address) { [self] in
+                try await self.send(api, version: version, body, on: connection)
+            }
+        } catch {
+            close()
+            throw error
+        }
+    }
+
+    private func send(_ api: Int16, version: Int16, _ body: Data, on connection: NWConnection) async throws -> KafkaReader {
+        correlation &+= 1
+        let id = correlation
+        var header = KafkaWriter()
+        header.int16(api)
+        header.int16(version)
+        header.int32(id)
+        header.nullableString("ai-studio")
+        var frame = KafkaWriter()
+        frame.int32(Int32(header.data.count + body.count))
+        frame.raw(header.data)
+        frame.raw(body)
+        try await Self.write(frame.data, on: connection)
+        var sizeReader = KafkaReader(try await Self.read(4, on: connection))
+        let size = Int(try sizeReader.int32())
+        guard size >= 4, size < 512 * 1024 * 1024 else { throw KafkaFailure(message: "\(address) sent a frame of \(size) bytes.") }
+        var reader = KafkaReader(try await Self.read(size, on: connection))
+        let answered = try reader.int32()
+        guard answered == id else { throw KafkaFailure(message: "\(address) answered request \(answered), not \(id).") }
+        return reader
+    }
+
+    private func open() async throws {
+        guard let port = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { throw KafkaFailure(message: "A bad port in \(address).") }
+        let parameters: NWParameters = settings.security.usesTLS ? NWParameters(tls: NWProtocolTLS.Options(), tcp: NWProtocolTCP.Options()) : .tcp
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: parameters)
+        try await Self.within(.seconds(15), address: address) { [queue] in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                let resumed = KafkaOnce()
+                connection.stateUpdateHandler = { state in
+                    switch state {
+                    case .ready:
+                        if resumed.claim() { continuation.resume() }
+                    case .failed(let error), .waiting(let error):
+                        if resumed.claim() { continuation.resume(throwing: error) }
+                    case .cancelled:
+                        if resumed.claim() { continuation.resume(throwing: CancellationError()) }
+                    default:
+                        break
+                    }
+                }
+                connection.start(queue: queue)
+            }
+        }
+        connection.stateUpdateHandler = nil
+        self.connection = connection
+        if settings.security.usesSASL {
+            do {
+                try await authenticate(on: connection)
+            } catch {
+                close()
+                throw error
+            }
+        }
+    }
+
+    private func authenticate(on connection: NWConnection) async throws {
+        var handshake = KafkaWriter()
+        handshake.string(settings.mechanism.rawValue)
+        var answer = try await send(17, version: 1, handshake.data, on: connection)
+        let code = try answer.int16()
+        let offered = try answer.array { try $0.string() }
+        guard code == 0 else {
+            throw KafkaFailure(message: "\(address) doesn't take \(settings.mechanism.rawValue); it offers \(offered.joined(separator: ", ")).")
+        }
+        switch settings.mechanism {
+        case .plain:
+            _ = try await saslStep(Data("\u{0}\(settings.user)\u{0}\(settings.password)".utf8), on: connection)
+        case .scramSHA256, .scramSHA512:
+            var scram = KafkaSCRAM(hash: settings.mechanism == .scramSHA256 ? .sha256 : .sha512, user: settings.user, password: settings.password)
+            let challenge = try await saslStep(Data(scram.first.utf8), on: connection)
+            let final = try scram.final(for: String(decoding: challenge, as: UTF8.self))
+            let confirmation = try await saslStep(Data(final.utf8), on: connection)
+            guard scram.verify(String(decoding: confirmation, as: UTF8.self)) else {
+                throw KafkaFailure(message: "\(address) didn't prove it knows the password.")
+            }
+        }
+    }
+
+    private func saslStep(_ bytes: Data, on connection: NWConnection) async throws -> Data {
+        var body = KafkaWriter()
+        body.bytes(bytes)
+        var answer = try await send(36, version: 1, body.data, on: connection)
+        let code = try answer.int16()
+        let message = try answer.nullableString()
+        let reply = try answer.bytes() ?? Data()
+        guard code == 0 else {
+            throw KafkaFailure(message: message.map { "Kafka didn't sign in: \($0)" } ?? "Kafka didn't sign in (\(KafkaFailure.name(code))).")
+        }
+        return reply
+    }
+
+    // MARK: - Network
+
+    private static func write(_ data: Data, on connection: NWConnection) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            connection.send(content: data, completion: .contentProcessed { error in
+                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+            })
+        }
+    }
+
+    private static func read(_ count: Int, on connection: NWConnection) async throws -> Data {
+        var collected = Data()
+        while collected.count < count {
+            let wanted = count - collected.count
+            let piece: Data = try await withCheckedThrowingContinuation { continuation in
+                connection.receive(minimumIncompleteLength: 1, maximumLength: wanted) { data, _, isComplete, error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else if let data, !data.isEmpty {
+                        continuation.resume(returning: data)
+                    } else if isComplete {
+                        continuation.resume(throwing: KafkaFailure(message: "The broker closed the connection."))
+                    } else {
+                        continuation.resume(returning: Data())
+                    }
+                }
+            }
+            collected.append(piece)
+        }
+        return collected
+    }
+
+    private static func within<T: Sendable>(_ limit: Duration, address: String, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await work() }
+            group.addTask {
+                try await Task.sleep(for: limit)
+                throw KafkaFailure(message: "\(address) didn't answer in \(limit.components.seconds) s.")
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw CancellationError() }
+            return first
+        }
+    }
+}
+
+/// Resumes a continuation once, whichever callback comes first.
+final class KafkaOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if done { return false }
+        done = true
+        return true
+    }
+}
+
+public struct KafkaFailure: LocalizedError {
+    public let message: String
+    public var errorDescription: String? { message }
+
+    init(message: String) { self.message = message }
+
+    init(code: Int16, about subject: String) {
+        message = "\(subject): \(Self.name(code))"
+    }
+
+    static func name(_ code: Int16) -> String {
+        switch code {
+        case 1: "offset out of range"
+        case 3: "no such topic or partition"
+        case 5: "no leader for the partition"
+        case 6: "not the partition's leader"
+        case 7: "request timed out"
+        case 14: "the coordinator is still loading"
+        case 15: "no coordinator available"
+        case 16: "not the coordinator"
+        case 29: "not allowed to read the topic"
+        case 30: "not allowed to read the group"
+        case 31: "not allowed on the cluster"
+        case 33: "the SASL mechanism isn't enabled"
+        case 35: "the broker doesn't support this request's version"
+        case 58: "wrong user or password"
+        case 69: "no such group"
+        case 87: "the record was refused"
+        default: "error \(code)"
+        }
+    }
+}

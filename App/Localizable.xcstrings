@@ -20790,16 +20790,6 @@
         }
       }
     },
-    "Add each database the project uses as an MCP server — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3, RabbitMQ. Agents work with them through it, and you see them here.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Добавьте каждую базу проекта как MCP-сервер — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3, RabbitMQ. Агенты работают с ними через него, а вы видите их здесь."
-          }
-        }
-      }
-    },
     "%lld of %lld queues": {
       "localizations": {
         "ru": {
@@ -21278,6 +21268,476 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Add each database the project uses as an MCP server — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3, RabbitMQ, Kafka. Agents work with them through it, and you see them here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте каждую базу проекта как MCP-сервер — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3, RabbitMQ, Kafka. Агенты работают с ними через него, а вы видите их здесь."
+          }
+        }
+      }
+    },
+    "Assignor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Распределитель"
+          }
+        }
+      }
+    },
+    "By key, as Kafka's clients pick": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По ключу, как выбирают клиенты Kafka"
+          }
+        }
+      }
+    },
+    "Committed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зафиксировано"
+          }
+        }
+      }
+    },
+    "Compression": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сжатие"
+          }
+        }
+      }
+    },
+    "Configuration": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки"
+          }
+        }
+      }
+    },
+    "Consumer Groups": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Группы потребителей"
+          }
+        }
+      }
+    },
+    "Earliest": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первое"
+          }
+        }
+      }
+    },
+    "From": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откуда"
+          }
+        }
+      }
+    },
+    "In Sync": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронны"
+          }
+        }
+      }
+    },
+    "Internal topics": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Служебные топики"
+          }
+        }
+      }
+    },
+    "Key or value": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ или значение"
+          }
+        }
+      }
+    },
+    "Lag": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отставание"
+          }
+        }
+      }
+    },
+    "Latest": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последнее"
+          }
+        }
+      }
+    },
+    "Leader": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лидер"
+          }
+        }
+      }
+    },
+    "Members": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Участники"
+          }
+        }
+      }
+    },
+    "Newest": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые"
+          }
+        }
+      }
+    },
+    "No consumer groups.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Групп потребителей нет."
+          }
+        }
+      }
+    },
+    "No messages from there.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оттуда сообщений нет."
+          }
+        }
+      }
+    },
+    "No topics.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Топиков нет."
+          }
+        }
+      }
+    },
+    "Nothing is set on this topic: it takes the broker's defaults.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У топика ничего не задано: действуют настройки брокера по умолчанию."
+          }
+        }
+      }
+    },
+    "Offset": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смещение"
+          }
+        }
+      }
+    },
+    "Oldest": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Старые"
+          }
+        }
+      }
+    },
+    "Only what's set on the topic": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только заданное у топика"
+          }
+        }
+      }
+    },
+    "Partition": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Партиция"
+          }
+        }
+      }
+    },
+    "Partition %d · offset %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Партиция %1$d · смещение %2$lld"
+          }
+        }
+      }
+    },
+    "Partitions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Партиции"
+          }
+        }
+      }
+    },
+    "Produce": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить"
+          }
+        }
+      }
+    },
+    "Produce a Message…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить сообщение…"
+          }
+        }
+      }
+    },
+    "Produce to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправка в %@"
+          }
+        }
+      }
+    },
+    "Protocol": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Протокол"
+          }
+        }
+      }
+    },
+    "Read at %@, again every 15 seconds": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитано в %@, обновляется каждые 15 секунд"
+          }
+        }
+      }
+    },
+    "Replicas": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Реплики"
+          }
+        }
+      }
+    },
+    "Replication": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репликация"
+          }
+        }
+      }
+    },
+    "The group hasn't committed offsets.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Группа не фиксировала смещений."
+          }
+        }
+      }
+    },
+    "Topic": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Топик"
+          }
+        }
+      }
+    },
+    "Topics": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Топики"
+          }
+        }
+      }
+    },
+    "Topics Kafka keeps for itself, such as __consumer_offsets": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Топики, которые Kafka ведёт для себя, например __consumer_offsets"
+          }
+        }
+      }
+    },
+    "Under-replicated": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недореплицировано"
+          }
+        }
+      }
+    },
+    "Written to the cluster: every consumer of the topic will read it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщение запишется в кластер: его прочитает каждый потребитель топика."
+          }
+        }
+      }
+    },
+    "%lld of %lld groups": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Группы: %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld topics": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Топики: %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "Brokers: %lld · controller %d": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Брокеры: %1$lld · контроллер %2$d"
+          }
+        }
+      }
+    },
+    "%lld of %lld messages": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщения: %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "none": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нет"
+          }
+        }
+      }
+    },
+    "· %lld in zstd batches not read: zstd isn't supported yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· в пачках zstd не прочитано: %lld — zstd пока не поддерживается"
+          }
+        }
+      }
+    },
+    "Tab": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вкладка"
           }
         }
       }

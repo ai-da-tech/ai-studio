@@ -1,6 +1,7 @@
 import AgentKit
 import Databases
 import Foundation
+import Kafka
 import MCPKit
 import Observation
 import RabbitMQ
@@ -145,6 +146,23 @@ final class ProjectMCP {
                   case .stdio(_, _, let filled) = resolved.transport, let found = RabbitConnection.from(environment: filled, arguments: args)
             else { return nil }
             return QueueConnection(name: server.name, connection: found.connection, readOnly: found.readOnly)
+        }
+    }
+
+    /// A Kafka MCP server of the project: the page reaches the cluster itself with the same brokers and key.
+    struct StreamConnection: Hashable {
+        let name: String
+        let connection: KafkaConnection
+    }
+
+    func streamConnections() -> [StreamConnection] {
+        servers.compactMap { server in
+            guard case .stdio(_, let args, let env) = server.transport,
+                  env["BOOTSTRAP_SERVERS"] != nil || (args.contains("--config") && args.contains { $0.contains("mcp-confluent") }),
+                  let resolved = try? MCPSecrets.resolve(server, from: vault),
+                  case .stdio(_, _, let filled) = resolved.transport, let found = KafkaConnection.from(environment: filled, arguments: args)
+            else { return nil }
+            return StreamConnection(name: server.name, connection: found)
         }
     }
 

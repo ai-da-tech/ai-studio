@@ -1,6 +1,7 @@
 import AgentKit
 import AppKit
 import Databases
+import Kafka
 import MCPKit
 import Observation
 import RabbitMQ
@@ -25,11 +26,15 @@ enum DatabaseItem: Hashable {
     case rabbit(connection: String, part: RabbitPart)
 
     enum RabbitPart: Hashable { case queues, exchanges }
+    /// A Kafka cluster's topics or consumer groups, through its own protocol.
+    case kafka(connection: String, part: KafkaPart)
+
+    enum KafkaPart: Hashable { case topics, groups }
 
     var server: String {
         switch self {
         case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _),
-             .sqlConsole(let server), .sqlTable(let server, _, _), .redis(let server), .s3(let server, _), .rabbit(let server, _): server
+             .sqlConsole(let server), .sqlTable(let server, _, _), .redis(let server), .s3(let server, _), .rabbit(let server, _), .kafka(let server, _): server
         }
     }
 }
@@ -93,10 +98,12 @@ final class ProjectDatabases {
     private(set) var storage: [S3Browser] = []
     /// The project's RabbitMQs, through their management APIs.
     private(set) var brokers: [RabbitBrowser] = []
+    /// The project's Kafka clusters.
+    private(set) var streams: [KafkaBrowser] = []
 
     /// Names of the servers the page reaches itself; their MCP servers aren't listed again.
     var reachedByHelpers: Set<String> {
-        Set(mongo.map(\.name) + sql.map(\.name) + redis.map(\.name) + storage.map(\.name) + brokers.map(\.name))
+        Set(mongo.map(\.name) + sql.map(\.name) + redis.map(\.name) + storage.map(\.name) + brokers.map(\.name) + streams.map(\.name))
     }
 
     /// Keeps a browser for each S3: new ones list their buckets, gone or changed ones are dropped.
@@ -143,6 +150,29 @@ final class ProjectDatabases {
     }
 
     func rabbitBrowser(_ name: String) -> RabbitBrowser? { brokers.first { $0.name == name } }
+
+    /// Keeps a browser for each Kafka cluster, as for RabbitMQ.
+    func sync(streams connections: [ProjectMCP.StreamConnection]) {
+        let kept = streams.filter { connections.contains($0.entry) }
+        streams = connections.map { entry in kept.first { $0.entry == entry } ?? KafkaBrowser(entry) }
+        for browser in streams where browser.cluster == nil {
+            Task {
+                await browser.connect()
+                #if DEBUG
+                // `-StudioDatabase name/groups` opens the groups; `-StudioKafkaPick name` opens a topic or picks a group.
+                if let wanted = UserDefaults.standard.string(forKey: "StudioDatabase"), wanted.hasPrefix(browser.name + "/") {
+                    selection = .kafka(connection: browser.name, part: wanted.hasSuffix("/groups") ? .groups : .topics)
+                }
+                if let pick = UserDefaults.standard.string(forKey: "StudioKafkaPick") {
+                    if browser.topic(pick) != nil { browser.openTopic = pick } else { browser.pickedGroup = pick }
+                }
+                #endif
+                if selection == nil { selection = .kafka(connection: browser.name, part: .topics) }
+            }
+        }
+    }
+
+    func kafkaBrowser(_ name: String) -> KafkaBrowser? { streams.first { $0.name == name } }
 
     /// Keeps a browser for each SQL database and Redis, as `sync` does for MongoDB.
     func sync(helpers connections: [ProjectMCP.HelperConnection]) {
@@ -309,6 +339,9 @@ struct DatabasesPage: View {
                     } else if case .rabbit(let name, let part)? = model.selection, let browser = model.rabbitBrowser(name) {
                         RabbitPage(browser: browser, part: part)
                             .id(model.selection)
+                    } else if case .kafka(let name, let part)? = model.selection, let browser = model.kafkaBrowser(name) {
+                        KafkaPage(browser: browser, part: part)
+                            .id(model.selection)
                     } else if let item = model.selection, let server = servers.first(where: { $0.name == item.server }) {
                         switch item {
                         case .console, .table:
@@ -316,7 +349,7 @@ struct DatabasesPage: View {
                         case .collection(_, let database, let name):
                             CollectionView(server: server, database: database, collection: name, target: model.target(item))
                                 .id(item)
-                        case .mongo, .sqlConsole, .sqlTable, .redis, .s3, .rabbit:
+                        case .mongo, .sqlConsole, .sqlTable, .redis, .s3, .rabbit, .kafka:
                             EmptyView()
                         }
                     } else {
@@ -341,6 +374,7 @@ struct DatabasesPage: View {
             model.sync(helpers: mcp.helperConnections())
             model.sync(storage: mcp.storageConnections())
             model.sync(brokers: mcp.queueConnections())
+            model.sync(streams: mcp.streamConnections())
         }
     }
 
@@ -354,7 +388,7 @@ struct DatabasesPage: View {
             } else {
                 Text("No databases in this project")
                     .font(.headline)
-                note("Add each database the project uses as an MCP server — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3, RabbitMQ. Agents work with them through it, and you see them here.")
+                note("Add each database the project uses as an MCP server — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3, RabbitMQ, Kafka. Agents work with them through it, and you see them here.")
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 440)
                 Button("Add a Database…", action: editProject)
@@ -396,6 +430,9 @@ struct DatabasesPage: View {
             }
             ForEach(model.brokers, id: \.name) { browser in
                 RabbitSidebarSection(browser: browser)
+            }
+            ForEach(model.streams, id: \.name) { browser in
+                KafkaSidebarSection(browser: browser)
             }
             ForEach(servers, id: \.name) { server in
                 Section {

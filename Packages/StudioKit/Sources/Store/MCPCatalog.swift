@@ -147,11 +147,18 @@ public enum MCPCatalog {
     }
 
     static let kafka = MCPPreset(
-        id: "kafka", name: "Kafka", summary: "Topics, messages and schemas with Confluent’s server, for Confluent Cloud or any Kafka; its YAML config names the brokers (npx @confluentinc/mcp-confluent --init-config writes one).",
+        id: "kafka", name: "Kafka", summary: "Topics, messages and schemas with Confluent’s server, for Confluent Cloud or any Kafka: the brokers, with an API key when the cluster signs in — or a YAML config instead (npx @confluentinc/mcp-confluent --init-config writes one). The Databases page shows the topics and consumer groups too.",
         category: .streaming, needs: "Node.js 22+", docs: URL(string: "https://github.com/confluentinc/mcp-confluent")!,
-        fields: [.init("config", "Config file", placeholder: "~/kafka/mcp-confluent.yaml", required: true)]
+        fields: [
+            .init("BOOTSTRAP_SERVERS", "Brokers", placeholder: "broker-1:9092,broker-2:9092"),
+            .init("KAFKA_API_KEY", "API key", kind: .secret, placeholder: "empty when the cluster doesn't sign in"),
+            .init("KAFKA_API_SECRET", "API secret", kind: .secret),
+            .init("config", "Config file", placeholder: "instead of the brokers: ~/kafka/mcp-confluent.yaml"),
+        ]
     ) { values in
-        .stdio(command: "npx", args: ["-y", "@confluentinc/mcp-confluent", "--config", values["config"] ?? ""], env: [:])
+        var args = ["-y", "@confluentinc/mcp-confluent"]
+        if let config = values["config"] { args += ["--config", config] }
+        return .stdio(command: "npx", args: args, env: environment(values, ["BOOTSTRAP_SERVERS", "KAFKA_API_KEY", "KAFKA_API_SECRET"]))
     }
 
     static let rabbitmq = MCPPreset(

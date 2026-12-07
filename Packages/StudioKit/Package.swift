@@ -29,6 +29,8 @@ let package = Package(
         .library(name: "S3", targets: ["S3"]),
         // RabbitMQ through its management HTTP API: queues, exchanges, bindings and messages.
         .library(name: "RabbitMQ", targets: ["RabbitMQ"]),
+        // Kafka through its own protocol: metadata, offsets, messages, consumer groups.
+        .library(name: "Kafka", targets: ["Kafka"]),
         // @lead: the tools it runs a goal's tasks with.
         .library(name: "Orchestration", targets: ["Orchestration"]),
         // The code editor for the project's files: CodeEdit's source editor, in AI Studio's colours.
@@ -79,6 +81,7 @@ let package = Package(
         .target(name: "Kube", dependencies: ["MCPKit", "Databases"]),
         .target(name: "S3"),
         .target(name: "RabbitMQ"),
+        .target(name: "Kafka"),
         .target(name: "CodeEditing", dependencies: ["Updates", .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),
         .target(name: "Running", dependencies: ["AgentKit", "Environments"]),
         .target(name: "Debugging", dependencies: ["AgentKit", "Environments", "Running", "LanguageServers"]),
@@ -101,6 +104,7 @@ let package = Package(
         .testTarget(name: "KubeTests", dependencies: ["Kube", "Databases"]),
         .testTarget(name: "S3Tests", dependencies: ["S3"]),
         .testTarget(name: "RabbitMQTests", dependencies: ["RabbitMQ"]),
+        .testTarget(name: "KafkaTests", dependencies: ["Kafka"]),
         .testTarget(name: "MCPKitTests", dependencies: ["MCPKit", "AgentKit", "Store", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "OrchestrationTests", dependencies: ["Orchestration", "AgentKit", "Store", "Providers"]),
         .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store", "AgentKit", "Secrets"]),

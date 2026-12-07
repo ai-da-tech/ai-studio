@@ -307,6 +307,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 command: "uvx", args: ["amq-mcp-server-rabbitmq@latest", "--v4", "--allow-mutative-tools"],
                 env: ["RABBITMQ_MANAGEMENT_ENDPOINT": address])))
         }
+        // `-StudioDemoKafka host:port` gives it Confluent's Kafka server for a cluster there.
+        if let brokers = UserDefaults.standard.string(forKey: "StudioDemoKafka") {
+            configured.mcpServers.append(MCPServerConfig(name: "kafka", transport: .stdio(
+                command: "npx", args: ["-y", "@confluentinc/mcp-confluent"], env: ["BOOTSTRAP_SERVERS": brokers])))
+        }
         // `-StudioDemoKube context,context` gives the demo project the Kubernetes server for those contexts.
         if let contexts = UserDefaults.standard.string(forKey: "StudioDemoKube") {
             configured.mcpServers.append(MCPServerConfig(name: "kubernetes", transport: .stdio(

@@ -73,6 +73,14 @@ private func preset(_ id: String) throws -> MCPPreset {
     #expect(args.last == "--allow-mutative-tools")
 }
 
+@Test func kafkaTakesBrokersOrAConfig() throws {
+    let preset = try #require(MCPCatalog.presets.first { $0.id == "kafka" })
+    let brokers = preset.server(named: "kafka", values: ["BOOTSTRAP_SERVERS": "b:9092", "KAFKA_API_KEY": "k", "KAFKA_API_SECRET": "s"])
+    #expect(brokers.transport == .stdio(command: "npx", args: ["-y", "@confluentinc/mcp-confluent"], env: ["BOOTSTRAP_SERVERS": "b:9092", "KAFKA_API_KEY": "k", "KAFKA_API_SECRET": "s"]))
+    let config = preset.server(named: "kafka", values: ["config": "~/k.yaml"])
+    #expect(config.transport == .stdio(command: "npx", args: ["-y", "@confluentinc/mcp-confluent", "--config", "~/k.yaml"], env: [:]))
+}
+
 @Test func xcodeGoesThroughApplesBridge() {
     let preset = MCPCatalog.presets.first { $0.id == "xcode" }!
     #expect(preset.fields.isEmpty)
