@@ -517,9 +517,11 @@ private func runs(for line: DiffLine, in shown: ProjectChanges.Shown) -> [Syntax
 struct DiffRow: View {
     let line: DiffLine
     let runs: [SyntaxRun]?
+    /// Long lines wrap within the pane instead of running on.
+    var wraps = false
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
             DiffNumber(value: line.oldNumber)
             DiffNumber(value: line.newNumber)
             Text(verbatim: line.kind.marker)
@@ -527,11 +529,11 @@ struct DiffRow: View {
                 .frame(width: 18)
             if line.kind == .hunk || line.kind == .note {
                 Text(verbatim: line.text).foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .lineLimit(wraps ? nil : 1)
+                    .fixedSize(horizontal: !wraps, vertical: wraps)
             } else {
                 CodeText(text: line.text, runs: runs)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .fixedSize(horizontal: !wraps, vertical: wraps)
             }
             Spacer(minLength: 0)
         }

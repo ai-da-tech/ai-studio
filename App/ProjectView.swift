@@ -48,6 +48,8 @@ struct ProjectView: View {
     /// The project's files as Go to File read them last.
     @State private var fileIndex: [IndexedFile] = []
     @AppStorage("ShowsProjectPanel") private var showsPanel = true
+    /// The files panel on the code's right (the default) or its left; Settings → Editor → Layout.
+    @AppStorage(EditorSettings.Key.filesOnRight) private var filesOnRight = true
     @AppStorage("RunPanelHeight") private var runPanelHeight = 220.0
     @AppStorage(ProjectLayout.key) private var layout = ProjectLayout.unified
     /// The task's chat beside the code, in Tasks | Code and IDE.
@@ -570,7 +572,13 @@ struct ProjectView: View {
         case .modes where mode == .agents:
             centerWithRuns
         case .modes, .ide:
-            if showsPanel {
+            if showsPanel, filesOnRight {
+                RememberedSplit(storageKey: "ProjectTreeFractionRight", minLeading: 560, minTrailing: 200, defaultFraction: 0.22) {
+                    codeWithChat
+                } trailing: {
+                    sidePanel
+                }
+            } else if showsPanel {
                 RememberedSplit(storageKey: "ProjectTreeFraction", minLeading: 200, minTrailing: 560, defaultFraction: 0.8) {
                     sidePanel
                 } trailing: {
@@ -750,7 +758,7 @@ struct ProjectView: View {
                     Button {
                         withAnimation(.snappy) { showsPanel.toggle() }
                     } label: {
-                        Image(systemName: layout == .unified ? "sidebar.right" : "sidebar.left")
+                        Image(systemName: layout == .unified || filesOnRight ? "sidebar.right" : "sidebar.left")
                             .foregroundStyle(showsPanel ? StudioColor.accent : .secondary)
                     }
                     .keyboardShortcut("0", modifiers: [.command, .option])

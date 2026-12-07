@@ -332,6 +332,9 @@ struct CommitDiffPane: View {
     @State private var diff: FileDiff?
     @State private var colours: [Int: [SyntaxRun]] = [:]
     @State private var error: String?
+    private let wrapping = DiffWrapping()
+
+    private var wraps: Bool { wrapping.wraps(file?.path) }
 
     private struct Key: Equatable {
         let entry: GitLogEntry.ID
@@ -354,6 +357,7 @@ struct CommitDiffPane: View {
                         Text(verbatim: "+\(diff.added)").foregroundStyle(StudioColor.success)
                         Text(verbatim: "−\(diff.removed)").foregroundStyle(StudioColor.failure)
                     }
+                    DiffWrapToggle(wrapping: wrapping, path: file.path)
                     if let review {
                         Button { review(file) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
                             .buttonStyle(.borderless)
@@ -372,18 +376,7 @@ struct CommitDiffPane: View {
                     if diff.isBinary {
                         Text("A binary file.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        GeometryReader { proxy in
-                            ScrollView([.vertical, .horizontal]) {
-                                LazyVStack(alignment: .leading, spacing: 0) {
-                                    ForEach(Array(diff.lines.enumerated()), id: \.offset) { index, line in
-                                        DiffRow(line: line, runs: colours[index])
-                                    }
-                                }
-                                .padding(.vertical, 6)
-                                // Every row as wide as the pane at least, so a line's colour runs to its edge.
-                                .frame(minWidth: proxy.size.width, alignment: .leading)
-                            }
-                        }
+                        DiffLines(diff: diff, colours: colours, wraps: wraps)
                     }
                 } else {
                     Text(error ?? (file == nil ? String(localized: "Pick a file to see its diff.") : String(localized: "Loading…")))
@@ -407,6 +400,71 @@ struct CommitDiffPane: View {
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
         }
+    }
+}
+
+/// A diff's lines: long ones wrapped, or scrolled to sideways with the scroller always shown.
+struct DiffLines: View {
+    let diff: FileDiff
+    let colours: [Int: [SyntaxRun]]
+    let wraps: Bool
+
+    var body: some View {
+        if wraps {
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(diff.lines.enumerated()), id: \.offset) { index, line in
+                        DiffRow(line: line, runs: colours[index], wraps: true)
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+        } else {
+            GeometryReader { proxy in
+                ScrollView([.vertical, .horizontal]) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(diff.lines.enumerated()), id: \.offset) { index, line in
+                            DiffRow(line: line, runs: colours[index])
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    // Every row as wide as the pane at least, so a line's colour runs to its edge.
+                    .frame(minWidth: proxy.size.width, alignment: .leading)
+                }
+                .scrollIndicators(.visible)
+            }
+        }
+    }
+}
+
+/// Whether long lines wrap: on for prose (Markdown, text) and off for code unless turned on, remembered for each.
+struct DiffWrapping: DynamicProperty {
+    @AppStorage("DiffWrapsProse") var prose = true
+    @AppStorage("DiffWrapsCode") var code = false
+
+    static func isProse(_ path: String?) -> Bool {
+        ["md", "markdown", "txt", "rst", "adoc", "org", ""].contains(((path ?? "") as NSString).pathExtension.lowercased())
+    }
+
+    func wraps(_ path: String?) -> Bool { Self.isProse(path) ? prose : code }
+
+    func toggle(_ path: String?) {
+        if Self.isProse(path) { prose = !prose } else { code = !code }
+    }
+}
+
+/// The button over a diff that wraps its long lines or lets them run.
+struct DiffWrapToggle: View {
+    let wrapping: DiffWrapping
+    let path: String
+
+    var body: some View {
+        let wraps = wrapping.wraps(path)
+        Button { wrapping.toggle(path) } label: { Image(systemName: "text.word.spacing") }
+            .buttonStyle(.borderless)
+            .foregroundStyle(wraps ? StudioColor.accent : .secondary)
+            .help(wraps ? "Long lines wrap. Click to scroll them sideways instead." : "Long lines run on. Click to wrap them.")
+            .accessibilityLabel(wraps ? "Don't wrap long lines" : "Wrap long lines")
     }
 }
 

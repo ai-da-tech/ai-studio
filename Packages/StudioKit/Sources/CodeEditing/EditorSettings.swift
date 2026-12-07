@@ -18,6 +18,8 @@ public enum EditorSettings {
         /// Format with the language server's formatter on saving.
         public static let formatOnSave = "editor.formatOnSave"
         public static let bracketEmphasis = "editor.bracketEmphasis"
+        /// The files panel on the code's right, as it is by default, or on its left.
+        public static let filesOnRight = "editor.filesOnRight"
     }
 
     public enum Defaults {

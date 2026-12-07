@@ -638,6 +638,7 @@ private struct EditorSettingsView: View {
     @AppStorage(EditorSettings.Key.columnGuide) private var columnGuide = EditorSettings.Defaults.columnGuide
     @AppStorage(EditorSettings.Key.bracketEmphasis) private var bracketEmphasis = EditorSettings.Defaults.bracketEmphasis
     @AppStorage(ExternalEditor.key) private var externalEditor = ""
+    @AppStorage(EditorSettings.Key.filesOnRight) private var filesOnRight = true
     @State private var families: [String] = []
     @State private var editors: [ExternalEditor.App] = []
 
@@ -701,6 +702,13 @@ private struct EditorSettingsView: View {
                     Text("None").tag(0)
                     ForEach([80, 100, 120], id: \.self) { Text(verbatim: "\($0)").tag($0) }
                 }
+            }
+            Section("Layout") {
+                Picker("Code", selection: $filesOnRight) {
+                    Text("Left, files on the right").tag(true)
+                    Text("Right, files on the left").tag(false)
+                }
+                .pickerStyle(.radioGroup)
             }
             Section("Beside the text") {
                 Toggle("Minimap", isOn: $showMinimap)

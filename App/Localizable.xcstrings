@@ -23331,6 +23331,56 @@
           }
         }
       }
+    },
+    "Left, files on the right": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слева, файлы справа"
+          }
+        }
+      }
+    },
+    "Right, files on the left": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Справа, файлы слева"
+          }
+        }
+      }
+    },
+    "Long lines wrap. Click to scroll them sideways instead.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Длинные строки переносятся. Нажмите, чтобы прокручивать их вбок."
+          }
+        }
+      }
+    },
+    "Long lines run on. Click to wrap them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Длинные строки не переносятся. Нажмите, чтобы переносить."
+          }
+        }
+      }
+    },
+    "Don't wrap long lines": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не переносить длинные строки"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -14,6 +14,9 @@ struct GitCommitReview: View {
     @State private var diff: FileDiff?
     @State private var colours: [Int: [SyntaxRun]] = [:]
     @State private var error: String?
+    private let wrapping = DiffWrapping()
+
+    private var wraps: Bool { wrapping.wraps(file?.path) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -78,6 +81,7 @@ struct GitCommitReview: View {
                         Text(verbatim: "+\(diff.added)").foregroundStyle(StudioColor.success)
                         Text(verbatim: "−\(diff.removed)").foregroundStyle(StudioColor.failure)
                     }
+                    DiffWrapToggle(wrapping: wrapping, path: file.path)
                 }
                 .font(.callout.monospacedDigit())
                 .padding(.horizontal, 12)
@@ -91,18 +95,7 @@ struct GitCommitReview: View {
                 if diff.isBinary {
                     Text("A binary file.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    GeometryReader { proxy in
-                        ScrollView([.vertical, .horizontal]) {
-                            LazyVStack(alignment: .leading, spacing: 0) {
-                                ForEach(Array(diff.lines.enumerated()), id: \.offset) { index, line in
-                                    DiffRow(line: line, runs: colours[index])
-                                }
-                            }
-                            .padding(.vertical, 6)
-                            // Every row as wide as the pane at least, so a line's colour runs to its edge.
-                            .frame(minWidth: proxy.size.width, alignment: .leading)
-                        }
-                    }
+                    DiffLines(diff: diff, colours: colours, wraps: wraps)
                 }
             } else {
                 Text(file == nil ? "Pick a file to see its diff." : "Loading…")
