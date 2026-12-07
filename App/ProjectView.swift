@@ -118,6 +118,9 @@ struct ProjectView: View {
             layoutBody
         }
         .toolbar { projectToolbar }
+        // One even bar: the pages' own columns (a list's sidebar colour) don't show through it in stripes.
+        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+        .toolbarBackground(StudioColor.ground, for: .windowToolbar)
         #if DEBUG
         // `-StudioOpenFile <path in the project>` opens that file's tab, for screenshots.
         .onAppear {
@@ -620,6 +623,17 @@ struct ProjectView: View {
         .frame(maxHeight: .infinity)
     }
 
+    /// The terminal in the bottom panel, or the panel hidden when the terminal is what it shows.
+    private func toggleTerminal() {
+        withAnimation(.snappy) {
+            if workspace.runs.showsPanel, workspace.runs.panelTab == .terminal {
+                workspace.runs.showsPanel = false
+            } else {
+                workspace.runs.showTerminal()
+            }
+        }
+    }
+
     /// The task board: its own side in Tasks | Code, the first tab otherwise.
     private func showBoard() {
         taskID = nil
@@ -634,18 +648,13 @@ struct ProjectView: View {
     @ToolbarContentBuilder private var projectToolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             HStack(spacing: 10) {
-                ProjectTitle(project: project)
+                Button(action: edit) { ProjectTitle(project: project) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Edit Project…")
                 if layout == .modes {
-                    Picker("View", selection: $mode) {
-                        Text("Tasks").tag(Mode.agents)
-                        Text("Code").tag(Mode.editor)
-                        Text("Git").tag(Mode.git)
-                        Text("Databases").tag(Mode.databases)
-                        Text("Kubernetes").tag(Mode.kubernetes)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    ModeTabs(selection: $mode, tabs: [
+                        (.agents, "Tasks"), (.editor, "Code"), (.git, "Git"), (.databases, "Databases"), (.kubernetes, "Kubernetes"),
+                    ])
                     .background {
                         Button("Git", action: toggleGit).keyboardShortcut("9", modifiers: .command).hidden()
                     }
@@ -658,35 +667,18 @@ struct ProjectView: View {
                 RunControls(runs: workspace.runs)
                 DebugControls(debugger: workspace.debugger, runs: workspace.runs)
                 ControlGroupBox {
-                    Button(action: showBoard) {
-                        Image(systemName: "rectangle.split.3x1")
-                            .foregroundStyle(taskID == nil && activeTab == .tasks && (layout != .modes || mode == .agents) ? StudioColor.accent : .secondary)
-                    }
-                    .keyboardShortcut("b", modifiers: [.command, .shift])
-                    .help("Task board (⇧⌘B)")
-                    .accessibilityLabel("Task board")
-                    Button {
-                        withAnimation(.snappy) {
-                            if workspace.runs.showsPanel, workspace.runs.panelTab == .terminal {
-                                workspace.runs.showsPanel = false
-                            } else {
-                                workspace.runs.showTerminal()
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "terminal")
-                            .foregroundStyle(workspace.runs.showsPanel && workspace.runs.panelTab == .terminal ? StudioColor.accent : .secondary)
-                    }
-                    .keyboardShortcut("`", modifiers: .control)
-                    .help("Terminal (⌃`)")
-                    .accessibilityLabel("Terminal")
-                    // Tasks | Code | Git has Git in its switch; the other layouts have this button. ⌘9 works in all.
+                    // Tasks | Code | Git has the board, Git, Databases and Kubernetes in its tabs; the other layouts here.
                     if layout != .modes {
+                        Button(action: showBoard) {
+                            Image(systemName: "rectangle.split.3x1")
+                                .foregroundStyle(taskID == nil && activeTab == .tasks ? StudioColor.accent : .secondary)
+                        }
+                        .help("Task board (⇧⌘B)")
+                        .accessibilityLabel("Task board")
                         Button(action: toggleGit) {
                             Image(systemName: "arrow.triangle.branch")
                                 .foregroundStyle(mode == .git ? StudioColor.accent : .secondary)
                         }
-                        .keyboardShortcut("9", modifiers: .command)
                         .help("Git: the log, branches, commit and push (⌘9)")
                         .accessibilityLabel("Git")
                         Button(action: toggleDatabases) {
@@ -702,26 +694,6 @@ struct ProjectView: View {
                         .help("Kubernetes: the project's clusters, read only")
                         .accessibilityLabel("Kubernetes")
                     }
-                    Button(action: edit) {
-                        Image(systemName: "slider.horizontal.3")
-                    }
-                    .help("Edit Project…")
-                    .accessibilityLabel("Edit Project…")
-                }
-                ControlGroupBox {
-                    Menu {
-                        Picker("Project Layout", selection: $layout) {
-                            ForEach(ProjectLayout.allCases) { Text($0.title).tag($0) }
-                        }
-                        .pickerStyle(.inline)
-                    } label: {
-                        Image(systemName: "rectangle.3.group")
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("Project layout: One Bar, Tasks | Code or IDE")
-                    .accessibilityLabel("Project layout")
                     Button {
                         withAnimation(.snappy) { showsPanel.toggle() }
                     } label: {
@@ -752,6 +724,17 @@ struct ProjectView: View {
                         .accessibilityLabel("Task chat")
                     }
                 }
+            }
+            // Shortcuts whose buttons the bar doesn't show: the board, the terminal and Git work in every layout.
+            .background {
+                Group {
+                    Button("Task board", action: showBoard).keyboardShortcut("b", modifiers: [.command, .shift])
+                    Button("Terminal", action: toggleTerminal).keyboardShortcut("`", modifiers: .control)
+                    if layout != .modes {
+                        Button("Git", action: toggleGit).keyboardShortcut("9", modifiers: .command)
+                    }
+                }
+                .hidden()
             }
         }
         .sharedBackgroundVisibility(.hidden)
@@ -1320,6 +1303,38 @@ private struct EditorHome: View {
 }
 
 /// The project's name and where it runs, as a coloured badge: this Mac, an SSH host or a sandbox.
+/// The project's pages as tabs in the title bar: each as wide as its name, the chosen one in a soft pill — not a
+/// segmented control, whose segments all take the widest name's width.
+private struct ModeTabs<Value: Hashable>: View {
+    @Binding var selection: Value
+    let tabs: [(Value, LocalizedStringKey)]
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(tabs.indices, id: \.self) { index in
+                let (value, title) = tabs[index]
+                let chosen = value == selection
+                Button { selection = value } label: {
+                    Text(title)
+                        .font(.system(size: 13, weight: chosen ? .semibold : .regular))
+                        .foregroundStyle(chosen ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                        .padding(.horizontal, 12)
+                        .frame(height: 26)
+                        .background {
+                            if chosen { Capsule().fill(Color.primary.opacity(0.10)) }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Capsule().strokeBorder(StudioColor.hairline))
+        .fixedSize()
+    }
+}
+
 private struct ProjectTitle: View {
     let project: Project
 
@@ -1340,7 +1355,7 @@ private struct ProjectTitle: View {
             .background(tint.opacity(0.14), in: Capsule())
         }
         .fixedSize()
-        .help(Text(verbatim: project.environment.summary + " — " + project.repositories.map(\.name).joined(separator: ", ")))
+        .help(Text("\(project.environment.summary) — \(project.repositories.map(\.name).joined(separator: ", ")). Click to edit the project."))
     }
 
     private var tint: Color {

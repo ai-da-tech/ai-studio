@@ -20749,6 +20749,16 @@
           }
         }
       }
+    },
+    "%@ — %@. Click to edit the project.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ — %2$@. Щелчок — настройки проекта."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

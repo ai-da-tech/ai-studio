@@ -63,7 +63,7 @@ Calls (звонки) скрыт решением от 2026-12-01; включае
 
 ## Страница проекта
 
-Верхняя строка: имя проекта и где он работает (This Mac, ssh · host, sbx · kit, container · image); справа Run / Stop / что запускать, Debug и конфигурация, доска задач (⇧⌘B), терминал (⌃`), Git (⌘9), Databases, Edit Project…, переключатели панелей.
+Верхняя строка — сплошная, одного цвета: имя проекта и где он работает (This Mac, ssh · host, sbx · kit, container · image) — щелчок открывает Edit Project; в Tasks | Code | Git рядом вкладки Tasks · Code · Git · Databases · Kubernetes (каждая шириной по названию, выбранная — в мягкой капсуле); справа Run / Stop / что запускать, Debug и конфигурация, файловая панель (⌥⌘0) и нижняя панель (⌘J). В других раскладках там же доска задач, Git, Databases и Kubernetes. Доска задач (⇧⌘B), терминал (⌃`) и Git (⌘9) — сочетаниями везде; раскладка — в View → Project Layout.
 
 Раскладка (Settings → Editor → Project Page или View → Project Layout):
 - **One Bar** — задачи и открытые файлы вкладками, панель файлов справа;
