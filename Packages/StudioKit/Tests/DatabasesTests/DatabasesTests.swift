@@ -393,3 +393,30 @@ func sqlServerWorksOverTDS() async throws {
     _ = try await cleanup.query("DROP DATABASE \(scratch)")
     await cleanup.close()
 }
+
+/// `STUDIO_REDIS_TLS` is a Redis that speaks only TLS and wants a client certificate, as `host:port:password|folder`,
+/// the folder holding `ca.crt`, `client.crt` with `client.key` (RSA) and `client-ec.crt` with `client-ec.key`.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_REDIS_TLS"] != nil))
+func redisOverTLSWithTheClientsCertificate() async throws {
+    let setting = ProcessInfo.processInfo.environment["STUDIO_REDIS_TLS"]!.split(separator: "|").map(String.init)
+    let parts = setting[0].split(separator: ":").map(String.init)
+    let folder = setting[1]
+    func environment(_ extra: [String: String]) -> [String: String] {
+        ["REDIS_HOST": parts[0], "REDIS_PORT": parts[1], "REDIS_PWD": parts[2], "REDIS_SSL": "true"].merging(extra) { $1 }
+    }
+    func connect(_ extra: [String: String]) async throws -> String {
+        let session = RedisSession()
+        defer { Task { await session.close() } }
+        let version = try await session.connect(SQLConnection.from(environment: environment(extra))!.connection)
+        #expect(try await session.command("PING") == "PONG")
+        return version
+    }
+    let ca = "\(folder)/ca.crt"
+    // The server's authority and an RSA client certificate; then an EC one; then no check of the server.
+    #expect(try await connect(["REDIS_SSL_CA_CERTS": ca, "REDIS_SSL_CERTFILE": "\(folder)/client.crt", "REDIS_SSL_KEYFILE": "\(folder)/client.key"]).hasPrefix("Redis"))
+    #expect(try await connect(["REDIS_SSL_CA_PATH": ca, "REDIS_SSL_CERTFILE": "\(folder)/client-ec.crt", "REDIS_SSL_KEYFILE": "\(folder)/client-ec.key"]).hasPrefix("Redis"))
+    #expect(try await connect(["REDIS_SSL_CERT_REQS": "none", "REDIS_SSL_CERTFILE": "\(folder)/client.crt", "REDIS_SSL_KEYFILE": "\(folder)/client.key"]).hasPrefix("Redis"))
+    // Turned away: the system doesn't know the authority; no client certificate.
+    await #expect(throws: (any Error).self) { try await connect(["REDIS_SSL_CERTFILE": "\(folder)/client.crt", "REDIS_SSL_KEYFILE": "\(folder)/client.key"]) }
+    await #expect(throws: (any Error).self) { try await connect(["REDIS_SSL_CA_CERTS": ca]) }
+}

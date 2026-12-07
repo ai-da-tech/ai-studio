@@ -24,6 +24,24 @@ public struct SQLConnection: Sendable, Hashable {
     public var password: String
     /// TLS: on, off, or the driver's default when nil.
     public var ssl: Bool?
+    /// TLS beyond the system's trust: the server's own authority, the client's certificate, or no check at all.
+    public var tls = TLSFiles()
+
+    /// Files for TLS, as paths: a PEM bundle of authorities (or a folder of them), the client's certificate and key
+    /// (PEM, or a PKCS#12 certificate with the key inside), and whether the server's certificate is checked.
+    public struct TLSFiles: Sendable, Hashable {
+        public var authorities: String?
+        public var certificate: String?
+        public var key: String?
+        public var verifies = true
+
+        public init(authorities: String? = nil, certificate: String? = nil, key: String? = nil, verifies: Bool = true) {
+            self.authorities = authorities
+            self.certificate = certificate
+            self.key = key
+            self.verifies = verifies
+        }
+    }
 
     /// Who and where, for the sidebar: `user@host:port/database`; no password.
     public var place: String {
@@ -203,8 +221,15 @@ extension SQLConnection {
                     !on("CLICKHOUSE_ALLOW_WRITE_ACCESS"))
         }
         if !value("REDIS_HOST").isEmpty {
-            return (SQLConnection(engine: .redis, host: value("REDIS_HOST"), port: Int(value("REDIS_PORT")), database: value("REDIS_DB"),
-                                  user: value("REDIS_USERNAME"), password: value("REDIS_PWD"), ssl: on("REDIS_SSL")), on("REDIS_READ_ONLY"))
+            // TLS as redis/mcp-redis reads it: REDIS_SSL ("true", "1" or "t"), REDIS_SSL_CA_CERTS or REDIS_SSL_CA_PATH,
+            // REDIS_SSL_CERTFILE with REDIS_SSL_KEYFILE, and REDIS_SSL_CERT_REQS ("required" by default, "none").
+            var connection = SQLConnection(engine: .redis, host: value("REDIS_HOST"), port: Int(value("REDIS_PORT")), database: value("REDIS_DB"),
+                                           user: value("REDIS_USERNAME"), password: value("REDIS_PWD"),
+                                           ssl: ["true", "1", "t"].contains(value("REDIS_SSL").lowercased()))
+            func path(_ name: String) -> String? { value(name).isEmpty ? nil : value(name) }
+            connection.tls = TLSFiles(authorities: path("REDIS_SSL_CA_CERTS") ?? path("REDIS_SSL_CA_PATH"), certificate: path("REDIS_SSL_CERTFILE"),
+                                      key: path("REDIS_SSL_KEYFILE"), verifies: value("REDIS_SSL_CERT_REQS").lowercased() != "none")
+            return (connection, on("REDIS_READ_ONLY"))
         }
         return nil
     }

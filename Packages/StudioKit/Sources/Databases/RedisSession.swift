@@ -42,7 +42,9 @@ public actor RedisSession {
 
     @discardableResult
     public func connect(_ connection: SQLConnection) async throws -> String {
-        let socket = DBSocket(host: connection.host, port: connection.port ?? 6379)
+        let socket = connection.ssl == true
+            ? DBSocket(host: connection.host, port: connection.port ?? 6379, trust: try DBSocket.Trust(connection.tls))
+            : DBSocket(host: connection.host, port: connection.port ?? 6379)
         if connection.ssl == true { await socket.startTLS() }
         self.socket = socket
         do {

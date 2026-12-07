@@ -32,8 +32,11 @@
   loopback-редирект, токены в Связке ключей); настройки `npx mcp-remote <url>` подключаются к URL напрямую. Проверить
   вход на настоящем сервере. Агенты реестра ACP с собственным бинарником (Claude Agent, Kilo, Sigit) запускают его вместо npx; Codex, Gemini CLI,
   Copilot, Qwen Code в реестре есть только как npm-пакеты — им Node по-прежнему нужен.
-- Не проверено вживую: настоящий SQL Server 2022 (под QEMU не запускается — проверено на Azure SQL Edge 15), Redis
-  по TLS, GitLab-сервер с токеном (запись), Kubernetes на lime-k2-test / lime-yc-test (нужен VPN).
+- Не проверено вживую: настоящий SQL Server 2022 (под QEMU не запускается — проверено на Azure SQL Edge 15),
+  GitLab-сервер с токеном (запись), Kubernetes на lime-k2-test / lime-yc-test (нужен VPN).
+- Redis по TLS (2026-12-07): свой CA сервера, клиентский сертификат (RSA, EC, PKCS#12) и отключаемая проверка — имена как у
+  redis/mcp-redis (`REDIS_SSL_CA_CERTS`/`_CA_PATH`, `REDIS_SSL_CERTFILE`, `REDIS_SSL_KEYFILE`, `REDIS_SSL_CERT_REQS=none`);
+  проверено на Redis 7 с `--tls-auth-clients yes`. Отказ сервера по сертификату виден сразу, а не через 30 с тайм-аута.
 - Клиентские сертификаты (2026-12-07): Kafka (SSL с CA кластера и сертификатом клиента — PEM или PKCS#12, `KAFKA_SSL_*`)
   и Kubernetes (`client-certificate`/`client-key` в kubeconfig); проверено на Kafka 4.1 с `ssl.client.auth=required` и на
   HTTPS-сервере с обязательным сертификатом. Kafka SASL OAUTHBEARER (client credentials, незащищённый JWT для

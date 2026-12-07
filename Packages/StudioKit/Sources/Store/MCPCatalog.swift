@@ -274,11 +274,15 @@ public enum MCPCatalog {
             .init("REDIS_USERNAME", "User", placeholder: "default"),
             .init("REDIS_PWD", "Password", kind: .secret),
             .init("REDIS_SSL", "TLS", kind: .toggle(value: "true")),
+            .init("REDIS_SSL_CA_CERTS", "Certificate authority", placeholder: "~/redis/ca.crt — when the server's certificate is its own"),
+            .init("REDIS_SSL_CERTFILE", "Client certificate", placeholder: "~/redis/client.crt — when the server wants one"),
+            .init("REDIS_SSL_KEYFILE", "Client key", placeholder: "~/redis/client.key"),
             .init("REDIS_READ_ONLY", "Read only", kind: .toggle(value: "true"), default: "true"),
         ]
     ) { values in
         .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "redis"],
-               env: environment(values, ["REDIS_HOST", "REDIS_PORT", "REDIS_DB", "REDIS_USERNAME", "REDIS_PWD", "REDIS_SSL", "REDIS_READ_ONLY"]))
+               env: environment(values, ["REDIS_HOST", "REDIS_PORT", "REDIS_DB", "REDIS_USERNAME", "REDIS_PWD", "REDIS_SSL", "REDIS_SSL_CA_CERTS", "REDIS_SSL_CERTFILE",
+                                         "REDIS_SSL_KEYFILE", "REDIS_READ_ONLY"]))
     }
 
     static let s3 = MCPPreset(
