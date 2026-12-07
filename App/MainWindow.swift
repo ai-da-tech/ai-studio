@@ -528,6 +528,10 @@ private struct ProjectTaskRows: View {
             .help(Text(verbatim: task.assignee.map { "\(task.title) — @\($0)" } ?? task.title))
             .opacity(task.status == .done ? 0.55 : 1)
             .tag(SidebarSelection.task(workspace.project.id, task.id))
+            // Clicked even when it is already the one chosen: its project shows it on Tasks, from Code or Git too.
+            .simultaneousGesture(TapGesture().onEnded {
+                NotificationCenter.default.post(name: ProjectView.showTaskNotification, object: task.id)
+            })
             .contextMenu {
                 Menu("Status") {
                     ForEach(TaskStatus.allCases, id: \.self) { status in

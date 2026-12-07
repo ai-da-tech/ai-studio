@@ -18,6 +18,8 @@ struct ProjectView: View {
     let project: Project
     let projects: ProjectList
     let workspace: TaskWorkspace
+    /// Posted with a task's id when it is clicked in the sidebar, chosen already or not.
+    static let showTaskNotification = Notification.Name("StudioShowTask")
     @Binding var taskID: ProjectTask.ID?
     let edit: () -> Void
     let newTask: () -> Void
@@ -148,6 +150,13 @@ struct ProjectView: View {
         }
         // A task picked in the sidebar is the Agents mode's.
         .onChange(of: taskID) { _, id in if id != nil { mode = .agents } }
+        // …and so is one clicked there again while Code or Git is shown.
+        .onReceive(NotificationCenter.default.publisher(for: Self.showTaskNotification)) { note in
+            guard let id = note.object as? ProjectTask.ID, workspace.task(id) != nil else { return }
+            taskID = id
+            mode = .agents
+            if layout != .ide { activeTab = .tasks }
+        }
         .task(id: project.id) {
             try? await Task.sleep(for: .milliseconds(500))
             if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.string(forKey: "StudioMode") == nil, !UserDefaults.standard.bool(forKey: "StudioGit") { taskID = workspace.tasks.first(where: { $0.assignee == "lead" })?.id }
