@@ -114,6 +114,9 @@ public actor DBSocket {
         case .serverCertificateUntrusted?, .serverCertificateHasBadDate?, .serverCertificateHasUnknownRoot?, .serverCertificateNotYetValid?, .secureConnectionFailed?:
             return Closed(errorDescription: "TLS with \(host) failed: \(error.localizedDescription)")
         default:
+            if (error as NSError).domain == NSPOSIXErrorDomain {
+                return Closed(errorDescription: "\(host):\(port) can't be reached: \(String(cString: strerror(Int32((error as NSError).code))))")
+            }
             return error
         }
     }

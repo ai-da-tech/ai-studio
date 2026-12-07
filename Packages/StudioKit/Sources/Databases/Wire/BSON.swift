@@ -236,7 +236,7 @@ struct BSONReader {
 
     var isAtEnd: Bool { offset >= data.endIndex }
 
-    private mutating func take(_ count: Int) throws -> Data {
+    mutating func take(_ count: Int) throws -> Data {
         guard count >= 0, offset + count <= data.endIndex else { throw BSONError("A BSON document ended early.") }
         defer { offset += count }
         return data[offset..<offset + count]

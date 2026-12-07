@@ -30,11 +30,10 @@ import Testing
     #expect(BSONDocument.columns(of: [document, BSONDocument(ejson: #"{"_id":1,"extra":2}"#, shell: "")]).suffix(2) == ["gone", "extra"])
 }
 
-/// Against a real MongoDB with the bundled helper: `STUDIO_MONGO_LIVE=mongodb://127.0.0.1:27017`.
+/// Against a real MongoDB over its own protocol: `STUDIO_MONGO_LIVE=mongodb://user:password@127.0.0.1:27017`.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_MONGO_LIVE"] != nil))
-func mongoWorksThroughTheHelper() async throws {
-    let script = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../App/MongoHelper/mongo-helper.js").standardizedFileURL
-    let session = try MongoSession(helper: script)
+func mongoWorksOverItsOwnProtocol() async throws {
+    let session = MongoSession()
     let server = try await session.connect(ProcessInfo.processInfo.environment["STUDIO_MONGO_LIVE"]!)
     #expect(server.version != nil)
     let database = "ai_studio_test_\(UUID().uuidString.prefix(6))"
@@ -59,7 +58,28 @@ func mongoWorksThroughTheHelper() async throws {
     #expect(!explain.tree.isEmpty)
     let grouped = try await session.aggregate(database, "items", pipeline: "[{ $count: 'n' }]", limit: 10, maxTimeMS: 5_000)
     #expect(grouped.documents.first?.fields.first?.value.summary == "2")
-    await #expect(throws: NodeHelper.Failure.self) { try await session.find(database, "items", { var q = MongoSession.Query(); q.filter = "{ $bad: 1 }"; return q }()) }
+    await #expect(throws: MongoError.self) { try await session.find(database, "items", { var q = MongoSession.Query(); q.filter = "{ $bad: 1 }"; return q }()) }
+    // Types survive the round trip: a Double that is whole, a long, a decimal, a date.
+    #expect(try await session.insert(database, "typed", documents: "{ _id: 'x', d: Double(2), l: NumberLong(5), m: NumberDecimal('1.50'), at: ISODate('2026-01-01T00:00:00Z'), tags: ['a', { k: 1 }] }") == 1)
+    let typed = try #require(try await session.find(database, "typed", MongoSession.Query()).documents.first)
+    #expect(typed.shell.contains("d: Double(2)") && typed.shell.contains("l: NumberLong(5)") && typed.shell.contains(#"m: NumberDecimal("1.50")"#))
+    #expect(typed.shell.contains(#"at: ISODate("2026-01-01T00:00:00.000Z")"#))
+    let typedSchema = try await session.schema(database, "typed", filter: "", sampleSize: 10)
+    #expect(typedSchema.fields.map(\.path) == ["_id", "at", "d", "l", "m", "tags", "tags.k"])
+    #expect(typedSchema.fields.first { $0.path == "d" }?.types.first?.name == "Double")
+    let wrong = MongoSession()
+    let address = ProcessInfo.processInfo.environment["STUDIO_MONGO_LIVE"]!
+    if var components = URLComponents(string: address), components.password != nil {
+        components.password = "wrong"
+        await #expect(throws: MongoError.self) { try await wrong.connect(components.string!) }
+    }
+    let slow = Task { try await session.aggregate(database, "typed", pipeline: "[{ $match: { $where: 'sleep(3000) || true' } }]", limit: 1, maxTimeMS: 20_000) }
+    try await Task.sleep(for: .milliseconds(300))
+    let stopped = Date.now
+    slow.cancel()
+    await #expect(throws: (any Error).self) { try await slow.value }
+    #expect(Date.now.timeIntervalSince(stopped) < 2)
+    #expect(try await session.find(database, "typed", MongoSession.Query()).documents.count == 1)
     try await session.dropDatabase(database)
     #expect(try await !session.databases().map(\.name).contains(database))
     await session.close()

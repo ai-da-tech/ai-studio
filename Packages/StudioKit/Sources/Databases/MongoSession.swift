@@ -1,7 +1,7 @@
 import Foundation
 
-/// One MongoDB connection through the helper: what the documents, aggregation, schema, indexes and explain views
-/// ask of it. Queries are written as in mongosh; the helper reads them with the extension's parser.
+/// One MongoDB deployment over its own protocol: what the documents, aggregation, schema, indexes and explain views
+/// ask of it. Queries are written as in mongosh and read with the parser ported from the mongo-compass extension.
 public actor MongoSession {
     public struct Server: Decodable, Sendable {
         public let topology: String
@@ -30,11 +30,6 @@ public actor MongoSession {
         public var maxTimeMS = 60_000
 
         public init() {}
-
-        var params: [String: HelperValue] {
-            ["filter": .string(filter), "project": .string(project), "sort": .string(sort), "collation": .string(collation),
-             "skip": .number(Double(skip)), "limit": .number(Double(limit)), "maxTimeMS": .number(Double(maxTimeMS))]
-        }
     }
 
     public struct Found: Sendable {
@@ -113,105 +108,218 @@ public actor MongoSession {
         }
     }
 
-    private let helper: NodeHelper
+    private var client: MongoClient?
     public private(set) var server: Server?
 
-    /// Starts the helper; `connect` reaches the database.
-    public init(helper script: URL) throws {
-        helper = try NodeHelper(script: script)
-    }
+    public init() {}
 
     public func connect(_ uri: String) async throws -> Server {
-        let server: Server = try await helper.call("connect", ["uri": .string(uri)])
+        await client?.close()
+        let client = MongoClient(try MongoURI(uri))
+        self.client = client
+        let hello = try await client.connect()
+        let build = try? await client.run(["buildInfo": .int32(1)], database: "admin")
+        let topology = hello["msg"] == .string("isdbgrid") ? "sharded" : hello["setName"] != nil ? "replicaSet" : "standalone"
+        let server = Server(topology: topology, version: build?["version"]?.stringValue, setName: hello["setName"]?.stringValue)
         self.server = server
         return server
     }
 
-    public func close() async { await helper.stop() }
+    public func close() async {
+        await client?.close()
+        client = nil
+    }
+
+    private func connected() throws -> MongoClient {
+        guard let client else { throw MongoError(code: 0, message: "Not connected.") }
+        return client
+    }
 
     public func databases() async throws -> [Database] {
-        try await helper.call("listDatabases")
+        let reply = try await connected().run(["listDatabases": .int32(1), "authorizedDatabases": .bool(true)], database: "admin")
+        return (reply["databases"]?.array ?? []).compactMap(\.document)
+            .map { Database(name: $0["name"]?.stringValue ?? "", sizeOnDisk: $0["sizeOnDisk"]?.number) }
+            .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
     }
 
     public func collections(in database: String) async throws -> [Collection] {
-        try await helper.call("listCollections", ["database": .string(database)])
+        let client = try connected()
+        let reply = try await client.run(["listCollections": .int32(1), "nameOnly": .bool(false), "authorizedCollections": .bool(true)], database: database)
+        return try await client.documents(reply, database: database, limit: nil)
+            .map { Collection(name: $0["name"]?.stringValue ?? "", type: $0["type"]?.stringValue) }
+            .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
     }
 
     public func find(_ database: String, _ collection: String, _ query: Query) async throws -> Found {
-        struct Answer: Decodable {
-            struct Document: Decodable { let ejson: String; let shell: String }
-            let documents: [Document]
-            let count: Int?
-            let totalCount: Int?
-            let elapsedMS: Int
+        let started = Date.now
+        let client = try connected()
+        let filter = try MongoShell.document(query.filter)
+        let limit = query.limit > 0 ? query.limit : 20
+        var command: BSON.Document = ["find": .string(collection), "filter": filter, "skip": .int64(Int64(query.skip)),
+                                      "limit": .int64(Int64(limit)), "batchSize": .int64(Int64(limit)), "singleBatch": .bool(true),
+                                      "maxTimeMS": .int64(Int64(query.maxTimeMS))]
+        let projection = try MongoShell.document(query.project)
+        if projection.document?.isEmpty == false { command["projection"] = projection }
+        let sort = try MongoShell.sort(query.sort)
+        if sort.document?.isEmpty == false { command["sort"] = sort }
+        if !query.collation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { command["collation"] = try MongoShell.document(query.collation) }
+        let documents = try await Self.timed(query.maxTimeMS) {
+            try await client.documents(try await client.run(command, database: database), database: database, limit: limit)
         }
-        let answer: Answer = try await helper.call("find", query.params.merging(Self.namespace(database, collection)) { $1 })
-        return Found(documents: answer.documents.map { BSONDocument(ejson: $0.ejson, shell: $0.shell) },
-                     count: answer.count, totalCount: answer.totalCount, elapsedMS: answer.elapsedMS)
+        // How many match without skip and limit, and the collection's total, estimated.
+        let counted = try? await client.run(["aggregate": .string(collection),
+                                             "pipeline": .array([.document(["$match": filter]), .document(["$group": .document(["_id": .int32(1), "n": .document(["$sum": .int32(1)])])])]),
+                                             "cursor": .document([:]), "maxTimeMS": .int64(Int64(query.maxTimeMS))], database: database)
+        let count = counted == nil ? nil : (counted?["cursor"]?.document?["firstBatch"]?.array?.first?.document?["n"]?.int ?? 0)
+        let total = try? await client.run(["count": .string(collection), "maxTimeMS": .int64(Int64(query.maxTimeMS))], database: database)["n"]?.int
+        return Found(documents: documents.map(Self.shown), count: count, totalCount: total, elapsedMS: Self.milliseconds(since: started))
     }
 
     /// The pipeline's first `limit` documents; a pipeline with $out or $merge runs whole.
     public func aggregate(_ database: String, _ collection: String, pipeline: String, limit: Int, maxTimeMS: Int) async throws -> Found {
-        struct Answer: Decodable {
-            struct Document: Decodable { let ejson: String; let shell: String }
-            let documents: [Document]
-            let elapsedMS: Int
+        let started = Date.now
+        let client = try connected()
+        var stages = try MongoShell.pipeline(pipeline)
+        let writes = stages.contains { $0.document?["$out"] != nil || $0.document?["$merge"] != nil }
+        if limit > 0, !writes { stages.append(.document(["$limit": .int64(Int64(limit))])) }
+        let documents = try await Self.timed(maxTimeMS) {
+            let reply = try await client.run(["aggregate": .string(collection), "pipeline": .array(stages), "cursor": .document([:]),
+                                              "maxTimeMS": .int64(Int64(maxTimeMS))], database: database)
+            return try await client.documents(reply, database: database, limit: nil)
         }
-        let params = Self.namespace(database, collection).merging(["pipeline": .string(pipeline), "limit": .number(Double(limit)), "maxTimeMS": .number(Double(maxTimeMS))]) { $1 }
-        let answer: Answer = try await helper.call("aggregate", params)
-        return Found(documents: answer.documents.map { BSONDocument(ejson: $0.ejson, shell: $0.shell) }, count: nil, totalCount: nil, elapsedMS: answer.elapsedMS)
+        return Found(documents: documents.map(Self.shown), count: nil, totalCount: nil, elapsedMS: Self.milliseconds(since: started))
     }
 
     /// One document or an array of them, written as in mongosh. Returns how many went in.
     public func insert(_ database: String, _ collection: String, documents: String) async throws -> Int {
-        struct Answer: Decodable { let inserted: Int }
-        let answer: Answer = try await helper.call("insert", Self.namespace(database, collection).merging(["documents": .string(documents)]) { $1 })
-        return answer.inserted
+        let parsed = try MongoShell.document(documents)
+        let items: [BSON] = parsed.array ?? [parsed]
+        let prepared: [BSON] = items.map { item in
+            guard var document = item.document else { return item }
+            if document["_id"] == nil { document.fields.insert(("_id", .objectId(BSON.newObjectId())), at: 0) }
+            return .document(document)
+        }
+        let reply = try await connected().run(["insert": .string(collection), "documents": .array(prepared), "ordered": .bool(true)], database: database)
+        try Self.checkWrites(reply)
+        return reply["n"]?.int ?? 0
     }
 
     /// Replaces the document with this `_id` (canonical Extended JSON) by `document`. True when one changed.
     public func replace(_ database: String, _ collection: String, id: String, with document: String) async throws -> Bool {
-        struct Answer: Decodable { let matched: Int }
-        let answer: Answer = try await helper.call("replace", Self.namespace(database, collection).merging(["id": .string(id), "document": .string(document)]) { $1 })
-        return answer.matched > 0
+        let replacement = try MongoShell.document(document)
+        if replacement.document?.keys.contains(where: { $0.hasPrefix("$") }) == true {
+            throw MongoError(code: 0, message: "Replacement document must not contain atomic operators")
+        }
+        let reply = try await connected().run(["update": .string(collection), "updates": .array([.document([
+            "q": .document(["_id": try Self.id(id)]), "u": replacement, "multi": .bool(false), "upsert": .bool(false)
+        ])])], database: database)
+        try Self.checkWrites(reply)
+        return (reply["n"]?.int ?? 0) > 0
     }
 
     public func delete(_ database: String, _ collection: String, id: String) async throws -> Bool {
-        struct Answer: Decodable { let deleted: Int }
-        let answer: Answer = try await helper.call("delete", Self.namespace(database, collection).merging(["id": .string(id)]) { $1 })
-        return answer.deleted > 0
+        let reply = try await connected().run(["delete": .string(collection), "deletes": .array([.document([
+            "q": .document(["_id": try Self.id(id)]), "limit": .int32(1)
+        ])])], database: database)
+        try Self.checkWrites(reply)
+        return (reply["n"]?.int ?? 0) > 0
     }
 
     public func indexes(_ database: String, _ collection: String) async throws -> [Index] {
-        try await helper.call("indexes", Self.namespace(database, collection))
+        let client = try connected()
+        let listed: [BSON.Document]
+        do {
+            listed = try await client.documents(try await client.run(["listIndexes": .string(collection)], database: database), database: database, limit: nil)
+        } catch let error as MongoError where error.code == 26 {
+            return []
+        }
+        let usage = (try? await client.documents(try await client.run(["aggregate": .string(collection), "pipeline": .array([.document(["$indexStats": .document([:])])]),
+                                                                       "cursor": .document([:])], database: database), database: database, limit: nil)) ?? []
+        return listed.map { index in
+            let name = index["name"]?.stringValue ?? ""
+            let accesses = usage.first { $0["name"]?.stringValue == name }?["accesses"]?.document
+            let since: String? = if case .date(let ms)? = accesses?["since"] { BSON.isoDate(ms) } else { accesses?["since"]?.stringValue }
+            return Index(name: name, key: (index["key"] ?? .document([:])).shell(), unique: index["unique"]?.boolValue ?? false,
+                         sparse: index["sparse"]?.boolValue ?? false, hidden: index["hidden"]?.boolValue ?? false,
+                         expireAfterSeconds: index["expireAfterSeconds"]?.number, partial: index["partialFilterExpression"]?.shell(),
+                         ops: accesses?["ops"]?.number, since: since)
+        }
     }
 
     public func createIndex(_ database: String, _ collection: String, keys: String, options: String) async throws -> String {
-        struct Answer: Decodable { let name: String }
-        let answer: Answer = try await helper.call("createIndex", Self.namespace(database, collection).merging(["keys": .string(keys), "options": .string(options)]) { $1 })
-        return answer.name
+        let key = try MongoShell.document(keys)
+        var index: BSON.Document = ["key": key]
+        for field in try MongoShell.document(options).document?.fields ?? [] { index[field.key] = field.value }
+        if index["name"] == nil {
+            // The drivers' default name: each field and its direction joined with underscores.
+            index["name"] = .string((key.document?.fields ?? []).map { "\($0.key)_\($0.value.stringValue ?? $0.value.shell())" }.joined(separator: "_"))
+        }
+        _ = try await connected().run(["createIndexes": .string(collection), "indexes": .array([.document(index)])], database: database)
+        return index["name"]?.stringValue ?? ""
     }
 
     public func dropIndex(_ database: String, _ collection: String, name: String) async throws {
-        _ = try await helper.callRaw("dropIndex", Self.namespace(database, collection).merging(["name": .string(name)]) { $1 })
+        _ = try await connected().run(["dropIndexes": .string(collection), "index": .string(name)], database: database)
     }
 
     public func schema(_ database: String, _ collection: String, filter: String, sampleSize: Int) async throws -> Schema {
-        try await helper.call("schema", Self.namespace(database, collection).merging(["filter": .string(filter), "sampleSize": .number(Double(sampleSize))]) { $1 })
+        let started = Date.now
+        let client = try connected()
+        let reply = try await client.run(["find": .string(collection), "filter": try MongoShell.document(filter), "limit": .int64(Int64(sampleSize)),
+                                          "batchSize": .int64(Int64(min(sampleSize, 1000))), "maxTimeMS": .int64(60_000)], database: database)
+        let documents = try await client.documents(reply, database: database, limit: sampleSize)
+        let total = try? await client.run(["count": .string(collection)], database: database)["n"]?.int
+        let indexes = (try? await client.documents(try await client.run(["listIndexes": .string(collection)], database: database), database: database, limit: nil)) ?? []
+        let analysis = MongoSchema.analyze(documents, indexedPaths: Set(indexes.flatMap { $0["key"]?.document?.keys ?? [] }))
+        return Schema(sampledDocuments: documents.count, totalDocuments: total, fields: analysis.fields, suggestions: analysis.suggestions,
+                      elapsedMS: Self.milliseconds(since: started))
     }
 
     public func explain(_ database: String, _ collection: String, _ query: Query) async throws -> Explain {
-        try await helper.call("explain", query.params.merging(Self.namespace(database, collection)) { $1 })
+        let started = Date.now
+        var command: BSON.Document = ["find": .string(collection), "filter": try MongoShell.document(query.filter), "sort": try MongoShell.sort(query.sort),
+                                      "projection": try MongoShell.document(query.project), "skip": .int64(Int64(query.skip)), "limit": .int64(Int64(query.limit))]
+        if !query.collation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { command["collation"] = try MongoShell.document(query.collation) }
+        let raw = try await connected().run(["explain": .document(command), "verbosity": .string("executionStats")], database: database)
+        return MongoExplain.summarize(raw, elapsedMS: Self.milliseconds(since: started))
     }
 
     /// Drops a whole database. The page asks first; tests clean up with it.
     public func dropDatabase(_ database: String) async throws {
-        _ = try await helper.callRaw("dropDatabase", ["database": .string(database)])
+        _ = try await connected().run(["dropDatabase": .int32(1)], database: database)
     }
 
-    private static func namespace(_ database: String, _ collection: String) -> [String: HelperValue] {
-        ["database": .string(database), "collection": .string(collection)]
+    // MARK: -
+
+    static func shown(_ document: BSON.Document) -> BSONDocument {
+        BSONDocument(ejson: document.canonicalEJSON, shell: document.shell())
     }
+
+    /// The filter's `_id`, sent back as the page got it: canonical Extended JSON.
+    static func id(_ text: String) throws -> BSON {
+        guard let id = BSON.fromEJSON(text) else { throw MongoError(code: 0, message: "The document's _id isn't readable.") }
+        return id
+    }
+
+    static func checkWrites(_ reply: BSON.Document) throws {
+        if let first = reply["writeErrors"]?.array?.first?.document {
+            throw MongoError(code: first["code"]?.int ?? 0, message: first["errmsg"]?.stringValue ?? "The write failed.")
+        }
+        if let concern = reply["writeConcernError"]?.document {
+            throw MongoError(code: concern["code"]?.int ?? 0, message: concern["errmsg"]?.stringValue ?? "The write concern failed.")
+        }
+    }
+
+    /// A query stopped by the server's time limit says so in the page's words.
+    static func timed<T: Sendable>(_ maxTimeMS: Int, _ body: () async throws -> T) async throws -> T {
+        do {
+            return try await body()
+        } catch let error as MongoError where error.code == 50 {
+            throw MongoError(code: 50, message: "The query took longer than Max Time MS (\(maxTimeMS) ms).")
+        }
+    }
+
+    static func milliseconds(since start: Date) -> Int { Int(Date.now.timeIntervalSince(start) * 1000) }
 }
 
 /// A number or a text, as a schema's minimum and maximum come.

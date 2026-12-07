@@ -26,12 +26,8 @@ final class MongoBrowser {
 
     func connect() async {
         state = .connecting
-        guard let script = Bundle.main.url(forResource: "mongo-helper", withExtension: "js") else {
-            state = .failed(String(localized: "The MongoDB helper is missing from the app."))
-            return
-        }
         do {
-            let session = try MongoSession(helper: script)
+            let session = MongoSession()
             self.session = session
             let server = try await session.connect(connection.uri)
             let found = try await session.databases()
