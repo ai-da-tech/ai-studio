@@ -811,10 +811,20 @@ extension LiveEditorDebugTests {
         let (conditions, logPoints, setVariable) = (await session.supportsConditions, await session.supportsLogPoints, await session.supportsSetVariable)
         #expect(conditions && logPoints && setVariable)
 
+        // `print('total', total)` arrives in pieces and a logpoint's line (one whole event) can land between them,
+        // so the logpoints' lines are kept apart from the program's own output.
         var output = ""
+        var stdout = ""
+        func take(_ event: DAPEvent) {
+            guard event.name == "output" else { return }
+            let text = event.body["output"]?.stringValue ?? ""
+            if text.hasPrefix("step ") { output += text } else { stdout += text }
+        }
+        /// The program printed its whole `total` line.
+        var printedTotal: Bool { stdout.range(of: "total").map { stdout[$0.upperBound...].contains("\n") } ?? false }
         func nextStop() async -> (thread: Int, reason: String)? {
             for await event in session.events {
-                if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+                take(event)
                 if event.name == "stopped" { return (event.body["threadId"]?.intValue ?? 1, event.body["reason"]?.stringValue ?? "") }
                 if event.name == "terminated" { return nil }
             }
@@ -837,16 +847,16 @@ extension LiveEditorDebugTests {
         // The program's last output can come after `terminated`: read on until it does, three seconds at most.
         var ended = false
         for await event in session.events {
-            if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+            take(event)
             if event.name == "terminated", !ended {
                 ended = true
                 Task { try? await Task.sleep(for: .seconds(3)); await session.stop() }
             }
-            if ended && output.contains("total") { break }
+            if ended && printedTotal { break }
         }
         await session.stop()
         // 0+2+4+100+8: the changed value counted; the logpoint printed each step without stopping.
-        #expect(output.contains("total 114"), "\(output)")
+        #expect(stdout.contains("total 114"), "\(stdout)")
         #expect(output.contains("step 0") && output.contains("step 4"), "\(output)")
     }
 }
