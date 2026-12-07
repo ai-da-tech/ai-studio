@@ -165,6 +165,8 @@ struct ProjectView: View {
         }
         .task(id: project.id) {
             try? await Task.sleep(for: .milliseconds(500))
+            // The DEBUG flags below want the project's folders; a project of several repositories finds them later.
+            for _ in 0..<40 where fileRoots.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
             if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.string(forKey: "StudioMode") == nil, !UserDefaults.standard.bool(forKey: "StudioGit") { taskID = workspace.tasks.first(where: { $0.assignee == "lead" })?.id }
             // `-StudioTerminal YES` opens the Terminal tab with a shell; `-StudioTerminals <n>` with n shells of the
             // offered kinds.
@@ -188,6 +190,17 @@ struct ProjectView: View {
             }
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = fileRoots.first {
                 treeSelection = root.appending(path: path)
+                // `-StudioEntry run|debug:<line>` does what the gutter's menu at that line does, once the file is open.
+                if let spec = UserDefaults.standard.string(forKey: "StudioEntry"), let colon = spec.firstIndex(of: ":"), let line = Int(spec[spec.index(after: colon)...]) {
+                    let url = root.appending(path: path)
+                    let kind = String(spec[..<colon])
+                    Task {
+                        try? await Task.sleep(for: .seconds(3))
+                        let text = files.buffer(url)?.text ?? ""
+                        guard let entry = EntryPoints.find(fileName: url.lastPathComponent, text: text).first(where: { $0.line == line }) else { return }
+                        entryActions(url, entry).first { "\($0.kind)" == kind }?.perform()
+                    }
+                }
                 // `-StudioDemoBreakpoints YES` marks lines 3–6 of that file with each kind of breakpoint.
                 if UserDefaults.standard.bool(forKey: "StudioDemoBreakpoints") {
                     let file = root.appending(path: path).path(percentEncoded: false)

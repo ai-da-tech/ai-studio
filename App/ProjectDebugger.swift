@@ -446,6 +446,8 @@ final class DebugRun: Identifiable {
     }
 
     let id = UUID()
+    /// The status the program exited with, as the adapter told it.
+    private var exitStatus: Int?
     let configuration: DebugConfiguration?
     let name: String
     private(set) var state = State.starting
@@ -550,9 +552,15 @@ final class DebugRun: Identifiable {
         case "terminated", "exited":
             if event.name == "exited", let code = event.body["exitCode"]?.intValue {
                 append(String(localized: "The program exited with status \(code).") + "\n")
+                exitStatus = code
             }
             if event.name == "terminated" {
-                state = .ended
+                // A program that ended with an error shows so in red, not as a plain end.
+                if let code = exitStatus, code != 0 {
+                    state = .failed(String(localized: "Exited with status \(code)"))
+                } else {
+                    state = .ended
+                }
                 isFlutterApp = false
                 devTools?.terminate()
                 devTools = nil
@@ -766,7 +774,8 @@ final class DebugRun: Identifiable {
     }
 
     private func append(_ text: String) {
-        console += text
+        // Programs colour their logs for a terminal; the console shows text, so the escape codes go.
+        console += text.contains("\u{1B}") ? text.replacing(/\x1B\[[0-9;?]*[ -\/]*[@-~]|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)/, with: "") : text
         if console.utf8.count > 500_000 { console = String(console.suffix(250_000)) }
     }
 }

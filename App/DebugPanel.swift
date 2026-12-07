@@ -131,7 +131,8 @@ private struct DebugToolbar: View {
                 .onTapGesture { debugger.show(session) }
             }
             Spacer(minLength: 8)
-            Text(verbatim: stateText).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            if run.state == .starting { ProgressView().controlSize(.mini) }
+            Text(verbatim: stateText).font(.caption).foregroundStyle(stateStyle).lineLimit(1)
             if !run.exceptionFilters.isEmpty {
                 Menu {
                     ForEach(run.exceptionFilters) { filter in
@@ -189,7 +190,16 @@ private struct DebugToolbar: View {
         case .running: String(localized: "Running")
         case .stopped(let reason): reason.isEmpty ? String(localized: "Paused") : String(localized: "Paused: \(reason)")
         case .ended: String(localized: "Ended")
-        case .failed: String(localized: "Failed")
+        case .failed(let message): message.count < 60 && !message.contains("\n") ? message : String(localized: "Failed")
+        }
+    }
+
+    /// Green while it starts, red when it failed or exited with an error.
+    private var stateStyle: AnyShapeStyle {
+        switch run.state {
+        case .starting: AnyShapeStyle(StudioColor.success)
+        case .failed: AnyShapeStyle(StudioColor.failure)
+        default: AnyShapeStyle(.secondary)
         }
     }
 

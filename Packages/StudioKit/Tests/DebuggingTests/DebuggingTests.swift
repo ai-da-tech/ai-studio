@@ -195,6 +195,16 @@ import Testing
         #expect(configuration.arguments["args"]?.arrayValue?.count == 3)
         #expect(try DebugAdapters.start(for: configuration, onMac: true) == .server(command: "dlv dap --listen=127.0.0.1:0"))
     }
+
+    /// A Go program is debugged from its module root, where Run starts it too and where it finds its config.
+    @Test func goMainRunsFromTheModuleRoot() throws {
+        let entry = EntryPoint(line: 20, kind: .main, name: "main", language: .go)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: "/w/svc/cmd/server", file: "main.go"))
+        #expect(configuration.arguments["program"] == .string("/w/svc/cmd/server"))
+        #expect(configuration.prepare?.contains("go env GOMOD") == true)
+        let filled = configuration.filled(fromPrepared: "@ai-studio:root=/w/svc\n")
+        #expect(filled.arguments["cwd"] == .string("/w/svc"))
+    }
 }
 
 /// t.project's way, over SSH: a Go service in a container on `DOCKER_SSH_LIVE_HOST` runs under headless dlv

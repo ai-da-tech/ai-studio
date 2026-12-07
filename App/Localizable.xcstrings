@@ -24341,6 +24341,16 @@
           }
         }
       }
+    },
+    "Exited with status %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершилась с кодом %lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

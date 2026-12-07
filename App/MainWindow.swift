@@ -239,10 +239,12 @@ struct MainWindow: View {
         // `-StudioSelectProject YES` opens its page.
         .task {
             let defaults = UserDefaults.standard
-            guard defaults.bool(forKey: "StudioEditProject") || defaults.bool(forKey: "StudioSelectProject") else { return }
+            guard defaults.bool(forKey: "StudioEditProject") || defaults.string(forKey: "StudioSelectProject") != nil else { return }
             try? await Task.sleep(for: .seconds(1))
             let wanted = defaults.string(forKey: "StudioDemoSSH") != nil ? projects.projects.first { $0.environment.kind == .ssh }
-                : defaults.string(forKey: "StudioAddProject") != nil ? projects.projects.last : nil
+                : defaults.string(forKey: "StudioAddProject") != nil ? projects.projects.last
+                // `-StudioSelectProject <name>` opens that project's page instead.
+                : projects.projects.first { $0.name == defaults.string(forKey: "StudioSelectProject") }
             if let first = wanted ?? projects.projects.first {
                 selection = .project(first.id)
                 if defaults.bool(forKey: "StudioEditProject") { editedProject = first }

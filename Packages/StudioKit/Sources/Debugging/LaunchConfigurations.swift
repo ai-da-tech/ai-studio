@@ -110,7 +110,15 @@ extension DebugConfiguration {
         let fields: [String: JSONValue]
         switch (entry.language, entry.kind) {
         case (.go, .main):
-            fields = ["type": .string("go"), "request": .string("launch"), "mode": .string("debug"), "program": .string(folder)]
+            // From the module root — the nearest go.mod's folder — as Run starts it: a service reads its config and
+            // data by paths from there.
+            let name = "Debug " + entry.title
+            return DebugConfiguration(
+                name: name, type: "go", request: "launch",
+                arguments: .object(["name": .string(name), "type": .string("go"), "request": .string("launch"), "mode": .string("debug"),
+                                    "program": .string(folder), "cwd": .string("${prepared:root}")]),
+                workspace: folder, prepare: "mod=$(go env GOMOD); case \"$mod\" in ''|/dev/null) root=$(pwd) ;; *) root=$(dirname \"$mod\") ;; esac; echo \"@ai-studio:root=$root\""
+            )
         case (.go, .test):
             fields = ["type": .string("go"), "request": .string("launch"), "mode": .string("test"), "program": .string(folder),
                       "args": .array([.string("-test.run"), .string("^\(entry.name)$"), .string("-test.v")])]
