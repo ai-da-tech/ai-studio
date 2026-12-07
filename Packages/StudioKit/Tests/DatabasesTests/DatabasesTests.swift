@@ -111,12 +111,17 @@ func postgresWorksThroughTheHelper() async throws {
     await session.close()
 }
 
-/// `STUDIO_REDIS_LIVE` is a Redis server as `host:port`; keys under a scratch prefix are made and deleted here.
+/// `STUDIO_REDIS_LIVE` is a Redis server as `host:port`, or `host:port:password`; keys under a scratch prefix are made and deleted here.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_REDIS_LIVE"] != nil))
-func redisWorksThroughTheHelper() async throws {
+func redisWorksOverItsOwnProtocol() async throws {
     let parts = ProcessInfo.processInfo.environment["STUDIO_REDIS_LIVE"]!.split(separator: ":").map(String.init)
-    let session = try RedisSession(helper: sqlHelper)
-    #expect(try await session.connect(SQLConnection(engine: .redis, host: parts[0], port: Int(parts[1]))).hasPrefix("Redis"))
+    let session = RedisSession()
+    let password = parts.count > 2 ? parts[2] : ""
+    if !password.isEmpty {
+        let refused = RedisSession()
+        await #expect(throws: RedisError.self) { try await refused.connect(SQLConnection(engine: .redis, host: parts[0], port: Int(parts[1]), password: "wrong")) }
+    }
+    #expect(try await session.connect(SQLConnection(engine: .redis, host: parts[0], port: Int(parts[1]), database: "3", password: password)).hasPrefix("Redis"))
     let prefix = "ai-studio-test-\(UUID().uuidString.prefix(6))"
     #expect(try await session.command("HSET \(prefix):h a 1 b \"two words\"") == "(integer) 2")
     _ = try await session.command("ZADD \(prefix):z 2 bob 1 ann")
@@ -133,8 +138,30 @@ func redisWorksThroughTheHelper() async throws {
     #expect(try await session.value(of: "\(prefix):h").pairs?.first { $0[0] == "b" }?[1] == "two words")
     #expect(try await session.value(of: "\(prefix):z").pairs == [["ann", "1"], ["bob", "2"]])
     #expect(try await session.value(of: "\(prefix):s").text == "hello")
-    _ = try await session.command("DEL \(prefix):h \(prefix):z \(prefix):s")
+    _ = try await session.command("RPUSH \(prefix):l x y")
+    _ = try await session.command("XADD \(prefix):x * name ann")
+    #expect(try await session.value(of: "\(prefix):l").items == ["x", "y"])
+    #expect(try await session.value(of: "\(prefix):x").pairs?.first?[1] == #"{"name":"ann"}"#)
+    #expect(try await session.command("LRANGE \(prefix):l 0 -1") == "1) \"x\"\n2) \"y\"")
+    #expect(try await session.command("SET \(prefix):q 'it\\'s'") == "OK")
+    #expect(try await session.command("GET \(prefix):q") == "\"it's\"")
+    #expect(try await session.command("GET \(prefix):none") == "(nil)")
+    await #expect(throws: RedisError.self) { try await session.command("NOSUCHCOMMAND") }
+    async let one = session.value(of: "\(prefix):s")
+    async let two = session.value(of: "\(prefix):h")
+    #expect(try await (one.text, two.type) == ("hello", "hash"))
+    #expect(try await session.info().keys > 0)
+    _ = try await session.command("DEL \(prefix):h \(prefix):z \(prefix):s \(prefix):l \(prefix):x \(prefix):q")
     await session.close()
+}
+
+@Test func redisRepliesPrintAsRedisCLIPrintsThem() {
+    #expect(RESP.split(#"SET k "two words\n" 'it\'s' plain"#) == ["SET", "k", "two words\n", "it's", "plain"])
+    #expect(RESP.encode(["GET", "ключ"]) == Data("*2\r\n$3\r\nGET\r\n$8\r\nключ\r\n".utf8))
+    let nested = RedisReply.array([.bulk(Data("a".utf8)), .array([.integer(1), .null]), .map([.init(key: .bulk(Data("k".utf8)), value: .double("1.5"))])])
+    #expect(RESP.format(nested) == "1) \"a\"\n2) 1) (integer) 1\n   2) (nil)\n3) 1# \"k\" => (double) 1.5")
+    #expect(RESP.format(.bulk(Data([0x66, 0xFF, 0x22]))) == #""f\xff\"""#)
+    #expect(RESP.format(.array([])) == "(empty array)")
 }
 
 @Test func connectionsComeFromTheServersEnvironment() throws {

@@ -43,12 +43,8 @@ final class RedisBrowser {
 
     func connect() async {
         state = .connecting
-        guard let script = Bundle.main.url(forResource: "sql-helper", withExtension: "js") else {
-            state = .failed(String(localized: "The database helper is missing from the app."))
-            return
-        }
         do {
-            let session = try RedisSession(helper: script)
+            let session = RedisSession()
             self.session = session
             let version = try await session.connect(entry.connection)
             info = try? await session.info()
