@@ -20759,6 +20759,46 @@
           }
         }
       }
+    },
+    "Connecting to %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключение к %@…"
+          }
+        }
+      }
+    },
+    "%@ didn't answer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не отвечает"
+          }
+        }
+      }
+    },
+    "If the cluster is reached through a VPN, connect it first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если кластер доступен через VPN, сначала подключите VPN."
+          }
+        }
+      }
+    },
+    "Connect Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключиться снова"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

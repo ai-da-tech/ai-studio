@@ -223,7 +223,7 @@ struct ServersPage: View {
                     .tag(server.name)
                 }
             }
-            .listStyle(.sidebar)
+            .innerSidebar()
             .overlay {
                 if servers.isEmpty {
                     note("No servers yet: hosts of ~/.ssh/config and projects on SSH hosts show here.")

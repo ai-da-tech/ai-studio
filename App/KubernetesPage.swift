@@ -264,8 +264,32 @@ struct KubernetesPage: View {
                     Group {
                         if let selection = model.selection, let cluster = model.cluster(selection.context),
                            let kind = KubeKind.all.first(where: { $0.id == selection.kind }) {
-                            KubeListPage(cluster: cluster, state: cluster.list(kind))
-                                .id(selection)
+                            switch cluster.state {
+                            case .connected:
+                                KubeListPage(cluster: cluster, state: cluster.list(kind))
+                                    .id(selection)
+                            case .connecting:
+                                VStack(spacing: 8) {
+                                    ProgressView().controlSize(.small)
+                                    Text("Connecting to \(cluster.context.name)…").foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            case .failed(let message):
+                                // Said where the list would be, not only in the sidebar's small print.
+                                VStack(spacing: 10) {
+                                    Image(systemName: "exclamationmark.triangle").font(.title).foregroundStyle(StudioColor.failure)
+                                    Text("\(cluster.context.name) didn't answer").font(.headline)
+                                    Text(verbatim: message)
+                                        .font(.callout)
+                                        .foregroundStyle(.secondary)
+                                        .multilineTextAlignment(.center)
+                                        .textSelection(.enabled)
+                                        .frame(maxWidth: 460)
+                                    note("If the cluster is reached through a VPN, connect it first.")
+                                    Button("Connect Again") { Task { await cluster.reconnect() } }
+                                }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            }
                         } else {
                             note("Choose a cluster and a kind on the left.")
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -353,7 +377,7 @@ struct KubernetesPage: View {
                 Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure)
             }
         }
-        .listStyle(.sidebar)
+        .innerSidebar()
     }
 }
 

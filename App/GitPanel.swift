@@ -296,7 +296,7 @@ struct GitPanel: View {
                 }
             }
         }
-        .listStyle(.sidebar)
+        .innerSidebar()
         .contextMenu(forSelectionType: Place.self) { places in
             if let place = places.first, places.count == 1 { menu(for: place) }
         } primaryAction: { places in

@@ -405,7 +405,7 @@ struct DatabasesPage: View {
             }
             failures
         }
-        .listStyle(.sidebar)
+        .innerSidebar()
         .onChange(of: model.selection) { _, item in
             // A table: its first rows in the console.
             if case .table(let server, let name) = item, let database = servers.first(where: { $0.name == server }) {
