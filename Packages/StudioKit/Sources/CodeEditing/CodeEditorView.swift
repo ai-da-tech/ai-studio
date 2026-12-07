@@ -67,6 +67,7 @@ public struct CodeEditorView: View {
                 )
             ),
             state: $state,
+            highlightProviders: coordinators.highlighters(for: url),
             coordinators: coordinators.for(marks: marks, language: language),
             completionDelegate: language,
             jumpToDefinitionDelegate: language
@@ -94,6 +95,14 @@ public struct CodeEditorView: View {
 private final class Coordinators {
     private var marks: DebugMarksCoordinator?
     private var language: EditorLanguageCoordinator?
+    private var vue: VueHighlightProvider?
+
+    /// Vue's own highlighter for a `.vue` file; CodeEdit's tree-sitter for the rest.
+    func highlighters(for url: URL) -> [any HighlightProviding]? {
+        guard url.pathExtension.lowercased() == "vue" else { return nil }
+        if vue == nil { vue = VueHighlightProvider() }
+        return vue.map { [$0] }
+    }
 
     func `for`(marks: DebugMarks?, language: EditorLanguage?) -> [any TextViewCoordinator] {
         if self.marks?.marks !== marks { self.marks = marks.map(DebugMarksCoordinator.init) }

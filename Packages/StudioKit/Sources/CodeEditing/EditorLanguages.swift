@@ -23,6 +23,8 @@ public enum EditorLanguages {
         case "jsonc", "json5", "arb", "xcstrings", "code-workspace": return .json
         case "csx": return .cSharp
         case "yml", "yaml": return .yaml
+        // Vue is highlighted by its own grammar (VueSyntax); HTML's comments and tag pairs suit it otherwise.
+        case "vue": return .html
         default: break
         }
         // CodeEdit reads a shebang or a modeline from the file's start when the name says nothing.

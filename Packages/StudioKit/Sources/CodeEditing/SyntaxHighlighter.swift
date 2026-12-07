@@ -24,10 +24,15 @@ public enum SyntaxHighlighter {
         var result = Array(repeating: [SyntaxRun](), count: starts.count)
         guard text.utf16.count <= limit else { return result }
         let language = EditorLanguages.detect(url: url, text: text)
-        guard let grammar = language.language, let query = TreeSitterModel.shared.query(for: language.id) else { return result }
-        let parser = Parser()
-        guard (try? parser.setLanguage(grammar)) != nil, let tree = parser.parse(text) else { return result }
-        let highlights = query.execute(in: tree).resolve(with: .init(string: text)).highlights()
+        let highlights: [(range: NSRange, name: String)]
+        if url.pathExtension.lowercased() == "vue" {
+            highlights = VueSyntax.highlights(in: text).map { ($0.range, $0.capture) }
+        } else {
+            guard let grammar = language.language, let query = TreeSitterModel.shared.query(for: language.id) else { return result }
+            let parser = Parser()
+            guard (try? parser.setLanguage(grammar)) != nil, let tree = parser.parse(text) else { return result }
+            highlights = query.execute(in: tree).resolve(with: .init(string: text)).highlights().map { ($0.range, $0.name) }
+        }
         for highlight in highlights {
             guard let kind = kind(of: highlight.name) else { continue }
             var location = highlight.range.location
