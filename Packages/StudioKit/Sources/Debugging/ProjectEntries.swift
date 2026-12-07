@@ -76,7 +76,56 @@ public enum ProjectEntries {
             }
         }
         configurations += packageScripts(in: runs)
+        if host is LocalHost { configurations += await browserApps(in: runs, on: host) }
         return configurations
+    }
+
+    /// A web front end — React, Vue, Angular, Svelte… under Vite, Next.js, Nuxt, Create React App, the Angular or
+    /// Vue CLI — debugged in Chrome as VS Code's JavaScript debugger does: its dev server is started and kept for
+    /// the session, and Chrome opens at the address the server prints, with breakpoints in the project's sources.
+    static func browserApps(in runs: [RunConfiguration], on host: any ProjectHost) async -> [DebugConfiguration] {
+        var found: [DebugConfiguration] = []
+        var seen = Set<String>()
+        for run in runs where run.source == .npm {
+            guard let step = run.steps.last, seen.insert(step.folder).inserted,
+                  let data = try? await host.read((step.folder as NSString).appendingPathComponent("package.json")) else { continue }
+            let manager = step.command.split(separator: " ").first.map(String.init) ?? "npm"
+            if let configuration = browserApp(packageJSON: data, folder: step.folder, place: run.place, manager: manager) { found.append(configuration) }
+        }
+        return found
+    }
+
+    /// The configuration for one package, nil when it isn't a web front end with a dev script.
+    static func browserApp(packageJSON data: Data, folder: String, place: String, manager: String) -> DebugConfiguration? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let scripts = object["scripts"] as? [String: Any] else { return nil }
+        let dependencies = ((object["dependencies"] as? [String: Any]) ?? [:]).merging((object["devDependencies"] as? [String: Any]) ?? [:]) { $1 }
+        let frameworks: [(package: String, title: String)] = [
+            ("next", "Next.js"), ("nuxt", "Nuxt"), ("@angular/cli", "Angular"), ("@vue/cli-service", "Vue CLI"),
+            ("react-scripts", "Create React App"), ("@sveltejs/kit", "SvelteKit"), ("vite", "Vite"),
+        ]
+        guard let framework = frameworks.first(where: { dependencies[$0.package] != nil }),
+              let script = ["dev", "start", "serve"].first(where: { scripts[$0] != nil }) else { return nil }
+        let name = "Chrome: " + (place.isEmpty ? script : "\(place)/\(script)") + " (\(framework.title))"
+        return DebugConfiguration(
+            name: name, type: "pwa-chrome", request: "launch",
+            arguments: .object(["name": .string(name), "type": .string("pwa-chrome"), "request": .string("launch"),
+                                "url": .string("${prepared:url}"), "webRoot": .string(folder), "cwd": .string(folder)]),
+            workspace: folder, background: devServer(manager: manager, script: script)
+        )
+    }
+
+    /// Runs the dev script and, at the first local address it prints (colours taken out, 0.0.0.0 as localhost),
+    /// says it's ready with that address.
+    static func devServer(manager: String, script: String) -> String {
+        [
+            "BROWSER=none \(manager) run \(script) 2>&1 | while IFS= read -r line; do",
+            "printf '%s\\n' \"$line\";",
+            "if [ -z \"$url\" ]; then",
+            "url=$(printf '%s' \"$line\" | tr -d '\\033' | sed -E 's/\\[[0-9;]*m//g' | grep -oE 'https?://(localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1\\]):[0-9]+(/[A-Za-z0-9._~/%-]*)?' | head -1 | sed 's#0\\.0\\.0\\.0#localhost#');",
+            "if [ -n \"$url\" ]; then echo \"@ai-studio:url=$url\"; echo '@ai-studio:ready'; fi;",
+            "fi; done",
+        ].joined(separator: " ")
     }
 
     /// The package scripts worth debugging — `start`, `dev`, `serve`, `test` — under VS Code's JavaScript debugger,

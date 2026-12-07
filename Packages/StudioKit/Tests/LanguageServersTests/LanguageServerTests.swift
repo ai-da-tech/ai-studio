@@ -22,6 +22,17 @@ import Testing
         #expect(LanguageServerSpec.forFile("lib.rs")?.spec.id == "rust")
         #expect(LanguageServerSpec.forFile("notes.md") == nil)
     }
+
+    @Test func vueAndAngularStandBesideTypeScript() {
+        #expect(LanguageServerSpec.forFile("App.vue")?.spec.id == "vue")
+        #expect(LanguageServerSpec.companions(for: "App.vue").map(\.id) == ["typescript"])
+        #expect(LanguageServerSpec.forFile("app.component.ts")?.spec.id == "typescript")
+        #expect(LanguageServerSpec.companions(for: "app.component.ts").map(\.id) == ["angular"])
+        // An .html file is Angular's alone, and only inside an Angular workspace.
+        let html = LanguageServerSpec.forFile("app.component.html")
+        #expect(html?.spec.id == "angular" && html?.spec.needsRoot == true)
+        #expect(LanguageServerSpec.companions(for: "App.tsx").isEmpty)
+    }
 }
 
 /// Real language servers on this Mac, where they are installed.
@@ -326,4 +337,102 @@ extension LiveSandboxLanguageServerTests {
         #expect(items.contains { $0.message.contains("unused") && $0.source?.lowercased().contains("eslint") == true }, "\(items) \(log)")
         await server.stop()
     }
+
+    /// A Vue single-file component: TypeScript (with the Vue plugin) finds the script's error, the Vue server
+    /// completes in the template, asking tsserver through the relay as the editor passes it on.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"] != nil), .timeLimit(.minutes(15)))
+    func vueInTheSandbox() async throws {
+        let host = SandboxHost(name: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"]!)
+        let folder = "/tmp/ais-lsp/vue"
+        _ = try await host.run("rm -rf \(folder) && mkdir -p \(folder)", in: "/tmp", timeout: .seconds(30))
+        try await host.write(Data("{\"name\": \"probe\", \"private\": true, \"type\": \"module\", \"dependencies\": {\"vue\": \"^3\"}}\n".utf8), to: folder + "/package.json")
+        try await host.write(Data("{\"compilerOptions\": {\"strict\": true, \"module\": \"esnext\", \"moduleResolution\": \"bundler\", \"jsx\": \"preserve\"}, \"include\": [\"*.vue\", \"*.ts\"]}\n".utf8), to: folder + "/tsconfig.json")
+        let vue = try #require(LanguageServerSpec.forFile("App.vue")).spec
+        let installed = try await host.run((vue.install ?? "") + " >/dev/null 2>&1; npm install --silent --no-audit --no-fund 2>&1 | tail -3; command -v vue-language-server", in: folder, timeout: .seconds(900))
+        #expect(installed.output.contains("vue-language-server"), "\(installed.output)")
+        let text = "<script setup lang=\"ts\">\nconst text = 'a'\nconst count: number = 'x'\n</script>\n\n<template>\n  <div>{{ text. }}</div>\n</template>\n"
+        let path = folder + "/App.vue"
+        try await host.write(Data(text.utf8), to: path)
+        let typescript = try #require(LanguageServerSpec.companions(for: "App.vue").first)
+        let tsserver = try await LanguageServer.start(typescript, root: folder, on: host)
+        let server = try await LanguageServer.start(vue, root: folder, on: host)
+        let relayed = Counter()
+        await server.onTSServerRequest { command, arguments in
+            await relayed.add()
+            guard let answer = try? await tsserver.execute("typescript.tsserverRequest", [.string(command), arguments]) else { return nil }
+            return answer["body"] ?? answer
+        }
+        let errors = Task {
+            for await published in tsserver.diagnostics where published.path == path && published.items.contains(where: { $0.severity == .error }) { return published.items }
+            return []
+        }
+        await tsserver.open(path, languageID: "vue", text: text)
+        await server.open(path, languageID: "vue", text: text)
+        let found = try await withThrowingTaskGroup(of: [LSPDiagnostic].self) { group in
+            group.addTask { await errors.value }
+            group.addTask { try await Task.sleep(for: .seconds(180)); return [] }
+            let first = try await group.next() ?? []
+            group.cancelAll()
+            return first
+        }
+        let tsLog = await tsserver.log.suffix(600)
+        #expect(found.contains { $0.range.start.line == 2 }, "\(found) \(tsLog)")
+        var labels: [String] = []
+        for _ in 0..<20 {
+            let here = LSPPosition(line: 6, character: 15)
+            labels = ((try? await server.completion(path, at: here)) ?? []).map(\.label) + ((try? await tsserver.completion(path, at: here)) ?? []).map(\.label)
+            if labels.contains("length") { break }
+            try await Task.sleep(for: .seconds(3))
+        }
+        let vueLog = await server.log.suffix(600)
+        #expect(labels.contains("length"), "\(labels.prefix(20)) \(vueLog)")
+        #expect(await relayed.value > 0, "the Vue server asked tsserver nothing")
+        await server.stop()
+        await tsserver.stop()
+    }
+
+    /// An Angular component beside TypeScript: the template's unknown property is an error, and its fields complete.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"] != nil), .timeLimit(.minutes(15)))
+    func angularInTheSandbox() async throws {
+        let host = SandboxHost(name: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"]!)
+        let folder = "/tmp/ais-lsp/angular"
+        _ = try await host.run("rm -rf \(folder) && mkdir -p \(folder)", in: "/tmp", timeout: .seconds(30))
+        try await host.write(Data("{\"name\": \"probe\", \"private\": true}\n".utf8), to: folder + "/package.json")
+        try await host.write(Data("{\"version\": 1, \"projects\": {}}\n".utf8), to: folder + "/angular.json")
+        try await host.write(Data("{\"compilerOptions\": {\"strict\": true, \"experimentalDecorators\": true, \"module\": \"es2022\", \"target\": \"es2022\", \"moduleResolution\": \"bundler\"}, \"angularCompilerOptions\": {\"strictTemplates\": true}, \"files\": [\"app.component.ts\"]}\n".utf8), to: folder + "/tsconfig.json")
+        let angular = try #require(LanguageServerSpec.companions(for: "app.component.ts").first)
+        let installed = try await host.run((angular.install ?? "") + " >/dev/null 2>&1; npm install --silent --no-audit --no-fund @angular/core @angular/common rxjs typescript 2>&1 | tail -3; command -v ngserver", in: folder, timeout: .seconds(900))
+        #expect(installed.output.contains("ngserver"), "\(installed.output)")
+        let text = "import { Component } from '@angular/core';\n\n@Component({\n  selector: 'app-root',\n  template: `<p>{{ title }} {{ missing }}</p>`,\n})\nexport class AppComponent {\n  title = 'probe';\n}\n"
+        let path = folder + "/app.component.ts"
+        try await host.write(Data(text.utf8), to: path)
+        let server = try await LanguageServer.start(angular, root: folder, on: host)
+        let errors = Task {
+            for await published in server.diagnostics where published.path == path && !published.items.isEmpty { return published.items }
+            return []
+        }
+        await server.open(path, languageID: "typescript", text: text)
+        let found = try await withThrowingTaskGroup(of: [LSPDiagnostic].self) { group in
+            group.addTask { await errors.value }
+            group.addTask { try await Task.sleep(for: .seconds(240)); return [] }
+            let first = try await group.next() ?? []
+            group.cancelAll()
+            return first
+        }
+        let log = await server.log.suffix(800)
+        #expect(found.contains { $0.message.contains("missing") }, "\(found) \(log)")
+        var labels: [String] = []
+        for _ in 0..<20 {
+            labels = ((try? await server.completion(path, at: LSPPosition(line: 4, character: 19))) ?? []).map(\.label)
+            if labels.contains("title") { break }
+            try await Task.sleep(for: .seconds(3))
+        }
+        #expect(labels.contains("title"), "\(labels.prefix(20))")
+        await server.stop()
+    }
+}
+
+private actor Counter {
+    private(set) var value = 0
+    func add() { value += 1 }
 }

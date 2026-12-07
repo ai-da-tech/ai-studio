@@ -22,8 +22,11 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
     public var settings: JSONValue? = nil
     /// A script that starts the server, in place of trying `commands`: one that fetches it first, as JDT LS.
     public var launch: String? = nil
-    /// `initializationOptions` of `initialize`.
+    /// `initializationOptions` of `initialize`; `${npmRoot}` is where the host's npm keeps global packages.
     public var initializationOptions: JSONValue? = nil
+    /// Starts only inside a project with one of `roots`, as Angular's beside TypeScript; without, the file has
+    /// no such server.
+    public var needsRoot = false
 
     public static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
     public func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -53,11 +56,33 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
                                    "showDocumentation": .object(["enable": .bool(true)]),
                                ]),
                            ])),
+        // Vue's server keeps a single-file component's template and styles; its script is TypeScript's, through
+        // the Vue plugin of tsserver, and what the Vue server asks tsserver goes through AI Studio.
+        LanguageServerSpec(id: "vue", title: "Vue", languages: ["vue": "vue"], roots: ["package.json"],
+                           commands: ["vue-language-server --stdio"],
+                           install: "npm install -g @vue/language-server @vue/typescript-plugin typescript@6 typescript-language-server"),
         LanguageServerSpec(id: "typescript", title: "TypeScript and JavaScript",
                            languages: ["ts": "typescript", "mts": "typescript", "cts": "typescript", "tsx": "typescriptreact",
-                                       "js": "javascript", "mjs": "javascript", "cjs": "javascript", "jsx": "javascriptreact"],
+                                       "js": "javascript", "mjs": "javascript", "cjs": "javascript", "jsx": "javascriptreact", "vue": "vue"],
                            roots: ["tsconfig.json", "jsconfig.json", "package.json"],
-                           commands: ["typescript-language-server --stdio"], install: "npm install -g typescript@6 typescript-language-server"),
+                           commands: ["typescript-language-server --stdio"], install: "npm install -g typescript@6 typescript-language-server",
+                           initializationOptions: .object([
+                               "hostInfo": .string("AI Studio"),
+                               "plugins": .array([.object([
+                                   "name": .string("@vue/typescript-plugin"), "location": .string("${npmRoot}"), "languages": .array([.string("vue")]),
+                               ])]),
+                           ])),
+        // Angular's beside TypeScript in a workspace with angular.json or nx.json: templates, inline and in
+        // .html files, with the project's own TypeScript and Angular language service first.
+        LanguageServerSpec(id: "angular", title: "Angular", languages: ["ts": "typescript", "html": "html"], roots: ["angular.json", "nx.json"],
+                           commands: [], install: "npm install -g @angular/language-server typescript@6",
+                           launch: """
+                           if command -v ngserver >/dev/null 2>&1; then g=$(npm root -g 2>/dev/null); \
+                           exec ngserver --stdio --tsProbeLocations "$PWD/node_modules,$g" \
+                           --ngProbeLocations "$PWD/node_modules/@angular/language-server/node_modules,$g/@angular/language-server/node_modules,$PWD/node_modules,$g"; fi; \
+                           echo 'No Angular language server on this host.' >&2; exit 127
+                           """,
+                           needsRoot: true),
         LanguageServerSpec(id: "rust", title: "Rust (rust-analyzer)", languages: ["rs": "rust"], roots: ["Cargo.toml"],
                            commands: ["rust-analyzer"], install: "rustup component add rust-analyzer"),
         LanguageServerSpec(id: "swift", title: "Swift (SourceKit-LSP)", languages: ["swift": "swift"], roots: ["Package.swift"],
@@ -89,6 +114,14 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
     public static func linters(for name: String) -> [LanguageServerSpec] {
         let ext = (name as NSString).pathExtension.lowercased()
         return all.filter { $0.isLinter && $0.languages[ext] != nil }
+    }
+
+    /// Servers beside the main one whose completions, hovers and definitions join its own: TypeScript in a Vue
+    /// file, Angular in a TypeScript one.
+    public static func companions(for name: String) -> [LanguageServerSpec] {
+        let ext = (name as NSString).pathExtension.lowercased()
+        let main = forFile(name)?.spec
+        return all.filter { !$0.isLinter && $0 != main && $0.languages[ext] != nil }
     }
 
     /// Runs the first of `commands` the host has, or says none is there (exit 127).
@@ -220,6 +253,12 @@ public actor LanguageServer {
     public private(set) var triggerCharacters: Set<String> = ["."]
 
     public static func start(_ spec: LanguageServerSpec, root: String, on host: any ProjectHost) async throws -> LanguageServer {
+        var spec = spec
+        if let options = spec.initializationOptions, (try? JSONEncoder().encode(options)).map({ String(decoding: $0, as: UTF8.self).contains("${npmRoot}") }) == true {
+            let found = try? await host.run("npm root -g", in: root, timeout: .seconds(20))
+            let npmRoot = found.flatMap { $0.status == 0 ? $0.output.trimmingCharacters(in: .whitespacesAndNewlines) : nil } ?? ""
+            spec.initializationOptions = Self.replacing(options, "${npmRoot}", with: npmRoot)
+        }
         let channel = try ProcessChannel(host.launch("sh -c " + quote(spec.launchScript), in: root))
         let server = LanguageServer(spec: spec, root: root, connection: LSPConnection(channel: channel))
         // What the server says on standard error, kept for when it doesn't start.
@@ -289,6 +328,11 @@ public actor LanguageServer {
                     self.progress(token, kind: kind, title: note.params["value"]?["title"]?.stringValue)
                     continue
                 }
+                // Vue's server asks tsserver through the editor: [[id, command, arguments]], answered [[id, body]].
+                if note.method == "tsserver/request" {
+                    self.relay(note.params)
+                    continue
+                }
                 // A server that has imported the project, as Kotlin's, asks for its problems to be pulled again.
                 if note.method == "workspace/diagnostic/refresh" {
                     self.pullAll()
@@ -299,6 +343,26 @@ public actor LanguageServer {
                 sink.yield((path: Self.path(uri), items: items))
             }
             sink.finish()
+        }
+    }
+
+    /// Answers Vue's `tsserver/request`: the TypeScript server's answer to the command, or nil.
+    private var tsserver: (@Sendable (String, JSONValue) async -> JSONValue?)?
+
+    public func onTSServerRequest(_ handler: @escaping @Sendable (String, JSONValue) async -> JSONValue?) {
+        tsserver = handler
+    }
+
+    private func relay(_ params: JSONValue) {
+        var request = params.arrayValue ?? []
+        if let inner = request.first?.arrayValue { request = inner }
+        guard request.count >= 2, let command = request[1].stringValue else { return }
+        let id = request[0]
+        let arguments = request.count > 2 ? request[2] : .null
+        let handler = tsserver
+        Task {
+            let body = await handler?(command, arguments) ?? .null
+            await connection.notify("tsserver/response", .array([.array([id, body])]))
         }
     }
 
@@ -597,6 +661,15 @@ public actor LanguageServer {
     }
 
     /// The settings with the project root put in.
+    static func replacing(_ value: JSONValue, _ placeholder: String, with text: String) -> JSONValue {
+        switch value {
+        case .string(let string): .string(string.replacingOccurrences(of: placeholder, with: text))
+        case .array(let items): .array(items.map { replacing($0, placeholder, with: text) })
+        case .object(let fields): .object(fields.mapValues { replacing($0, placeholder, with: text) })
+        default: value
+        }
+    }
+
     static func fill(_ value: JSONValue, root: String, rootURI: String) -> JSONValue {
         switch value {
         case .string(let text): .string(text.replacingOccurrences(of: "${rootURI}", with: rootURI).replacingOccurrences(of: "${root}", with: root))

@@ -523,7 +523,7 @@ struct FileViewer: View {
                         .foregroundStyle(StudioColor.failure)
                         .lineLimit(1)
                 }
-                if let languages, let (spec, _) = LanguageServerSpec.forFile(url.lastPathComponent) {
+                if let languages, let (spec, _) = languages.main(for: url.path(percentEncoded: false)) {
                     LanguageStatus(spec: spec, languages: languages, problems: languages.problems[url.path(percentEncoded: false)] ?? [])
                     if languages.status[spec.id] == .running {
                         Button { Task { await format(languages) } } label: { Image(systemName: "text.alignleft") }

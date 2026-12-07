@@ -37,6 +37,13 @@
   релизов GitHub с проверкой SHA-256. Спрашивает перед командами и правками (untrusted + workspace-write), вход — свой
   у Codex или ключ OpenAI на этом Маке. Проверено на поддельном app-server по схеме протокола; **проверить вживую**:
   «Агенты» → Codex → Check, затем задача с @codex (нужен вход в ChatGPT или ключ).
+- Vue, Angular, React (2026-12-07): `.vue` — сервер Vue (hybrid) и рядом TypeScript с `@vue/typescript-plugin`,
+  запросы Vue к tsserver AI Studio передаёт сам; Angular (`ngserver`) рядом с TypeScript в `.ts` и для `.html` — только
+  где есть `angular.json`/`nx.json`. Подсказки, наведение и переход к определению объединяются с основным сервером.
+  Проверено живьём в песочнице (`vueInTheSandbox`, `angularInTheSandbox`). Фронтенд (Vite, Next, Nuxt, CRA, Angular CLI,
+  Vue CLI, SvelteKit) отлаживается в Chrome: «Chrome: dev (Vite)» запускает dev-сервер и открывает Chrome по его адресу —
+  сам запуск Chrome здесь не прогонялся. **Нет подсветки `.vue`**: в CodeEditLanguages нет грамматики Vue, нужна
+  tree-sitter-vue — новая зависимость, ждёт решения пользователя.
 - Kubernetes переделан по расширению пользователя (2026-12-07), в стилистике AI Studio: Overview кластера (узлы, ёмкость,
   CPU/память, графики, нагрузки, предупреждения), нативные таблицы с колонками расширения и сортировкой, вкладка Details
   (разделы как в details.ts), логи с фильтром. **Пользователю потыкать.**

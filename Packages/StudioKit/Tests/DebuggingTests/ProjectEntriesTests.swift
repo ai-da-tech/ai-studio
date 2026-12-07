@@ -81,4 +81,38 @@ import Testing
         #expect(configurations[0].arguments["runtimeArgs"]?.arrayValue?.map { $0.stringValue ?? "" } == ["run", "test"])
         #expect(configurations[1].arguments["runtimeExecutable"]?.stringValue == "pnpm")
     }
+
+    @Test func aWebFrontEndIsDebuggedInChromeAtItsDevServer() throws {
+        let vite = Data(#"{"scripts": {"dev": "vite", "build": "vite build"}, "dependencies": {"vue": "^3"}, "devDependencies": {"vite": "^7"}}"#.utf8)
+        let configuration = try #require(ProjectEntries.browserApp(packageJSON: vite, folder: "/w/web", place: "web", manager: "pnpm"))
+        #expect(configuration.name == "Chrome: web/dev (Vite)")
+        #expect(configuration.type == "pwa-chrome")
+        #expect(configuration.arguments["url"]?.stringValue == "${prepared:url}")
+        #expect(configuration.arguments["webRoot"]?.stringValue == "/w/web")
+        #expect(configuration.background?.hasPrefix("BROWSER=none pnpm run dev") == true)
+        let angular = Data(#"{"scripts": {"start": "ng serve"}, "devDependencies": {"@angular/cli": "^20"}}"#.utf8)
+        #expect(ProjectEntries.browserApp(packageJSON: angular, folder: "/w", place: "", manager: "npm")?.name == "Chrome: start (Angular)")
+        let server = Data(#"{"scripts": {"dev": "tsx watch src/index.ts"}, "dependencies": {"express": "^5"}}"#.utf8)
+        #expect(ProjectEntries.browserApp(packageJSON: server, folder: "/w", place: "", manager: "npm") == nil)
+    }
+
+    /// The dev server's script finds the address in Vite's coloured output and says it's ready.
+    @Test func theDevServersAddressIsFound() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ais-dev-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let script = #"printf '  VITE v7 ready\n  Local:   \033[36mhttp://localhost:\033[1m5173\033[22m/\033[39m\n  Network: http://0.0.0.0:5173/\n'"#
+        let package = try JSONSerialization.data(withJSONObject: ["scripts": ["dev": script]])
+        try package.write(to: folder.appendingPathComponent("package.json"))
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", "PATH=/opt/homebrew/bin:/usr/local/bin:$PATH; " + ProjectEntries.devServer(manager: "npm", script: "dev")]
+        process.currentDirectoryURL = folder
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        #expect(output.contains("@ai-studio:url=http://localhost:5173/\n@ai-studio:ready"), "\(output)")
+    }
 }

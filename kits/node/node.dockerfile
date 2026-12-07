@@ -8,7 +8,10 @@ RUN mkdir -p /out/cache/js-debug-$JS_DEBUG /out/bin \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /out/bin/npx \
     && cp /usr/local/bin/node /out/bin/node \
     && npm install -g typescript@6 typescript-language-server vscode-langservers-extracted \
+       @vue/language-server @vue/typescript-plugin @angular/language-server \
     && ln -s ../lib/node_modules/vscode-langservers-extracted/bin/vscode-eslint-language-server /out/bin/vscode-eslint-language-server \
+    && ln -s ../lib/node_modules/@vue/language-server/bin/vue-language-server.js /out/bin/vue-language-server \
+    && ln -s ../lib/node_modules/@angular/language-server/bin/ngserver /out/bin/ngserver \
     && ln -s ../lib/node_modules/typescript/bin/tsc /out/bin/tsc
 
 FROM scratch
