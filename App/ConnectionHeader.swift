@@ -1,7 +1,9 @@
+import StudioArt
 import SwiftUI
 
-/// The head of a connection in the Databases sidebar: its name, then what it is (engine, version) and, on a line of
-/// its own, where (`user@host:port/database`) — with a button that connects again. One look for every kind of database.
+/// The head of a connection in the Databases sidebar, on one line: its name, then where it is
+/// (`user@host:port/database`) in grey, what it is (engine, version) on hover, and a button that connects again.
+/// One look for every kind of database.
 struct ConnectionHeader: View {
     let icon: String
     let name: String
@@ -12,15 +14,17 @@ struct ConnectionHeader: View {
     let reload: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
+        // One line, as a tree's connection: the name, then where it is in grey; what it is shows on hover.
+        let shown = details.compactMap { $0 }.filter { !$0.isEmpty }
+        HStack(spacing: 5) {
             if let isExpanded {
                 Button {
                     withAnimation(.snappy) { isExpanded.wrappedValue.toggle() }
                 } label: {
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                        .font(.caption2.weight(.semibold))
                         .rotationEffect(.degrees(isExpanded.wrappedValue ? 90 : 0))
-                        .frame(width: 12)
+                        .frame(width: 10)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
@@ -28,34 +32,32 @@ struct ConnectionHeader: View {
                 .help(isExpanded.wrappedValue ? "Hide" : "Show")
             }
             Image(systemName: icon)
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .frame(width: 20)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: name)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
+                .font(.caption)
+                .foregroundStyle(StudioColor.success)
+                .frame(width: 14)
+            Text(verbatim: name)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .layoutPriority(1)
+            if let place = shown.last {
+                Text(verbatim: place)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
                     .lineLimit(1)
-                // What it is on one line, where it is — the longest, often a host name — on its own.
-                let shown = details.compactMap { $0 }.filter { !$0.isEmpty }
-                ForEach(Array([shown.dropLast().joined(separator: " · "), shown.last ?? ""].filter { !$0.isEmpty }.enumerated()), id: \.offset) { _, line in
-                    Text(verbatim: line)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(Text(verbatim: line))
-                }
+                    .truncationMode(.middle)
             }
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
             Button(action: reload) {
-                Image(systemName: "arrow.clockwise")
+                Image(systemName: "arrow.clockwise").font(.caption)
             }
             .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
             .help(help)
             .accessibilityLabel(help)
         }
+        .help(Text(verbatim: ([name] + shown).joined(separator: "\n")))
         .textCase(nil)
-        .padding(.vertical, 2)
+        .padding(.vertical, 1)
     }
 }

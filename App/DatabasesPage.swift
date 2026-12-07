@@ -503,6 +503,8 @@ struct DatabasesPage: View {
             failures
         }
         .innerSidebar()
+        // Rows as close as a code tree's: many databases fit without scrolling.
+        .environment(\.sidebarRowSize, .small)
         .onChange(of: model.selection) { _, item in
             // A table: its first rows in the console.
             if case .table(let server, let name) = item, let database = servers.first(where: { $0.name == server }) {
@@ -863,13 +865,22 @@ private struct MongoSidebarSection: View {
                         .lineLimit(4)
                         .help(Text(verbatim: message))
                 case .connected:
-                    Label("mongosh Console", systemImage: "terminal")
+                    Label { Text("mongosh Console") } icon: { Image(systemName: "terminal").foregroundStyle(.secondary) }
                         .tag(DatabaseItem.mongoShell(connection: browser.name))
                     if browser.databases.count > 6 {
-                        TextField("Filter", text: Binding(get: { browser.filter }, set: { browser.filter = $0 }),
-                                  prompt: Text("Filter databases and collections"))
-                            .textFieldStyle(.roundedBorder)
-                            .controlSize(.small)
+                        HStack(spacing: 5) {
+                            Image(systemName: "line.3.horizontal.decrease").font(.caption).foregroundStyle(.tertiary)
+                            TextField("Filter", text: Binding(get: { browser.filter }, set: { browser.filter = $0 }),
+                                      prompt: Text("Filter databases and collections").foregroundStyle(.tertiary))
+                                .textFieldStyle(.plain)
+                                .font(.callout)
+                            if !browser.filter.isEmpty {
+                                Button { browser.filter = "" } label: { Image(systemName: "xmark.circle.fill") }
+                                    .buttonStyle(.borderless)
+                                    .foregroundStyle(.tertiary)
+                                    .accessibilityLabel("Clear")
+                            }
+                        }
                     }
                     ForEach(browser.shownDatabases, id: \.name) { database in
                         databaseRow(database)
@@ -911,7 +922,7 @@ private struct MongoSidebarSection: View {
                 Label {
                     Text(verbatim: collection.name)
                 } icon: {
-                    Image(systemName: collection.type == "view" ? "eye" : "doc.on.doc")
+                    Image(systemName: collection.type == "view" ? "eye" : "doc.text").foregroundStyle(.secondary)
                 }
                 .tag(DatabaseItem.mongo(connection: browser.name, database: database.name, collection: collection.name))
                 .contextMenu {
@@ -926,17 +937,18 @@ private struct MongoSidebarSection: View {
             }
         } label: {
             Label {
-                HStack {
-                    Text(verbatim: database.name)
-                    Spacer()
+                // The size right after the name, as a tree shows it, not off at the far edge.
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(verbatim: database.name).lineLimit(1)
                     if let size = database.sizeOnDisk {
                         Text(verbatim: ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
                             .font(.caption)
                             .foregroundStyle(.tertiary)
+                            .lineLimit(1)
                     }
                 }
             } icon: {
-                Image(systemName: "cylinder")
+                Image(systemName: "cylinder").foregroundStyle(.secondary)
             }
             .contextMenu {
                 Button("Open mongosh in \(database.name)") { shell(in: database.name) }
