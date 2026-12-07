@@ -287,6 +287,7 @@ private struct ExternalAgentDetails: View {
     @State private var failure: String?
     @State private var methods: [AgentAuthMethod] = []
     @State private var session: ExternalAgentSession?
+    @State private var codex: CodexAppServerSession?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -326,7 +327,10 @@ private struct ExternalAgentDetails: View {
                 }
             }
         }
-        .onDisappear { if let session { Task { await session.close() } } }
+        .onDisappear {
+            if let session { Task { await session.close() } }
+            if let codex { Task { await codex.close() } }
+        }
     }
 
     private func save() {
@@ -340,6 +344,11 @@ private struct ExternalAgentDetails: View {
         failure = nil
         defer { checking = false }
         if let session { await session.close() }
+        if let codex { await codex.close() }
+        if agent.id == AgentCatalog.codex.id {
+            await checkCodex()
+            return
+        }
         do {
             let started = try await ExternalAgents.shared.start(agent, on: LocalHost(), in: NSHomeDirectory(), progress: { status = $0 }) { _ in nil }
             session = started
@@ -354,8 +363,34 @@ private struct ExternalAgentDetails: View {
         }
     }
 
+    /// Codex here through its app-server: whether it is logged in, and the ways to log in when it isn't.
+    private func checkCodex() async {
+        do {
+            let started = try await ExternalAgents.shared.startCodex(on: LocalHost(), in: NSHomeDirectory(), progress: { status = $0 }) { _ in nil }
+            codex = started
+            let info = await started.version.map { $0.split(separator: " ").first.map(String.init) ?? $0 } ?? agent.name
+            if try await started.isLoggedIn() {
+                methods = []
+                status = String(localized: "\(info) runs on this Mac and is logged in.")
+            } else {
+                methods = [AgentAuthMethod(id: "chatgpt", name: String(localized: "ChatGPT"), description: String(localized: "Sign in with ChatGPT in Terminal"), type: "terminal", args: ["login"])]
+                if ExternalAgents.shared.codexKey != nil {
+                    methods.append(AgentAuthMethod(id: "apiKey", name: String(localized: "The Key Above"), description: String(localized: "Log Codex in with the OpenAI key saved here"), type: "agent", args: []))
+                }
+                status = String(localized: "\(info) runs on this Mac. Log in:")
+            }
+        } catch {
+            failure = error.localizedDescription
+            status = nil
+        }
+    }
+
     /// An agent's own login runs through ACP; a terminal login opens Terminal with the agent's command.
     private func logIn(_ method: AgentAuthMethod) async {
+        if agent.id == AgentCatalog.codex.id {
+            await logInCodex(method)
+            return
+        }
         if method.type == "terminal" {
             guard let command = agent.command(platform: AgentCatalog.platform(uname: "Darwin \(Self.machine)") ?? "") else { return }
             let script = FileManager.default.temporaryDirectory.appending(path: "ai-studio-login-\(agent.id).command")
@@ -373,6 +408,30 @@ private struct ExternalAgentDetails: View {
         } catch {
             failure = error.localizedDescription
         }
+    }
+
+    private func logInCodex(_ method: AgentAuthMethod) async {
+        do {
+            if method.type == "terminal" {
+                let program = try await ExternalAgents.shared.codexProgram(on: LocalHost(), in: NSHomeDirectory())
+                openInTerminal(([program] + method.args).joined(separator: " "))
+                return
+            }
+            guard let codex, let key = ExternalAgents.shared.codexKey else { return }
+            try await codex.logIn(apiKey: key)
+            methods = []
+            status = String(localized: "Logged in.")
+            failure = nil
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    private func openInTerminal(_ line: String) {
+        let script = FileManager.default.temporaryDirectory.appending(path: "ai-studio-login-\(agent.id).command")
+        try? "#!/bin/zsh -l\n\(line)\n".write(to: script, atomically: true, encoding: .utf8)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        NSWorkspace.shared.open(script)
     }
 
     private static var machine: String {

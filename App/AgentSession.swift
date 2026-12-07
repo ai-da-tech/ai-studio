@@ -135,7 +135,9 @@ final class AgentSession {
         if let agent = ExternalAgents.shared.cliAgent(for: self.agent) {
             // In a Docker Sandbox project it works in a sandbox of its own; on this Mac, an SSH host or an Apple
             // container through its ACP adapter, which asks before it changes anything.
-            if let place = place(), !(place.host is SandboxHost), let adapter = ExternalAgents.shared.adapter(for: agent) {
+            if agent == .codex, let place = place(), !(place.host is SandboxHost) {
+                askExternal(question) { try await self.codexSession(place) }
+            } else if let place = place(), !(place.host is SandboxHost), let adapter = ExternalAgents.shared.adapter(for: agent) {
                 askExternal(question) { try await self.externalSession(adapter) }
             } else {
                 askExternal(question) { try await self.cliSession(agent, turn: self.turns.count - 1) }
@@ -503,6 +505,36 @@ final class AgentSession {
             await session.close()
             throw HostFailure(String(localized: "\(agent.name) needs you to log in: open Agents, choose Check on its card and log in, or give it an API key."))
         }
+        external = session
+        externalAgentID = handle
+        return session
+    }
+
+    /// Codex through its own app-server where the project runs: it asks before it runs or changes anything, as the
+    /// ACP agents do. Logged in on its host already, or here with the OpenAI key given for it.
+    private func codexSession(_ place: (host: any ProjectHost, folder: String)) async throws -> any CodingAgentSession {
+        if let external { return external }
+        let handle = self.agent.id
+        let index = turns.count - 1
+        let session = try await ExternalAgents.shared.startCodex(on: place.host, in: place.folder, progress: { [weak self] note in
+            guard let self, self.turns.indices.contains(index) else { return }
+            self.turns[index].transcript.apply(.text(note + "\n"))
+        }) { [weak self] request in
+            await self?.decideExternal(request, handle: handle)
+        }
+        do {
+            if try await !session.isLoggedIn() {
+                guard place.host is LocalHost, let key = ExternalAgents.shared.codexKey else {
+                    throw HostFailure(String(localized: "Codex needs you to log in: run codex login where the project is, or on this Mac give it an OpenAI key in Agents."))
+                }
+                try await session.logIn(apiKey: key)
+            }
+            try await session.startSession()
+        } catch {
+            await session.close()
+            throw error
+        }
+        if turns.indices.contains(index) { turns[index].transcript = RunTranscript() }
         external = session
         externalAgentID = handle
         return session

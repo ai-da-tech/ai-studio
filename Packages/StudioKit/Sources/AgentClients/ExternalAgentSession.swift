@@ -22,6 +22,14 @@ public struct AgentAuthMethod: Sendable, Equatable, Identifiable {
     /// `agent`: the agent does it on `authenticate`; `terminal`: run the agent with `args` in a terminal.
     public let type: String
     public let args: [String]
+
+    public init(id: String, name: String, description: String?, type: String, args: [String]) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.type = type
+        self.args = args
+    }
 }
 
 /// What the user is asked when the agent wants to do something, and the options it gives.

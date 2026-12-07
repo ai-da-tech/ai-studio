@@ -22131,6 +22131,116 @@
           }
         }
       }
+    },
+    "Starting Codex…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускаю Codex…"
+          }
+        }
+      }
+    },
+    "Installing Codex…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устанавливаю Codex…"
+          }
+        }
+      }
+    },
+    "Codex has no build for this host (%@).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У Codex нет сборки для этого хоста (%@)."
+          }
+        }
+      }
+    },
+    "Codex has no build for this host.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У Codex нет сборки для этого хоста."
+          }
+        }
+      }
+    },
+    "Codex needs you to log in: run codex login where the project is, or on this Mac give it an OpenAI key in Agents.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex нужно войти: выполните codex login там, где проект, или на этом Mac дайте ему ключ OpenAI в разделе «Агенты»."
+          }
+        }
+      }
+    },
+    "%@ runs on this Mac and is logged in.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ работает на этом Mac, вход выполнен."
+          }
+        }
+      }
+    },
+    "%@ runs on this Mac. Log in:": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ работает на этом Mac. Войдите:"
+          }
+        }
+      }
+    },
+    "ChatGPT": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT"
+          }
+        }
+      }
+    },
+    "Sign in with ChatGPT in Terminal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти через ChatGPT в Терминале"
+          }
+        }
+      }
+    },
+    "The Key Above": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключом выше"
+          }
+        }
+      }
+    },
+    "Log Codex in with the OpenAI key saved here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти в Codex с сохранённым здесь ключом OpenAI"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

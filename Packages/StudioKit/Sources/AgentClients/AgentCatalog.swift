@@ -49,7 +49,7 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
     public var apiKeyVariable: String? {
         switch id {
         case "claude-acp": "ANTHROPIC_API_KEY"
-        case "codex-acp": "OPENAI_API_KEY"
+        case "codex-acp", "codex": "OPENAI_API_KEY"
         case "gemini": "GEMINI_API_KEY"
         case "qwen-code": "OPENAI_API_KEY"
         default: nil
@@ -209,6 +209,26 @@ public enum AgentCatalog {
             website: item["website"]?.stringValue ?? item["repository"]?.stringValue, distribution: kind, fallback: binary == nil ? nil : package
         )
     }
+
+    /// OpenAI's Codex as OpenAI builds it — one binary per platform from its GitHub releases, checked against the
+    /// SHA-256 GitHub lists — started as `codex app-server`, which `CodexAppServerSession` speaks: Codex without the
+    /// codex-acp adapter, so without Node. Used where the host has no `codex` of its own.
+    public static let codex: ExternalAgent = {
+        let release = "https://github.com/openai/codex/releases/download/rust-v0.174.0"
+        let builds = [
+            ("darwin-aarch64", "aarch64-apple-darwin", "129aec211a2fcaffc7292fca4b7d9a413daa87b1cb562b83b31ed3058bb222d0"),
+            ("darwin-x86_64", "x86_64-apple-darwin", "aa52912c59d71e6bfd61ec8af2b5da193a36a333fb54bb81cc2a51da45d5957c"),
+            ("linux-aarch64", "aarch64-unknown-linux-musl", "0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f"),
+            ("linux-x86_64", "x86_64-unknown-linux-musl", "f724403204e9c42ce4d4f7d4a3de15b1d7aadb267cd0dd86e1f8d6e6da54aca1"),
+        ]
+        var platforms: [String: ExternalAgent.Binary] = [:]
+        for (platform, target, sha) in builds {
+            // Each archive holds one file named for its target.
+            platforms[platform] = ExternalAgent.Binary(archive: "\(release)/codex-\(target).tar.gz", command: "./codex-\(target)", args: ["app-server"], sha256: sha)
+        }
+        return ExternalAgent(id: "codex", name: "Codex", version: "0.174.0", description: "OpenAI's Codex, through its own app-server.",
+                             website: "https://github.com/openai/codex", distribution: .binary(platforms))
+    }()
 
     /// The agents AI Studio knows without the registry, for when it can't be reached: those run with npx.
     public static let builtIn: [ExternalAgent] = [

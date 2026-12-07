@@ -1,0 +1,240 @@
+import AgentKit
+import Environments
+import Foundation
+
+/// OpenAI's Codex through its own `codex app-server` — the JSON-RPC protocol Codex's IDE extensions speak, one
+/// message per line on its standard input and output — on the project's host. This is what the codex-acp adapter
+/// does in TypeScript, done here without Node: a thread per session, a turn per prompt, the turn's items as updates,
+/// and what Codex wants to run or change asked through `permission`.
+public actor CodexAppServerSession: CodingAgentSession {
+    public let name = "Codex"
+    private let connection: ACPConnection
+    private let folder: String
+    private let permission: @Sendable (AgentPermissionRequest) async -> String?
+    private var threadID: String?
+    private var turnID: String?
+    private var updates: AsyncStream<AgentUpdate>.Continuation?
+    /// Each file change's paths and diffs, from its item, for the question when Codex asks to make it.
+    private var changes: [String: [(path: String, diff: String)]] = [:]
+    /// Text of the current turn's messages, kept to tell whether it ended without a word.
+    private var said = false
+    public private(set) var version: String?
+
+    /// Starts `launch` (a `codex app-server`) in `folder`. `permission` answers each request to act with an option
+    /// id — `accept`, `acceptForSession` — or nil to decline it.
+    public init(launch: ProcessLaunch, folder: String, permission: @escaping @Sendable (AgentPermissionRequest) async -> String?) throws {
+        self.folder = folder
+        self.permission = permission
+        connection = ACPConnection(channel: try ProcessChannel(launch))
+    }
+
+    /// `initialize` and `initialized`, as every client of the app-server begins.
+    public func connect() async throws {
+        await connection.setHandler { [weak self] method, params in
+            guard let self else { throw ACPConnection.RemoteError(code: -32603, message: "Gone.") }
+            return try await self.answer(method, params)
+        }
+        Task { [connection] in
+            for await notification in connection.notifications {
+                self.received(notification.method, notification.params)
+            }
+            self.finishUpdates("ended")
+        }
+        let result = try await connection.request("initialize", .object([
+            "clientInfo": .object(["name": .string("ai_studio"), "title": .string("AI Studio"), "version": .string("0.1")]),
+        ]))
+        version = result["userAgent"]?.stringValue
+        try await connection.notify("initialized")
+    }
+
+    /// Whether Codex is logged in on its host (ChatGPT or an API key), or needs no OpenAI login at all.
+    public func isLoggedIn() async throws -> Bool {
+        let result = try await connection.request("account/read", .object([:]))
+        if let account = result["account"], account != .null { return true }
+        return result["requiresOpenaiAuth"] == .bool(false)
+    }
+
+    /// Logs Codex in with an OpenAI API key; Codex keeps it in its own home on the host.
+    public func logIn(apiKey: String) async throws {
+        _ = try await connection.request("account/login/start", .object(["type": .string("apiKey"), "apiKey": .string(apiKey)]))
+    }
+
+    /// A thread in the folder. Codex asks before anything that isn't known to only read (`untrusted`) and writes only
+    /// in the folder (`workspace-write`); `freely` runs without asking or a sandbox, as only a sandbox around it allows.
+    public func startSession(freely: Bool = false) async throws {
+        let result = try await connection.request("thread/start", .object([
+            "cwd": .string(folder),
+            "approvalPolicy": .string(freely ? "never" : "untrusted"),
+            "sandbox": .string(freely ? "danger-full-access" : "workspace-write"),
+            "serviceName": .string("ai_studio"),
+        ]))
+        guard let id = result["thread"]?["id"]?.stringValue else { throw ACPConnection.RemoteError(code: -32603, message: "Codex started no thread.") }
+        threadID = id
+    }
+
+    public func prompt(_ text: String) throws -> AsyncStream<AgentUpdate> {
+        guard let threadID else { throw ACPConnection.RemoteError(code: -32603, message: "No thread yet.") }
+        let (stream, continuation) = AsyncStream.makeStream(of: AgentUpdate.self)
+        updates?.finish()
+        updates = continuation
+        turnID = nil
+        said = false
+        Task {
+            do {
+                let result = try await connection.request("turn/start", .object([
+                    "threadId": .string(threadID),
+                    "input": .array([.object(["type": .string("text"), "text": .string(text)])]),
+                ]))
+                started(result["turn"]?["id"]?.stringValue)
+            } catch {
+                updates?.yield(.message("\n\(error.localizedDescription)"))
+                finishUpdates("error")
+            }
+        }
+        return stream
+    }
+
+    public func cancel() async throws {
+        guard let threadID, let turnID else { return }
+        _ = try await connection.request("turn/interrupt", .object(["threadId": .string(threadID), "turnId": .string(turnID)]))
+    }
+
+    public func close() {
+        connection.close()
+    }
+
+    private func started(_ id: String?) {
+        if turnID == nil { turnID = id }
+    }
+
+    private func finishUpdates(_ reason: String) {
+        updates?.yield(.finished(reason))
+        updates?.finish()
+        updates = nil
+    }
+
+    // MARK: What Codex says
+
+    private func received(_ method: String, _ params: JSONValue) {
+        if let thread = params["threadId"]?.stringValue, thread != threadID { return }
+        switch method {
+        case "turn/started":
+            started(params["turn"]?["id"]?.stringValue)
+        case "item/agentMessage/delta":
+            if let delta = params["delta"]?.stringValue, !delta.isEmpty {
+                said = true
+                updates?.yield(.message(delta))
+            }
+        case "item/reasoning/summaryTextDelta", "item/reasoning/textDelta":
+            if let delta = params["delta"]?.stringValue { updates?.yield(.thought(delta)) }
+        case "item/started", "item/completed":
+            item(params["item"] ?? .null)
+        case "turn/plan/updated":
+            let steps = (params["plan"]?.arrayValue ?? []).map { step in
+                let status = switch step["status"]?.stringValue {
+                case "inProgress": "in_progress"
+                case let other?: other
+                case nil: "pending"
+                }
+                return "[\(status)] \(step["step"]?.stringValue ?? "")"
+            }
+            updates?.yield(.plan(steps))
+        case "error":
+            if params["willRetry"] != .bool(true), let message = params["error"]?["message"]?.stringValue {
+                updates?.yield(.message("\n\(message)"))
+            }
+        case "turn/completed":
+            let turn = params["turn"] ?? .null
+            if let id = turn["id"]?.stringValue, let turnID, id != turnID { return }
+            switch turn["status"]?.stringValue {
+            case "interrupted":
+                finishUpdates("cancelled")
+            case "failed":
+                if let message = turn["error"]?["message"]?.stringValue { updates?.yield(.message("\n\(message)")) }
+                finishUpdates("error")
+            default:
+                finishUpdates("end_turn")
+            }
+            turnID = nil
+        default:
+            break
+        }
+    }
+
+    /// A tool-like item — a command, a file change, an MCP tool, a web search — as a tool call with its status.
+    private func item(_ item: JSONValue) {
+        guard let id = item["id"]?.stringValue, let kind = Self.toolKind(item["type"]?.stringValue) else { return }
+        if item["type"]?.stringValue == "fileChange" {
+            changes[id] = (item["changes"]?.arrayValue ?? []).map { ($0["path"]?.stringValue ?? "", $0["diff"]?.stringValue ?? "") }
+        }
+        updates?.yield(.tool(id: id, title: Self.title(of: item), kind: kind, status: Self.status(item["status"]?.stringValue)))
+    }
+
+    static func toolKind(_ type: String?) -> String? {
+        switch type {
+        case "commandExecution": "execute"
+        case "fileChange": "edit"
+        case "mcpToolCall", "dynamicToolCall": "other"
+        case "webSearch": "fetch"
+        default: nil
+        }
+    }
+
+    static func title(of item: JSONValue) -> String? {
+        switch item["type"]?.stringValue {
+        case "commandExecution": item["command"]?.stringValue
+        case "fileChange": (item["changes"]?.arrayValue ?? []).compactMap { $0["path"]?.stringValue }.joined(separator: ", ")
+        case "mcpToolCall": [item["server"]?.stringValue, item["tool"]?.stringValue].compactMap { $0 }.joined(separator: ".")
+        case "dynamicToolCall": item["tool"]?.stringValue
+        case "webSearch": item["query"]?.stringValue
+        default: nil
+        }
+    }
+
+    /// The ACP names the app shows: `in_progress`, `completed`, `failed` (a declined one too). Items without a
+    /// status, such as a web search, are done when they complete.
+    static func status(_ status: String?) -> String {
+        switch status {
+        case "inProgress": "in_progress"
+        case "failed", "declined": "failed"
+        default: "completed"
+        }
+    }
+
+    // MARK: What Codex asks
+
+    private func answer(_ method: String, _ params: JSONValue) async throws -> JSONValue {
+        switch method {
+        case "item/commandExecution/requestApproval":
+            let command = params["command"]?.stringValue ?? "a command"
+            let detail = [params["reason"]?.stringValue, params["cwd"]?.stringValue.map { "in \($0)" }].compactMap { $0 }.joined(separator: "\n")
+            let request = AgentPermissionRequest(title: command, kind: "execute", detail: detail.isEmpty ? command : "\(command)\n\(detail)", options: Self.options)
+            return .object(["decision": .string(await permission(request) ?? "decline")])
+        case "item/fileChange/requestApproval":
+            let found = changes[params["itemId"]?.stringValue ?? ""] ?? []
+            let paths = found.map(\.path).joined(separator: ", ")
+            let diff = found.map { "\($0.path)\n\($0.diff)" }.joined(separator: "\n")
+            let reason = params["reason"]?.stringValue
+            let request = AgentPermissionRequest(
+                title: paths.isEmpty ? "Change files" : "Change \(paths)", kind: "edit",
+                detail: [reason, diff.isEmpty ? nil : diff].compactMap { $0 }.joined(separator: "\n"), options: Self.options
+            )
+            return .object(["decision": .string(await permission(request) ?? "decline")])
+        case "item/permissions/requestApproval":
+            // More room than the sandbox gives (network, other folders): not granted from here.
+            return .object(["permissions": .object([:])])
+        case "item/tool/requestUserInput":
+            return .object(["answers": .object([:])])
+        case "mcpServer/elicitation/request":
+            return .object(["action": .string("decline")])
+        default:
+            throw ACPConnection.RemoteError(code: -32601, message: "Method not found: \(method)")
+        }
+    }
+
+    static let options = [
+        AgentPermissionRequest.Option(id: "accept", name: "Allow", kind: "allow_once"),
+        AgentPermissionRequest.Option(id: "acceptForSession", name: "Allow for This Session", kind: "allow_always"),
+        AgentPermissionRequest.Option(id: "decline", name: "Don’t Allow", kind: "reject_once"),
+    ]
+}

@@ -112,7 +112,7 @@ let package = Package(
         .testTarget(name: "MCPKitTests", dependencies: ["MCPKit", "AgentKit", "Store", "Secrets", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "OrchestrationTests", dependencies: ["Orchestration", "AgentKit", "Store", "Providers"]),
         .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store", "AgentKit", "Secrets"]),
-        .testTarget(name: "AgentClientsTests", dependencies: ["AgentClients", "Environments", "AgentKit", "BuiltinTools"], exclude: ["fake_acp_agent.py"]),
+        .testTarget(name: "AgentClientsTests", dependencies: ["AgentClients", "Environments", "AgentKit", "BuiltinTools"], exclude: ["fake_acp_agent.py", "fake_codex_app_server.py"]),
         .testTarget(name: "DebuggingTests", dependencies: ["Debugging", "Environments", "AgentKit", "Running"], exclude: ["fake_js_debug.py"]),
         .testTarget(name: "TaskSourcesTests", dependencies: ["TaskSources", "Store", "Secrets", "AgentKit"]),
         .testTarget(name: "RunningTests", dependencies: ["Running", "Environments", "AgentKit"]),

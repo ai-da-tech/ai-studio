@@ -310,3 +310,78 @@ struct LiveSandboxAgentTests {
     #expect(agent.command(platform: "linux-x86_64")?.contains("npx -y @agentclientprotocol/claude-agent-acp@1.0.0") == true)
     #expect(agent.checkScript(platform: "linux-x86_64").contains("command -v npx"))
 }
+
+/// Codex's own app-server, without Node: a stand-in speaking its protocol checks the handshake, the login with a
+/// key, the thread's settings, a turn's items and both approvals, and an interrupted turn.
+@Suite struct CodexAppServerSessionTests {
+    static let script = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "fake_codex_app_server.py").path(percentEncoded: false)
+
+    @Test func aTurnAsksBeforeItRunsAndChanges() async throws {
+        let asked = Asked()
+        let session = try CodexAppServerSession(launch: LocalHost().launch("python3 -u '\(Self.script)'", in: "/tmp"), folder: "/w") { request in
+            await asked.add(request)
+            // The command is allowed, the file change isn't.
+            return request.kind == "execute" ? request.options.first { $0.kind == "allow_once" }?.id : nil
+        }
+        try await session.connect()
+        #expect(await session.version == "fake_codex/0.174.0")
+        #expect(try await session.isLoggedIn() == false)
+        try await session.logIn(apiKey: "sk-test")
+        #expect(try await session.isLoggedIn())
+        try await session.startSession()
+        var message = ""
+        var thoughts = ""
+        var tools: [String: [String]] = [:]
+        var titles: [String: String] = [:]
+        var plan: [String] = []
+        var finished: String?
+        for await update in try await session.prompt("fix it") {
+            switch update {
+            case .message(let text): message += text
+            case .thought(let text): thoughts += text
+            case .tool(let id, let title, _, let status):
+                tools[id, default: []].append(status ?? "")
+                titles[id] = title
+            case .plan(let steps): plan = steps
+            case .finished(let reason): finished = reason
+            }
+        }
+        #expect(finished == "end_turn")
+        #expect(message.hasPrefix("command accept, file decline, "))
+        #expect(message.contains(#""approvalPolicy": "untrusted""#) && message.contains(#""sandbox": "workspace-write""#) && message.contains(#""cwd": "/w""#))
+        #expect(thoughts == "thinking")
+        #expect(plan == ["[completed] look", "[in_progress] fix"])
+        #expect(tools["c1"] == ["in_progress", "completed"] && titles["c1"] == "make test")
+        #expect(tools["f1"] == ["in_progress", "failed"] && titles["f1"] == "/w/a.txt")
+        let requests = await asked.requests
+        #expect(requests.map(\.kind) == ["execute", "edit"])
+        #expect(requests.first?.title == "make test" && requests.first?.detail.contains("runs the tests") == true)
+        #expect(requests.last?.title == "Change /w/a.txt" && requests.last?.detail.contains("+new") == true)
+        #expect(requests.first?.options.map(\.id) == ["accept", "acceptForSession", "decline"])
+
+        // A turn that waits is interrupted.
+        let stream = try await session.prompt("wait")
+        try await Task.sleep(for: .milliseconds(300))
+        try await session.cancel()
+        var reason: String?
+        for await update in stream { if case .finished(let value) = update { reason = value } }
+        #expect(reason == "cancelled")
+        await session.close()
+    }
+
+    @Test func codexComesAsOpenAIBuildsIt() throws {
+        let codex = AgentCatalog.codex
+        #expect(codex.command(platform: "darwin-aarch64") == "\"$HOME/.ai-studio/agents/codex/0.174.0/codex-aarch64-apple-darwin\" app-server")
+        #expect(codex.command(platform: "linux-x86_64")?.contains("codex-x86_64-unknown-linux-musl") == true)
+        let script = try #require(codex.installScript(platform: "linux-aarch64"))
+        #expect(script.contains("https://github.com/openai/codex/releases/download/rust-v0.174.0/codex-aarch64-unknown-linux-musl.tar.gz"))
+        #expect(script.contains("0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f"))
+        #expect(codex.checkScript(platform: "windows-x86_64") == "echo unsupported")
+        #expect(codex.apiKeyVariable == "OPENAI_API_KEY")
+    }
+
+    actor Asked {
+        var requests: [AgentPermissionRequest] = []
+        func add(_ request: AgentPermissionRequest) { requests.append(request) }
+    }
+}

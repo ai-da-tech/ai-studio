@@ -70,6 +70,8 @@ final class ExternalAgents {
 
     /// The ACP adapter a command-line agent runs through on this Mac, an SSH host or an Apple container.
     func adapter(for agent: CLIAgent) -> ExternalAgent? {
+        // Codex speaks its own app-server instead (`startCodex`).
+        if agent == .codex { return AgentCatalog.codex }
         guard let id = Self.adapterIDs[agent] else { return nil }
         return catalog.first { $0.id == id } ?? AgentCatalog.builtIn.first { $0.id == id }
     }
@@ -174,6 +176,44 @@ final class ExternalAgents {
         let session = try ExternalAgentSession(name: agent.name, launch: launch, host: host, folder: folder, permission: permission)
         try await session.connect()
         return session
+    }
+
+    // MARK: Codex
+
+    /// Codex where the project runs, through its own app-server: the host's `codex` if it has one, otherwise OpenAI's
+    /// build of it, installed once and checked against its SHA-256. No Node either way.
+    func startCodex(
+        on host: any ProjectHost, in folder: String, progress: (String) -> Void = { _ in },
+        permission: @escaping @Sendable (AgentPermissionRequest) async -> String?
+    ) async throws -> CodexAppServerSession {
+        let program = try await codexProgram(on: host, in: folder, progress: progress)
+        progress(String(localized: "Starting Codex…"))
+        let session = try CodexAppServerSession(launch: host.launch("\(program) app-server", in: folder), folder: folder, permission: permission)
+        try await session.connect()
+        return session
+    }
+
+    /// The command that runs Codex on the host: `codex` when it has one, else the path of OpenAI's build.
+    func codexProgram(on host: any ProjectHost, in folder: String, progress: (String) -> Void = { _ in }) async throws -> String {
+        let own = try await host.run("command -v codex >/dev/null && echo yes || echo no", in: folder, timeout: .seconds(30)).output
+        if own.contains("yes") { return "codex" }
+        let agent = AgentCatalog.codex
+        let uname = try await host.run("uname -sm", in: folder, timeout: .seconds(30)).output
+        guard let platform = AgentCatalog.platform(uname: uname), case .binary(let builds) = agent.distribution, let build = builds[platform] else {
+            throw HostFailure(String(localized: "Codex has no build for this host (\(uname.trimmingCharacters(in: .whitespacesAndNewlines)))."))
+        }
+        if !(try await host.run(agent.checkScript(platform: platform), in: folder, timeout: .seconds(30)).output.contains("yes")) {
+            guard let script = agent.installScript(platform: platform) else { throw HostFailure(String(localized: "Codex has no build for this host.")) }
+            progress(String(localized: "Installing Codex…"))
+            let result = try await host.run(script, in: folder, timeout: .seconds(900))
+            guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
+        return "\"\(agent.installFolder)/\(build.command.hasPrefix("./") ? String(build.command.dropFirst(2)) : build.command)\""
+    }
+
+    /// The OpenAI key given for Codex: on its card now, or earlier on the codex-acp adapter's.
+    var codexKey: String? {
+        apiKey(for: AgentCatalog.codex) ?? AgentCatalog.builtIn.first { $0.id == "codex-acp" }.flatMap { apiKey(for: $0) }
     }
 
     private func isNPX(_ agent: ExternalAgent, on platform: String) -> Bool {
