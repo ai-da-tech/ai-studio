@@ -269,7 +269,22 @@ extension GitRepository {
         if force { arguments += " --force-with-lease" }
         if tags { arguments += " --follow-tags" }
         arguments += " \(Shell.quote(target.remote)) \(Shell.quote("HEAD:refs/heads/\(target.remoteBranch)"))"
-        _ = try await git(arguments, timeout: .seconds(300))
+        do {
+            _ = try await git(arguments, timeout: .seconds(300))
+        } catch let failure as HostFailure where !force && target.tracks && Self.isRejected(failure.message) {
+            // The remote has commits this branch hasn't: rebased onto them (JetBrains' Update and Push), then
+            // pushed again; conflicts stop it for settling first.
+            try await update(rebasing: true)
+            if let state = try? await state(), state.operation != nil {
+                throw HostFailure(String(localized: "The remote had new commits; rebasing onto them stopped on conflicts. Settle them, then push again."))
+            }
+            _ = try await git(arguments, timeout: .seconds(300))
+        }
+    }
+
+    /// Git refused a push because the remote branch moved on.
+    static func isRejected(_ output: String) -> Bool {
+        ["[rejected]", "non-fast-forward", "fetch first", "\t!\t"].contains { output.contains($0) }
     }
 
     // MARK: Parsing

@@ -221,18 +221,45 @@ public struct GitRepository: Sendable {
         _ = try await git("fetch --all --prune", timeout: .seconds(300))
     }
 
-    /// Checks a branch out; a remote's as a new local branch tracking it. Local changes that would be overwritten
-    /// are put aside and brought back (JetBrains' Smart Checkout).
+    /// Checks a branch out, as JetBrains does. A remote's branch becomes a local one tracking it; where a local
+    /// branch of that name is already there, that one is checked out and brought up to the remote's when it is
+    /// only behind (a fast-forward), and set to track it when it tracked nothing. Local changes that would be
+    /// overwritten are put aside and brought back (Smart Checkout). The current branch is left as it is.
     public func checkout(_ branch: GitBranch) async throws {
-        let target = branch.remoteParts.map { "-b \(Shell.quote($0.branch)) --track \(Shell.quote(branch.name))" } ?? Shell.quote(branch.name)
-        if (try? await git("checkout \(target)")) != nil { return }
-        _ = try await git("stash push --include-untracked -m 'AI Studio: checkout \(branch.name)'")
+        var local = branch.name
+        var fastForward: String?
+        var track: String?
+        if let parts = branch.remoteParts {
+            local = parts.branch
+            let exists = (try? await git("rev-parse -q --verify \(Shell.quote("refs/heads/\(parts.branch)"))")) != nil
+            if exists {
+                let upstream = (try? await git("rev-parse -q --abbrev-ref \(Shell.quote(parts.branch + "@{upstream}"))"))?.trimmingCharacters(in: .whitespacesAndNewlines)
+                if upstream == nil || upstream?.isEmpty == true { track = branch.name }
+                if upstream == nil || upstream == branch.name { fastForward = branch.name }
+            } else {
+                try await smartCheckout("checkout -b \(Shell.quote(parts.branch)) --track \(Shell.quote(branch.name))", name: branch.name)
+                return
+            }
+        }
+        let current = (try? await git("symbolic-ref -q --short HEAD"))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if current != local { try await smartCheckout("checkout \(Shell.quote(local))", name: local) }
+        if let track { _ = try? await git("branch --set-upstream-to=\(Shell.quote(track)) \(Shell.quote(local))") }
+        // Behind only: moved up to the remote's; diverged branches are left for Update to settle.
+        if let fastForward, (try? await git("merge-base --is-ancestor HEAD \(Shell.quote(fastForward))")) != nil {
+            try await stoppable("merge --ff-only --autostash \(Shell.quote(fastForward))")
+        }
+    }
+
+    private func smartCheckout(_ command: String, name: String) async throws {
+        if (try? await git(command)) != nil { return }
+        _ = try await git("stash push --include-untracked -m \(Shell.quote("AI Studio: checkout \(name)"))")
         do {
-            _ = try await git("checkout \(target)")
+            _ = try await git(command)
         } catch {
             _ = try? await git("stash pop")
             throw error
         }
+        // A stash that doesn't come back cleanly stays in the stash list, with the conflicts to settle.
         _ = try await git("stash pop")
     }
 
@@ -257,6 +284,18 @@ public struct GitRepository: Sendable {
 
     /// Pulls the current branch's upstream by rebasing on it (JetBrains' Update Project).
     public func update(rebasing: Bool = true) async throws {
+        // A branch that tracks nothing pulls the remote's branch of its name, and tracks it from then on.
+        if (try? await git("rev-parse -q --abbrev-ref @{upstream}")) == nil {
+            let branch = (try? await git("symbolic-ref -q --short HEAD"))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !branch.isEmpty else { throw HostFailure(String(localized: "HEAD is detached: check a branch out to update it.")) }
+            _ = try? await git("fetch --prune", timeout: .seconds(300))
+            let remotes = (try? await git("remote"))?.split(separator: "\n").map(String.init) ?? []
+            guard let remote = (remotes.contains("origin") ? ["origin"] + remotes : remotes).first(where: { name in remotes.contains(name) }),
+                  (try? await git("rev-parse -q --verify \(Shell.quote("refs/remotes/\(remote)/\(branch)"))")) != nil else {
+                throw HostFailure(String(localized: "“\(branch)” isn’t on the remote yet: push it first."))
+            }
+            _ = try await git("branch --set-upstream-to=\(Shell.quote("\(remote)/\(branch)"))")
+        }
         try await stoppable("pull --autostash \(rebasing ? "--rebase" : "--no-rebase --no-edit")", timeout: .seconds(300))
     }
 

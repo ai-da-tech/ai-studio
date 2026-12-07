@@ -54,6 +54,48 @@ import Testing
         #expect(try await git.sh("git branch --format='%(refname:short)' | sort") == "main\nopen")
     }
 
+    /// Checking out origin/main where main is already here: the local main, moved up to the remote's — not
+    /// git's "a branch named 'main' already exists".
+    @Test func aRemoteBranchWithALocalOneChecksOutTheLocalBroughtUpToDate() async throws {
+        let git = try await Fixture()
+        defer { git.remove() }
+        // Someone else pushes to main; this repository fetches it and is on another branch.
+        let other = git.root.appending(path: "other").path(percentEncoded: false)
+        _ = try await git.host.run("git clone -q origin.git other && cd other && git config user.email o@o && git config user.name o && git config commit.gpgsign false && git commit -q --allow-empty -m theirs && git push -q", in: git.root.path(percentEncoded: false), timeout: .seconds(30))
+        try await git.sh("git checkout -q -b feature && git fetch -q")
+        let remoteMain = try #require(try await git.repository.branches().first { $0.isRemote && $0.name == "origin/main" })
+        try await git.repository.checkout(remoteMain)
+        #expect(try await git.sh("git symbolic-ref --short HEAD") == "main")
+        #expect(try await git.sh("git log -1 --format=%s") == "theirs")
+        // Already on it: nothing to do, no error.
+        try await git.repository.checkout(remoteMain)
+        // A remote branch with no local one becomes one tracking it.
+        _ = try await git.host.run("git checkout -q -b topic && git commit -q --allow-empty -m t && git push -q -u origin topic", in: other, timeout: .seconds(30))
+        try await git.repository.fetch()
+        try await git.repository.checkout(try #require(try await git.repository.branches().first { $0.name == "origin/topic" }))
+        #expect(try await git.sh("git rev-parse --abbrev-ref topic@{upstream}") == "origin/topic")
+    }
+
+    /// Update on a branch that tracks nothing pulls the remote's branch of its name; a push the remote refused
+    /// for its new commits rebases onto them and goes through.
+    @Test func updateWithoutUpstreamAndARejectedPushSettleThemselves() async throws {
+        let git = try await Fixture()
+        defer { git.remove() }
+        let other = git.root.appending(path: "other").path(percentEncoded: false)
+        _ = try await git.host.run("git clone -q origin.git other && cd other && git config user.email o@o && git config user.name o && git config commit.gpgsign false && printf 'x\n' > b.txt && git add b.txt && git commit -qm theirs && git push -q", in: git.root.path(percentEncoded: false), timeout: .seconds(30))
+        try await git.sh("git branch --unset-upstream")
+        try await git.repository.update()
+        #expect(try await git.sh("git log -1 --format=%s") == "theirs")
+        #expect(try await git.sh("git rev-parse --abbrev-ref @{upstream}") == "origin/main")
+        // Both sides commit; this one pushes second.
+        _ = try await git.host.run("printf 'y\n' > c.txt && git add c.txt && git commit -qm second && git push -q", in: other, timeout: .seconds(30))
+        try await git.sh("printf 'z\n' > d.txt && git add d.txt && git commit -qm mine")
+        let target = try #require(try await git.repository.pushTarget())
+        try await git.repository.push(to: target)
+        let pushed = try await git.host.run("git log -3 --format=%s main", in: git.root.appending(path: "origin.git").path(percentEncoded: false), timeout: .seconds(30))
+        #expect(pushed.output.trimmingCharacters(in: .whitespacesAndNewlines) == "mine\nsecond\ntheirs")
+    }
+
     @Test func aMergeThatConflictsWaitsAndYoursIsTheCurrentBranch() async throws {
         let git = try await Fixture()
         defer { git.remove() }

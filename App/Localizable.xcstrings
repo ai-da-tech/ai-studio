@@ -23251,6 +23251,36 @@
           }
         }
       }
+    },
+    "HEAD is detached: check a branch out to update it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HEAD отсоединён: переключитесь на ветку, чтобы обновить её."
+          }
+        }
+      }
+    },
+    "“%@” isn’t on the remote yet: push it first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» ещё нет на удалённом репозитории: сначала отправьте её (Push)."
+          }
+        }
+      }
+    },
+    "The remote had new commits; rebasing onto them stopped on conflicts. Settle them, then push again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На удалённом были новые коммиты; перебазирование на них остановилось на конфликтах. Разрешите их и отправьте снова."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
