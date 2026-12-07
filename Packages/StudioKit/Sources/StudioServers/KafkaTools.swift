@@ -39,7 +39,8 @@ public struct KafkaTools: Sendable {
                 description: """
                 Reads messages of a topic without joining any consumer group, so no offsets are committed. From the newest \
                 (default), the oldest, an offset or a time; all partitions or one. Values that are UTF-8 come as text, others \
-                as base64. Batches compressed with zstd can't be read yet and are counted instead.
+                as base64; with a schema registry set (SCHEMA_REGISTRY_ENDPOINT), Avro, Protobuf and JSON Schema messages come \
+                as JSON, with the schema's id and type. Batches compressed with zstd can't be read yet and are counted instead.
                 """,
                 inputSchema: Self.schema([
                     "topic": .object(["type": "string"]),
@@ -162,7 +163,24 @@ public struct KafkaTools: Sendable {
             default: start = .newest
             }
             let read = try await client.read(topic, partition: integer("partition").map { Int32($0) }, from: start, limit: limit)
-            var answer: [String: Any] = ["messages": read.records.map(Self.message)]
+            var messages: [[String: Any]] = []
+            for record in read.records {
+                var message = Self.message(record)
+                // Written with a schema registry's schema: read with it.
+                for (field, data) in [("key", record.key), ("value", record.value)] {
+                    switch await client.schemaDecoded(data) {
+                    case .success(let decoded)?:
+                        message[field] = decoded.value.object
+                        message[field + "_schema"] = ["id": decoded.schemaID, "type": decoded.kind] as [String: Any]
+                    case .failure(let failure)?:
+                        message[field + "_schema_error"] = failure.message
+                    case nil:
+                        break
+                    }
+                }
+                messages.append(message)
+            }
+            var answer: [String: Any] = ["messages": messages]
             if read.unread > 0 { answer["not_read"] = "\(read.unread) messages in batches compressed with \(read.unreadReasons.joined(separator: ", ")), which this server doesn't read yet." }
             return answer
 

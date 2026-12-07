@@ -169,6 +169,9 @@ public enum MCPCatalog {
             .init("KAFKA_SSL_KEY_PASSWORD", "Client key password", kind: .secret, placeholder: "when the key is encrypted"),
             .init("KAFKA_SSL_KEYSTORE_LOCATION", "Keystore", placeholder: "~/kafka/client.p12 — PKCS#12, instead of the certificate and key"),
             .init("KAFKA_SSL_KEYSTORE_PASSWORD", "Keystore password", kind: .secret),
+            .init("SCHEMA_REGISTRY_ENDPOINT", "Schema registry", placeholder: "https://psrc-….confluent.cloud or http://localhost:8081 — Avro, Protobuf and JSON messages read with their schemas"),
+            .init("SCHEMA_REGISTRY_API_KEY", "Schema registry key", kind: .secret),
+            .init("SCHEMA_REGISTRY_API_SECRET", "Schema registry secret", kind: .secret),
             .init("KAFKA_ALLOW_WRITES", "Allow producing", kind: .toggle(value: "true")),
         ]
     ) { values in
@@ -176,7 +179,7 @@ public enum MCPCatalog {
             "BOOTSTRAP_SERVERS", "KAFKA_API_KEY", "KAFKA_API_SECRET", "KAFKA_SECURITY_PROTOCOL", "KAFKA_SASL_MECHANISM", "KAFKA_SASL_OAUTHBEARER_TOKEN_ENDPOINT_URL",
             "KAFKA_SASL_OAUTHBEARER_SCOPE", "KAFKA_SASL_OAUTHBEARER_EXTENSIONS", "KAFKA_SSL_CA_LOCATION",
             "KAFKA_SSL_CERTIFICATE_LOCATION", "KAFKA_SSL_KEY_LOCATION", "KAFKA_SSL_KEY_PASSWORD", "KAFKA_SSL_KEYSTORE_LOCATION",
-            "KAFKA_SSL_KEYSTORE_PASSWORD", "KAFKA_ALLOW_WRITES",
+            "KAFKA_SSL_KEYSTORE_PASSWORD", "SCHEMA_REGISTRY_ENDPOINT", "SCHEMA_REGISTRY_API_KEY", "SCHEMA_REGISTRY_API_SECRET", "KAFKA_ALLOW_WRITES",
         ]))
     }
 

@@ -329,10 +329,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 command: "uvx", args: ["amq-mcp-server-rabbitmq@latest", "--v4", "--allow-mutative-tools"],
                 env: ["RABBITMQ_MANAGEMENT_ENDPOINT": address])))
         }
-        // `-StudioDemoKafka host:port` gives it AI Studio's own Kafka server for a cluster there, producing allowed.
+        // `-StudioDemoKafka host:port` gives it AI Studio's own Kafka server for a cluster there, producing allowed;
+        // `-StudioDemoSchemaRegistry http://host:port` adds the schema registry.
         if let brokers = UserDefaults.standard.string(forKey: "StudioDemoKafka") {
-            configured.mcpServers.append(MCPServerConfig(name: "kafka", transport: .stdio(
-                command: MCPServerConfig.builtinCommand, args: ["mcp", "kafka"], env: ["BOOTSTRAP_SERVERS": brokers, "KAFKA_ALLOW_WRITES": "true"])))
+            var env = ["BOOTSTRAP_SERVERS": brokers, "KAFKA_ALLOW_WRITES": "true"]
+            env["SCHEMA_REGISTRY_ENDPOINT"] = UserDefaults.standard.string(forKey: "StudioDemoSchemaRegistry")
+            configured.mcpServers.append(MCPServerConfig(name: "kafka", transport: .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "kafka"], env: env)))
         }
         // `-StudioDemoKube context,context` gives the demo project the Kubernetes server for those contexts.
         if let contexts = UserDefaults.standard.string(forKey: "StudioDemoKube") {

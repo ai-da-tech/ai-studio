@@ -280,7 +280,7 @@ final class KafkaOnce: @unchecked Sendable {
     }
 }
 
-public struct KafkaFailure: LocalizedError {
+public struct KafkaFailure: LocalizedError, Sendable {
     public let message: String
     public var errorDescription: String? { message }
 

@@ -97,9 +97,12 @@ public struct KafkaConnection: Hashable, Sendable {
     public let password: String
     public let tls: TLS
     public let oauth: OAuth
+    /// The schema registry the messages' schemas come from, if any.
+    public let registry: KafkaSchemaRegistrySettings?
 
     public init(brokers: [String], security: Security, mechanism: Mechanism = .plain, user: String = "", password: String = "", tls: TLS = TLS(),
-                oauth: OAuth = OAuth()) {
+                oauth: OAuth = OAuth(), registry: KafkaSchemaRegistrySettings? = nil) {
+        self.registry = registry
         self.brokers = brokers
         self.security = security
         self.mechanism = mechanism
@@ -128,7 +131,7 @@ public struct KafkaConnection: Hashable, Sendable {
             let mechanism = env["KAFKA_SASL_MECHANISM"].flatMap { Mechanism(rawValue: $0.uppercased()) } ?? .plain
             let named = { (name: String) in env["KAFKA_" + name.uppercased().replacingOccurrences(of: ".", with: "_")] }
             return KafkaConnection(brokers: list(servers), security: security, mechanism: mechanism, user: key, password: env["KAFKA_API_SECRET"] ?? "",
-                                   tls: TLS(named), oauth: OAuth(named))
+                                   tls: TLS(named), oauth: OAuth(named), registry: .from(environment: env))
         }
         guard let index = arguments.firstIndex(of: "--config"), arguments.indices.contains(index + 1) else { return nil }
         let path = (arguments[index + 1] as NSString).expandingTildeInPath
@@ -145,7 +148,8 @@ public struct KafkaConnection: Hashable, Sendable {
         let security = extra("security.protocol").flatMap { Security(rawValue: $0.uppercased()) } ?? (user.isEmpty ? .plaintext : .saslSSL)
         let mechanism = extra("sasl.mechanisms").flatMap { Mechanism(rawValue: $0.uppercased()) }
             ?? extra("sasl.mechanism").flatMap { Mechanism(rawValue: $0.uppercased()) } ?? .plain
-        return KafkaConnection(brokers: list(servers), security: security, mechanism: mechanism, user: user, password: password, tls: TLS(extra), oauth: OAuth(extra))
+        return KafkaConnection(brokers: list(servers), security: security, mechanism: mechanism, user: user, password: password, tls: TLS(extra), oauth: OAuth(extra),
+                               registry: .from(environment: env))
     }
 
     private static func list(_ servers: String) -> [String] {
@@ -290,9 +294,24 @@ public actor KafkaClient {
     private var nodes: [Int32: KafkaBroker] = [:]
     private var known: [Int32: KafkaBrokerInfo] = [:]
     private var leaders: [String: [Int32: Int32]] = [:]
+    private let registry: KafkaSchemaRegistry?
 
     public init(_ connection: KafkaConnection) {
         self.connection = connection
+        registry = connection.registry.map(KafkaSchemaRegistry.init)
+    }
+
+    /// A key or value read with the schema registry's schema it was written with; nil when there's no registry or
+    /// the bytes aren't in Confluent's wire format.
+    public func schemaDecoded(_ data: Data?) async -> Result<KafkaDecoded, KafkaFailure>? {
+        guard let registry, let data, KafkaSchemaRegistry.isFramed(data) else { return nil }
+        do {
+            return try await registry.decode(data).map { .success($0) }
+        } catch let failure as KafkaFailure {
+            return .failure(failure)
+        } catch {
+            return .failure(KafkaFailure(message: error.localizedDescription))
+        }
     }
 
     public func close() {

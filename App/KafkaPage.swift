@@ -165,6 +165,8 @@ final class KafkaTopicState {
     var limit = 100
     var filter = ""
     private(set) var records: [KafkaRecord] = []
+    /// Keys and values written with a schema registry's schema, read with it: by record and "key" or "value".
+    private(set) var decoded: [String: KafkaSchemaText] = [:]
     private(set) var unread = 0
     private(set) var isReading = false
     private(set) var readOnce = false
@@ -185,6 +187,7 @@ final class KafkaTopicState {
         guard !filter.isEmpty else { return records }
         return records.filter { record in
             [record.key, record.value].contains { data in data.map { String(decoding: $0, as: UTF8.self).localizedCaseInsensitiveContains(filter) } ?? false }
+                || ["key", "value"].contains { decoded[record.id + "|" + $0]?.full.localizedCaseInsensitiveContains(filter) ?? false }
         }
     }
 
@@ -206,9 +209,38 @@ final class KafkaTopicState {
             unread = read.unread
             readOnce = true
             if let picked, !records.contains(where: { $0.id == picked }) { self.picked = nil }
+            await decodeWithSchemas()
         } catch {
             problem = error.localizedDescription
         }
+    }
+
+    private func decodeWithSchemas() async {
+        guard browser.entry.connection.registry != nil else { return }
+        var found: [String: KafkaSchemaText] = [:]
+        for record in records {
+            for (part, data) in [("key", record.key), ("value", record.value)] {
+                switch await browser.client.schemaDecoded(data) {
+                case .success(let message)?:
+                    found[record.id + "|" + part] = KafkaSchemaText(full: message.value.text(pretty: true), line: message.value.text(),
+                                                                     schema: "\(message.kind) · \(message.schemaID)")
+                case .failure(let failure)?:
+                    found[record.id + "|" + part] = KafkaSchemaText(full: failure.message, line: failure.message, schema: "—")
+                case nil:
+                    break
+                }
+            }
+        }
+        decoded = found
+    }
+
+    /// How the record's key or value reads: with its schema when it has one.
+    func line(_ record: KafkaRecord, _ part: String) -> String? {
+        decoded[record.id + "|" + part].map { String($0.line.prefix(300)) } ?? (part == "key" ? record.key : record.value).map(KafkaText.line)
+    }
+
+    func full(_ record: KafkaRecord, _ part: String) -> String? {
+        decoded[record.id + "|" + part]?.full ?? (part == "key" ? record.key : record.value).map(KafkaText.full)
     }
 
     func loadConfiguration() async {
@@ -587,7 +619,8 @@ private struct KafkaTopicPage: View {
                 }
                 .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
                 if let record = state.record {
-                    KafkaRecordView(record: record) { state.picked = nil }
+                    KafkaRecordView(record: record, key: state.full(record, "key"), value: state.full(record, "value"),
+                                    schema: state.decoded[record.id + "|value"]?.schema) { state.picked = nil }
                         .frame(minWidth: 300, idealWidth: 420, maxWidth: 900, maxHeight: .infinity)
                 }
             }
@@ -612,11 +645,11 @@ private struct KafkaTopicPage: View {
             }
             .width(min: 100, ideal: 150)
             TableColumn("Key") { record in
-                Text(verbatim: record.key.map(KafkaText.line) ?? "—").lineLimit(1)
+                Text(verbatim: state.line(record, "key") ?? "—").lineLimit(1)
             }
             .width(min: 60, ideal: 120)
             TableColumn("Value") { record in
-                Text(verbatim: record.value.map(KafkaText.line) ?? "null")
+                Text(verbatim: state.line(record, "value") ?? "null")
                     .font(.system(size: 11, design: .monospaced))
                     .lineLimit(1)
             }
@@ -701,6 +734,13 @@ private struct KafkaTopicPage: View {
     }
 }
 
+/// A key or value read with its schema: laid out, on one line, and which schema.
+struct KafkaSchemaText {
+    let full: String
+    let line: String
+    let schema: String
+}
+
 /// How a key or value reads: text as it is, else hex.
 enum KafkaText {
     static func text(_ data: Data) -> String? {
@@ -730,6 +770,10 @@ enum KafkaText {
 /// The picked message: where it is, its key and headers, its value laid out.
 private struct KafkaRecordView: View {
     let record: KafkaRecord
+    let key: String?
+    let value: String?
+    /// The value's schema registry type and id, when it was written with one.
+    let schema: String?
     let close: () -> Void
 
     var body: some View {
@@ -739,7 +783,7 @@ private struct KafkaRecordView: View {
                 Spacer()
                 Button {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(record.value.map(KafkaText.full) ?? "", forType: .string)
+                    NSPasteboard.general.setString(value ?? "", forType: .string)
                 } label: { Image(systemName: "doc.on.doc") }
                     .help("Copy Value")
                     .accessibilityLabel("Copy Value")
@@ -758,7 +802,13 @@ private struct KafkaRecordView: View {
                         }
                         GridRow {
                             Text("Key").foregroundStyle(.secondary)
-                            Text(verbatim: record.key.map(KafkaText.full) ?? "—").textSelection(.enabled).lineLimit(4)
+                            Text(verbatim: key ?? "—").textSelection(.enabled).lineLimit(4)
+                        }
+                        if let schema {
+                            GridRow {
+                                Text("Schema").foregroundStyle(.secondary)
+                                Text(verbatim: schema).textSelection(.enabled)
+                            }
                         }
                         GridRow {
                             Text("Size").foregroundStyle(.secondary)
@@ -778,7 +828,7 @@ private struct KafkaRecordView: View {
                         }
                     }
                     .font(.caption)
-                    Text(verbatim: record.value.map(KafkaText.full) ?? "null")
+                    Text(verbatim: value ?? "null")
                         .font(.system(size: 11, design: .monospaced))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)

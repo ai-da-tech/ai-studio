@@ -37,7 +37,8 @@
 - Клиентские сертификаты (2026-12-07): Kafka (SSL с CA кластера и сертификатом клиента — PEM или PKCS#12, `KAFKA_SSL_*`)
   и Kubernetes (`client-certificate`/`client-key` в kubeconfig); проверено на Kafka 4.1 с `ssl.client.auth=required` и на
   HTTPS-сервере с обязательным сертификатом. Kafka SASL OAUTHBEARER (client credentials, незащищённый JWT для
-  разработки или готовый токен) — проверено на Kafka 4.1. Дальше по Kafka: schema registry (zstd — когда понадобится).
+  разработки или готовый токен) — проверено на Kafka 4.1. Schema registry (Avro, Protobuf, JSON Schema) —
+  проверено на Confluent Schema Registry 8.0 с сообщениями от продюсеров Confluent. По Kafka осталось только zstd (когда понадобится).
 - Утечки при закрытии окон проверены (2026-12-07, демо-копия, `leaks` + `heap` до и после): окно коммита (10 раз),
   новая задача (20), каталог MCP из настроек проекта (20) — 0 утечек, ни один класс приложения не копится.
 - Киты опубликованы: все 11 тегов есть в Docker Hub (проверено 2026-12-06). Lima в релизной сборке не нужна (решение пользователя).
