@@ -45,7 +45,8 @@ final class ProjectMCP {
         var missing: [String: MCPHub.Status] = [:]
         for server in servers {
             do {
-                ready.append(try MCPSecrets.resolve(server, from: vault))
+                // A server built into AI Studio runs this very executable, wherever the app now is.
+                ready.append(try MCPSecrets.resolve(server, from: vault).resolvingBuiltin(executable: Bundle.main.executablePath ?? ""))
             } catch {
                 missing[server.name] = .failed(error.localizedDescription)
             }
@@ -153,6 +154,8 @@ final class ProjectMCP {
     struct StreamConnection: Hashable {
         let name: String
         let connection: KafkaConnection
+        /// The server may produce; the page then may too.
+        let allowsWrites: Bool
     }
 
     func streamConnections() -> [StreamConnection] {
@@ -162,7 +165,7 @@ final class ProjectMCP {
                   let resolved = try? MCPSecrets.resolve(server, from: vault),
                   case .stdio(_, _, let filled) = resolved.transport, let found = KafkaConnection.from(environment: filled, arguments: args)
             else { return nil }
-            return StreamConnection(name: server.name, connection: found)
+            return StreamConnection(name: server.name, connection: found, allowsWrites: filled["KAFKA_ALLOW_WRITES"]?.lowercased() == "true")
         }
     }
 

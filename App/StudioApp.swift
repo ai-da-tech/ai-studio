@@ -3,9 +3,24 @@ import LocalInference
 import Secrets
 import Store
 import StudioArt
+import StudioServers
 import SwiftUI
 
+/// AI Studio, or — as `AIStudio mcp <name>` — one of its own MCP servers on stdin and stdout, without any window.
 @main
+enum StudioEntry {
+    static func main() {
+        let arguments = CommandLine.arguments
+        if arguments.count > 2, arguments[1] == "mcp" {
+            Task.detached {
+                exit(await StudioServers.run(Array(arguments.dropFirst(2))))
+            }
+            dispatchMain()
+        }
+        StudioApp.main()
+    }
+}
+
 struct StudioApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
@@ -307,10 +322,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 command: "uvx", args: ["amq-mcp-server-rabbitmq@latest", "--v4", "--allow-mutative-tools"],
                 env: ["RABBITMQ_MANAGEMENT_ENDPOINT": address])))
         }
-        // `-StudioDemoKafka host:port` gives it Confluent's Kafka server for a cluster there.
+        // `-StudioDemoKafka host:port` gives it AI Studio's own Kafka server for a cluster there, producing allowed.
         if let brokers = UserDefaults.standard.string(forKey: "StudioDemoKafka") {
             configured.mcpServers.append(MCPServerConfig(name: "kafka", transport: .stdio(
-                command: "npx", args: ["-y", "@confluentinc/mcp-confluent"], env: ["BOOTSTRAP_SERVERS": brokers])))
+                command: MCPServerConfig.builtinCommand, args: ["mcp", "kafka"], env: ["BOOTSTRAP_SERVERS": brokers, "KAFKA_ALLOW_WRITES": "true"])))
         }
         // `-StudioDemoKube context,context` gives the demo project the Kubernetes server for those contexts.
         if let contexts = UserDefaults.standard.string(forKey: "StudioDemoKube") {

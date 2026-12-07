@@ -30,17 +30,17 @@ public struct KafkaConnection: Hashable, Sendable {
     /// The first bootstrap broker, for the sidebar.
     public var place: String { brokers.first.map { brokers.count > 1 ? "\($0) +\(brokers.count - 1)" : $0 } ?? "" }
 
-    /// From Confluent's mcp-confluent server: `BOOTSTRAP_SERVERS` with `KAFKA_API_KEY` and `KAFKA_API_SECRET`
-    /// (SASL_SSL with PLAIN, as the server uses them), or the first direct connection of its `--config` YAML
+    /// From the Kafka MCP server's settings: `BOOTSTRAP_SERVERS` with `KAFKA_API_KEY` and `KAFKA_API_SECRET` (SASL_SSL
+    /// with PLAIN by default, as Confluent Cloud wants; `KAFKA_SECURITY_PROTOCOL` and `KAFKA_SASL_MECHANISM` say
+    /// otherwise), or the first direct connection of an mcp-confluent `--config` YAML
     /// (`kafka.bootstrap_servers`, `kafka.auth`, and `security.protocol`, `sasl.mechanisms`, `sasl.username`,
     /// `sasl.password` among `kafka.extra_properties`; `${VAR}` filled from the environment).
     public static func from(environment env: [String: String], arguments: [String], readFile: (String) -> String? = { try? String(contentsOfFile: $0, encoding: .utf8) }) -> KafkaConnection? {
         if let servers = env["BOOTSTRAP_SERVERS"], !servers.isEmpty {
             let key = env["KAFKA_API_KEY"] ?? ""
-            return KafkaConnection(
-                brokers: list(servers), security: key.isEmpty ? .plaintext : .saslSSL, mechanism: .plain,
-                user: key, password: env["KAFKA_API_SECRET"] ?? ""
-            )
+            let security = env["KAFKA_SECURITY_PROTOCOL"].flatMap { Security(rawValue: $0.uppercased()) } ?? (key.isEmpty ? .plaintext : .saslSSL)
+            let mechanism = env["KAFKA_SASL_MECHANISM"].flatMap { Mechanism(rawValue: $0.uppercased()) } ?? .plain
+            return KafkaConnection(brokers: list(servers), security: security, mechanism: mechanism, user: key, password: env["KAFKA_API_SECRET"] ?? "")
         }
         guard let index = arguments.firstIndex(of: "--config"), arguments.indices.contains(index + 1) else { return nil }
         let path = (arguments[index + 1] as NSString).expandingTildeInPath

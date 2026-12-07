@@ -147,18 +147,20 @@ public enum MCPCatalog {
     }
 
     static let kafka = MCPPreset(
-        id: "kafka", name: "Kafka", summary: "Topics, messages and schemas with Confluent’s server, for Confluent Cloud or any Kafka: the brokers, with an API key when the cluster signs in — or a YAML config instead (npx @confluentinc/mcp-confluent --init-config writes one). The Databases page shows the topics and consumer groups too.",
-        category: .streaming, needs: "Node.js 22+", docs: URL(string: "https://github.com/confluentinc/mcp-confluent")!,
+        id: "kafka", name: "Kafka", summary: "Topics, messages, consumer groups and lag with AI Studio’s own Kafka server — nothing to install. Reading never commits offsets; producing only when allowed. The Databases page shows the cluster too.",
+        category: .streaming, needs: "", docs: URL(string: "https://github.com/ai-da-tech/ai-studio/blob/main/docs/ROADMAP.md")!,
         fields: [
-            .init("BOOTSTRAP_SERVERS", "Brokers", placeholder: "broker-1:9092,broker-2:9092"),
-            .init("KAFKA_API_KEY", "API key", kind: .secret, placeholder: "empty when the cluster doesn't sign in"),
-            .init("KAFKA_API_SECRET", "API secret", kind: .secret),
-            .init("config", "Config file", placeholder: "instead of the brokers: ~/kafka/mcp-confluent.yaml"),
+            .init("BOOTSTRAP_SERVERS", "Brokers", placeholder: "broker-1:9092,broker-2:9092", required: true),
+            .init("KAFKA_API_KEY", "User or API key", kind: .secret, placeholder: "empty when the cluster doesn't sign in"),
+            .init("KAFKA_API_SECRET", "Password or API secret", kind: .secret),
+            .init("KAFKA_SECURITY_PROTOCOL", "Security", placeholder: "SASL_SSL with a key, PLAINTEXT without; or SSL, SASL_PLAINTEXT"),
+            .init("KAFKA_SASL_MECHANISM", "SASL mechanism", placeholder: "PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512"),
+            .init("KAFKA_ALLOW_WRITES", "Allow producing", kind: .toggle(value: "true")),
         ]
     ) { values in
-        var args = ["-y", "@confluentinc/mcp-confluent"]
-        if let config = values["config"] { args += ["--config", config] }
-        return .stdio(command: "npx", args: args, env: environment(values, ["BOOTSTRAP_SERVERS", "KAFKA_API_KEY", "KAFKA_API_SECRET"]))
+        .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "kafka"], env: environment(values, [
+            "BOOTSTRAP_SERVERS", "KAFKA_API_KEY", "KAFKA_API_SECRET", "KAFKA_SECURITY_PROTOCOL", "KAFKA_SASL_MECHANISM", "KAFKA_ALLOW_WRITES",
+        ]))
     }
 
     static let rabbitmq = MCPPreset(
@@ -269,5 +271,23 @@ public enum MCPCatalog {
     ) { values in
         .stdio(command: "uvx", args: ["awslabs.aws-api-mcp-server@latest"],
                env: environment(values, ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_ENDPOINT_URL_S3", "AWS_REGION", "AWS_API_MCP_PROFILE_NAME", "READ_OPERATIONS_ONLY"]))
+    }
+}
+
+extension MCPServerConfig {
+    /// The command of servers built into AI Studio: its own executable, found when the server starts, since the
+    /// app may move.
+    public static let builtinCommand = "ai-studio"
+
+    public var isBuiltin: Bool {
+        if case .stdio(let command, _, _) = transport { command == Self.builtinCommand } else { false }
+    }
+
+    /// The server with the built-in command replaced by AI Studio's executable.
+    public func resolvingBuiltin(executable: String) -> MCPServerConfig {
+        guard case .stdio(let command, let args, let env) = transport, command == Self.builtinCommand else { return self }
+        var server = self
+        server.transport = .stdio(command: executable, args: args, env: env)
+        return server
     }
 }

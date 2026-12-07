@@ -21741,6 +21741,16 @@
           }
         }
       }
+    },
+    "The project's Kafka server isn't allowed to produce, so this page doesn't either.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP-серверу Kafka в проекте не разрешено отправлять сообщения, поэтому и эта страница не отправляет."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

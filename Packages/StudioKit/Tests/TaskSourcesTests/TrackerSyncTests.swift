@@ -64,7 +64,7 @@ private final class Routes: Sendable {
         let database = try StudioDatabase()
         let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/tracker-sync-\(UUID().uuidString)"))
         let source = TaskSourceConfig(kind: .githubIssues(repository: "acme/app"))
-        try database.tasks.sync([SourceItem(reference: "acme/app#3", title: "Crash", details: "", url: "", isOpen: true)], from: source, in: project.id)
+        _ = try database.tasks.sync([SourceItem(reference: "acme/app#3", title: "Crash", details: "", url: "", isOpen: true)], from: source, in: project.id)
         let routes = Routes(["GET /repos/acme/app/issues/3/comments": [
             ["id": 100, "body": "Still crashes on 26.1", "user": ["login": "ann"]],
             ["id": 101, "body": "Fixed the start-up order.\n\n— AI Studio", "user": ["login": "bot"]],
@@ -107,7 +107,7 @@ private final class Routes: Sendable {
         let database = try StudioDatabase()
         let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/tracker-create-\(UUID().uuidString)"))
         let source = TaskSourceConfig(kind: .githubIssues(repository: "acme/app"))
-        try database.tasks.sync([SourceItem(reference: "acme/app#3", title: "Crash", details: "", url: "", isOpen: true)], from: source, in: project.id)
+        _ = try database.tasks.sync([SourceItem(reference: "acme/app#3", title: "Crash", details: "", url: "", isOpen: true)], from: source, in: project.id)
         let parent = try #require(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#3"])
         let child = try database.tasks.add(ProjectTask(projectID: project.id, title: "Fix start-up order", details: "Init the store first.", parentID: parent.id))
 

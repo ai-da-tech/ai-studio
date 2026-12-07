@@ -73,12 +73,16 @@ private func preset(_ id: String) throws -> MCPPreset {
     #expect(args.last == "--allow-mutative-tools")
 }
 
-@Test func kafkaTakesBrokersOrAConfig() throws {
+@Test func kafkaRunsAIStudiosOwnServer() throws {
     let preset = try #require(MCPCatalog.presets.first { $0.id == "kafka" })
-    let brokers = preset.server(named: "kafka", values: ["BOOTSTRAP_SERVERS": "b:9092", "KAFKA_API_KEY": "k", "KAFKA_API_SECRET": "s"])
-    #expect(brokers.transport == .stdio(command: "npx", args: ["-y", "@confluentinc/mcp-confluent"], env: ["BOOTSTRAP_SERVERS": "b:9092", "KAFKA_API_KEY": "k", "KAFKA_API_SECRET": "s"]))
-    let config = preset.server(named: "kafka", values: ["config": "~/k.yaml"])
-    #expect(config.transport == .stdio(command: "npx", args: ["-y", "@confluentinc/mcp-confluent", "--config", "~/k.yaml"], env: [:]))
+    let server = preset.server(named: "kafka", values: ["BOOTSTRAP_SERVERS": "b:9092", "KAFKA_API_KEY": "k", "KAFKA_API_SECRET": "s"])
+    #expect(server.transport == .stdio(command: "ai-studio", args: ["mcp", "kafka"], env: ["BOOTSTRAP_SERVERS": "b:9092", "KAFKA_API_KEY": "k", "KAFKA_API_SECRET": "s"]))
+    #expect(server.isBuiltin)
+    #expect(server.resolvingBuiltin(executable: "/Applications/AIStudio.app/Contents/MacOS/AIStudio").transport
+        == .stdio(command: "/Applications/AIStudio.app/Contents/MacOS/AIStudio", args: ["mcp", "kafka"], env: ["BOOTSTRAP_SERVERS": "b:9092", "KAFKA_API_KEY": "k", "KAFKA_API_SECRET": "s"]))
+    let writing = preset.server(named: "kafka", values: ["BOOTSTRAP_SERVERS": "b:9092", "KAFKA_ALLOW_WRITES": "true"])
+    guard case .stdio(_, _, let env) = writing.transport else { Issue.record("not stdio"); return }
+    #expect(env["KAFKA_ALLOW_WRITES"] == "true")
 }
 
 @Test func xcodeGoesThroughApplesBridge() {

@@ -382,6 +382,7 @@ struct KafkaPage: View {
             Button { Task { await browser.refresh() } } label: { Image(systemName: "arrow.clockwise") }
                 .help("Read again")
                 .accessibilityLabel("Read again")
+            if !browser.entry.allowsWrites { KafkaReadOnlyLabel() }
         }
         .font(.system(size: 12))
         .buttonStyle(.borderless)
@@ -412,7 +413,7 @@ struct KafkaPage: View {
         .contextMenu(forSelectionType: KafkaTopic.ID.self) { names in
             if let name = names.first {
                 Button("Open") { browser.openTopic = name }
-                Button("Produce a Message…") { producing = name }
+                if browser.entry.allowsWrites { Button("Produce a Message…") { producing = name } }
                 Button("Copy Name") { copy(name) }
             }
         } primaryAction: { names in
@@ -492,9 +493,13 @@ private struct KafkaTopicPage: View {
                 .labelsHidden()
                 .fixedSize()
                 Spacer()
-                Button(action: produce) { Image(systemName: "paperplane") }
-                    .help("Produce a Message…")
-                    .accessibilityLabel("Produce a Message…")
+                if state.browser.entry.allowsWrites {
+                    Button(action: produce) { Image(systemName: "paperplane") }
+                        .help("Produce a Message…")
+                        .accessibilityLabel("Produce a Message…")
+                } else {
+                    KafkaReadOnlyLabel()
+                }
             }
             .font(.system(size: 12))
             .buttonStyle(.borderless)
@@ -938,5 +943,14 @@ private struct KafkaProduceSheet: View {
             guard !name.isEmpty else { return nil }
             return KafkaHeader(key: name, value: Data(line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces).utf8))
         }
+    }
+}
+
+private struct KafkaReadOnlyLabel: View {
+    var body: some View {
+        Label("Read only", systemImage: "lock")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .help("The project's Kafka server isn't allowed to produce, so this page doesn't either.")
     }
 }
