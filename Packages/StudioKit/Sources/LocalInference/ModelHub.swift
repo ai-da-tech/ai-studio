@@ -85,6 +85,11 @@ public enum ModelHub {
         try parseTree(try await get(site.appending(path: "api/models/\(id)/tree/main")))
     }
 
+    /// What a model is, from its `config.json`: nil when it has none that reads.
+    public static func spec(of id: String) async throws -> ModelSpec? {
+        ModelSpec.parse(config: try await get(url(of: "config.json", in: id)))
+    }
+
     /// Where a file of a model downloads from.
     public static func url(of path: String, in id: String) -> URL {
         site.appending(path: "\(id)/resolve/main/\(path)")

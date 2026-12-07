@@ -23761,6 +23761,256 @@
           }
         }
       }
+    },
+    "Architecture": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Архитектура"
+          }
+        }
+      }
+    },
+    "Parameters": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Параметры"
+          }
+        }
+      }
+    },
+    "Weights": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Веса"
+          }
+        }
+      }
+    },
+    "%@ on disk": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ на диске"
+          }
+        }
+      }
+    },
+    "Doesn't load it: it loads safetensors only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не загрузит: загружает только safetensors"
+          }
+        }
+      }
+    },
+    "Doesn't load it: already quantized (%@), it loads 16-bit weights and quantizes them itself": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не загрузит: модель уже квантована (%@), а движок берёт 16-битные веса и квантует их сам"
+          }
+        }
+      }
+    },
+    "Loads its weights as they are": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружает веса как есть"
+          }
+        }
+      }
+    },
+    "Quantizes it to %@ bits as it loads it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Квантует до %@ бит при загрузке"
+          }
+        }
+      }
+    },
+    "%@ tokens": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ токенов"
+          }
+        }
+      }
+    },
+    "up to %@ with %@ ×%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "до %@ с %@ ×%@"
+          }
+        }
+      }
+    },
+    "sliding window of %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "скользящее окно %@"
+          }
+        }
+      }
+    },
+    "Layers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слои"
+          }
+        }
+      }
+    },
+    "Vocabulary": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Словарь"
+          }
+        }
+      }
+    },
+    "Memory for the weights": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Память под веса"
+          }
+        }
+      }
+    },
+    "Memory for the context": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Память под контекст"
+          }
+        }
+      }
+    },
+    "The cache of keys and values, 16-bit, for that many tokens of conversation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кэш ключей и значений, 16 бит, на столько токенов разговора"
+          }
+        }
+      }
+    },
+    "Tensor types": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Типы тензоров"
+          }
+        }
+      }
+    },
+    "License": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лицензия"
+          }
+        }
+      }
+    },
+    "%@ active, ": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ активных, "
+          }
+        }
+      }
+    },
+    "%lld of %lld experts a token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld из %lld экспертов на токен"
+          }
+        }
+      }
+    },
+    "%lld attention heads": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld голов внимания"
+          }
+        }
+      }
+    },
+    "%lld for keys and values": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld для ключей и значений"
+          }
+        }
+      }
+    },
+    "%lld each": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "по %lld"
+          }
+        }
+      }
+    },
+    "Its config.json can't be read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Её config.json не читается."
+          }
+        }
+      }
+    },
+    "What the model is and what it needs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что это за модель и что ей нужно"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

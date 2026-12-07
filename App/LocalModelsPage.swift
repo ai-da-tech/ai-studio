@@ -24,6 +24,12 @@ struct LocalModelsSettings: View {
     @State private var chosen: HubModel?
     @State private var files: [HubFile]?
     @State private var filesProblem: String?
+    /// The chosen result's config, read from Hugging Face.
+    @State private var hubSpec: ModelSpec?
+    /// What each model here is, from its config and its weights' headers.
+    @State private var specs: [String: LocalSpec] = [:]
+    /// The model here whose details are open.
+    @State private var expanded: String?
     @AppStorage("localModels.onlyFitting") private var onlyFitting = true
     private var downloads: ModelDownloads { ModelDownloads.shared }
     private var engine: LocalEngine { LocalEngine.shared }
@@ -53,7 +59,16 @@ struct LocalModelsSettings: View {
                                 Button("Find One…") { tab = .find }
                             }
                         }
-                        ForEach(models) { model in modelRow(model) }
+                        ForEach(models) { model in
+                            modelRow(model)
+                            if expanded == model.id {
+                                if let local = specs[model.id] {
+                                    ModelSpecView(spec: local.spec, formats: local.formats, disk: model.size)
+                                } else {
+                                    Text("Its config.json can't be read.").foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                         ForEach(jobs, id: \.id) { job in jobRow(job) }
                     } header: {
                         Text("Downloaded Models")
@@ -137,6 +152,7 @@ struct LocalModelsSettings: View {
                     Text(verbatim: model.id)
                     Text(verbatim: "·")
                     Text(ByteCountFormatter.string(fromByteCount: model.size, countStyle: .file))
+                    if let summary = specs[model.id]?.summary { Text(verbatim: "· " + summary) }
                     if model.isCached { Text("· downloaded by the engine") }
                     fitLabel(fit)
                 }
@@ -145,6 +161,13 @@ struct LocalModelsSettings: View {
             }
             Spacer()
             if used, engine.state == .running { Text("Running").font(.caption).foregroundStyle(StudioColor.success) }
+            Button {
+                withAnimation { expanded = expanded == model.id ? nil : model.id }
+            } label: {
+                Image(systemName: expanded == model.id ? "info.circle.fill" : "info.circle")
+            }
+            .buttonStyle(.borderless)
+            .help("What the model is and what it needs")
             Button("Use") { use(model) }
                 .disabled(used)
             Menu {
@@ -294,6 +317,9 @@ struct LocalModelsSettings: View {
                     case .tight: Text("It will be tight: other apps may slow down while it runs.").font(.caption).foregroundStyle(StudioColor.waiting)
                     case .tooLarge: Text("Too large for this Mac's memory even quantized; a smaller one will do better.").font(.caption).foregroundStyle(StudioColor.failure)
                     }
+                    if let hubSpec {
+                        ModelSpecView(spec: hubSpec, formats: ModelSpec.formats(files.map(\.path)), license: model.license)
+                    }
                     HStack {
                         Button("Open on Hugging Face") { NSWorkspace.shared.open(ModelHub.site.appending(path: model.id)) }
                         Spacer()
@@ -325,6 +351,12 @@ struct LocalModelsSettings: View {
 
     private func reload() async {
         models = await Task.detached { ModelLibrary.models() }.value
+        let read = models
+        specs = await Task.detached {
+            var specs: [String: LocalSpec] = [:]
+            for model in read { specs[model.id] = LocalSpec(model.folder) }
+            return specs
+        }.value
     }
 
     private func search() async {
@@ -352,6 +384,15 @@ struct LocalModelsSettings: View {
         chosen = model
         files = nil
         filesProblem = nil
+        hubSpec = nil
+        Task {
+            // Gated models keep their config to those let in; the rest shows without it.
+            if var spec = try? await ModelHub.spec(of: model.id), chosen?.id == model.id {
+                // Hugging Face counts the safetensors' parameters; the config's sizes only come close.
+                spec.parameters = model.parameters
+                hubSpec = spec
+            }
+        }
         Task {
             do {
                 let read = try await ModelHub.files(of: model.id)
@@ -383,5 +424,30 @@ struct LocalModelsSettings: View {
             searchProblem = error.localizedDescription
         }
         Task { await reload() }
+    }
+}
+
+/// A model here: its spec, and the formats of the files in its folder.
+private struct LocalSpec: Sendable {
+    let spec: ModelSpec
+    let formats: [String]
+
+    init?(_ folder: URL) {
+        guard let spec = ModelSpec.local(folder) else { return nil }
+        self.spec = spec
+        let paths = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.compactMap { ($0 as? URL)?.lastPathComponent } ?? []
+        formats = ModelSpec.formats(paths)
+    }
+
+    /// "4.02B · BF16", for the row.
+    var summary: String? {
+        let parts = [spec.parameterCount.map { Self.count($0) }, spec.precision].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    static func count(_ value: Int64) -> String {
+        let number = Double(value)
+        return number >= 1e9 ? (number / 1e9).formatted(.number.precision(.significantDigits(3))) + "B"
+            : (number / 1e6).formatted(.number.precision(.significantDigits(3))) + "M"
     }
 }
