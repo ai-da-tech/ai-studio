@@ -18,6 +18,15 @@ private let github = MCPServerConfig(name: "github", transport: .http(url: "http
     }
 }
 
+@Test func urlsCarryingAPasswordAreSecretsWhateverTheirName() {
+    for value in ["amqps://user:p%40ss@mq.example.com:5671", "http://guest:guest@localhost:15672", "redis://:pw@host:6379/0"] {
+        #expect(MCPSecrets.isSecret(name: "RABBITMQ_AMQP_ENDPOINT", value: value), "\(value)")
+    }
+    for value in ["https://mq.example.com", "http://user@host:15672", "https://host/path@x", "localhost:9092", "a:b@c"] {
+        #expect(!MCPSecrets.isSecret(name: "RABBITMQ_AMQP_ENDPOINT", value: value), "\(value)")
+    }
+}
+
 @Test func secretsLeaveTheDatabaseAndComeBackForTheServer() throws {
     let vault = MemoryVault()
     let database = try StudioDatabase(vault: vault)

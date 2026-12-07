@@ -14,6 +14,20 @@ public enum MCPSecrets {
         return ["TOKEN", "SECRET", "PASSWORD", "PWD", "KEY", "AUTH", "CONNECTION_STRING", "CREDENTIAL"].contains { name.contains($0) }
     }
 
+    /// Whether this variable or header holds a secret: by its name, or by its value — a URL that carries a
+    /// password (`amqps://user:password@host`, `redis://:password@host`), whatever the variable is called.
+    public static func isSecret(name: String, value: String) -> Bool {
+        isSecret(name: name) || carriesPassword(value)
+    }
+
+    static func carriesPassword(_ value: String) -> Bool {
+        guard let scheme = value.range(of: "://"), let at = value.range(of: "@", options: .backwards) else { return false }
+        guard scheme.upperBound < at.lowerBound else { return false }
+        let userInfo = value[scheme.upperBound..<at.lowerBound]
+        guard !userInfo.contains("/"), let colon = userInfo.firstIndex(of: ":") else { return false }
+        return userInfo.index(after: colon) < userInfo.endIndex
+    }
+
     public static func isReference(_ value: String) -> Bool {
         value.hasPrefix(prefix)
     }
@@ -23,7 +37,7 @@ public enum MCPSecrets {
     public static func store(_ server: MCPServerConfig, of projectID: UUID, in vault: any SecretVault) throws -> MCPServerConfig {
         func keep(_ values: [String: String], kind: String) throws -> [String: String] {
             var kept = values
-            for (name, value) in values where isSecret(name: name) && !isReference(value) && !value.isEmpty {
+            for (name, value) in values where isSecret(name: name, value: value) && !isReference(value) && !value.isEmpty {
                 let account = "mcp.\(projectID.uuidString.lowercased()).\(server.name).\(kind).\(name)"
                 try vault.save(value, as: account)
                 kept[name] = prefix + account

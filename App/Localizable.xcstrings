@@ -20688,16 +20688,6 @@
         }
       }
     },
-    "Add each database the project uses as an MCP server — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3. Agents work with them through it, and you see them here.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Добавьте каждую базу проекта как MCP-сервер — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3. Агенты работают с ними через него, а вы видите их здесь."
-          }
-        }
-      }
-    },
     "Delete %lld objects?": {
       "localizations": {
         "en": {
@@ -20796,6 +20786,498 @@
           "stringUnit": {
             "state": "translated",
             "value": "Подключиться снова"
+          }
+        }
+      }
+    },
+    "Add each database the project uses as an MCP server — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3, RabbitMQ. Agents work with them through it, and you see them here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте каждую базу проекта как MCP-сервер — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3, RabbitMQ. Агенты работают с ними через него, а вы видите их здесь."
+          }
+        }
+      }
+    },
+    "%lld of %lld queues": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очереди: %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld exchanges": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обменники: %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "%lld ready · %lld unacked · %lld connections": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "готовы: %1$lld · без подтверждения: %2$lld · подключения: %3$lld"
+          }
+        }
+      }
+    },
+    "(default)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(по умолчанию)"
+          }
+        }
+      }
+    },
+    "Bindings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Привязки"
+          }
+        }
+      }
+    },
+    "Consumers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Потребители"
+          }
+        }
+      }
+    },
+    "Content type": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тип содержимого"
+          }
+        }
+      }
+    },
+    "Exchange": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обменник"
+          }
+        }
+      }
+    },
+    "Exchanges": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обменники"
+          }
+        }
+      }
+    },
+    "Features": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Признаки"
+          }
+        }
+      }
+    },
+    "First %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первые: %lld"
+          }
+        }
+      }
+    },
+    "In/s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход/с"
+          }
+        }
+      }
+    },
+    "Out/s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выход/с"
+          }
+        }
+      }
+    },
+    "Its %lld ready messages are dropped and can't be brought back. Messages taken by consumers and not yet acknowledged stay.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готовые сообщения (%lld) удаляются без возврата. Сообщения, взятые потребителями и ещё не подтверждённые, останутся."
+          }
+        }
+      }
+    },
+    "Messages": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщения"
+          }
+        }
+      }
+    },
+    "No queues.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очередей нет."
+          }
+        }
+      }
+    },
+    "Payload": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Содержимое"
+          }
+        }
+      }
+    },
+    "Peek": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Посмотреть"
+          }
+        }
+      }
+    },
+    "Publish": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Опубликовать"
+          }
+        }
+      }
+    },
+    "Publish a Message": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Публикация сообщения"
+          }
+        }
+      }
+    },
+    "Publish a Message…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Опубликовать сообщение…"
+          }
+        }
+      }
+    },
+    "Publish to This Exchange…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Опубликовать в этот обменник…"
+          }
+        }
+      }
+    },
+    "Publish to This Queue…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Опубликовать в эту очередь…"
+          }
+        }
+      }
+    },
+    "Purge": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить"
+          }
+        }
+      }
+    },
+    "Purge “%@”?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить «%@»?"
+          }
+        }
+      }
+    },
+    "Purge…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить…"
+          }
+        }
+      }
+    },
+    "Queues": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очереди"
+          }
+        }
+      }
+    },
+    "Read at %@, again every 5 seconds": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитано в %@, обновляется каждые 5 секунд"
+          }
+        }
+      }
+    },
+    "Redelivered: it was taken before and put back": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доставлено повторно: его уже брали и вернули"
+          }
+        }
+      }
+    },
+    "Routing key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ маршрутизации"
+          }
+        }
+      }
+    },
+    "Sent as a persistent message.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправляется как постоянное сообщение."
+          }
+        }
+      }
+    },
+    "Takes messages from the head of the queue and puts them right back: they stay, marked redelivered.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Берёт сообщения из начала очереди и сразу возвращает: они остаются, с пометкой «доставлено повторно»."
+          }
+        }
+      }
+    },
+    "The default exchange sends a message to the queue named by its routing key.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обменник по умолчанию отправляет сообщение в очередь, названную его ключом маршрутизации."
+          }
+        }
+      }
+    },
+    "The project's RabbitMQ server isn't allowed changes, so this page doesn't publish or purge either.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP-серверу RabbitMQ в проекте изменения не разрешены, поэтому и эта страница не публикует и не очищает."
+          }
+        }
+      }
+    },
+    "The queue had no ready messages.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В очереди не было готовых сообщений."
+          }
+        }
+      }
+    },
+    "Unacked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без подтв."
+          }
+        }
+      }
+    },
+    "Vhost": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vhost"
+          }
+        }
+      }
+    },
+    "name: value, a line each": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "имя: значение, по строке на каждый"
+          }
+        }
+      }
+    },
+    "the queue's name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "имя очереди"
+          }
+        }
+      }
+    },
+    "No bindings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Привязок нет."
+          }
+        }
+      }
+    },
+    "Bound to nothing: messages published here go nowhere.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни к чему не привязан: опубликованные сюда сообщения никуда не попадут."
+          }
+        }
+      }
+    },
+    "Published.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Опубликовано."
+          }
+        }
+      }
+    },
+    "Published, but no queue is bound to take it: the message is gone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Опубликовано, но ни одна очередь его не принимает: сообщение потеряно."
+          }
+        }
+      }
+    },
+    "%lld bytes, not text": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld byte, not text"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bytes, not text"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld байт, не текст"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld байта, не текст"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld байт, не текст"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld байта, не текст"
+                }
+              }
+            }
           }
         }
       }

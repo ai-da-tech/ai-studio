@@ -301,6 +301,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 env: ["AWS_ACCESS_KEY_ID": url.user ?? "", "AWS_SECRET_ACCESS_KEY": url.password ?? "",
                       "AWS_ENDPOINT_URL_S3": "\(url.scheme ?? "http")://\(url.host ?? "127.0.0.1"):\(url.port ?? 9000)", "AWS_REGION": "us-east-1"])))
         }
+        // `-StudioDemoRabbit http://user:password@host:15672` gives it Amazon MQ's RabbitMQ server, allowed changes.
+        if let address = UserDefaults.standard.string(forKey: "StudioDemoRabbit") {
+            configured.mcpServers.append(MCPServerConfig(name: "rabbitmq", transport: .stdio(
+                command: "uvx", args: ["amq-mcp-server-rabbitmq@latest", "--v4", "--allow-mutative-tools"],
+                env: ["RABBITMQ_MANAGEMENT_ENDPOINT": address])))
+        }
         // `-StudioDemoKube context,context` gives the demo project the Kubernetes server for those contexts.
         if let contexts = UserDefaults.standard.string(forKey: "StudioDemoKube") {
             configured.mcpServers.append(MCPServerConfig(name: "kubernetes", transport: .stdio(

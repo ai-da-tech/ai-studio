@@ -66,7 +66,7 @@ public struct MCPPreset: Identifiable, Sendable {
 }
 
 public enum MCPCatalog {
-    public static let presets: [MCPPreset] = [xcode, github, gitlab, figma, atlassian, kubernetes, kafka, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
+    public static let presets: [MCPPreset] = [xcode, github, gitlab, figma, atlassian, kubernetes, kafka, rabbitmq, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
 
     /// Environment variables from fields whose ids are the variable names.
     private static func environment(_ values: [String: String], _ names: [String]) -> [String: String] {
@@ -152,6 +152,31 @@ public enum MCPCatalog {
         fields: [.init("config", "Config file", placeholder: "~/kafka/mcp-confluent.yaml", required: true)]
     ) { values in
         .stdio(command: "npx", args: ["-y", "@confluentinc/mcp-confluent", "--config", values["config"] ?? ""], env: [:])
+    }
+
+    static let rabbitmq = MCPPreset(
+        id: "rabbitmq", name: "RabbitMQ", summary: "Queues, exchanges, bindings and messages with Amazon MQ’s server, for any RabbitMQ with the management plugin; read-only unless changes are allowed. The Databases page shows the queues too.",
+        category: .streaming, needs: "uv", docs: URL(string: "https://github.com/amazon-mq/mcp-server-rabbitmq")!,
+        fields: [
+            .init("url", "Management URL", placeholder: "https://mq.example.com — http://localhost:15672 without TLS", required: true),
+            .init("user", "User", placeholder: "guest", required: true),
+            .init("password", "Password", kind: .secret),
+            .init("allow", "Allow changes", kind: .toggle(value: "--allow-mutative-tools")),
+        ]
+    ) { values in
+        var args = ["amq-mcp-server-rabbitmq@latest", "--v4"]
+        if let allow = values["allow"] { args.append(allow) }
+        return .stdio(command: "uvx", args: args, env: ["RABBITMQ_MANAGEMENT_ENDPOINT": rabbitEndpoint(values)])
+    }
+
+    /// The management URL with the user and password in it, escaped, as the server reads them.
+    static func rabbitEndpoint(_ values: [String: String]) -> String {
+        let url = values["url"] ?? ""
+        guard var components = URLComponents(string: url), components.host != nil else { return url }
+        let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        components.percentEncodedUser = values["user"]?.addingPercentEncoding(withAllowedCharacters: unreserved)
+        components.percentEncodedPassword = values["password"]?.addingPercentEncoding(withAllowedCharacters: unreserved)
+        return components.string ?? url
     }
 
     static let mongodb = MCPPreset(

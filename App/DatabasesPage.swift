@@ -3,6 +3,7 @@ import AppKit
 import Databases
 import MCPKit
 import Observation
+import RabbitMQ
 import S3
 import StudioArt
 import SwiftUI
@@ -20,11 +21,15 @@ enum DatabaseItem: Hashable {
     case redis(connection: String)
     /// A bucket of an S3 the page reaches with its server's key.
     case s3(connection: String, bucket: String)
+    /// A RabbitMQ's queues or exchanges, through its management API.
+    case rabbit(connection: String, part: RabbitPart)
+
+    enum RabbitPart: Hashable { case queues, exchanges }
 
     var server: String {
         switch self {
         case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _),
-             .sqlConsole(let server), .sqlTable(let server, _, _), .redis(let server), .s3(let server, _): server
+             .sqlConsole(let server), .sqlTable(let server, _, _), .redis(let server), .s3(let server, _), .rabbit(let server, _): server
         }
     }
 }
@@ -86,10 +91,12 @@ final class ProjectDatabases {
     private(set) var redis: [RedisBrowser] = []
     /// The project's S3s, reached directly with their servers' keys.
     private(set) var storage: [S3Browser] = []
+    /// The project's RabbitMQs, through their management APIs.
+    private(set) var brokers: [RabbitBrowser] = []
 
     /// Names of the servers the page reaches itself; their MCP servers aren't listed again.
     var reachedByHelpers: Set<String> {
-        Set(mongo.map(\.name) + sql.map(\.name) + redis.map(\.name) + storage.map(\.name))
+        Set(mongo.map(\.name) + sql.map(\.name) + redis.map(\.name) + storage.map(\.name) + brokers.map(\.name))
     }
 
     /// Keeps a browser for each S3: new ones list their buckets, gone or changed ones are dropped.
@@ -111,6 +118,31 @@ final class ProjectDatabases {
     }
 
     func storageBrowser(_ name: String) -> S3Browser? { storage.first { $0.name == name } }
+
+    /// Keeps a browser for each RabbitMQ, as for S3.
+    func sync(brokers connections: [ProjectMCP.QueueConnection]) {
+        let kept = brokers.filter { connections.contains($0.entry) }
+        brokers = connections.map { entry in kept.first { $0.entry == entry } ?? RabbitBrowser(entry) }
+        for browser in brokers where browser.overview == nil {
+            Task {
+                await browser.connect()
+                #if DEBUG
+                // `-StudioDatabase name/exchanges` opens the exchanges; `-StudioRabbitPick queue` picks one and peeks.
+                if let wanted = UserDefaults.standard.string(forKey: "StudioDatabase"), wanted.hasPrefix(browser.name + "/") {
+                    selection = .rabbit(connection: browser.name, part: wanted.hasSuffix("/exchanges") ? .exchanges : .queues)
+                }
+                if let pick = UserDefaults.standard.string(forKey: "StudioRabbitPick") {
+                    browser.pickedQueue = browser.queues.first { $0.name == pick }?.id
+                    browser.pickedExchange = browser.exchanges.first { $0.name == pick }?.id
+                    if browser.pickedQueue != nil { await browser.peek(3) }
+                }
+                #endif
+                if selection == nil { selection = .rabbit(connection: browser.name, part: .queues) }
+            }
+        }
+    }
+
+    func rabbitBrowser(_ name: String) -> RabbitBrowser? { brokers.first { $0.name == name } }
 
     /// Keeps a browser for each SQL database and Redis, as `sync` does for MongoDB.
     func sync(helpers connections: [ProjectMCP.HelperConnection]) {
@@ -274,6 +306,9 @@ struct DatabasesPage: View {
                     } else if case .s3(let name, let bucket)? = model.selection, let browser = model.storageBrowser(name) {
                         S3BucketPage(state: browser.bucket(bucket))
                             .id(model.selection)
+                    } else if case .rabbit(let name, let part)? = model.selection, let browser = model.rabbitBrowser(name) {
+                        RabbitPage(browser: browser, part: part)
+                            .id(model.selection)
                     } else if let item = model.selection, let server = servers.first(where: { $0.name == item.server }) {
                         switch item {
                         case .console, .table:
@@ -281,7 +316,7 @@ struct DatabasesPage: View {
                         case .collection(_, let database, let name):
                             CollectionView(server: server, database: database, collection: name, target: model.target(item))
                                 .id(item)
-                        case .mongo, .sqlConsole, .sqlTable, .redis, .s3:
+                        case .mongo, .sqlConsole, .sqlTable, .redis, .s3, .rabbit:
                             EmptyView()
                         }
                     } else {
@@ -305,6 +340,7 @@ struct DatabasesPage: View {
             model.sync(mcp.mongoConnections())
             model.sync(helpers: mcp.helperConnections())
             model.sync(storage: mcp.storageConnections())
+            model.sync(brokers: mcp.queueConnections())
         }
     }
 
@@ -318,7 +354,7 @@ struct DatabasesPage: View {
             } else {
                 Text("No databases in this project")
                     .font(.headline)
-                note("Add each database the project uses as an MCP server — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3. Agents work with them through it, and you see them here.")
+                note("Add each database the project uses as an MCP server — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3, RabbitMQ. Agents work with them through it, and you see them here.")
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 440)
                 Button("Add a Database…", action: editProject)
@@ -357,6 +393,9 @@ struct DatabasesPage: View {
             }
             ForEach(model.storage, id: \.name) { browser in
                 S3SidebarSection(browser: browser)
+            }
+            ForEach(model.brokers, id: \.name) { browser in
+                RabbitSidebarSection(browser: browser)
             }
             ForEach(servers, id: \.name) { server in
                 Section {

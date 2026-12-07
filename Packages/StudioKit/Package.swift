@@ -27,6 +27,8 @@ let package = Package(
         .library(name: "Kube", targets: ["Kube"]),
         // S3 and storage speaking it: buckets and objects over HTTPS, signed with Signature Version 4.
         .library(name: "S3", targets: ["S3"]),
+        // RabbitMQ through its management HTTP API: queues, exchanges, bindings and messages.
+        .library(name: "RabbitMQ", targets: ["RabbitMQ"]),
         // @lead: the tools it runs a goal's tasks with.
         .library(name: "Orchestration", targets: ["Orchestration"]),
         // The code editor for the project's files: CodeEdit's source editor, in AI Studio's colours.
@@ -76,6 +78,7 @@ let package = Package(
         .target(name: "Databases", dependencies: ["MCPKit"]),
         .target(name: "Kube", dependencies: ["MCPKit", "Databases"]),
         .target(name: "S3"),
+        .target(name: "RabbitMQ"),
         .target(name: "CodeEditing", dependencies: ["Updates", .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),
         .target(name: "Running", dependencies: ["AgentKit", "Environments"]),
         .target(name: "Debugging", dependencies: ["AgentKit", "Environments", "Running", "LanguageServers"]),
@@ -97,6 +100,7 @@ let package = Package(
         .testTarget(name: "DatabasesTests", dependencies: ["Databases"]),
         .testTarget(name: "KubeTests", dependencies: ["Kube", "Databases"]),
         .testTarget(name: "S3Tests", dependencies: ["S3"]),
+        .testTarget(name: "RabbitMQTests", dependencies: ["RabbitMQ"]),
         .testTarget(name: "MCPKitTests", dependencies: ["MCPKit", "AgentKit", "Store", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "OrchestrationTests", dependencies: ["Orchestration", "AgentKit", "Store", "Providers"]),
         .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store", "AgentKit", "Secrets"]),

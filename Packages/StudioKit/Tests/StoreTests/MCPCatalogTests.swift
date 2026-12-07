@@ -7,7 +7,7 @@ private func preset(_ id: String) throws -> MCPPreset {
 }
 
 @Test func theCatalogCoversTheAskedForSystems() {
-    #expect(Set(MCPCatalog.presets.map(\.id)) == ["xcode", "github", "gitlab", "figma", "atlassian", "kubernetes", "kafka", "mongodb", "postgres", "mysql", "mssql", "clickhouse", "redis", "s3"])
+    #expect(Set(MCPCatalog.presets.map(\.id)) == ["xcode", "github", "gitlab", "figma", "atlassian", "kubernetes", "kafka", "rabbitmq", "mongodb", "postgres", "mysql", "mssql", "clickhouse", "redis", "s3"])
     #expect(Set(MCPCatalog.presets.map(\.id)).count == MCPCatalog.presets.count)
 }
 
@@ -62,6 +62,15 @@ private func preset(_ id: String) throws -> MCPPreset {
     #expect(command == "uv")
     #expect(env["CLICKHOUSE_SECURE"] == "true")
     #expect(env["CLICKHOUSE_ALLOW_WRITE_ACCESS"] == nil)
+}
+
+@Test func rabbitmqGetsTheEscapedCredentialsInItsURLAndChangesOnlyWhenAllowed() throws {
+    let preset = try #require(MCPCatalog.presets.first { $0.id == "rabbitmq" })
+    let server = preset.server(named: "mq", values: ["url": "https://mq.example.com", "user": "ops", "password": "p@ss/word"])
+    #expect(server.transport == .stdio(command: "uvx", args: ["amq-mcp-server-rabbitmq@latest", "--v4"], env: ["RABBITMQ_MANAGEMENT_ENDPOINT": "https://ops:p%40ss%2Fword@mq.example.com"]))
+    let writing = preset.server(named: "mq", values: ["url": "http://localhost:15672", "user": "guest", "password": "guest", "allow": "true"])
+    guard case .stdio(_, let args, _) = writing.transport else { Issue.record("not stdio"); return }
+    #expect(args.last == "--allow-mutative-tools")
 }
 
 @Test func xcodeGoesThroughApplesBridge() {

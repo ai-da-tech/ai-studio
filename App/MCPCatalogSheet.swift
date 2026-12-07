@@ -144,6 +144,7 @@ extension MCPPreset {
         case "kubernetes": "server.rack"
         case "figma": "paintbrush.pointed"
         case "kafka": "wave.3.right"
+        case "rabbitmq": "tray.2"
         case "s3": "externaldrive"
         default: "cylinder.split.1x2"
         }

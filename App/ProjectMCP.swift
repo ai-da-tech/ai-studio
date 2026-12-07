@@ -3,6 +3,7 @@ import Databases
 import Foundation
 import MCPKit
 import Observation
+import RabbitMQ
 import S3
 import Secrets
 import Store
@@ -125,6 +126,25 @@ final class ProjectMCP {
                   case .stdio(_, _, let filled) = resolved.transport, let found = S3Connection.from(environment: filled)
             else { return nil }
             return StorageConnection(name: server.name, connection: found.connection, readOnly: found.readOnly)
+        }
+    }
+
+    /// A RabbitMQ MCP server of the project: the page reaches the broker's management API with the same user.
+    struct QueueConnection: Hashable {
+        let name: String
+        let connection: RabbitConnection
+        let readOnly: Bool
+    }
+
+    func queueConnections() -> [QueueConnection] {
+        servers.compactMap { server in
+            // The endpoints carry the password, so they're keychain references until resolved.
+            guard case .stdio(_, let args, let env) = server.transport,
+                  env["RABBITMQ_MANAGEMENT_ENDPOINT"] != nil || env["RABBITMQ_AMQP_ENDPOINT"] != nil,
+                  let resolved = try? MCPSecrets.resolve(server, from: vault),
+                  case .stdio(_, _, let filled) = resolved.transport, let found = RabbitConnection.from(environment: filled, arguments: args)
+            else { return nil }
+            return QueueConnection(name: server.name, connection: found.connection, readOnly: found.readOnly)
         }
     }
 
