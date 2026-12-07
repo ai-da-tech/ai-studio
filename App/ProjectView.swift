@@ -136,6 +136,7 @@ struct ProjectView: View {
             #endif
         }
         .onChange(of: project.id) { mode = .agents }
+        .onChange(of: modeTabs.map(\.0)) { leaveMissingPage() }
         .onChange(of: mode) { _, mode in
             UserDefaults.standard.set(mode.rawValue, forKey: Mode.key(project.id))
             // The Editor has no tasks tab: show an open file if there is one.
@@ -634,6 +635,30 @@ struct ProjectView: View {
         }
     }
 
+    /// The pages this project has: Git where its folders are repositories, Databases where its MCP servers reach
+    /// a database, storage or a broker, Kubernetes where one reaches a cluster.
+    private var hasGit: Bool { !workspace.git.summaries.isEmpty }
+    private var hasDatabases: Bool {
+        let mcp = workspace.mcp
+        return !(mcp.mongoConnections().isEmpty && mcp.helperConnections().isEmpty && mcp.storageConnections().isEmpty
+            && mcp.queueConnections().isEmpty && mcp.streamConnections().isEmpty)
+    }
+    private var hasKubernetes: Bool { !workspace.mcp.kubeTargets().isEmpty }
+
+    private var modeTabs: [(Mode, LocalizedStringKey)] {
+        var tabs: [(Mode, LocalizedStringKey)] = [(.agents, "Tasks"), (.editor, "Code")]
+        if hasGit { tabs.append((.git, "Git")) }
+        if hasDatabases { tabs.append((.databases, "Databases")) }
+        if hasKubernetes { tabs.append((.kubernetes, "Kubernetes")) }
+        return tabs
+    }
+
+    /// A page the project no longer has (its server removed) goes back to where the project was.
+    private func leaveMissingPage() {
+        let missing = (mode == .git && !hasGit) || (mode == .databases && !hasDatabases) || (mode == .kubernetes && !hasKubernetes)
+        if missing { mode = [.git, .databases, .kubernetes].contains(modeBeforeGit) ? .agents : modeBeforeGit }
+    }
+
     /// The task board: its own side in Tasks | Code, the first tab otherwise.
     private func showBoard() {
         taskID = nil
@@ -652,11 +677,9 @@ struct ProjectView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Edit Project…")
                 if layout == .modes {
-                    ModeTabs(selection: $mode, tabs: [
-                        (.agents, "Tasks"), (.editor, "Code"), (.git, "Git"), (.databases, "Databases"), (.kubernetes, "Kubernetes"),
-                    ])
+                    ModeTabs(selection: $mode, tabs: modeTabs)
                     .background {
-                        Button("Git", action: toggleGit).keyboardShortcut("9", modifiers: .command).hidden()
+                        if hasGit { Button("Git", action: toggleGit).keyboardShortcut("9", modifiers: .command).hidden() }
                     }
                 }
             }
@@ -675,24 +698,30 @@ struct ProjectView: View {
                         }
                         .help("Task board (⇧⌘B)")
                         .accessibilityLabel("Task board")
+                        if hasGit {
                         Button(action: toggleGit) {
                             Image(systemName: "arrow.triangle.branch")
                                 .foregroundStyle(mode == .git ? StudioColor.accent : .secondary)
                         }
                         .help("Git: the log, branches, commit and push (⌘9)")
                         .accessibilityLabel("Git")
+                        }
+                        if hasDatabases {
                         Button(action: toggleDatabases) {
                             Image(systemName: "cylinder.split.1x2")
                                 .foregroundStyle(mode == .databases ? StudioColor.accent : .secondary)
                         }
                         .help("Databases: the project's databases, as its MCP servers reach them")
                         .accessibilityLabel("Databases")
+                        }
+                        if hasKubernetes {
                         Button(action: toggleKubernetes) {
                             Image(systemName: "helm")
                                 .foregroundStyle(mode == .kubernetes ? StudioColor.accent : .secondary)
                         }
                         .help("Kubernetes: the project's clusters, read only")
                         .accessibilityLabel("Kubernetes")
+                        }
                     }
                     Button {
                         withAnimation(.snappy) { showsPanel.toggle() }
