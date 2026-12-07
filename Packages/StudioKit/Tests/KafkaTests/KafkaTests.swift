@@ -195,3 +195,57 @@ func aLiveClusterTakesTheClientsCertificate() async throws {
                                                                "KAFKA_SSL_KEY_LOCATION": folder + "/client.key"], arguments: []))
     #expect(read.tls == tls)
 }
+
+/// Against a Kafka whose SASL_PLAINTEXT listener takes OAUTHBEARER and checks tokens as unsecured JWTs, and a
+/// client-credentials token endpoint that answers studio-client/studio-secret:
+/// `STUDIO_KAFKA_OAUTH=localhost:9095|http://127.0.0.1:8180/token`.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_KAFKA_OAUTH"] != nil))
+func aLiveClusterTakesAnOAuthToken() async throws {
+    let parts = try #require(ProcessInfo.processInfo.environment["STUDIO_KAFKA_OAUTH"]).split(separator: "|").map(String.init)
+    let (address, endpoint) = (parts[0], try #require(URL(string: parts[1])))
+    // An unsecured token, as for a development cluster.
+    let unsecured = KafkaClient(KafkaConnection(brokers: [address], security: .saslPlaintext, mechanism: .oauthBearer, oauth: .init(principal: "admin")))
+    #expect(try await !unsecured.cluster().brokers.isEmpty)
+    await unsecured.close()
+    // From the OAuth server, the client's id and secret given as the user and password, as the catalog's fields do.
+    let granted = try #require(KafkaConnection.from(environment: ["BOOTSTRAP_SERVERS": address, "KAFKA_SECURITY_PROTOCOL": "SASL_PLAINTEXT",
+                                                                  "KAFKA_SASL_MECHANISM": "OAUTHBEARER", "KAFKA_API_KEY": "studio-client",
+                                                                  "KAFKA_API_SECRET": "studio-secret",
+                                                                  "KAFKA_SASL_OAUTHBEARER_TOKEN_ENDPOINT_URL": endpoint.absoluteString], arguments: []))
+    let client = KafkaClient(granted)
+    #expect(try await !client.cluster().brokers.isEmpty)
+    await client.close()
+    // A wrong secret: the OAuth server says why; a token that isn't one: the broker refuses it.
+    let wrongSecret = KafkaClient(KafkaConnection(brokers: [address], security: .saslPlaintext, mechanism: .oauthBearer, user: "studio-client",
+                                                  password: "nope", oauth: .init(tokenEndpoint: endpoint)))
+    await #expect(throws: (any Error).self) { _ = try await wrongSecret.cluster() }
+    let garbage = KafkaClient(KafkaConnection(brokers: [address], security: .saslPlaintext, mechanism: .oauthBearer, password: "not-a-token"))
+    await #expect(throws: (any Error).self) { _ = try await garbage.cluster() }
+}
+
+@Test func oauthSettingsReadAsLibrdkafkaNamesThem() throws {
+    let yaml = """
+    connections:
+      cloud:
+        kafka:
+          bootstrap_servers: pkc-1.example.com:9092
+          extra_properties:
+            security.protocol: SASL_SSL
+            sasl.mechanisms: OAUTHBEARER
+            sasl.oauthbearer.token.endpoint.url: https://login.example.com/oauth2/token
+            sasl.oauthbearer.client.id: app
+            sasl.oauthbearer.client.secret: s3cret
+            sasl.oauthbearer.scope: kafka
+            sasl.oauthbearer.extensions: logicalCluster=lkc-1,identityPoolId=pool-2
+    """
+    let connection = try #require(KafkaConnection.fromConfig(yaml, environment: [:]))
+    #expect(connection.mechanism == .oauthBearer && connection.security == .saslSSL)
+    #expect(connection.oauth == .init(tokenEndpoint: URL(string: "https://login.example.com/oauth2/token"), clientID: "app", clientSecret: "s3cret",
+                                      scope: "kafka", extensions: ["logicalCluster": "lkc-1", "identityPoolId": "pool-2"]))
+    let dev = try #require(KafkaConnection.from(environment: ["BOOTSTRAP_SERVERS": "b:9092", "KAFKA_SASL_MECHANISM": "oauthbearer",
+                                                              "KAFKA_SECURITY_PROTOCOL": "SASL_PLAINTEXT",
+                                                              "KAFKA_SASL_OAUTHBEARER_CONFIG": "principal=admin scope=read"], arguments: []))
+    #expect(dev.oauth.principal == "admin" && dev.oauth.scope == "read")
+    let token = KafkaBroker.unsecuredToken(principal: "admin", scope: nil, now: Date(timeIntervalSince1970: 1000))
+    #expect(token == "eyJhbGciOiJub25lIn0.eyJleHAiOjQ2MDAsImlhdCI6MTAwMCwic3ViIjoiYWRtaW4ifQ.")
+}

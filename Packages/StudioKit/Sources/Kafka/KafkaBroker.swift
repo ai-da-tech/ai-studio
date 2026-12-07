@@ -173,7 +173,38 @@ actor KafkaBroker {
             guard scram.verify(String(decoding: confirmation, as: UTF8.self)) else {
                 throw KafkaFailure(message: "\(address) didn't prove it knows the password.")
             }
+        case .oauthBearer:
+            // RFC 7628: the GS2 header, the token and the extensions, each ended by ^A, and one more ^A.
+            let token = try await Self.bearerToken(settings)
+            let extensions = settings.oauth.extensions.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)\u{1}" }.joined()
+            _ = try await saslStep(Data("n,,\u{1}auth=Bearer \(token)\u{1}\(extensions)\u{1}".utf8), on: connection)
         }
+    }
+
+    /// The token to sign in with: from the OAuth server, an unsecured one for a development cluster, or the password.
+    static func bearerToken(_ settings: KafkaConnection) async throws -> String {
+        let oauth = settings.oauth
+        if let endpoint = oauth.tokenEndpoint {
+            return try await KafkaTokens.shared.token(endpoint: endpoint, clientID: oauth.clientID ?? settings.user,
+                                                      clientSecret: oauth.clientSecret ?? settings.password, scope: oauth.scope)
+        }
+        if let principal = oauth.principal { return unsecuredToken(principal: principal, scope: oauth.scope) }
+        guard !settings.password.isEmpty else {
+            throw KafkaFailure(message: "OAUTHBEARER needs a token: the OAuth server's address with a client id and secret, or the token as the password.")
+        }
+        return settings.password
+    }
+
+    /// A JWT with `"alg":"none"`, as librdkafka and the Java client make for clusters that check none.
+    static func unsecuredToken(principal: String, scope: String?, now: Date = .now) -> String {
+        func encode(_ object: [String: Any]) -> String {
+            let data = (try? JSONSerialization.data(withJSONObject: object, options: .sortedKeys)) ?? Data()
+            return data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "=", with: "")
+        }
+        var claims: [String: Any] = ["sub": principal, "iat": Int(now.timeIntervalSince1970), "exp": Int(now.timeIntervalSince1970) + 3600]
+        if let scope { claims["scope"] = scope }
+        return encode(["alg": "none"]) + "." + encode(claims) + "."
     }
 
     private func saslStep(_ bytes: Data, on connection: NWConnection) async throws -> Data {
@@ -279,5 +310,43 @@ public struct KafkaFailure: LocalizedError {
         case 87: "the record was refused"
         default: "error \(code)"
         }
+    }
+}
+
+/// OAUTHBEARER tokens from OAuth servers' client-credentials grant, kept until a minute before they expire so
+/// that every broker connection doesn't ask again.
+actor KafkaTokens {
+    static let shared = KafkaTokens()
+    private var tokens: [String: (token: String, expires: Date)] = [:]
+
+    func token(endpoint: URL, clientID: String, clientSecret: String, scope: String?) async throws -> String {
+        let key = [endpoint.absoluteString, clientID, clientSecret, scope ?? ""].joined(separator: "\n")
+        if let kept = tokens[key], kept.expires > .now.addingTimeInterval(60) { return kept.token }
+        var request = URLRequest(url: endpoint, timeoutInterval: 30)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let basic = Data("\(Self.formEncoded(clientID)):\(Self.formEncoded(clientSecret))".utf8).base64EncodedString()
+        request.setValue("Basic \(basic)", forHTTPHeaderField: "Authorization")
+        var form = "grant_type=client_credentials"
+        if let scope { form += "&scope=" + Self.formEncoded(scope) }
+        request.httpBody = Data(form.utf8)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        guard (200..<300).contains(status), let token = answer?["access_token"] as? String else {
+            let reason = (answer?["error_description"] ?? answer?["error"]).map { "\($0)" } ?? "HTTP \(status)"
+            throw KafkaFailure(message: "The OAuth server \(endpoint.host() ?? endpoint.absoluteString) gave no token: \(reason).")
+        }
+        let lifetime = (answer?["expires_in"] as? NSNumber)?.doubleValue ?? 300
+        tokens[key] = (token, .now.addingTimeInterval(lifetime))
+        return token
+    }
+
+    /// RFC 6749 §2.3.1: the client id and secret are form-encoded before they go into Basic.
+    static func formEncoded(_ value: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
     }
 }

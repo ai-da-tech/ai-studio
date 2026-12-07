@@ -10,7 +10,46 @@ public struct KafkaConnection: Hashable, Sendable {
     }
 
     public enum Mechanism: String, Sendable {
-        case plain = "PLAIN", scramSHA256 = "SCRAM-SHA-256", scramSHA512 = "SCRAM-SHA-512"
+        case plain = "PLAIN", scramSHA256 = "SCRAM-SHA-256", scramSHA512 = "SCRAM-SHA-512", oauthBearer = "OAUTHBEARER"
+    }
+
+    /// Where an OAUTHBEARER token comes from, named as librdkafka names it: an OAuth server's client-credentials
+    /// grant (`sasl.oauthbearer.token.endpoint.url`, `.client.id`, `.client.secret`, `.scope`; the id and secret
+    /// default to the user and password), an unsecured token for a development cluster
+    /// (`sasl.oauthbearer.config` with `principal=…`), or else the password itself, as a token got elsewhere.
+    /// `sasl.oauthbearer.extensions` (`logicalCluster=lkc-…,identityPoolId=pool-…` for Confluent Cloud) go along.
+    public struct OAuth: Hashable, Sendable {
+        public var tokenEndpoint: URL?
+        public var clientID: String?
+        public var clientSecret: String?
+        public var scope: String?
+        public var principal: String?
+        public var extensions: [String: String]
+
+        public init(tokenEndpoint: URL? = nil, clientID: String? = nil, clientSecret: String? = nil, scope: String? = nil,
+                    principal: String? = nil, extensions: [String: String] = [:]) {
+            self.tokenEndpoint = tokenEndpoint
+            self.clientID = clientID
+            self.clientSecret = clientSecret
+            self.scope = scope
+            self.principal = principal
+            self.extensions = extensions
+        }
+
+        init(_ value: (String) -> String?) {
+            func text(_ name: String) -> String? { value(name).flatMap { $0.isEmpty ? nil : $0 } }
+            let config = Dictionary((text("sasl.oauthbearer.config") ?? "").split(separator: " ").compactMap { pair -> (String, String)? in
+                let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                return parts.count == 2 ? (parts[0], parts[1]) : nil
+            }, uniquingKeysWith: { _, last in last })
+            let extensions = Dictionary((text("sasl.oauthbearer.extensions") ?? "").split(separator: ",").compactMap { pair -> (String, String)? in
+                let parts = pair.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                return parts.count == 2 ? (parts[0], parts[1]) : nil
+            }, uniquingKeysWith: { _, last in last })
+            self.init(tokenEndpoint: text("sasl.oauthbearer.token.endpoint.url").flatMap(URL.init(string:)), clientID: text("sasl.oauthbearer.client.id"),
+                      clientSecret: text("sasl.oauthbearer.client.secret"), scope: text("sasl.oauthbearer.scope") ?? config["scope"],
+                      principal: config["principal"], extensions: extensions)
+        }
     }
 
     /// TLS beyond the system's defaults: the cluster's own authority, a client certificate, no host-name check.
@@ -57,14 +96,17 @@ public struct KafkaConnection: Hashable, Sendable {
     public let user: String
     public let password: String
     public let tls: TLS
+    public let oauth: OAuth
 
-    public init(brokers: [String], security: Security, mechanism: Mechanism = .plain, user: String = "", password: String = "", tls: TLS = TLS()) {
+    public init(brokers: [String], security: Security, mechanism: Mechanism = .plain, user: String = "", password: String = "", tls: TLS = TLS(),
+                oauth: OAuth = OAuth()) {
         self.brokers = brokers
         self.security = security
         self.mechanism = mechanism
         self.user = user
         self.password = password
         self.tls = tls
+        self.oauth = oauth
     }
 
     /// The first bootstrap broker, for the sidebar.
@@ -77,14 +119,16 @@ public struct KafkaConnection: Hashable, Sendable {
     /// `sasl.password` among `kafka.extra_properties`; `${VAR}` filled from the environment). TLS settings come as
     /// `KAFKA_SSL_CA_LOCATION`, `KAFKA_SSL_CERTIFICATE_LOCATION`, `KAFKA_SSL_KEY_LOCATION`, `KAFKA_SSL_KEY_PASSWORD`,
     /// `KAFKA_SSL_KEYSTORE_LOCATION`, `KAFKA_SSL_KEYSTORE_PASSWORD`, `KAFKA_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM`, or
-    /// as the same librdkafka properties (`ssl.ca.location`, …) among `kafka.extra_properties`.
+    /// as the same librdkafka properties (`ssl.ca.location`, …) among `kafka.extra_properties`; OAUTHBEARER's likewise
+    /// (`KAFKA_SASL_OAUTHBEARER_TOKEN_ENDPOINT_URL`, … or `sasl.oauthbearer.token.endpoint.url`, …).
     public static func from(environment env: [String: String], arguments: [String], readFile: (String) -> String? = { try? String(contentsOfFile: $0, encoding: .utf8) }) -> KafkaConnection? {
         if let servers = env["BOOTSTRAP_SERVERS"], !servers.isEmpty {
             let key = env["KAFKA_API_KEY"] ?? ""
             let security = env["KAFKA_SECURITY_PROTOCOL"].flatMap { Security(rawValue: $0.uppercased()) } ?? (key.isEmpty ? .plaintext : .saslSSL)
             let mechanism = env["KAFKA_SASL_MECHANISM"].flatMap { Mechanism(rawValue: $0.uppercased()) } ?? .plain
-            let tls = TLS { env["KAFKA_" + $0.uppercased().replacingOccurrences(of: ".", with: "_")] }
-            return KafkaConnection(brokers: list(servers), security: security, mechanism: mechanism, user: key, password: env["KAFKA_API_SECRET"] ?? "", tls: tls)
+            let named = { (name: String) in env["KAFKA_" + name.uppercased().replacingOccurrences(of: ".", with: "_")] }
+            return KafkaConnection(brokers: list(servers), security: security, mechanism: mechanism, user: key, password: env["KAFKA_API_SECRET"] ?? "",
+                                   tls: TLS(named), oauth: OAuth(named))
         }
         guard let index = arguments.firstIndex(of: "--config"), arguments.indices.contains(index + 1) else { return nil }
         let path = (arguments[index + 1] as NSString).expandingTildeInPath
@@ -101,7 +145,7 @@ public struct KafkaConnection: Hashable, Sendable {
         let security = extra("security.protocol").flatMap { Security(rawValue: $0.uppercased()) } ?? (user.isEmpty ? .plaintext : .saslSSL)
         let mechanism = extra("sasl.mechanisms").flatMap { Mechanism(rawValue: $0.uppercased()) }
             ?? extra("sasl.mechanism").flatMap { Mechanism(rawValue: $0.uppercased()) } ?? .plain
-        return KafkaConnection(brokers: list(servers), security: security, mechanism: mechanism, user: user, password: password, tls: TLS(extra))
+        return KafkaConnection(brokers: list(servers), security: security, mechanism: mechanism, user: user, password: password, tls: TLS(extra), oauth: OAuth(extra))
     }
 
     private static func list(_ servers: String) -> [String] {

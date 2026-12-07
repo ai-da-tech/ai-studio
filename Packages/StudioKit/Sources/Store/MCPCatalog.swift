@@ -159,7 +159,10 @@ public enum MCPCatalog {
             .init("KAFKA_API_KEY", "User or API key", kind: .secret, placeholder: "empty when the cluster doesn't sign in"),
             .init("KAFKA_API_SECRET", "Password or API secret", kind: .secret),
             .init("KAFKA_SECURITY_PROTOCOL", "Security", placeholder: "SASL_SSL with a key, PLAINTEXT without; or SSL, SASL_PLAINTEXT"),
-            .init("KAFKA_SASL_MECHANISM", "SASL mechanism", placeholder: "PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512"),
+            .init("KAFKA_SASL_MECHANISM", "SASL mechanism", placeholder: "PLAIN, SCRAM-SHA-256, SCRAM-SHA-512 or OAUTHBEARER"),
+            .init("KAFKA_SASL_OAUTHBEARER_TOKEN_ENDPOINT_URL", "OAuth token URL", placeholder: "OAUTHBEARER: the key and secret above are the client's; without it the secret is the token"),
+            .init("KAFKA_SASL_OAUTHBEARER_SCOPE", "OAuth scope"),
+            .init("KAFKA_SASL_OAUTHBEARER_EXTENSIONS", "OAuth extensions", placeholder: "logicalCluster=lkc-…,identityPoolId=pool-… for Confluent Cloud"),
             .init("KAFKA_SSL_CA_LOCATION", "Certificate authority", placeholder: "~/kafka/ca.pem — when the cluster's certificate is its own"),
             .init("KAFKA_SSL_CERTIFICATE_LOCATION", "Client certificate", placeholder: "~/kafka/client.pem — for brokers that ask for one"),
             .init("KAFKA_SSL_KEY_LOCATION", "Client key", placeholder: "~/kafka/client.key — PEM"),
@@ -170,7 +173,8 @@ public enum MCPCatalog {
         ]
     ) { values in
         .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "kafka"], env: environment(values, [
-            "BOOTSTRAP_SERVERS", "KAFKA_API_KEY", "KAFKA_API_SECRET", "KAFKA_SECURITY_PROTOCOL", "KAFKA_SASL_MECHANISM", "KAFKA_SSL_CA_LOCATION",
+            "BOOTSTRAP_SERVERS", "KAFKA_API_KEY", "KAFKA_API_SECRET", "KAFKA_SECURITY_PROTOCOL", "KAFKA_SASL_MECHANISM", "KAFKA_SASL_OAUTHBEARER_TOKEN_ENDPOINT_URL",
+            "KAFKA_SASL_OAUTHBEARER_SCOPE", "KAFKA_SASL_OAUTHBEARER_EXTENSIONS", "KAFKA_SSL_CA_LOCATION",
             "KAFKA_SSL_CERTIFICATE_LOCATION", "KAFKA_SSL_KEY_LOCATION", "KAFKA_SSL_KEY_PASSWORD", "KAFKA_SSL_KEYSTORE_LOCATION",
             "KAFKA_SSL_KEYSTORE_PASSWORD", "KAFKA_ALLOW_WRITES",
         ]))
