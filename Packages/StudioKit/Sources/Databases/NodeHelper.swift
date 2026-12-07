@@ -88,6 +88,11 @@ public actor NodeHelper {
         }
     }
 
+    /// A helper nobody holds any more — its page or project closed without `stop` — doesn't outlive it.
+    deinit {
+        if process.isRunning { process.terminate() }
+    }
+
     public func stop() {
         guard !isStopped else { return }
         isStopped = true

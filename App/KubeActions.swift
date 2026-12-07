@@ -234,6 +234,13 @@ final class KubeShell {
         Task { await stream?.close() }
         session.end(String(localized: "Closed."))
     }
+
+    /// A shell nobody holds any more — its list or cluster was let go — ends in the pod too.
+    isolated deinit {
+        pump?.cancel()
+        let stream = stream
+        Task { await stream?.close() }
+    }
 }
 
 /// The pod's shell, or what opens one: a container's shell, or a debug container beside it.

@@ -44,6 +44,7 @@ final class ProjectKubernetes {
                 self.error = error.localizedDescription
             }
         }
+        for cluster in clusters where !found.contains(where: { $0 === cluster }) { cluster.close() }
         clusters = found
         for cluster in found where cluster.client == nil { Task { await cluster.connect() } }
         if selection == nil || !found.contains(where: { $0.context.name == selection?.context }) {
@@ -115,11 +116,21 @@ final class KubeCluster {
     }
 
     func reconnect() async {
+        close()
+        client = nil
+        await connect()
+    }
+
+    /// Stops this cluster's forwards and ends its shells: before connecting again, or when it's let go.
+    func close() {
         for item in forwards { item.forward.stop() }
         forwards = []
-        client = nil
+        for list in lists.values { list.closeShells() }
         lists = [:]
-        await connect()
+    }
+
+    isolated deinit {
+        close()
     }
 
     func list(_ kind: KubeKind) -> KubeListState {
@@ -150,6 +161,11 @@ final class KubeListState {
     private(set) var events: [KubeRow]?
     /// Shells opened in pods, by the pod's row; they stay while the user looks elsewhere.
     var shells: [String: KubeShell] = [:]
+
+    func closeShells() {
+        for shell in shells.values { shell.close() }
+        shells = [:]
+    }
 
     init(kind: KubeKind) {
         self.kind = kind

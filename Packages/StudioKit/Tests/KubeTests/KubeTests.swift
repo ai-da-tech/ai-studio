@@ -121,3 +121,34 @@ func aDebugContainerAnswersBesideThePod() async throws {
     }
     #expect(output.contains("debug-42"))
 }
+
+/// Whether something listens on 127.0.0.1 at `port`; a closed port is refused at once.
+private func listens(_ port: UInt16) -> Bool {
+    let socket = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+    defer { close(socket) }
+    var address = sockaddr_in()
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_port = port.bigEndian
+    address.sin_addr.s_addr = inet_addr("127.0.0.1")
+    return withUnsafePointer(to: &address) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(socket, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } == 0
+    }
+}
+
+/// A forward's port closes when it's stopped, and when nobody holds the forward any more.
+@Test func aForwardLetGoClosesItsPort() async throws {
+    let (contexts, _) = try KubeConfig.parse(Data(kubeconfig.utf8))
+    let client = try KubeClient(contexts[0])
+    let stopped = try KubePortForward(client: client, pod: "web-1", namespace: "shop", remotePort: 8080)
+    let first = try await stopped.start()
+    #expect(listens(first))
+    stopped.stop()
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(!listens(first))
+    var dropped: KubePortForward? = try KubePortForward(client: client, pod: "web-1", namespace: "shop", remotePort: 8080)
+    let second = try await dropped!.start()
+    #expect(listens(second))
+    dropped = nil
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(!listens(second))
+}

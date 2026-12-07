@@ -119,6 +119,10 @@ public final class KubePortForward: @unchecked Sendable {
     private let client: KubeClient
     private let listener: NWListener
     private let queue = DispatchQueue(label: "ai-studio.port-forward")
+    private let lock = NSLock()
+    /// Connections being served, closed with the forward.
+    private var connections: [ObjectIdentifier: NWConnection] = [:]
+    private var stopped = false
 
     public init(client: KubeClient, pod: String, namespace: String, remotePort: Int, localPort: UInt16 = 0) throws {
         self.client = client
@@ -134,7 +138,7 @@ public final class KubePortForward: @unchecked Sendable {
     /// Listens; the port this Mac took.
     public func start() async throws -> UInt16 {
         listener.newConnectionHandler = { [weak self] connection in
-            guard let self else { connection.cancel(); return }
+            guard let self, self.keep(connection) else { connection.cancel(); return }
             Task { await self.serve(connection) }
         }
         let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
@@ -153,8 +157,31 @@ public final class KubePortForward: @unchecked Sendable {
         return port
     }
 
+    /// Stops listening and closes the connections still open; their streams to the pod end with them.
     public func stop() {
+        let open = lock.withLock {
+            stopped = true
+            defer { connections = [:] }
+            return Array(connections.values)
+        }
         listener.cancel()
+        for connection in open { connection.cancel() }
+    }
+
+    deinit {
+        stop()
+    }
+
+    private func keep(_ connection: NWConnection) -> Bool {
+        lock.withLock {
+            guard !stopped else { return false }
+            connections[ObjectIdentifier(connection)] = connection
+            return true
+        }
+    }
+
+    private func forget(_ connection: NWConnection) {
+        _ = lock.withLock { connections.removeValue(forKey: ObjectIdentifier(connection)) }
     }
 
     private func serve(_ connection: NWConnection) async {
@@ -164,6 +191,7 @@ public final class KubePortForward: @unchecked Sendable {
             stream = try await client.portStream(pod: pod, namespace: namespace, port: remotePort)
         } catch {
             connection.cancel()
+            forget(connection)
             return
         }
         // From the pod: each channel's first two bytes name the port, then the data.
@@ -193,6 +221,7 @@ public final class KubePortForward: @unchecked Sendable {
         await stream.close()
         fromPod.cancel()
         connection.cancel()
+        forget(connection)
     }
 
     private static func receive(on connection: NWConnection) async -> Data? {
