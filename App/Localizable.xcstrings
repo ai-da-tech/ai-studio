@@ -23181,6 +23181,76 @@
           }
         }
       }
+    },
+    "Cluster": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кластер"
+          }
+        }
+      }
+    },
+    "%lld of %lld ready": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "готово %lld из %lld"
+          }
+        }
+      }
+    },
+    "Usage, requests and limits of the pods in %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использование, запросы и лимиты подов в %@."
+          }
+        }
+      }
+    },
+    "failing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "сбоят"
+          }
+        }
+      }
+    },
+    "pending": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ожидают"
+          }
+        }
+      }
+    },
+    "ok": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в порядке"
+          }
+        }
+      }
+    },
+    "No metrics server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет metrics-server"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

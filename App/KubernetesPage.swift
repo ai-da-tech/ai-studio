@@ -190,8 +190,8 @@ final class KubeListState {
     var namespaceRead: String?
     static let page = 200
     var search = ""
-    /// The column the table is sorted by, and which way; the API server's order when nil.
-    var sort: (column: String, ascending: Bool)?
+    /// How the table is sorted; the API server's order when empty.
+    var order: [KubeRowOrder] = []
     var picked: String?
     /// An object a link led to, picked once its list is read.
     var pending: KubeLink?
@@ -217,12 +217,7 @@ final class KubeListState {
     var shown: [KubeRow] {
         let words = search.lowercased().split(separator: " ")
         var shown = words.isEmpty ? rows : rows.filter { row in words.allSatisfy { row.searchText.contains($0) } }
-        if let sort, let index = columns.firstIndex(where: { $0.id == sort.column }) {
-            shown.sort { a, b in
-                let x = a.cells[index].sort, y = b.cells[index].sort
-                return sort.ascending ? x < y : y < x
-            }
-        }
+        if !order.isEmpty { shown.sort(using: order) }
         return shown
     }
 
@@ -585,112 +580,73 @@ private struct KubeListPage: View {
         } else if state.rows.isEmpty {
             note("Nothing here.").frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            KubeTable(columns: state.columns, rows: state.shown, picked: $state.picked,
-                      sort: Binding(get: { state.sort }, set: { state.sort = $0 }), open: open,
-                      hiding: cluster.namespace.isEmpty ? [] : ["namespace"]) {
+            VStack(spacing: 0) {
+                KubeTable(columns: state.columns.filter { !(cluster.namespace.isEmpty ? [] : ["namespace"]).contains($0.id) },
+                          all: state.columns, rows: state.shown, picked: $state.picked, order: $state.order, open: open)
                 if state.hasMore {
-                    Button("Load more") {
-                        Task { if let client = cluster.client { await state.more(client, namespace: cluster.namespace, filter: cluster.namespaceFilter) } }
+                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                    HStack {
+                        Spacer()
+                        Button("Load more") {
+                            Task { if let client = cluster.client { await state.more(client, namespace: cluster.namespace, filter: cluster.namespaceFilter) } }
+                        }
+                        .disabled(state.isLoading)
                     }
-                    .disabled(state.isLoading)
+                    .font(.system(size: 12))
                     .controlSize(.small)
-                    .padding(8)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
                 }
             }
         }
     }
 }
 
-/// Rows of objects in a grid, as OpenLens draws them: status badges, usage bars, container squares, links to
-/// owners and nodes; a click on a column's title sorts by it, a click on a row picks it.
-private struct KubeTable<Footer: View>: View {
+/// Objects in a native table, as the other pages have theirs: the kind's columns, sorted by any of them; a
+/// cell may be a status, a usage bar, container states or a link to another object.
+private struct KubeTable: View {
     let columns: [KubeColumn]
+    /// Every column of the kind, so a cell is found by its column's place among them.
+    let all: [KubeColumn]
     let rows: [KubeRow]
     @Binding var picked: String?
-    var sort: Binding<(column: String, ascending: Bool)?>? = nil
-    var open: ((KubeLink) -> Void)? = nil
-    /// Columns left out: Namespace when one namespace is shown.
-    var hiding: Set<String> = []
-    @ViewBuilder var footer: () -> Footer
-
-    private var visible: [Int] { columns.indices.filter { !hiding.contains(columns[$0].id) } }
+    @Binding var order: [KubeRowOrder]
+    var open: ((KubeLink) -> Void)?
 
     var body: some View {
-        let widths = columnWidths
-        ScrollView([.horizontal, .vertical]) {
-            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
-                Section {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        HStack(spacing: 0) {
-                            ForEach(visible, id: \.self) { column in
-                                KubeCellView(cell: row.cells[column], open: open)
-                                    .frame(width: widths[column], alignment: columns[column].trailing ? .trailing : .leading)
-                                    .padding(.horizontal, 8)
-                            }
-                        }
-                        .frame(height: 28)
-                        .background(picked == row.id ? AnyShapeStyle(StudioColor.accent.opacity(0.22))
-                                    : index.isMultiple(of: 2) ? AnyShapeStyle(.clear) : AnyShapeStyle(.quaternary.opacity(0.25)))
-                        .overlay(alignment: .bottom) { Rectangle().fill(StudioColor.hairline.opacity(0.6)).frame(height: 0.5) }
-                        .contentShape(Rectangle())
-                        .onTapGesture { picked = picked == row.id ? nil : row.id }
-                    }
-                    footer()
-                } header: {
-                    HStack(spacing: 0) {
-                        ForEach(visible, id: \.self) { index in
-                            let column = columns[index]
-                            header(column)
-                                .frame(width: widths[index], alignment: column.trailing ? .trailing : .leading)
-                                .padding(.horizontal, 8)
-                        }
-                    }
-                    .frame(height: 28)
-                    .background(.bar)
-                    .overlay(alignment: .bottom) { Rectangle().fill(StudioColor.hairline).frame(height: 1) }
+        Table(rows, selection: $picked, sortOrder: $order) {
+            TableColumnForEach(columns) { column in
+                let index = all.firstIndex(of: column) ?? 0
+                TableColumn(LocalizedStringKey(column.title), sortUsing: KubeRowOrder(column: index)) { row in
+                    KubeCellView(cell: row.cells[index], open: open)
+                        .frame(maxWidth: .infinity, alignment: column.trailing ? .trailing : .leading)
                 }
+                .width(min: Self.width(column).min, ideal: Self.width(column).ideal)
             }
-            .font(.system(size: 12))
         }
     }
 
-    @ViewBuilder private func header(_ column: KubeColumn) -> some View {
-        let current = sort?.wrappedValue
-        let title = HStack(spacing: 3) {
-            Text(LocalizedStringKey(column.title))
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            if current?.column == column.id {
-                Image(systemName: current?.ascending == true ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        if let sort {
-            Button {
-                // Ascending, then descending, then the API server's order again.
-                if current?.column != column.id { sort.wrappedValue = (column.id, true) }
-                else if current?.ascending == true { sort.wrappedValue = (column.id, false) }
-                else { sort.wrappedValue = nil }
-            } label: { title }
-            .buttonStyle(.plain)
-        } else {
-            title
+    static func width(_ column: KubeColumn) -> (min: CGFloat, ideal: CGFloat) {
+        switch column.id {
+        case "name": (140, 260)
+        case "namespace", "owner", "node", "object", "message", "rules", "labels", "selector", "conditions": (80, 160)
+        case "cpu", "memory": (110, 140)
+        case "containers": (44, 64)
+        case "status": (70, 110)
+        default: (40, 80)
         }
     }
+}
 
-    private var columnWidths: [CGFloat] {
-        columns.indices.map { column in
-            let sample = rows.prefix(300)
-            if sample.contains(where: { column < $0.cells.count && $0.cells[column].ratio != nil }) { return 170 }
-            if let dots = sample.map({ column < $0.cells.count ? $0.cells[column].dots.count : 0 }).max(), dots > 0 {
-                return max(CGFloat(dots) * 14, 80)
-            }
-            let longest = sample.map { column < $0.cells.count ? $0.cells[column].text.count + ($0.cells[column].badge ? 3 : 0) : 0 }.max() ?? 0
-            let limit: CGFloat = column == 0 ? 400 : 320
-            return min(limit, max(44, CGFloat(max(longest, columns[column].title.count + 2)) * 7.4))
-        }
+/// Sorting by a column: by the cell's number where it has one, else its text.
+struct KubeRowOrder: SortComparator, Hashable {
+    let column: Int
+    var order: SortOrder = .forward
+
+    func compare(_ a: KubeRow, _ b: KubeRow) -> ComparisonResult {
+        let x = a.cells[column].sort, y = b.cells[column].sort
+        let result: ComparisonResult = x < y ? .orderedAscending : y < x ? .orderedDescending : .orderedSame
+        return order == .forward ? result : result == .orderedAscending ? .orderedDescending : result == .orderedDescending ? .orderedAscending : .orderedSame
     }
 }
 
@@ -704,28 +660,26 @@ private struct KubeCellView: View {
             if !cell.dots.isEmpty {
                 HStack(spacing: 3) {
                     ForEach(Array(cell.dots.enumerated()), id: \.offset) { _, dot in
-                        RoundedRectangle(cornerRadius: 2)
+                        Circle()
                             .fill(KubeStyle.color(dot.tone))
-                            .frame(width: 10, height: 10)
+                            .frame(width: 8, height: 8)
                             .help(Text(verbatim: dot.help))
                     }
                 }
             } else if cell.badge {
-                Text(LocalizedStringKey(cell.text))
-                    .font(.system(size: 11, weight: .medium))
-                    .lineLimit(1)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .foregroundStyle(KubeStyle.color(cell.tone))
-                    .background(KubeStyle.color(cell.tone).opacity(0.16), in: Capsule())
+                HStack(spacing: 5) {
+                    Circle().fill(KubeStyle.color(cell.tone)).frame(width: 7, height: 7)
+                    Text(verbatim: cell.text).lineLimit(1)
+                        .foregroundStyle(cell.tone == .ok || cell.tone == .plain ? AnyShapeStyle(.primary) : AnyShapeStyle(KubeStyle.color(cell.tone)))
+                }
             } else if let ratio = cell.ratio {
-                HStack(spacing: 8) {
-                    KubeBar(ratio: ratio, tone: cell.tone)
-                        .frame(width: 56, height: 5)
+                HStack(spacing: 6) {
                     Text(verbatim: cell.text)
                         .monospacedDigit()
-                        .foregroundStyle(KubeStyle.color(cell.tone))
+                        .foregroundStyle(cell.tone == .ok ? AnyShapeStyle(.primary) : AnyShapeStyle(KubeStyle.color(cell.tone)))
                         .lineLimit(1)
+                    KubeBar(ratio: ratio, tone: cell.tone)
+                        .frame(width: 36, height: 4)
                 }
             } else if let link = cell.link, let open {
                 Button { open(link) } label: {
@@ -894,7 +848,8 @@ private struct KubeObjectView: View {
             if events.isEmpty {
                 note("No events in the last hour or so; the cluster keeps them briefly.").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                KubeTable(columns: KubeKind.events.columns, rows: events, picked: .constant(nil), open: open) { EmptyView() }
+                KubeTable(columns: KubeKind.events.columns.filter { $0.id != "namespace" }, all: KubeKind.events.columns, rows: events,
+                          picked: .constant(nil), order: .constant([]), open: open)
             }
         } else {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
