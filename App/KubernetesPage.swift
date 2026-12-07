@@ -10,6 +10,9 @@ import Terminals
 struct KubeSelection: Hashable {
     let context: String
     let kind: String
+
+    /// The kind a cluster's Overview page goes by.
+    static let overview = "overview"
 }
 
 /// The project's clusters: the contexts its Kubernetes MCP servers allow, read straight from their API servers.
@@ -55,11 +58,26 @@ final class ProjectKubernetes {
                 return
             }
             #endif
-            selection = found.first { !$0.context.looksLikeProduction }.map { KubeSelection(context: $0.context.name, kind: KubeKind.pods.id) }
+            selection = found.first { !$0.context.looksLikeProduction }.map { KubeSelection(context: $0.context.name, kind: KubeSelection.overview) }
         }
     }
 
     func cluster(_ name: String) -> KubeCluster? { clusters.first { $0.context.name == name } }
+
+    /// Goes to the object a link names: its kind's list in the same cluster, with it picked.
+    func open(_ link: KubeLink, in context: String) {
+        guard let cluster = cluster(context), let kind = KubeKind.all.first(where: { $0.id == link.kind }) else { return }
+        selection = KubeSelection(context: context, kind: kind.id)
+        guard !link.name.isEmpty else { return }
+        let list = cluster.list(kind)
+        list.search = ""
+        list.pending = link
+        if let row = list.rows.first(where: { $0.name == link.name && (link.namespace == nil || $0.namespace == link.namespace) }) {
+            list.picked = row.id
+            list.pending = nil
+        }
+        selection = KubeSelection(context: context, kind: kind.id)
+    }
 }
 
 /// One cluster: its client, its namespaces and the lists the user has opened.
@@ -79,6 +97,8 @@ final class KubeCluster {
     /// The namespace shown; all of them (or of the filter) when empty.
     var namespace = ""
     private var lists: [String: KubeListState] = [:]
+    /// The cluster's overview page, kept with its usage history while the cluster is open.
+    let overview = KubeOverviewState()
     /// Ports of this cluster's pods on this Mac.
     private(set) var forwards: [KubeForward] = []
 
@@ -99,6 +119,10 @@ final class KubeCluster {
         namespaceFilter = namespaces
         self.allowsChanges = allowsChanges
         namespace = namespaces.count == 1 ? namespaces[0] : ""
+        #if DEBUG
+        // `-StudioKubeNamespace name` opens the cluster in that namespace, for screenshots.
+        if let wanted = UserDefaults.standard.string(forKey: "StudioKubeNamespace") { namespace = wanted }
+        #endif
     }
 
     func connect() async {
@@ -148,15 +172,16 @@ final class KubeCluster {
 @MainActor
 @Observable
 final class KubeListState {
-    enum Tab: String { case object, logs, shell, events }
+    enum Tab: String { case details, object, logs, shell, events }
 
     let kind: KubeKind
+    /// The objects read, as the API server gave them; the rows are built from them and what they use.
+    private var objects: [JSONNode] = []
+    private var usage = KubeUsageContext()
     private(set) var rows: [KubeRow] = []
     private(set) var error: String?
     private(set) var isLoading = false
     private(set) var loadedAt: Date?
-    /// Whether the rows end with CPU and memory: pods and nodes, when the cluster has a metrics server.
-    private(set) var hasUsage = false
     /// How many objects are read: a page at first, more on Load more; a cluster may hold thousands of pods.
     private(set) var wanted = KubeListState.page
     /// Objects the API server has beyond those read, when it says; nil when it doesn't, 0 when none.
@@ -165,8 +190,12 @@ final class KubeListState {
     var namespaceRead: String?
     static let page = 200
     var search = ""
+    /// The column the table is sorted by, and which way; the API server's order when nil.
+    var sort: (column: String, ascending: Bool)?
     var picked: String?
-    var tab = Tab.object
+    /// An object a link led to, picked once its list is read.
+    var pending: KubeLink?
+    var tab = Tab.details
     var container = ""
     private(set) var logs: String?
     private(set) var logsError: String?
@@ -183,18 +212,21 @@ final class KubeListState {
         self.kind = kind
     }
 
+    var columns: [KubeColumn] { kind.columns }
+
     var shown: [KubeRow] {
         let words = search.lowercased().split(separator: " ")
-        guard !words.isEmpty else { return rows }
-        return rows.filter { row in
-            let text = row.cells.joined(separator: " ").lowercased()
-            return words.allSatisfy { text.contains($0) }
+        var shown = words.isEmpty ? rows : rows.filter { row in words.allSatisfy { row.searchText.contains($0) } }
+        if let sort, let index = columns.firstIndex(where: { $0.id == sort.column }) {
+            shown.sort { a, b in
+                let x = a.cells[index].sort, y = b.cells[index].sort
+                return sort.ascending ? x < y : y < x
+            }
         }
+        return shown
     }
 
     var pickedRow: KubeRow? { rows.first { $0.id == picked } }
-
-    private var usage: [String: KubeUsage] = [:]
 
     /// Reads the next page too.
     func more(_ client: KubeClient, namespace: String, filter: [String]) async {
@@ -207,21 +239,19 @@ final class KubeListState {
         wanted = Self.page
     }
 
-    var columns: [String] { kind.columns + (hasUsage ? ["CPU", "Memory"] : []) }
-
     /// The list in `namespace`, or in each of `filter` when the server limits it and no one namespace is chosen.
     func load(_ client: KubeClient, namespace: String, filter: [String]) async {
         isLoading = true
         defer { isLoading = false }
         let kind = kind
         do {
-            var found: [KubeRow] = []
+            var found: [JSONNode] = []
             var more = false
             var beyond: Int? = 0
             // The API server hands lists out in pages (`limit`, then `continue`); only the first `wanted` are read.
             func read(_ namespace: String?) async throws {
                 let list = try await client.get(kind.path(namespace: namespace), query: ["limit": "\(wanted)"])
-                found += kind.rows(of: list)
+                found += list["items"]?.items ?? []
                 let token = list.at("metadata", "continue")?.string ?? ""
                 if !token.isEmpty {
                     more = true
@@ -234,15 +264,20 @@ final class KubeListState {
             } else {
                 try await read(kind.namespaced ? namespace : nil)
             }
+            // An object a link led to that isn't among the first read is read by itself.
+            if let pending, pending.kind == kind.id,
+               !found.contains(where: { $0.at("metadata", "name")?.string == pending.name && $0.at("metadata", "namespace")?.string == pending.namespace }),
+               let object = try? await client.get(kind.path(of: pending.name, namespace: pending.namespace)) {
+                found.insert(object, at: 0)
+            }
             hasMore = more
             remaining = beyond
-            if kind == .events {
-                found.sort { ($0.object["lastTimestamp"]?.string ?? $0.object["eventTime"]?.string ?? "") > ($1.object["lastTimestamp"]?.string ?? $1.object["eventTime"]?.string ?? "") }
-            }
+            objects = found
             // The rows show at once with what they used last time; fresh usage follows.
-            rows = hasUsage ? kind.rows(found, with: usage) : found
+            rows = kind.rows(objects, usage: usage)
             error = nil
             loadedAt = .now
+            pickPending()
             if kind.hasUsage {
                 var fresh: [String: KubeUsage]?
                 if kind.namespaced, namespace.isEmpty, !filter.isEmpty {
@@ -251,9 +286,8 @@ final class KubeListState {
                     fresh = await client.usage(kind, namespace: kind.namespaced && !namespace.isEmpty ? namespace : nil)
                 }
                 guard !Task.isCancelled else { return }
-                hasUsage = fresh != nil
-                usage = fresh ?? [:]
-                rows = hasUsage ? kind.rows(found, with: usage) : found
+                if kind == .pods { usage.pods = fresh } else { usage.nodes = fresh }
+                rows = kind.rows(objects, usage: usage)
             }
         } catch let failure as KubeClient.Failure where failure.isForbidden && namespace.isEmpty && kind.namespaced {
             error = String(localized: "This user can't list \(kind.title) in every namespace; choose a namespace above.")
@@ -263,16 +297,32 @@ final class KubeListState {
         }
     }
 
+    private func pickPending() {
+        guard let pending, pending.kind == kind.id else { return }
+        if let row = rows.first(where: { $0.name == pending.name && (pending.namespace == nil || $0.namespace == pending.namespace) }) {
+            picked = row.id
+            tab = .details
+        }
+        self.pending = nil
+    }
+
     func loadLogs(_ client: KubeClient) async {
         guard let row = pickedRow else { return }
         let containers = Self.containers(of: row)
-        if !containers.contains(container) { container = containers.first ?? "" }
+        if !containers.contains(container) {
+            // The container kubectl logs would pick: the pod's default, else its first main one.
+            let preferred = row.object.at("metadata", "annotations", "kubectl.kubernetes.io/default-container")?.string
+            let main = (row.object.at("spec", "containers")?.items ?? []).compactMap { $0["name"]?.string }
+            container = preferred.flatMap { containers.contains($0) ? $0 : nil } ?? main.first ?? containers.first ?? ""
+        }
         logs = nil
         logsError = nil
         do {
             logs = try await client.text(KubeKind.pods.path(of: row.name, namespace: row.namespace) + "/log",
                                          query: ["container": container, "tailLines": "1000", "timestamps": "true"])
         } catch {
+            // A read the page let go of (another container, another pod) isn't a failure to show.
+            if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled { return }
             logsError = error.localizedDescription
         }
     }
@@ -315,13 +365,16 @@ struct KubernetesPage: View {
             } else {
                 HSplitView {
                     sidebar
-                        .frame(minWidth: 190, idealWidth: 230, maxWidth: 340)
+                        .frame(minWidth: 180, idealWidth: 210, maxWidth: 260)
                     Group {
                         if let selection = model.selection, let cluster = model.cluster(selection.context),
-                           let kind = KubeKind.all.first(where: { $0.id == selection.kind }) {
+                           let kind = selection.kind == KubeSelection.overview ? KubeKind.pods : KubeKind.all.first(where: { $0.id == selection.kind }) {
                             switch cluster.state {
+                            case .connected where selection.kind == KubeSelection.overview:
+                                KubeOverviewPage(cluster: cluster) { model.open($0, in: cluster.context.name) }
+                                    .id(selection)
                             case .connected:
-                                KubeListPage(cluster: cluster, state: cluster.list(kind))
+                                KubeListPage(cluster: cluster, state: cluster.list(kind)) { model.open($0, in: cluster.context.name) }
                                     .id(selection)
                             case .connecting:
                                 VStack(spacing: 8) {
@@ -396,6 +449,8 @@ struct KubernetesPage: View {
                             .lineLimit(5)
                             .help(Text(verbatim: message))
                     case .connected:
+                        Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
+                            .tag(KubeSelection(context: cluster.context.name, kind: KubeSelection.overview))
                         ForEach(KubeKind.all) { kind in
                             Label(LocalizedStringKey(kind.title), systemImage: kind.symbol)
                                 .tag(KubeSelection(context: cluster.context.name, kind: kind.id))
@@ -441,6 +496,7 @@ struct KubernetesPage: View {
 private struct KubeListPage: View {
     @Bindable var cluster: KubeCluster
     @Bindable var state: KubeListState
+    let open: (KubeLink) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -450,7 +506,7 @@ private struct KubeListPage: View {
                 table
                     .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
                 if let row = state.pickedRow, let client = cluster.client {
-                    KubeObjectView(state: state, row: row, client: client, cluster: cluster)
+                    KubeObjectView(state: state, row: row, client: client, cluster: cluster, open: open)
                         .frame(minWidth: 320, idealWidth: 480, maxWidth: 900, maxHeight: .infinity)
                 }
             }
@@ -465,9 +521,10 @@ private struct KubeListPage: View {
                 // `-StudioKubePick prefix` picks that pod, `-StudioKubeShell YES` opens its shell, `-StudioKubeForward
                 // port` forwards that port: for screenshots.
                 let defaults = UserDefaults.standard
-                if state.picked == nil, let wanted = defaults.string(forKey: "StudioKubePick"), let row = state.rows.first(where: { $0.name.hasPrefix(wanted) }) {
+                if state.picked == nil, let wanted = defaults.string(forKey: "StudioKubePick"), let row = state.rows.first(where: { $0.name.contains(wanted) }) {
                     state.picked = row.id
                     if defaults.bool(forKey: "StudioKubeShell") { state.tab = .shell }
+                    if let tab = defaults.string(forKey: "StudioKubeTab").flatMap(KubeListState.Tab.init(rawValue:)) { state.tab = tab }
                     if let port = defaults.string(forKey: "StudioKubeForward").flatMap(Int.init) {
                         try? await cluster.forward(pod: row.name, namespace: row.namespace ?? "", port: port, localPort: 0)
                     }
@@ -528,7 +585,9 @@ private struct KubeListPage: View {
         } else if state.rows.isEmpty {
             note("Nothing here.").frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            KubeTable(columns: state.columns, rows: state.shown, picked: $state.picked) {
+            KubeTable(columns: state.columns, rows: state.shown, picked: $state.picked,
+                      sort: Binding(get: { state.sort }, set: { state.sort = $0 }), open: open,
+                      hiding: cluster.namespace.isEmpty ? [] : ["namespace"]) {
                 if state.hasMore {
                     Button("Load more") {
                         Task { if let client = cluster.client { await state.more(client, namespace: cluster.namespace, filter: cluster.namespaceFilter) } }
@@ -542,12 +601,19 @@ private struct KubeListPage: View {
     }
 }
 
-/// Rows of objects in a grid, coloured by how they are; a click picks one.
+/// Rows of objects in a grid, as OpenLens draws them: status badges, usage bars, container squares, links to
+/// owners and nodes; a click on a column's title sorts by it, a click on a row picks it.
 private struct KubeTable<Footer: View>: View {
-    let columns: [String]
+    let columns: [KubeColumn]
     let rows: [KubeRow]
     @Binding var picked: String?
+    var sort: Binding<(column: String, ascending: Bool)?>? = nil
+    var open: ((KubeLink) -> Void)? = nil
+    /// Columns left out: Namespace when one namespace is shown.
+    var hiding: Set<String> = []
     @ViewBuilder var footer: () -> Footer
+
+    private var visible: [Int] { columns.indices.filter { !hiding.contains(columns[$0].id) } }
 
     var body: some View {
         let widths = columnWidths
@@ -556,54 +622,152 @@ private struct KubeTable<Footer: View>: View {
                 Section {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         HStack(spacing: 0) {
-                            ForEach(Array(row.cells.enumerated()), id: \.offset) { column, cell in
-                                Text(verbatim: cell)
-                                    .lineLimit(1)
-                                    .foregroundStyle(color(row.tone, column: column))
-                                    .frame(width: widths[column], alignment: .leading)
-                                    .padding(.horizontal, 6)
+                            ForEach(visible, id: \.self) { column in
+                                KubeCellView(cell: row.cells[column], open: open)
+                                    .frame(width: widths[column], alignment: columns[column].trailing ? .trailing : .leading)
+                                    .padding(.horizontal, 8)
                             }
                         }
-                        .frame(height: 22)
-                        .background(picked == row.id ? AnyShapeStyle(StudioColor.accent.opacity(0.25))
-                                    : index.isMultiple(of: 2) ? AnyShapeStyle(.clear) : AnyShapeStyle(.quaternary.opacity(0.3)))
+                        .frame(height: 28)
+                        .background(picked == row.id ? AnyShapeStyle(StudioColor.accent.opacity(0.22))
+                                    : index.isMultiple(of: 2) ? AnyShapeStyle(.clear) : AnyShapeStyle(.quaternary.opacity(0.25)))
+                        .overlay(alignment: .bottom) { Rectangle().fill(StudioColor.hairline.opacity(0.6)).frame(height: 0.5) }
                         .contentShape(Rectangle())
                         .onTapGesture { picked = picked == row.id ? nil : row.id }
                     }
                     footer()
                 } header: {
                     HStack(spacing: 0) {
-                        ForEach(Array(columns.enumerated()), id: \.offset) { column, name in
-                            Text(LocalizedStringKey(name))
-                                .bold()
-                                .lineLimit(1)
-                                .frame(width: widths[column], alignment: .leading)
-                                .padding(.horizontal, 6)
+                        ForEach(visible, id: \.self) { index in
+                            let column = columns[index]
+                            header(column)
+                                .frame(width: widths[index], alignment: column.trailing ? .trailing : .leading)
+                                .padding(.horizontal, 8)
                         }
                     }
-                    .frame(height: 24)
+                    .frame(height: 28)
                     .background(.bar)
+                    .overlay(alignment: .bottom) { Rectangle().fill(StudioColor.hairline).frame(height: 1) }
                 }
             }
-            .font(.system(size: 11.5, design: .monospaced))
+            .font(.system(size: 12))
         }
     }
 
-    /// The name stays plain; the rest takes the row's colour when something's wrong.
-    private func color(_ tone: KubeRow.Tone, column: Int) -> AnyShapeStyle {
-        switch tone {
-        case .failure where column > 0: AnyShapeStyle(StudioColor.failure)
-        case .warning where column > 0: AnyShapeStyle(Color.orange)
-        case .muted: AnyShapeStyle(.secondary)
-        default: AnyShapeStyle(.primary)
+    @ViewBuilder private func header(_ column: KubeColumn) -> some View {
+        let current = sort?.wrappedValue
+        let title = HStack(spacing: 3) {
+            Text(LocalizedStringKey(column.title))
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            if current?.column == column.id {
+                Image(systemName: current?.ascending == true ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        if let sort {
+            Button {
+                // Ascending, then descending, then the API server's order again.
+                if current?.column != column.id { sort.wrappedValue = (column.id, true) }
+                else if current?.ascending == true { sort.wrappedValue = (column.id, false) }
+                else { sort.wrappedValue = nil }
+            } label: { title }
+            .buttonStyle(.plain)
+        } else {
+            title
         }
     }
 
     private var columnWidths: [CGFloat] {
         columns.indices.map { column in
-            let longest = rows.prefix(300).map { column < $0.cells.count ? $0.cells[column].count : 0 }.max() ?? 0
-            let limit: CGFloat = column == 0 ? 420 : 360
-            return min(limit, max(44, CGFloat(max(longest, columns[column].count)) * 7.2))
+            let sample = rows.prefix(300)
+            if sample.contains(where: { column < $0.cells.count && $0.cells[column].ratio != nil }) { return 170 }
+            if let dots = sample.map({ column < $0.cells.count ? $0.cells[column].dots.count : 0 }).max(), dots > 0 {
+                return max(CGFloat(dots) * 14, 80)
+            }
+            let longest = sample.map { column < $0.cells.count ? $0.cells[column].text.count + ($0.cells[column].badge ? 3 : 0) : 0 }.max() ?? 0
+            let limit: CGFloat = column == 0 ? 400 : 320
+            return min(limit, max(44, CGFloat(max(longest, columns[column].title.count + 2)) * 7.4))
+        }
+    }
+}
+
+/// One cell: a badge, a bar with its amount, container squares, a link, or text in its tone.
+private struct KubeCellView: View {
+    let cell: KubeCell
+    let open: ((KubeLink) -> Void)?
+
+    var body: some View {
+        Group {
+            if !cell.dots.isEmpty {
+                HStack(spacing: 3) {
+                    ForEach(Array(cell.dots.enumerated()), id: \.offset) { _, dot in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(KubeStyle.color(dot.tone))
+                            .frame(width: 10, height: 10)
+                            .help(Text(verbatim: dot.help))
+                    }
+                }
+            } else if cell.badge {
+                Text(LocalizedStringKey(cell.text))
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .foregroundStyle(KubeStyle.color(cell.tone))
+                    .background(KubeStyle.color(cell.tone).opacity(0.16), in: Capsule())
+            } else if let ratio = cell.ratio {
+                HStack(spacing: 8) {
+                    KubeBar(ratio: ratio, tone: cell.tone)
+                        .frame(width: 56, height: 5)
+                    Text(verbatim: cell.text)
+                        .monospacedDigit()
+                        .foregroundStyle(KubeStyle.color(cell.tone))
+                        .lineLimit(1)
+                }
+            } else if let link = cell.link, let open {
+                Button { open(link) } label: {
+                    Text(verbatim: cell.text).foregroundStyle(StudioColor.accent).lineLimit(1).truncationMode(.middle)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text(verbatim: cell.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .monospacedDigit()
+                    .foregroundStyle(cell.tone == .plain ? AnyShapeStyle(.primary) : AnyShapeStyle(KubeStyle.color(cell.tone)))
+            }
+        }
+        .help(cell.help.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
+    }
+}
+
+/// A thin bar filled to a share, coloured by how full it is.
+struct KubeBar: View {
+    let ratio: Double
+    let tone: KubeTone
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(StudioColor.track)
+                Capsule().fill(KubeStyle.color(tone)).frame(width: max(2, geometry.size.width * min(1, max(0, ratio))))
+            }
+        }
+    }
+}
+
+enum KubeStyle {
+    static func color(_ tone: KubeTone) -> Color {
+        switch tone {
+        case .ok: StudioColor.success
+        case .warning: .orange
+        case .failure: StudioColor.failure
+        case .muted: .secondary
+        case .info: StudioColor.accent
+        case .plain: .primary
         }
     }
 }
@@ -614,12 +778,17 @@ private struct KubeObjectView: View {
     let row: KubeRow
     let client: KubeClient
     let cluster: KubeCluster
+    let open: (KubeLink) -> Void
     @State private var forwarding = false
+    @State private var logFilter = ""
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text(verbatim: row.name).font(.headline).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                if row.tone != .plain {
+                    Circle().fill(KubeStyle.color(row.tone)).frame(width: 8, height: 8)
+                }
+                Text(verbatim: row.name).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 Spacer()
                 if state.kind == .pods || state.kind == .services {
                     Button {
@@ -636,22 +805,36 @@ private struct KubeObjectView: View {
                         await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter)
                     }
                 }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            HStack(spacing: 8) {
+                Text(verbatim: [String(localized: String.LocalizationValue(state.kind.title)), row.namespace].compactMap { $0 }.joined(separator: " · "))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer()
                 Picker("Show", selection: $state.tab) {
-                    Text("Object").tag(KubeListState.Tab.object)
+                    Text("Details").tag(KubeListState.Tab.details)
                     if state.kind == .pods {
                         Text("Logs").tag(KubeListState.Tab.logs)
                         Text("Shell").tag(KubeListState.Tab.shell)
                     }
                     Text("Events").tag(KubeListState.Tab.events)
+                    Text(verbatim: "JSON").tag(KubeListState.Tab.object)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .controlSize(.small)
                 .fixedSize()
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .font(.callout)
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
+            .padding(.bottom, 8)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            switch (state.tab == .logs || state.tab == .shell) && state.kind != .pods ? .object : state.tab {
+            switch (state.tab == .logs || state.tab == .shell) && state.kind != .pods ? .details : state.tab {
+            case .details:
+                KubeDetailsView(kind: state.kind, row: row, client: client, open: open)
             case .object:
                 monospaced(row.object.shown().pretty())
             case .logs:
@@ -686,6 +869,9 @@ private struct KubeObjectView: View {
                 }
                 Text("The last 1000 lines").foregroundStyle(.secondary)
                 Spacer()
+                TextField("Filter", text: $logFilter, prompt: Text("Filter"))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 160)
                 Button("Read again") { Task { await state.loadLogs(client) } }
                     .buttonStyle(.borderless)
             }
@@ -696,7 +882,7 @@ private struct KubeObjectView: View {
             if let error = state.logsError {
                 SQLProblem(text: error)
             } else if let logs = state.logs {
-                if logs.isEmpty { note("No lines.").frame(maxWidth: .infinity, maxHeight: .infinity) } else { monospaced(logs, scrollsToEnd: true) }
+                if logs.isEmpty { note("No lines.").frame(maxWidth: .infinity, maxHeight: .infinity) } else { KubeLogView(text: logs, filter: logFilter) }
             } else {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -708,7 +894,7 @@ private struct KubeObjectView: View {
             if events.isEmpty {
                 note("No events in the last hour or so; the cluster keeps them briefly.").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                KubeTable(columns: KubeKind.events.columns, rows: events, picked: .constant(nil)) { EmptyView() }
+                KubeTable(columns: KubeKind.events.columns, rows: events, picked: .constant(nil), open: open) { EmptyView() }
             }
         } else {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -11,17 +11,34 @@ public struct KubeUsage: Sendable, Equatable {
         self.bytes = bytes
     }
 
-    /// CPU as kubectl top writes it: 3m, 250m, 1250m.
-    public var cpu: String { "\(Int(millicores.rounded()))m" }
+    /// CPU as kubectl top writes it: 3m, 250m.
+    public var cpu: String { Self.cores(millicores / 1000) }
 
-    /// Memory in binary units: 900Ki, 123Mi, 2Gi.
+    /// Memory in binary units: 900Ki, 39.4Mi, 2.1Gi.
     public var memory: String { Self.binary(bytes) }
 
-    static func binary(_ bytes: Double) -> String {
-        if bytes >= 0x1p30 { return String(format: "%.1fGi", bytes / 0x1p30).replacingOccurrences(of: ".0Gi", with: "Gi") }
-        if bytes >= 0x1p20 { return "\(Int((bytes / 0x1p20).rounded()))Mi" }
-        if bytes >= 1024 { return "\(Int((bytes / 1024).rounded()))Ki" }
-        return "\(Int(bytes))"
+    /// Cores as OpenLens writes them: 1m … 999m, then 1.25, 12.5.
+    public static func cores(_ cores: Double) -> String {
+        guard cores.isFinite, cores > 0 else { return "0" }
+        if cores < 1 { return "\(max(1, Int((cores * 1000).rounded())))m" }
+        if cores >= 10 { return String(format: "%.1f", cores) }
+        var text = String(format: "%.2f", cores)
+        while text.hasSuffix("0") { text.removeLast() }
+        if text.hasSuffix(".") { text.removeLast() }
+        return text
+    }
+
+    /// Bytes in binary units, one decimal under 100: 512B, 39.4Mi, 693Gi.
+    public static func binary(_ bytes: Double) -> String {
+        guard bytes.isFinite, bytes > 0 else { return "0" }
+        let units = ["B", "Ki", "Mi", "Gi", "Ti", "Pi"]
+        var value = bytes
+        var unit = 0
+        while value >= 1024, unit < units.count - 1 {
+            value /= 1024
+            unit += 1
+        }
+        return (value >= 100 || unit == 0 ? String(format: "%.0f", value) : String(format: "%.1f", value)) + units[unit]
     }
 
     /// A Kubernetes quantity — `250m`, `1`, `1500u`, `123456789n` of CPU; `128974848`, `129e6`, `123Mi`, `1G` of memory —
@@ -48,21 +65,6 @@ extension KubeKind {
 
     /// Whether the page can restart it as `kubectl rollout restart` does.
     public var restarts: Bool { self == .deployments || self == .statefulSets || self == .daemonSets }
-
-    /// The rows with what each uses appended — CPU and memory, and for a node its share of what it can give.
-    public func rows(_ rows: [KubeRow], with usage: [String: KubeUsage]) -> [KubeRow] {
-        rows.map { row in
-            let key = "\(row.namespace ?? "")/\(row.name)"
-            guard let used = usage[key] else { return KubeRow(id: row.id, name: row.name, namespace: row.namespace, cells: row.cells + ["", ""], tone: row.tone, object: row.object) }
-            var cpu = used.cpu
-            var memory = used.memory
-            if self == .nodes, let allocatable = row.object.at("status", "allocatable") {
-                if let cores = allocatable["cpu"]?.string.flatMap(KubeUsage.quantity), cores > 0 { cpu += " (\(Int((used.millicores / 10 / cores).rounded()))%)" }
-                if let bytes = allocatable["memory"]?.string.flatMap(KubeUsage.quantity), bytes > 0 { memory += " (\(Int((used.bytes * 100 / bytes).rounded()))%)" }
-            }
-            return KubeRow(id: row.id, name: row.name, namespace: row.namespace, cells: row.cells + [cpu, memory], tone: row.tone, object: row.object)
-        }
-    }
 
     /// What a metrics list says each object uses, keyed `namespace/name` (`/name` for nodes); a pod's containers summed.
     public static func usage(of list: JSONNode) -> [String: KubeUsage] {
