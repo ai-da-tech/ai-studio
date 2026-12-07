@@ -23281,6 +23281,56 @@
           }
         }
       }
+    },
+    "Back to the log (Esc)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назад к логу (Esc)"
+          }
+        }
+      }
+    },
+    "Previous file (⌥⌘↑)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предыдущий файл (⌥⌘↑)"
+          }
+        }
+      }
+    },
+    "Next file (⌥⌘↓)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следующий файл (⌥⌘↓)"
+          }
+        }
+      }
+    },
+    "Open the commit's changes across the page (⌘D, or double-click a file)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть изменения коммита на всю страницу (⌘D или двойной щелчок по файлу)"
+          }
+        }
+      }
+    },
+    "Open the commit's changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть изменения коммита"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

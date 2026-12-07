@@ -13,6 +13,8 @@ struct GitLogView: View {
     let rebaseInteractively: (String) -> Void
     @State private var chosen: GitLogEntry.ID?
     @State private var resetting: GitLogEntry?
+    /// A commit opened across the whole page, at this file.
+    @State private var reviewing: (entry: GitLogEntry, file: GitCommitFile?)?
 
     private var query: String { search.trimmingCharacters(in: .whitespaces) }
 
@@ -27,8 +29,16 @@ struct GitLogView: View {
     }
 
     var body: some View {
+        if let reviewing {
+            GitCommitReview(git: git, entry: reviewing.entry, close: { self.reviewing = nil }, file: reviewing.file)
+        } else {
+            log
+        }
+    }
+
+    private var log: some View {
         let shown = shown
-        HSplitView {
+        return HSplitView {
             GitLogTable(entries: shown.entries, graph: shown.graph, selection: chosen, select: { chosen = $0 }, menu: menuItems)
                 .overlay {
                     if git.log.isEmpty {
@@ -40,19 +50,21 @@ struct GitLogView: View {
                 .frame(minWidth: 420, idealWidth: 700, maxWidth: .infinity, maxHeight: .infinity)
             Group {
                 if let entry = git.log.first(where: { $0.id == chosen }) {
-                    CommitDetailsView(git: git, entry: entry)
+                    CommitDetailsView(git: git, entry: entry) { reviewing = (entry, $0) }
                 } else {
                     Text("Pick a commit to see what it changed.")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .frame(minWidth: 300, idealWidth: 420, maxWidth: 520, maxHeight: .infinity)
+            .frame(minWidth: 300, idealWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
         }
         #if DEBUG
         // `-StudioGitCommit YES` chooses the newest commit, for screenshots of the details.
         .onChange(of: git.log.first?.id) {
             if chosen == nil, UserDefaults.standard.bool(forKey: "StudioGitCommit") { chosen = git.log.first?.id }
+            // `-StudioGitReview YES` opens it across the page.
+            if reviewing == nil, UserDefaults.standard.bool(forKey: "StudioGitReview"), let first = git.log.first { reviewing = (first, nil) }
         }
         #endif
         .confirmationDialog(resetTitle, isPresented: Binding(get: { resetting != nil }, set: { if !$0 { resetting = nil } }), presenting: resetting) { entry in
@@ -135,6 +147,8 @@ private struct RefBadge: View {
 struct CommitDetailsView: View {
     let git: ProjectGit
     let entry: GitLogEntry
+    /// Opens the commit across the whole page, at a file.
+    var review: ((GitCommitFile?) -> Void)?
     @State private var details: GitCommitDetails?
     @State private var file: GitCommitFile?
     @State private var diff: FileDiff?
@@ -257,6 +271,7 @@ struct CommitDetailsView: View {
         .padding(.horizontal, 6)
         .background(RoundedRectangle(cornerRadius: 5).fill(file == changed ? StudioColor.accent.opacity(0.2) : .clear))
         .contentShape(Rectangle())
+        .onTapGesture(count: 2) { review?(changed) }
         .onTapGesture { file = changed }
         .help(Text(verbatim: changed.oldPath.map { "\($0) → \(changed.path)" } ?? changed.path))
     }
@@ -271,6 +286,13 @@ struct CommitDetailsView: View {
                     if let diff, !diff.isBinary {
                         Text(verbatim: "+\(diff.added)").foregroundStyle(StudioColor.success)
                         Text(verbatim: "−\(diff.removed)").foregroundStyle(StudioColor.failure)
+                    }
+                    if let review {
+                        Button { review(file) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+                            .buttonStyle(.borderless)
+                            .keyboardShortcut("d", modifiers: .command)
+                            .help("Open the commit's changes across the page (⌘D, or double-click a file)")
+                            .accessibilityLabel("Open the commit's changes")
                     }
                 }
                 .font(.callout.monospacedDigit())
