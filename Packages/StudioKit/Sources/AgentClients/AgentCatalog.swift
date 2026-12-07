@@ -26,6 +26,24 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
     public let description: String
     public let website: String?
     public let distribution: Distribution
+    /// How to get it where its binary has no build for the host: the npm or Python package the registry also lists.
+    public let fallback: Distribution?
+
+    public init(id: String, name: String, version: String, description: String, website: String?, distribution: Distribution, fallback: Distribution? = nil) {
+        self.id = id
+        self.name = name
+        self.version = version
+        self.description = description
+        self.website = website
+        self.distribution = distribution
+        self.fallback = fallback
+    }
+
+    /// How the agent is got on a host of `platform`: its own binary where there's one, so it needs no Node.
+    public func distribution(for platform: String) -> Distribution {
+        if case .binary(let platforms) = distribution, platforms[platform] == nil, let fallback { return fallback }
+        return distribution
+    }
 
     /// The environment variable an API key goes in, for agents that take one instead of a login.
     public var apiKeyVariable: String? {
@@ -75,7 +93,7 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
                 word.allSatisfy { $0.isLetter || $0.isNumber || "-_./=:,@%+".contains($0) } ? word : "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
             }.joined(separator: " ")
         }
-        switch distribution {
+        switch distribution(for: platform) {
         case .npx(let package, let args, let env):
             return "env PATH=\"\(Self.nodeFolder)/bin:$PATH\" " + exports(env) + line(["npx", "-y", package] + args)
         case .uvx(let package, let args, let env):
@@ -102,7 +120,7 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
     /// Node for npx agents, uv for uvx ones; a binary is downloaded, checked against its SHA-256 and unpacked.
     /// With `bringingNode` (a Docker Sandbox) a Linux host without Node gets Node into `nodeFolder`, checked too.
     public func installScript(platform: String, bringingNode: Bool = false) -> String? {
-        switch distribution {
+        switch distribution(for: platform) {
         case .npx(let package, _, _):
             let missing = "{ echo 'Node.js (npx) is needed on this host.' >&2; exit 3; }"
             var node = missing
@@ -143,7 +161,7 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
 
     /// Whether the agent is installed: a binary agent's command exists; npx and uvx agents need only their runner.
     public func checkScript(platform: String) -> String {
-        switch distribution {
+        switch distribution(for: platform) {
         case .npx: "export PATH=\"\(Self.nodeFolder)/bin:$PATH\"; command -v npx >/dev/null && echo yes || echo no"
         case .uvx: "command -v uvx >/dev/null && echo yes || echo no"
         case .binary(let platforms):
@@ -170,22 +188,25 @@ public enum AgentCatalog {
         guard let id = item["id"]?.stringValue, let name = item["name"]?.stringValue, let distribution = item["distribution"] else { return nil }
         func strings(_ value: JSONValue?) -> [String] { value?.arrayValue?.compactMap(\.stringValue) ?? [] }
         func env(_ value: JSONValue?) -> [String: String] { (value?.objectValue ?? [:]).compactMapValues(\.stringValue) }
-        let kind: ExternalAgent.Distribution
-        if let npx = distribution["npx"], let package = npx["package"]?.stringValue {
-            kind = .npx(package: package, args: strings(npx["args"]), env: env(npx["env"]))
-        } else if let uvx = distribution["uvx"], let package = uvx["package"]?.stringValue {
-            kind = .uvx(package: package, args: strings(uvx["args"]), env: env(uvx["env"]))
-        } else if let binary = distribution["binary"]?.objectValue {
-            kind = .binary(binary.compactMapValues { entry in
+        var package: ExternalAgent.Distribution?
+        if let npx = distribution["npx"], let name = npx["package"]?.stringValue {
+            package = .npx(package: name, args: strings(npx["args"]), env: env(npx["env"]))
+        } else if let uvx = distribution["uvx"], let name = uvx["package"]?.stringValue {
+            package = .uvx(package: name, args: strings(uvx["args"]), env: env(uvx["env"]))
+        }
+        var binary: ExternalAgent.Distribution?
+        if let platforms = distribution["binary"]?.objectValue {
+            let builds = platforms.compactMapValues { entry -> ExternalAgent.Binary? in
                 guard let archive = entry["archive"]?.stringValue, let command = entry["cmd"]?.stringValue else { return nil }
                 return ExternalAgent.Binary(archive: archive, command: command, args: strings(entry["args"]), sha256: entry["sha256"]?.stringValue)
-            })
-        } else {
-            return nil
+            }
+            if !builds.isEmpty { binary = .binary(builds) }
         }
+        // The agent's own binary first: it needs no Node or Python on the host; the package where it has no build.
+        guard let kind = binary ?? package else { return nil }
         return ExternalAgent(
             id: id, name: name, version: item["version"]?.stringValue ?? "", description: item["description"]?.stringValue ?? "",
-            website: item["website"]?.stringValue ?? item["repository"]?.stringValue, distribution: kind
+            website: item["website"]?.stringValue ?? item["repository"]?.stringValue, distribution: kind, fallback: binary == nil ? nil : package
         )
     }
 

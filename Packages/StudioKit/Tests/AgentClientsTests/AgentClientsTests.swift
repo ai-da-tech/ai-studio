@@ -298,3 +298,15 @@ struct LiveSandboxAgentTests {
         await session.close()
     }
 }
+
+@Test func anAgentsOwnBinaryComesBeforeItsNpmPackage() throws {
+    let json = """
+    {"agents": [{"id": "claude-acp", "name": "Claude Agent", "version": "1.0.0", "distribution": {
+      "binary": {"darwin-aarch64": {"archive": "https://example.com/claude-darwin-arm64.tar.gz", "cmd": "./claude-agent-acp"}},
+      "npx": {"package": "@agentclientprotocol/claude-agent-acp@1.0.0"}}}]}
+    """
+    let agent = try #require(try AgentCatalog.parse(Data(json.utf8)).first)
+    #expect(agent.command(platform: "darwin-aarch64") == #""$HOME/.ai-studio/agents/claude-acp/1.0.0/claude-agent-acp""#)
+    #expect(agent.command(platform: "linux-x86_64")?.contains("npx -y @agentclientprotocol/claude-agent-acp@1.0.0") == true)
+    #expect(agent.checkScript(platform: "linux-x86_64").contains("command -v npx"))
+}

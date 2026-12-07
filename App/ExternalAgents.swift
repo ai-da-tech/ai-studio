@@ -141,7 +141,7 @@ final class ExternalAgents {
         if installed.contains("unsupported") {
             throw HostFailure(String(localized: "\(agent.name) has no build for \(platform)."))
         }
-        if !installed.contains("yes") || isNPX(agent) {
+        if !installed.contains("yes") || isNPX(agent, on: platform) {
             guard let script = agent.installScript(platform: platform, bringingNode: host is SandboxHost || host is ContainerHost) else { throw HostFailure(String(localized: "\(agent.name) has no build for \(platform).")) }
             progress(String(localized: "Installing \(agent.name)…"))
             let result = try await host.run(script, in: folder, timeout: .seconds(900))
@@ -176,7 +176,7 @@ final class ExternalAgents {
         return session
     }
 
-    private func isNPX(_ agent: ExternalAgent) -> Bool {
-        if case .npx = agent.distribution { true } else { false }
+    private func isNPX(_ agent: ExternalAgent, on platform: String) -> Bool {
+        if case .npx = agent.distribution(for: platform) { true } else { false }
     }
 }
