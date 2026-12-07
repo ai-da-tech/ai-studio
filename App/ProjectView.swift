@@ -54,8 +54,14 @@ struct ProjectView: View {
     @AppStorage(EditorSettings.Key.filesOnRight) private var filesOnRight = true
     @AppStorage("RunPanelHeight") private var runPanelHeight = 220.0
     @AppStorage(ProjectLayout.key) private var layout = ProjectLayout.unified
-    /// The task's chat beside the code, in Tasks | Code and IDE.
-    @AppStorage("ShowsProjectChat") private var showsChat = true
+    /// The task's chat beside the code in IDE, shown unless turned off.
+    @AppStorage("ShowsProjectChat") private var showsIDEChat = true
+    /// …and on Code of Tasks | Code, where tasks have a side of their own: hidden until the chat button shows it.
+    @AppStorage("ShowsTaskChatOnCode") private var showsCodeChat = false
+    private var showsChat: Bool {
+        get { layout == .ide ? showsIDEChat : showsCodeChat }
+        nonmutating set { if layout == .ide { showsIDEChat = newValue } else { showsCodeChat = newValue } }
+    }
 
     private enum Panel: Hashable { case files, changes, project }
 
