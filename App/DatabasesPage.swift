@@ -3,6 +3,7 @@ import AppKit
 import Databases
 import MCPKit
 import Observation
+import S3
 import StudioArt
 import SwiftUI
 
@@ -17,11 +18,13 @@ enum DatabaseItem: Hashable {
     case sqlConsole(connection: String)
     case sqlTable(connection: String, schema: String, table: String)
     case redis(connection: String)
+    /// A bucket of an S3 the page reaches with its server's key.
+    case s3(connection: String, bucket: String)
 
     var server: String {
         switch self {
         case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _),
-             .sqlConsole(let server), .sqlTable(let server, _, _), .redis(let server): server
+             .sqlConsole(let server), .sqlTable(let server, _, _), .redis(let server), .s3(let server, _): server
         }
     }
 }
@@ -81,11 +84,33 @@ final class ProjectDatabases {
     /// The project's SQL databases and Redises, through the other helper.
     private(set) var sql: [SQLBrowser] = []
     private(set) var redis: [RedisBrowser] = []
+    /// The project's S3s, reached directly with their servers' keys.
+    private(set) var storage: [S3Browser] = []
 
     /// Names of the servers the page reaches itself; their MCP servers aren't listed again.
     var reachedByHelpers: Set<String> {
-        Set(mongo.map(\.name) + sql.map(\.name) + redis.map(\.name))
+        Set(mongo.map(\.name) + sql.map(\.name) + redis.map(\.name) + storage.map(\.name))
     }
+
+    /// Keeps a browser for each S3: new ones list their buckets, gone or changed ones are dropped.
+    func sync(storage connections: [ProjectMCP.StorageConnection]) {
+        let kept = storage.filter { connections.contains($0.entry) }
+        storage = connections.map { entry in kept.first { $0.entry == entry } ?? S3Browser(entry) }
+        for browser in storage where browser.buckets.isEmpty {
+            Task {
+                await browser.connect()
+                #if DEBUG
+                // `-StudioDatabase name/bucket` opens that bucket.
+                if let wanted = UserDefaults.standard.string(forKey: "StudioDatabase"), wanted.hasPrefix(browser.name + "/") {
+                    selection = .s3(connection: browser.name, bucket: String(wanted.dropFirst(browser.name.count + 1)))
+                }
+                #endif
+                if selection == nil, let bucket = browser.buckets.first { selection = .s3(connection: browser.name, bucket: bucket.name) }
+            }
+        }
+    }
+
+    func storageBrowser(_ name: String) -> S3Browser? { storage.first { $0.name == name } }
 
     /// Keeps a browser for each SQL database and Redis, as `sync` does for MongoDB.
     func sync(helpers connections: [ProjectMCP.HelperConnection]) {
@@ -246,6 +271,9 @@ struct DatabasesPage: View {
                     } else if case .redis(let name)? = model.selection, let browser = model.redisBrowser(name) {
                         RedisPage(browser: browser)
                             .id(model.selection)
+                    } else if case .s3(let name, let bucket)? = model.selection, let browser = model.storageBrowser(name) {
+                        S3BucketPage(state: browser.bucket(bucket))
+                            .id(model.selection)
                     } else if let item = model.selection, let server = servers.first(where: { $0.name == item.server }) {
                         switch item {
                         case .console, .table:
@@ -253,7 +281,7 @@ struct DatabasesPage: View {
                         case .collection(_, let database, let name):
                             CollectionView(server: server, database: database, collection: name, target: model.target(item))
                                 .id(item)
-                        case .mongo, .sqlConsole, .sqlTable, .redis:
+                        case .mongo, .sqlConsole, .sqlTable, .redis, .s3:
                             EmptyView()
                         }
                     } else {
@@ -276,6 +304,7 @@ struct DatabasesPage: View {
         .task(id: mcp.statuses.keys.sorted()) {
             model.sync(mcp.mongoConnections())
             model.sync(helpers: mcp.helperConnections())
+            model.sync(storage: mcp.storageConnections())
         }
     }
 
@@ -289,7 +318,7 @@ struct DatabasesPage: View {
             } else {
                 Text("No databases in this project")
                     .font(.headline)
-                note("Add each database the project uses as an MCP server — MongoDB, Postgres, MySQL, SQL Server, ClickHouse. Agents work with them through it, and you see them here.")
+                note("Add each database the project uses as an MCP server — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3. Agents work with them through it, and you see them here.")
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 440)
                 Button("Add a Database…", action: editProject)
@@ -325,6 +354,9 @@ struct DatabasesPage: View {
             }
             ForEach(model.redis, id: \.name) { browser in
                 RedisSidebarSection(browser: browser)
+            }
+            ForEach(model.storage, id: \.name) { browser in
+                S3SidebarSection(browser: browser)
             }
             ForEach(servers, id: \.name) { server in
                 Section {

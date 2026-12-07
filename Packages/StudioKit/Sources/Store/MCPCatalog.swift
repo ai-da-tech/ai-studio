@@ -224,14 +224,18 @@ public enum MCPCatalog {
     }
 
     static let s3 = MCPPreset(
-        id: "s3", name: "S3", summary: "Buckets and objects through AWS’s API server (aws s3 and s3api commands), with an AWS profile.",
+        id: "s3", name: "S3", summary: "Buckets and objects through AWS’s API server (aws s3 and s3api commands), with an access key or an AWS profile; an endpoint for S3-compatible storage. With a key, the Databases page shows the buckets too.",
         category: .storage, needs: "uv", docs: URL(string: "https://github.com/awslabs/mcp/tree/main/src/aws-api-mcp-server")!,
         fields: [
-            .init("AWS_API_MCP_PROFILE_NAME", "AWS profile", placeholder: "default", default: "default"),
+            .init("AWS_ACCESS_KEY_ID", "Access key ID", kind: .secret),
+            .init("AWS_SECRET_ACCESS_KEY", "Secret access key", kind: .secret),
+            .init("AWS_ENDPOINT_URL_S3", "Endpoint", placeholder: "https://storage.yandexcloud.net — empty for AWS"),
             .init("AWS_REGION", "Region", placeholder: "eu-central-1", default: "us-east-1"),
+            .init("AWS_API_MCP_PROFILE_NAME", "AWS profile", placeholder: "instead of a key: a profile of ~/.aws"),
             .init("READ_OPERATIONS_ONLY", "Read only", kind: .toggle(value: "true"), default: "true"),
         ]
     ) { values in
-        .stdio(command: "uvx", args: ["awslabs.aws-api-mcp-server@latest"], env: environment(values, ["AWS_API_MCP_PROFILE_NAME", "AWS_REGION", "READ_OPERATIONS_ONLY"]))
+        .stdio(command: "uvx", args: ["awslabs.aws-api-mcp-server@latest"],
+               env: environment(values, ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_ENDPOINT_URL_S3", "AWS_REGION", "AWS_API_MCP_PROFILE_NAME", "READ_OPERATIONS_ONLY"]))
     }
 }

@@ -17598,16 +17598,6 @@
         }
       }
     },
-    "Add each database the project uses as an MCP server — MongoDB, Postgres, MySQL, SQL Server, ClickHouse. Agents work with them through it, and you see them here.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Добавьте каждую базу проекта как MCP-сервер — MongoDB, Postgres, MySQL, SQL Server, ClickHouse. Агенты работают с ней через него, а вы видите её здесь."
-          }
-        }
-      }
-    },
     "Add a Database…": {
       "localizations": {
         "ru": {
@@ -20504,6 +20494,258 @@
           "stringUnit": {
             "state": "translated",
             "value": "Оболочка"
+          }
+        }
+      }
+    },
+    "The first 256 KB.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первые 256 КБ."
+          }
+        }
+      }
+    },
+    "Uploading…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка…"
+          }
+        }
+      }
+    },
+    "No buckets": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет бакетов"
+          }
+        }
+      }
+    },
+    "Objects deleted from %@ can't be brought back here, unless the bucket keeps versions.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Объекты, удалённые из %@, здесь не вернуть, если только бакет не хранит версии."
+          }
+        }
+      }
+    },
+    "The project's S3 server is kept to reading, so this page doesn't write either.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3-сервер проекта ограничен чтением, поэтому и эта страница ничего не записывает."
+          }
+        }
+      }
+    },
+    "Storage Class": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Класс хранения"
+          }
+        }
+      }
+    },
+    "Copy Link for an Hour": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать ссылку на час"
+          }
+        }
+      }
+    },
+    "Copy S3 Path": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать путь S3"
+          }
+        }
+      }
+    },
+    "The bucket is empty.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бакет пуст."
+          }
+        }
+      }
+    },
+    "The folder is empty.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка пуста."
+          }
+        }
+      }
+    },
+    "%lld shown": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показано: %lld"
+          }
+        }
+      }
+    },
+    "Files to upload to s3://%@/%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы для загрузки в s3://%1$@/%2$@"
+          }
+        }
+      }
+    },
+    "Replace %@ in the bucket?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить %@ в бакете?"
+          }
+        }
+      }
+    },
+    "ETag": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ETag"
+          }
+        }
+      }
+    },
+    "Files over 5 GB aren't uploaded here yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы больше 5 ГБ здесь пока не загружаются."
+          }
+        }
+      }
+    },
+    "The S3 endpoint isn't a valid address.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эндпоинт S3 — не корректный адрес."
+          }
+        }
+      }
+    },
+    "S3 kept sending the request elsewhere.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 раз за разом перенаправлял запрос."
+          }
+        }
+      }
+    },
+    "S3 didn't answer over HTTP.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 не ответил по HTTP."
+          }
+        }
+      }
+    },
+    "S3 answered with nothing to read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S3 ответил пустотой."
+          }
+        }
+      }
+    },
+    "Add each database the project uses as an MCP server — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3. Agents work with them through it, and you see them here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте каждую базу проекта как MCP-сервер — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3. Агенты работают с ними через него, а вы видите их здесь."
+          }
+        }
+      }
+    },
+    "Delete %lld objects?": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete %lld object?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete %lld objects?"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалить %lld объект?"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалить %lld объекта?"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалить %lld объектов?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалить %lld объекта?"
+                }
+              }
+            }
           }
         }
       }

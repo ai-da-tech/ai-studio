@@ -294,6 +294,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 command: "uvx", args: ["--from", "redis-mcp-server@latest", "redis-mcp-server"],
                 env: ["REDIS_HOST": url.host ?? "127.0.0.1", "REDIS_PORT": String(url.port ?? 6379)])))
         }
+        // `-StudioDemoS3 http://key:secret@host:port` gives it AWS's API server for an S3 there.
+        if let address = UserDefaults.standard.string(forKey: "StudioDemoS3"), let url = URLComponents(string: address) {
+            configured.mcpServers.append(MCPServerConfig(name: "s3", transport: .stdio(
+                command: "uvx", args: ["awslabs.aws-api-mcp-server@latest"],
+                env: ["AWS_ACCESS_KEY_ID": url.user ?? "", "AWS_SECRET_ACCESS_KEY": url.password ?? "",
+                      "AWS_ENDPOINT_URL_S3": "\(url.scheme ?? "http")://\(url.host ?? "127.0.0.1"):\(url.port ?? 9000)", "AWS_REGION": "us-east-1"])))
+        }
         // `-StudioDemoKube context,context` gives the demo project the Kubernetes server for those contexts.
         if let contexts = UserDefaults.standard.string(forKey: "StudioDemoKube") {
             configured.mcpServers.append(MCPServerConfig(name: "kubernetes", transport: .stdio(

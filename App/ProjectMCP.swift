@@ -3,6 +3,7 @@ import Databases
 import Foundation
 import MCPKit
 import Observation
+import S3
 import Secrets
 import Store
 
@@ -107,6 +108,23 @@ final class ProjectMCP {
                   case .stdio(_, _, let filled) = resolved.transport, let found = SQLConnection.from(environment: filled)
             else { return nil }
             return HelperConnection(name: server.name, connection: found.connection, readOnly: found.readOnly)
+        }
+    }
+
+    /// An S3 MCP server of the project that has an access key: the page reaches its buckets with the same key.
+    struct StorageConnection: Hashable {
+        let name: String
+        let connection: S3Connection
+        let readOnly: Bool
+    }
+
+    func storageConnections() -> [StorageConnection] {
+        servers.compactMap { server in
+            guard case .stdio(_, _, let env) = server.transport, S3Connection.from(environment: env) != nil,
+                  let resolved = try? MCPSecrets.resolve(server, from: vault),
+                  case .stdio(_, _, let filled) = resolved.transport, let found = S3Connection.from(environment: filled)
+            else { return nil }
+            return StorageConnection(name: server.name, connection: found.connection, readOnly: found.readOnly)
         }
     }
 

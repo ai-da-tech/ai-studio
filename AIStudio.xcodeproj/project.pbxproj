@@ -29,6 +29,7 @@
 		AA00000000000000000000EE /* MCPKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000EF /* MCPKit */; };
 		AA0000000000000000000108 /* Databases in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000109 /* Databases */; };
 		AA0000000000000000000110 /* Kube in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000111 /* Kube */; };
+		AA0000000000000000000112 /* S3 in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000113 /* S3 */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -74,6 +75,7 @@
 				AA00000000000000000000EE /* MCPKit in Frameworks */,
 				AA0000000000000000000108 /* Databases in Frameworks */,
 				AA0000000000000000000110 /* Kube in Frameworks */,
+				AA0000000000000000000112 /* S3 in Frameworks */,
 				AA00000000000000000000E2 /* Providers in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -139,6 +141,7 @@
 				AA00000000000000000000EF /* MCPKit */,
 				AA0000000000000000000109 /* Databases */,
 				AA0000000000000000000111 /* Kube */,
+				AA0000000000000000000113 /* S3 */,
 				AA00000000000000000000E3 /* Providers */,
 			);
 			productName = AIStudio;
@@ -407,6 +410,10 @@
 		AA0000000000000000000111 /* Kube */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Kube;
+		};
+		AA0000000000000000000113 /* S3 */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = S3;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
