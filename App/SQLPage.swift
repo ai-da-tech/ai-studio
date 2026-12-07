@@ -30,7 +30,7 @@ final class SQLBrowser {
     func connect() async {
         state = .connecting
         do {
-            let session = SQLSession(helper: Bundle.main.url(forResource: "sql-helper", withExtension: "js"))
+            let session = SQLSession()
             self.session = session
             let version = try await session.connect(entry.connection)
             schemas = try await session.tree()

@@ -92,10 +92,6 @@ func mongoWorksOverItsOwnProtocol() async throws {
     #expect(!RedisSession.readsOnly(""))
 }
 
-private var sqlHelper: URL {
-    URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../App/DatabaseHelper/sql-helper.js").standardizedFileURL
-}
-
 /// `STUDIO_SQL_LIVE` is a PostgreSQL server as `host:port:user:password`, or `…:tls` to go over TLS, with a scratch table made and dropped here.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_SQL_LIVE"] != nil))
 func postgresWorksOverItsOwnProtocol() async throws {

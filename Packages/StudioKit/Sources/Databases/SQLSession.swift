@@ -34,14 +34,6 @@ public struct SQLConnection: Sendable, Hashable {
         self.password = password
         self.ssl = ssl
     }
-
-    var params: [String: HelperValue] {
-        var params: [String: HelperValue] = ["engine": .string(engine.rawValue), "host": .string(host), "database": .string(database),
-                                             "user": .string(user), "password": .string(password)]
-        if let port { params["port"] = .number(Double(port)) }
-        if let ssl { params["ssl"] = .bool(ssl) }
-        return params
-    }
 }
 
 /// A statement's answer: rows as text, nil being SQL's NULL; or how many rows it changed.
@@ -70,7 +62,7 @@ public struct SQLResult: Decodable, Sendable {
     }
 }
 
-/// One SQL database through the helper — PostgreSQL, MySQL, SQL Server or ClickHouse with their own drivers.
+/// One SQL database — PostgreSQL, MySQL, SQL Server or ClickHouse — each over its own protocol.
 public actor SQLSession {
     public struct Schema: Decodable, Sendable, Hashable, Identifiable {
         public struct Object: Decodable, Sendable, Hashable {
@@ -110,14 +102,10 @@ public actor SQLSession {
         public init() {}
     }
 
-    private let script: URL?
     private var driver: (any SQLDriver)?
     public private(set) var version: String?
 
-    /// `script` is the Node helper, for the engines AI Studio doesn't yet speak itself.
-    public init(helper script: URL? = nil) {
-        self.script = script
-    }
+    public init() {}
 
     @discardableResult
     public func connect(_ connection: SQLConnection) async throws -> String {
@@ -128,8 +116,7 @@ public actor SQLSession {
         case .mysql: driver = MySQLDriver()
         case .mssql: driver = SQLServerDriver()
         default:
-            guard let script else { throw SQLFailure("\(connection.engine.title) needs the database helper.") }
-            driver = try HelperDriver(script: script)
+            throw SQLFailure("\(connection.engine.title) opens in a session of its own.")
         }
         self.driver = driver
         do {
@@ -173,7 +160,6 @@ public actor SQLSession {
     /// A page of a table's rows, with how many match the filter.
     public func rows(_ schema: String, _ table: String, _ page: Page) async throws -> SQLResult {
         let driver = try connected()
-        if let helper = driver as? HelperDriver { return try await helper.rows(schema, table, page) }
         let rows = try await driver.query(driver.page(schema, table, page), maxRows: page.limit)
         let counted = try? await driver.query(driver.count(schema, table, filter: page.filter), maxRows: 1)
         let total = counted?.rows.first?.first.flatMap { $0.flatMap { Int($0) } }
