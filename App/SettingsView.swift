@@ -70,7 +70,6 @@ struct SettingsView: View {
                 case .sandboxes: SandboxSettings()
                 case .docker: DockerSettings()
                 case .providers: ModelSettings()
-                case .localModels: LocalModelsSettings()
                 case .memory: MemorySettings()
                 case .skills: SkillsSettings()
                 case .editor: EditorSettingsView()
@@ -84,7 +83,7 @@ struct SettingsView: View {
 
 /// A page of Settings; the one shown last opens next time, and a button that sends the user to one sets it first.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, projects, sandboxes, docker, providers, localModels, memory, skills, editor, languages, messengers
+    case general, projects, sandboxes, docker, providers, memory, skills, editor, languages, messengers
 
     static let key = "SettingsPage"
     var id: String { rawValue }
@@ -105,7 +104,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var group: Group {
         switch self {
         case .general, .projects, .sandboxes, .docker: .app
-        case .providers, .localModels, .memory, .skills: .agents
+        case .providers, .memory, .skills: .agents
         case .editor, .languages: .code
         case .messengers: .connections
         }
@@ -118,7 +117,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .sandboxes: "Sandboxes"
         case .docker: "Docker"
         case .providers: "Providers"
-        case .localModels: "Local Models"
         case .memory: "Memory"
         case .skills: "Skills"
         case .editor: "Editor"
@@ -135,7 +133,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .sandboxes: "Sandboxes"
         case .docker: "Docker"
         case .providers: "Providers"
-        case .localModels: "Local Models"
         case .memory: "Memory"
         case .skills: "Skills"
         case .editor: "Editor"
@@ -151,7 +148,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .sandboxes: "checkerboard.shield"
         case .docker: "shippingbox"
         case .providers: "cpu"
-        case .localModels: "cube.box"
         case .memory: "brain"
         case .skills: "book.pages"
         case .editor: "character.cursor.ibeam"
@@ -171,9 +167,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .docker: ["docker", "lima", "engine", "compose", "buildx", "context", "докер", "движок"]
         case .providers: ["provider", "model", "api key", "keys", "effort", "context", "openai", "anthropic", "claude", "deepseek", "gemini",
                           "grok", "openrouter", "ollama", "lm studio", "codex", "chatgpt", "subscription",
-                          "провайдер", "модель", "ключ", "усилие", "контекст", "подписка"]
-        case .localModels: ["local", "mistral.rs", "hugging face", "download", "quantization", "offline", "gpu", "qwen", "llm", "lm studio",
-                            "локальн", "скачать", "квантизация", "без сети", "модели", "нейросеть", "ллм"]
+                          "local", "mistral.rs", "hugging face", "провайдер", "модель", "ключ", "усилие", "контекст", "подписка", "локальн"]
         case .memory: ["memory", "notes", "remember", "память", "заметки"]
         case .skills: ["skills", "skill.md", "навыки"]
         case .editor: ["editor", "font", "tab", "indent", "format on save", "minimap", "line numbers", "wrap",
@@ -245,7 +239,11 @@ private struct ModelSettings: View {
             }
             Section {
                 LabeledContent("Models on this Mac") {
-                    Button("Download and Set Up…") { UserDefaults.standard.set(SettingsPage.localModels.rawValue, forKey: SettingsPage.key) }
+                    Button("Open Models…") {
+                        NotificationCenter.default.post(name: SidebarItem.openNotification, object: SidebarItem.models.rawValue)
+                        // The window clicked in is Settings; it steps aside for the main window's section.
+                        NSApp.keyWindow?.performClose(nil)
+                    }
                 }
             } footer: {
                 Text("Open models run privately on this Mac's GPU: find one on Hugging Face, download it, and use it here or for one agent.")

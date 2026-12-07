@@ -6,7 +6,7 @@ import SwiftUI
 /// A section of the main window. Projects and their tasks are listed after Inbox.
 /// Feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case inbox, feed, chats, calls, automations, agents, tools, servers, containers, sandboxes
+    case inbox, feed, chats, calls, automations, agents, tools, models, servers, containers, sandboxes
 
     var id: Self { self }
 
@@ -15,7 +15,10 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     static var showsCalls: Bool { UserDefaults.standard.object(forKey: "StudioCalls") as? Bool ?? true }
 
     /// Sections the user works in, then sections that set AI Studio up.
-    static let setup: [Self] = [.automations, .agents, .tools, .servers, .containers, .sandboxes]
+    static let setup: [Self] = [.automations, .agents, .tools, .models, .servers, .containers, .sandboxes]
+
+    /// Posted with a section's raw value to open it in the main window, from Settings for one.
+    static let openNotification = Notification.Name("StudioOpenSidebarSection")
 
     var title: LocalizedStringKey {
         switch self {
@@ -26,6 +29,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .automations: "Automations"
         case .agents: "Agents"
         case .tools: "Tools"
+        case .models: "Models"
         case .servers: "Servers"
         case .containers: "Containers"
         case .sandboxes: "Sandboxes"
@@ -42,6 +46,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .automations: "Automations"
         case .agents: "Agents"
         case .tools: "Tools"
+        case .models: "Models on This Mac"
         case .servers: "Servers"
         case .containers: "Containers"
         case .sandboxes: "Sandboxes"
@@ -57,6 +62,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .automations: "clock.arrow.2.circlepath"
         case .agents: "person.2"
         case .tools: "wrench.and.screwdriver"
+        case .models: "cpu"
         case .servers: "server.rack"
         case .containers: "shippingbox"
         case .sandboxes: "checkerboard.shield"
@@ -264,6 +270,9 @@ struct MainWindow: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: SidebarItem.openNotification)) { note in
+            if let section = (note.object as? String).flatMap(SidebarItem.init(rawValue:)) { selection = .section(section) }
+        }
         .onChange(of: projects.projects) {
             // A removed project's page has nothing left to show.
             if let id = selection.projectID, projects.project(id) == nil {
@@ -297,6 +306,9 @@ struct MainWindow: View {
             ToolsPage(projects: projects, workspaces: workspaces)
         case .section(.servers):
             ServersPage(projects: projects)
+        case .section(.models):
+            LocalModelsSettings()
+                .navigationTitle("Models")
         case .section(.containers):
             ContainersPage()
         case .section(.sandboxes):

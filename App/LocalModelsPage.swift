@@ -4,7 +4,7 @@ import StudioArt
 import SwiftUI
 import Updates
 
-/// Settings → Local Models, as LM Studio has it, in two tabs. On this Mac: which model runs and whether agents use
+/// Models (Setup in the sidebar), as LM Studio has it, in two tabs. On this Mac: which model runs and whether agents use
 /// it by default, the models downloaded here — choose one, remove one — the downloads going on, and the engine that
 /// runs them with how it loads them. Find: Hugging Face searched, with what each model needs of this Mac's memory.
 struct LocalModelsSettings: View {

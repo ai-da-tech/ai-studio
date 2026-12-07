@@ -23741,6 +23741,26 @@
           }
         }
       }
+    },
+    "Models on This Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели на этом Маке"
+          }
+        }
+      }
+    },
+    "Open Models…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть модели…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
