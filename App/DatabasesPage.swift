@@ -226,6 +226,8 @@ final class ProjectDatabases {
                 // `-StudioDatabase db.collection` opens that collection, for screenshots.
                 if let wanted = UserDefaults.standard.string(forKey: "StudioDatabase"), let dot = wanted.firstIndex(of: ".") {
                     selection = .mongo(connection: browser.name, database: String(wanted[..<dot]), collection: String(wanted[wanted.index(after: dot)...]))
+                    browser.expanded.insert(String(wanted[..<dot]))
+                    await browser.loadCollections(of: String(wanted[..<dot]))
                 }
                 #endif
                 // Nothing chosen yet: the first collection of the first of the user's databases.
@@ -233,6 +235,7 @@ final class ProjectDatabases {
                     await browser.loadCollections(of: database)
                     if selection == nil, let collection = browser.collections[database]?.first?.name {
                         selection = .mongo(connection: browser.name, database: database, collection: collection)
+                        browser.expanded.insert(database)
                     }
                 }
             }
@@ -840,7 +843,18 @@ private struct MongoSidebarSection: View {
                     .help(Text(verbatim: message))
             case .connected:
                 ForEach(browser.databases, id: \.name) { database in
-                    DisclosureGroup {
+                    DisclosureGroup(isExpanded: Binding(
+                        get: { browser.expanded.contains(database.name) },
+                        set: { open in
+                            if open {
+                                browser.expanded.insert(database.name)
+                                // A database's collections are read as it opens, not all of them at the start.
+                                Task { await browser.loadCollections(of: database.name) }
+                            } else {
+                                browser.expanded.remove(database.name)
+                            }
+                        }
+                    )) {
                         ForEach(browser.collections[database.name] ?? [], id: \.name) { collection in
                             Label {
                                 Text(verbatim: collection.name)
@@ -864,7 +878,6 @@ private struct MongoSidebarSection: View {
                             Image(systemName: "cylinder")
                         }
                     }
-                    .task { await browser.loadCollections(of: database.name) }
                 }
             }
         } header: {

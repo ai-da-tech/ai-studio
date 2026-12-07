@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The head of a connection in the Databases sidebar: its name, then what it is and where — engine, version, and
-/// `user@host:port/database` — with a button that connects again. One look for every kind of database.
+/// The head of a connection in the Databases sidebar: its name, then what it is (engine, version) and, on a line of
+/// its own, where (`user@host:port/database`) — with a button that connects again. One look for every kind of database.
 struct ConnectionHeader: View {
     let icon: String
     let name: String
@@ -20,8 +20,9 @@ struct ConnectionHeader: View {
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                let line = details.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-                if !line.isEmpty {
+                // What it is on one line, where it is — the longest, often a host name — on its own.
+                let shown = details.compactMap { $0 }.filter { !$0.isEmpty }
+                ForEach(Array([shown.dropLast().joined(separator: " · "), shown.last ?? ""].filter { !$0.isEmpty }.enumerated()), id: \.offset) { _, line in
                     Text(verbatim: line)
                         .font(.caption)
                         .foregroundStyle(.secondary)

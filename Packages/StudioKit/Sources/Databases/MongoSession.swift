@@ -39,7 +39,22 @@ public actor MongoSession {
         /// The collection's documents, estimated.
         public let totalCount: Int?
         public let elapsedMS: Int
+        /// More match than were counted: `count` is where counting stopped.
+        public var countIsCapped = false
+
+        public init(documents: [BSONDocument], count: Int?, totalCount: Int?, elapsedMS: Int, countIsCapped: Bool = false) {
+            self.documents = documents
+            self.count = count
+            self.totalCount = totalCount
+            self.elapsedMS = elapsedMS
+            self.countIsCapped = countIsCapped
+        }
     }
+
+    /// Matches are counted up to this many, in a few seconds at most: on a large collection counting them all takes
+    /// longer than the page they're for.
+    public static let countLimit = 10_000
+    static let countTimeMS = 5_000
 
     public struct Index: Decodable, Sendable, Hashable, Identifiable {
         public let name: String
@@ -168,13 +183,26 @@ public actor MongoSession {
         let documents = try await Self.timed(query.maxTimeMS) {
             try await client.documents(try await client.run(command, database: database), database: database, limit: limit)
         }
-        // How many match without skip and limit, and the collection's total, estimated.
-        let counted = try? await client.run(["aggregate": .string(collection),
-                                             "pipeline": .array([.document(["$match": filter]), .document(["$group": .document(["_id": .int32(1), "n": .document(["$sum": .int32(1)])])])]),
-                                             "cursor": .document([:]), "maxTimeMS": .int64(Int64(query.maxTimeMS))], database: database)
-        let count = counted == nil ? nil : (counted?["cursor"]?.document?["firstBatch"]?.array?.first?.document?["n"]?.int ?? 0)
-        let total = try? await client.run(["count": .string(collection), "maxTimeMS": .int64(Int64(query.maxTimeMS))], database: database)["n"]?.int
-        return Found(documents: documents.map(Self.shown), count: count, totalCount: total, elapsedMS: Self.milliseconds(since: started))
+        // The collection's total from its metadata (fast, estimated); without a filter that is also how many match.
+        // With one, matches are counted up to `countLimit`, for a few seconds at most.
+        let time = Int64(min(query.maxTimeMS, Self.countTimeMS))
+        let total = try? await client.run(["count": .string(collection), "maxTimeMS": .int64(time)], database: database)["n"]?.int
+        var count: Int?
+        var capped = false
+        if filter.document?.isEmpty != false {
+            count = total
+        } else {
+            let counted = try? await client.run(["aggregate": .string(collection),
+                                                 "pipeline": .array([.document(["$match": filter]), .document(["$limit": .int64(Int64(Self.countLimit + 1))]),
+                                                                     .document(["$group": .document(["_id": .int32(1), "n": .document(["$sum": .int32(1)])])])]),
+                                                 "cursor": .document([:]), "maxTimeMS": .int64(time)], database: database)
+            if let counted {
+                let n = counted["cursor"]?.document?["firstBatch"]?.array?.first?.document?["n"]?.int ?? 0
+                capped = n > Self.countLimit
+                count = min(n, Self.countLimit)
+            }
+        }
+        return Found(documents: documents.map(Self.shown), count: count, totalCount: total, elapsedMS: Self.milliseconds(since: started), countIsCapped: capped)
     }
 
     /// The pipeline's first `limit` documents; a pipeline with $out or $merge runs whole.

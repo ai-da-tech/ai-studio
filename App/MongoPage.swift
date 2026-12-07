@@ -14,6 +14,8 @@ final class MongoBrowser {
     let connection: ProjectMCP.MongoConnection
     private(set) var state = State.connecting
     private(set) var databases: [MongoSession.Database] = []
+    /// Databases open in the sidebar: the one of a collection picked for the user opens too, so the pick shows.
+    var expanded: Set<String> = []
     private(set) var collections: [String: [MongoSession.Collection]] = [:]
     private(set) var session: MongoSession?
     private var collectionStates: [String: MongoCollectionState] = [:]
@@ -69,6 +71,9 @@ final class MongoBrowser {
         // `-StudioMongoPipeline '[…]'` starts the aggregation with that pipeline, as stages.
         // (Read from the arguments: the defaults would take "[…]" for a property list.)
         let arguments = ProcessInfo.processInfo.arguments
+        if let flag = arguments.firstIndex(of: "-StudioMongoFilter"), flag + 1 < arguments.count {
+            state.query.filter = arguments[flag + 1]
+        }
         if let flag = arguments.firstIndex(of: "-StudioMongoPipeline"), flag + 1 < arguments.count {
             let pipeline = arguments[flag + 1]
             state.pipeline = pipeline
@@ -479,7 +484,9 @@ private struct MongoDocumentsView: View {
 
     private func statusText(_ found: MongoSession.Found) -> String {
         var parts: [String] = []
-        if let count = found.count { parts.append(String(localized: "\(count) matched")) }
+        if let count = found.count {
+            parts.append(found.countIsCapped ? String(localized: "more than \(count) matched") : String(localized: "\(count) matched"))
+        }
         if let total = found.totalCount { parts.append(String(localized: "\(total) total")) }
         parts.append("\(found.elapsedMS) ms")
         return parts.joined(separator: " · ")
@@ -490,9 +497,11 @@ private struct MongoDocumentsView: View {
             let from = state.query.skip + 1
             let to = state.query.skip + found.documents.count
             let total = found.count ?? found.totalCount
-            let hasMore = found.count.map { state.query.skip + found.documents.count < $0 } ?? (found.documents.count == state.query.limit)
+            let hasMore = found.countIsCapped
+                ? found.documents.count == state.query.limit
+                : found.count.map { state.query.skip + found.documents.count < $0 } ?? (found.documents.count == state.query.limit)
             HStack(spacing: 4) {
-                Text(total.map { "\(from)–\(to) of \($0)" } ?? "\(from)–\(to)").monospacedDigit()
+                Text(total.map { "\(from)–\(to) of \($0)\(found.countIsCapped ? "+" : "")" } ?? "\(from)–\(to)").monospacedDigit()
                 Button { state.page(0, session) } label: { Image(systemName: "chevron.backward.to.line") }
                     .disabled(state.query.skip == 0)
                     .help("First page")

@@ -22241,6 +22241,16 @@
           }
         }
       }
+    },
+    "more than %lld matched": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подходит больше %lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
