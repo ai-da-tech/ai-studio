@@ -1,4 +1,4 @@
-import Databases
+@testable import Databases
 import Foundation
 import Testing
 
@@ -80,7 +80,7 @@ private var sqlHelper: URL {
 @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_SQL_LIVE"] != nil))
 func postgresWorksThroughTheHelper() async throws {
     let parts = ProcessInfo.processInfo.environment["STUDIO_SQL_LIVE"]!.split(separator: ":").map(String.init)
-    let session = try SQLSession(helper: sqlHelper)
+    let session = SQLSession(helper: sqlHelper)
     let version = try await session.connect(SQLConnection(engine: .postgres, host: parts[0], port: Int(parts[1]), database: "postgres", user: parts[2], password: parts[3], ssl: false))
     #expect(version.hasPrefix("PostgreSQL"))
     let table = "ai_studio_test_\(UUID().uuidString.prefix(6).lowercased())"
@@ -180,4 +180,56 @@ func redisWorksOverItsOwnProtocol() async throws {
 @Test func jsonLaysOutInItsOrder() throws {
     let node = try #require(JSONNode.parse(#"{"b":1,"a":[true,{}],"c":[]}"#))
     #expect(node.pretty() == "{\n  \"b\": 1,\n  \"a\": [\n    true,\n    {}\n  ],\n  \"c\": []\n}")
+}
+
+@Test func clickHouseTabSeparatedReadsAsWritten() {
+    let body = Data("n\ts\ta\nUInt64\tNullable(String)\tArray(String)\n1\tline\\none\\ttab\t['x','y']\n2\t\\N\t[]\n".utf8)
+    let table = ClickHouseDriver.tabSeparated(body)
+    #expect(table.columns.map(\.type) == ["UInt64", "Nullable(String)", "Array(String)"])
+    #expect(table.rows == [["1", "line\none\ttab", "['x','y']"], ["2", nil, "[]"]])
+}
+
+/// `STUDIO_CLICKHOUSE_LIVE` is a ClickHouse HTTP endpoint as `http://user:password@host:port`; a scratch database is made and dropped.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_CLICKHOUSE_LIVE"] != nil))
+func clickHouseWorksOverHTTP() async throws {
+    let url = URLComponents(string: ProcessInfo.processInfo.environment["STUDIO_CLICKHOUSE_LIVE"]!)!
+    let refused = SQLSession()
+    await #expect(throws: (any Error).self) {
+        try await refused.connect(SQLConnection(engine: .clickhouse, host: url.host!, port: url.port, user: url.user ?? "", password: "wrong", ssl: false))
+    }
+    let session = SQLSession()
+    #expect(try await session.connect(SQLConnection(engine: .clickhouse, host: url.host!, port: url.port, user: url.user ?? "", password: url.password ?? "", ssl: false))
+        .hasPrefix("ClickHouse 2"))
+    let scratch = "ai_studio_test_\(UUID().uuidString.prefix(6).lowercased())"
+    _ = try await session.query("CREATE DATABASE \(scratch)")
+    _ = try await session.query("CREATE TABLE \(scratch).people (id UInt32, name Nullable(String), tags Array(String), INDEX n name TYPE bloom_filter GRANULARITY 1) ENGINE = MergeTree ORDER BY id")
+    _ = try await session.query("CREATE VIEW \(scratch).named AS SELECT name FROM \(scratch).people")
+    let inserted = try await session.query("INSERT INTO \(scratch).people VALUES (1, 'Ann', ['a']), (2, NULL, []), (3, 'tab\there', ['b','c']);")
+    #expect(inserted.affected == 3)
+    let tree = try await session.tree()
+    #expect(tree.first { $0.schema == scratch }?.objects.map(\.name) == ["named", "people"])
+    #expect(tree.first { $0.schema == scratch }?.objects.first?.kind == .view)
+    let columns = try await session.columns(scratch, "people")
+    #expect(columns.map(\.name) == ["id", "name", "tags"])
+    #expect(columns[0].primaryKey && columns[1].nullable)
+    #expect(try await session.indexes(scratch, "people").map(\.name) == ["PRIMARY KEY", "n"])
+    var page = SQLSession.Page()
+    page.filter = "WHERE id > 1"
+    page.orderBy = "id DESC"
+    page.limit = 1
+    let rows = try await session.rows(scratch, "people", page)
+    #expect(rows.rows == [["3", "tab\there", "['b','c']"]])
+    #expect(rows.total == 2)
+    let capped = try await session.query("SELECT number FROM system.numbers LIMIT 5000", maxRows: 10)
+    #expect(capped.rows.count == 10 && capped.truncated)
+    let parameters = try await session.query("SELECT 1 + 1 AS two, 'a+b' AS plus")
+    #expect(parameters.rows == [["2", "a+b"]])
+    #expect(try await session.explain("SELECT * FROM \(scratch).people").rows.isEmpty == false)
+    await #expect(throws: SQLFailure.self) { try await session.query("SELECT * FROM \(scratch).missing") }
+    let slow = Task { try await session.query("SELECT sleep(3), number FROM system.numbers LIMIT 1") }
+    try await Task.sleep(for: .milliseconds(300))
+    slow.cancel()
+    await #expect(throws: (any Error).self) { try await slow.value }
+    _ = try await session.query("DROP DATABASE \(scratch)")
+    await session.close()
 }

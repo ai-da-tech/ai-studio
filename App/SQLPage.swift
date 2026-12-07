@@ -29,12 +29,8 @@ final class SQLBrowser {
 
     func connect() async {
         state = .connecting
-        guard let script = Bundle.main.url(forResource: "sql-helper", withExtension: "js") else {
-            state = .failed(String(localized: "The database helper is missing from the app."))
-            return
-        }
         do {
-            let session = try SQLSession(helper: script)
+            let session = SQLSession(helper: Bundle.main.url(forResource: "sql-helper", withExtension: "js"))
             self.session = session
             let version = try await session.connect(entry.connection)
             schemas = try await session.tree()

@@ -59,6 +59,15 @@ public struct SQLResult: Decodable, Sendable {
     public let elapsedMS: Int
     /// The table's rows matching the filter, for a page of them; nil when counting failed.
     public let total: Int?
+
+    init(columns: [Column], rows: [[String?]], affected: Int?, truncated: Bool, elapsedMS: Int, total: Int? = nil) {
+        self.columns = columns
+        self.rows = rows
+        self.affected = affected
+        self.truncated = truncated
+        self.elapsedMS = elapsedMS
+        self.total = total
+    }
 }
 
 /// One SQL database through the helper — PostgreSQL, MySQL, SQL Server or ClickHouse with their own drivers.
@@ -101,49 +110,77 @@ public actor SQLSession {
         public init() {}
     }
 
-    private let helper: NodeHelper
+    private let script: URL?
+    private var driver: (any SQLDriver)?
     public private(set) var version: String?
 
-    public init(helper script: URL) throws {
-        helper = try NodeHelper(script: script)
+    /// `script` is the Node helper, for the engines AI Studio doesn't yet speak itself.
+    public init(helper script: URL? = nil) {
+        self.script = script
     }
 
     @discardableResult
     public func connect(_ connection: SQLConnection) async throws -> String {
-        struct Answer: Decodable { let version: String }
-        let answer: Answer = try await helper.call("connect", connection.params)
-        version = answer.version
-        return answer.version
+        let driver: any SQLDriver
+        switch connection.engine {
+        case .clickhouse: driver = ClickHouseDriver()
+        default:
+            guard let script else { throw SQLFailure("\(connection.engine.title) needs the database helper.") }
+            driver = try HelperDriver(script: script)
+        }
+        self.driver = driver
+        do {
+            let version = try await driver.connect(connection)
+            self.version = version
+            return version
+        } catch {
+            await driver.close()
+            self.driver = nil
+            throw error
+        }
     }
 
-    public func close() async { await helper.stop() }
+    public func close() async {
+        await driver?.close()
+        driver = nil
+    }
+
+    private func connected() throws -> any SQLDriver {
+        guard let driver else { throw SQLFailure("Not connected.") }
+        return driver
+    }
 
     public func tree() async throws -> [Schema] {
-        try await helper.call("tree")
+        try await connected().tree()
     }
 
     public func columns(_ schema: String, _ table: String) async throws -> [ColumnInfo] {
-        try await helper.call("columns", ["schema": .string(schema), "table": .string(table)])
+        try await connected().columns(schema, table)
     }
 
     public func indexes(_ schema: String, _ table: String) async throws -> [IndexInfo] {
-        try await helper.call("indexes", ["schema": .string(schema), "table": .string(table)])
+        try await connected().indexes(schema, table)
     }
 
     /// Runs `sql`, reading at most `maxRows` rows. Cancelling the task stops the statement on the server.
     public func query(_ sql: String, maxRows: Int = 1000) async throws -> SQLResult {
-        try await helper.call("query", ["sql": .string(sql), "maxRows": .number(Double(maxRows))])
+        try await connected().query(sql, maxRows: maxRows)
     }
 
+    /// A page of a table's rows, with how many match the filter.
     public func rows(_ schema: String, _ table: String, _ page: Page) async throws -> SQLResult {
-        try await helper.call("rows", ["schema": .string(schema), "table": .string(table), "where": .string(page.filter),
-                                       "orderBy": .string(page.orderBy), "offset": .number(Double(page.offset)),
-                                       "limit": .number(Double(page.limit))])
+        let driver = try connected()
+        if let helper = driver as? HelperDriver { return try await helper.rows(schema, table, page) }
+        let rows = try await driver.query(driver.page(schema, table, page), maxRows: page.limit)
+        let counted = try? await driver.query(driver.count(schema, table, filter: page.filter), maxRows: 1)
+        let total = counted?.rows.first?.first.flatMap { $0.flatMap { Int($0) } }
+        return SQLResult(columns: rows.columns, rows: rows.rows, affected: rows.affected, truncated: rows.truncated,
+                         elapsedMS: rows.elapsedMS, total: total)
     }
 
     /// The database's plan for `sql`, without running it where the database allows.
     public func explain(_ sql: String) async throws -> SQLResult {
-        try await helper.call("explain", ["sql": .string(sql)])
+        try await connected().explain(sql)
     }
 }
 
