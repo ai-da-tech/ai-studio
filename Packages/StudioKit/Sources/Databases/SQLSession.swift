@@ -77,6 +77,10 @@ public struct SQLResult: Decodable, Sendable {
     public let elapsedMS: Int
     /// The table's rows matching the filter, for a page of them; nil when counting failed.
     public let total: Int?
+    /// More rows match than were counted: `total` is where counting stopped.
+    public var totalIsCapped = false
+
+    private enum CodingKeys: String, CodingKey { case columns, rows, affected, truncated, elapsedMS, total }
 
     init(columns: [Column], rows: [[String?]], affected: Int?, truncated: Bool, elapsedMS: Int, total: Int? = nil) {
         self.columns = columns
@@ -189,14 +193,19 @@ public actor SQLSession {
         return try await driver.query(sql, maxRows: maxRows, readOnly: true)
     }
 
+    /// Rows are counted up to this many: counting all of a large table's takes longer than the page they're for.
+    public static let countLimit = 10_000
+
     /// A page of a table's rows, with how many match the filter.
     public func rows(_ schema: String, _ table: String, _ page: Page) async throws -> SQLResult {
         let driver = try connected()
         let rows = try await driver.query(driver.page(schema, table, page), maxRows: page.limit)
         let counted = try? await driver.query(driver.count(schema, table, filter: page.filter), maxRows: 1)
         let total = counted?.rows.first?.first.flatMap { $0.flatMap { Int($0) } }
-        return SQLResult(columns: rows.columns, rows: rows.rows, affected: rows.affected, truncated: rows.truncated,
-                         elapsedMS: rows.elapsedMS, total: total)
+        var result = SQLResult(columns: rows.columns, rows: rows.rows, affected: rows.affected, truncated: rows.truncated,
+                               elapsedMS: rows.elapsedMS, total: total.map { min($0, Self.countLimit) })
+        result.totalIsCapped = (total ?? 0) > Self.countLimit
+        return result
     }
 
     /// The database's plan for `sql`, without running it where the database allows.

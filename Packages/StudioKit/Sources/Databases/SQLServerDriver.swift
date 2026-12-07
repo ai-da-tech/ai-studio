@@ -66,7 +66,7 @@ actor SQLServerDriver: SQLDriver {
     }
 
     nonisolated func count(_ schema: String, _ table: String, filter: String) -> String {
-        "SELECT COUNT_BIG(*) FROM \(Self.name(schema, table))\(SQLText.clauses(filter: filter, orderBy: "").filter)"
+        "SELECT COUNT_BIG(*) FROM (SELECT TOP (\(SQLSession.countLimit + 1)) 1 AS one FROM \(Self.name(schema, table))\(SQLText.clauses(filter: filter, orderBy: "").filter)) AS counted"
     }
 
     /// The estimated plan as text, the statement not run: SHOWPLAN must be alone in its batch.

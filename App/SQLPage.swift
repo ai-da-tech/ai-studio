@@ -378,7 +378,7 @@ private struct SQLRowsView: View {
                     if rows.rows.isEmpty {
                         Text("No rows")
                     } else if let total = rows.total {
-                        Text("\(first)–\(last) of \(total)")
+                        if rows.totalIsCapped { Text("\(first)–\(last) of \(total)+") } else { Text("\(first)–\(last) of \(total)") }
                     } else {
                         Text("\(first)–\(last)")
                     }
@@ -399,7 +399,7 @@ private struct SQLRowsView: View {
                 } label: {
                     Image(systemName: "chevron.right")
                 }
-                .disabled(state.work.isRunning || rows.rows.count < state.page.limit || rows.total.map { last >= $0 } == true)
+                .disabled(state.work.isRunning || rows.rows.count < state.page.limit || (!rows.totalIsCapped && rows.total.map { last >= $0 } == true))
                 .help("Next page")
                 .accessibilityLabel("Next page")
                 Button("Copy as TSV") { copyAsTSV(rows.table) }

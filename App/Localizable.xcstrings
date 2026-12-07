@@ -22251,6 +22251,16 @@
           }
         }
       }
+    },
+    "%lld–%lld of %lld+": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld–%lld из %lld+"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -11,6 +11,7 @@ protocol SQLDriver: Sendable {
     func query(_ sql: String, maxRows: Int) async throws -> SQLResult
     /// The statement reading a page of a table's rows, and the one counting them.
     func page(_ schema: String, _ table: String, _ page: SQLSession.Page) -> String
+    /// How many rows match, counted up to `SQLSession.countLimit + 1` where counting costs a scan (ClickHouse knows at once).
     func count(_ schema: String, _ table: String, filter: String) -> String
     func explain(_ sql: String) async throws -> SQLResult
     func close() async

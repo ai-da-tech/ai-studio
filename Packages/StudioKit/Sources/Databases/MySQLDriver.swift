@@ -68,7 +68,7 @@ actor MySQLDriver: SQLDriver {
     }
 
     nonisolated func count(_ schema: String, _ table: String, filter: String) -> String {
-        "SELECT COUNT(*) FROM \(Self.name(schema, table))\(SQLText.clauses(filter: filter, orderBy: "").filter)"
+        "SELECT COUNT(*) FROM (SELECT 1 FROM \(Self.name(schema, table))\(SQLText.clauses(filter: filter, orderBy: "").filter) LIMIT \(SQLSession.countLimit + 1)) AS counted"
     }
 
     func explain(_ sql: String) async throws -> SQLResult {
