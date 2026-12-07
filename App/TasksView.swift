@@ -78,7 +78,7 @@ struct TaskDetail: View {
         VStack(spacing: 0) {
             header
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            ChatView(session: session, agents: workspace.agents, showsFinishedTurns: false, send: { workspace.ask($0, about: task) }) {
+            ChatView(session: session, agents: workspace.agents, showsFinishedTurns: false, send: { workspace.ask($0, files: $1, about: task) }) {
                 TaskTimeline(task: task, entries: workspace.entries[task.id] ?? [], subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace) { addingSubtask = true }
             }
         }

@@ -24011,6 +24011,26 @@
           }
         }
       }
+    },
+    "Attach files — or drop them on the chat, or paste a picture": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложить файлы — или перетащите их в чат, или вставьте картинку"
+          }
+        }
+      }
+    },
+    "Attach files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложить файлы"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

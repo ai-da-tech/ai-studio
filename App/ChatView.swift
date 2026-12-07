@@ -3,6 +3,7 @@ import Orchestration
 import Store
 import StudioArt
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A conversation with agents: what came before (`history`), the turns of this session, the approval an agent
 /// waits for, and the composer — type, or press Fn and speak.
@@ -12,9 +13,15 @@ struct ChatView<History: View>: View {
     /// Whether answered turns stay in view; off where `history` already shows them once kept.
     var showsFinishedTurns = true
     /// Sends what was typed; asks the session's agent when not given.
-    var send: ((String) -> Void)?
+    var send: ((String, [URL]) -> Void)?
     @ViewBuilder var history: () -> History
     @State private var draft = ""
+    /// Files to go with the next message: chosen, dropped on the chat or pasted.
+    @State private var attachments: [URL] = []
+    @State private var choosesFiles = false
+    @State private var isDropTarget = false
+    /// Takes ⌘V in the composer when the clipboard holds files or a picture, which a text field won't paste.
+    @State private var pasteMonitor: Any?
     /// What was typed before dictation started; the dictated text follows it.
     @State private var draftBeforeVoice = ""
     @State private var voice = VoiceInput()
@@ -51,6 +58,7 @@ struct ChatView<History: View>: View {
                     .padding(.bottom, 8)
             }
             composer
+                .onDrop(of: [.fileURL], isTargeted: $isDropTarget, perform: drop)
                 .frame(maxWidth: 780)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 16)
@@ -72,7 +80,22 @@ struct ChatView<History: View>: View {
             }
             #endif
         }
+        .onAppear {
+            #if DEBUG
+            // `-StudioAttach <path,path>` puts files in the composer, for screenshots.
+            if let paths = UserDefaults.standard.string(forKey: "StudioAttach") {
+                attach(paths.split(separator: ",").map { URL(filePath: String($0)) })
+            }
+            #endif
+            pasteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                guard composerFocused, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+                      event.charactersIgnoringModifiers == "v", pasteFiles() else { return event }
+                return nil
+            }
+        }
         .onDisappear {
+            if let pasteMonitor { NSEvent.removeMonitor(pasteMonitor) }
+            pasteMonitor = nil
             voice.stop()
             voice.stopWatchingFnKey()
         }
@@ -86,53 +109,82 @@ struct ChatView<History: View>: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .bottom, spacing: 10) {
-                TextField(voice.isListening ? "Listening…" : "Message \(session.agent.id == "default" ? "AI Studio" : "@" + session.agent.id)…", text: $draft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...8)
-                    .focused($composerFocused)
-                    .onSubmit(submit)
-                    .padding(.vertical, 6)
-                Button {
-                    voice.toggle()
-                } label: {
-                    Image(systemName: voice.isListening ? "mic.fill" : "mic")
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(voice.isListening ? StudioColor.failure : .secondary)
-                        .symbolEffect(.pulse, isActive: voice.isListening)
-                        .frame(width: 30, height: 30)
+            VStack(alignment: .leading, spacing: 6) {
+                if !attachments.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 6) {
+                            ForEach(attachments, id: \.self) { file in
+                                AttachmentChip(file: file) { attachments.removeAll { $0 == file } }
+                            }
+                        }
+                        .padding(.top, 6)
+                    }
+                    .scrollIndicators(.never)
                 }
-                .buttonStyle(.borderless)
-                .help(voice.isListening ? "Stop dictation (Fn)" : "Dictate (Fn)")
-                .accessibilityLabel(voice.isListening ? "Stop dictation" : "Dictate")
-                if session.isRunning {
-                    Button(action: session.stop) {
-                        Image(systemName: "stop.fill")
+                HStack(alignment: .bottom, spacing: 10) {
+                    Button {
+                        choosesFiles = true
+                    } label: {
+                        Image(systemName: "paperclip")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 24, height: 30)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Attach files — or drop them on the chat, or paste a picture")
+                    .accessibilityLabel("Attach files")
+                    .fileImporter(isPresented: $choosesFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                        if case .success(let files) = result { attach(files) }
+                    }
+                    TextField(voice.isListening ? "Listening…" : "Message \(session.agent.id == "default" ? "AI Studio" : "@" + session.agent.id)…", text: $draft, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .lineLimit(1...8)
+                        .focused($composerFocused)
+                        .onSubmit(submit)
+                        .padding(.vertical, 6)
+                    Button {
+                        voice.toggle()
+                    } label: {
+                        Image(systemName: voice.isListening ? "mic.fill" : "mic")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(voice.isListening ? StudioColor.failure : .secondary)
+                            .symbolEffect(.pulse, isActive: voice.isListening)
                             .frame(width: 30, height: 30)
                     }
                     .buttonStyle(.borderless)
-                    .help("Stop the agent")
-                    .accessibilityLabel("Stop the agent")
-                } else {
-                    Button(action: submit) {
-                        Image(systemName: "arrow.up")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 30, height: 30)
-                            .background(draft.isEmpty ? Color.secondary.opacity(0.4) : StudioColor.accent, in: Circle())
+                    .help(voice.isListening ? "Stop dictation (Fn)" : "Dictate (Fn)")
+                    .accessibilityLabel(voice.isListening ? "Stop dictation" : "Dictate")
+                    if session.isRunning {
+                        Button(action: session.stop) {
+                            Image(systemName: "stop.fill")
+                                .frame(width: 30, height: 30)
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Stop the agent")
+                        .accessibilityLabel("Stop the agent")
+                    } else {
+                        Button(action: submit) {
+                            Image(systemName: "arrow.up")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 30, height: 30)
+                                .background(canSend ? StudioColor.accent : Color.secondary.opacity(0.4), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canSend)
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .help("Send (⌘↩)")
+                        .accessibilityLabel("Send")
                     }
-                    .buttonStyle(.plain)
-                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .help("Send (⌘↩)")
-                    .accessibilityLabel("Send")
                 }
             }
-            .padding(.leading, 14)
+            .padding(.leading, 8)
             .padding(.trailing, 8)
             .padding(.vertical, 6)
             .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(voice.isListening ? StudioColor.failure.opacity(0.6) : StudioColor.hairline))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(isDropTarget ? StudioColor.accent : voice.isListening ? StudioColor.failure.opacity(0.6) : StudioColor.hairline,
+                              lineWidth: isDropTarget ? 2 : 1))
             HStack(spacing: 12) {
                 AgentAndModelMenu(session: session, agents: agents)
                     .id(session.agent.id)
@@ -159,8 +211,44 @@ struct ChatView<History: View>: View {
         }
     }
 
+    private var canSend: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
+    }
+
+    private func attach(_ files: [URL]) {
+        for file in files where file.isFileURL && !attachments.contains(file) { attachments.append(file) }
+    }
+
+    /// Files dropped on the chat.
+    private func drop(_ providers: [NSItemProvider]) -> Bool {
+        for provider in providers {
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url else { return }
+                Task { @MainActor in attach([url]) }
+            }
+        }
+        return true
+    }
+
+    /// Files copied in Finder, or a picture copied from anywhere — kept as a PNG of its own until sent; false
+    /// when the clipboard holds neither, so the text field pastes its text.
+    private func pasteFiles() -> Bool {
+        let pasteboard = NSPasteboard.general
+        if let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty {
+            attach(files)
+            return true
+        }
+        guard pasteboard.availableType(from: [.png, .tiff]) != nil, pasteboard.string(forType: .string) == nil,
+              let image = NSImage(pasteboard: pasteboard), let tiff = image.tiffRepresentation,
+              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return false }
+        let file = FileManager.default.temporaryDirectory.appending(path: "Pasted \(UUID().uuidString.prefix(8)).png")
+        guard (try? png.write(to: file)) != nil else { return false }
+        attach([file])
+        return true
+    }
+
     private func submit() {
-        guard !session.isRunning, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard !session.isRunning, canSend else { return }
         if voice.isListening { voice.stop() }
         var message = draft
         // `@dev …` gives the conversation to that agent, as picking it below does.
@@ -172,7 +260,8 @@ struct ChatView<History: View>: View {
             }
             message = mention.message
         }
-        if let send { send(message) } else { session.ask(message) }
+        if let send { send(message, attachments) } else { session.ask(message, files: attachments) }
+        attachments = []
         draft = ""
         draftBeforeVoice = ""
     }
@@ -193,13 +282,31 @@ private struct TurnView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(verbatim: turn.question)
-                .textSelection(.enabled)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            if !turn.files.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(turn.files, id: \.self) { file in
+                        Button { NSWorkspace.shared.open(file) } label: {
+                            VStack(spacing: 4) {
+                                FileThumbnail(file: file, side: 64)
+                                Text(verbatim: file.lastPathComponent).font(.caption2).lineLimit(1).truncationMode(.middle).frame(maxWidth: 80)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .help(file.lastPathComponent)
+                    }
+                }
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 80)
+            }
+            if !turn.question.isEmpty {
+                Text(verbatim: turn.question)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.leading, 80)
+            }
             HStack(alignment: .top, spacing: 10) {
             AgentAvatar(agentID: turn.agentID, size: 24)
             VStack(alignment: .leading, spacing: 8) {
@@ -479,5 +586,41 @@ private struct AgentAndModelMenu: View {
         .fixedSize()
         .disabled(session.isRunning)
         .help("Who answers and on which model; type @name to switch agents")
+    }
+}
+
+/// A file going with the next message: its thumbnail or icon and name, and a button to take it off.
+private struct AttachmentChip: View {
+    let file: URL
+    let remove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            FileThumbnail(file: file, side: 22)
+            Text(verbatim: file.lastPathComponent).lineLimit(1).truncationMode(.middle).frame(maxWidth: 180, alignment: .leading)
+            Button(action: remove) { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                .buttonStyle(.borderless)
+                .help("Remove")
+        }
+        .font(.caption)
+        .padding(.leading, 4)
+        .padding(.trailing, 6)
+        .padding(.vertical, 3)
+        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+/// A picture's thumbnail, or the file's icon.
+struct FileThumbnail: View {
+    let file: URL
+    var side: CGFloat = 22
+
+    var body: some View {
+        let image = MessageAttachments.isImage(file) ? NSImage(contentsOf: file) : nil
+        Image(nsImage: image ?? NSWorkspace.shared.icon(forFile: file.path(percentEncoded: false)))
+            .resizable()
+            .aspectRatio(contentMode: image == nil ? .fit : .fill)
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
     }
 }

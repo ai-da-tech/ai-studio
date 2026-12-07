@@ -342,14 +342,14 @@ final class TaskWorkspace {
     }
 
     /// Asks the task's current agent; a task with nobody on it, or asked of another agent, passes to that agent first.
-    func ask(_ question: String, about task: ProjectTask) {
+    func ask(_ question: String, files: [URL] = [], about task: ProjectTask) {
         let session = session(for: task)
         if task.assignee != session.agent.id {
             perform { try $0.handOff(task.id, to: session.agent.id, note: "") }
             session.startFresh()
         }
         setStatus(.running, of: task)
-        session.ask(question)
+        session.ask(question, files: files)
     }
 
     /// Hands the task with its history to `agent` and sets it to work, with the note as its first instruction.

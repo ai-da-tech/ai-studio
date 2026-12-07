@@ -224,3 +224,23 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         #expect(turn(events)?.usage == TokenUsage(input: 1050, output: 42))
     }
 }
+
+@Suite struct ImagePartsTests {
+    func item(_ value: JSONValue?, _ index: Int) -> JSONValue? {
+        if case .array(let items)? = value, items.indices.contains(index) { items[index] } else { nil }
+    }
+
+    @Test func sendsPicturesAsEachAPIWantsThem() {
+        let image = ImagePart(mediaType: "image/png", data: Data([0x89, 0x50]))
+        let message = ModelMessage(role: .user, parts: [.text("What is it?"), .image(image)])
+        let claude = AnthropicBackend.messages([message])
+        #expect(item(claude.first?["content"], 1)?["type"]?.stringValue == "image")
+        #expect(item(claude.first?["content"], 1)?["source"]?["media_type"]?.stringValue == "image/png")
+        #expect(item(claude.first?["content"], 1)?["source"]?["data"]?.stringValue == "iVA=")
+        let openAI = OpenAICompatibleBackend.messages(message)
+        #expect(item(openAI.first?["content"], 0)?["text"]?.stringValue == "What is it?")
+        #expect(item(openAI.first?["content"], 1)?["image_url"]?["url"]?.stringValue == "data:image/png;base64,iVA=")
+        // Without pictures the content stays a string.
+        #expect(OpenAICompatibleBackend.messages(.user("hi")).first?["content"]?.stringValue == "hi")
+    }
+}

@@ -13,6 +13,14 @@ enum ProviderKind: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
+    /// Whether its models take pictures in a message; the others get the text read off them.
+    var seesImages: Bool {
+        switch self {
+        case .openAI, .anthropic, .gemini, .grok, .openRouter: true
+        default: false
+        }
+    }
+
     /// Product names; not translated.
     var title: String {
         switch self {

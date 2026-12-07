@@ -108,7 +108,12 @@ public struct OpenAICompatibleBackend: ModelBackend {
     static func messages(_ message: ModelMessage) -> [JSONValue] {
         switch message.role {
         case .user:
-            return [.object(["role": .string("user"), "content": .string(message.text)])]
+            let images = message.parts.compactMap { if case .image(let image) = $0 { image } else { nil } }
+            guard !images.isEmpty else { return [.object(["role": .string("user"), "content": .string(message.text)])] }
+            // With pictures, the content is a list of parts: the text, then each image as a data URL.
+            let parts: [JSONValue] = (message.text.isEmpty ? [] : [.object(["type": .string("text"), "text": .string(message.text)])])
+                + images.map { .object(["type": .string("image_url"), "image_url": .object(["url": .string($0.dataURL)])]) }
+            return [.object(["role": .string("user"), "content": .array(parts)])]
         case .assistant:
             let calls = message.parts.compactMap { part -> JSONValue? in
                 guard case .toolCall(let call) = part else { return nil }

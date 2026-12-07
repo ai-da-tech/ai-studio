@@ -1,3 +1,5 @@
+import Foundation
+
 /// The model asking to run a tool.
 public struct ToolCall: Sendable, Equatable, Codable {
     /// The provider's id, echoed back with the result.
@@ -12,8 +14,25 @@ public struct ToolCall: Sendable, Equatable, Codable {
     }
 }
 
+/// A picture the user gave with a message, for models that see.
+public struct ImagePart: Sendable, Equatable, Codable {
+    /// `image/png`, `image/jpeg`, `image/gif`, `image/webp`.
+    public let mediaType: String
+    public let data: Data
+
+    public init(mediaType: String, data: Data) {
+        self.mediaType = mediaType
+        self.data = data
+    }
+
+    /// `data:image/png;base64,…`, as OpenAI-style APIs take it.
+    public var dataURL: String { "data:\(mediaType);base64,\(data.base64EncodedString())" }
+}
+
 public enum MessagePart: Sendable, Equatable, Codable {
     case text(String)
+    /// A picture in a user's message; backends of models that don't see leave it out.
+    case image(ImagePart)
     case toolCall(ToolCall)
     case toolResult(callID: String, result: ToolResult)
     /// A block only its provider understands, such as a Claude thinking block, kept exactly as it came

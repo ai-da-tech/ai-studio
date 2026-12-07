@@ -100,6 +100,10 @@ public struct AnthropicBackend: ModelBackend {
             return .object(block)
         case .opaque(let provider, let block):
             return provider == Self.provider ? block : nil
+        case .image(let image):
+            return .object(["type": .string("image"), "source": .object([
+                "type": .string("base64"), "media_type": .string(image.mediaType), "data": .string(image.data.base64EncodedString()),
+            ])])
         }
     }
 }

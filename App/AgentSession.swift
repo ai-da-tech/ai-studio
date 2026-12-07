@@ -35,6 +35,8 @@ final class AgentSession {
         let id = UUID()
         let agentID: String
         let question: String
+        /// The files given with the question, as copied into AI Studio's attachments.
+        var files: [URL] = []
         var transcript = RunTranscript()
         var errorMessage: String?
     }
@@ -124,27 +126,34 @@ final class AgentSession {
     }
 
     /// `byAgent` when another agent's `hand_off` asks, so hand-offs in a row are counted until the user writes.
-    func ask(_ question: String, byAgent: Bool = false) {
+    /// `files` are copied into AI Studio's attachments first, so the turn keeps them as they were.
+    func ask(_ question: String, files: [URL] = [], byAgent: Bool = false) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isRunning, !question.isEmpty else { return }
+        guard !isRunning, !question.isEmpty || !files.isEmpty else { return }
         if !byAgent { handOffsInARow = 0 }
+        var files = files
+        if !files.isEmpty {
+            let folder = UUID()
+            TaskAttachments.set(files, of: folder)
+            files = TaskAttachments.files(of: folder)
+        }
         if let agent = ExternalAgents.shared.agent(for: self.agent) {
-            askExternal(question) { try await self.externalSession(agent) }
+            askExternal(question, files: files) { try await self.externalSession(agent) }
             return
         }
         if let agent = ExternalAgents.shared.cliAgent(for: self.agent) {
             // In a Docker Sandbox project it works in a sandbox of its own; on this Mac, an SSH host or an Apple
             // container through its ACP adapter, which asks before it changes anything.
             if agent == .codex, let place = place(), !(place.host is SandboxHost) {
-                askExternal(question) { try await self.codexSession(place) }
+                askExternal(question, files: files) { try await self.codexSession(place) }
             } else if let place = place(), !(place.host is SandboxHost), let adapter = ExternalAgents.shared.adapter(for: agent) {
-                askExternal(question) { try await self.externalSession(adapter) }
+                askExternal(question, files: files) { try await self.externalSession(adapter) }
             } else {
-                askExternal(question) { try await self.cliSession(agent, turn: self.turns.count - 1) }
+                askExternal(question, files: files) { try await self.cliSession(agent, turn: self.turns.count - 1) }
             }
             return
         }
-        var turn = Turn(agentID: agent.id, question: question)
+        var turn = Turn(agentID: agent.id, question: question, files: files)
         let rules = policy(agent)
         let (provider, model) = (rules.provider, rules.model)
         let apiKey = try? provider.keychain.read()
@@ -186,7 +195,7 @@ final class AgentSession {
         let gate = RiskPolicy { [weak self] call, spec in
             await self?.decide(call, spec: spec) ?? .deny
         }
-        let conversation = messages + [.user(question)]
+        let conversation = messages + [MessageAttachments.message(question, files: files, sees: provider.seesImages, imageText: TaskAttachments.imageText)]
         turns.append(turn)
         let index = turns.count - 1
         isRunning = true
@@ -400,8 +409,9 @@ final class AgentSession {
 
     /// A turn of an external agent over ACP: started on the project's host the first time, it keeps its
     /// session; its messages and tool calls fill the transcript, its requests to act come to the approval bar.
-    private func askExternal(_ question: String, start: @escaping @MainActor () async throws -> any CodingAgentSession) {
-        let turn = Turn(agentID: self.agent.id, question: question)
+    private func askExternal(_ question: String, files: [URL] = [], start: @escaping @MainActor () async throws -> any CodingAgentSession) {
+        let turn = Turn(agentID: self.agent.id, question: question, files: files)
+        let question = MessageAttachments.prompt(question, files: files)
         turns.append(turn)
         let index = turns.count - 1
         isRunning = true

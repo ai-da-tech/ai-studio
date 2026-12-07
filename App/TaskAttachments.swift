@@ -76,6 +76,11 @@ enum TaskAttachments {
         return text
     }
 
+    /// The text read off an attached picture when it was copied in.
+    static func imageText(_ file: URL) -> String? {
+        try? String(contentsOf: sidecar(of: file), encoding: .utf8)
+    }
+
     private static func indented(_ text: String) -> String {
         text.split(separator: "\n", omittingEmptySubsequences: false).map { "  | " + $0 }.joined(separator: "\n")
     }

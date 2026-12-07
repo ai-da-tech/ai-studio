@@ -14,6 +14,8 @@ public enum ContextBudget {
             case .toolCall(let call): sum + tokens(call.name) + call.arguments.json().count / 3
             case .toolResult(_, let result): sum + tokens(result.content)
             case .opaque(_, let block): sum + block.json().count / 3
+            // Claude counts about width × height / 750 for a picture, at most some 1,600 tokens once scaled.
+            case .image: sum + 1_600
             }
         }
     }
@@ -50,6 +52,8 @@ public enum ContextBudget {
                 case .toolResult(_, let result):
                     lines.append((result.isError ? "Tool failed: " : "Tool result: ") + result.content.prefix(1_500)
                                  + (result.content.count > 1_500 ? " …" : ""))
+                case .image:
+                    lines.append("User: [a picture]")
                 default:
                     break
                 }

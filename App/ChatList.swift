@@ -127,11 +127,11 @@ final class ChatList {
         return session
     }
 
-    func ask(_ question: String, in chat: Chat) {
+    func ask(_ question: String, files: [URL] = [], in chat: Chat) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !question.isEmpty else { return }
+        guard !question.isEmpty || !files.isEmpty else { return }
         if chat.title == Self.untitled {
-            let first = Chat.title(from: question)
+            let first = Chat.title(from: question.isEmpty ? files[0].lastPathComponent : question)
             rename(chat, to: first)
             // The on-device model, where there is one, names it better a moment later.
             Task { [weak self] in
@@ -139,12 +139,18 @@ final class ChatList {
                 self.rename(current, to: better)
             }
         }
-        session(for: chat).ask(question)
+        session(for: chat).ask(question, files: files)
+    }
+
+    /// The question as kept, with the files given with it named after it.
+    private static func prompt(_ turn: AgentSession.Turn) -> String {
+        let names = turn.files.map { "📎 " + $0.lastPathComponent }
+        return ([turn.question].filter { !$0.isEmpty } + (names.isEmpty ? [] : [names.joined(separator: "\n")])).joined(separator: "\n\n")
     }
 
     private func keep(_ turn: AgentSession.Turn, in id: Chat.ID) {
         let steps = turn.transcript.steps.map { $0.subject.isEmpty ? $0.tool : "\($0.tool) \($0.subject)" }
-        perform { try $0.append(ChatTurn(chatID: id, agentID: turn.agentID, prompt: turn.question, answer: turn.transcript.text, steps: steps, error: turn.errorMessage)) }
+        perform { try $0.append(ChatTurn(chatID: id, agentID: turn.agentID, prompt: Self.prompt(turn), answer: turn.transcript.text, steps: steps, error: turn.errorMessage)) }
         defer { reindex(id) }
         // The agent last asked answers next time too.
         if var chat = chat(id), chat.agentID != turn.agentID {
@@ -177,7 +183,7 @@ struct ChatPage: View {
 
     var body: some View {
         let session = list.session(for: chat)
-        ChatView(session: session, agents: AgentProfile.builtIn, showsFinishedTurns: false, send: { list.ask($0, in: chat) }) {
+        ChatView(session: session, agents: AgentProfile.builtIn, showsFinishedTurns: false, send: { list.ask($0, files: $1, in: chat) }) {
             let turns = list.turns[chat.id] ?? []
             VStack(alignment: .leading, spacing: 20) {
                 if turns.isEmpty, session.turns.isEmpty {
