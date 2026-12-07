@@ -35,8 +35,8 @@ final class ProjectKubernetes {
                 let (contexts, _) = try await KubeConfig.load(path: target.kubeconfig)
                 let chosen = target.contexts.isEmpty ? contexts.filter { !$0.looksLikeProduction } : target.contexts.compactMap { name in contexts.first { $0.name == name } }
                 for context in chosen where !found.contains(where: { $0.context.name == context.name }) {
-                    let kept = clusters.first { $0.context == context && $0.namespaceFilter == target.namespaces }
-                    found.append(kept ?? KubeCluster(context, namespaces: target.namespaces))
+                    let kept = clusters.first { $0.context == context && $0.namespaceFilter == target.namespaces && $0.allowsChanges == target.allowsChanges }
+                    found.append(kept ?? KubeCluster(context, namespaces: target.namespaces, allowsChanges: target.allowsChanges))
                 }
                 let missing = target.contexts.filter { name in !contexts.contains { $0.name == name } }
                 if !missing.isEmpty { error = String(localized: "Not in the kubeconfig: \(missing.joined(separator: ", "))") }
@@ -71,6 +71,8 @@ final class KubeCluster {
     let context: KubeContext
     /// The namespaces the project's server limits it to; any when empty.
     let namespaceFilter: [String]
+    /// Whether its server allows scale, restart and pod delete (`READ_ONLY_MODE=false`); the page follows it.
+    let allowsChanges: Bool
     private(set) var state = State.connecting
     private(set) var client: KubeClient?
     private(set) var namespaces: [String] = []
@@ -92,9 +94,10 @@ final class KubeCluster {
         forwards.removeAll { $0.id == item.id }
     }
 
-    init(_ context: KubeContext, namespaces: [String]) {
+    init(_ context: KubeContext, namespaces: [String], allowsChanges: Bool) {
         self.context = context
         namespaceFilter = namespaces
+        self.allowsChanges = allowsChanges
         namespace = namespaces.count == 1 ? namespaces[0] : ""
     }
 
@@ -152,6 +155,15 @@ final class KubeListState {
     private(set) var error: String?
     private(set) var isLoading = false
     private(set) var loadedAt: Date?
+    /// Whether the rows end with CPU and memory: pods and nodes, when the cluster has a metrics server.
+    private(set) var hasUsage = false
+    /// How many objects are read: a page at first, more on Load more; a cluster may hold thousands of pods.
+    private(set) var wanted = KubeListState.page
+    /// Objects the API server has beyond those read, when it says; nil when it doesn't, 0 when none.
+    private(set) var remaining: Int?
+    private(set) var hasMore = false
+    var namespaceRead: String?
+    static let page = 200
     var search = ""
     var picked: String?
     var tab = Tab.object
@@ -182,6 +194,21 @@ final class KubeListState {
 
     var pickedRow: KubeRow? { rows.first { $0.id == picked } }
 
+    private var usage: [String: KubeUsage] = [:]
+
+    /// Reads the next page too.
+    func more(_ client: KubeClient, namespace: String, filter: [String]) async {
+        wanted += Self.page
+        await load(client, namespace: namespace, filter: filter)
+    }
+
+    /// Back to the first page, when the namespace changes.
+    func reset() {
+        wanted = Self.page
+    }
+
+    var columns: [String] { kind.columns + (hasUsage ? ["CPU", "Memory"] : []) }
+
     /// The list in `namespace`, or in each of `filter` when the server limits it and no one namespace is chosen.
     func load(_ client: KubeClient, namespace: String, filter: [String]) async {
         isLoading = true
@@ -189,17 +216,45 @@ final class KubeListState {
         let kind = kind
         do {
             var found: [KubeRow] = []
-            if kind.namespaced, namespace.isEmpty, !filter.isEmpty {
-                for name in filter { found += kind.rows(of: try await client.get(kind.path(namespace: name))) }
-            } else {
-                found = kind.rows(of: try await client.get(kind.path(namespace: kind.namespaced ? namespace : nil)))
+            var more = false
+            var beyond: Int? = 0
+            // The API server hands lists out in pages (`limit`, then `continue`); only the first `wanted` are read.
+            func read(_ namespace: String?) async throws {
+                let list = try await client.get(kind.path(namespace: namespace), query: ["limit": "\(wanted)"])
+                found += kind.rows(of: list)
+                let token = list.at("metadata", "continue")?.string ?? ""
+                if !token.isEmpty {
+                    more = true
+                    let left = list.at("metadata", "remainingItemCount")?.int
+                    beyond = left.flatMap { left in beyond.map { $0 + left } }
+                }
             }
+            if kind.namespaced, namespace.isEmpty, !filter.isEmpty {
+                for name in filter { try await read(name) }
+            } else {
+                try await read(kind.namespaced ? namespace : nil)
+            }
+            hasMore = more
+            remaining = beyond
             if kind == .events {
                 found.sort { ($0.object["lastTimestamp"]?.string ?? $0.object["eventTime"]?.string ?? "") > ($1.object["lastTimestamp"]?.string ?? $1.object["eventTime"]?.string ?? "") }
             }
-            rows = found
+            // The rows show at once with what they used last time; fresh usage follows.
+            rows = hasUsage ? kind.rows(found, with: usage) : found
             error = nil
             loadedAt = .now
+            if kind.hasUsage {
+                var fresh: [String: KubeUsage]?
+                if kind.namespaced, namespace.isEmpty, !filter.isEmpty {
+                    for name in filter { if let part = await client.usage(kind, namespace: name) { fresh = (fresh ?? [:]).merging(part) { $1 } } }
+                } else {
+                    fresh = await client.usage(kind, namespace: kind.namespaced && !namespace.isEmpty ? namespace : nil)
+                }
+                guard !Task.isCancelled else { return }
+                hasUsage = fresh != nil
+                usage = fresh ?? [:]
+                rows = hasUsage ? kind.rows(found, with: usage) : found
+            }
         } catch let failure as KubeClient.Failure where failure.isForbidden && namespace.isEmpty && kind.namespaced {
             error = String(localized: "This user can't list \(kind.title) in every namespace; choose a namespace above.")
             rows = []
@@ -247,7 +302,7 @@ final class KubeListState {
 // MARK: Page
 
 /// The project's Kubernetes page, as OpenLens has it: clusters and kinds on the left, the kind's objects in the
-/// middle, the picked one on the right — its object, a pod's logs, its events. Nothing is changed from here.
+/// middle, the picked one on the right — its object, a pod's logs, its events. What changes the cluster asks first.
 struct KubernetesPage: View {
     let model: ProjectKubernetes
     let mcp: ProjectMCP
@@ -402,6 +457,8 @@ private struct KubeListPage: View {
         }
         .task(id: "\(cluster.namespace)|\(cluster.client != nil)") {
             guard let client = cluster.client else { return }
+            if state.namespaceRead != cluster.namespace { state.reset() }
+            state.namespaceRead = cluster.namespace
             while !Task.isCancelled {
                 await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter)
                 #if DEBUG
@@ -438,9 +495,15 @@ private struct KubeListPage: View {
             TextField("Search", text: $state.search, prompt: Text("Search"))
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 180)
-            Text(verbatim: "\(state.shown.count)")
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
+            Group {
+                if let remaining = state.remaining, state.hasMore, state.search.isEmpty {
+                    Text("\(state.rows.count) of \(state.rows.count + remaining)")
+                } else {
+                    Text(verbatim: state.hasMore && state.search.isEmpty ? "\(state.shown.count)+" : "\(state.shown.count)")
+                }
+            }
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
             Button {
                 Task {
                     if let client = cluster.client { await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter) }
@@ -465,16 +528,26 @@ private struct KubeListPage: View {
         } else if state.rows.isEmpty {
             note("Nothing here.").frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            KubeTable(columns: state.kind.columns, rows: state.shown, picked: $state.picked)
+            KubeTable(columns: state.columns, rows: state.shown, picked: $state.picked) {
+                if state.hasMore {
+                    Button("Load more") {
+                        Task { if let client = cluster.client { await state.more(client, namespace: cluster.namespace, filter: cluster.namespaceFilter) } }
+                    }
+                    .disabled(state.isLoading)
+                    .controlSize(.small)
+                    .padding(8)
+                }
+            }
         }
     }
 }
 
 /// Rows of objects in a grid, coloured by how they are; a click picks one.
-private struct KubeTable: View {
+private struct KubeTable<Footer: View>: View {
     let columns: [String]
     let rows: [KubeRow]
     @Binding var picked: String?
+    @ViewBuilder var footer: () -> Footer
 
     var body: some View {
         let widths = columnWidths
@@ -497,6 +570,7 @@ private struct KubeTable: View {
                         .contentShape(Rectangle())
                         .onTapGesture { picked = picked == row.id ? nil : row.id }
                     }
+                    footer()
                 } header: {
                     HStack(spacing: 0) {
                         ForEach(Array(columns.enumerated()), id: \.offset) { column, name in
@@ -556,6 +630,11 @@ private struct KubeObjectView: View {
                     .buttonStyle(.borderless)
                     .help("Forward a Port…")
                     .accessibilityLabel("Forward a Port…")
+                }
+                if cluster.allowsChanges, state.kind.scales || state.kind.restarts || state.kind == .pods {
+                    KubeChangeMenu(row: row, kind: state.kind, client: client) {
+                        await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter)
+                    }
                 }
                 Picker("Show", selection: $state.tab) {
                     Text("Object").tag(KubeListState.Tab.object)
@@ -629,7 +708,7 @@ private struct KubeObjectView: View {
             if events.isEmpty {
                 note("No events in the last hour or so; the cluster keeps them briefly.").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                KubeTable(columns: KubeKind.events.columns, rows: events, picked: .constant(nil))
+                KubeTable(columns: KubeKind.events.columns, rows: events, picked: .constant(nil)) { EmptyView() }
             }
         } else {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)

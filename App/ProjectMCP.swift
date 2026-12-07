@@ -181,6 +181,8 @@ final class ProjectMCP {
         /// The contexts it allows; any but production ones when empty.
         let contexts: [String]
         let namespaces: [String]
+        /// `READ_ONLY_MODE=false`: the server may scale, restart and delete pods, and so may the page.
+        var allowsChanges = false
     }
 
     func kubeTargets() -> [KubeTarget] {
@@ -192,7 +194,8 @@ final class ProjectMCP {
                 (env[name] ?? "").split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
             }
             let path = env["KUBECONFIG"].flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
-            return KubeTarget(name: server.name, kubeconfig: path, contexts: list("KUBE_CONTEXTS_ALLOWED"), namespaces: list("KUBE_NAMESPACES_FILTER"))
+            return KubeTarget(name: server.name, kubeconfig: path, contexts: list("KUBE_CONTEXTS_ALLOWED"), namespaces: list("KUBE_NAMESPACES_FILTER"),
+                              allowsChanges: env["READ_ONLY_MODE"]?.lowercased() == "false")
         }
     }
 

@@ -72,6 +72,11 @@ func aTestClusterIsRead() async throws {
         let container = pod.object.at("spec", "containers")?.items.first?["name"]?.string ?? ""
         _ = try await client.text(KubeKind.pods.path(of: pod.name, namespace: pod.namespace) + "/log", query: ["container": container, "tailLines": "5"])
     }
+    // A cluster without a metrics server answers nil; one with it knows every node.
+    if let nodes = await client.usage(.nodes, namespace: nil) {
+        #expect(!nodes.isEmpty && nodes.values.allSatisfy { $0.bytes > 0 })
+        #expect(await client.usage(.pods, namespace: nil)?.isEmpty == false)
+    }
 }
 
 /// `STUDIO_KUBE_POD` is `namespace/pod/container/port` of a running pod in the `STUDIO_KUBE_LIVE` context: a
@@ -167,4 +172,45 @@ func anAPIServerTakesTheClientsCertificate() async throws {
     #expect(version["gitVersion"]?.string == "v1.31.0")
     let anonymous = try #require(try KubeConfig.parse(Data(config.replacingOccurrences(of: "client-", with: "unused-").utf8)).contexts.first)
     await #expect(throws: (any Error).self) { _ = try await KubeClient(anonymous).get("/version") }
+}
+
+@Test func usageReadsAsKubectlTopShowsIt() throws {
+    #expect(KubeUsage.quantity("250m") == 0.25)
+    #expect(KubeUsage.quantity("123456789n")! > 0.1234 && KubeUsage.quantity("123456789n")! < 0.1235)
+    #expect(KubeUsage.quantity("123Mi") == 128_974_848, "\(String(describing: KubeUsage.quantity("123Mi")))")
+    #expect(KubeUsage.quantity("1G") == 1e9)
+    #expect(KubeUsage.quantity("2") == 2)
+    #expect(KubeUsage.quantity("x") == nil)
+    let pods = try #require(JSONNode.parse(#"""
+    {"items":[{"metadata":{"name":"web","namespace":"shop"},"containers":[{"usage":{"cpu":"2000000n","memory":"10Mi"}},{"usage":{"cpu":"3m","memory":"6Mi"}}]}]}
+    """#))
+    let usage = KubeKind.usage(of: pods)
+    #expect(usage["shop/web"] == KubeUsage(millicores: 5, bytes: 16 * 1_048_576))
+    #expect(usage["shop/web"]?.cpu == "5m" && usage["shop/web"]?.memory == "16Mi")
+    let nodes = try #require(JSONNode.parse(#"{"items":[{"metadata":{"name":"n1"},"usage":{"cpu":"500m","memory":"2Gi"}}]}"#))
+    let node = try #require(JSONNode.parse(#"{"metadata":{"name":"n1","uid":"u"},"status":{"allocatable":{"cpu":"2","memory":"8Gi"}}}"#))
+    let rows = KubeKind.nodes.rows(KubeKind.nodes.rows(of: .object([.init(key: "items", value: .array([node]))])), with: KubeKind.usage(of: nodes))
+    #expect(rows[0].cells.suffix(2) == ["500m (25%)", "2Gi (25%)"])
+    #expect(KubeKind.deployments.scales && !KubeKind.daemonSets.scales && KubeKind.daemonSets.restarts && !KubeKind.pods.restarts)
+}
+
+/// `STUDIO_KUBE_CHANGE` is `namespace/deployment` in the `STUDIO_KUBE_LIVE` context: a scale,
+/// a restart and a pod delete are sent as dry runs — the API server checks them and keeps nothing.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_KUBE_CHANGE"] != nil))
+func changesAreCheckedByTheAPIServer() async throws {
+    let environment = ProcessInfo.processInfo.environment
+    let parts = environment["STUDIO_KUBE_CHANGE"]!.split(separator: "/").map(String.init)
+    let context = try #require(try await KubeConfig.load().contexts.first { $0.name == environment["STUDIO_KUBE_LIVE"] })
+    let client = try KubeClient(context)
+    let deployment = try await client.get(KubeKind.deployments.path(of: parts[1], namespace: parts[0]))
+    let replicas = deployment.at("spec", "replicas")?.int ?? 1
+    try await client.scale(.deployments, name: parts[1], namespace: parts[0], replicas: replicas + 1, dryRun: true)
+    try await client.restart(.deployments, name: parts[1], namespace: parts[0], dryRun: true)
+    let after = try await client.get(KubeKind.deployments.path(of: parts[1], namespace: parts[0]))
+    #expect(after.at("spec", "replicas")?.int == replicas)
+    #expect(after.at("metadata", "resourceVersion")?.string == deployment.at("metadata", "resourceVersion")?.string)
+    let pods = KubeKind.pods.rows(of: try await client.get(KubeKind.pods.path(namespace: parts[0])))
+    let pod = try #require(pods.first { $0.name.hasPrefix(parts[1] + "-") })
+    try await client.deletePod(pod.name, namespace: parts[0], dryRun: true)
+    #expect(try await client.get(KubeKind.pods.path(of: pod.name, namespace: parts[0])).at("metadata", "deletionTimestamp") == nil)
 }

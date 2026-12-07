@@ -22261,6 +22261,166 @@
           }
         }
       }
+    },
+    "CPU": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ЦП"
+          }
+        }
+      }
+    },
+    "Scale…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Масштабировать…"
+          }
+        }
+      }
+    },
+    "Restart…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перезапустить…"
+          }
+        }
+      }
+    },
+    "Delete Pod…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить под…"
+          }
+        }
+      }
+    },
+    "Change…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить…"
+          }
+        }
+      }
+    },
+    "Delete the pod %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить под %@?"
+          }
+        }
+      }
+    },
+    "Restart %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перезапустить %@?"
+          }
+        }
+      }
+    },
+    "Its owner, if it has one, starts another in its place; a pod nobody owns is gone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если у пода есть владелец, он запустит другой взамен; под без владельца пропадёт."
+          }
+        }
+      }
+    },
+    "Its pods are replaced one by one, as kubectl rollout restart does.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его поды заменяются по одному, как при kubectl rollout restart."
+          }
+        }
+      }
+    },
+    "The cluster refused": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кластер отказал"
+          }
+        }
+      }
+    },
+    "Scale %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Масштабировать %@"
+          }
+        }
+      }
+    },
+    "Now %lld wanted, %lld ready.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас нужно %lld, готово %lld."
+          }
+        }
+      }
+    },
+    "Replicas: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Реплик: %lld"
+          }
+        }
+      }
+    },
+    "With 0 every pod stops; it serves nothing until scaled up again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При 0 все поды остановятся, и он ничего не обслуживает, пока его снова не увеличат."
+          }
+        }
+      }
+    },
+    "Scale": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Масштабировать"
+          }
+        }
+      }
+    },
+    "%lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld из %lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

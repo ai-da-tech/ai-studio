@@ -85,14 +85,15 @@ public actor KubeClient {
         return KubeStream(task: session.webSocketTask(with: request))
     }
 
-    /// A request that changes something; only adding a debug container uses it.
-    func change(_ method: String, _ path: String, body: Data, type: String) async throws -> Data {
+    /// A request that changes something: a debug container, a scale, a restart, a pod deleted — each after the page asked.
+    func change(_ method: String, _ path: String, query: [String: String] = [:], body: Data, type: String) async throws -> Data {
         var components = URLComponents(url: context.server, resolvingAgainstBaseURL: false)!
         components.path = (components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path) + path
+        if !query.isEmpty { components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
         guard let url = components.url else { throw Failure(message: "Not an address: \(path)", status: nil) }
         var request = URLRequest(url: url)
         request.httpMethod = method
-        request.httpBody = body
+        if !body.isEmpty { request.httpBody = body }
         request.setValue(type, forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token = try await bearer() { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }

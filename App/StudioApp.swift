@@ -336,10 +336,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             env["SCHEMA_REGISTRY_ENDPOINT"] = UserDefaults.standard.string(forKey: "StudioDemoSchemaRegistry")
             configured.mcpServers.append(MCPServerConfig(name: "kafka", transport: .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "kafka"], env: env)))
         }
-        // `-StudioDemoKube context,context` gives the demo project the Kubernetes server for those contexts.
+        // `-StudioDemoKube context,context` gives the demo project the Kubernetes server for those contexts;
+        // `-StudioDemoKubeChanges YES` lets it change them (READ_ONLY_MODE=false).
         if let contexts = UserDefaults.standard.string(forKey: "StudioDemoKube") {
-            configured.mcpServers.append(MCPServerConfig(name: "kubernetes", transport: .stdio(
-                command: "k8s-mcp", args: ["stdio"], env: ["KUBE_CONTEXTS_ALLOWED": contexts])))
+            var env = ["KUBE_CONTEXTS_ALLOWED": contexts]
+            if UserDefaults.standard.bool(forKey: "StudioDemoKubeChanges") { env["READ_ONLY_MODE"] = "false" }
+            configured.mcpServers.append(MCPServerConfig(name: "kubernetes", transport: .stdio(command: "k8s-mcp", args: ["stdio"], env: env)))
         }
         // `-StudioDemoMongo mongodb://host:port` connects AI Studio's own MongoDB server to that database.
         if let address = UserDefaults.standard.string(forKey: "StudioDemoMongo") {

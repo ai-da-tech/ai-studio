@@ -360,3 +360,122 @@ struct StreamTerminalPane: NSViewRepresentable {
         DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
     }
 }
+
+/// Scale, restart and delete, for a cluster whose server allows changes (`READ_ONLY_MODE=false`); each asks first.
+struct KubeChangeMenu: View {
+    enum Asked: Identifiable {
+        case restart, delete
+        var id: Self { self }
+    }
+
+    let row: KubeRow
+    let kind: KubeKind
+    let client: KubeClient
+    /// Reads the list again once the cluster took the change.
+    let changed: () async -> Void
+    @State private var asked: Asked?
+    @State private var scaling = false
+    @State private var problem: String?
+
+    var body: some View {
+        Menu {
+            if kind.scales { Button("Scale…") { scaling = true } }
+            if kind.restarts { Button("Restart…") { asked = .restart } }
+            if kind == .pods { Button("Delete Pod…", role: .destructive) { asked = .delete } }
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Change…")
+        .accessibilityLabel("Change…")
+        .confirmationDialog(asked == .delete ? "Delete the pod \(row.name)?" : "Restart \(row.name)?",
+                            isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), presenting: asked) { asked in
+            Button(asked == .delete ? "Delete" : "Restart", role: asked == .delete ? .destructive : nil) {
+                Task { await run(asked) }
+            }
+        } message: { asked in
+            if asked == .delete {
+                Text("Its owner, if it has one, starts another in its place; a pod nobody owns is gone.")
+            } else {
+                Text("Its pods are replaced one by one, as kubectl rollout restart does.")
+            }
+        }
+        .sheet(isPresented: $scaling) {
+            KubeScaleSheet(row: row, kind: kind, client: client, changed: changed)
+        }
+        .alert("The cluster refused", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(verbatim: problem ?? "")
+        }
+    }
+
+    private func run(_ asked: Asked) async {
+        do {
+            switch asked {
+            case .restart: try await client.restart(kind, name: row.name, namespace: row.namespace ?? "")
+            case .delete: try await client.deletePod(row.name, namespace: row.namespace ?? "")
+            }
+            await changed()
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+}
+
+/// How many pods a Deployment or StatefulSet keeps, as `kubectl scale` sets it.
+private struct KubeScaleSheet: View {
+    let row: KubeRow
+    let kind: KubeKind
+    let client: KubeClient
+    let changed: () async -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var replicas = 1
+    @State private var working = false
+    @State private var problem: String?
+
+    private var current: Int { row.object.at("spec", "replicas")?.int ?? 1 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Scale \(row.name)").font(.title3.bold())
+            Text("Now \(current) wanted, \(row.object.at("status", "readyReplicas")?.int ?? 0) ready.").foregroundStyle(.secondary)
+            Stepper(value: $replicas, in: 0...100) {
+                Text("Replicas: \(replicas)").monospacedDigit()
+            }
+            if replicas == 0 {
+                Text("With 0 every pod stops; it serves nothing until scaled up again.")
+                    .font(.caption)
+                    .foregroundStyle(StudioColor.failure)
+            }
+            if let problem {
+                Text(verbatim: problem).font(.caption).foregroundStyle(StudioColor.failure)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Scale") { Task { await scale() } }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(working || replicas == current)
+            }
+        }
+        .padding(20)
+        .frame(width: 380)
+        .onAppear { replicas = current }
+    }
+
+    private func scale() async {
+        working = true
+        defer { working = false }
+        do {
+            try await client.scale(kind, name: row.name, namespace: row.namespace ?? "", replicas: replicas)
+            await changed()
+            dismiss()
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+}
