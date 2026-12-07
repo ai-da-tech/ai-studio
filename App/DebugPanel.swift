@@ -169,8 +169,23 @@ private struct DebugToolbar: View {
                         .foregroundStyle(StudioColor.waiting)
                     control("arrow.counterclockwise", "Hot Restart (⇧⌥⌘R)", key: "r", modifiers: [.command, .option, .shift]) { run.hotRestart() }
                 }
-                if run.vmServiceURI != nil, run.isLocal, run.isLive {
-                    control("wrench.and.screwdriver", "Open DevTools", key: nil) { run.openDevTools() }
+                if run.isFlutterApp || run.vmServiceURI != nil, run.isLocal, run.isLive {
+                    // Flutter's DevTools by name, its pages one click away; ready once the VM service is known.
+                    Menu {
+                        ForEach(DebugRun.DevToolsPage.allCases) { page in
+                            Button { run.openDevTools(page) } label: { Label(page.title, systemImage: page.symbol) }
+                        }
+                    } label: {
+                        Label("DevTools", systemImage: "wrench.and.screwdriver")
+                            .labelStyle(.titleAndIcon)
+                    } primaryAction: {
+                        run.openDevTools()
+                    }
+                    .menuStyle(.button)
+                    .controlSize(.small)
+                    .fixedSize()
+                    .disabled(run.vmServiceURI == nil)
+                    .help(run.vmServiceURI == nil ? "DevTools are ready once the app has started" : "Open DevTools: the Widget Inspector, or another page from the menu")
                 }
                 control("arrow.clockwise", "Restart (⇧⌘F5)", key: KeyEquivalent(Character(UnicodeScalar(NSF5FunctionKey)!)), modifiers: [.command, .shift]) { debugger.restart(run) }
                     .disabled(run.configuration == nil)

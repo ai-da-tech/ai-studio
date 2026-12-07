@@ -6,6 +6,7 @@ import Environments
 import Foundation
 import Observation
 import Running
+import SwiftUI
 
 /// A project's debugging: the configurations of its `launch.json` files, its breakpoints (kept between
 /// launches) and its debug sessions. Kept with the workspace, like runs.
@@ -480,6 +481,8 @@ final class DebugRun: Identifiable {
     /// Whether the program runs on this Mac, where DevTools can open in the browser.
     private(set) var isLocal = true
     private var devTools: Process?
+    /// Where the session's DevTools serve its pages.
+    private var devToolsPort: Int?
     /// Called when the place shown — the selected frame — changes.
     var changed: () -> Void = {}
 
@@ -741,24 +744,86 @@ final class DebugRun: Identifiable {
         }
     }
 
-    /// DevTools for the program, in the browser: `dart devtools` connected to its VM service, kept until the
-    /// session ends.
-    func openDevTools() {
+    /// DevTools' pages, as its tabs name them in the address.
+    enum DevToolsPage: String, CaseIterable, Identifiable {
+        case inspector, performance, cpuProfiler = "cpu-profiler", memory, network, logging, appSize = "app-size"
+        var id: String { rawValue }
+        var title: LocalizedStringKey {
+            switch self {
+            case .inspector: "Widget Inspector"
+            case .performance: "Performance"
+            case .cpuProfiler: "CPU Profiler"
+            case .memory: "Memory"
+            case .network: "Network"
+            case .logging: "Logging"
+            case .appSize: "App Size"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .inspector: "square.stack.3d.up"
+            case .performance: "speedometer"
+            case .cpuProfiler: "cpu"
+            case .memory: "memorychip"
+            case .network: "network"
+            case .logging: "text.alignleft"
+            case .appSize: "chart.bar"
+            }
+        }
+    }
+
+    /// One of DevTools' pages for the program, in the browser. `dart devtools` serves them, started once for the
+    /// session without a browser of its own and kept until the session ends; each page opens on its address with
+    /// the program's VM service.
+    func openDevTools(_ page: DevToolsPage = .inspector) {
         guard let vmServiceURI, isLocal else { return }
+        let open = { (port: Int) in
+            var parts = URLComponents()
+            parts.scheme = "http"
+            parts.host = "127.0.0.1"
+            parts.port = port
+            parts.path = "/" + page.rawValue
+            parts.queryItems = [URLQueryItem(name: "uri", value: vmServiceURI)]
+            if let url = parts.url { NSWorkspace.shared.open(url) }
+        }
+        if let devToolsPort, devTools?.isRunning == true { open(devToolsPort); return }
         devTools?.terminate()
         let process = Process()
         process.executableURL = URL(filePath: "/bin/zsh")
         // A login shell, so Flutter's dart is on the PATH as in Terminal.
-        process.arguments = ["-lc", "exec dart devtools \"$0\"", vmServiceURI]
-        process.standardOutput = FileHandle.nullDevice
+        process.arguments = ["-lc", "exec dart devtools --machine --no-launch-browser --port=0"]
+        let output = Pipe()
+        process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         do {
             try process.run()
             devTools = process
-            append(String(localized: "DevTools opens in the browser.") + "\n")
+            append(String(localized: "Starting DevTools…") + "\n")
         } catch {
             append(error.localizedDescription + "\n")
+            return
         }
+        // It says where it serves in a line of JSON: {"event":"server.started","params":{"port":…}}.
+        let handle = output.fileHandleForReading
+        Task {
+            guard let port = await Self.devToolsPort(from: handle) else {
+                append(String(localized: "DevTools didn’t start.") + "\n")
+                return
+            }
+            devToolsPort = port
+            open(port)
+        }
+    }
+
+    nonisolated private static func devToolsPort(from handle: FileHandle) async -> Int? {
+        do {
+            for try await line in handle.bytes.lines where line.contains("server.started") {
+                guard let data = line.data(using: .utf8),
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+                return (json["params"] as? [String: Any])?["port"] as? Int
+            }
+        } catch {}
+        return nil
     }
 
     func stop() {

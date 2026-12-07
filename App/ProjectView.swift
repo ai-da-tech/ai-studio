@@ -43,6 +43,8 @@ struct ProjectView: View {
         static func key(_ project: Project.ID) -> String { "ProjectMode.\(project.uuidString)" }
     }
     @State private var treeSelection: URL?
+    /// The project's Flutter app on this Mac, whose device the toolbar picks; nil without one.
+    @State private var flutterRoot: URL?
     @State private var showsGoToFile = false
     @State private var showsFindInFiles = false
     @State private var findQuery = ""
@@ -162,6 +164,9 @@ struct ProjectView: View {
             taskID = id
             mode = .agents
             if layout != .ide { activeTab = .tasks }
+        }
+        .task(id: fileRoots) {
+            flutterRoot = project.environment == .local ? await Self.flutterApp(in: fileRoots) : nil
         }
         .task(id: project.id) {
             try? await Task.sleep(for: .milliseconds(500))
@@ -633,6 +638,28 @@ struct ProjectView: View {
 
     private var chosenTask: ProjectTask? { taskID.flatMap(workspace.task) }
 
+    /// The first Flutter app in the folders, three levels down at most (`apps/frontend`): a pubspec.yaml that
+    /// depends on the Flutter SDK, beside a lib/main.dart.
+    nonisolated private static func flutterApp(in roots: [URL]) async -> URL? {
+        let skipped: Set<String> = ["node_modules", "build", "Pods", "ios", "android", "macos", "linux", "windows", "web"]
+        func search(_ folder: URL, depth: Int) -> URL? {
+            let pubspec = folder.appending(path: "pubspec.yaml")
+            if FileManager.default.fileExists(atPath: folder.appending(path: "lib/main.dart").path(percentEncoded: false)),
+               let text = try? String(contentsOf: pubspec, encoding: .utf8),
+               text.range(of: #"(?m)^\s+sdk:\s*flutter"#, options: .regularExpression) != nil {
+                return folder
+            }
+            guard depth > 0, let items = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return nil }
+            for item in items.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
+            where !skipped.contains(item.lastPathComponent) && (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                if let found = search(item, depth: depth - 1) { return found }
+            }
+            return nil
+        }
+        for root in roots { if let found = search(root, depth: 3) { return found } }
+        return nil
+    }
+
     /// How many files each repository has changed, by its root.
     private var changeCounts: [String: Int] {
         Dictionary(workspace.changes.repositories.map { ($0.root, $0.files.count) }, uniquingKeysWith: { first, _ in first })
@@ -747,6 +774,10 @@ struct ProjectView: View {
         .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .primaryAction) {
             HStack(spacing: 8) {
+                // Where a Flutter app runs and debugs, beside Run and Debug as in VS Code's status bar.
+                if let flutterRoot {
+                    FlutterDeviceMenu(targets: workspace.flutter, folder: flutterRoot.path(percentEncoded: false), host: files.host, localRoot: flutterRoot)
+                }
                 RunControls(runs: workspace.runs)
                 DebugControls(debugger: workspace.debugger, runs: workspace.runs)
                 ControlGroupBox {

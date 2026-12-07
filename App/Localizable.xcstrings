@@ -24351,6 +24351,106 @@
           }
         }
       }
+    },
+    "Widget Inspector": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инспектор виджетов"
+          }
+        }
+      }
+    },
+    "Performance": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Производительность"
+          }
+        }
+      }
+    },
+    "CPU Profiler": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профилировщик CPU"
+          }
+        }
+      }
+    },
+    "Logging": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Логи"
+          }
+        }
+      }
+    },
+    "App Size": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер приложения"
+          }
+        }
+      }
+    },
+    "DevTools": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DevTools"
+          }
+        }
+      }
+    },
+    "DevTools are ready once the app has started": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DevTools доступны, когда приложение запустится"
+          }
+        }
+      }
+    },
+    "Open DevTools: the Widget Inspector, or another page from the menu": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть DevTools: инспектор виджетов или другую страницу из меню"
+          }
+        }
+      }
+    },
+    "Starting DevTools…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускаю DevTools…"
+          }
+        }
+      }
+    },
+    "DevTools didn’t start.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DevTools не запустились."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
