@@ -230,8 +230,9 @@ public enum MCPCatalog {
     static let sqlServer = sql("mssql", "SQL Server", prefix: "MSSQL", port: "1433")
 
     static let clickhouse = MCPPreset(
-        id: "clickhouse", name: "ClickHouse", summary: "Databases, tables and SQL with ClickHouse’s official server; read-only unless writes are allowed.",
-        category: .databases, needs: "uv", docs: URL(string: "https://github.com/ClickHouse/mcp-clickhouse")!,
+        id: "clickhouse", name: "ClickHouse",
+        summary: "Databases, tables, plans and SQL with AI Studio’s own server — nothing to install. Queries run with ClickHouse’s readonly setting; statements that change data only when writes are allowed. The Databases page shows the tables too.",
+        category: .databases, needs: "", docs: URL(string: "https://github.com/ai-da-tech/ai-studio/blob/main/docs/ROADMAP.md")!,
         fields: [
             .init("CLICKHOUSE_HOST", "Host", placeholder: "localhost", required: true),
             .init("CLICKHOUSE_PORT", "HTTP port", placeholder: "8443 with TLS, 8123 without"),
@@ -244,12 +245,13 @@ public enum MCPCatalog {
     ) { values in
         var env = environment(values, ["CLICKHOUSE_HOST", "CLICKHOUSE_PORT", "CLICKHOUSE_USER", "CLICKHOUSE_PASSWORD", "CLICKHOUSE_DATABASE", "CLICKHOUSE_ALLOW_WRITE_ACCESS"])
         env["CLICKHOUSE_SECURE"] = values["CLICKHOUSE_SECURE"] ?? "false"
-        return .stdio(command: "uv", args: ["run", "--with", "mcp-clickhouse", "--python", "3.12", "mcp-clickhouse"], env: env)
+        return .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "sql"], env: env)
     }
 
     static let redis = MCPPreset(
-        id: "redis", name: "Redis", summary: "Keys, hashes, streams and search with Redis’s official server. For read-only, use a Redis user with read ACLs.",
-        category: .databases, needs: "uv", docs: URL(string: "https://github.com/redis/mcp-redis")!,
+        id: "redis", name: "Redis",
+        summary: "Keys, values of every type and redis-cli commands with AI Studio’s own server — nothing to install. Commands that change data only when it isn’t read-only. The Databases page shows the keys too.",
+        category: .databases, needs: "", docs: URL(string: "https://github.com/ai-da-tech/ai-studio/blob/main/docs/ROADMAP.md")!,
         fields: [
             .init("REDIS_HOST", "Host", placeholder: "127.0.0.1", default: "127.0.0.1", required: true),
             .init("REDIS_PORT", "Port", placeholder: "6379", default: "6379"),
@@ -257,10 +259,11 @@ public enum MCPCatalog {
             .init("REDIS_USERNAME", "User", placeholder: "default"),
             .init("REDIS_PWD", "Password", kind: .secret),
             .init("REDIS_SSL", "TLS", kind: .toggle(value: "true")),
+            .init("REDIS_READ_ONLY", "Read only", kind: .toggle(value: "true"), default: "true"),
         ]
     ) { values in
-        .stdio(command: "uvx", args: ["--from", "redis-mcp-server@latest", "redis-mcp-server"],
-               env: environment(values, ["REDIS_HOST", "REDIS_PORT", "REDIS_DB", "REDIS_USERNAME", "REDIS_PWD", "REDIS_SSL"]))
+        .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "redis"],
+               env: environment(values, ["REDIS_HOST", "REDIS_PORT", "REDIS_DB", "REDIS_USERNAME", "REDIS_PWD", "REDIS_SSL", "REDIS_READ_ONLY"]))
     }
 
     static let s3 = MCPPreset(
@@ -289,11 +292,25 @@ extension MCPServerConfig {
         if case .stdio(let command, _, _) = transport { command == Self.builtinCommand } else { false }
     }
 
-    /// A server once run with npx that AI Studio now has built in — MongoDB's official server and MCP Toolbox's
-    /// PostgreSQL, MySQL and SQL Server — as the built-in one, with the same settings; nil for any other.
+    /// A server once run with npx or uv that AI Studio now has built in — MongoDB's, ClickHouse's and Redis's
+    /// official servers and MCP Toolbox's PostgreSQL, MySQL and SQL Server — as the built-in one, with the same
+    /// settings; nil for any other.
     public var builtinReplacement: MCPServerConfig? {
-        guard case .stdio(let command, let args, let env) = transport, command == "npx" || command.hasSuffix("/npx") else { return nil }
+        guard case .stdio(let command, let args, let env) = transport else { return nil }
+        let program = (command as NSString).lastPathComponent
         var server = self
+        if program == "uv" || program == "uvx" {
+            if args.contains(where: { $0 == "mcp-clickhouse" || $0.hasPrefix("mcp-clickhouse@") || $0.hasPrefix("mcp-clickhouse==") }) {
+                server.transport = .stdio(command: Self.builtinCommand, args: ["mcp", "sql"], env: env)
+                return server
+            }
+            if args.contains(where: { $0 == "redis-mcp-server" || $0.hasPrefix("redis-mcp-server@") || $0.hasPrefix("redis-mcp-server==") }) {
+                server.transport = .stdio(command: Self.builtinCommand, args: ["mcp", "redis"], env: env)
+                return server
+            }
+            return nil
+        }
+        guard program == "npx" else { return nil }
         if args.contains(where: { $0 == "mongodb-mcp-server" || $0.hasPrefix("mongodb-mcp-server@") }) {
             server.transport = .stdio(command: Self.builtinCommand, args: ["mcp", "mongodb"], env: env)
             return server

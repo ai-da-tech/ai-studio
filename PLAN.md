@@ -27,8 +27,8 @@
 **Продолжить отсюда (после 2026-12-07):**
 - Node.js в AI Studio больше нет (решение пользователя 2026-12-07): все шесть баз страницы «Базы данных» — свои драйверы
   в `Databases` (Redis, ClickHouse, PostgreSQL, MySQL/MariaDB, MongoDB, SQL Server по TDS); MCP-серверы для них, Kafka
-  и GitLab встроены (`AIStudio mcp sql|mongodb|kafka|gitlab`), старые npx-настройки MongoDB и MCP Toolbox запускаются
-  как встроенные. Дальше: встроить ClickHouse и Redis (сейчас uvx), вход в удалённые MCP-серверы по OAuth (тогда
+  и GitLab встроены (`AIStudio mcp sql|mongodb|redis|kafka|gitlab`), старые npx/uv-настройки этих серверов запускаются
+  как встроенные. ClickHouse и Redis тоже встроены (`mcp sql`, `mcp redis`). Дальше: вход в удалённые MCP-серверы по OAuth (тогда
   и GitLab-сервер, настроенный через mcp-remote, можно перевести), агенты из каталога на нативных бинарниках.
 - Не проверено вживую: настоящий SQL Server 2022 (под QEMU не запускается — проверено на Azure SQL Edge 15), Redis
   по TLS, GitLab-сервер с токеном (запись), Kubernetes на lime-k2-test / lime-yc-test (нужен VPN).

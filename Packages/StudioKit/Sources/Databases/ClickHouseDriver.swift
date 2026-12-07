@@ -73,15 +73,22 @@ actor ClickHouseDriver: SQLDriver {
     }
 
     func query(_ sql: String, maxRows: Int) async throws -> SQLResult {
+        try await query(sql, maxRows: maxRows, readOnly: false)
+    }
+
+    /// `readOnly` has the server refuse anything that writes or changes the schema (`readonly=2`, which still lets
+    /// the row limit be set).
+    func query(_ sql: String, maxRows: Int, readOnly: Bool) async throws -> SQLResult {
         let started = Date.now
         let statement = SQLText.statement(sql)
+        let guarded: [String: String] = readOnly ? ["readonly": "2"] : [:]
         // Statements that answer with rows go through a format; the others are commands.
         if statement.range(of: #"^(select|with|show|describe|desc|explain|exists)\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
-            let answer = try await table(statement, settings: ["max_result_rows": String(maxRows + 1), "result_overflow_mode": "break"])
+            let answer = try await table(statement, settings: guarded.merging(["max_result_rows": String(maxRows + 1), "result_overflow_mode": "break"]) { $1 })
             return SQLResult(columns: answer.columns, rows: Array(answer.rows.prefix(maxRows)), affected: nil,
                              truncated: answer.rows.count > maxRows, elapsedMS: Self.milliseconds(since: started))
         }
-        let (_, response) = try await send(statement)
+        let (_, response) = try await send(statement, settings: guarded)
         let summary = response.value(forHTTPHeaderField: "X-ClickHouse-Summary").flatMap {
             try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
         }

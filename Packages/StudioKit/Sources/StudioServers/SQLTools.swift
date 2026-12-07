@@ -63,6 +63,7 @@ public actor SQLTools {
     static func readOnlyHow(_ engine: SQLConnection.Engine) -> String {
         switch engine {
         case .mssql: "inside a transaction that is always rolled back"
+        case .clickhouse: "with ClickHouse's readonly setting, so writes and schema changes fail"
         default: "in a read-only transaction, so writes fail"
         }
     }
@@ -128,7 +129,7 @@ public actor SQLTools {
         case .mssql: ("BEGIN TRANSACTION", "IF @@TRANCOUNT > 0 ROLLBACK")
         default: nil
         }
-        guard let around else { return try await session.query(sql, maxRows: maxRows) }
+        guard let around else { return try await session.readOnlyClickHouseQuery(sql, maxRows: maxRows) }
         _ = try await session.query(around.before, maxRows: 0)
         let result: Result<SQLResult, any Error>
         do {

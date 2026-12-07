@@ -87,3 +87,58 @@ func mongoToolsReadAndWriteInMongoshSyntax() async throws {
     await session.close()
     await tools.close()
 }
+
+/// `STUDIO_CLICKHOUSE_TOOLS_LIVE` is `host:port:user:password`; a scratch table is made and dropped.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_CLICKHOUSE_TOOLS_LIVE"] != nil))
+func clickHouseToolsQueryWithReadonly() async throws {
+    let parts = ProcessInfo.processInfo.environment["STUDIO_CLICKHOUSE_TOOLS_LIVE"]!.split(separator: ":").map(String.init)
+    let found = try #require(SQLConnection.from(environment: ["CLICKHOUSE_HOST": parts[0], "CLICKHOUSE_PORT": parts[1], "CLICKHOUSE_USER": parts[2],
+                                                              "CLICKHOUSE_PASSWORD": parts[3], "CLICKHOUSE_ALLOW_WRITE_ACCESS": "true"]))
+    let tools = SQLTools(connection: found.connection, allowsWrites: !found.readOnly)
+    let table = "ai_studio_tool_\(UUID().uuidString.prefix(6).lowercased())"
+    let made = await tools.call("sql_execute", ["sql": .string("CREATE TABLE \(table) (id UInt32, name String) ENGINE = MergeTree ORDER BY id")])
+    #expect(made.isError != true, "\(text(made))")
+    #expect(await tools.call("sql_execute", ["sql": .string("INSERT INTO \(table) VALUES (1, 'Ann')")]).isError != true)
+    #expect(text(await tools.call("sql_query", ["sql": .string("SELECT name FROM \(table)")])).contains("\"Ann\""))
+    let write = await tools.call("sql_query", ["sql": .string("INSERT INTO \(table) VALUES (2, 'Bob')")])
+    let drop = await tools.call("sql_query", ["sql": .string("DROP TABLE \(table)")])
+    #expect(write.isError == true && drop.isError == true, "\(text(write)) \(text(drop))")
+    #expect(text(await tools.call("sql_query", ["sql": .string("SELECT count() FROM \(table)")])).contains("\"1\""))
+    #expect(await tools.call("sql_execute", ["sql": .string("DROP TABLE \(table)")]).isError != true)
+    await tools.close()
+}
+
+/// `STUDIO_REDIS_TOOLS_LIVE` is `host:port[:password]`; scratch keys are made and deleted.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_REDIS_TOOLS_LIVE"] != nil))
+func redisToolsReadAlwaysAndWriteWhenAllowed() async throws {
+    let parts = ProcessInfo.processInfo.environment["STUDIO_REDIS_TOOLS_LIVE"]!.split(separator: ":").map(String.init)
+    var environment = ["REDIS_HOST": parts[0], "REDIS_PORT": parts[1]]
+    if parts.count > 2 { environment["REDIS_PWD"] = parts[2] }
+    let writable = try #require(SQLConnection.from(environment: environment))
+    #expect(!writable.readOnly)
+    environment["REDIS_READ_ONLY"] = "true"
+    let reading = try #require(SQLConnection.from(environment: environment))
+    #expect(reading.readOnly)
+    let prefix = "ai-studio-tool-\(UUID().uuidString.prefix(6).lowercased())"
+    let tools = RedisTools(connection: writable.connection, allowsWrites: true)
+    #expect(text(await tools.call("redis_execute", ["command": .string("HSET \(prefix):user name Ann city \"Нижний Новгород\"")])) == "(integer) 2")
+    #expect(await tools.call("redis_execute", ["command": .string("RPUSH \(prefix):list a b c")]).isError != true)
+    let value = text(await tools.call("redis_get", ["key": .string("\(prefix):user")]))
+    #expect(value.contains("\"type\" : \"hash\"") && value.contains("Нижний Новгород"), "\(value)")
+    let scan = text(await tools.call("redis_scan", ["pattern": .string("\(prefix):*"), "count": 1000]))
+    #expect(scan.contains("\(prefix):list") && scan.contains("\(prefix):user"), "\(scan)")
+    #expect(text(await tools.call("redis_command", ["command": .string("LRANGE \(prefix):list 0 -1")])) == "1) \"a\"\n2) \"b\"\n3) \"c\"")
+    #expect(await tools.call("redis_command", ["command": .string("DEL \(prefix):list")]).isError == true)
+    #expect(text(await tools.call("redis_info", [:])).contains("\"version\""))
+    await tools.close()
+
+    let readOnly = RedisTools(connection: reading.connection, allowsWrites: false)
+    #expect(!readOnly.tools.contains { $0.name == "redis_execute" })
+    let refused = await readOnly.call("redis_command", ["command": .string("FLUSHDB")])
+    #expect(refused.isError == true && text(refused).contains("read-only"))
+    await readOnly.close()
+
+    let cleanup = RedisTools(connection: writable.connection, allowsWrites: true)
+    _ = await cleanup.call("redis_execute", ["command": .string("DEL \(prefix):user \(prefix):list")])
+    await cleanup.close()
+}

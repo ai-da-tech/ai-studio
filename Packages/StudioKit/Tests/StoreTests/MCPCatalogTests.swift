@@ -60,7 +60,7 @@ private func preset(_ id: String) throws -> MCPPreset {
     guard case .stdio(let command, _, let env) = try preset("clickhouse").server(named: "ch", values: ["CLICKHOUSE_HOST": "ch.local"]).transport else {
         Issue.record("ClickHouse runs over stdio"); return
     }
-    #expect(command == "uv")
+    #expect(command == MCPServerConfig.builtinCommand)
     #expect(env["CLICKHOUSE_SECURE"] == "true")
     #expect(env["CLICKHOUSE_ALLOW_WRITE_ACCESS"] == nil)
 }
@@ -100,4 +100,10 @@ private func preset(_ id: String) throws -> MCPPreset {
     #expect(mongo.resolvingBuiltin(executable: "/A/AIStudio").transport == .stdio(command: "/A/AIStudio", args: ["mcp", "mongodb"], env: ["MDB_MCP_CONNECTION_STRING": "x"]))
     let bigquery = MCPServerConfig(name: "bq", transport: .stdio(command: "npx", args: ["-y", "@toolbox-sdk/server", "--prebuilt=bigquery"], env: [:]))
     #expect(bigquery.builtinReplacement == nil)
+    let clickhouse = MCPServerConfig(name: "ch", transport: .stdio(command: "uv", args: ["run", "--with", "mcp-clickhouse", "--python", "3.12", "mcp-clickhouse"], env: ["CLICKHOUSE_HOST": "h"]))
+    #expect(clickhouse.builtinReplacement?.transport == .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "sql"], env: ["CLICKHOUSE_HOST": "h"]))
+    let redis = MCPServerConfig(name: "r", transport: .stdio(command: "/opt/homebrew/bin/uvx", args: ["--from", "redis-mcp-server@latest", "redis-mcp-server"], env: [:]))
+    #expect(redis.builtinReplacement?.transport == .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "redis"], env: [:]))
+    let rabbit = MCPServerConfig(name: "q", transport: .stdio(command: "uvx", args: ["amq-mcp-server-rabbitmq@latest"], env: [:]))
+    #expect(rabbit.builtinReplacement == nil)
 }

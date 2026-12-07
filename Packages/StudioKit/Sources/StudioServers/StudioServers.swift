@@ -3,14 +3,14 @@ import Foundation
 import Kafka
 import MCP
 
-/// The MCP servers built into AI Studio, served on stdin and stdout: `AIStudio mcp kafka`, `mcp sql`, `mcp mongodb`, `mcp gitlab`.
+/// The MCP servers built into AI Studio, served on stdin and stdout: `AIStudio mcp kafka`, `mcp sql`, `mcp mongodb`, `mcp redis`, `mcp gitlab`.
 public enum StudioServers {
     public static func run(_ arguments: [String], environment: [String: String] = ProcessInfo.processInfo.environment) async -> Int32 {
         func fail(_ message: String) -> Int32 {
             FileHandle.standardError.write(Data((message + "\n").utf8))
             return 2
         }
-        guard let kind = arguments.first else { return fail("Which server? kafka, sql, mongodb or gitlab") }
+        guard let kind = arguments.first else { return fail("Which server? kafka, sql, mongodb, redis or gitlab") }
         switch kind {
         case "kafka":
             guard let connection = KafkaConnection.from(environment: environment, arguments: Array(arguments.dropFirst())) else {
@@ -21,8 +21,8 @@ public enum StudioServers {
             return await serve("kafka", instructions: "Kafka through AI Studio: topics, messages, consumer groups and lag. Reading never commits offsets.",
                                tools: tools.tools) { await tools.call($0, $1) }
         case "sql":
-            guard let found = SQLConnection.from(environment: environment), found.connection.engine != .redis, found.connection.engine != .clickhouse else {
-                return fail("Set POSTGRES_HOST, MYSQL_HOST or MSSQL_HOST, with _PORT, _DATABASE, _USER and _PASSWORD.")
+            guard let found = SQLConnection.from(environment: environment), found.connection.engine != .redis else {
+                return fail("Set POSTGRES_HOST, MYSQL_HOST, MSSQL_HOST or CLICKHOUSE_HOST, with _PORT, _DATABASE, _USER and _PASSWORD.")
             }
             let tools = SQLTools(connection: found.connection, allowsWrites: !found.readOnly)
             let engine = found.connection.engine.title
@@ -35,6 +35,13 @@ public enum StudioServers {
             let readOnly = environment["MDB_MCP_READ_ONLY"]?.lowercased() == "true"
             let tools = MongoTools(uri: uri, readOnly: readOnly)
             let result = await serve("mongodb", instructions: "MongoDB through AI Studio: databases, collections, schema, find, aggregate, indexes and explain\(readOnly ? "" : ", and inserts, updates and deletes"). Filters, pipelines and documents are written as in mongosh.",
+                                     tools: tools.tools) { await tools.call($0, $1) }
+            await tools.close()
+            return result
+        case "redis":
+            guard let found = SQLConnection.from(environment: environment), found.connection.engine == .redis else { return fail("Set REDIS_HOST.") }
+            let tools = RedisTools(connection: found.connection, allowsWrites: !found.readOnly)
+            let result = await serve("redis", instructions: "Redis through AI Studio: keys by pattern, values of any type, and commands as in redis-cli\(found.readOnly ? " that only read" : "").",
                                      tools: tools.tools) { await tools.call($0, $1) }
             await tools.close()
             return result

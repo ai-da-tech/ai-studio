@@ -157,6 +157,12 @@ public actor SQLSession {
         try await connected().query(sql, maxRows: maxRows)
     }
 
+    /// ClickHouse refusing writes for this statement alone; other engines are kept read-only by their transactions.
+    public func readOnlyClickHouseQuery(_ sql: String, maxRows: Int) async throws -> SQLResult {
+        guard let driver = try connected() as? ClickHouseDriver else { throw SQLFailure("Not ClickHouse.") }
+        return try await driver.query(sql, maxRows: maxRows, readOnly: true)
+    }
+
     /// A page of a table's rows, with how many match the filter.
     public func rows(_ schema: String, _ table: String, _ page: Page) async throws -> SQLResult {
         let driver = try connected()
@@ -190,7 +196,7 @@ extension SQLConnection {
         }
         if !value("REDIS_HOST").isEmpty {
             return (SQLConnection(engine: .redis, host: value("REDIS_HOST"), port: Int(value("REDIS_PORT")), database: value("REDIS_DB"),
-                                  user: value("REDIS_USERNAME"), password: value("REDIS_PWD"), ssl: on("REDIS_SSL")), false)
+                                  user: value("REDIS_USERNAME"), password: value("REDIS_PWD"), ssl: on("REDIS_SSL")), on("REDIS_READ_ONLY"))
         }
         return nil
     }

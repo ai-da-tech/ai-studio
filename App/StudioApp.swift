@@ -307,13 +307,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let address = UserDefaults.standard.string(forKey: "StudioDemoClickHouse"), let url = URLComponents(string: address) {
             configured.mcpServers.append(MCPServerConfig(name: "clickhouse", transport: .stdio(
-                command: "uv", args: ["run", "--with", "mcp-clickhouse", "--python", "3.12", "mcp-clickhouse"],
+                command: MCPServerConfig.builtinCommand, args: ["mcp", "sql"],
                 env: ["CLICKHOUSE_HOST": url.host ?? "127.0.0.1", "CLICKHOUSE_PORT": String(url.port ?? 8123), "CLICKHOUSE_DATABASE": String(url.path.dropFirst()),
                       "CLICKHOUSE_USER": url.user ?? "default", "CLICKHOUSE_PASSWORD": url.password ?? "", "CLICKHOUSE_SECURE": url.scheme == "https" ? "true" : "false"])))
         }
         if let address = UserDefaults.standard.string(forKey: "StudioDemoRedis"), let url = URLComponents(string: address) {
             configured.mcpServers.append(MCPServerConfig(name: "redis", transport: .stdio(
-                command: "uvx", args: ["--from", "redis-mcp-server@latest", "redis-mcp-server"],
+                command: MCPServerConfig.builtinCommand, args: ["mcp", "redis"],
                 env: ["REDIS_HOST": url.host ?? "127.0.0.1", "REDIS_PORT": String(url.port ?? 6379)])))
         }
         // `-StudioDemoS3 http://key:secret@host:port` gives it AWS's API server for an S3 there.
