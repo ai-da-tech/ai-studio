@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// AI Studio's mark inside the app: the halo of the app icon — a ring in ink, the brand's spark inside
@@ -34,10 +35,9 @@ public struct HaloMark: View {
                 } else if reduceMotion {
                     moon(u, turn: 0)
                 } else {
-                    TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
-                        // Starts from the right, where the moon rests.
-                        moon(u, turn: (0.25 + context.date.timeIntervalSinceReferenceDate / 2.4).truncatingRemainder(dividingBy: 1))
-                    }
+                    // Starts from the right, where the moon rests, and turns with one repeating rotation — not a
+                    // view rebuilt each frame, which kept the window (and the glass under it) redrawing.
+                    OrbitingMoon(u: u, ink: ink)
                 }
             }
             .frame(width: 24 * u, height: 24 * u)
@@ -53,5 +53,73 @@ public struct HaloMark: View {
             .fill(ink)
             .frame(width: 3.6 * u, height: 3.6 * u)
             .offset(x: 8.5 * u * sin(angle), y: -8.5 * u * cos(angle))
+    }
+}
+
+/// The thinking moon: placed at rest on the right, its layer turned by Core Animation once every 2.4 seconds — the
+/// render server turns it, so the app doesn't redraw anything per frame (a SwiftUI animation or a TimelineView did,
+/// with the glass under it, about a tenth of a core while agents ran).
+private struct OrbitingMoon: NSViewRepresentable {
+    let u: CGFloat
+    let ink: Color
+
+    func makeNSView(context: Context) -> OrbitView { OrbitView() }
+
+    func updateNSView(_ view: OrbitView, context: Context) {
+        view.u = u
+        view.ink = NSColor(ink)
+        view.needsLayout = true
+    }
+
+    final class OrbitView: NSView {
+        var u: CGFloat = 1
+        var ink = NSColor.labelColor
+        private let orbit = CALayer()
+        private let moon = CALayer()
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            layer?.addSublayer(orbit)
+            orbit.addSublayer(moon)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("not used") }
+
+        override func layout() {
+            super.layout()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            orbit.bounds = bounds
+            orbit.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            let size = 3.6 * u
+            moon.bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            moon.cornerRadius = size / 2
+            moon.position = CGPoint(x: bounds.midX + 8.5 * u, y: bounds.midY)
+            effectiveAppearance.performAsCurrentDrawingAppearance { moon.backgroundColor = ink.cgColor }
+            CATransaction.commit()
+            if orbit.animation(forKey: "orbit") == nil, window != nil { spin() }
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { spin() } else { orbit.removeAnimation(forKey: "orbit") }
+        }
+
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            needsLayout = true
+        }
+
+        /// Clockwise on screen: AppKit's layers turn counter-clockwise for positive angles.
+        private func spin() {
+            let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+            turn.fromValue = 0
+            turn.toValue = -2 * Double.pi
+            turn.duration = 2.4
+            turn.repeatCount = .infinity
+            orbit.add(turn, forKey: "orbit")
+        }
     }
 }
