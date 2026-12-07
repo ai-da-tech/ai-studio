@@ -111,8 +111,46 @@ public struct DockerContainer: Identifiable, Hashable, Sendable {
     public let service: String?
     /// Published ports: "8080→80/tcp".
     public let ports: [String]
+    public var created = Date(timeIntervalSince1970: 0)
+    /// The command it runs, as `docker ps` shows it.
+    public var command = ""
 
     public var isRunning: Bool { state == "running" }
+
+    /// The published ports on this Mac, as numbers to open in a browser.
+    public var publishedPorts: [Int] {
+        ports.compactMap { port in port.contains("→") ? port.split(separator: "→").first.flatMap { Int($0) } : nil }
+    }
+}
+
+/// What `docker inspect` adds to a listed container: how it was made and what it is attached to.
+public struct DockerContainerDetails: Sendable, Equatable {
+    public struct Mount: Sendable, Equatable, Hashable {
+        public let kind: String
+        public let source: String
+        public let destination: String
+        public let readOnly: Bool
+    }
+
+    public struct Network: Sendable, Equatable, Hashable {
+        public let name: String
+        public let address: String
+    }
+
+    public var started: Date?
+    public var finished: Date?
+    public var exitCode: Int?
+    public var health: String?
+    public var restartPolicy: String?
+    public var restarts = 0
+    public var workingDirectory: String?
+    public var entrypoint: [String] = []
+    public var command: [String] = []
+    /// The environment's variable names; their values may be secrets and aren't kept.
+    public var environment: [String] = []
+    public var mounts: [Mount] = []
+    public var networks: [Network] = []
+    public var platform: String?
 }
 
 public struct DockerImage: Identifiable, Hashable, Sendable {
@@ -174,7 +212,48 @@ public struct DockerAPI: Sendable {
         }
         return DockerContainer(id: id, name: name, image: object["Image"] as? String ?? "", state: object["State"] as? String ?? "",
                                status: object["Status"] as? String ?? "", project: labels["com.docker.compose.project"],
-                               service: labels["com.docker.compose.service"], ports: Array(Set(ports)).sorted())
+                               service: labels["com.docker.compose.service"], ports: Array(Set(ports)).sorted(),
+                               created: Date(timeIntervalSince1970: (object["Created"] as? Double) ?? 0),
+                               command: object["Command"] as? String ?? "")
+    }
+
+    /// The container as `docker inspect` shows it.
+    public func inspect(_ id: String) async throws -> DockerContainerDetails {
+        guard let object = try await json("GET", "/containers/\(Self.escaped(id))/json") as? [String: Any] else { throw EngineError("Docker's answer isn't an object.") }
+        return Self.details(object)
+    }
+
+    static func details(_ object: [String: Any]) -> DockerContainerDetails {
+        func date(_ text: Any?) -> Date? {
+            guard let text = text as? String, !text.hasPrefix("0001-") else { return nil }
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            // Docker writes nanoseconds; the formatter reads up to milliseconds.
+            let trimmed = text.replacingOccurrences(of: #"(\.\d{3})\d+"#, with: "$1", options: .regularExpression)
+            return formatter.date(from: trimmed) ?? ISO8601DateFormatter().date(from: trimmed)
+        }
+        let state = object["State"] as? [String: Any] ?? [:]
+        let config = object["Config"] as? [String: Any] ?? [:]
+        let host = object["HostConfig"] as? [String: Any] ?? [:]
+        var details = DockerContainerDetails()
+        details.started = date(state["StartedAt"])
+        details.finished = (state["Running"] as? Bool) == true ? nil : date(state["FinishedAt"])
+        details.exitCode = (state["Running"] as? Bool) == true ? nil : state["ExitCode"] as? Int
+        details.health = (state["Health"] as? [String: Any])?["Status"] as? String
+        if let policy = (host["RestartPolicy"] as? [String: Any])?["Name"] as? String, !policy.isEmpty, policy != "no" { details.restartPolicy = policy }
+        details.restarts = object["RestartCount"] as? Int ?? 0
+        if let directory = config["WorkingDir"] as? String, !directory.isEmpty { details.workingDirectory = directory }
+        details.entrypoint = config["Entrypoint"] as? [String] ?? []
+        details.command = config["Cmd"] as? [String] ?? []
+        details.environment = (config["Env"] as? [String] ?? []).map { String($0.split(separator: "=", maxSplits: 1).first ?? "") }.filter { !$0.isEmpty }
+        details.mounts = (object["Mounts"] as? [[String: Any]] ?? []).map {
+            DockerContainerDetails.Mount(kind: $0["Type"] as? String ?? "", source: ($0["Name"] as? String) ?? ($0["Source"] as? String) ?? "",
+                                         destination: $0["Destination"] as? String ?? "", readOnly: ($0["RW"] as? Bool) == false)
+        }
+        let networks = (object["NetworkSettings"] as? [String: Any])?["Networks"] as? [String: [String: Any]] ?? [:]
+        details.networks = networks.keys.sorted().map { DockerContainerDetails.Network(name: $0, address: networks[$0]?["IPAddress"] as? String ?? "") }
+        details.platform = object["Platform"] as? String
+        return details
     }
 
     public func images() async throws -> [DockerImage] {

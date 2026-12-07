@@ -144,8 +144,14 @@ struct ChatView<History: View>: View {
                         .foregroundStyle(StudioColor.waiting)
                         .lineLimit(2)
                 } else {
-                    Text("Fn — dictate · ⌘↩ — send")
-                        .foregroundStyle(.tertiary)
+                    // Only where there is room for it on one line; a narrow chat drops it.
+                    ViewThatFits(in: .horizontal) {
+                        Text("Fn — dictate · ⌘↩ — send")
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .fixedSize()
+                        Color.clear.frame(width: 0, height: 0)
+                    }
                 }
             }
             .font(.caption)
@@ -363,9 +369,13 @@ private struct AllowAllToggle: View {
             // Turned on while the agent waits: what it asked for is allowed too, unless it costs money.
             if !isOn, let approval = session.approval, !approval.spec.name.hasPrefix("ask_agent.@") { session.resolve(.once) }
         } label: {
-            HStack(spacing: 4) {
+            // The words where they fit on one line, the shield alone where they don't.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    Image(systemName: isOn ? "exclamationmark.shield.fill" : "checkmark.shield")
+                    Text(isOn ? "Everything allowed" : "Asks before acting").lineLimit(1).fixedSize()
+                }
                 Image(systemName: isOn ? "exclamationmark.shield.fill" : "checkmark.shield")
-                Text(isOn ? "Everything allowed" : "Asks before acting")
             }
             .font(.caption.weight(isOn ? .semibold : .regular))
             .foregroundStyle(isOn ? StudioColor.waiting : .secondary)

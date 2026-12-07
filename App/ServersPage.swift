@@ -13,6 +13,8 @@ struct ServerEntry: Hashable, Identifiable {
     let login: SSHLogin?
     /// The project it comes from, if any.
     let project: String?
+    /// Where it goes, as user@address:port, when that says more than its name.
+    var detail: String?
     var id: String { name }
 }
 
@@ -25,13 +27,22 @@ final class ServersModel {
 
     func servers(projects: [Project]) -> [ServerEntry] {
         var found: [ServerEntry] = []
+        let config = ProjectSetupCatalog.sshHostDetails()
+        func detail(_ host: String, user: String?, port: Int?) -> String? {
+            let known = config[host]
+            let address = known?.address ?? host
+            let user = user ?? known?.user
+            let port = port ?? known?.port
+            let text = (user.map { "\($0)@" } ?? "") + address + (port.map { ":\($0)" } ?? "")
+            return text == host ? nil : text
+        }
         for project in projects {
             if case .ssh(let host, let login) = project.environment, !found.contains(where: { $0.name == host }) {
-                found.append(ServerEntry(name: host, login: login, project: project.name))
+                found.append(ServerEntry(name: host, login: login, project: project.name, detail: detail(host, user: login?.user, port: login?.port)))
             }
         }
         for host in ProjectSetupCatalog.sshHosts() where !found.contains(where: { $0.name == host }) {
-            found.append(ServerEntry(name: host, login: nil, project: nil))
+            found.append(ServerEntry(name: host, login: nil, project: nil, detail: detail(host, user: nil, port: nil)))
         }
         #if DEBUG
         // `-StudioServer local` lists this Mac too, for screenshots without reaching any server.
@@ -41,6 +52,9 @@ final class ServersModel {
         #endif
         return found
     }
+
+    /// Whether AI Studio has reached this server since the page opened.
+    func isOpen(_ name: String) -> Bool { browsers[name]?.home != nil }
 
     func browser(_ entry: ServerEntry) -> ServerBrowser {
         if let browser = browsers[entry.name], browser.entry == entry { return browser }
@@ -205,40 +219,81 @@ struct ServersPage: View {
     let projects: ProjectList
     @State private var model = ServersModel()
 
+    private func row(_ server: ServerEntry) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text(verbatim: server.name).lineLimit(1)
+                    if model.isOpen(server.name) {
+                        Circle().fill(StudioColor.success).frame(width: 6, height: 6).help("Connected")
+                    }
+                }
+                if let line = [server.project, server.detail].compactMap({ $0 }).joined(separator: " · ").nilIfEmpty {
+                    Text(verbatim: line).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
+            }
+        } icon: {
+            Image(systemName: server.name == ServerBrowser.thisMac ? "laptopcomputer" : "server.rack")
+        }
+        .tag(server.name)
+        .contextMenu {
+            Button("Copy Address") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(server.detail ?? server.name, forType: .string)
+            }
+        }
+    }
+
     var body: some View {
         let servers = model.servers(projects: projects.projects)
         HSplitView {
-            List(selection: $model.selection) {
-                ForEach(servers) { server in
-                    Label {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(verbatim: server.name)
-                            if let project = server.project {
-                                Text(verbatim: project).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    } icon: {
-                        Image(systemName: server.name == ServerBrowser.thisMac ? "laptopcomputer" : "server.rack")
+            VStack(spacing: 0) {
+                List(selection: $model.selection) {
+                    let fromProjects = servers.filter { $0.project != nil }
+                    let fromConfig = servers.filter { $0.project == nil }
+                    if !fromProjects.isEmpty {
+                        Section("Projects") { ForEach(fromProjects) { row($0) } }
                     }
-                    .tag(server.name)
+                    if !fromConfig.isEmpty {
+                        Section("SSH config") { ForEach(fromConfig) { row($0) } }
+                    }
                 }
-            }
-            .innerSidebar()
-            .overlay {
-                if servers.isEmpty {
-                    note("No servers yet: hosts of ~/.ssh/config and projects on SSH hosts show here.")
-                        .multilineTextAlignment(.center)
-                        .padding()
+                .innerSidebar()
+                .overlay {
+                    if servers.isEmpty {
+                        note("No servers yet: hosts of ~/.ssh/config and projects on SSH hosts show here.")
+                            .multilineTextAlignment(.center)
+                            .padding()
+                    }
                 }
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                HStack {
+                    Button {
+                        NSWorkspace.shared.open(URL.homeDirectory.appending(path: ".ssh/config"))
+                    } label: {
+                        Label("Edit SSH Config", systemImage: "square.and.pencil")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Open ~/.ssh/config: its hosts show here")
+                    Spacer()
+                }
+                .controlSize(.small)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(StudioColor.pane)
             }
-            .frame(minWidth: 180, idealWidth: 220, maxWidth: 320)
+            .frame(minWidth: 200, idealWidth: 230, maxWidth: 300)
             Group {
                 if let name = model.selection, let server = servers.first(where: { $0.name == name }) {
                     ServerView(browser: model.browser(server))
                         .id(name)
                 } else {
-                    note("Choose a server on the left. AI Studio connects to it only then, with ssh and your keys.")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ContentUnavailableView {
+                        Label("Choose a Server", systemImage: "server.rack")
+                    } description: {
+                        Text("Its files and processes open here. AI Studio connects only to the server you choose, with ssh and your keys.")
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
@@ -570,4 +625,8 @@ private struct ServerProcessesView: View {
         }
         return found.sorted(using: order)
     }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

@@ -217,3 +217,23 @@ func notRepositoryAddresses(text: String) {
     #expect(remote.repositories.map(\.source) == [.repository(url: "https://github.com/x/remote")])
     #expect(remote.repositories.map(\.path) == ["~/src/remote"])
 }
+
+@Test func sshHostDetailsSayWhereEachHostGoes() {
+    let config = """
+    # comment
+    Host build-mac gpu-box
+        HostName 10.0.0.5
+        User ci
+    Host *.internal
+        User nobody
+    Host db
+      HostName=db.example.com
+      Port 2222
+    Match host x
+      User skipped
+    """
+    let details = ProjectSetupCatalog.sshHostDetails(config: config)
+    #expect(details["gpu-box"]?.address == "10.0.0.5" && details["gpu-box"]?.user == "ci" && details["gpu-box"]?.port == nil)
+    #expect(details["db"]?.address == "db.example.com" && details["db"]?.port == 2222 && details["db"]?.user == nil)
+    #expect(details["*.internal"] == nil)
+}

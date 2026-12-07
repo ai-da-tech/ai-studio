@@ -23381,6 +23381,366 @@
           }
         }
       }
+    },
+    "%@ — Terminal’s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — как в Терминале"
+          }
+        }
+      }
+    },
+    "The Docker Engine shown; Terminal’s is the one the docker command uses": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Какой Docker Engine показан; «как в Терминале» — тот, с которым работает команда docker"
+          }
+        }
+      }
+    },
+    "AI Studio’s Docker Engine: resources, start and stop": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Engine AI Studio: ресурсы, запуск и остановка"
+          }
+        }
+      }
+    },
+    "Not reachable": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недоступен"
+          }
+        }
+      }
+    },
+    "Docker %@ · %lld of %lld running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker %1$@ · запущено %2$lld из %3$lld"
+          }
+        }
+      }
+    },
+    "Docker %@ · %lld images": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker %1$@ · образов: %2$lld"
+          }
+        }
+      }
+    },
+    "Docker %@ · %lld volumes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker %1$@ · томов: %2$lld"
+          }
+        }
+      }
+    },
+    "AI Studio’s Docker Engine isn’t set up yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Engine AI Studio ещё не настроен."
+          }
+        }
+      }
+    },
+    "AI Studio’s Docker Engine is stopped.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Engine AI Studio остановлен."
+          }
+        }
+      }
+    },
+    "Working…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполняется…"
+          }
+        }
+      }
+    },
+    "Open localhost:%lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть localhost:%lld"
+          }
+        }
+      }
+    },
+    "Compose project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект compose"
+          }
+        }
+      }
+    },
+    "Driver": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Драйвер"
+          }
+        }
+      }
+    },
+    "untagged": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "без тега"
+          }
+        }
+      }
+    },
+    "No images.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Образов нет."
+          }
+        }
+      }
+    },
+    "No volumes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Томов нет."
+          }
+        }
+      }
+    },
+    "%@ isn’t answering: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ не отвечает: %2$@"
+          }
+        }
+      }
+    },
+    "The image is deleted from this engine; containers made from it must be removed first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Образ удаляется из этого движка; контейнеры из него нужно удалить раньше."
+          }
+        }
+      }
+    },
+    "The volume and everything in it are deleted.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Том удаляется вместе со всем содержимым."
+          }
+        }
+      }
+    },
+    "Info": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сведения"
+          }
+        }
+      }
+    },
+    "Health": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здоровье"
+          }
+        }
+      }
+    },
+    "Exit code": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код выхода"
+          }
+        }
+      }
+    },
+    "Made from": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из чего"
+          }
+        }
+      }
+    },
+    "Working folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рабочая папка"
+          }
+        }
+      }
+    },
+    "Platform": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Платформа"
+          }
+        }
+      }
+    },
+    "read-only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "только чтение"
+          }
+        }
+      }
+    },
+    "Names only: the values may be secrets.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только имена: значения могут быть секретами."
+          }
+        }
+      }
+    },
+    "Copy the output": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать вывод"
+          }
+        }
+      }
+    },
+    "Remove the container": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить контейнер"
+          }
+        }
+      }
+    },
+    "Open Shell": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть оболочку"
+          }
+        }
+      }
+    },
+    "SSH config": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конфигурация SSH"
+          }
+        }
+      }
+    },
+    "Edit SSH Config": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить конфигурацию SSH"
+          }
+        }
+      }
+    },
+    "Open ~/.ssh/config: its hosts show here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть ~/.ssh/config: его хосты показаны здесь"
+          }
+        }
+      }
+    },
+    "Choose a Server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите сервер"
+          }
+        }
+      }
+    },
+    "Its files and processes open here. AI Studio connects only to the server you choose, with ssh and your keys.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь откроются его файлы и процессы. AI Studio подключается только к выбранному серверу, через ssh и ваши ключи."
+          }
+        }
+      }
+    },
+    "Copy Address": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать адрес"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
