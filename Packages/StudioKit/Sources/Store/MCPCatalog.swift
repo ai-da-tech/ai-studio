@@ -90,6 +90,25 @@ public enum MCPCatalog {
         .http(url: "https://api.githubcopilot.com/mcp/", headers: ["Authorization": "Bearer \(values["token"] ?? "")"])
     }
 
+    /// GitHub's hosted server with the token AI Studio keeps for GitHub (Settings → Task Sources), by reference:
+    /// added by itself to a project whose repository is on GitHub.
+    public static func gitHubServer(tokenAccount: String) -> MCPServerConfig {
+        MCPServerConfig(name: "github", transport: .http(url: "https://api.githubcopilot.com/mcp/", headers: ["Authorization": "Bearer keychain:\(tokenAccount)"]))
+    }
+
+    /// Whether a server is GitHub's hosted one, however it was named.
+    public static func isGitHubServer(_ server: MCPServerConfig) -> Bool {
+        switch server.transport {
+        case .http(let url, _), .sse(let url, _): url.contains("api.githubcopilot.com")
+        case .stdio(let command, let args, _): (([command] + args).joined(separator: " ")).contains("github-mcp-server")
+        }
+    }
+
+    /// Whether `git remote -v` names a repository on GitHub.
+    public static func remotesAreOnGitHub(_ output: String) -> Bool {
+        output.split(separator: "\n").contains { line in line.contains("github.com:") || line.contains("github.com/") }
+    }
+
     static let figma = MCPPreset(
         id: "figma", name: "Figma",
         summary: "Frames, components, variables and code for them, from the Figma desktop app's own MCP server over HTTP. Turn it on in Figma: the MCP server section of the right sidebar → Enable desktop MCP server; it needs a Dev or Full seat, and Figma open while agents use it.",

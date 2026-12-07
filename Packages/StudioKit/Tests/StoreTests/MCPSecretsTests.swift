@@ -87,3 +87,21 @@ private let github = MCPServerConfig(name: "github", transport: .http(url: "http
     let server = MCPServerConfig(name: "db", transport: .stdio(command: "x", args: [], env: ["POSTGRES_PASSWORD": "keychain:mcp.gone"]))
     #expect(throws: MCPSecrets.MissingSecret.self) { try MCPSecrets.resolve(server, from: MemoryVault()) }
 }
+
+/// GitHub's server added by itself refers to AI Studio's own GitHub token after its scheme; resolving fills it in,
+/// and removing the server doesn't count that token as the server's to delete.
+@Test func theGitHubServerUsesAIStudiosTokenWithoutOwningIt() throws {
+    let vault = MemoryVault()
+    try vault.save("ghp_mine", as: "github-token")
+    let server = MCPCatalog.gitHubServer(tokenAccount: "github-token")
+    #expect(MCPCatalog.isGitHubServer(server))
+    let resolved = try MCPSecrets.resolve(server, from: vault)
+    guard case .http(_, let headers) = resolved.transport else { Issue.record("not http"); return }
+    #expect(headers["Authorization"] == "Bearer ghp_mine")
+    // Storing it again leaves the reference as it is.
+    let stored = try MCPSecrets.store(server, of: UUID(), in: vault)
+    #expect(stored == server)
+    #expect(MCPCatalog.remotesAreOnGitHub("origin\tgit@github.com:rtmo0/t.project.git (fetch)\n"))
+    #expect(MCPCatalog.remotesAreOnGitHub("origin\thttps://github.com/a/b (push)\n"))
+    #expect(!MCPCatalog.remotesAreOnGitHub("origin\tgit@gitlab.com:a/b.git (fetch)\n"))
+}

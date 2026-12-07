@@ -28,8 +28,9 @@ public enum MCPSecrets {
         return userInfo.index(after: colon) < userInfo.endIndex
     }
 
+    /// A reference, whole (`keychain:<account>`) or after a scheme (`Bearer keychain:<account>`).
     public static func isReference(_ value: String) -> Bool {
-        value.hasPrefix(prefix)
+        value.hasPrefix(prefix) || value.hasPrefix("Bearer " + prefix)
     }
 
     /// The server with each secret value saved in `vault` under the project and the server, and replaced by
@@ -60,10 +61,10 @@ public enum MCPSecrets {
     public static func resolve(_ server: MCPServerConfig, from vault: any SecretVault) throws -> MCPServerConfig {
         func fill(_ values: [String: String]) throws -> [String: String] {
             try values.mapValues { value in
-                guard isReference(value) else { return value }
-                let account = String(value.dropFirst(prefix.count))
+                guard isReference(value), let marker = value.range(of: prefix) else { return value }
+                let account = String(value[marker.upperBound...])
                 guard let secret = try vault.read(account) else { throw MissingSecret(account: account) }
-                return secret
+                return String(value[..<marker.lowerBound]) + secret
             }
         }
         var server = server
@@ -81,7 +82,13 @@ public enum MCPSecrets {
         case .stdio(_, _, let env): Array(env.values)
         case .http(_, let headers), .sse(_, let headers): Array(headers.values)
         }
-        return Set(values.filter(isReference).map { String($0.dropFirst(prefix.count)) })
+        // Only the project's own: a reference to a secret AI Studio keeps for itself (its GitHub token) isn't
+        // the server's to delete.
+        return Set(values.compactMap { value in
+            guard isReference(value), let marker = value.range(of: prefix) else { return nil }
+            let account = String(value[marker.upperBound...])
+            return account.hasPrefix("mcp.") ? account : nil
+        })
     }
 
     public struct MissingSecret: LocalizedError {

@@ -9,6 +9,7 @@ import LanguageServers
 import Store
 import StudioArt
 import SwiftUI
+import TaskSources
 
 /// A project's page, laid out like Orca: the task chosen in the sidebar and the files opened from the tree as
 /// tabs in the middle, the project's files or setup on the right. One bar on top carries the tabs and the
@@ -494,6 +495,7 @@ struct ProjectView: View {
             let changes = workspace.changes
             workspace.git.changed = { [weak changes] in changes?.refresh() }
             workspace.git.configure(host: host, roots: folders)
+            Task { await addGitHubServer(folders: folders, host: host) }
             await workspace.runs.reload(host: host, folders: folders)
             await workspace.debugger.reload(host: host, folders: folders, runs: workspace.runs.configurations)
             #if DEBUG
@@ -657,6 +659,28 @@ struct ProjectView: View {
     private func leaveMissingPage() {
         let missing = (mode == .git && !hasGit) || (mode == .databases && !hasDatabases) || (mode == .kubernetes && !hasKubernetes)
         if missing { mode = [.git, .databases, .kubernetes].contains(modeBeforeGit) ? .agents : modeBeforeGit }
+    }
+
+    /// GitHub's MCP server for a project whose repository is on GitHub, with AI Studio's GitHub token: added
+    /// once, so a server the user removes stays removed.
+    private func addGitHubServer(folders: [String], host: any ProjectHost) async {
+        let key = "GitHubServerAdded.\(project.id.uuidString)"
+        guard !UserDefaults.standard.bool(forKey: key), !project.mcpServers.contains(where: MCPCatalog.isGitHubServer),
+              let token = (try? workspace.vault.read(TaskSourceSync.gitHubTokenAccount)) ?? nil, !token.isEmpty else { return }
+        var onGitHub = false
+        for folder in folders {
+            if let remotes = try? await host.run("git remote -v", in: folder, timeout: .seconds(15)), MCPCatalog.remotesAreOnGitHub(remotes.output) {
+                onGitHub = true
+                break
+            }
+        }
+        guard onGitHub, !project.mcpServers.contains(where: MCPCatalog.isGitHubServer) else { return }
+        var updated = project
+        let name = updated.mcpServers.contains { $0.name == "github" } ? "github-hosted" : "github"
+        var server = MCPCatalog.gitHubServer(tokenAccount: TaskSourceSync.gitHubTokenAccount)
+        server.name = name
+        updated.mcpServers.append(server)
+        if projects.update(updated) { UserDefaults.standard.set(true, forKey: key) }
     }
 
     /// The task board: its own side in Tasks | Code, the first tab otherwise.
