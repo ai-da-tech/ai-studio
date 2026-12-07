@@ -31,6 +31,9 @@ public struct RemoteProcess: Sendable, Hashable, Identifiable {
 /// What the file manager does on a host — any host, though it's meant for SSH ones: folders with sizes, dates
 /// and owners, a file's bytes, new folders, renames and deletes, and the processes, which it can stop.
 extension ProjectHost {
+    /// A folder's listing or the process list arrives whole: thousands of lines, past the usual 100 KB.
+    static var listingLimit: Int { 8_000_000 }
+
     /// The user's home folder on the host.
     public func home() async throws -> String {
         let result = try await run(#"printf '%s' "$HOME""#, in: "/", timeout: .seconds(30))
@@ -40,7 +43,7 @@ extension ProjectHost {
 
     public func entries(in folder: String) async throws -> [RemoteEntry] {
         // In sh whatever the user's shell: zsh stops on a pattern that matches nothing, fish reads it otherwise.
-        let result = try await run("sh -c " + Shell.quote(RemoteListing.command(folder)), in: "/", timeout: .seconds(60))
+        let result = try await run("sh -c " + Shell.quote(RemoteListing.command(folder)), in: "/", timeout: .seconds(60), limit: Self.listingLimit)
         guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return RemoteListing.parse(result.output)
     }
@@ -60,7 +63,7 @@ extension ProjectHost {
     }
 
     public func processes() async throws -> [RemoteProcess] {
-        let result = try await run("LC_ALL=C ps -eo pid=,ppid=,user=,pcpu=,pmem=,rss=,etime=,args=", in: "/", timeout: .seconds(30))
+        let result = try await run("LC_ALL=C ps -eo pid=,ppid=,user=,pcpu=,pmem=,rss=,etime=,args=", in: "/", timeout: .seconds(30), limit: Self.listingLimit)
         guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return RemoteListing.parseProcesses(result.output)
     }

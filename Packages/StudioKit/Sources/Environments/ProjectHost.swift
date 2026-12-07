@@ -8,6 +8,8 @@ import Store
 public protocol ProjectHost: Sendable {
     /// Runs `command` in a login shell in `folder`.
     func run(_ command: String, in folder: String, timeout: Duration) async throws -> CommandOutput
+    /// The same, keeping up to `limit` bytes of output instead of the usual 100 KB: for listings that must arrive whole.
+    func run(_ command: String, in folder: String, timeout: Duration, limit: Int) async throws -> CommandOutput
     func read(_ path: String) async throws -> Data
     func write(_ data: Data, to path: String) async throws
     /// A folder's entries, folders first; names of folders end in `/`.
@@ -18,6 +20,13 @@ public protocol ProjectHost: Sendable {
     func launch(_ command: String, in folder: String) -> ProcessLaunch
     /// How to reach `address:port` as the host sees it; nil when this Mac can connect to it directly.
     func tunnel(to address: String, port: Int) -> ProcessLaunch?
+}
+
+extension ProjectHost {
+    /// Hosts without their own: the usual limit.
+    public func run(_ command: String, in folder: String, timeout: Duration, limit: Int) async throws -> CommandOutput {
+        try await run(command, in: folder, timeout: timeout)
+    }
 }
 
 public struct CommandOutput: Sendable, Equatable {
@@ -90,10 +99,14 @@ public struct LocalHost: ProjectHost {
     public init() {}
 
     public func run(_ command: String, in folder: String, timeout: Duration) async throws -> CommandOutput {
+        try await run(command, in: folder, timeout: timeout, limit: 100_000)
+    }
+
+    public func run(_ command: String, in folder: String, timeout: Duration, limit: Int) async throws -> CommandOutput {
         let result = try await ProcessRunner.run(
             "/bin/zsh", ["-l", "-c", command],
             in: URL(filePath: folder, directoryHint: .isDirectory),
-            environment: ["PATH": ProcessRunner.toolPath], timeout: timeout
+            environment: ["PATH": ProcessRunner.toolPath], timeout: timeout, limit: limit
         )
         return CommandOutput(status: result.status, output: result.output, timedOut: result.timedOut)
     }
@@ -182,7 +195,11 @@ public struct SSHHost: ProjectHost {
     }
 
     public func run(_ command: String, in folder: String, timeout: Duration) async throws -> CommandOutput {
-        let result = try await ssh("cd \(Shell.quote(folder)) && \(command)", timeout: timeout)
+        try await run(command, in: folder, timeout: timeout, limit: 100_000)
+    }
+
+    public func run(_ command: String, in folder: String, timeout: Duration, limit: Int) async throws -> CommandOutput {
+        let result = try await ssh("cd \(Shell.quote(folder)) && \(command)", timeout: timeout, limit: limit)
         return CommandOutput(status: result.status, output: result.output, timedOut: result.timedOut)
     }
 

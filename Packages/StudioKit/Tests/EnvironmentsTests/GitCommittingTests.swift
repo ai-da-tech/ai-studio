@@ -55,7 +55,8 @@ import Testing
         #expect(patch.hunks[0].context == " top" && patch.hunks[0].lines.dropFirst().first?.newNumber == 1)
         #expect(patch.keeping([]) == nil)
         // Without the first hunk (one line added) the later ones start a line earlier in the new file.
-        let kept = try? #require(patch.keeping([1, 2]))
+        let kept = patch.keeping([1, 2])
+        #expect(kept != nil)
         #expect(kept?.contains("@@ -10,3 +10,2 @@") == true)
         #expect(kept?.contains("@@ -20,2 +19,3 @@") == true)
         #expect(kept?.contains("+ONE") == false)
