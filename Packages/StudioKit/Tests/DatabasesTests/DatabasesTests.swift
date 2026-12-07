@@ -320,3 +320,80 @@ func mySQLWorksOverItsOwnProtocol() async throws {
     _ = try await session.query("DROP DATABASE \(scratch)")
     await session.close()
 }
+
+/// Needs STUDIO_MSSQL_LIVE=host:port:user:password[:tls].
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_MSSQL_LIVE"] != nil))
+func sqlServerWorksOverTDS() async throws {
+    let parts = ProcessInfo.processInfo.environment["STUDIO_MSSQL_LIVE"]!.split(separator: ":").map(String.init)
+    func connection(_ password: String, database: String = "") -> SQLConnection {
+        SQLConnection(engine: .mssql, host: parts[0], port: Int(parts[1]), database: database, user: parts[2], password: password, ssl: parts.count > 4 ? true : nil)
+    }
+    await #expect(throws: TDSError.self) { try await SQLSession().connect(connection("wrong")) }
+    let scratch = "ai_studio_test_\(UUID().uuidString.prefix(6).lowercased())"
+    let setup = SQLSession()
+    #expect(try await setup.connect(connection(parts[3])).hasPrefix("SQL Server "))
+    #expect(try await setup.query("SELECT encrypt_option FROM sys.dm_exec_connections WHERE session_id = @@SPID").rows == [["TRUE"]])
+    _ = try await setup.query("CREATE DATABASE \(scratch)")
+    await setup.close()
+
+    let session = SQLSession()
+    _ = try await session.connect(connection(parts[3], database: scratch))
+    _ = try await session.query("""
+        CREATE TABLE people (id INT PRIMARY KEY, name NVARCHAR(40), born DATE, score DECIMAL(6,2), note VARCHAR(20) COLLATE Cyrillic_General_CI_AS,
+        raw VARBINARY(8), big NVARCHAR(MAX), seen DATETIME2(3), at DATETIMEOFFSET(0), cash MONEY, ok BIT, ratio FLOAT, guid UNIQUEIDENTIFIER, old DATETIME);
+        CREATE UNIQUE INDEX by_name ON people (name);
+        """)
+    _ = try await session.query("CREATE VIEW named AS SELECT name FROM people")
+    let inserted = try await session.query("""
+        INSERT INTO people VALUES (1, N'Ann', '1990-05-01', 12.5, N'Привет', 0x0102, REPLICATE(CAST(N'я' AS NVARCHAR(MAX)), 5000), '2026-12-07 10:20:30.123',
+          '2026-12-07 10:20:30 +03:00', -12.3456, 1, 0.1, '6F9619FF-8B86-D011-B42D-00C04FC964FF', '2026-01-02 03:04:05.007'),
+        (2, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL), (3, N'Иван', '2001-01-31', -7, 'x', 0x, N'', NULL, NULL, 0, 0, 1e300, NULL, NULL)
+        """)
+    #expect(inserted.affected == 3)
+    #expect(try await session.tree().first { $0.schema == "dbo" }?.objects.map(\.name) == ["named", "people"])
+    let columns = try await session.columns("dbo", "people")
+    #expect(columns.prefix(2).map(\.type) == ["int", "nvarchar(40)"] && columns[0].primaryKey && columns[1].nullable && columns[6].type == "nvarchar(max)")
+    #expect(try await session.indexes("dbo", "people").map { [$0.name, String($0.unique), String($0.primary)] }.first { $0[0] == "by_name" } == ["by_name", "true", "false"])
+    var page = SQLSession.Page()
+    page.filter = "where id > 1"
+    page.orderBy = "id"
+    let rows = try await session.rows("dbo", "people", page)
+    #expect(rows.rows.map(\.[0]) == ["2", "3"] && rows.total == 2)
+    #expect(rows.rows[0].dropFirst().allSatisfy { $0 == nil } && rows.rows[1][1] == "Иван" && rows.rows[1][3] == "-7.00")
+    #expect(rows.rows[1][5] == "\\x" && rows.rows[1][6] == "" && rows.rows[1][11] == "1e+300")
+    let one = try await session.query("SELECT * FROM people WHERE id = 1")
+    let row = try #require(one.rows.first)
+    #expect(Array(row.prefix(6)) == ["1", "Ann", "1990-05-01", "12.50", "Привет", "\\x0102"])
+    #expect(row[6] == String(repeating: "я", count: 5000))
+    #expect(Array(row.dropFirst(7)) == ["2026-12-07 10:20:30.123", "2026-12-07 10:20:30 +03:00", "-12.3456", "true", "0.1",
+                                        "6F9619FF-8B86-D011-B42D-00C04FC964FF", "2026-01-02 03:04:05.007"])
+    #expect(one.columns.map(\.type) == ["int", "nvarchar(40)", "date", "decimal(6, 2)", "varchar(20)", "varbinary(8)", "nvarchar(max)",
+                                        "datetime2(3)", "datetimeoffset(0)", "money", "bit", "float", "uniqueidentifier", "datetime"])
+    let last = try await session.query("SELECT 1 AS a; SELECT 'x;y' AS b")
+    #expect(last.columns.map(\.name) == ["b"] && last.rows == [["x;y"]])
+    let started = Date.now
+    let capped = try await session.query("SELECT a.object_id FROM sys.all_objects a CROSS JOIN sys.all_objects b", maxRows: 5)
+    #expect(capped.rows.count == 5 && capped.truncated)
+    #expect(Date.now.timeIntervalSince(started) < 10)
+    #expect(try await session.query("SELECT 42").rows == [["42"]])
+    await #expect(throws: TDSError.self) { try await session.query("SELECT nope FROM people") }
+    _ = try await session.query("BEGIN TRANSACTION; INSERT INTO people (id, name) VALUES (4, N'Tx')")
+    #expect(try await session.query("SELECT COUNT(*) FROM people").rows == [["4"]])
+    _ = try await session.query("ROLLBACK")
+    #expect(try await session.query("SELECT COUNT(*) FROM people").rows == [["3"]])
+    #expect(try await session.explain("SELECT * FROM people WHERE id = 1").rows.contains { $0.contains { $0?.contains("Clustered Index Seek") == true } })
+    #expect(try await session.query("SELECT COUNT(*) FROM people").rows == [["3"]])
+    let sleeper = Task { try await session.query("WAITFOR DELAY '00:00:30'") }
+    try await Task.sleep(for: .milliseconds(500))
+    let cancelled = Date.now
+    sleeper.cancel()
+    await #expect(throws: (any Error).self) { try await sleeper.value }
+    #expect(Date.now.timeIntervalSince(cancelled) < 5)
+    #expect(try await session.query("SELECT 'after'").rows == [["after"]])
+    await session.close()
+
+    let cleanup = SQLSession()
+    _ = try await cleanup.connect(connection(parts[3]))
+    _ = try await cleanup.query("DROP DATABASE \(scratch)")
+    await cleanup.close()
+}

@@ -298,6 +298,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 env: ["MYSQL_HOST": url.host ?? "127.0.0.1", "MYSQL_PORT": String(url.port ?? 3306), "MYSQL_DATABASE": String(url.path.dropFirst()),
                       "MYSQL_USER": url.user ?? "root", "MYSQL_PASSWORD": url.password ?? ""])))
         }
+        // `-StudioDemoMSSQL mssql://user:password@host:port/database` does the same for SQL Server.
+        if let address = UserDefaults.standard.string(forKey: "StudioDemoMSSQL"), let url = URLComponents(string: address) {
+            configured.mcpServers.append(MCPServerConfig(name: "mssql", transport: .stdio(
+                command: "npx", args: ["-y", "@toolbox-sdk/server", "--prebuilt=mssql", "--stdio"],
+                env: ["MSSQL_HOST": url.host ?? "127.0.0.1", "MSSQL_PORT": String(url.port ?? 1433), "MSSQL_DATABASE": String(url.path.dropFirst()),
+                      "MSSQL_USER": url.user ?? "sa", "MSSQL_PASSWORD": url.password ?? ""])))
+        }
         if let address = UserDefaults.standard.string(forKey: "StudioDemoClickHouse"), let url = URLComponents(string: address) {
             configured.mcpServers.append(MCPServerConfig(name: "clickhouse", transport: .stdio(
                 command: "uv", args: ["run", "--with", "mcp-clickhouse", "--python", "3.12", "mcp-clickhouse"],

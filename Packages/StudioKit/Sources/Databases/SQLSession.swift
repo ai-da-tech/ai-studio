@@ -126,6 +126,7 @@ public actor SQLSession {
         case .clickhouse: driver = ClickHouseDriver()
         case .postgres: driver = PostgresDriver()
         case .mysql: driver = MySQLDriver()
+        case .mssql: driver = SQLServerDriver()
         default:
             guard let script else { throw SQLFailure("\(connection.engine.title) needs the database helper.") }
             driver = try HelperDriver(script: script)
