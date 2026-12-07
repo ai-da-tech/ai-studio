@@ -13,22 +13,24 @@ public actor MCPHub {
 
     private let servers: [MCPServerConfig]
     private let workingDirectory: URL?
+    private let oauth: MCPOAuth?
     private var connections: [String: MCPConnection] = [:]
 
-    public init(servers: [MCPServerConfig], workingDirectory: URL?) {
+    public init(servers: [MCPServerConfig], workingDirectory: URL?, oauth: MCPOAuth? = nil) {
         self.servers = servers.filter(\.isComplete)
         self.workingDirectory = workingDirectory
+        self.oauth = oauth
     }
 
     /// Connects every server and returns all their tools; `report` hears each server's status as it changes.
     /// A server that fails leaves the others working.
     public func connect(report: @escaping @Sendable (String, Status) -> Void) async -> [any AgentKit.Tool] {
-        let workingDirectory = workingDirectory
+        let workingDirectory = workingDirectory, oauth = oauth
         let found = await withTaskGroup(of: (String, MCPConnection?, [MCP.Tool]).self) { group in
             for server in servers {
                 group.addTask {
                     report(server.name, .connecting)
-                    let connection = MCPConnection(config: server, workingDirectory: workingDirectory)
+                    let connection = MCPConnection(config: server, workingDirectory: workingDirectory, oauth: oauth)
                     do {
                         try await connection.connect()
                         let tools = try await connection.tools()

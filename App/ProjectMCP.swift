@@ -1,4 +1,5 @@
 import AgentKit
+import AppKit
 import Databases
 import Foundation
 import Kafka
@@ -51,7 +52,11 @@ final class ProjectMCP {
                 missing[server.name] = .failed(error.localizedDescription)
             }
         }
-        let hub = MCPHub(servers: ready, workingDirectory: workingDirectory)
+        // A remote server asking for OAuth sends the user to the browser once; the tokens stay in the Keychain.
+        let oauth = MCPOAuth(vault: vault) { url in
+            await MainActor.run { _ = NSWorkspace.shared.open(url) }
+        }
+        let hub = MCPHub(servers: ready, workingDirectory: workingDirectory, oauth: oauth)
         self.hub = hub
         tools = []
         statuses = Dictionary(uniqueKeysWithValues: ready.map { ($0.name, MCPHub.Status.connecting) }).merging(missing) { $1 }

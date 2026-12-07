@@ -106,4 +106,6 @@ private func preset(_ id: String) throws -> MCPPreset {
     #expect(redis.builtinReplacement?.transport == .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "redis"], env: [:]))
     let rabbit = MCPServerConfig(name: "q", transport: .stdio(command: "uvx", args: ["amq-mcp-server-rabbitmq@latest"], env: [:]))
     #expect(rabbit.builtinReplacement == nil)
+    let gitlab = MCPServerConfig(name: "gl", transport: .stdio(command: "npx", args: ["-y", "mcp-remote", "https://gitlab.example.com/api/v4/mcp"], env: [:]))
+    #expect(gitlab.builtinReplacement?.transport == .http(url: "https://gitlab.example.com/api/v4/mcp", headers: [:]))
 }

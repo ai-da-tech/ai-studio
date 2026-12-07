@@ -20,15 +20,20 @@ public actor MCPConnection {
     /// AI Studio's own folder comes first: programs it installed, such as atlassian-mcp.
     public static let toolPath = "\(URL.applicationSupportDirectory.appending(path: "AI Studio/bin").path(percentEncoded: false)):/opt/homebrew/bin:/usr/local/bin:\(NSHomeDirectory())/.local/bin:\(NSHomeDirectory())/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
-    public init(config: MCPServerConfig, workingDirectory: URL? = nil) {
+    /// Signs in to remote servers that ask for OAuth; without it they get only the headers they were given.
+    private let oauth: MCPOAuth?
+
+    public init(config: MCPServerConfig, workingDirectory: URL? = nil, oauth: MCPOAuth? = nil) {
         self.config = config
         self.workingDirectory = workingDirectory
+        self.oauth = oauth
     }
 
     /// Connects over `transport` instead of starting the server: for tests, with the SDK's in-memory transport.
     init(config: MCPServerConfig, transport: any Transport) async throws {
         self.config = config
         self.workingDirectory = nil
+        self.oauth = nil
         _ = try await client.connect(transport: transport)
         isConnected = true
     }
@@ -37,6 +42,8 @@ public actor MCPConnection {
     /// of an `npx` or `uvx` server downloads it — or as soon as the server's program exits.
     public func connect(timeout: Duration = .seconds(120)) async throws {
         guard !isConnected else { return }
+        // A first sign-in waits for the user in the browser.
+        let timeout = signsIn ? max(timeout, .seconds(330)) : timeout
         let outcome = FirstOutcome()
         do {
             let transport = try makeTransport(onExit: { status in
@@ -99,13 +106,26 @@ public actor MCPConnection {
         Task { [client] in await client.disconnect() }
     }
 
+    /// An HTTP server that may send the user to the browser to sign in.
+    private var signsIn: Bool {
+        guard oauth != nil else { return false }
+        switch config.transport {
+        case .http(_, let headers), .sse(_, let headers): return !headers.keys.contains { $0.caseInsensitiveCompare("Authorization") == .orderedSame }
+        case .stdio: return false
+        }
+    }
+
     private func makeTransport(onExit: @escaping @Sendable (Int32) -> Void) throws -> any Transport {
         switch config.transport {
         case .stdio(let command, let args, let env):
             return try startProcess(command: command, args: args, env: env, onExit: onExit)
         case .http(let url, let headers), .sse(let url, let headers):
             guard let endpoint = URL(string: url) else { throw MCPConnectionError.badURL(url) }
-            return HTTPClientTransport(endpoint: endpoint, streaming: true) { request in
+            // OAuth only where no Authorization was given: a token in the headers is how the user chose to sign in.
+            let authorizer = oauth.flatMap { oauth in
+                headers.keys.contains { $0.caseInsensitiveCompare("Authorization") == .orderedSame } ? nil : oauth.authorizer(for: endpoint)
+            }
+            return HTTPClientTransport(endpoint: endpoint, streaming: true, authorizer: authorizer) { request in
                 var request = request
                 for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
                 return request

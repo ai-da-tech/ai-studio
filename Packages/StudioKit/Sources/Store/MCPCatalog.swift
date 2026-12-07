@@ -294,7 +294,7 @@ extension MCPServerConfig {
 
     /// A server once run with npx or uv that AI Studio now has built in — MongoDB's, ClickHouse's and Redis's
     /// official servers and MCP Toolbox's PostgreSQL, MySQL and SQL Server — as the built-in one, with the same
-    /// settings; nil for any other.
+    /// settings; one reached through mcp-remote as the remote server itself; nil for any other.
     public var builtinReplacement: MCPServerConfig? {
         guard case .stdio(let command, let args, let env) = transport else { return nil }
         let program = (command as NSString).lastPathComponent
@@ -311,6 +311,12 @@ extension MCPServerConfig {
             return nil
         }
         guard program == "npx" else { return nil }
+        // mcp-remote only bridged a remote server to stdio and signed in to it; AI Studio does both itself.
+        if let index = args.firstIndex(where: { $0 == "mcp-remote" || $0.hasPrefix("mcp-remote@") }),
+           let url = args.dropFirst(index + 1).first(where: { $0.hasPrefix("https://") || $0.hasPrefix("http://") }) {
+            server.transport = .http(url: url, headers: [:])
+            return server
+        }
         if args.contains(where: { $0 == "mongodb-mcp-server" || $0.hasPrefix("mongodb-mcp-server@") }) {
             server.transport = .stdio(command: Self.builtinCommand, args: ["mcp", "mongodb"], env: env)
             return server
