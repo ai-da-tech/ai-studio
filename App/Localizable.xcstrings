@@ -25321,6 +25321,46 @@
           }
         }
       }
+    },
+    "Outside projects, on this Mac; kept between launches": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вне проектов, на этом Маке; сохраняются между запусками"
+          }
+        }
+      }
+    },
+    "History (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "История (%lld)"
+          }
+        }
+      }
+    },
+    "Calls (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Звонки (%lld)"
+          }
+        }
+      }
+    },
+    "Show or hide the history (⌥⌘0)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать или скрыть историю (⌥⌘0)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

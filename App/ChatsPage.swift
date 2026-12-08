@@ -2,74 +2,69 @@ import Store
 import StudioArt
 import SwiftUI
 
-/// Chats outside projects: their history on the left, newest first, with a button for a new one; the chosen chat
-/// on the right, where you write.
+/// Chats outside projects: the chosen chat in the middle, where you write; their history where Code has the file
+/// tree, newest first, with a button for a new one.
 struct ChatsPage: View {
     let list: ChatList
     /// The open chat; nil shows the newest.
     let selected: Chat.ID?
     let open: (Chat.ID) -> Void
 
-    @AppStorage("ChatHistoryWidth") private var historyWidth = 240.0
+    @AppStorage("ShowsChatHistory") private var showsHistory = true
 
     private var current: Chat? {
         selected.flatMap(list.chat) ?? list.chats.first
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            history
-                .frame(width: historyWidth)
-            Divider()
-            Group {
-                if let chat = current {
-                    ChatPage(chat: chat, list: list)
-                } else {
-                    empty
+        SectionPage(title: "Chats", subtitle: "Outside projects, on this Mac; kept between launches") {
+            ProjectNavigatorSplit(shown: $showsHistory) {
+                Group {
+                    if let chat = current {
+                        ChatPage(chat: chat, list: list)
+                    } else {
+                        empty
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } navigator: {
+                NavigatorPanel(title: "History (\(list.chats.count))", symbol: "clock") {
+                    history
+                } accessory: {
+                    Button(action: newChat) {
+                        Image(systemName: "square.and.pencil")
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .help("New Chat (⌘N)")
+                    .accessibilityLabel("New Chat")
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } accessory: {
+            PanelToggle(side: .navigator, shown: $showsHistory, help: "Show or hide the history (⌥⌘0)")
         }
     }
 
     private var history: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("History")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button(action: newChat) {
-                    Image(systemName: "square.and.pencil")
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
+        List(selection: Binding(get: { current?.id }, set: { if let id = $0 { open(id) } })) {
+            ForEach(list.chats) { chat in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: chat.title).lineLimit(1)
+                    Text(chat.updatedAt, format: .relative(presentation: .named))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.borderless)
-                .help("New Chat (⌘N)")
-                .accessibilityLabel("New Chat")
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            List(selection: Binding(get: { current?.id }, set: { if let id = $0 { open(id) } })) {
-                ForEach(list.chats) { chat in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: chat.title).lineLimit(1)
-                        Text(chat.updatedAt, format: .relative(presentation: .named))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .tag(chat.id)
-                    .contextMenu {
-                        Button("Delete Chat", role: .destructive) { list.remove(chat) }
-                    }
-                }
-                if let error = list.errorMessage {
-                    Text(verbatim: error).foregroundStyle(StudioColor.failure).selectionDisabled()
+                .tag(chat.id)
+                .contextMenu {
+                    Button("Delete Chat", role: .destructive) { list.remove(chat) }
                 }
             }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
+            if let error = list.errorMessage {
+                Text(verbatim: error).foregroundStyle(StudioColor.failure).selectionDisabled()
+            }
         }
+        .environment(\.sidebarRowSize, .small)
     }
 
     private var empty: some View {

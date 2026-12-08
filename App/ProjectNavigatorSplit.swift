@@ -10,11 +10,13 @@ struct ProjectNavigatorSplit<Content: View, Navigator: View>: View {
     @AppStorage(EditorSettings.Key.filesOnRight) private var onRight = true
     /// For a page without the project's toolbar, where the panel couldn't be shown again.
     var alwaysShown = false
+    /// A page's own show-and-hide (Chats, Calls), in place of the project's.
+    var shown: Binding<Bool>? = nil
     @ViewBuilder let content: () -> Content
     @ViewBuilder let navigator: () -> Navigator
 
     var body: some View {
-        if !showsPanel && !alwaysShown {
+        if !alwaysShown && !(shown?.wrappedValue ?? showsPanel) {
             content()
         } else if onRight {
             RememberedSplit(storageKey: "ProjectTreeFractionRight", minLeading: 560, minTrailing: 200, defaultFraction: 0.22) {
@@ -32,11 +34,21 @@ struct ProjectNavigatorSplit<Content: View, Navigator: View>: View {
     }
 }
 
-/// A navigator's ground, as the file tree's: a bar with what it lists, a hairline, then the list.
-struct NavigatorPanel<List: View>: View {
+/// A navigator's ground, as the file tree's: a bar with what it lists (and, at its end, a button such as New Chat),
+/// a hairline, then the list.
+struct NavigatorPanel<List: View, Accessory: View>: View {
     let title: LocalizedStringKey
     let symbol: String
     @ViewBuilder let list: () -> List
+    @ViewBuilder let accessory: () -> Accessory
+
+    init(title: LocalizedStringKey, symbol: String, @ViewBuilder list: @escaping () -> List,
+         @ViewBuilder accessory: @escaping () -> Accessory) {
+        self.title = title
+        self.symbol = symbol
+        self.list = list
+        self.accessory = accessory
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -45,6 +57,7 @@ struct NavigatorPanel<List: View>: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 Spacer()
+                accessory()
             }
             .padding(.horizontal, 10)
             .frame(height: 28)
@@ -56,4 +69,15 @@ struct NavigatorPanel<List: View>: View {
         .frame(maxHeight: .infinity)
         .background(.quaternary.opacity(0.15))
     }
+}
+
+extension NavigatorPanel where Accessory == EmptyView {
+    init(title: LocalizedStringKey, symbol: String, @ViewBuilder list: @escaping () -> List) {
+        self.init(title: title, symbol: symbol, list: list) { EmptyView() }
+    }
+}
+
+/// The side a page's navigator is on, as Code's file tree, for its show-and-hide button.
+extension PanelToggle.Side {
+    static var navigator: Self { UserDefaults.standard.object(forKey: EditorSettings.Key.filesOnRight) as? Bool ?? true ? .trailing : .leading }
 }

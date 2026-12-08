@@ -15,18 +15,17 @@ struct CallsPage: View {
             VStack(spacing: 0) {
                 RecordBar(calls: calls)
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                if showsList {
-                    RememberedSplit(storageKey: "MeetingListFraction", minLeading: 220, minTrailing: 420, defaultFraction: 0.76) {
-                        MeetingList(calls: calls)
-                    } trailing: {
-                        detail
-                    }
-                } else {
+                // As Code's file tree: the calls on its side, the chosen one in the middle.
+                ProjectNavigatorSplit(shown: $showsList) {
                     detail
+                } navigator: {
+                    NavigatorPanel(title: "Calls (\(calls.meetings.count))", symbol: "phone") {
+                        MeetingList(calls: calls)
+                    }
                 }
             }
         } accessory: {
-            PanelToggle(side: .leading, shown: $showsList, help: "Show or hide the calls (⌥⌘0)")
+            PanelToggle(side: .navigator, shown: $showsList, help: "Show or hide the calls (⌥⌘0)")
         }
     }
 
@@ -179,8 +178,7 @@ private struct MeetingList: View {
                 }
             }
         }
-        .listStyle(.sidebar)
-        .scrollContentBackground(.hidden)
+        .environment(\.sidebarRowSize, .small)
     }
 }
 
