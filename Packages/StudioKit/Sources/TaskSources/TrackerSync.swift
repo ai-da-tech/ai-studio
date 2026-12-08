@@ -55,7 +55,7 @@ extension TaskSourceReport {
     /// Words a tracker's state for each status is usually named with, English and Russian.
     static let stateWords: [TaskStatus: [String]] = [
         .queued: ["to do", "todo", "open", "backlog", "reopen", "к выполнению", "открыт", "бэклог"],
-        .running: ["in progress", "progress", "doing", "started", "in work", "в работе", "выполняется"],
+        .running: ["in progress", "progress", "doing", "started", "in work", "в работе", "в разработке", "разработк", "выполняется"],
         .review: ["review", "ревью", "провер", "testing", "qa", "тест"],
     ]
 
@@ -75,9 +75,9 @@ extension TaskSourceReport {
     /// Moves the item along for the task's new status; returns the outcome taken, nil when none fits.
     public static func push(_ status: TaskStatus, reference: String, source: TaskSourceConfig, settings: TrackerSyncSettings,
                             vault: any SecretVault = KeychainVault(), transport: @escaping HTTPTransport = urlSessionTransport,
-                            atlassianMCP: URL? = AtlassianMCP.installed()) async throws -> (tracker: String, outcome: TrackerOutcome)? {
+                            atlassianMCP: URL? = AtlassianMCP.installed(), mcpServers: [MCPServerConfig] = []) async throws -> (tracker: String, outcome: TrackerOutcome)? {
         guard settings.isOn, TrackerSyncSettings.statuses.contains(status),
-              let writer = try writer(for: source, vault: vault, transport: transport, atlassianMCP: atlassianMCP) else { return nil }
+              let writer = try writer(for: source, vault: vault, transport: transport, atlassianMCP: atlassianMCP, mcpServers: mcpServers) else { return nil }
         do {
             let outcomes = try await writer.outcomes(of: reference)
             guard let outcome = outcome(for: status, among: outcomes, named: settings.states[status]) else {
@@ -230,10 +230,11 @@ extension TaskSourceSync {
     @discardableResult
     public static func create(
         _ task: ProjectTask, in source: TaskSourceConfig, tasks: TaskStore,
-        vault: any SecretVault = KeychainVault(), transport: @escaping HTTPTransport = urlSessionTransport
+        vault: any SecretVault = KeychainVault(), transport: @escaping HTTPTransport = urlSessionTransport,
+        mcpServers: [MCPServerConfig] = []
     ) async throws -> ProjectTask {
         // Jira's through its REST API: atlassian-mcp has no tool that creates issues.
-        let reader = try reader(for: source, vault: vault, transport: transport, atlassianMCP: nil)
+        let reader = try reader(for: source, vault: vault, transport: transport, atlassianMCP: nil, mcpServers: mcpServers)
         guard let creator = reader as? any ItemCreator else {
             throw TaskSourceError("This source can’t create items; pick a source of issues.")
         }

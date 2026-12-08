@@ -34,10 +34,12 @@ extension ItemWriter {
 }
 
 public enum TaskSourceReport {
-    /// The writer for a source's items; nil for failing CI, which has nothing to answer.
+    /// The writer for a source's items; nil for failing CI, which has nothing to answer. `mcpServers` are the
+    /// project's: a Jira or GitLab source without a token of its own writes with its MCP server's, as it reads.
     public static func writer(
         for source: TaskSourceConfig, vault: any SecretVault = KeychainVault(),
-        transport: @escaping HTTPTransport = urlSessionTransport, atlassianMCP: URL? = AtlassianMCP.installed()
+        transport: @escaping HTTPTransport = urlSessionTransport, atlassianMCP: URL? = AtlassianMCP.installed(),
+        mcpServers: [MCPServerConfig] = []
     ) throws -> (any ItemWriter)? {
         func secret(_ account: String) -> String? { ((try? vault.read(account)) ?? nil).flatMap { $0.isEmpty ? nil : $0 } }
         switch source.kind {
@@ -51,7 +53,8 @@ public enum TaskSourceReport {
             guard let key = secret(TaskSourceSync.linearKeyAccount) else { throw TaskSourceError("Add a Linear API key in Settings → Task Sources.") }
             return LinearWriter(apiKey: key, transport: transport)
         case .jira(let site, let email, _):
-            guard let token = secret(TaskSourceSync.jiraTokenAccount(site: site, email: email)) else {
+            guard let token = secret(TaskSourceSync.jiraTokenAccount(site: site, email: email))
+                    ?? TaskSourceSync.mcpJiraToken(site: site, email: email, in: mcpServers, vault: vault) else {
                 throw TaskSourceError("Add the Jira API token for \(email) in Edit Project.")
             }
             let url = try JiraIssues.siteURL(site)
@@ -65,7 +68,8 @@ public enum TaskSourceReport {
             }
             return JiraRESTWriter(site: url, email: email, token: token, transport: transport)
         case .gitlabIssues(let server, let project), .gitlabMergeRequests(let server, let project):
-            guard let token = secret(TaskSourceSync.gitLabTokenAccount(server: server)) else {
+            guard let token = secret(TaskSourceSync.gitLabTokenAccount(server: server))
+                    ?? TaskSourceSync.mcpGitLabToken(host: TaskSourceSync.host(of: server), in: mcpServers, vault: vault) else {
                 throw TaskSourceError("Add a GitLab token for this server in Edit Project → Task Sources.")
             }
             let api = try GitLabAPI(server: server, project: project, token: token, transport: transport)

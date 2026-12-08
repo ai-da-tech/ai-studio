@@ -153,7 +153,7 @@ struct ReportSheet: View {
             return
         }
         do {
-            guard let writer = try TaskSourceReport.writer(for: origin.source, vault: workspace.vault) else {
+            guard let writer = try TaskSourceReport.writer(for: origin.source, vault: workspace.vault, mcpServers: workspace.project.mcpServers) else {
                 errorMessage = String(localized: "This source has nothing to answer.")
                 return
             }

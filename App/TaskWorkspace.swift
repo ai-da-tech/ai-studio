@@ -231,7 +231,7 @@ final class TaskWorkspace {
             try? await Task.sleep(for: Self.trackerSettle)
             guard statusChanges[id] == change, self.task(id)?.status == status else { return }
             do {
-                if let moved = try await TaskSourceReport.push(status, reference: origin.reference, source: origin.source, settings: settings, vault: vault) {
+                if let moved = try await TaskSourceReport.push(status, reference: origin.reference, source: origin.source, settings: settings, vault: vault, mcpServers: project.mcpServers) {
                     record(TaskEntry(taskID: task.id, kind: .movedInTracker(tracker: moved.tracker, state: moved.outcome.name)))
                 }
                 sourceErrors[origin.source.id] = nil
@@ -247,7 +247,7 @@ final class TaskWorkspace {
     /// Creates an item for the task in the source's tracker and ties the task to it.
     func createInTracker(_ task: ProjectTask, source: TaskSourceConfig) async throws {
         guard let store else { return }
-        try await TaskSourceSync.create(task, in: source, tasks: store, vault: vault)
+        try await TaskSourceSync.create(task, in: source, tasks: store, vault: vault, mcpServers: project.mcpServers)
     }
 
     /// The project's sources a task of its own can be created in.

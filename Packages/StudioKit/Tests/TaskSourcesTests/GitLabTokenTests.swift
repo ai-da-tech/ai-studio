@@ -36,4 +36,15 @@ import Testing
         #expect(TaskSourceSync.mcpJiraToken(site: site, email: "ME@acme.com", in: [stored], vault: vault) == "tok")
         #expect(TaskSourceSync.suggestedJira(from: [stored], besides: [TaskSourceConfig(kind: kind)]) == nil)
     }
+
+    @Test func theServerLendsItsTokenToWritesToo() throws {
+        let vault = MemoryVault()
+        let server = MCPServerConfig(name: "atlassian", transport: .stdio(command: "atlassian-mcp", args: ["stdio"], env: [
+            "JIRA_URL": "https://acme.atlassian.net", "JIRA_USERNAME": "me@acme.com", "JIRA_API_TOKEN": "tok",
+        ]))
+        let stored = try MCPSecrets.store(server, of: UUID(), in: vault)
+        let source = TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: ""))
+        #expect(throws: TaskSourceError.self) { try TaskSourceReport.writer(for: source, vault: vault, atlassianMCP: nil) }
+        #expect(try TaskSourceReport.writer(for: source, vault: vault, atlassianMCP: nil, mcpServers: [stored]) != nil)
+    }
 }
