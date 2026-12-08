@@ -1,5 +1,6 @@
 import AgentKit
 import AppKit
+import CodeEditing
 import Databases
 import Kafka
 import MCPKit
@@ -315,6 +316,10 @@ struct DatabasesPage: View {
     let model: ProjectDatabases
     let mcp: ProjectMCP
     let editProject: () -> Void
+    /// The list of databases is the project's navigator, as the file tree is in Code: on the same side, as wide,
+    /// shown and hidden with the same button (⌥⌘0).
+    @AppStorage("ShowsProjectPanel") private var showsPanel = true
+    @AppStorage(EditorSettings.Key.filesOnRight) private var onRight = true
 
     var body: some View {
         // A MongoDB the page reaches itself isn't listed again through its MCP server.
@@ -324,21 +329,7 @@ struct DatabasesPage: View {
         if servers.isEmpty, reached.isEmpty {
             empty
         } else {
-            HSplitView {
-                sidebar(servers)
-                    .frame(minWidth: 200, idealWidth: 280, maxWidth: 720)
-                    .sheet(item: Binding(get: { model.mongo.lazy.compactMap(\.job).first },
-                                         set: { if $0 == nil { for browser in model.mongo { browser.job = nil } } })) { job in
-                        MongoJobSheet(session: job) {
-                            for browser in model.mongo where browser.job?.id == job.id { browser.job = nil }
-                        }
-                    }
-                    .alert(model.mongo.lazy.compactMap(\.message).first ?? "", isPresented: Binding(
-                        get: { model.mongo.contains { $0.message != nil } },
-                        set: { if !$0 { for browser in model.mongo { browser.message = nil } } }
-                    )) {
-                        Button("OK") {}
-                    }
+            split(servers) {
                 Group {
                     if case .mongo(let name, let database, let collection)? = model.selection, let browser = model.browser(name) {
                         MongoCollectionPage(browser: browser, state: browser.state(of: database, collection))
@@ -374,11 +365,24 @@ struct DatabasesPage: View {
                             EmptyView()
                         }
                     } else {
-                        note("Choose a database on the left.")
+                        note("Choose a database in the panel.")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
                 .frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
+            }
+            // The Mongo jobs' sheet and messages hang on the page, so they show with the navigator hidden too.
+            .sheet(item: Binding(get: { model.mongo.lazy.compactMap(\.job).first },
+                                 set: { if $0 == nil { for browser in model.mongo { browser.job = nil } } })) { job in
+                MongoJobSheet(session: job) {
+                    for browser in model.mongo where browser.job?.id == job.id { browser.job = nil }
+                }
+            }
+            .alert(model.mongo.lazy.compactMap(\.message).first ?? "", isPresented: Binding(
+                get: { model.mongo.contains { $0.message != nil } },
+                set: { if !$0 { for browser in model.mongo { browser.message = nil } } }
+            )) {
+                Button("OK") {}
             }
             .task(id: servers.map(\.name)) {
                 for server in servers { model.load(server) }
@@ -435,13 +439,54 @@ struct DatabasesPage: View {
         }
     }
 
+    /// The page and its navigator, placed and sized as Code places the file tree.
+    @ViewBuilder private func split(_ servers: [DatabaseServer], @ViewBuilder content: () -> some View) -> some View {
+        if !showsPanel {
+            content()
+        } else if onRight {
+            RememberedSplit(storageKey: "ProjectTreeFractionRight", minLeading: 560, minTrailing: 200, defaultFraction: 0.22) {
+                content()
+            } trailing: {
+                navigator(servers)
+            }
+        } else {
+            RememberedSplit(storageKey: "ProjectTreeFraction", minLeading: 200, minTrailing: 560, defaultFraction: 0.8) {
+                navigator(servers)
+            } trailing: {
+                content()
+            }
+        }
+    }
+
+    /// The databases as a navigator: a bar as the file tree's, then the list, on the file tree's ground.
+    private func navigator(_ servers: [DatabaseServer]) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Label {
+                    Text("Connections (\(servers.count + model.reachedByHelpers.count))")
+                } icon: {
+                    Image(systemName: "cylinder.split.1x2")
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            sidebar(servers)
+        }
+        .frame(maxHeight: .infinity)
+        .background(.quaternary.opacity(0.15))
+    }
+
     private func sidebar(_ servers: [DatabaseServer]) -> some View {
         List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
             ForEach(model.mongo, id: \.name) { browser in
                 MongoSidebarSection(browser: browser) { model.selection = $0 }
             }
             ForEach(model.sql, id: \.name) { browser in
-                SQLSidebarSection(browser: browser)
+                SQLSidebarSection(browser: browser) { model.selection = $0 }
             }
             ForEach(model.redis, id: \.name) { browser in
                 RedisSidebarSection(browser: browser)
@@ -502,7 +547,8 @@ struct DatabasesPage: View {
             }
             failures
         }
-        .innerSidebar()
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
         // Rows as close as a code tree's: many databases fit without scrolling.
         .environment(\.sidebarRowSize, .small)
         .onChange(of: model.selection) { _, item in
@@ -835,8 +881,8 @@ struct QueryTableView: View {
     }
 }
 
-/// A MongoDB in the sidebar: its console, then its databases, each opening to its collections; the whole of it
-/// folds away under its header, and a filter keeps only the databases and collections named so.
+/// A MongoDB in the sidebar: its databases, each opening to its collections (a script runs from a database's menu); the whole of it
+/// folds away under its header.
 private struct MongoSidebarSection: View {
     let browser: MongoBrowser
     let select: (DatabaseItem) -> Void
@@ -865,29 +911,9 @@ private struct MongoSidebarSection: View {
                         .lineLimit(4)
                         .help(Text(verbatim: message))
                 case .connected:
-                    Label { Text("Query") } icon: { Image(systemName: "terminal").foregroundStyle(.secondary) }
-                        .tag(DatabaseItem.mongoShell(connection: browser.name))
-                    if browser.databases.count > 6 {
-                        HStack(spacing: 5) {
-                            Image(systemName: "line.3.horizontal.decrease").font(.caption).foregroundStyle(.tertiary)
-                            TextField("Filter", text: Binding(get: { browser.filter }, set: { browser.filter = $0 }),
-                                      prompt: Text("Filter databases and collections").foregroundStyle(.tertiary))
-                                .textFieldStyle(.plain)
-                                .font(.callout)
-                            if !browser.filter.isEmpty {
-                                Button { browser.filter = "" } label: { Image(systemName: "xmark.circle.fill") }
-                                    .buttonStyle(.borderless)
-                                    .foregroundStyle(.tertiary)
-                                    .accessibilityLabel("Clear")
-                            }
-                        }
-                    }
+                    // No Query row and no filter, to keep the list short: a script runs from a database's menu (Run Script).
                     ForEach(browser.shownDatabases, id: \.name) { database in
                         databaseRow(database)
-                    }
-                    if !browser.filter.isEmpty, browser.shownDatabases.isEmpty {
-                        Text("Nothing matches. Collections of closed databases are matched once read.")
-                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -897,7 +923,7 @@ private struct MongoSidebarSection: View {
                 Task { await browser.reload() }
             }
             .contextMenu {
-                Button("Query") { browser.openQuery(database: nil); select(.mongoShell(connection: browser.name)) }
+                Button("Run Script") { browser.openQuery(database: nil); select(.mongoShell(connection: browser.name)) }
                 Button("Collapse All Databases") { browser.expanded = [] }
                     .disabled(browser.expanded.isEmpty)
                 Button(browser.isCollapsed ? "Show" : "Hide") { browser.isCollapsed.toggle() }
@@ -926,7 +952,7 @@ private struct MongoSidebarSection: View {
                 }
                 .tag(DatabaseItem.mongo(connection: browser.name, database: database.name, collection: collection.name))
                 .contextMenu {
-                    Button("Query in \(database.name)") { shell(in: database.name) }
+                    Button("Run Script in \(database.name)") { shell(in: database.name) }
                     Divider()
                     Button("Dump Collection…") { browser.dump(database.name, collection: collection.name) }
                     Button("Import Documents…") { browser.importDocuments(into: database.name, collection.name) }
@@ -951,7 +977,7 @@ private struct MongoSidebarSection: View {
                 Image(systemName: "cylinder").foregroundStyle(.secondary)
             }
             .contextMenu {
-                Button("Query in \(database.name)") { shell(in: database.name) }
+                Button("Run Script in \(database.name)") { shell(in: database.name) }
                 Divider()
                 Button("Dump Database…") { browser.dump(database.name) }
                 Button("Restore into \(database.name)…") { browser.restore(into: database.name) }

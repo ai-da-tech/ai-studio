@@ -372,10 +372,31 @@ struct MongoCollectionPage: View {
         }
     }
 
+    /// The namespace and the tabs on one line when both fit whole; on a narrow page the tabs go under the name.
     private var header: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                title.fixedSize()
+                Spacer(minLength: 10)
+                tabs
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                title
+                tabs
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private var title: some View {
         HStack(spacing: 10) {
             Image(systemName: "doc.on.doc").foregroundStyle(.secondary)
             Text(verbatim: state.namespace).font(.headline).textSelection(.enabled)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(Text(verbatim: state.namespace))
             if browser.connection.readOnly {
                 Text("Read only")
                     .font(.caption)
@@ -384,21 +405,21 @@ struct MongoCollectionPage: View {
                     .background(.quaternary, in: Capsule())
                     .help("The project's MongoDB server is set read-only, so nothing is changed here either.")
             }
-            Spacer()
-            Picker("Section", selection: $state.section) {
-                Text("Documents").tag(MongoCollectionState.Section.documents)
-                Text("Aggregations").tag(MongoCollectionState.Section.aggregations)
-                Text("Schema").tag(MongoCollectionState.Section.schema)
-                Text("Validation").tag(MongoCollectionState.Section.validation)
-                Text("Indexes").tag(MongoCollectionState.Section.indexes)
-                Text("Explain").tag(MongoCollectionState.Section.explain)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+    }
+
+    private var tabs: some View {
+        Picker("Section", selection: $state.section) {
+            Text("Documents").tag(MongoCollectionState.Section.documents)
+            Text("Aggregations").tag(MongoCollectionState.Section.aggregations)
+            Text("Schema").tag(MongoCollectionState.Section.schema)
+            Text("Validation").tag(MongoCollectionState.Section.validation)
+            Text("Indexes").tag(MongoCollectionState.Section.indexes)
+            Text("Explain").tag(MongoCollectionState.Section.explain)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
     }
 }
 

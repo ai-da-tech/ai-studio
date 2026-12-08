@@ -25241,6 +25241,46 @@
           }
         }
       }
+    },
+    "Run Script": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнить скрипт"
+          }
+        }
+      }
+    },
+    "Run Script in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнить скрипт в %@"
+          }
+        }
+      }
+    },
+    "Connections (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Соединения (%lld)"
+          }
+        }
+      }
+    },
+    "Choose a database in the panel.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите базу в панели."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

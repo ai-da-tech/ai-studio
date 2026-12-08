@@ -193,6 +193,8 @@ func copyAsTSV(_ table: QueryTable) {
 /// A SQL database in the sidebar: its console, then its schemas with their tables and views.
 struct SQLSidebarSection: View {
     @Bindable var browser: SQLBrowser
+    /// Opens a page of the Databases page: the script editor, from the menus.
+    var select: (DatabaseItem) -> Void = { _ in }
     /// Whether what is under its header shows; folded with the chevron before its name, as a Mongo connection is.
     @State private var expanded = true
 
@@ -219,7 +221,7 @@ struct SQLSidebarSection: View {
                         .lineLimit(4)
                         .help(Text(verbatim: message))
                 case .connected:
-                    Label("Query", systemImage: "terminal").tag(DatabaseItem.sqlConsole(connection: browser.name))
+                    // No Query row, to keep the list short: a script runs from the menu of the connection or a table.
                     if browser.schemas.count == 1, let only = browser.schemas.first {
                         objects(of: only)
                     } else {
@@ -246,6 +248,7 @@ struct SQLSidebarSection: View {
             ConnectionHeader(icon: "cylinder.split.1x2", name: browser.name, details: [engineVersion, browser.entry.connection.place], isExpanded: $expanded) {
                 Task { await browser.reload() }
             }
+            .contextMenu { runScript }
         }
     }
 
@@ -257,7 +260,13 @@ struct SQLSidebarSection: View {
                 Image(systemName: object.kind == .view ? "eye" : "tablecells")
             }
             .tag(DatabaseItem.sqlTable(connection: browser.name, schema: schema.schema, table: object.name))
+            .contextMenu { runScript }
         }
+    }
+
+    private var runScript: some View {
+        Button("Run Script in \(browser.name)") { select(.sqlConsole(connection: browser.name)) }
+            .disabled(browser.session == nil)
     }
 }
 
