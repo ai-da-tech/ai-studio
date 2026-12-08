@@ -26,6 +26,9 @@ struct ContainersPage: View {
     @State private var endpoints: [DockerEndpoint] = []
     /// The engine chosen, by its socket; empty for the one Terminal uses.
     @AppStorage("ContainersEngine") private var chosenEngine = ""
+    /// Until one is chosen: the first engine that answers — not a Colima whose socket is there but whose machine
+    /// doesn't run, when AI Studio's own does.
+    @State private var answering: String?
     @State private var version: String?
     @State private var containers: [DockerContainer] = []
     @State private var images: [DockerImage] = []
@@ -65,7 +68,7 @@ struct ContainersPage: View {
     }
 
     private var engine: DockerEndpoint? {
-        endpoints.first { $0.id == chosenEngine } ?? endpoints.first
+        endpoints.first { $0.id == chosenEngine } ?? endpoints.first { $0.id == answering } ?? endpoints.first
     }
 
     private var api: DockerAPI? { engine.map { DockerAPI(socket: $0.socket) } }
@@ -455,10 +458,39 @@ struct ContainersPage: View {
     private func findEngines() async {
         let contexts = try? await DockerCommand.run(["context", "ls", "--format", "{{json .}}"])
         endpoints = DockerEndpoints.found(contexts: contexts?.status == 0 ? contexts?.output : nil, studio: service.engine.socket)
+        if !endpoints.contains(where: { $0.id == chosenEngine }) {
+            answering = nil
+            for endpoint in endpoints where await Self.answers(endpoint) {
+                answering = endpoint.id
+                break
+            }
+        }
         #if DEBUG
         // `-StudioContainersEngine <name>` shows that engine, for screenshots.
         if let wanted = UserDefaults.standard.string(forKey: "StudioContainersEngine"), let found = endpoints.first(where: { $0.name == wanted }) { chosenEngine = found.id }
         #endif
+    }
+
+    /// Whether the engine answers within two seconds.
+    private static func answers(_ endpoint: DockerEndpoint) async -> Bool {
+        // A race that doesn't wait for the loser: a socket nobody answers on may not notice being cancelled.
+        let answer = AsyncStream<Bool> { continuation in
+            let asking = Task {
+                continuation.yield((try? await DockerAPI(socket: endpoint.socket).version()) != nil)
+                continuation.finish()
+            }
+            let waiting = Task {
+                try? await Task.sleep(for: .seconds(2))
+                continuation.yield(false)
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in
+                asking.cancel()
+                waiting.cancel()
+            }
+        }
+        for await answered in answer { return answered }
+        return false
     }
 
     private func load() async {
