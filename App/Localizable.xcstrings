@@ -24911,6 +24911,216 @@
           }
         }
       }
+    },
+    "Most Downloaded": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Больше всего загрузок"
+          }
+        }
+      }
+    },
+    "Trending": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Популярные сейчас"
+          }
+        }
+      }
+    },
+    "Most Liked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Больше всего лайков"
+          }
+        }
+      }
+    },
+    "Recently Updated": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недавно обновлённые"
+          }
+        }
+      }
+    },
+    "Show More": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ещё"
+          }
+        }
+      }
+    },
+    "%lld of %lld%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld из %2$lld%3$@"
+          }
+        }
+      }
+    },
+    "%lld models": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Моделей: %lld"
+          }
+        }
+      }
+    },
+    "None of these fit this Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни одна из них не помещается в память этого Мака."
+          }
+        }
+      }
+    },
+    "Nothing found.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего не найдено."
+          }
+        }
+      }
+    },
+    "Models that generate text, with weights in safetensors; models already quantized elsewhere (MLX, GGUF, AWQ, FP8…) are left out. The engine quantizes them as it loads them, so a 16-bit model of 8B parameters needs about 6 GB at 4 bits.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели, генерирующие текст, с весами в safetensors; уже квантованные где-то ещё (MLX, GGUF, AWQ, FP8…) не показываются. Движок квантует модель при загрузке, так что 16-битной модели на 8B параметров при 4 битах нужно около 6 ГБ."
+          }
+        }
+      }
+    },
+    "%lld of %lld downloaded": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачается %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "Fine-tuned from": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дообучена из"
+          }
+        }
+      }
+    },
+    "Merged from": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слита из"
+          }
+        }
+      }
+    },
+    "Base model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Базовая модель"
+          }
+        }
+      }
+    },
+    "Search for it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти её"
+          }
+        }
+      }
+    },
+    "Updated": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновлена"
+          }
+        }
+      }
+    },
+    "published %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "опубликована %@"
+          }
+        }
+      }
+    },
+    "Sign Out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выйти"
+          }
+        }
+      }
+    },
+    "Sign %@ out of sandboxes?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выйти из %@ для песочниц?"
+          }
+        }
+      }
+    },
+    "sbx forgets its login and key; sandboxes can’t reach the service until you sign in again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sbx забудет вход и ключ; песочницы не смогут обращаться к сервису, пока вы не войдёте снова."
+          }
+        }
+      }
+    },
+    "Sign in in the browser Terminal opened; this card notices when it’s done.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войдите в браузере, который открыл Терминал; карточка сама заметит, когда вход завершится."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
