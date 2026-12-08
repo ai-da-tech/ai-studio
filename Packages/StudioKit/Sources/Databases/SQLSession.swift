@@ -133,7 +133,9 @@ public actor SQLSession {
     }
 
     private var driver: (any SQLDriver)?
+    private var engine: SQLConnection.Engine?
     public private(set) var version: String?
+    public var isConnected: Bool { driver != nil }
 
     public init() {}
 
@@ -149,6 +151,7 @@ public actor SQLSession {
             throw SQLFailure("\(connection.engine.title) opens in a session of its own.")
         }
         self.driver = driver
+        engine = connection.engine
         do {
             let version = try await driver.connect(connection)
             self.version = version
@@ -187,12 +190,6 @@ public actor SQLSession {
         try await connected().query(sql, maxRows: maxRows)
     }
 
-    /// ClickHouse refusing writes for this statement alone; other engines are kept read-only by their transactions.
-    public func readOnlyClickHouseQuery(_ sql: String, maxRows: Int) async throws -> SQLResult {
-        guard let driver = try connected() as? ClickHouseDriver else { throw SQLFailure("Not ClickHouse.") }
-        return try await driver.query(sql, maxRows: maxRows, readOnly: true)
-    }
-
     /// Rows are counted up to this many: counting all of a large table's takes longer than the page they're for.
     public static let countLimit = 10_000
 
@@ -206,6 +203,49 @@ public actor SQLSession {
                                elapsedMS: rows.elapsedMS, total: total.map { min($0, Self.countLimit) })
         result.totalIsCapped = (total ?? 0) > Self.countLimit
         return result
+    }
+
+    /// `sql` — or its plan — kept from writing, as each engine allows: one statement, none that manages the
+    /// transaction or the session (`SQLGuard`), in a read-only transaction (PostgreSQL, MySQL), with ClickHouse's
+    /// readonly setting, or in a transaction that is rolled back (SQL Server). What was set for it is undone after;
+    /// when that fails, the connection goes, so nothing of it is left for the next statement.
+    public func readOnly(_ sql: String, maxRows: Int = 1000, plan: Bool = false) async throws -> SQLResult {
+        let driver = try connected()
+        guard let engine else { throw SQLFailure("Not connected.") }
+        if let refusal = SQLGuard.refusal(sql, engine: engine) { throw SQLFailure(refusal) }
+        let around: (before: String, after: String)? = switch engine {
+        case .postgres: ("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY", "SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE")
+        case .mysql: ("SET SESSION TRANSACTION READ ONLY", "SET SESSION TRANSACTION READ WRITE")
+        case .mssql: ("BEGIN TRANSACTION", "IF @@TRANCOUNT > 0 ROLLBACK")
+        default: nil
+        }
+        guard let around else {
+            if plan { return try await driver.explain(sql) }
+            guard let clickHouse = driver as? ClickHouseDriver else { throw SQLFailure("\(engine.title) has no read-only mode here.") }
+            return try await clickHouse.query(sql, maxRows: maxRows, readOnly: true)
+        }
+        _ = try await driver.query(around.before, maxRows: 0)
+        var result: Result<SQLResult, any Error>
+        do {
+            result = .success(plan ? try await driver.explain(sql) : try await driver.query(sql, maxRows: maxRows))
+        } catch {
+            result = .failure(error)
+        }
+        // SQL Server's only guard is the transaction: one the statement ended may have kept what it changed.
+        if engine == .mssql, case .success = result,
+           let open = try? await driver.query("SELECT @@TRANCOUNT", maxRows: 1), let cell = open.rows.first?.first ?? nil, Int(cell) == 0 {
+            result = .failure(SQLFailure("The statement ended the read-only transaction, so what it changed may have been kept."))
+        }
+        // What SQL Server changed is undone with the transaction: say so rather than report rows changed.
+        if engine == .mssql, case .success(let done) = result, !plan, done.columns.isEmpty, (done.affected ?? 0) > 0 {
+            result = .failure(SQLFailure("Read-only: the statement would change \(done.affected ?? 0) rows, and was rolled back."))
+        }
+        do {
+            _ = try await driver.query(around.after, maxRows: 0)
+        } catch {
+            await close()
+        }
+        return try result.get()
     }
 
     /// The database's plan for `sql`, without running it where the database allows.

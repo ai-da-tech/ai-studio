@@ -158,18 +158,20 @@ final class SQLConsoleState {
     /// The result is the database's plan, not the statement's rows.
     private(set) var isPlan = false
 
-    func run(_ session: SQLSession) {
+    /// Runs the text; kept from writing — one statement, in a read-only transaction — when `readOnly`.
+    func run(_ session: SQLSession, readOnly: Bool) {
         let (sql, maxRows) = (text, maxRows)
         work.run {
-            self.result = try await session.query(sql, maxRows: maxRows)
+            self.result = readOnly ? try await session.readOnly(sql, maxRows: maxRows) : try await session.query(sql, maxRows: maxRows)
             self.isPlan = false
         }
     }
 
-    func explain(_ session: SQLSession) {
+    func explain(_ session: SQLSession, readOnly: Bool) {
         let sql = text
         work.run {
-            self.result = try await session.explain(sql)
+            // EXPLAIN ANALYZE runs the statement.
+            self.result = readOnly ? try await session.readOnly(sql, plan: true) : try await session.explain(sql)
             self.isPlan = true
         }
     }
@@ -520,7 +522,7 @@ struct SQLConsolePage: View {
                     .frame(minHeight: 120)
             }
             .confirmationDialog("Run a statement that may change the database?", isPresented: $asksToRun) {
-                Button("Run on “\(browser.name)”", role: .destructive) { state.run(session) }
+                Button("Run on “\(browser.name)”", role: .destructive) { state.run(session, readOnly: false) }
             } message: {
                 Text("It doesn't start with SELECT, so it may write. It runs as the server's user, with no undo.")
             }
@@ -545,7 +547,7 @@ struct SQLConsolePage: View {
                 if state.work.isRunning {
                     Button("Stop") { state.work.cancel() }
                 } else {
-                    Button("Explain") { state.explain(session) }
+                    Button("Explain") { state.explain(session, readOnly: browser.entry.readOnly) }
                         .disabled(isEmpty)
                         .help("The database's plan for the statement")
                     Button("Run", systemImage: "play.fill") { run(session) }
@@ -567,24 +569,21 @@ struct SQLConsolePage: View {
 
     private var isEmpty: Bool { state.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
+    /// A read-only database's statements run kept from writing, and say so when they would write. Elsewhere one
+    /// statement that reads runs at once; anything else — a write, or several statements — asks first.
     private func run(_ session: SQLSession) {
-        if SQLStatement.onlyReads(state.text) {
-            state.run(session)
-        } else if browser.entry.readOnly {
-            readOnlyRefusal = true
+        if browser.entry.readOnly {
+            state.run(session, readOnly: true)
+        } else if SQLStatement.onlyReads(state.text), SQLGuard.statements(state.text, engine: browser.entry.connection.engine).count <= 1 {
+            state.run(session, readOnly: false)
         } else {
             asksToRun = true
         }
     }
 
-    @State private var readOnlyRefusal = false
-
     @ViewBuilder private var result: some View {
         VStack(spacing: 0) {
-            if readOnlyRefusal {
-                SQLProblem(text: String(localized: "The project's server for this database doesn't allow writes, so only statements that read run here."))
-                    .onChange(of: state.text) { readOnlyRefusal = false }
-            } else if state.work.isRunning {
+            if state.work.isRunning {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = state.work.error {
                 SQLProblem(text: error)

@@ -79,7 +79,7 @@ public actor SQLTools {
     }
 
     private func connected() async throws -> SQLSession {
-        if let session { return session }
+        if let session, await session.isConnected { return session }
         let session = SQLSession()
         try await session.connect(connection)
         self.session = session
@@ -111,40 +111,17 @@ public actor SQLTools {
                 "indexes": indexes.map { ["name": $0.name, "columns": $0.columns, "unique": $0.unique, "primary": $0.primary] as [String: Any] },
             ]
         case "sql_query":
-            return Self.rows(try await readOnly(session, try text("sql"), maxRows: maxRows))
+            let sql = try text("sql")
+            return Self.rows(try await session.readOnly(sql, maxRows: maxRows))
         case "sql_explain":
-            return Self.rows(try await session.explain(try text("sql")))
+            // EXPLAIN ANALYZE runs the statement, and a second statement after it would run too.
+            let sql = try text("sql")
+            return Self.rows(try await session.readOnly(sql, plan: true))
         case "sql_execute" where allowsWrites:
             return Self.rows(try await session.query(try text("sql"), maxRows: maxRows))
         default:
             throw KafkaTools.Problem("There's no tool \(name).")
         }
-    }
-
-    /// The statement with writes kept out as each engine allows; what was set for it is undone before the next call.
-    private func readOnly(_ session: SQLSession, _ sql: String, maxRows: Int) async throws -> SQLResult {
-        let around: (before: String, after: String)? = switch connection.engine {
-        case .postgres: ("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY", "SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE")
-        case .mysql: ("SET SESSION TRANSACTION READ ONLY", "SET SESSION TRANSACTION READ WRITE")
-        case .mssql: ("BEGIN TRANSACTION", "IF @@TRANCOUNT > 0 ROLLBACK")
-        default: nil
-        }
-        guard let around else { return try await session.readOnlyClickHouseQuery(sql, maxRows: maxRows) }
-        _ = try await session.query(around.before, maxRows: 0)
-        let result: Result<SQLResult, any Error>
-        do {
-            result = .success(try await session.query(sql, maxRows: maxRows))
-        } catch {
-            result = .failure(error)
-        }
-        do {
-            _ = try await Task.detached { try await session.query(around.after, maxRows: 0) }.value
-        } catch {
-            // Not undone: the connection goes, and the next call opens a clean one.
-            await session.close()
-            self.session = nil
-        }
-        return try result.get()
     }
 
     static func rows(_ result: SQLResult) -> [String: Any] {

@@ -118,7 +118,18 @@ public actor MongoTools {
     }
 
     private func answer(_ name: String, _ arguments: [String: Value]) async throws -> Any {
-        func text(_ key: String) -> String { arguments[key]?.stringValue ?? "" }
+        // A filter, pipeline or document comes as mongosh text; one sent as JSON instead is read as its JSON text,
+        // which mongosh's syntax takes too — never dropped, which would match every document.
+        func text(_ key: String) -> String {
+            guard let value = arguments[key] else { return "" }
+            if let string = value.stringValue { return string }
+            switch value {
+            case .object, .array:
+                return (try? JSONEncoder().encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+            default:
+                return ""
+            }
+        }
         func required(_ key: String) throws -> String {
             let value = text(key)
             guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw KafkaTools.Problem("Give \(key).") }
