@@ -521,11 +521,10 @@ private struct ProjectTaskRows: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .font(row.depth > 0 ? .callout : .body)
-                if let label = task.source.label {
+                if let origin = TaskOrigin(task, sources: workspace.project.taskSources) {
                     Spacer(minLength: 4)
-                    Text(verbatim: label)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.tertiary)
+                    TaskOriginBadge(origin: origin)
+                        .layoutPriority(-1)
                 }
             }
             .help(Text(verbatim: task.assignee.map { "\(task.title) — @\($0)" } ?? task.title))

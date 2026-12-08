@@ -31,6 +31,30 @@ public enum TaskSourceSync {
         return nil
     }
 
+    /// The Jira token of an Atlassian MCP server among `servers` for this site and account.
+    static func mcpJiraToken(site: String, email: String, in servers: [MCPServerConfig], vault: any SecretVault) -> String? {
+        for server in servers {
+            guard case .stdio(_, _, let env) = server.transport, let url = env["JIRA_URL"], let token = env["JIRA_API_TOKEN"], !token.isEmpty,
+                  host(of: url) == host(of: site), env["JIRA_USERNAME"]?.caseInsensitiveCompare(email) == .orderedSame,
+                  let resolved = try? MCPSecrets.resolve(MCPServerConfig(name: server.name, transport: .stdio(command: "", args: [], env: ["JIRA_API_TOKEN": token])), from: vault),
+                  case .stdio(_, _, let filled) = resolved.transport, let value = filled["JIRA_API_TOKEN"], !value.isEmpty else { continue }
+            return value
+        }
+        return nil
+    }
+
+    /// A Jira source for the project's Atlassian MCP server, for a project that has the server but no Jira
+    /// source yet: the issues assigned to that account and not done.
+    public static func suggestedJira(from servers: [MCPServerConfig], besides sources: [TaskSourceConfig]) -> TaskSourceConfig.Kind? {
+        guard !sources.contains(where: { if case .jira = $0.kind { true } else { false } }) else { return nil }
+        for server in servers {
+            guard case .stdio(_, _, let env) = server.transport, let url = env["JIRA_URL"], !url.isEmpty,
+                  let email = env["JIRA_USERNAME"], !email.isEmpty, env["JIRA_API_TOKEN"]?.isEmpty == false else { continue }
+            return .jira(site: url, email: email, jql: "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC")
+        }
+        return nil
+    }
+
     public static func jiraTokenAccount(site: String, email: String) -> String { "jira-token:\(email)@\(URL(string: site)?.host() ?? site)" }
 
     /// `mcpServers` are the project's: a GitLab source without a token of its own reads with the token of the
@@ -87,7 +111,7 @@ public enum TaskSourceSync {
             guard let key = secret(linearKeyAccount) else { throw TaskSourceError("Add a Linear API key in Settings → Task Sources.") }
             return LinearIssues(team: team, labels: source.labels, assignee: source.assignee, apiKey: key, transport: transport)
         case .jira(let site, let email, let jql):
-            guard let token = secret(jiraTokenAccount(site: site, email: email)) else {
+            guard let token = secret(jiraTokenAccount(site: site, email: email)) ?? mcpJiraToken(site: site, email: email, in: mcpServers, vault: vault) else {
                 throw TaskSourceError("Add the Jira API token for \(email) in Edit Project.")
             }
             // Through atlassian-mcp where it is installed; Jira's REST API directly otherwise.

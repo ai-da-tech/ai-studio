@@ -24491,6 +24491,96 @@
           }
         }
       }
+    },
+    "Bring In Jira Issues Assigned to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Брать задачи Jira, назначенные на %@"
+          }
+        }
+      }
+    },
+    "Adds a Jira task source for %@, with the Atlassian server’s account and token; its query can be changed in Edit Project.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавляет источник задач Jira для %@ с аккаунтом и токеном Atlassian-сервера; запрос можно поменять в Edit Project."
+          }
+        }
+      }
+    },
+    "GitHub issue %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue GitHub %@"
+          }
+        }
+      }
+    },
+    "GitHub pull request %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request GitHub %@"
+          }
+        }
+      }
+    },
+    "Failing GitHub Actions in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Падающие GitHub Actions в %@"
+          }
+        }
+      }
+    },
+    "GitLab issue %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue GitLab %@"
+          }
+        }
+      }
+    },
+    "GitLab merge request %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge request GitLab %@"
+          }
+        }
+      }
+    },
+    "Jira issue %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задача Jira %@"
+          }
+        }
+      }
+    },
+    "Linear issue %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задача Linear %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -389,9 +389,9 @@ struct ProjectView: View {
                     TaskDetail(task: task, workspace: workspace, open: { taskID = $0 })
                         .id(task.id)
                 } else if workspace.tasks.isEmpty {
-                    NoTaskChosen(hasTasks: false, workspace: workspace, create: newTask)
+                    NoTaskChosen(hasTasks: false, workspace: workspace, addSource: addSource, create: newTask)
                 } else {
-                    TaskBoard(workspace: workspace, open: { taskID = $0 }, newTask: newTask)
+                    TaskBoard(workspace: workspace, addSource: addSource, open: { taskID = $0 }, newTask: newTask)
                 }
             }
             .opacity(shownTab == .tasks ? 1 : 0)
@@ -637,6 +637,13 @@ struct ProjectView: View {
     }
 
     private var chosenTask: ProjectTask? { taskID.flatMap(workspace.task) }
+
+    /// Adds a task source to the project and saves it; the workspace reads it at once.
+    private func addSource(_ kind: TaskSourceConfig.Kind) {
+        var edited = project
+        edited.taskSources.append(TaskSourceConfig(kind: kind))
+        _ = projects.update(edited)
+    }
 
     /// The first Flutter app in the folders, three levels down at most (`apps/frontend`): a pubspec.yaml that
     /// depends on the Flutter SDK, beside a lib/main.dart.

@@ -1,4 +1,5 @@
 import Store
+import TaskSources
 import StudioArt
 import SwiftUI
 
@@ -6,6 +7,8 @@ import SwiftUI
 /// and opened with a click.
 struct TaskBoard: View {
     let workspace: TaskWorkspace
+    /// Adds a task source to the project.
+    var addSource: ((TaskSourceConfig.Kind) -> Void)?
     let open: (ProjectTask.ID) -> Void
     let newTask: () -> Void
 
@@ -20,7 +23,7 @@ struct TaskBoard: View {
                     .font(.callout)
                     .foregroundStyle(.tertiary)
                 Spacer()
-                TaskSourcesSyncLine(workspace: workspace)
+                TaskSourcesSyncLine(workspace: workspace, add: addSource)
                 Button("New Task", systemImage: "plus", action: newTask)
                     .controlSize(.small)
             }
@@ -68,10 +71,10 @@ private struct BoardColumn: View {
             ScrollView {
                 LazyVStack(spacing: 8) {
                     ForEach(tasks) { task in
-                        BoardCard(task: task, subtasks: workspace.subtasks(of: task.id))
+                        BoardCard(task: task, subtasks: workspace.subtasks(of: task.id), sources: workspace.project.taskSources)
                             .onTapGesture { open(task.id) }
                             .draggable(task.id.uuidString) {
-                                BoardCard(task: task, subtasks: []).frame(width: 220)
+                                BoardCard(task: task, subtasks: [], sources: workspace.project.taskSources).frame(width: 220)
                             }
                             .contextMenu {
                                 Menu("Status") {
@@ -108,6 +111,8 @@ private struct BoardColumn: View {
 private struct BoardCard: View {
     let task: ProjectTask
     var subtasks: [ProjectTask] = []
+    /// The project's task sources, which tell where the task came from.
+    var sources: [TaskSourceConfig] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -128,10 +133,8 @@ private struct BoardCard: View {
                         .foregroundStyle(.secondary)
                         .help("Subtasks done")
                 }
-                if let label = task.source.label {
-                    Text(verbatim: label)
-                        .monospacedDigit()
-                        .foregroundStyle(.tertiary)
+                if let origin = TaskOrigin(task, sources: sources) {
+                    TaskOriginBadge(origin: origin)
                 }
             }
             .font(.caption)
@@ -148,9 +151,22 @@ private struct BoardCard: View {
 /// Nothing when the project has no sources.
 struct TaskSourcesSyncLine: View {
     let workspace: TaskWorkspace
+    /// Adds a task source to the project; offered when it has an Atlassian MCP server but no Jira source.
+    var add: ((TaskSourceConfig.Kind) -> Void)?
 
     var body: some View {
         let enabled = workspace.project.taskSources.filter(\.isEnabled)
+        if let add, let jira = TaskSourceSync.suggestedJira(from: workspace.project.mcpServers, besides: workspace.project.taskSources),
+           case .jira(let site, let email, _) = jira {
+            // The server gives agents Jira; the board needs a source to bring its issues in as tasks.
+            Button {
+                add(jira)
+            } label: {
+                Label("Bring In Jira Issues Assigned to \(email)", systemImage: "checkmark.square.fill")
+            }
+            .controlSize(.small)
+            .help(Text("Adds a Jira task source for \(site), with the Atlassian server’s account and token; its query can be changed in Edit Project."))
+        }
         if !enabled.isEmpty {
             let failed = enabled.filter { workspace.sourceErrors[$0.id] != nil }
             HStack(spacing: 6) {

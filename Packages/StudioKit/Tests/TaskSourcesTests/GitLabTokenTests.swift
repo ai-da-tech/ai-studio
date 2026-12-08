@@ -21,3 +21,19 @@ import Testing
         #expect(TaskSourceSync.mcpGitLabToken(host: "gitlab.com", in: [server], vault: MemoryVault()) == "glpat-2")
     }
 }
+
+/// A project with an Atlassian MCP server is offered a Jira source with that account, which reads with its token.
+@Suite struct JiraFromMCPTests {
+    @Test func theServerSuggestsASourceAndLendsItsToken() throws {
+        let vault = MemoryVault()
+        let server = MCPServerConfig(name: "atlassian", transport: .stdio(command: "atlassian-mcp", args: ["stdio"], env: [
+            "JIRA_URL": "https://acme.atlassian.net", "JIRA_USERNAME": "me@acme.com", "JIRA_API_TOKEN": "tok",
+        ]))
+        let stored = try MCPSecrets.store(server, of: UUID(), in: vault)
+        let kind = try #require(TaskSourceSync.suggestedJira(from: [stored], besides: []))
+        guard case .jira(let site, let email, let jql) = kind else { Issue.record("not Jira"); return }
+        #expect(site == "https://acme.atlassian.net" && email == "me@acme.com" && jql.contains("currentUser()"))
+        #expect(TaskSourceSync.mcpJiraToken(site: site, email: "ME@acme.com", in: [stored], vault: vault) == "tok")
+        #expect(TaskSourceSync.suggestedJira(from: [stored], besides: [TaskSourceConfig(kind: kind)]) == nil)
+    }
+}
