@@ -142,7 +142,8 @@ struct ToolsPage: View {
 
     #if DEBUG
     /// `-StudioMCPCalls <file>`: lines of `<tool> <JSON arguments>`, each called and its result reported. Only tools
-    /// that just read run; any other is reported as skipped.
+    /// that just read run; any other is reported as skipped, unless named by `-StudioMCPWrite <tool>` for a write
+    /// the user agreed to.
     private func readCalls(from tools: [any AgentKit.Tool]) async -> [String] {
         guard let path = UserDefaults.standard.string(forKey: "StudioMCPCalls"),
               let text = try? String(contentsOfFile: path, encoding: .utf8) else { return [] }
@@ -152,7 +153,7 @@ struct ToolsPage: View {
             let json = line.dropFirst(name.count).trimmingCharacters(in: .whitespaces)
             guard let tool = tools.first(where: { $0.spec.name == name }) else { lines.append("== \(name): no such tool"); continue }
             guard let arguments = try? JSONValue(json: Data((json.isEmpty ? "{}" : json).utf8)) else { lines.append("== \(name): bad JSON"); continue }
-            guard tool.spec(for: arguments).risk == .read else { lines.append("== \(name): skipped, not read-only"); continue }
+            guard tool.spec(for: arguments).risk == .read || UserDefaults.standard.string(forKey: "StudioMCPWrite") == name else { lines.append("== \(name): skipped, not read-only"); continue }
             do {
                 let result = try await tool.call(arguments)
                 lines.append("== \(name)\(result.isError ? " (error)" : "")\n\(result.content)")

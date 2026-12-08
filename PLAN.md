@@ -64,7 +64,7 @@
 - Kubernetes (2026-12-07): списки читаются по 200 («200 из 1077», следующие подгружаются сами в конце таблицы), колонки CPU/памяти у подов и узлов
   (metrics-server), Scale / Restart / Delete Pod с подтверждением, если у сервера проекта READ_ONLY_MODE=false. Проверить
   изменения вживую (тест `STUDIO_KUBE_CHANGE` шлёт их как dry run — ждёт разрешения пользователя).
-- GitLab-сервер с токеном проверен 2026-12-08 на self-hosted GitLab (проект lime): все 12 читающих инструментов — whoami, проекты, issues, MR с diff, пайплайны, лог упавшего джоба, файл, поиск; `gitlab_create_issue`/`gitlab_comment` с риском `external` идут через разрешение. Не проверено вживую: запись в GitLab. SQL Server 2022 (CU27, x86_64 на host.local) проверен 2026-12-08:
+- GitLab-сервер с токеном проверен 2026-12-08 на self-hosted GitLab (проект lime): все 12 читающих инструментов — whoami, проекты, issues, MR с diff, пайплайны, лог упавшего джоба, файл, поиск; `gitlab_create_issue`/`gitlab_comment` с риском `external` идут через разрешение; запись проверена — `gitlab_comment` оставил комментарий в своём MR и он читается обратно. SQL Server 2022 (CU27, x86_64 на host.local) проверен 2026-12-08:
   полный живой тест TDS проходит. Kubernetes на lime-k2-test / lime-yc-test проверен на чтение 2026-12-08.
 - Redis по TLS (2026-12-07): свой CA сервера, клиентский сертификат (RSA, EC, PKCS#12) и отключаемая проверка — имена как у
   redis/mcp-redis (`REDIS_SSL_CA_CERTS`/`_CA_PATH`, `REDIS_SSL_CERTFILE`, `REDIS_SSL_KEYFILE`, `REDIS_SSL_CERT_REQS=none`);
