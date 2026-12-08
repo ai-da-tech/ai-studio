@@ -24581,6 +24581,16 @@
           }
         }
       }
+    },
+    "Issue": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задача"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -281,7 +281,10 @@ struct ProjectView: View {
                 debugger.marks(for: path).reveal(line: line + 1)
             }
         }
-        .task(id: project) { await loadRoots() }
+        .task(id: project) {
+            addSuggestedJira()
+            await loadRoots()
+        }
         .onChange(of: treeSelection) { _, url in
             // Folders open in the tree, not as tabs.
             guard let url, !url.hasDirectoryPath, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true else { return }
@@ -639,6 +642,12 @@ struct ProjectView: View {
     private var chosenTask: ProjectTask? { taskID.flatMap(workspace.task) }
 
     /// Adds a task source to the project and saves it; the workspace reads it at once.
+    /// An Atlassian server knows the site, the account and the token: its Jira issues come in as tasks without
+    /// a second setup. A Jira source the user turned off stays off.
+    private func addSuggestedJira() {
+        if let jira = TaskSourceSync.suggestedJira(from: project.mcpServers, besides: project.taskSources) { addSource(jira) }
+    }
+
     private func addSource(_ kind: TaskSourceConfig.Kind) {
         var edited = project
         edited.taskSources.append(TaskSourceConfig(kind: kind))

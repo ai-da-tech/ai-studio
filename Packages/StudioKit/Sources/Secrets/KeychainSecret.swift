@@ -99,11 +99,13 @@ final class SecretStore: Sendable {
         return (try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))) ?? [:]
     }
 
-    /// Applies one change to the item as it is now — another AI Studio may have saved since this one read
-    /// it — and keeps the result.
+    /// Applies one change to the secrets as read this launch and keeps them, writing the item only when it
+    /// changes: each touch of the item may make macOS ask for access again.
     private func change(_ state: inout State, _ apply: (inout [String: String]) -> Void) throws {
-        var secrets = try stored()
+        var secrets = try loaded(&state)
+        let before = secrets
         apply(&secrets)
+        guard secrets != before else { return }
         let data = try JSONEncoder().encode(secrets)
         try item.save(String(decoding: data, as: UTF8.self))
         state.secrets = secrets
