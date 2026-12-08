@@ -1,6 +1,7 @@
 #!/bin/bash
 # Starts the test databases on a Docker engine — AI Studio's own (Lima) when it runs, else the current docker
-# context — and fills those without an init folder (Redis, SQL Server, Kafka). `up.sh down` stops and removes them.
+# context — and fills those without an init folder (Redis, SQL Server, Kafka). `up.sh stop` stops them, keeping their
+# data, and AI Studio's machine too when nothing else runs on it, so its memory comes back; `up.sh down` removes them.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 own="$HOME/.ai-studio/lima/docker/sock/docker.sock"
@@ -11,6 +12,14 @@ compose="$tools/$(cat "$tools/current" 2>/dev/null || true)/docker-compose"
 run() { if [ "$compose" = "docker compose" ]; then docker compose "$@"; else "$compose" "$@"; fi; }
 cd "$here"
 if [ "${1:-up}" = down ]; then run down -v; exit; fi
+if [ "${1:-up}" = stop ]; then
+  run stop
+  limactl="$HOME/Library/Application Support/AI Studio/tools/lima/$(cat "$HOME/Library/Application Support/AI Studio/tools/lima/current" 2>/dev/null || true)/bin/limactl"
+  if [ -S "$own" ] && [ -x "$limactl" ] && [ -z "$(docker ps -q)" ]; then
+    LIMA_HOME="$HOME/.ai-studio/lima" "$limactl" stop docker
+  fi
+  exit
+fi
 run up -d --wait --wait-timeout 300 postgres mysql mariadb mongo redis clickhouse rabbitmq kafka s3 || run up -d
 run up -d sqlserver
 

@@ -5,6 +5,7 @@ products and 5 000 orders; 200 000 events in ClickHouse; keys of every type in R
 own Docker engine when it runs, else on the current docker context.
 
     bash scripts/test-databases/up.sh        # start and fill
+    bash scripts/test-databases/up.sh stop   # stop, keeping the data; AI Studio's machine too when nothing else runs on it
     bash scripts/test-databases/up.sh down   # stop and remove, data included
 
 In AI Studio: Edit Project → MCP Servers → import this folder's `.mcp.json` — eight servers, read-only, named `test-…`.
