@@ -291,8 +291,13 @@ struct ServersPage: View {
                 VStack(spacing: 0) {
                     NavigatorPanel(title: "Hosts (\(servers.count))", symbol: "server.rack") {
                         List(selection: $model.selection) {
+                            // This Mac first, on its own: it is neither a project's host nor one of ~/.ssh/config.
+                            let thisMac = servers.filter { $0.name == ServerBrowser.thisMac }
                             let fromProjects = servers.filter { $0.project != nil }
-                            let fromConfig = servers.filter { $0.project == nil }
+                            let fromConfig = servers.filter { $0.project == nil && $0.name != ServerBrowser.thisMac }
+                            if !thisMac.isEmpty {
+                                Section { ForEach(thisMac) { row($0) } }
+                            }
                             if !fromProjects.isEmpty {
                                 Section("Projects") { ForEach(fromProjects) { row($0) } }
                             }
