@@ -143,6 +143,7 @@ final class MongoCollectionState {
     private(set) var aggregated: MongoSession.Found?
     private(set) var schema: MongoSession.Schema?
     private(set) var indexes: [MongoSession.Index]?
+    private(set) var indexUsageError: String?
     private(set) var explained: MongoSession.Explain?
     /// The validation as the server has it, and as it's being edited.
     private(set) var savedValidation: MongoSession.Validation?
@@ -158,9 +159,13 @@ final class MongoCollectionState {
     private(set) var exportStatus: String?
     private(set) var isExporting = false
     private var exporting: Task<Void, Never>?
-    private(set) var error: String?
-    private(set) var isRunning = false
-    private var running: Task<Void, Never>?
+    /// Each section's own failure and run: one section's error doesn't show on another, and going to another
+    /// section doesn't stop what this one is reading.
+    private(set) var errors: [Section: String] = [:]
+    private var runs: [Section: Task<Void, Never>] = [:]
+    private var runIDs: [Section: UUID] = [:]
+    /// The Explain section explains the pipeline instead of the Documents query.
+    var explainsPipeline = false
 
     init(database: String, collection: String) {
         self.database = database
@@ -169,31 +174,35 @@ final class MongoCollectionState {
 
     var namespace: String { "\(database).\(collection)" }
 
-    /// Runs `work`; its failure shows on the page. A new run stops the one before.
-    func run(_ work: @escaping @MainActor (MongoCollectionState) async throws -> Void) {
-        running?.cancel()
-        isRunning = true
-        error = nil
-        running = Task {
+    var error: String? { errors[section] }
+    var isRunning: Bool { runs[section] != nil }
+
+    /// Runs `work` for the section shown now (or `section`); its failure shows there. A new run stops the one before.
+    func run(in section: Section? = nil, _ work: @escaping @MainActor (MongoCollectionState) async throws -> Void) {
+        let section = section ?? self.section
+        runs[section]?.cancel()
+        errors[section] = nil
+        let id = UUID()
+        runIDs[section] = id
+        runs[section] = Task {
             do {
                 try await work(self)
             } catch is CancellationError {
             } catch {
-                if !Task.isCancelled { self.error = error.localizedDescription }
+                if !Task.isCancelled { self.errors[section] = error.localizedDescription }
             }
-            if !Task.isCancelled { isRunning = false }
+            if !Task.isCancelled, self.runIDs[section] == id { self.runs[section] = nil }
         }
     }
 
     func cancel() {
-        running?.cancel()
-        running = nil
-        isRunning = false
+        runs[section]?.cancel()
+        runs[section] = nil
     }
 
     func find(_ session: MongoSession) {
         let (database, collection, query) = (database, collection, query)
-        run { state in state.found = try await session.find(database, collection, query) }
+        run(in: .documents) { state in state.found = try await session.find(database, collection, query) }
     }
 
     func page(_ skip: Int, _ session: MongoSession) {
@@ -203,31 +212,51 @@ final class MongoCollectionState {
 
     func aggregate(_ session: MongoSession) {
         let (database, collection, pipeline, limit, maxTime) = (database, collection, pipeline, query.limit, query.maxTimeMS)
-        run { state in state.aggregated = try await session.aggregate(database, collection, pipeline: pipeline, limit: limit, maxTimeMS: maxTime) }
+        run(in: .aggregations) { state in state.aggregated = try await session.aggregate(database, collection, pipeline: pipeline, limit: limit, maxTimeMS: maxTime) }
     }
 
     func analyze(_ session: MongoSession) {
         let (database, collection, filter, sample) = (database, collection, query.filter, schemaSample)
-        run { state in state.schema = try await session.schema(database, collection, filter: filter, sampleSize: sample) }
+        run(in: .schema) { state in state.schema = try await session.schema(database, collection, filter: filter, sampleSize: sample) }
     }
 
     func loadIndexes(_ session: MongoSession) {
         let (database, collection) = (database, collection)
-        run { state in state.indexes = try await session.indexes(database, collection) }
+        run(in: .indexes) { state in
+            let list = try await session.indexList(database, collection)
+            state.indexes = list.indexes
+            state.indexUsageError = list.usageError
+        }
     }
 
     func explain(_ session: MongoSession) {
-        let (database, collection, query) = (database, collection, query)
-        run { state in state.explained = try await session.explain(database, collection, query) }
+        let (database, collection, query, pipeline, explainsPipeline) = (database, collection, query, pipeline, explainsPipeline)
+        run(in: .explain) { state in
+            state.explained = explainsPipeline ? try await session.explain(database, collection, pipeline: pipeline)
+                                               : try await session.explain(database, collection, query)
+        }
     }
 
-    func show(_ message: String) { error = message }
+    /// From the Aggregations section: the pipeline's plan in Explain.
+    func explainPipeline(_ session: MongoSession) {
+        explainsPipeline = true
+        section = .explain
+        explain(session)
+    }
+
+    func show(_ message: String) { errors[section] = message }
+
+    /// Another target in Explain: its last plan was for the other one.
+    func clearExplained() {
+        explained = nil
+        errors[.explain] = nil
+    }
 
     // MARK: Validation
 
     func loadValidation(_ session: MongoSession) {
         let (database, collection) = (database, collection)
-        run { state in
+        run(in: .validation) { state in
             let loaded = try await session.validation(database, collection)
             state.savedValidation = loaded
             state.validation = loaded
@@ -238,7 +267,7 @@ final class MongoCollectionState {
     /// Rules written from a sample's schema, into the editor; nothing is saved yet.
     func generateValidation(_ session: MongoSession) {
         let (database, collection, sample) = (database, collection, schemaSample)
-        run { state in
+        run(in: .validation) { state in
             let schema = try await session.schema(database, collection, filter: "", sampleSize: sample)
             state.validation.validator = MongoSession.validator(from: schema)
             state.failing = nil
@@ -247,12 +276,12 @@ final class MongoCollectionState {
 
     func countFailing(_ session: MongoSession) {
         let (database, collection, validator) = (database, collection, validation.validator)
-        run { state in state.failing = try await session.failingValidation(database, collection, validator: validator) }
+        run(in: .validation) { state in state.failing = try await session.failingValidation(database, collection, validator: validator) }
     }
 
     func saveValidation(_ session: MongoSession) {
         let (database, collection, validation) = (database, collection, validation)
-        run { state in
+        run(in: .validation) { state in
             try await session.setValidation(database, collection, validation)
             let loaded = try await session.validation(database, collection)
             state.savedValidation = loaded
@@ -956,6 +985,8 @@ private struct MongoAggregationView: View {
                     }
                     Spacer()
                     MongoExportMenu(state: state, pipeline: true, session: session)
+                    Button("Explain") { state.explainPipeline(session) }
+                        .help("How the server runs this pipeline: each stage, the indexes, what each shard reads")
                     if state.isRunning {
                         Button("Stop") { state.cancel() }
                     }
@@ -1166,70 +1197,188 @@ private struct MongoValidationView: View {
     @Bindable var state: MongoCollectionState
     let session: MongoSession
     @State private var asksToSave = false
+    /// The editor opened on a collection without rules ("Write Rules").
+    @State private var writes = false
+
+    private var readOnly: Bool { browser.connection.readOnly }
+    private var hasRules: Bool { !state.validation.validator.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Picker("Level", selection: $state.validation.level) {
-                    Text(verbatim: "strict").tag("strict")
-                    Text(verbatim: "moderate").tag("moderate")
-                    Text(verbatim: "off").tag("off")
+        VStack(spacing: 0) {
+            if state.savedValidation == nil {
+                if let error = state.error { MongoProblem(text: error) } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            } else if !hasRules, !writes {
+                empty
+            } else {
+                toolbar
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                VSplitView {
+                    rules.frame(minHeight: 90, idealHeight: 200)
+                    editor.frame(minHeight: 120)
                 }
-                .fixedSize()
-                .help("strict checks every insert and update; moderate leaves documents that already broke the rules alone")
-                Picker("Action", selection: $state.validation.action) {
-                    Text(verbatim: "error").tag("error")
-                    Text(verbatim: "warn").tag("warn")
-                }
-                .fixedSize()
-                .help("error turns a write away; warn lets it in and logs it")
-                Spacer()
-                Button("Generate from Schema") { state.generateValidation(session) }
-                    .help("Write $jsonSchema rules from a sample of the documents: their fields, types and the fields all of them have")
-                Button("Check Documents") { state.countFailing(session) }
-                    .help("Count the documents these rules would turn away")
-                Button("Revert") { state.loadValidation(session) }
-                    .disabled(state.savedValidation == state.validation)
-                Button("Save") { asksToSave = true }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(browser.connection.readOnly || state.savedValidation == nil || state.savedValidation == state.validation)
-                    .help(browser.connection.readOnly ? Text("This connection is read-only") : Text("Set these rules on the collection"))
+                status
             }
-            .controlSize(.small)
-            TextEditor(text: $state.validation.validator)
-                .font(.system(size: 12, design: .monospaced))
-                .scrollContentBackground(.hidden)
-                .padding(6)
-                .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))
-                .accessibilityLabel("Validator")
-                .overlay(alignment: .topLeading) {
-                    if state.validation.validator.isEmpty {
-                        Text("No rules: any document goes in. Write a query such as { $jsonSchema: { … } }, or generate one from the schema.")
-                            .foregroundStyle(.tertiary)
-                            .padding(11)
-                            .allowsHitTesting(false)
-                    }
-                }
-            HStack {
-                if let error = state.error {
-                    Text(verbatim: error).foregroundStyle(.red).textSelection(.enabled)
-                } else if state.isRunning {
-                    ProgressView().controlSize(.small)
-                } else if let failing = state.failing {
-                    Text(failing == 0 ? String(localized: "Every document passes these rules.") : String(localized: "\(failing) documents don't pass these rules."))
-                        .foregroundStyle(failing == 0 ? Color.secondary : StudioColor.waiting)
-                }
-                Spacer()
-            }
-            .font(.caption)
         }
-        .padding(12)
         .task { if state.savedValidation == nil { state.loadValidation(session) } }
         .confirmationDialog("Set these validation rules?", isPresented: $asksToSave) {
             Button("Save on “\(state.namespace)”") { state.saveValidation(session) }
         } message: {
             Text("From now on inserts and updates of \(state.namespace) are checked against them.")
         }
+    }
+
+    /// No rules yet: what they are for, and the two ways to start.
+    private var empty: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "checkmark.shield").font(.system(size: 30)).foregroundStyle(.secondary)
+            Text("No validation rules").font(.headline)
+            Text("Any document goes into \(state.namespace). Rules check inserts and updates: the fields a document must have and their types. Generate them from a sample of the documents, or write them.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 460)
+            HStack {
+                Button("Generate from Schema") { writes = true; state.generateValidation(session) }
+                    .buttonStyle(.borderedProminent)
+                    .help("Write $jsonSchema rules from a sample of the documents: their fields, types and the fields all of them have")
+                Button("Write Rules") { writes = true; state.validation.validator = "{\n  $jsonSchema: {\n    bsonType: 'object',\n    required: [],\n    properties: {}\n  }\n}" }
+                    .disabled(readOnly)
+            }
+            if readOnly {
+                Text("This connection is read-only: rules can be generated and checked against the documents, not saved.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let error = state.error { Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure).textSelection(.enabled) }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 10) {
+            Picker("Level", selection: $state.validation.level) {
+                Text(verbatim: "strict").tag("strict")
+                Text(verbatim: "moderate").tag("moderate")
+                Text(verbatim: "off").tag("off")
+            }
+            .fixedSize()
+            .help("strict checks every insert and update; moderate leaves documents that already broke the rules alone")
+            .disabled(readOnly)
+            Picker("Action", selection: $state.validation.action) {
+                Text(verbatim: "error").tag("error")
+                Text(verbatim: "warn").tag("warn")
+            }
+            .fixedSize()
+            .help("error turns a write away; warn lets it in and logs it")
+            .disabled(readOnly)
+            Spacer()
+            Button("Generate from Schema") { state.generateValidation(session) }
+                .help("Write $jsonSchema rules from a sample of the documents: their fields, types and the fields all of them have")
+            Button("Check Documents") { state.countFailing(session) }
+                .help("Count the documents these rules would turn away")
+            Button("Revert") { writes = false; state.loadValidation(session) }
+                .disabled(state.savedValidation == state.validation)
+            if !readOnly {
+                Button("Save") { asksToSave = true }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(state.savedValidation == state.validation)
+                    .help("Set these rules on the collection")
+            }
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    /// The `$jsonSchema`'s rules field by field, read from the text as it is edited.
+    @ViewBuilder private var rules: some View {
+        let parsed = MongoSession.rules(of: state.validation.validator)
+        if let parsed, !parsed.rules.isEmpty {
+            VStack(spacing: 0) {
+                Table(parsed.rules) {
+                    TableColumn("Field") { rule in
+                        Text(verbatim: rule.path).font(.system(size: 12, design: .monospaced))
+                    }
+                    .width(min: 140, ideal: 220)
+                    TableColumn("Type") { rule in
+                        Text(verbatim: rule.types.isEmpty ? "—" : rule.types).foregroundStyle(rule.types.isEmpty ? .tertiary : .primary)
+                    }
+                    .width(min: 80, ideal: 130)
+                    TableColumn("Required") { rule in
+                        if rule.required { MongoBadge(text: String(localized: "required")) }
+                    }
+                    .width(80)
+                    TableColumn("Rule") { rule in
+                        Text(verbatim: rule.details.joined(separator: " · ")).foregroundStyle(.secondary).lineLimit(2).help(Text(verbatim: rule.details.joined(separator: "\n")))
+                    }
+                }
+                .alternatingRowBackgrounds(.disabled)
+                if parsed.hasExpression {
+                    Text("Besides these fields the rules check a query expression: see the text below.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.vertical, 4)
+                }
+            }
+        } else {
+            note(parsed == nil ? "The rules can't be read as a document yet." : "The rules are a query expression, without $jsonSchema fields: see the text below.")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder private var editor: some View {
+        if readOnly {
+            ScrollView([.vertical, .horizontal]) {
+                Text(verbatim: state.validation.validator)
+                    .font(.system(size: 12, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .padding(12)
+            }
+            .background(.quaternary.opacity(0.2))
+            .accessibilityLabel("Validator")
+        } else {
+            TextEditor(text: $state.validation.validator)
+                .font(.system(size: 12, design: .monospaced))
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .background(.quaternary.opacity(0.2))
+                .accessibilityLabel("Validator")
+        }
+    }
+
+    private var status: some View {
+        HStack {
+            if let error = state.error {
+                Text(verbatim: error).foregroundStyle(StudioColor.failure).textSelection(.enabled)
+            } else if state.isRunning {
+                ProgressView().controlSize(.small)
+            } else if let failing = state.failing {
+                Text(failing == 0 ? String(localized: "Every document passes these rules.") : String(localized: "\(failing) documents don't pass these rules."))
+                    .foregroundStyle(failing == 0 ? Color.secondary : StudioColor.waiting)
+            }
+            Spacer()
+        }
+        .font(.caption)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+    }
+}
+
+/// A short capsule label: an index's type and properties, a rule's "required".
+struct MongoBadge: View {
+    let text: String
+    var tint: Color = .secondary
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1)
+            .background(tint.opacity(0.14), in: Capsule())
+            .lineLimit(1)
+            .fixedSize()
     }
 }
 
@@ -1242,10 +1391,9 @@ private struct MongoSchemaView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text("Sample")
-                    .foregroundStyle(.secondary)
+                Text("Sample").foregroundStyle(.secondary)
                 Picker("Sample", selection: $state.schemaSample) {
-                    ForEach([100, 1_000, 5_000, 10_000], id: \.self) { Text(verbatim: "\($0)").tag($0) }
+                    ForEach([100, 1_000, 5_000, 10_000], id: \.self) { Text(verbatim: $0.formatted()).tag($0) }
                 }
                 .labelsHidden()
                 .fixedSize()
@@ -1253,11 +1401,10 @@ private struct MongoSchemaView: View {
                     Text("of documents matching \(state.query.filter)").foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
-                if let schema = state.schema {
-                    Text("\(schema.sampledDocuments) sampled · \(schema.fields.count) fields · \(schema.elapsedMS) ms").foregroundStyle(.secondary)
-                }
+                if let schema = state.schema, !state.isRunning { summary(schema) }
                 Button("Analyze") { state.analyze(session) }
                     .buttonStyle(.borderedProminent)
+                    .disabled(state.isRunning)
             }
             .controlSize(.small)
             .padding(.horizontal, 12)
@@ -1266,64 +1413,110 @@ private struct MongoSchemaView: View {
             if let error = state.error {
                 MongoProblem(text: error)
             } else if state.isRunning {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 8) {
+                    ProgressView()
+                    Text("Sampling \(state.schemaSample) documents…").font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let schema = state.schema {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(schema.suggestions, id: \.self) { suggestion in
-                            Label(suggestion, systemImage: "lightbulb").font(.caption)
+                if schema.fields.isEmpty {
+                    note("No fields in the sample: the collection is empty, or no document matches the filter.").frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    VStack(spacing: 0) {
+                        if !schema.suggestions.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(schema.suggestions, id: \.self) { Label($0, systemImage: "lightbulb").font(.caption) }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            Rectangle().fill(StudioColor.hairline).frame(height: 1)
                         }
-                        ForEach(flattened(schema.fields)) { field in
-                            fieldRow(field)
+                        Table(rows(schema.fields, depth: 0)) {
+                            TableColumn("Field") { row in
+                                Text(verbatim: row.depth == 0 ? row.field.path : "↳ " + (row.field.path.split(separator: ".").last.map(String.init) ?? row.field.path))
+                                    .font(.system(size: 12, weight: row.depth == 0 ? .medium : .regular, design: .monospaced))
+                                    .padding(.leading, CGFloat(row.depth) * 14)
+                                    .help(Text(verbatim: row.field.path))
+                            }
+                            .width(min: 160, ideal: 260)
+                            TableColumn("Presence") { row in presence(row.field.probability) }
+                                .width(min: 90, ideal: 120)
+                            TableColumn("Types") { row in types(row.field) }
+                                .width(min: 140, ideal: 220)
+                            TableColumn("Statistics") { row in
+                                Text(verbatim: statistics(row.field)).foregroundStyle(.secondary).lineLimit(2)
+                                    .help(Text(verbatim: statistics(row.field)))
+                            }
                         }
+                        .alternatingRowBackgrounds(.disabled)
                     }
-                    .padding(12)
                 }
             } else {
                 note("Analyze a sample of the collection to see its fields and their types.").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        // The schema is what one opens this section for: sampled right away the first time.
+        .task { if state.schema == nil, !state.isRunning, state.error == nil { state.analyze(session) } }
     }
 
-    private func flattened(_ fields: [MongoSession.Schema.Field]) -> [MongoSession.Schema.Field] {
-        fields.flatMap { field in [field] + flattened(field.types.flatMap { $0.fields ?? [] }) }
+    struct Row: Identifiable {
+        let field: MongoSession.Schema.Field
+        let depth: Int
+        var id: String { field.path }
     }
 
-    private func fieldRow(_ field: MongoSession.Schema.Field) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(verbatim: field.path).font(.system(size: 12, design: .monospaced)).bold()
-                Spacer()
-                Text(verbatim: field.probability.formatted(.percent.precision(.fractionLength(0)))).foregroundStyle(.secondary).monospacedDigit()
-            }
+    private func rows(_ fields: [MongoSession.Schema.Field], depth: Int) -> [Row] {
+        fields.flatMap { field in [Row(field: field, depth: depth)] + rows(field.types.flatMap { $0.fields ?? [] }, depth: depth + 1) }
+    }
+
+    private func summary(_ schema: MongoSession.Schema) -> some View {
+        let total = schema.totalDocuments.map { String(localized: "\(schema.sampledDocuments.formatted()) of \($0.formatted()) documents") }
+            ?? String(localized: "\(schema.sampledDocuments.formatted()) documents")
+        return Text(verbatim: [total, String(localized: "\(schema.fields.count) fields"), "\(schema.elapsedMS) ms"].joined(separator: " · "))
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+    }
+
+    private func presence(_ probability: Double) -> some View {
+        HStack(spacing: 6) {
             GeometryReader { geometry in
-                HStack(spacing: 1) {
-                    ForEach(field.types) { type in
-                        Rectangle()
-                            .fill(MongoValueColor.of(BSONValue.Kind(rawValue: type.name) ?? .other).opacity(0.8))
-                            .frame(width: max(2, geometry.size.width * type.probability))
-                            .help(Text(verbatim: "\(type.name) \(type.probability.formatted(.percent.precision(.fractionLength(0))))"))
-                    }
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.quaternary)
+                    Capsule().fill(probability >= 1 ? StudioColor.success.opacity(0.7) : Color.accentColor.opacity(0.7))
+                        .frame(width: max(2, geometry.size.width * probability))
                 }
             }
-            .frame(height: 6)
-            .clipShape(Capsule())
-            HStack(spacing: 12) {
-                ForEach(field.types) { type in
-                    Text(verbatim: describe(type)).font(.caption).foregroundStyle(.secondary)
-                }
+            .frame(height: 5)
+            Text(verbatim: probability.formatted(.percent.precision(.fractionLength(0))))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 36, alignment: .trailing)
+        }
+    }
+
+    private func types(_ field: MongoSession.Schema.Field) -> some View {
+        HStack(spacing: 4) {
+            ForEach(field.types) { type in
+                let color = MongoValueColor.of(BSONValue.Kind(rawValue: type.name) ?? .other)
+                MongoBadge(text: field.types.count > 1 ? "\(type.name) \(type.probability.formatted(.percent.precision(.fractionLength(0))))" : type.name,
+                           tint: color == .secondary ? .secondary : color)
             }
         }
-        .padding(8)
-        .background(.quaternary.opacity(0.2), in: RoundedRectangle(cornerRadius: 6))
     }
 
-    private func describe(_ type: MongoSession.Schema.FieldType) -> String {
-        var parts = ["\(type.name) \(type.probability.formatted(.percent.precision(.fractionLength(0))))"]
-        if let min = type.min, let max = type.max { parts.append("\(min) … \(max)") }
-        if let minLength = type.minLength, let maxLength = type.maxLength { parts.append(String(localized: "length \(minLength)–\(maxLength)")) }
-        if let unique = type.unique { parts.append(String(localized: "\(unique) unique")) }
-        return parts.joined(separator: " · ")
+    private func statistics(_ field: MongoSession.Schema.Field) -> String {
+        field.types.flatMap { type -> [String] in
+            var parts: [String] = []
+            if let min = type.min, let max = type.max {
+                var range = "\(min) … \(max)"
+                if let average = type.average { range += String(localized: ", avg \(average.formatted(.number.precision(.fractionLength(0...2))))") }
+                parts.append(range)
+            }
+            if let minLength = type.minLength, let maxLength = type.maxLength { parts.append(String(localized: "length \(minLength)–\(maxLength)")) }
+            if let unique = type.unique { parts.append(String(localized: "\(unique) unique")) }
+            return parts
+        }.joined(separator: " · ")
     }
 }
 
@@ -1339,8 +1532,15 @@ private struct MongoIndexesView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                if let indexes = state.indexes { Text("\(indexes.count) indexes").foregroundStyle(.secondary) }
+                if let indexes = state.indexes {
+                    let total = indexes.compactMap(\.size).reduce(0, +)
+                    Text(verbatim: [String(localized: "\(indexes.count) indexes"),
+                                    indexes.contains { $0.size != nil } ? ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .memory) : nil]
+                        .compactMap { $0 }.joined(separator: " · "))
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
+                if state.isRunning { ProgressView().controlSize(.small) }
                 Button("Refresh", systemImage: "arrow.clockwise") { state.loadIndexes(session) }
                 if !browser.connection.readOnly {
                     Button("Create Index…", systemImage: "plus") { creates = true }
@@ -1353,23 +1553,18 @@ private struct MongoIndexesView: View {
             if let error = state.error {
                 MongoProblem(text: error)
             } else if let indexes = state.indexes {
-                Table(indexes) {
-                    TableColumn("Name") { Text(verbatim: $0.name).font(.system(size: 12, design: .monospaced)) }
-                    TableColumn("Keys") { Text(verbatim: $0.key).font(.system(size: 12, design: .monospaced)) }
-                    TableColumn("Properties") { Text(verbatim: properties($0)).foregroundStyle(.secondary) }
-                    TableColumn("Usage") { index in
-                        Text(verbatim: index.ops.map { "\(Int($0))" } ?? "—").monospacedDigit()
-                            .help(Text(verbatim: index.since.map { String(localized: "Since \($0)") } ?? ""))
-                    }
-                    .width(70)
-                    TableColumn("") { index in
-                        if index.name != "_id_", !browser.connection.readOnly {
-                            Button { dropping = index } label: { Image(systemName: "trash") }
-                                .buttonStyle(.borderless)
-                                .help("Drop index")
-                        }
-                    }
-                    .width(30)
+                if let usageError = state.indexUsageError {
+                    Label("Usage can't be read: \(usageError)", systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(StudioColor.waiting)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                }
+                if indexes.isEmpty {
+                    note("No indexes on this collection.").frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    table(indexes)
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1396,14 +1591,90 @@ private struct MongoIndexesView: View {
         }
     }
 
-    private func properties(_ index: MongoSession.Index) -> String {
+    private func table(_ indexes: [MongoSession.Index]) -> some View {
+        Table(indexes) {
+            TableColumn("Name & Definition") { index in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: index.name).font(.system(size: 12, weight: .medium, design: .monospaced))
+                    Text(verbatim: definition(index)).font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .help(Text(verbatim: index.key))
+            }
+            .width(min: 200, ideal: 340)
+            TableColumn("Type") { index in MongoBadge(text: index.type.uppercased()) }
+                .width(min: 70, ideal: 90)
+            TableColumn("Size") { index in
+                Text(verbatim: index.size.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .memory) } ?? "—").monospacedDigit()
+            }
+            .width(min: 60, ideal: 80)
+            TableColumn("Usage") { index in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: index.ops.map { Int($0).formatted() } ?? "—").monospacedDigit()
+                    if let since = since(index) {
+                        Text("since \(since)").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .help(Text("Times queries used the index since the server started counting (all shards together)"))
+            }
+            .width(min: 100, ideal: 140)
+            TableColumn("Properties") { index in
+                HStack(spacing: 4) {
+                    ForEach(properties(index), id: \.self) { MongoBadge(text: $0) }
+                    if properties(index).isEmpty { Text(verbatim: "—").foregroundStyle(.tertiary) }
+                }
+                .help(Text(verbatim: index.partial.map { String(localized: "Partial: \($0)") } ?? ""))
+            }
+            .width(min: 90, ideal: 160)
+            TableColumn("Status") { index in
+                if index.building {
+                    MongoBadge(text: String(localized: "BUILDING"), tint: StudioColor.waiting)
+                } else if index.hidden {
+                    MongoBadge(text: String(localized: "HIDDEN"))
+                } else {
+                    MongoBadge(text: String(localized: "READY"), tint: StudioColor.success)
+                }
+            }
+            .width(min: 70, ideal: 90)
+            TableColumn("") { index in
+                if index.name != "_id_", !browser.connection.readOnly {
+                    Button { dropping = index } label: { Image(systemName: "trash") }
+                        .buttonStyle(.borderless)
+                        .help("Drop index")
+                }
+            }
+            .width(30)
+        }
+        .alternatingRowBackgrounds(.disabled)
+    }
+
+    /// `AreaId ↑, SkuId ↑`; a text or geo field with its kind.
+    private func definition(_ index: MongoSession.Index) -> String {
+        index.fields.map { field in
+            switch field.kind {
+            case "1": "\(field.field) ↑"
+            case "-1": "\(field.field) ↓"
+            default: "\(field.field) (\(field.kind))"
+            }
+        }.joined(separator: ", ")
+    }
+
+    private func since(_ index: MongoSession.Index) -> String? {
+        guard let text = index.since else { return nil }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let date = parser.date(from: text) ?? ISO8601DateFormatter().date(from: text) else { return text }
+        return date.formatted(.dateTime.day().month(.abbreviated).year())
+    }
+
+    private func properties(_ index: MongoSession.Index) -> [String] {
         var parts: [String] = []
-        if index.unique { parts.append(String(localized: "unique")) }
-        if index.sparse { parts.append(String(localized: "sparse")) }
-        if index.hidden { parts.append(String(localized: "hidden")) }
+        if index.unique { parts.append(String(localized: "UNIQUE")) }
+        if index.sparse { parts.append(String(localized: "SPARSE")) }
         if let ttl = index.expireAfterSeconds { parts.append("TTL \(Int(ttl)) s") }
-        if let partial = index.partial { parts.append(String(localized: "partial \(partial)")) }
-        return parts.joined(separator: " · ")
+        if index.partial != nil { parts.append(String(localized: "PARTIAL")) }
+        if let collation = index.collation { parts.append(String(localized: "COLLATION \(collation)")) }
+        return parts
     }
 }
 
@@ -1461,17 +1732,40 @@ private struct MongoExplainView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("The Documents query: \(state.query.filter.isEmpty ? "{}" : state.query.filter)")
+            HStack(spacing: 10) {
+                Picker("Explain", selection: $state.explainsPipeline) {
+                    Text("Documents Query").tag(false)
+                    Text("Pipeline").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("What to explain: the filter of the Documents section, or the pipeline of the Aggregations section")
+                Text(verbatim: shown)
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(Text(verbatim: shown))
                 Spacer()
-                Button("Explain") { state.explain(session) }.buttonStyle(.borderedProminent)
+                Button("Explain", systemImage: "play.fill") { state.explain(session) }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(state.isRunning)
+                    .help("Run it with the server's explain (⌘↩): the plan, the indexes, what it read")
             }
             .controlSize(.small)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
+            .onChange(of: state.explainsPipeline) { state.clearExplained() }
+            #if DEBUG
+            // `-StudioMongoExplain query|pipeline` explains that at once, for screenshots.
+            .task {
+                guard let wanted = UserDefaults.standard.string(forKey: "StudioMongoExplain"), state.explained == nil else { return }
+                state.explainsPipeline = wanted == "pipeline"
+                state.explain(session)
+            }
+            #endif
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             if let error = state.error {
                 MongoProblem(text: error)
@@ -1502,16 +1796,33 @@ private struct MongoExplainView: View {
                     .padding(12)
                 }
             } else {
-                note("Explain shows how the server runs the Documents query: the plan, the indexes it uses, what it reads.")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 8) {
+                    Text(state.explainsPipeline
+                         ? "Press Explain (⌘↩) to see how the server runs the Aggregations pipeline: each stage, the indexes it uses, what each shard reads. A pipeline with $out or $merge is only planned, not run."
+                         : "Press Explain (⌘↩) to see how the server runs the Documents query: the plan, the indexes it uses, what it reads, shard by shard on a cluster.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 480)
+                    Button("Explain") { state.explain(session) }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+    }
+
+    /// The query or the pipeline, on one line.
+    private var shown: String {
+        if state.explainsPipeline {
+            return state.pipeline.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+        }
+        return state.query.filter.isEmpty ? "{}" : state.query.filter
     }
 
     private func stat(_ title: LocalizedStringKey, _ value: Int?) -> some View {
         VStack(alignment: .leading) {
             Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(verbatim: value.map(String.init) ?? "—").font(.title3.monospacedDigit())
+            Text(verbatim: value.map { $0.formatted() } ?? "—").font(.title3.monospacedDigit())
         }
     }
 }

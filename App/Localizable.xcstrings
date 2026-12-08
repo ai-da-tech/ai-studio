@@ -25481,6 +25481,386 @@
           }
         }
       }
+    },
+    "No validation rules": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правил проверки нет"
+          }
+        }
+      }
+    },
+    "Any document goes into %@. Rules check inserts and updates: the fields a document must have and their types. Generate them from a sample of the documents, or write them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В %@ попадает любой документ. Правила проверяют вставки и изменения: какие поля должны быть у документа и каких они типов. Создайте их по выборке документов или напишите сами."
+          }
+        }
+      }
+    },
+    "Write Rules": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Написать правила"
+          }
+        }
+      }
+    },
+    "This connection is read-only: rules can be generated and checked against the documents, not saved.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключение только для чтения: правила можно создать и проверить на документах, но не сохранить."
+          }
+        }
+      }
+    },
+    "Required": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обязательное"
+          }
+        }
+      }
+    },
+    "Rule": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правило"
+          }
+        }
+      }
+    },
+    "required": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "обязательное"
+          }
+        }
+      }
+    },
+    "Besides these fields the rules check a query expression: see the text below.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кроме этих полей правила проверяют выражение запроса — см. текст ниже."
+          }
+        }
+      }
+    },
+    "The rules can't be read as a document yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила пока не читаются как документ."
+          }
+        }
+      }
+    },
+    "The rules are a query expression, without $jsonSchema fields: see the text below.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила — выражение запроса без полей $jsonSchema — см. текст ниже."
+          }
+        }
+      }
+    },
+    "Sampling %lld documents…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выборка из %lld документов…"
+          }
+        }
+      }
+    },
+    "No fields in the sample: the collection is empty, or no document matches the filter.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В выборке нет полей: коллекция пуста или ни один документ не подходит под фильтр."
+          }
+        }
+      }
+    },
+    "Presence": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Есть в документах"
+          }
+        }
+      }
+    },
+    "Types": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Типы"
+          }
+        }
+      }
+    },
+    "Statistics": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Статистика"
+          }
+        }
+      }
+    },
+    "%@ of %@ documents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ из %@ документов"
+          }
+        }
+      }
+    },
+    "%@ documents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документов: %@"
+          }
+        }
+      }
+    },
+    "%lld fields": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Полей: %lld"
+          }
+        }
+      }
+    },
+    ", avg %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", в среднем %@"
+          }
+        }
+      }
+    },
+    "Usage can't be read: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использование не прочитать: %@"
+          }
+        }
+      }
+    },
+    "No indexes on this collection.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У этой коллекции нет индексов."
+          }
+        }
+      }
+    },
+    "Name & Definition": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя и поля"
+          }
+        }
+      }
+    },
+    "since %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "с %@"
+          }
+        }
+      }
+    },
+    "Times queries used the index since the server started counting (all shards together)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сколько раз запросы использовали индекс с начала подсчёта на сервере (по всем шардам вместе)"
+          }
+        }
+      }
+    },
+    "Partial: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Частичный: %@"
+          }
+        }
+      }
+    },
+    "BUILDING": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "СТРОИТСЯ"
+          }
+        }
+      }
+    },
+    "HIDDEN": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "СКРЫТ"
+          }
+        }
+      }
+    },
+    "READY": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ГОТОВ"
+          }
+        }
+      }
+    },
+    "UNIQUE": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "УНИКАЛЬНЫЙ"
+          }
+        }
+      }
+    },
+    "SPARSE": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "РАЗРЕЖЕННЫЙ"
+          }
+        }
+      }
+    },
+    "PARTIAL": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ЧАСТИЧНЫЙ"
+          }
+        }
+      }
+    },
+    "COLLATION %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "COLLATION %@"
+          }
+        }
+      }
+    },
+    "Documents Query": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запрос документов"
+          }
+        }
+      }
+    },
+    "What to explain: the filter of the Documents section, or the pipeline of the Aggregations section": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что разобрать: фильтр раздела «Документы» или конвейер раздела «Агрегации»"
+          }
+        }
+      }
+    },
+    "Run it with the server's explain (⌘↩): the plan, the indexes, what it read": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнить через explain сервера (⌘↩): план, индексы, что прочитано"
+          }
+        }
+      }
+    },
+    "Press Explain (⌘↩) to see how the server runs the Aggregations pipeline: each stage, the indexes it uses, what each shard reads. A pipeline with $out or $merge is only planned, not run.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите Explain (⌘↩), чтобы увидеть, как сервер выполняет конвейер «Агрегаций»: каждую стадию, индексы, что читает каждый шард. Конвейер с $out или $merge только планируется, не выполняется."
+          }
+        }
+      }
+    },
+    "Press Explain (⌘↩) to see how the server runs the Documents query: the plan, the indexes it uses, what it reads, shard by shard on a cluster.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите Explain (⌘↩), чтобы увидеть, как сервер выполняет запрос «Документов»: план, индексы, что читается — на кластере по каждому шарду."
+          }
+        }
+      }
+    },
+    "How the server runs this pipeline: each stage, the indexes, what each shard reads": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как сервер выполняет этот конвейер: стадии, индексы, что читает каждый шард"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

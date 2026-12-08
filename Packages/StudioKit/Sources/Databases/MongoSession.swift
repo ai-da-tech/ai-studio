@@ -56,7 +56,7 @@ public actor MongoSession {
     public static let countLimit = 10_000
     static let countTimeMS = 5_000
 
-    public struct Index: Decodable, Sendable, Hashable, Identifiable {
+    public struct Index: Sendable, Hashable, Identifiable {
         public let name: String
         public let key: String
         public let unique: Bool
@@ -64,9 +64,54 @@ public actor MongoSession {
         public let hidden: Bool
         public let expireAfterSeconds: Double?
         public let partial: String?
+        /// Times the index was used, summed over a sharded collection's shards; nil when $indexStats gave nothing.
         public let ops: Double?
+        /// Since when it is counted: the earliest of the shards'.
         public let since: String?
+        /// Its fields with their direction or kind ("1", "-1", "text", "2dsphere", "hashed"), in order.
+        public var fields: [KeyField] = []
+        /// Bytes on disk, summed over the shards; nil when $collStats gave nothing.
+        public var size: Int?
+        public var collation: String?
+        /// Still being built (listIndexes's buildUUID, or an index build in progress).
+        public var building = false
         public var id: String { name }
+
+        public struct KeyField: Sendable, Hashable {
+            public let field: String
+            public let kind: String
+        }
+
+        /// regular, text, 2d, 2dsphere, hashed, wildcard, as Compass calls them.
+        public var type: String {
+            let kinds = fields.map(\.kind)
+            for special in ["text", "2dsphere", "2d", "hashed"] where kinds.contains(special) { return special }
+            if fields.contains(where: { $0.field == "$**" || $0.field.hasSuffix(".$**") }) { return "wildcard" }
+            return "regular"
+        }
+
+        public init(name: String, key: String, unique: Bool, sparse: Bool, hidden: Bool, expireAfterSeconds: Double?, partial: String?,
+                    ops: Double?, since: String?, fields: [KeyField] = [], size: Int? = nil, collation: String? = nil, building: Bool = false) {
+            self.name = name
+            self.key = key
+            self.unique = unique
+            self.sparse = sparse
+            self.hidden = hidden
+            self.expireAfterSeconds = expireAfterSeconds
+            self.partial = partial
+            self.ops = ops
+            self.since = since
+            self.fields = fields
+            self.size = size
+            self.collation = collation
+            self.building = building
+        }
+    }
+
+    /// A collection's indexes, and why their usage couldn't be read when it couldn't (no right to $indexStats).
+    public struct Indexes: Sendable {
+        public let indexes: [Index]
+        public let usageError: String?
     }
 
     public struct Schema: Decodable, Sendable {
@@ -294,23 +339,70 @@ public actor MongoSession {
     }
 
     public func indexes(_ database: String, _ collection: String) async throws -> [Index] {
+        try await indexList(database, collection).indexes
+    }
+
+    /// The indexes with their usage and size. On a sharded collection $indexStats and $collStats answer once per
+    /// shard: the counts and sizes are summed, the earliest "since" kept.
+    public func indexList(_ database: String, _ collection: String) async throws -> Indexes {
         let client = try connected()
         let listed: [BSON.Document]
         do {
             listed = try await client.documents(try await client.run(["listIndexes": .string(collection)], database: database), database: database, limit: nil)
         } catch let error as MongoError where error.code == 26 {
-            return []
+            return Indexes(indexes: [], usageError: nil)
         }
-        let usage = (try? await client.documents(try await client.run(["aggregate": .string(collection), "pipeline": .array([.document(["$indexStats": .document([:])])]),
-                                                                       "cursor": .document([:])], database: database), database: database, limit: nil)) ?? []
+        var usageError: String?
+        let usage: [BSON.Document]
+        do {
+            usage = try await client.documents(try await client.run(["aggregate": .string(collection), "pipeline": .array([.document(["$indexStats": .document([:])])]),
+                                                                     "cursor": .document([:])], database: database), database: database, limit: nil)
+        } catch {
+            usage = []
+            usageError = error.localizedDescription
+        }
+        let storage = (try? await client.documents(try await client.run(["aggregate": .string(collection),
+                                                                         "pipeline": .array([.document(["$collStats": .document(["storageStats": .document([:])])])]),
+                                                                         "cursor": .document([:])], database: database), database: database, limit: nil)) ?? []
+        let building = Set((try? await inProgressIndexBuilds(database, collection)) ?? [])
+        return Indexes(indexes: Self.indexes(listed, usage: usage, storage: storage, building: building), usageError: usageError)
+    }
+
+    /// Index names being built on the collection, from currentOp; empty where currentOp isn't allowed.
+    private func inProgressIndexBuilds(_ database: String, _ collection: String) async throws -> [String] {
+        let reply = try await connected().run(["currentOp": .int32(1), "$or": .array([
+            .document(["command.createIndexes": .string(collection), "ns": .document(["$regex": .string("^" + NSRegularExpression.escapedPattern(for: database) + "\\.")])]),
+            .document(["msg": .document(["$regex": .string("^Index Build")]), "ns": .string("\(database).\(collection)")]),
+        ])], database: "admin")
+        return (reply["inprog"]?.array ?? []).flatMap { op in
+            (op.document?["command"]?.document?["indexes"]?.array ?? []).compactMap { $0.document?["name"]?.stringValue }
+        }
+    }
+
+    static func indexes(_ listed: [BSON.Document], usage: [BSON.Document], storage: [BSON.Document], building: Set<String>) -> [Index] {
+        var sizes: [String: Int] = [:]
+        for shard in storage {
+            for field in shard["storageStats"]?.document?["indexSizes"]?.document?.fields ?? [] {
+                sizes[field.key, default: 0] += field.value.int ?? Int(field.value.number ?? 0)
+            }
+        }
         return listed.map { index in
             let name = index["name"]?.stringValue ?? ""
-            let accesses = usage.first { $0["name"]?.stringValue == name }?["accesses"]?.document
-            let since: String? = if case .date(let ms)? = accesses?["since"] { BSON.isoDate(ms) } else { accesses?["since"]?.stringValue }
+            let accesses = usage.filter { $0["name"]?.stringValue == name }.compactMap { $0["accesses"]?.document }
+            let ops = accesses.isEmpty ? nil : accesses.reduce(0) { $0 + ($1["ops"]?.number ?? 0) }
+            let since = accesses.compactMap { access -> String? in
+                if case .date(let ms)? = access["since"] { return BSON.isoDate(ms) }
+                return access["since"]?.stringValue
+            }.min()
+            let fields = (index["key"]?.document?.fields ?? []).map { field in
+                Index.KeyField(field: field.key, kind: field.value.stringValue ?? field.value.number.map { $0 == $0.rounded() ? String(Int($0)) : String($0) } ?? field.value.shell())
+            }
             return Index(name: name, key: (index["key"] ?? .document([:])).shell(), unique: index["unique"]?.boolValue ?? false,
                          sparse: index["sparse"]?.boolValue ?? false, hidden: index["hidden"]?.boolValue ?? false,
                          expireAfterSeconds: index["expireAfterSeconds"]?.number, partial: index["partialFilterExpression"]?.shell(),
-                         ops: accesses?["ops"]?.number, since: since)
+                         ops: ops, since: since, fields: fields, size: storage.isEmpty ? nil : sizes[name],
+                         collation: index["collation"]?.document?["locale"]?.stringValue,
+                         building: index["buildUUID"] != nil || building.contains(name))
         }
     }
 
@@ -349,6 +441,16 @@ public actor MongoSession {
                                       "projection": try MongoShell.document(query.project), "skip": .int64(Int64(query.skip)), "limit": .int64(Int64(query.limit))]
         if !query.collation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { command["collation"] = try MongoShell.document(query.collation) }
         let raw = try await connected().run(["explain": .document(command), "verbosity": .string("executionStats")], database: database)
+        return MongoExplain.summarize(raw, elapsedMS: Self.milliseconds(since: started))
+    }
+
+    /// How the server runs an aggregation pipeline. A pipeline that writes ($out, $merge) is only planned, not run.
+    public func explain(_ database: String, _ collection: String, pipeline: String) async throws -> Explain {
+        let started = Date.now
+        let stages = try MongoShell.pipeline(pipeline)
+        let writes = stages.contains { $0.document?.keys.contains { $0 == "$out" || $0 == "$merge" } == true }
+        let command: BSON.Document = ["aggregate": .string(collection), "pipeline": .array(stages), "cursor": .document([:])]
+        let raw = try await connected().run(["explain": .document(command), "verbosity": .string(writes ? "queryPlanner" : "executionStats")], database: database)
         return MongoExplain.summarize(raw, elapsedMS: Self.milliseconds(since: started))
     }
 

@@ -8,25 +8,26 @@ enum MongoSchema {
     static func analyze(_ documents: [BSON.Document], indexedPaths: Set<String>) -> (fields: [MongoSession.Schema.Field], suggestions: [String]) {
         var order: [String] = []
         var fields: [String: FieldAccumulator] = [:]
-        func collect(_ document: BSON.Document, _ path: String) {
+        // A field inside an array's documents comes once per element: its presence counts documents, not elements.
+        func collect(_ document: BSON.Document, _ path: String, in sampled: Int) {
             for (key, child) in document.fields {
                 let childPath = path.isEmpty ? key : "\(path).\(key)"
                 if fields[childPath] == nil {
                     order.append(childPath)
                     fields[childPath] = FieldAccumulator()
                 }
-                fields[childPath]!.add(child)
+                fields[childPath]!.add(child, in: sampled)
                 switch typeName(child) {
-                case "Document": if let inner = child.document { collect(inner, childPath) }
+                case "Document": if let inner = child.document { collect(inner, childPath, in: sampled) }
                 case "Array":
                     for item in child.array ?? [] where typeName(item) == "Document" {
-                        if let inner = item.document { collect(inner, childPath) }
+                        if let inner = item.document { collect(inner, childPath, in: sampled) }
                     }
                 default: break
                 }
             }
         }
-        for document in documents { collect(document, "") }
+        for (index, document) in documents.enumerated() { collect(document, "", in: index) }
         let total = documents.count
         let flat = order.map { path in fields[path]!.field(path: path, total: total) }
             .sorted { $0.path.localizedCompare($1.path) == .orderedAscending }
@@ -113,11 +114,18 @@ enum MongoSchema {
 
     private struct FieldAccumulator {
         var count = 0
+        /// The sampled documents that have the field, and the last one counted.
+        var documents = 0
+        var lastDocument = -1
         var order: [String] = []
         var types: [String: TypeAccumulator] = [:]
 
-        mutating func add(_ value: BSON) {
+        mutating func add(_ value: BSON, in document: Int) {
             count += 1
+            if document != lastDocument {
+                documents += 1
+                lastDocument = document
+            }
             let name = MongoSchema.typeName(value)
             if types[name] == nil {
                 order.append(name)
@@ -130,7 +138,7 @@ enum MongoSchema {
             let list = order.compactMap { types[$0]?.type(total: count) }
             // By count, most first; equal counts keep the order they were met in.
             let sorted = list.enumerated().sorted { $0.element.count != $1.element.count ? $0.element.count > $1.element.count : $0.offset < $1.offset }.map(\.element)
-            return MongoSession.Schema.Field(path: path, name: path, count: count, probability: MongoSchema.ratio(count, total), types: sorted)
+            return MongoSession.Schema.Field(path: path, name: path, count: count, probability: MongoSchema.ratio(documents, total), types: sorted)
         }
     }
 
@@ -157,19 +165,61 @@ enum MongoSchema {
 enum MongoExplain {
     static func summarize(_ raw: BSON.Document, elapsedMS: Int) -> MongoSession.Explain {
         let planner = raw["queryPlanner"]?.document ?? [:]
-        let stats = raw["executionStats"]?.document
         let winning = normalise(planner["winningPlan"]?.document)
-        var tree: [MongoSession.Explain.Node] = []
-        if let winning { tree.append(node(winning, stats)) }
-        for stage in raw["stages"]?.array ?? [] {
-            if let document = stage.document { tree.append(node(document, stats)) }
-        }
+        let stats = raw["executionStats"]?.document ?? cursorStats(raw) ?? shardStats(raw)
+        let tree = nodes(raw, stats: raw["executionStats"]?.document?["executionStages"]?.document)
         let executionStats = stats.map {
-            MongoSession.Explain.Stats(nReturned: $0["nReturned"]?.int, executionTimeMillis: $0["executionTimeMillis"]?.int,
+            MongoSession.Explain.Stats(nReturned: $0["nReturned"]?.int, executionTimeMillis: ($0["executionTimeMillis"] ?? $0["executionTimeMillisEstimate"])?.int,
                                        totalKeysExamined: $0["totalKeysExamined"]?.int, totalDocsExamined: $0["totalDocsExamined"]?.int)
         }
-        return MongoSession.Explain(tree: tree, insights: insights(raw, winning, stats), executionStats: executionStats,
+        return MongoSession.Explain(tree: tree, insights: insights(raw, winning ?? firstShardPlan(raw), stats), executionStats: executionStats,
                                     elapsedMS: elapsedMS, rawText: BSON.document(raw).shell())
+    }
+
+    /// The plan of one explain reply as nodes: a find's winning plan, an aggregation's stages, and on a sharded
+    /// cluster what each shard does — under the merge for a find, one node per shard for an aggregation.
+    static func nodes(_ raw: BSON.Document, stats: BSON.Document?) -> [MongoSession.Explain.Node] {
+        var tree: [MongoSession.Explain.Node] = []
+        if let winning = normalise(raw["queryPlanner"]?.document?["winningPlan"]?.document) { tree.append(node(winning, stats)) }
+        for stage in raw["stages"]?.array ?? [] {
+            if let document = stage.document { tree.append(node(document, nil)) }
+        }
+        // An aggregation through mongos: the part each shard runs, then the merge.
+        if let shards = raw["shards"]?.document {
+            if let merge = raw["splitPipeline"]?.document?["mergerPart"]?.array, !merge.isEmpty {
+                let stages = merge.compactMap(\.document).map { node($0, nil) }
+                tree.append(MongoSession.Explain.Node(stage: "MERGE", description: "The shards' results merged: " + (raw["mergeType"]?.stringValue ?? "on mongos") + ".",
+                                                      details: [:], children: stages))
+            }
+            for (name, value) in shards.fields {
+                guard let shard = value.document else { continue }
+                tree.append(MongoSession.Explain.Node(stage: "SHARD", description: name, details: shard["host"]?.stringValue.map { ["Host": $0] } ?? [:],
+                                                      children: nodes(shard, stats: shard["executionStats"]?.document?["executionStages"]?.document)))
+            }
+        }
+        return tree
+    }
+
+    /// An aggregation's own stats sit in its `$cursor` stage.
+    static func cursorStats(_ raw: BSON.Document) -> BSON.Document? {
+        (raw["stages"]?.array ?? []).lazy.compactMap { $0.document?["$cursor"]?.document?["executionStats"]?.document }.first
+    }
+
+    /// An aggregation through mongos: the shards' stats added up, the slowest shard's time.
+    static func shardStats(_ raw: BSON.Document) -> BSON.Document? {
+        guard let shards = raw["shards"]?.document, !shards.isEmpty else { return nil }
+        let all = shards.fields.compactMap { $0.value.document.flatMap { $0["executionStats"]?.document ?? cursorStats($0) } }
+        guard !all.isEmpty else { return nil }
+        func sum(_ key: String) -> BSON { .int64(Int64(all.reduce(0) { $0 + ($1[key]?.int ?? 0) })) }
+        return ["nReturned": sum("nReturned"), "totalKeysExamined": sum("totalKeysExamined"), "totalDocsExamined": sum("totalDocsExamined"),
+                "executionTimeMillis": .int64(Int64(all.map { $0["executionTimeMillis"]?.int ?? 0 }.max() ?? 0))]
+    }
+
+    /// For the insights of a sharded aggregation: the first shard's plan.
+    static func firstShardPlan(_ raw: BSON.Document) -> BSON.Document? {
+        guard let shard = raw["shards"]?.document?.fields.first?.value.document else { return nil }
+        return normalise(shard["queryPlanner"]?.document?["winningPlan"]?.document
+            ?? (shard["stages"]?.array?.first?.document?["$cursor"]?.document?["queryPlanner"]?.document?["winningPlan"]?.document))
     }
 
     /// SBE plans wrap the classic one in `queryPlan`.
@@ -189,22 +239,43 @@ enum MongoExplain {
     ]
 
     static func node(_ plan: BSON.Document, _ stats: BSON.Document?) -> MongoSession.Explain.Node {
-        let cursorPlan = plan["$cursor"]?.document?["queryPlanner"]?.document?["winningPlan"]?.document
-        let stage = plan["stage"]?.stringValue ?? cursorPlan?["stage"]?.stringValue ?? "UNKNOWN"
+        let cursor = plan["$cursor"]?.document
+        let cursorPlan = normalise(cursor?["queryPlanner"]?.document?["winningPlan"]?.document)
+        // An aggregation stage other than $cursor: { $group: { … } }, shown by its name and body.
+        if cursor == nil, plan["stage"] == nil, let first = plan.fields.first, first.key.hasPrefix("$") {
+            var details = ["Stage": first.value.shell(width: 0)]
+            if let returned = plan["nReturned"] { details["Returned"] = plain(returned) }
+            if let time = plan["executionTimeMillisEstimate"] { details["Time (ms)"] = plain(time) }
+            return MongoSession.Explain.Node(stage: first.key, description: describe(first.key), details: details, children: [])
+        }
+        let shown = cursorPlan ?? plan
+        let stage = shown["stage"]?.stringValue ?? "UNKNOWN"
         var details: [String: String] = [:]
         for (key, label) in interesting {
-            if let value = plan[key] { details[label] = key == "indexBounds" ? bounds(value) : plain(value) }
+            if let value = shown[key] { details[label] = key == "indexBounds" ? bounds(value) : plain(value) }
         }
-        if let stats {
-            for (key, label) in [("nReturned", "Returned"), ("executionTimeMillis", "Time (ms)"), ("totalKeysExamined", "Keys examined"), ("totalDocsExamined", "Docs examined")]
+        let ownStats = stats ?? cursor?["executionStats"]?.document?["executionStages"]?.document
+        if let ownStats {
+            for (key, label) in [("nReturned", "Returned"), ("executionTimeMillisEstimate", "Time (ms)"), ("totalKeysExamined", "Keys examined"),
+                                 ("totalDocsExamined", "Docs examined"), ("keysExamined", "Keys examined"), ("docsExamined", "Docs examined")]
             where details[label] == nil {
-                if let value = stats[key] { details[label] = plain(value) }
+                if let value = ownStats[key] { details[label] = plain(value) }
             }
         }
         var children: [MongoSession.Explain.Node] = []
-        if let input = plan["inputStage"]?.document ?? cursorPlan?["inputStage"]?.document { children.append(node(input, stats)) }
-        for child in plan["inputStages"]?.array ?? [] {
-            if let document = child.document { children.append(node(document, stats)) }
+        let inputStats = ownStats?["inputStage"]?.document
+        if let input = shown["inputStage"]?.document { children.append(node(normalise(input) ?? input, inputStats)) }
+        for (index, child) in (shown["inputStages"]?.array ?? []).enumerated() {
+            if let document = child.document { children.append(node(document, ownStats?["inputStages"]?.array?[safe: index]?.document)) }
+        }
+        // A find through mongos: SHARD_MERGE / SINGLE_SHARD with each shard's own plan.
+        for (index, shard) in (shown["shards"]?.array ?? []).enumerated() {
+            guard let shard = shard.document else { continue }
+            let shardStats = ownStats?["shards"]?.array?[safe: index]?.document?["executionStages"]?.document
+            let plan = normalise(shard["winningPlan"]?.document)
+            children.append(MongoSession.Explain.Node(stage: "SHARD", description: shard["shardName"]?.stringValue ?? "",
+                                                      details: shard["connectionString"]?.stringValue.map { ["Host": $0] } ?? [:],
+                                                      children: plan.map { [node($0, shardStats)] } ?? []))
         }
         return MongoSession.Explain.Node(stage: stage, description: describe(stage), details: details, children: children)
     }
@@ -307,6 +378,10 @@ enum MongoExplain {
             "FETCH": "Documents were fetched from storage by record id.",
             "IDHACK": "Fast path lookup by _id.",
             "SHARDING_FILTER": "Documents were filtered by shard key.",
+            "SHARD_MERGE": "mongos merged the results of several shards.",
+            "SINGLE_SHARD": "The query went to one shard only.",
+            "SHARD": "What this shard ran.",
+            "MERGE": "Where the shards' results come together.",
             "SORT": "An in-memory sort was performed. Consider an index that matches the sort.",
             "SORT_MERGE": "Sorted results from multiple indexes were merged.",
             "LIMIT": "Result set was truncated by $limit.",
@@ -339,4 +414,8 @@ enum MongoExplain {
         ]
         return descriptions[stage] ?? "Execution stage: \(stage)"
     }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

@@ -71,18 +71,23 @@ final class ProjectGit {
         Task { await refreshSummaries() }
     }
 
-    /// Reads every repository's summary at once.
+    /// Reads every repository's summary at once. A repository whose read fails this time (git busy with another
+    /// command, a read cut short) keeps the summary it had, or the Git page would leave the header for a moment.
     func refreshSummaries() async {
         guard let host else { return }
         let roots = roots
+        let known = summaries
         let read = await withTaskGroup(of: (String, GitSummary?).self) { group in
             for root in roots {
                 group.addTask { (root, try? await GitRepository(root: root, host: host).summary()) }
             }
             var read: [String: GitSummary] = [:]
-            for await (root, summary) in group { if let summary { read[root] = summary } }
+            for await (root, summary) in group {
+                if let summary = summary ?? known[root] { read[root] = summary }
+            }
             return read
         }
+        guard roots == self.roots else { return }
         if read != summaries { summaries = read }
     }
 

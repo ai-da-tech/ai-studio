@@ -186,6 +186,10 @@ public actor MongoTools {
                 if let ttl = index.expireAfterSeconds { entry["expire_after_seconds"] = ttl }
                 if let partial = index.partial { entry["partial_filter"] = partial }
                 if let ops = index.ops { entry["uses"] = Int(ops) }
+                if let since = index.since { entry["uses_since"] = since }
+                if let size = index.size { entry["size_bytes"] = size }
+                if index.type != "regular" { entry["type"] = index.type }
+                if index.building { entry["building"] = true }
                 return entry
             }
         case "mongodb_explain":

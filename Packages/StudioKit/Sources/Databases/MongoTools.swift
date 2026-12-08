@@ -25,7 +25,7 @@ extension MongoSession {
         let reply = try await client.run(["listCollections": .int32(1), "filter": .document(["name": .string(collection)])], database: database)
         let options = try await client.documents(reply, database: database, limit: 1).first?["options"]?.document
         let validator = options?["validator"]?.document
-        return Validation(validator: validator.map { $0.isEmpty ? "" : BSON.document($0).shell(width: 0) } ?? "",
+        return Validation(validator: validator.map { $0.isEmpty ? "" : BSON.document($0).shell() } ?? "",
                           level: options?["validationLevel"]?.stringValue ?? "strict",
                           action: options?["validationAction"]?.stringValue ?? "error")
     }
@@ -56,7 +56,50 @@ extension MongoSession {
     /// A `$jsonSchema` validator written from a sample's schema, as Compass writes it: nested documents with their
     /// properties, arrays of documents with their items, fields every sampled document has required.
     public nonisolated static func validator(from schema: Schema) -> String {
-        BSON.document(["$jsonSchema": .document(MongoValidator.jsonSchema(schema.fields))]).shell(width: 0)
+        BSON.document(["$jsonSchema": .document(MongoValidator.jsonSchema(schema.fields))]).shell()
+    }
+
+    /// One field's rule of a `$jsonSchema` validator, nested fields by their dotted path.
+    public struct ValidationRule: Sendable, Equatable, Identifiable {
+        public let path: String
+        /// bsonType (or type), several joined with " | "; empty when the rule doesn't say.
+        public let types: String
+        public let required: Bool
+        /// The rest of it in a few words: enum, pattern, ranges, lengths, description.
+        public let details: [String]
+        public var id: String { path }
+    }
+
+    /// The field rules of a validator's `$jsonSchema`, and whether it checks anything besides (a query expression).
+    public nonisolated static func rules(of validator: String) -> (rules: [ValidationRule], hasExpression: Bool)? {
+        guard !validator.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let document = try? MongoShell.document(validator).document else { return nil }
+        let schema = document["$jsonSchema"]?.document
+        let hasExpression = document.keys.contains { $0 != "$jsonSchema" }
+        guard let schema else { return ([], hasExpression) }
+        var rules: [ValidationRule] = []
+        func collect(_ schema: BSON.Document, _ prefix: String) {
+            let required = Set((schema["required"]?.array ?? []).compactMap(\.stringValue))
+            for (name, value) in schema["properties"]?.document?.fields ?? [] {
+                guard let rule = value.document else { continue }
+                let path = prefix.isEmpty ? name : prefix + "." + name
+                let type = rule["bsonType"] ?? rule["type"]
+                let types = type?.array?.compactMap(\.stringValue).joined(separator: " | ") ?? type?.stringValue ?? ""
+                var details: [String] = []
+                if let values = rule["enum"]?.array { details.append("enum " + values.map { $0.shell(width: 0) }.joined(separator: ", ")) }
+                if let pattern = rule["pattern"]?.stringValue { details.append("pattern /\(pattern)/") }
+                for (key, label) in [("minimum", "≥"), ("maximum", "≤"), ("minLength", "length ≥"), ("maxLength", "length ≤"),
+                                     ("minItems", "items ≥"), ("maxItems", "items ≤")] {
+                    if let value = rule[key] { details.append("\(label) \(value.shell(width: 0))") }
+                }
+                if let description = rule["description"]?.stringValue { details.append(description) }
+                rules.append(ValidationRule(path: path, types: types, required: required.contains(name), details: details))
+                if let nested = rule["properties"] != nil ? rule : nil { collect(nested, path) }
+                if let items = rule["items"]?.document, items["properties"] != nil { collect(items, path + ".[]") }
+            }
+        }
+        collect(schema, "")
+        return (rules, hasExpression)
     }
 
     public enum ExportFormat: String, Sendable, CaseIterable {
