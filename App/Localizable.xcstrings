@@ -25201,6 +25201,26 @@
           }
         }
       }
+    },
+    "Runs open models on this Mac's GPU, privately; models are downloaded in Models": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускает открытые модели на GPU этого Мака, без передачи данных; модели скачиваются в разделе «Модели»"
+          }
+        }
+      }
+    },
+    "%lld–%lld of %lld%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld–%2$lld из %3$lld%4$@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
