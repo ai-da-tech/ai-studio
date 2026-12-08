@@ -48,6 +48,8 @@ final class TaskWorkspace {
     private(set) var errorMessage: String?
     /// Whether the task sources are being read now, and what went wrong the last time, by source.
     private(set) var isSyncing = false
+    /// Asked to read the sources while reading them: once more when this round is over.
+    @ObservationIgnored private var syncsAgain = false
     private(set) var sourceErrors: [TaskSourceConfig.ID: String] = [:]
     /// Counts each task's status changes in AI Studio, so only the last of a quick run of them reaches its tracker.
     @ObservationIgnored private var statusChanges: [ProjectTask.ID: Int] = [:]
@@ -545,7 +547,10 @@ final class TaskWorkspace {
     /// Reads the project's enabled task sources and brings its tasks in step. The first time a source is read
     /// its items only queue up; after that, new ones go to the source's agent, if it has one.
     func syncSources() {
-        guard let store, !isSyncing else { return }
+        guard let store else { return }
+        // Asked again while reading, as when a source is added: read again once this round is over, or the new
+        // source would wait for the next round.
+        guard !isSyncing else { syncsAgain = true; return }
         #if DEBUG
         // The demo's sources are for looking at; they aren't read.
         if UserDefaults.standard.bool(forKey: "StudioDemo") { return }
@@ -572,6 +577,10 @@ final class TaskWorkspace {
             }
             lastSync = .now
             isSyncing = false
+            if syncsAgain {
+                syncsAgain = false
+                syncSources()
+            }
         }
     }
 
