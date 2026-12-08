@@ -161,7 +161,8 @@ private struct BoardCard: View {
                 .help("Subtasks done")
         }
         if let origin = TaskOrigin(task, sources: sources) {
-            TaskOriginBadge(origin: origin)
+            // The number before the state: a long state ("В разработке") gives way first.
+            TaskOriginBadge(origin: origin).layoutPriority(1)
         }
         // Its state as the tracker names it, as the tracker's own list shows it.
         if let state = task.trackerState {

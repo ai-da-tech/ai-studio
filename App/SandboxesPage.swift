@@ -233,7 +233,7 @@ struct SandboxesPage: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(verbatim: sandbox.name).font(.body.monospaced()).lineLimit(1)
-                    Text(verbatim: sandbox.status)
+                    Text(Self.statusTitle(sandbox.status))
                         .font(.caption2.weight(.medium))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
@@ -406,6 +406,28 @@ struct SandboxesPage: View {
         }
     }
 
+    /// sbx's state of a sandbox in the UI's language; one it doesn't know stays as sbx says it.
+    static func statusTitle(_ status: String) -> String {
+        switch status.lowercased() {
+        case "running": String(localized: "running", comment: "A sandbox's state")
+        case "stopped": String(localized: "stopped", comment: "A sandbox's state")
+        case "creating": String(localized: "creating", comment: "A sandbox's state")
+        case "paused": String(localized: "paused", comment: "A sandbox's state")
+        default: status
+        }
+    }
+
+    /// A line of `docker system df` named in the UI's language.
+    static func usageTitle(_ type: String) -> String {
+        switch type {
+        case "Images": String(localized: "Images")
+        case "Containers": String(localized: "Containers")
+        case "Local Volumes": String(localized: "Volumes")
+        case "Build Cache": String(localized: "Build cache")
+        default: type
+        }
+    }
+
     // MARK: Disk
 
     private var disk: some View {
@@ -414,7 +436,7 @@ struct SandboxesPage: View {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 4) {
                 ForEach(model.usage) { line in
                     GridRow {
-                        Text(verbatim: "\(line.type) · \(line.count)")
+                        Text(verbatim: "\(Self.usageTitle(line.type)) · \(line.count)")
                         Text(bytes(line.size)).monospacedDigit()
                         Text("\(bytes(line.reclaimable)) unused")
                             .foregroundStyle(.secondary)

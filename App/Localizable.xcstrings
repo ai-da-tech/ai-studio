@@ -25361,6 +25361,116 @@
           }
         }
       }
+    },
+    "running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "запущена"
+          }
+        }
+      }
+    },
+    "stopped": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "остановлена"
+          }
+        }
+      }
+    },
+    "creating": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "создаётся"
+          }
+        }
+      }
+    },
+    "paused": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "приостановлена"
+          }
+        }
+      }
+    },
+    "Build cache": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кэш сборки"
+          }
+        }
+      }
+    },
+    "Remotes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалённые"
+          }
+        }
+      }
+    },
+    "This Mac can’t run Apple’s on-device model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот Mac не может запускать модель Apple на устройстве."
+          }
+        }
+      }
+    },
+    "Turn on Apple Intelligence in System Settings to use the on-device model.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включите Apple Intelligence в Системных настройках, чтобы пользоваться моделью на устройстве."
+          }
+        }
+      }
+    },
+    "Apple’s on-device model is still downloading.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель Apple на устройстве ещё загружается."
+          }
+        }
+      }
+    },
+    "Apple’s on-device model isn’t available.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель Apple на устройстве недоступна."
+          }
+        }
+      }
+    },
+    "The on-device model isn’t available.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель на устройстве недоступна."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

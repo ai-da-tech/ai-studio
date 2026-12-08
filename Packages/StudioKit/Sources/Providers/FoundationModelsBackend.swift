@@ -15,10 +15,10 @@ public struct FoundationModelsBackend: ModelBackend {
     public static var unavailableReason: String? {
         switch SystemLanguageModel.default.availability {
         case .available: nil
-        case .unavailable(.deviceNotEligible): "This Mac can’t run Apple’s on-device model."
-        case .unavailable(.appleIntelligenceNotEnabled): "Turn on Apple Intelligence in System Settings to use the on-device model."
-        case .unavailable(.modelNotReady): "Apple’s on-device model is still downloading."
-        case .unavailable: "Apple’s on-device model isn’t available."
+        case .unavailable(.deviceNotEligible): String(localized: "This Mac can’t run Apple’s on-device model.")
+        case .unavailable(.appleIntelligenceNotEnabled): String(localized: "Turn on Apple Intelligence in System Settings to use the on-device model.")
+        case .unavailable(.modelNotReady): String(localized: "Apple’s on-device model is still downloading.")
+        case .unavailable: String(localized: "Apple’s on-device model isn’t available.")
         }
     }
 
@@ -26,7 +26,7 @@ public struct FoundationModelsBackend: ModelBackend {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    guard Self.isAvailable else { throw FoundationModelsError(Self.unavailableReason ?? "The on-device model isn’t available.") }
+                    guard Self.isAvailable else { throw FoundationModelsError(Self.unavailableReason ?? String(localized: "The on-device model isn’t available.")) }
                     let session = LanguageModelSession(instructions: request.system.isEmpty ? nil : request.system)
                     var said = ""
                     let options = GenerationOptions(maximumResponseTokens: request.maxTokens)

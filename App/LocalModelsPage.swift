@@ -129,7 +129,10 @@ struct LocalModelsSettings: View {
                     Text("All use it, as the default provider").foregroundStyle(.secondary)
                 } else {
                     HStack(spacing: 8) {
-                        Text("Only those set to it on the Agents page").foregroundStyle(.secondary)
+                        Text("Only those set to it on the Agents page")
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
                         Button("Make It the Default") { providerID = ProviderKind.localEngine.rawValue }
                     }
                 }

@@ -288,7 +288,7 @@ struct GitPanel: View {
             }
             let remotes = GitBranchNode.remotes(git.branches)
             if !remotes.isEmpty {
-                Section("Remote", isExpanded: $remotesExpanded) {
+                Section("Remotes", isExpanded: $remotesExpanded) {
                     OutlineGroup(remotes, children: \.children) { node in
                         branchRow(node)
                     }
