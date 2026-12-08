@@ -24,6 +24,7 @@ struct TaskBoard: View {
                     .foregroundStyle(.tertiary)
                 Spacer()
                 TaskSourcesSyncLine(workspace: workspace, add: addSource)
+                TrackerFilterMenu(workspace: workspace)
                 Button("New Task", systemImage: "plus", action: newTask)
                     .controlSize(.small)
             }
@@ -45,7 +46,7 @@ struct TaskBoard: View {
 
     /// Newest first, so what was just added or moved stays in sight.
     private func tasks(in status: TaskStatus) -> [ProjectTask] {
-        workspace.tasks.filter { $0.status == status }.sorted { $0.createdAt > $1.createdAt }
+        workspace.tasks.filter { $0.status == status && workspace.isShown($0) }.sorted { $0.createdAt > $1.createdAt }
     }
 }
 

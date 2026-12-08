@@ -24591,6 +24591,26 @@
           }
         }
       }
+    },
+    "All Tasks (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все задачи (%lld)"
+          }
+        }
+      }
+    },
+    "Show the tasks of one tracker only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать задачи только одного трекера"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

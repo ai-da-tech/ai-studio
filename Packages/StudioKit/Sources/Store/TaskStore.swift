@@ -111,6 +111,32 @@ public struct TaskStore: Sendable {
         return found
     }
 
+    /// Removes the tasks brought in by sources the project no longer has, as long as nobody worked on them: no
+    /// agent took one, it is queued or done, has no subtasks, and its history is only the tracker's comments and
+    /// status changes. Returns how many went.
+    @discardableResult
+    public func removeLeftovers(in projectID: Project.ID, keeping sources: Set<TaskSourceConfig.ID>) throws -> Int {
+        try writer.write { db in
+            let tasks = try Self.tasks(in: projectID).fetchAll(db)
+            let parents = Set(tasks.compactMap(\.parentID))
+            var removed = 0
+            for task in tasks {
+                guard case .item(let source, _, _) = task.source, !sources.contains(source), task.assignee == nil,
+                      task.status == .queued || task.status == .done, !parents.contains(task.id) else { continue }
+                let worked = try Self.entries(of: task.id).fetchAll(db).contains { entry in
+                    switch entry.kind {
+                    case .status, .trackerComment: false
+                    default: true
+                    }
+                }
+                guard !worked else { continue }
+                try ProjectTask.deleteOne(db, key: task.id)
+                removed += 1
+            }
+            return removed
+        }
+    }
+
     /// Brings the project's tasks in step with a source's items: a new open item becomes a queued task (the caller
     /// gives it to the source's agent); a changed one updates its task; a closed one's task is done; a reopened
     /// one's is queued again. Items not given are left alone.

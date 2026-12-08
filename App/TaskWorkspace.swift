@@ -44,6 +44,9 @@ final class TaskWorkspace {
     /// Its repositories' branches and the merge or rebase waiting, for the Git tab.
     let git = ProjectGit()
     private(set) var tasks: [ProjectTask] = []
+    /// The tracker the board and the sidebar show tasks of — "GitLab", "Jira", "" for AI Studio's own — or nil
+    /// for all of them.
+    var trackerFilter: String?
     private(set) var entries: [ProjectTask.ID: [TaskEntry]] = [:]
     private(set) var errorMessage: String?
     /// Whether the task sources are being read now, and what went wrong the last time, by source.
@@ -555,6 +558,8 @@ final class TaskWorkspace {
         // The demo's sources are for looking at; they aren't read.
         if UserDefaults.standard.bool(forKey: "StudioDemo") { return }
         #endif
+        // A source taken out of the project takes the tasks it brought in that nobody worked on.
+        _ = perform { try $0.removeLeftovers(in: project.id, keeping: Set(project.taskSources.map(\.id))) }
         let sources = project.taskSources.filter(\.isEnabled)
         guard !sources.isEmpty else { return }
         isSyncing = true

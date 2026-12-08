@@ -108,3 +108,25 @@ private func project(in database: StudioDatabase) throws -> Project {
     #expect(try database.tasks.tasks(in: other.id).first?.status == .running)
     #expect(try database.tasks.entries(of: running.id).last?.kind == .status(.waiting))
 }
+
+@Test func tasksOfARemovedSourceGoUnlessWorkedOn() throws {
+    let database = try StudioDatabase()
+    let owner = try project(in: database)
+    let gone = UUID(), kept = UUID()
+    func item(_ source: UUID, _ reference: String) -> ProjectTask {
+        ProjectTask(projectID: owner.id, title: reference, source: .item(source: source, reference: reference, url: ""))
+    }
+    let untouched = try database.tasks.add(item(gone, "a!1"))
+    try database.tasks.append(TaskEntry(taskID: untouched.id, kind: .trackerComment(id: "1", author: "x", text: "LGTM")))
+    let handed = try database.tasks.add(item(gone, "a!2"))
+    try database.tasks.handOff(handed.id, to: "dev", note: "")
+    let parent = try database.tasks.add(item(gone, "a!3"))
+    try database.tasks.add(ProjectTask(projectID: owner.id, title: "Part", parentID: parent.id))
+    let other = try database.tasks.add(item(kept, "b#1"))
+    let own = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Mine"))
+
+    #expect(try database.tasks.removeLeftovers(in: owner.id, keeping: [kept]) == 1)
+    let left = Set(try database.tasks.tasks(in: owner.id).map(\.id))
+    #expect(!left.contains(untouched.id))
+    #expect(left.isSuperset(of: [handed.id, parent.id, other.id, own.id]))
+}

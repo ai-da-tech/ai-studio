@@ -81,3 +81,56 @@ struct TaskOriginBadge: View {
         .help(Text(verbatim: origin.help))
     }
 }
+
+extension TaskWorkspace {
+    /// The tracker a task came from by name, its top task's for a subtask; "" for a task made in AI Studio.
+    func tracker(of task: ProjectTask) -> String {
+        var root = task
+        // Depth is capped so a cycle in old data can't run away.
+        for _ in 0..<8 { guard let parent = root.parentID.flatMap(self.task) else { break }; root = parent }
+        return TaskOrigin(root, sources: project.taskSources)?.tracker ?? ""
+    }
+
+    /// Whether the board and the sidebar show the task: not from a source that is turned off, and of the chosen
+    /// tracker.
+    func isShown(_ task: ProjectTask) -> Bool {
+        var root = task
+        for _ in 0..<8 { guard let parent = root.parentID.flatMap(self.task) else { break }; root = parent }
+        if case .item(let sourceID, _, _) = root.source, project.taskSources.first(where: { $0.id == sourceID })?.isEnabled == false {
+            return false
+        }
+        return trackerFilter.map { tracker(of: task) == $0 } ?? true
+    }
+
+    /// The trackers the tasks came from, with how many each, AI Studio's own last.
+    var trackerCounts: [(tracker: String, count: Int)] {
+        let counts = Dictionary(grouping: tasks.filter { trackerFilter == nil ? isShown($0) : true }, by: tracker(of:)).mapValues(\.count)
+        return counts.keys.sorted { ($0.isEmpty ? 1 : 0, $0) < ($1.isEmpty ? 1 : 0, $1) }.map { ($0, counts[$0] ?? 0) }
+    }
+}
+
+/// Shows the tasks of one tracker only — GitLab, Jira — or all of them; the board and the sidebar both follow it.
+struct TrackerFilterMenu: View {
+    @Bindable var workspace: TaskWorkspace
+
+    var body: some View {
+        let counts = workspace.trackerCounts
+        if counts.count > 1 || workspace.trackerFilter != nil {
+            Picker(selection: $workspace.trackerFilter) {
+                Text("All Tasks (\(workspace.tasks.count))").tag(String?.none)
+                Divider()
+                ForEach(counts, id: \.tracker) { entry in
+                    Text(verbatim: "\(entry.tracker.isEmpty ? String(localized: "AI Studio") : entry.tracker) (\(entry.count))")
+                        .tag(String?.some(entry.tracker))
+                }
+            } label: {
+                Label("Tracker", systemImage: "line.3.horizontal.decrease")
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+            .controlSize(.small)
+            .help(Text("Show the tasks of one tracker only"))
+        }
+    }
+}

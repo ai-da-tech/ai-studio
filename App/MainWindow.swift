@@ -491,58 +491,78 @@ private struct ProjectTaskRows: View {
 
     private static let order: [TaskStatus] = [.waiting, .review, .running, .queued, .done]
 
-    /// Top tasks by status, each followed by its subtasks and theirs, indented by depth.
-    private var rows: [(task: ProjectTask, depth: Int)] {
+    /// Top tasks by tracker — Jira, GitLab, AI Studio's own — then by status, each followed by its subtasks and
+    /// theirs, indented by depth.
+    private var groups: [(tracker: String, rows: [(task: ProjectTask, depth: Int)])] {
         let ids = Set(workspace.tasks.map(\.id))
-        let top = workspace.tasks.filter { $0.parentID.map { !ids.contains($0) } ?? true }
-        var result: [(task: ProjectTask, depth: Int)] = []
-        func add(_ task: ProjectTask, depth: Int) {
-            result.append((task, depth))
-            // Depth is capped so a cycle in old data can't run away.
-            guard depth < 8 else { return }
-            for child in workspace.subtasks(of: task.id) { add(child, depth: depth + 1) }
+        let top = workspace.tasks.filter { ($0.parentID.map { !ids.contains($0) } ?? true) && workspace.isShown($0) }
+        func rows(of tasks: [ProjectTask]) -> [(task: ProjectTask, depth: Int)] {
+            var result: [(task: ProjectTask, depth: Int)] = []
+            func add(_ task: ProjectTask, depth: Int) {
+                result.append((task, depth))
+                // Depth is capped so a cycle in old data can't run away.
+                guard depth < 8 else { return }
+                for child in workspace.subtasks(of: task.id) { add(child, depth: depth + 1) }
+            }
+            for task in Self.order.flatMap({ status in tasks.filter { $0.status == status } }) { add(task, depth: 0) }
+            return result
         }
-        for task in Self.order.flatMap({ status in top.filter { $0.status == status } }) { add(task, depth: 0) }
-        return result
+        let byTracker = Dictionary(grouping: top, by: workspace.tracker(of:))
+        return byTracker.keys.sorted { ($0.isEmpty ? 1 : 0, $0) < ($1.isEmpty ? 1 : 0, $1) }.map { ($0, rows(of: byTracker[$0] ?? [])) }
     }
 
     var body: some View {
-        ForEach(rows, id: \.task.id) { row in
-            let task = row.task
-            HStack(spacing: 8) {
-                if row.depth > 0 {
-                    Rectangle()
-                        .fill(StudioColor.hairline)
-                        .frame(width: 1, height: 16)
-                        .padding(.leading, 3 + CGFloat(row.depth - 1) * 12)
-                }
-                StatusDot(status: task.status)
-                Text(verbatim: task.title)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .font(row.depth > 0 ? .callout : .body)
-                if let origin = TaskOrigin(task, sources: workspace.project.taskSources) {
-                    Spacer(minLength: 4)
-                    TaskOriginBadge(origin: origin)
-                        .layoutPriority(-1)
+        let groups = groups
+        ForEach(groups, id: \.tracker) { group in
+            if groups.count > 1 {
+                Text(verbatim: "\(group.tracker.isEmpty ? String(localized: "AI Studio") : group.tracker) · \(group.rows.filter { $0.depth == 0 }.count)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
+                    .selectionDisabled()
+            }
+            ForEach(group.rows, id: \.task.id) { row in
+                taskRow(row)
+            }
+        }
+    }
+
+    private func taskRow(_ row: (task: ProjectTask, depth: Int)) -> some View {
+        let task = row.task
+        return HStack(spacing: 8) {
+            if row.depth > 0 {
+                Rectangle()
+                    .fill(StudioColor.hairline)
+                    .frame(width: 1, height: 16)
+                    .padding(.leading, 3 + CGFloat(row.depth - 1) * 12)
+            }
+            StatusDot(status: task.status)
+            Text(verbatim: task.title)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .font(row.depth > 0 ? .callout : .body)
+            if let origin = TaskOrigin(task, sources: workspace.project.taskSources) {
+                Spacer(minLength: 4)
+                // The number stays whole; the title is what gets shortened.
+                TaskOriginBadge(origin: origin)
+                    .fixedSize()
+            }
+        }
+        .help(Text(verbatim: task.assignee.map { "\(task.title) — @\($0)" } ?? task.title))
+        .opacity(task.status == .done ? 0.55 : 1)
+        .tag(SidebarSelection.task(workspace.project.id, task.id))
+        // Clicked even when it is already the one chosen: its project shows it on Tasks, from Code or Git too.
+        .simultaneousGesture(TapGesture().onEnded {
+            NotificationCenter.default.post(name: ProjectView.showTaskNotification, object: task.id)
+        })
+        .contextMenu {
+            Menu("Status") {
+                ForEach(TaskStatus.allCases, id: \.self) { status in
+                    Button(status.title) { workspace.setStatus(status, of: task) }
                 }
             }
-            .help(Text(verbatim: task.assignee.map { "\(task.title) — @\($0)" } ?? task.title))
-            .opacity(task.status == .done ? 0.55 : 1)
-            .tag(SidebarSelection.task(workspace.project.id, task.id))
-            // Clicked even when it is already the one chosen: its project shows it on Tasks, from Code or Git too.
-            .simultaneousGesture(TapGesture().onEnded {
-                NotificationCenter.default.post(name: ProjectView.showTaskNotification, object: task.id)
-            })
-            .contextMenu {
-                Menu("Status") {
-                    ForEach(TaskStatus.allCases, id: \.self) { status in
-                        Button(status.title) { workspace.setStatus(status, of: task) }
-                    }
-                }
-                Divider()
-                Button("Delete Task", role: .destructive) { workspace.remove(task) }
-            }
+            Divider()
+            Button("Delete Task", role: .destructive) { workspace.remove(task) }
         }
     }
 }
