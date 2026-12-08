@@ -134,10 +134,35 @@ struct ToolsPage: View {
             }
             let lines = mcp.statuses.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }
                 + mcp.tools.map { "tool \($0.spec.name) [\($0.spec.risk)]" }
+                + (await readCalls(from: mcp.tools))
             try? lines.joined(separator: "\n").write(toFile: report, atomically: true, encoding: .utf8)
         }
         #endif
     }
+
+    #if DEBUG
+    /// `-StudioMCPCalls <file>`: lines of `<tool> <JSON arguments>`, each called and its result reported. Only tools
+    /// that just read run; any other is reported as skipped.
+    private func readCalls(from tools: [any AgentKit.Tool]) async -> [String] {
+        guard let path = UserDefaults.standard.string(forKey: "StudioMCPCalls"),
+              let text = try? String(contentsOfFile: path, encoding: .utf8) else { return [] }
+        var lines: [String] = []
+        for line in text.split(separator: "\n") where !line.trimmingCharacters(in: .whitespaces).isEmpty {
+            let name = String(line.prefix { $0 != " " })
+            let json = line.dropFirst(name.count).trimmingCharacters(in: .whitespaces)
+            guard let tool = tools.first(where: { $0.spec.name == name }) else { lines.append("== \(name): no such tool"); continue }
+            guard let arguments = try? JSONValue(json: Data((json.isEmpty ? "{}" : json).utf8)) else { lines.append("== \(name): bad JSON"); continue }
+            guard tool.spec(for: arguments).risk == .read else { lines.append("== \(name): skipped, not read-only"); continue }
+            do {
+                let result = try await tool.call(arguments)
+                lines.append("== \(name)\(result.isError ? " (error)" : "")\n\(result.content)")
+            } catch {
+                lines.append("== \(name) threw: \(error.localizedDescription)")
+            }
+        }
+        return lines
+    }
+    #endif
 
     private var note: some View {
         Text("Reading the project runs on its own; reading past its folders or where secrets live (~/.ssh, .env…) asks. Changing things and reaching outside ask first, until you allow a tool for an agent; the shell and screenshots ask every time. “Allow Everything” under the message field lifts the questions for a project or the chats. An MCP server’s tools show once its project is open.")

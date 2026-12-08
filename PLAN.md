@@ -64,7 +64,7 @@
 - Kubernetes (2026-12-07): списки читаются по 200 («200 из 1077», следующие подгружаются сами в конце таблицы), колонки CPU/памяти у подов и узлов
   (metrics-server), Scale / Restart / Delete Pod с подтверждением, если у сервера проекта READ_ONLY_MODE=false. Проверить
   изменения вживую (тест `STUDIO_KUBE_CHANGE` шлёт их как dry run — ждёт разрешения пользователя).
-- Не проверено вживую: GitLab-сервер с токеном (запись). SQL Server 2022 (CU27, x86_64 на host.local) проверен 2026-12-08:
+- GitLab-сервер с токеном проверен 2026-12-08 на self-hosted GitLab (проект lime): все 12 читающих инструментов — whoami, проекты, issues, MR с diff, пайплайны, лог упавшего джоба, файл, поиск; `gitlab_create_issue`/`gitlab_comment` с риском `external` идут через разрешение. Не проверено вживую: запись в GitLab. SQL Server 2022 (CU27, x86_64 на host.local) проверен 2026-12-08:
   полный живой тест TDS проходит. Kubernetes на lime-k2-test / lime-yc-test проверен на чтение 2026-12-08.
 - Redis по TLS (2026-12-07): свой CA сервера, клиентский сертификат (RSA, EC, PKCS#12) и отключаемая проверка — имена как у
   redis/mcp-redis (`REDIS_SSL_CA_CERTS`/`_CA_PATH`, `REDIS_SSL_CERTFILE`, `REDIS_SSL_KEYFILE`, `REDIS_SSL_CERT_REQS=none`);
@@ -129,7 +129,7 @@
 читает через его `jira_search`/`jira_get_issue` (REST — только если программы нет); установка в один клик (релиз с
 GitHub с проверкой SHA-256, иначе сборка `cargo install` в `~/Library/Application Support/AI Studio/bin`); токен общий
 у пресета и источника; в сервере — инструменты записи `jira_add_comment`/`jira_transition_issue` при
-`READ_ONLY_MODE=false` (ветка `jira-write-tools`, не отправлена), тумблер в пресете. **Проверить с настоящим Jira.**
+`READ_ONLY_MODE=false` (ветка `jira-write-tools`, не отправлена), тумблер в пресете. Чтение проверено 2026-12-08 на настоящем Jira Cloud (проект lime): задачи источника со статусами, 43 читающих инструмента atlassian-mcp. **Запись (комментарий, переход) — проверить.**
 Релиз `v0.1.0` вышел (2026-11-30); установщик AI Studio проверен на нём вживую (`LiveReleaseTests`, `STUDIO_RELEASE_LIVE=atlassian`).
 
 **Kubernetes через k8s-mcp** (свой сервер на Rust, `~/Sources/mcp/k8s`, github.com/rtmo0/mcp-k8s) — сделано 2026-11-30:
@@ -167,7 +167,7 @@ GitHub с проверкой SHA-256, иначе сборка `cargo install` в
    для C/C++/Rust, Go, Python, TS/JS, C#, Flutter, удалённая отладка через SSH и песочницу. Каталог серверов уже есть (`MCPCatalog`, «Добавить из каталога…»).
    ~~Источники задач (этап 3.2): GitHub issues → задачи проекта~~ — сделано (модуль `TaskSources`, встроенный
    клиент вместо MCP-сервера; настройки в «Изменить проект», токен в Настройках → GitHub; проверено на настоящем API).
-   ~~Ревью PR, упавший CI, Linear, Jira~~ — сделано; GitHub проверен на настоящем API, **Linear и Jira — проверить с настоящими ключами**.
+   ~~Ревью PR, упавший CI, Linear, Jira~~ — сделано; GitHub проверен на настоящем API, Jira проверен на настоящем Jira Cloud (чтение), **Linear — проверить с настоящим ключом**.
 
 1. ~~**`ProcessRunner`**~~ — сделано: отмена задачи агента останавливает команду, по таймауту и отмене — вся группа
    процессов (SIGTERM, через 2 с SIGKILL); модель получает до 20 КБ вывода — начало и конец, середина с пометкой.
