@@ -25,6 +25,10 @@
 ## Дальше (по порядку)
 
 **Продолжить отсюда (после 2026-12-08):**
+- Отладка на Linux-хосте по SSH (host.local, Fedora 44, 2026-12-08): Go, Python, Java останавливаются на точке; Go-сервис
+  в Docker там же. Python без pip получает debugpy колесом с PyPI (SHA-256), Java из launch.json с одним mainClass
+  открывает файл класса. Все тесты ядра проходят с SSH_LIVE_HOST/DOCKER_SSH_LIVE_HOST. Пересылка портов sshd на этом
+  хосте закрыта (SELinux), на отладку не влияет — она идёт по самому SSH.
 - Один стиль страниц (2026-12-08): списки-навигаторы стоят там же, где дерево файлов в Code (та же сторона, ширина,
   ⌥⌘0; `ProjectNavigatorSplit` + `NavigatorPanel`) — Databases, Kubernetes, Git, Servers, Chats, Calls; у страниц разделов
   одна шапка (`SectionPage`); кнопок «Load more» нет — следующие порции подгружаются сами в конце списка (Kubernetes,
@@ -59,8 +63,8 @@
 - Kubernetes (2026-12-07): списки читаются по 200 («200 из 1077», следующие подгружаются сами в конце таблицы), колонки CPU/памяти у подов и узлов
   (metrics-server), Scale / Restart / Delete Pod с подтверждением, если у сервера проекта READ_ONLY_MODE=false. Проверить
   изменения вживую (тест `STUDIO_KUBE_CHANGE` шлёт их как dry run — ждёт разрешения пользователя).
-- Не проверено вживую: настоящий SQL Server 2022 (под QEMU не запускается — проверено на Azure SQL Edge 15),
-  GitLab-сервер с токеном (запись). Kubernetes на lime-k2-test / lime-yc-test проверен на чтение 2026-12-08.
+- Не проверено вживую: GitLab-сервер с токеном (запись). SQL Server 2022 (CU27, x86_64 на host.local) проверен 2026-12-08:
+  полный живой тест TDS проходит. Kubernetes на lime-k2-test / lime-yc-test проверен на чтение 2026-12-08.
 - Redis по TLS (2026-12-07): свой CA сервера, клиентский сертификат (RSA, EC, PKCS#12) и отключаемая проверка — имена как у
   redis/mcp-redis (`REDIS_SSL_CA_CERTS`/`_CA_PATH`, `REDIS_SSL_CERTFILE`, `REDIS_SSL_KEYFILE`, `REDIS_SSL_CERT_REQS=none`);
   проверено на Redis 7 с `--tls-auth-clients yes`. Отказ сервера по сертификату виден сразу, а не через 30 с тайм-аута.
