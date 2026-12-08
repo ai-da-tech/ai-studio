@@ -24781,6 +24781,136 @@
           }
         }
       }
+    },
+    "Add a server to ~/.ssh/config": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить сервер в ~/.ssh/config"
+          }
+        }
+      }
+    },
+    "Remove Server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить сервер"
+          }
+        }
+      }
+    },
+    "A project's server goes with its project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер проекта удаляется вместе с проектом"
+          }
+        }
+      }
+    },
+    "Remove the server from ~/.ssh/config": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить сервер из ~/.ssh/config"
+          }
+        }
+      }
+    },
+    "Open ~/.ssh/config": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть ~/.ssh/config"
+          }
+        }
+      }
+    },
+    "Remove “%@” from ~/.ssh/config?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить «%@» из ~/.ssh/config?"
+          }
+        }
+      }
+    },
+    "Its Host block goes; the file as it was is kept beside it as config.ai-studio-backup.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его блок Host удаляется; прежний файл сохраняется рядом как config.ai-studio-backup."
+          }
+        }
+      }
+    },
+    "~/.ssh/config can't be changed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удаётся изменить ~/.ssh/config"
+          }
+        }
+      }
+    },
+    "From the SSH agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из SSH-агента"
+          }
+        }
+      }
+    },
+    "Name the server.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назовите сервер."
+          }
+        }
+      }
+    },
+    "The name is one word, without * ? ! or #.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя — одно слово, без * ? ! и #."
+          }
+        }
+      }
+    },
+    "The address is one word.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адрес — одно слово."
+          }
+        }
+      }
+    },
+    "The port is from 1 to 65535.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порт — от 1 до 65535."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

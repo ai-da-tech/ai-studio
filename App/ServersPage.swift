@@ -218,6 +218,11 @@ final class ServerBrowser {
 struct ServersPage: View {
     let projects: ProjectList
     @State private var model = ServersModel()
+    @State private var adding = false
+    @State private var removing: ServerEntry?
+    @State private var configProblem: String?
+    /// Bumped when `~/.ssh/config` changes here, so the list reads it again.
+    @State private var configVersion = 0
 
     private func row(_ server: ServerEntry) -> some View {
         Label {
@@ -245,7 +250,9 @@ struct ServersPage: View {
     }
 
     var body: some View {
+        let _ = configVersion
         let servers = model.servers(projects: projects.projects)
+        let chosen = servers.first { $0.name == model.selection }
         HSplitView {
             VStack(spacing: 0) {
                 List(selection: $model.selection) {
@@ -267,20 +274,27 @@ struct ServersPage: View {
                     }
                 }
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                HStack {
-                    Button {
-                        NSWorkspace.shared.open(URL.homeDirectory.appending(path: ".ssh/config"))
-                    } label: {
-                        Label("Edit SSH Config", systemImage: "square.and.pencil")
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Open ~/.ssh/config: its hosts show here")
+                // As a Mac list's foot: add and remove, then the file itself.
+                HStack(spacing: 2) {
+                    Button { adding = true } label: { Image(systemName: "plus").frame(width: 22, height: 20) }
+                        .help("Add a server to ~/.ssh/config")
+                        .accessibilityLabel("Add Server")
+                    Button { removing = chosen } label: { Image(systemName: "minus").frame(width: 22, height: 20) }
+                        .disabled(chosen == nil || chosen?.project != nil || chosen?.name == ServerBrowser.thisMac)
+                        .help(chosen?.project != nil ? "A project's server goes with its project" : "Remove the server from ~/.ssh/config")
+                        .accessibilityLabel("Remove Server")
                     Spacer()
+                    Button {
+                        NSWorkspace.shared.open(SSHConfigFile.url)
+                    } label: {
+                        Image(systemName: "square.and.pencil").frame(width: 22, height: 20)
+                    }
+                    .help("Open ~/.ssh/config")
+                    .accessibilityLabel("Edit SSH Config")
                 }
-                .controlSize(.small)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(StudioColor.pane)
+                .buttonStyle(.borderless)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
             }
             .frame(minWidth: 200, idealWidth: 230, maxWidth: 300)
             Group {
@@ -299,6 +313,37 @@ struct ServersPage: View {
             .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle("Servers")
+        .sheet(isPresented: $adding) {
+            AddServerSheet { host in
+                do {
+                    try SSHConfigFile.change { SSHConfigFile.adding(host, to: $0) }
+                    configVersion += 1
+                    model.selection = host.name
+                } catch {
+                    configProblem = error.localizedDescription
+                }
+            }
+        }
+        .confirmationDialog("Remove “\(removing?.name ?? "")” from ~/.ssh/config?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+            Button("Remove", role: .destructive) {
+                guard let name = removing?.name else { return }
+                do {
+                    try SSHConfigFile.change { SSHConfigFile.removing(name, from: $0) }
+                    if model.selection == name { model.selection = nil }
+                    configVersion += 1
+                } catch {
+                    configProblem = error.localizedDescription
+                }
+                removing = nil
+            }
+        } message: {
+            Text("Its Host block goes; the file as it was is kept beside it as config.ai-studio-backup.")
+        }
+        .alert("~/.ssh/config can't be changed", isPresented: Binding(get: { configProblem != nil }, set: { if !$0 { configProblem = nil } })) {
+            Button("OK") { configProblem = nil }
+        } message: {
+            Text(verbatim: configProblem ?? "")
+        }
         .onAppear {
             #if DEBUG
             if UserDefaults.standard.string(forKey: "StudioServer") == "local" { model.selection = ServerBrowser.thisMac }
@@ -629,4 +674,64 @@ private struct ServerProcessesView: View {
 
 private extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
+/// A server for `~/.ssh/config`: its name in AI Studio and in `ssh <name>`, where it is, who logs in and with which key.
+private struct AddServerSheet: View {
+    let add: (SSHConfigFile.Host) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var host = SSHConfigFile.Host(name: "", address: "")
+    @State private var port = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Form {
+                TextField("Name", text: $host.name, prompt: Text(verbatim: "staging"))
+                TextField("Address", text: $host.address, prompt: Text(verbatim: "10.0.0.5"))
+                TextField("User", text: $host.user, prompt: Text(verbatim: "root"))
+                TextField("Port", text: $port, prompt: Text(verbatim: "22"))
+                HStack {
+                    TextField("Key", text: $host.identityFile, prompt: Text("From the SSH agent"))
+                    Button("Choose…") {
+                        let panel = NSOpenPanel()
+                        panel.directoryURL = URL.homeDirectory.appending(path: ".ssh")
+                        panel.showsHiddenFiles = true
+                        if panel.runModal() == .OK, let url = panel.url {
+                            let path = url.path(percentEncoded: false)
+                            let home = URL.homeDirectory.path(percentEncoded: false)
+                            host.identityFile = path.hasPrefix(home) ? "~/" + path.dropFirst(home.count).drop { $0 == "/" } : path
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            if let problem = shown.problem, !host.name.isEmpty {
+                Text(verbatim: problem)
+                    .font(.callout)
+                    .foregroundStyle(StudioColor.failure)
+                    .padding(.horizontal, 20)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Add") {
+                    add(shown)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(shown.problem != nil)
+            }
+            .padding(20)
+        }
+        .frame(width: 440)
+    }
+
+    /// The host as typed: the address the name when none is given.
+    private var shown: SSHConfigFile.Host {
+        var shown = host
+        shown.port = Int(port.trimmingCharacters(in: .whitespaces))
+        if shown.address.trimmingCharacters(in: .whitespaces).isEmpty { shown.address = shown.name }
+        return shown
+    }
 }
