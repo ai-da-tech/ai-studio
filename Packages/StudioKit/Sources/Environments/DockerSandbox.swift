@@ -161,11 +161,24 @@ public enum DockerSandboxes {
         _ = try? await run(["rm", "--force", claudeLoginSandbox], timeout: .seconds(120))
     }
 
-    /// Signs in with the service's own OAuth in the browser (OpenAI's ChatGPT login), kept by sbx.
-    public static func signIn(_ service: String) async throws {
+    /// A Terminal window signing in with the service's own OAuth (OpenAI's ChatGPT login), kept by sbx: its flow
+    /// wants a terminal, and opens the browser only from one.
+    public static func signInScript(_ service: String) throws -> URL {
         guard let executable else { throw Failure(output: String(localized: "Docker Sandboxes (sbx) isn’t installed on this Mac.")) }
-        let result = try await ProcessRunner.run(executable, ["secret", "set", service, "--oauth"], environment: ["PATH": ProcessRunner.toolPath], timeout: .seconds(600))
-        guard result.status == 0 else { throw Failure(output: result.output) }
+        let script = FileManager.default.temporaryDirectory.appending(path: "ai-studio-sbx-\(service)-sign-in.command")
+        try "#!/bin/zsh\n'\(executable)' secret set \(service) --oauth --force\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path(percentEncoded: false))
+        return script
+    }
+
+    /// Forgets the service's login kept by sbx — its OAuth tokens and API key, and for Anthropic the Claude
+    /// subscription token too.
+    public static func signOut(_ service: String) async throws {
+        let result = try await run(["secret", "rm", service, "-f"], timeout: .seconds(30))
+        if service == "anthropic" {
+            _ = try? await run(["secret", "rm", "--placeholder", claudeTokenPlaceholder, "-f"], timeout: .seconds(30))
+        }
+        if result.status != 0, await hasSecret(service) { throw Failure(output: result.output) }
     }
 
     /// Runs `sbx` and returns its output, or throws what it said when it fails.

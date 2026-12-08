@@ -61,6 +61,9 @@ private struct CLIAgentCard: View {
     @State private var awaitsToken = false
     /// Logging in with an API key instead of the account: hidden until asked for, or to switch.
     @State private var usesKey = false
+    @State private var signsOut = false
+    /// Terminal is signing in: the card looks until sbx has the login.
+    @State private var awaitsSignIn = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -123,11 +126,22 @@ private struct CLIAgentCard: View {
                 Menu("Change Login") {
                     signInButton
                     Button("Use an API Key") { usesKey = true }
+                    Divider()
+                    Button("Sign Out", role: .destructive) { signsOut = true }
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .font(.callout)
                 .disabled(working)
+            }
+            if awaitsSignIn {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Sign in in the browser Terminal opened; this card notices when it’s done.")
+                        .foregroundStyle(.secondary)
+                    Button("Cancel") { awaitsSignIn = false }.buttonStyle(.link)
+                }
+                .font(.caption)
             }
             if awaitsToken {
                 VStack(alignment: .leading, spacing: 6) {
@@ -159,6 +173,11 @@ private struct CLIAgentCard: View {
         .padding(16)
         .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .task { loggedIn = await isLoggedIn() }
+        .confirmationDialog("Sign \(agent.name) out of sandboxes?", isPresented: $signsOut) {
+            Button("Sign Out", role: .destructive) { Task { await signOut() } }
+        } message: {
+            Text("sbx forgets its login and key; sandboxes can’t reach the service until you sign in again.")
+        }
     }
 
     private var keyPrompt: Text {
@@ -235,13 +254,39 @@ private struct CLIAgentCard: View {
         return agent == .claude ? await DockerSandboxes.hasClaudeToken() : false
     }
 
+    /// Opens Terminal with sbx's OAuth sign-in, which opens the browser, and waits for the login to land.
     private func signIn() async {
+        guard let service = agent.service else { return }
+        do {
+            NSWorkspace.shared.open(try DockerSandboxes.signInScript(service))
+            failure = nil
+        } catch {
+            failure = error.localizedDescription
+            return
+        }
+        let before = await DockerSandboxes.hasSecret(service)
+        awaitsSignIn = true
+        defer { awaitsSignIn = false }
+        // Ten minutes for the browser; a login already kept counts once Terminal has had time to replace it.
+        for round in 0..<200 {
+            try? await Task.sleep(for: .seconds(3))
+            guard awaitsSignIn else { return }
+            if await DockerSandboxes.hasSecret(service), !before || round >= 10 {
+                loggedIn = true
+                usesKey = false
+                return
+            }
+        }
+    }
+
+    private func signOut() async {
+        guard let service = agent.service else { return }
         working = true
         defer { working = false }
         do {
-            guard let service = agent.service else { return }
-            try await DockerSandboxes.signIn(service)
+            try await DockerSandboxes.signOut(service)
             failure = nil
+            usesKey = false
             loggedIn = await isLoggedIn()
         } catch {
             failure = error.localizedDescription

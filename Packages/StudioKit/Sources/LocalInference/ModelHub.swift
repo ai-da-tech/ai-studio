@@ -56,6 +56,40 @@ public struct HubFile: Sendable, Hashable {
     }
 }
 
+/// One page of a search, and where the next one is.
+public struct HubPage: Sendable {
+    public let models: [HubModel]
+    /// The next page, from Hugging Face's `Link` header; nil on the last.
+    public let next: URL?
+}
+
+/// How a search is ordered.
+public enum HubSort: String, Sendable, CaseIterable {
+    case downloads, trendingScore, likes, lastModified
+}
+
+/// What a model's card says beyond the search: when it changed, what it was made from, which languages it speaks.
+public struct HubCard: Sendable, Hashable {
+    public var created: Date?
+    public var modified: Date?
+    /// The models it was made from, such as `Qwen/Qwen3-4B-Base`.
+    public var baseModels: [String] = []
+    /// How: `finetune`, `quantized`, `merge`, `adapter`.
+    public var relation: String?
+    public var languages: [String] = []
+
+    static func parse(_ data: Data) -> HubCard? {
+        guard let item = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let card = item["cardData"] as? [String: Any] ?? [:]
+        func strings(_ value: Any?) -> [String] { (value as? [String]) ?? (value as? String).map { [$0] } ?? [] }
+        let dates = ISO8601DateFormatter()
+        dates.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return HubCard(created: (item["createdAt"] as? String).flatMap(dates.date), modified: (item["lastModified"] as? String).flatMap(dates.date),
+                       baseModels: strings(card["base_model"]), relation: card["base_model_relation"] as? String,
+                       languages: strings(card["language"]))
+    }
+}
+
 public struct HubError: LocalizedError, Sendable {
     public let message: String
     public init(_ message: String) { self.message = message }
@@ -69,25 +103,62 @@ public enum ModelHub {
 
     /// Models matching `query`, most downloaded first; with an empty query, the most downloaded of all.
     public static func search(_ query: String, limit: Int = 40) async throws -> [HubModel] {
+        try await search(query, sort: .downloads, limit: limit).models
+    }
+
+    /// The first page of models matching `query`, in `sort`'s order; `next(_:)` reads the ones after it.
+    public static func search(_ query: String, sort: HubSort, limit: Int = 100) async throws -> HubPage {
+        try await page(searchURL(query, sort: sort, limit: limit))
+    }
+
+    /// The page after one.
+    public static func next(_ url: URL) async throws -> HubPage {
+        try await page(url)
+    }
+
+    /// A model's card: dates, base model, languages. Nil when Hugging Face doesn't say.
+    public static func card(of id: String) async throws -> HubCard? {
+        var components = URLComponents(url: site.appending(path: "api/models/\(id)"), resolvingAgainstBaseURL: false)!
+        components.queryItems = ["cardData", "lastModified", "createdAt"].map { URLQueryItem(name: "expand[]", value: $0) }
+        return HubCard.parse(try await get(components.url!).data)
+    }
+
+    private static func page(_ url: URL) async throws -> HubPage {
+        let (data, response) = try await get(url)
+        let link = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Link")
+        return HubPage(models: try parseSearch(data).filter { !$0.isPrequantized }, next: link.flatMap(nextLink))
+    }
+
+    /// The `rel="next"` URL of a `Link` header, when it is Hugging Face's.
+    static func nextLink(_ header: String) -> URL? {
+        for part in header.split(separator: ",") where part.contains("rel=\"next\"") {
+            guard let start = part.firstIndex(of: "<"), let end = part.firstIndex(of: ">"), start < end,
+                  let url = URL(string: String(part[part.index(after: start)..<end])), url.host() == site.host() else { continue }
+            return url
+        }
+        return nil
+    }
+
+    static func searchURL(_ query: String, sort: HubSort, limit: Int) -> URL {
         var components = URLComponents(url: site.appending(path: "api/models"), resolvingAgainstBaseURL: false)!
         var items = [URLQueryItem(name: "filter", value: "text-generation"), URLQueryItem(name: "filter", value: "safetensors"),
-                     URLQueryItem(name: "sort", value: "downloads"), URLQueryItem(name: "limit", value: String(limit))]
+                     URLQueryItem(name: "sort", value: sort.rawValue), URLQueryItem(name: "limit", value: String(limit))]
         // Asking for one field asks for all wanted: the parameters come only this way.
         items += ["downloads", "likes", "gated", "tags", "safetensors"].map { URLQueryItem(name: "expand[]", value: $0) }
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty { items.append(URLQueryItem(name: "search", value: trimmed)) }
         components.queryItems = items
-        return try parseSearch(try await get(components.url!)).filter { !$0.isPrequantized }
+        return components.url!
     }
 
     /// The files at the top of a model's repository.
     public static func files(of id: String) async throws -> [HubFile] {
-        try parseTree(try await get(site.appending(path: "api/models/\(id)/tree/main")))
+        try parseTree(try await get(site.appending(path: "api/models/\(id)/tree/main")).data)
     }
 
     /// What a model is, from its `config.json`: nil when it has none that reads.
     public static func spec(of id: String) async throws -> ModelSpec? {
-        ModelSpec.parse(config: try await get(url(of: "config.json", in: id)))
+        ModelSpec.parse(config: try await get(url(of: "config.json", in: id)).data)
     }
 
     /// Where a file of a model downloads from.
@@ -133,7 +204,7 @@ public enum ModelHub {
         }
     }
 
-    private static func get(_ url: URL) async throws -> Data {
+    private static func get(_ url: URL) async throws -> (data: Data, response: URLResponse) {
         var request = URLRequest(url: url)
         request.timeoutInterval = 30
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -143,6 +214,6 @@ public enum ModelHub {
             if status == 404 { throw HubError("Hugging Face has no such model.") }
             throw HubError("Hugging Face answered \(status).")
         }
-        return data
+        return (data, response)
     }
 }

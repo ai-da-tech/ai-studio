@@ -3,6 +3,21 @@ import Testing
 @testable import LocalInference
 
 @Suite struct ModelHubTests {
+    @Test func readsTheNextPageAndTheCard() throws {
+        let header = #"<https://huggingface.co/api/models?filter=safetensors&limit=100&cursor=eyJ9>; rel="next""#
+        #expect(ModelHub.nextLink(header)?.absoluteString == "https://huggingface.co/api/models?filter=safetensors&limit=100&cursor=eyJ9")
+        #expect(ModelHub.nextLink(#"<https://elsewhere.example/x>; rel="next""#) == nil)
+        #expect(ModelHub.nextLink(#"<https://huggingface.co/api/models?cursor=a>; rel="prev""#) == nil)
+        #expect(ModelHub.searchURL("qwen", sort: .trendingScore, limit: 100).query?.contains("sort=trendingScore") == true)
+
+        let card = HubCard.parse(Data("""
+            {"id":"a/b","cardData":{"base_model":"Qwen/Qwen3-4B-Base","base_model_relation":"finetune","language":["en","zh"]},
+             "lastModified":"2025-09-17T06:56:53.000Z","createdAt":"2025-08-05T10:58:03.000Z"}
+            """.utf8))
+        #expect(card?.baseModels == ["Qwen/Qwen3-4B-Base"] && card?.relation == "finetune" && card?.languages == ["en", "zh"])
+        #expect(card?.modified != nil && card?.created != nil)
+    }
+
     @Test func readsTheSearchAndTheFiles() throws {
         let search = Data("""
             [{"id":"Qwen/Qwen3-4B","downloads":10,"likes":3,"gated":false,"tags":["safetensors","license:apache-2.0"],"safetensors":{"total":4022468096}},

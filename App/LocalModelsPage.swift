@@ -19,6 +19,12 @@ struct LocalModelsSettings: View {
     @State private var removing: LocalModel?
     @State private var query = ""
     @State private var results: [HubModel] = []
+    @AppStorage("localModels.sort") private var sort = HubSort.downloads
+    /// Hugging Face's next page of the search; nil on the last.
+    @State private var nextPage: URL?
+    @State private var loadingMore = false
+    /// The chosen result's card: dates, base model, languages.
+    @State private var card: HubCard?
     @State private var searching = false
     @State private var searchProblem: String?
     @State private var chosen: HubModel?
@@ -87,7 +93,7 @@ struct LocalModelsSettings: View {
         }
         .task { await reload() }
         .task(id: downloads.finished) { await reload() }
-        .task(id: query) {
+        .task(id: "\(sort.rawValue) \(query)") {
             await search()
             #if DEBUG
             // `-StudioModelDetails <id>` searches for that model and opens its details, for screenshots.
@@ -228,23 +234,51 @@ struct LocalModelsSettings: View {
                     .textFieldStyle(.plain)
                     .labelsHidden()
                 if searching { ProgressView().controlSize(.small) }
+                Picker("Sort", selection: $sort) {
+                    Text("Most Downloaded").tag(HubSort.downloads)
+                    Text("Trending").tag(HubSort.trendingScore)
+                    Text("Most Liked").tag(HubSort.likes)
+                    Text("Recently Updated").tag(HubSort.lastModified)
+                }
+                .labelsHidden()
+                .fixedSize()
             }
             Toggle("Only models that fit this Mac", isOn: $onlyFitting)
             if let searchProblem {
                 Text(verbatim: searchProblem).font(.caption).foregroundStyle(StudioColor.failure)
             }
             ForEach(shown.prefix(resultLimit)) { model in
-                resultRow(model)
-                if chosen?.id == model.id { details(model) }
+                // The row and its details are one, so they open together.
+                VStack(alignment: .leading, spacing: 10) {
+                    resultRow(model)
+                    if chosen?.id == model.id, files != nil || filesProblem != nil {
+                        details(model)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                }
             }
-            if shown.count > resultLimit {
-                Button("Show More (\(shown.count - resultLimit))") { resultLimit += 12 }
+            if shown.count > resultLimit || nextPage != nil {
+                HStack {
+                    Button(shown.count > resultLimit ? "Show More (\(shown.count - resultLimit))" : "Show More") {
+                        Task { await showMore() }
+                    }
                     .buttonStyle(.borderless)
+                    .disabled(loadingMore)
+                    if loadingMore { ProgressView().controlSize(.small) }
+                    Spacer()
+                    Text("\(min(resultLimit, shown.count)) of \(shown.count)\(nextPage != nil ? "+" : "")")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            } else if !shown.isEmpty, !searching {
+                Text("\(shown.count) models").font(.caption).foregroundStyle(.secondary)
+            } else if shown.isEmpty, !searching, searchProblem == nil {
+                Text(onlyFitting && !results.isEmpty ? "None of these fit this Mac." : "Nothing found.").foregroundStyle(.secondary)
             }
         } header: {
             Text("Find on Hugging Face")
         } footer: {
-            Text("Models that generate text, with weights in safetensors, most downloaded first. The engine quantizes them as it loads them, so a 16-bit model of 8B parameters needs about 6 GB at 4 bits.")
+            Text("Models that generate text, with weights in safetensors; models already quantized elsewhere (MLX, GGUF, AWQ, FP8…) are left out. The engine quantizes them as it loads them, so a 16-bit model of 8B parameters needs about 6 GB at 4 bits.")
         }
     }
 
@@ -285,6 +319,9 @@ struct LocalModelsSettings: View {
                 .foregroundStyle(.secondary)
             }
             Spacer()
+            if chosen?.id == model.id, files == nil, filesProblem == nil {
+                ProgressView().controlSize(.small)
+            }
             Button(chosen?.id == model.id ? "Hide" : "Details") { choose(model) }
                 .buttonStyle(.borderless)
         }
@@ -317,8 +354,41 @@ struct LocalModelsSettings: View {
                     case .tight: Text("It will be tight: other apps may slow down while it runs.").font(.caption).foregroundStyle(StudioColor.waiting)
                     case .tooLarge: Text("Too large for this Mac's memory even quantized; a smaller one will do better.").font(.caption).foregroundStyle(StudioColor.failure)
                     }
+                    LabeledContent("Files") {
+                        Text("\(needed.count) of \(files.count) downloaded").foregroundStyle(.secondary)
+                    }
                     if let hubSpec {
                         ModelSpecView(spec: hubSpec, formats: ModelSpec.formats(files.map(\.path)), license: model.license)
+                    }
+                    if let card {
+                        if !card.baseModels.isEmpty {
+                            LabeledContent(card.relation == "finetune" ? "Fine-tuned from" : card.relation == "merge" ? "Merged from" : "Base model") {
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    ForEach(card.baseModels, id: \.self) { base in
+                                        Button(base) { query = base }
+                                            .buttonStyle(.link)
+                                            .help("Search for it")
+                                    }
+                                }
+                            }
+                        }
+                        if !card.languages.isEmpty {
+                            LabeledContent("Languages") {
+                                Text(verbatim: card.languages.map { Locale.current.localizedString(forLanguageCode: $0) ?? $0 }.formatted(.list(type: .and)))
+                                    .multilineTextAlignment(.trailing)
+                            }
+                        }
+                        if let modified = card.modified {
+                            LabeledContent("Updated") {
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text(modified, format: .dateTime.day().month().year())
+                                    if let created = card.created {
+                                        Text("published \(created.formatted(.dateTime.day().month().year()))")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
                     }
                     HStack {
                         Button("Open on Hugging Face") { NSWorkspace.shared.open(ModelHub.site.appending(path: model.id)) }
@@ -339,11 +409,10 @@ struct LocalModelsSettings: View {
                     }
                 }
             }
-            .padding(.leading, 12)
+            .padding(12)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         } else if let filesProblem {
-            Text(verbatim: filesProblem).font(.caption).foregroundStyle(StudioColor.failure).padding(.leading, 12)
-        } else {
-            ProgressView().controlSize(.small).padding(.leading, 12)
+            Text(verbatim: filesProblem).font(.caption).foregroundStyle(StudioColor.failure)
         }
     }
 
@@ -366,9 +435,13 @@ struct LocalModelsSettings: View {
         searching = true
         defer { searching = false }
         do {
-            results = try await ModelHub.search(query)
-            resultLimit = 12
+            let page = try await ModelHub.search(query, sort: sort)
+            results = page.models
+            nextPage = page.next
+            resultLimit = 20
             searchProblem = nil
+            // Enough to show when this Mac's filter leaves few of the first page.
+            for _ in 0..<3 where shown.count < resultLimit && nextPage != nil && !Task.isCancelled { await loadMore() }
         } catch is CancellationError {
         } catch {
             guard !Task.isCancelled else { return }
@@ -376,29 +449,61 @@ struct LocalModelsSettings: View {
         }
     }
 
-    private func choose(_ model: HubModel) {
-        guard chosen?.id != model.id else {
-            chosen = nil
+    /// More of the results: those read already, then Hugging Face's next page.
+    private func showMore() async {
+        if shown.count > resultLimit {
+            resultLimit += 20
             return
         }
-        chosen = model
-        files = nil
-        filesProblem = nil
+        await loadMore()
+        resultLimit += 20
+    }
+
+    private func loadMore() async {
+        guard let next = nextPage, !loadingMore else { return }
+        loadingMore = true
+        defer { loadingMore = false }
+        do {
+            let page = try await ModelHub.next(next)
+            let known = Set(results.map(\.id))
+            results += page.models.filter { !known.contains($0.id) }
+            nextPage = page.next
+        } catch {
+            searchProblem = error.localizedDescription
+        }
+    }
+
+    /// Opens a result's details once its files, config and card are read, so they open in one movement.
+    private func choose(_ model: HubModel) {
+        guard chosen?.id != model.id else {
+            withAnimation(.snappy) { chosen = nil }
+            return
+        }
+        withAnimation(.snappy) {
+            chosen = model
+            files = nil
+            filesProblem = nil
+        }
         hubSpec = nil
+        card = nil
         Task {
             // Gated models keep their config to those let in; the rest shows without it.
-            if var spec = try? await ModelHub.spec(of: model.id), chosen?.id == model.id {
-                // Hugging Face counts the safetensors' parameters; the config's sizes only come close.
-                spec.parameters = model.parameters
-                hubSpec = spec
-            }
-        }
-        Task {
-            do {
-                let read = try await ModelHub.files(of: model.id)
-                if chosen?.id == model.id { files = read }
-            } catch {
-                if chosen?.id == model.id { filesProblem = error.localizedDescription }
+            async let spec = try? ModelHub.spec(of: model.id)
+            async let read: Swift.Result<[HubFile], any Error> = { do { return .success(try await ModelHub.files(of: model.id)) } catch { return .failure(error) } }()
+            async let readCard = try? ModelHub.card(of: model.id)
+            let (config, listed, about) = await (spec, read, readCard)
+            guard chosen?.id == model.id else { return }
+            withAnimation(.snappy) {
+                if var config = config ?? nil {
+                    // Hugging Face counts the safetensors' parameters; the config's sizes only come close.
+                    config.parameters = model.parameters
+                    hubSpec = config
+                }
+                card = about ?? nil
+                switch listed {
+                case .success(let list): files = list
+                case .failure(let error): filesProblem = error.localizedDescription
+                }
             }
         }
     }
