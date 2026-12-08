@@ -30,6 +30,13 @@
     использование с датой, статус индекса; схема таблицей со сводкой; валидация с пустым состоянием и правилами по полям);
     Explain для агрегации; ошибки и загрузка у вкладок свои, а не общие.
   - Все базы: структура кластера (шарды, реплики, узлы), мониторинг — долгие/текущие запросы, память, соединения и прочее.
+    **Сделано:** страница Overview (первая строка под соединением) у MongoDB, PostgreSQL, MySQL, MariaDB, SQL Server,
+    ClickHouse и Redis — карточки, графики за время открытия, репликация/кластер деревом, «Running now» с остановкой
+    запроса (не в read-only), самые большие таблицы и самые долгие запросы. Проверено на тестовых базах.
+    Дампы: Mongo — Restore a Dump…; PostgreSQL и MySQL/MariaDB — Dump the Database… и Restore a Dump… (pg_dump/psql/
+    pg_restore, mysqldump/mysql; пароль только в файле 0600), SQL Server и ClickHouse — Restore a Dump… (sqlcmd,
+    clickhouse client). Живьём проверен sqlcmd; libpq и mysql-client на Маке не стоят — pg/mysql проверены только тестами
+    аргументов. Осталось: структура SQL-таблиц (индексы с размером/использованием, как у Mongo), Kubernetes.
   - Kubernetes: функции Lens и плагина пользователя `~/Sources/vscode-extensions/kuberneties`; кривая вёрстка Pods
     (колонки обрезаны), плохо показываются Secrets; при добавлении сервера k8s — kubeconfig из файла или из буфера,
     вливается в ~/.kube/config.

@@ -235,7 +235,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // `-StudioAddProject <folder>` adds a project at launch, so the sidebar and project page can be checked
         // without the folder panel.
         if let folder = UserDefaults.standard.string(forKey: "StudioAddProject") {
-            projects.addLocal(folder: URL(filePath: (folder as NSString).expandingTildeInPath))
+            let url = URL(filePath: (folder as NSString).expandingTildeInPath)
+            // With `-StudioDemo YES` the project takes the folder's .mcp.json servers too, as the Edit Project
+            // sheet imports them: the test databases' page, shown on a database in memory.
+            if var project = projects.addLocal(folder: url), UserDefaults.standard.bool(forKey: "StudioDemo"),
+               let data = try? Data(contentsOf: url.appending(path: ".mcp.json")) {
+                project.mcpServers = MCPServerConfig.servers(inConfig: data)
+                _ = projects.update(project)
+            }
         }
         #endif
     }

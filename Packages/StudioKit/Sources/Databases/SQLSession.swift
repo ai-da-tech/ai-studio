@@ -133,7 +133,7 @@ public actor SQLSession {
     }
 
     private var driver: (any SQLDriver)?
-    private var engine: SQLConnection.Engine?
+    private(set) var engine: SQLConnection.Engine?
     public private(set) var version: String?
     public var isConnected: Bool { driver != nil }
 

@@ -4,6 +4,7 @@ import MCPKit
 import Observation
 import StudioArt
 import SwiftUI
+import Terminals
 
 /// One SQL database of the project — PostgreSQL, MySQL, SQL Server or ClickHouse — through the helper with
 /// their own drivers: its schemas and tables, each table's state, and the console.
@@ -19,6 +20,11 @@ final class SQLBrowser {
     /// Schemas open in the sidebar; the first one at the start.
     var expanded: Set<String> = []
     let console = SQLConsoleState()
+    /// The Overview page's numbers and charts, kept while the user goes elsewhere.
+    let server = DatabaseOverviewState()
+    /// A dump or restore running in its sheet, and what to tell the user when one can't start.
+    var job: TerminalSession?
+    var message: String?
     private var tables: [String: SQLTableState] = [:]
 
     init(_ entry: ProjectMCP.HelperConnection) {
@@ -221,6 +227,9 @@ struct SQLSidebarSection: View {
                         .lineLimit(4)
                         .help(Text(verbatim: message))
                 case .connected:
+                    Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
+                        .tag(DatabaseItem.server(connection: browser.name))
+                        .help("The server's numbers, its replication or cluster and what runs on it now")
                     // No Query row, to keep the list short: a script runs from the menu of the connection or a table.
                     if browser.schemas.count == 1, let only = browser.schemas.first {
                         objects(of: only)
@@ -248,7 +257,14 @@ struct SQLSidebarSection: View {
             ConnectionHeader(icon: "cylinder.split.1x2", name: browser.name, details: [engineVersion, browser.entry.connection.place], isExpanded: $expanded) {
                 Task { await browser.reload() }
             }
-            .contextMenu { runScript }
+            .contextMenu {
+                runScript
+                Divider()
+                Button("Dump the Database…") { browser.dump() }
+                    .disabled(!browser.canDump)
+                Button("Restore a Dump…") { browser.restoreDump() }
+                    .disabled(browser.entry.readOnly || browser.entry.connection.engine == .redis)
+            }
         }
     }
 

@@ -213,6 +213,8 @@ struct DatabaseOverviewPage: View {
         case "net": "Network per second"
         case "mem": "Memory"
         case "conn": "Connections"
+        case "rows": "Rows per second"
+        case "keys": "Keys per second"
         default: LocalizedStringKey(shown(members.first?.title ?? group))
         }
     }
@@ -300,7 +302,7 @@ struct DatabaseOverviewPage: View {
                 HStack(spacing: 10) {
                     ForEach(Array(middle.enumerated()), id: \.offset) { _, pair in
                         HStack(spacing: 3) {
-                            Text(verbatim: pair.0).foregroundStyle(.tertiary)
+                            Text(verbatim: shown(pair.0)).foregroundStyle(.tertiary)
                             Text(verbatim: pair.1).foregroundStyle(.secondary).lineLimit(1)
                         }
                         .font(.caption)
@@ -337,7 +339,7 @@ struct DatabaseOverviewPage: View {
     private func table(_ table: DatabaseOverview.Table) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(verbatim: table.title).font(.headline)
+                Text(verbatim: shown(table.title)).font(.headline)
                 Text(verbatim: "\(table.rows.count)").font(.caption).foregroundStyle(.secondary)
             }
             if table.rows.isEmpty {

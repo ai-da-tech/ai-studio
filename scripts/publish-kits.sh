@@ -55,8 +55,10 @@ current)
 *) echo "KIT_ENGINE is ai-studio or current, not $engine." >&2; exit 1 ;;
 esac
 
-# Stops the engine again if this script started it and nothing but the kits' builder runs on it.
+# Stops the kits' builder — its container restarts with the engine otherwise, holding memory — and the engine too
+# if this script started it and nothing else runs on it.
 finish() {
+    docker ps -q --filter "name=^buildx_buildkit_$builder" 2>/dev/null | xargs docker stop >/dev/null 2>&1 || true
     [ -n "$started" ] || return 0
     if [ -z "$(docker ps --format '{{.Names}}' 2>/dev/null | grep -v "^buildx_buildkit_$builder")" ]; then
         echo "== Stopping AI Studio's engine, which this script started."

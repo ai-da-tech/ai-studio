@@ -26191,6 +26191,506 @@
           }
         }
       }
+    },
+    "Commits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммиты"
+          }
+        }
+      }
+    },
+    "Rollbacks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откаты"
+          }
+        }
+      }
+    },
+    "Rows read": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитано строк"
+          }
+        }
+      }
+    },
+    "Rows inserted": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставлено строк"
+          }
+        }
+      }
+    },
+    "Rows updated": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменено строк"
+          }
+        }
+      }
+    },
+    "Rows deleted": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалено строк"
+          }
+        }
+      }
+    },
+    "Cache hits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Попадания в кэш"
+          }
+        }
+      }
+    },
+    "Deadlocks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Взаимоблокировки"
+          }
+        }
+      }
+    },
+    "Database size": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер базы"
+          }
+        }
+      }
+    },
+    "Selects": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выборки"
+          }
+        }
+      }
+    },
+    "Statements": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запросы"
+          }
+        }
+      }
+    },
+    "Slow queries": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Медленные запросы"
+          }
+        }
+      }
+    },
+    "Buffer pool": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Буферный пул"
+          }
+        }
+      }
+    },
+    "Blocked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заблокированы"
+          }
+        }
+      }
+    },
+    "Batches": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пакеты"
+          }
+        }
+      }
+    },
+    "Transactions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Транзакции"
+          }
+        }
+      }
+    },
+    "Page life expectancy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время жизни страницы"
+          }
+        }
+      }
+    },
+    "Running queries": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполняемые запросы"
+          }
+        }
+      }
+    },
+    "Merges": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слияния"
+          }
+        }
+      }
+    },
+    "Most parts in a partition": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Больше всего частей в партиции"
+          }
+        }
+      }
+    },
+    "MergeTree data": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные MergeTree"
+          }
+        }
+      }
+    },
+    "Blocked clients": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заблокированные клиенты"
+          }
+        }
+      }
+    },
+    "Fragmentation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фрагментация"
+          }
+        }
+      }
+    },
+    "Key hits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Попадания по ключам"
+          }
+        }
+      }
+    },
+    "Expired keys": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Истёкшие ключи"
+          }
+        }
+      }
+    },
+    "Evicted keys": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вытесненные ключи"
+          }
+        }
+      }
+    },
+    "Last saved": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последнее сохранение"
+          }
+        }
+      }
+    },
+    "Largest tables": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самые большие таблицы"
+          }
+        }
+      }
+    },
+    "Slowest statements": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самые долгие запросы"
+          }
+        }
+      }
+    },
+    "Slowest statements in the last hour": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самые долгие запросы за последний час"
+          }
+        }
+      }
+    },
+    "Replicated tables": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Реплицируемые таблицы"
+          }
+        }
+      }
+    },
+    "Slow log": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Журнал медленных команд"
+          }
+        }
+      }
+    },
+    "this server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "этот сервер"
+          }
+        }
+      }
+    },
+    "Rows per second": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Строк в секунду"
+          }
+        }
+      }
+    },
+    "Keys per second": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключей в секунду"
+          }
+        }
+      }
+    },
+    "Client": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клиент"
+          }
+        }
+      }
+    },
+    "Blocked by": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Блокирует"
+          }
+        }
+      }
+    },
+    "Login": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Логин"
+          }
+        }
+      }
+    },
+    "Idle": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Простаивает"
+          }
+        }
+      }
+    },
+    "Slowest statements need the pg_stat_statements extension.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для самых долгих запросов нужно расширение pg_stat_statements."
+          }
+        }
+      }
+    },
+    "Clients connected: %lld, none in a command now.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключено клиентов: %lld, сейчас ни один не выполняет команду."
+          }
+        }
+      }
+    },
+    "The server's numbers, its replication or cluster and what runs on it now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показатели сервера, его репликация или кластер и что на нём выполняется сейчас"
+          }
+        }
+      }
+    },
+    "The server's numbers, its replication or cluster and the clients busy now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показатели сервера, его репликация или кластер и занятые сейчас клиенты"
+          }
+        }
+      }
+    },
+    "Dump the Database…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделать дамп базы…"
+          }
+        }
+      }
+    },
+    "Dump which database of %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дамп какой базы %@ сделать?"
+          }
+        }
+      }
+    },
+    "A name ending in .dump makes pg_dump's custom format, for pg_restore; .sql makes SQL.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя на .dump даёт собственный формат pg_dump для pg_restore, на .sql — SQL."
+          }
+        }
+      }
+    },
+    "A SQL file (.sql, .sql.gz) or a pg_dump archive (.dump, .tar)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SQL-файл (.sql, .sql.gz) или архив pg_dump (.dump, .tar)"
+          }
+        }
+      }
+    },
+    "A SQL file (.sql, .sql.gz)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SQL-файл (.sql, .sql.gz)"
+          }
+        }
+      }
+    },
+    "Its statements run in the database named here, as the connection's user, stopping at the first error. The database must exist.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его запросы выполняются в указанной здесь базе от имени пользователя подключения и останавливаются на первой ошибке. База должна существовать."
+          }
+        }
+      }
+    },
+    "Drop what the dump makes before making it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить то, что создаёт дамп, перед созданием"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

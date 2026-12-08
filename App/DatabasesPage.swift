@@ -8,6 +8,7 @@ import RabbitMQ
 import S3
 import StudioArt
 import SwiftUI
+import Terminals
 
 /// What the Databases page shows: a SQL server's console, or a MongoDB collection.
 enum DatabaseItem: Hashable {
@@ -97,6 +98,31 @@ final class ProjectDatabases {
     private(set) var mongo: [MongoBrowser] = []
     /// The project's SQL databases and Redises, through the other helper.
     private(set) var sql: [SQLBrowser] = []
+
+    /// The Mongo or SQL dump or restore running in its sheet; nil closes it.
+    var job: TerminalSession? {
+        get { mongo.lazy.compactMap(\.job).first ?? sql.lazy.compactMap(\.job).first }
+        set {
+            guard newValue == nil else { return }
+            for browser in mongo { browser.job = nil }
+            for browser in sql { browser.job = nil }
+        }
+    }
+
+    func close(_ job: TerminalSession) {
+        for browser in mongo where browser.job?.id == job.id { browser.job = nil }
+        for browser in sql where browser.job?.id == job.id { browser.job = nil }
+    }
+
+    /// What a Mongo or SQL connection has to tell the user; nil once it is read.
+    var message: String? {
+        get { mongo.lazy.compactMap(\.message).first ?? sql.lazy.compactMap(\.message).first }
+        set {
+            guard newValue == nil else { return }
+            for browser in mongo { browser.message = nil }
+            for browser in sql { browser.message = nil }
+        }
+    }
     private(set) var redis: [RedisBrowser] = []
     /// The project's S3s, reached directly with their servers' keys.
     private(set) var storage: [S3Browser] = []
@@ -195,6 +221,8 @@ final class ProjectDatabases {
                 // `-StudioDatabase name` opens that database's console, `name/schema.table` that table.
                 if let wanted = UserDefaults.standard.string(forKey: "StudioDatabase") {
                     if wanted == browser.name { selection = .sqlConsole(connection: browser.name) }
+                    // `name/overview` opens its Overview page.
+                    if wanted == browser.name + "/overview" { selection = .server(connection: browser.name) }
                     if wanted.hasPrefix(browser.name + "/"), let dot = wanted.lastIndex(of: ".") {
                         let schema = wanted[wanted.index(wanted.startIndex, offsetBy: browser.name.count + 1)..<dot]
                         selection = .sqlTable(connection: browser.name, schema: String(schema), table: String(wanted[wanted.index(after: dot)...]))
@@ -209,6 +237,7 @@ final class ProjectDatabases {
                 await browser.connect()
                 #if DEBUG
                 if UserDefaults.standard.string(forKey: "StudioDatabase") == browser.name { selection = .redis(connection: browser.name) }
+                if UserDefaults.standard.string(forKey: "StudioDatabase") == browser.name + "/overview" { selection = .server(connection: browser.name) }
                 #endif
                 if selection == nil, browser.session != nil { selection = .redis(connection: browser.name) }
             }
@@ -339,6 +368,12 @@ struct DatabasesPage: View {
                     } else if case .server(let name)? = model.selection, let browser = model.browser(name), let session = browser.session {
                         MongoOverviewPage(browser: browser, session: session)
                             .id(model.selection)
+                    } else if case .server(let name)? = model.selection, let browser = model.sqlBrowser(name), let session = browser.session {
+                        SQLOverviewPage(browser: browser, session: session)
+                            .id(model.selection)
+                    } else if case .server(let name)? = model.selection, let browser = model.redisBrowser(name), let session = browser.session {
+                        RedisOverviewPage(browser: browser, session: session)
+                            .id(model.selection)
                     } else if case .sqlTable(let name, let schema, let table)? = model.selection, let browser = model.sqlBrowser(name) {
                         SQLTablePage(browser: browser, state: browser.table(schema, table))
                             .id(model.selection)
@@ -379,16 +414,10 @@ struct DatabasesPage: View {
                 }
             }
             // The Mongo jobs' sheet and messages hang on the page, so they show with the navigator hidden too.
-            .sheet(item: Binding(get: { model.mongo.lazy.compactMap(\.job).first },
-                                 set: { if $0 == nil { for browser in model.mongo { browser.job = nil } } })) { job in
-                MongoJobSheet(session: job) {
-                    for browser in model.mongo where browser.job?.id == job.id { browser.job = nil }
-                }
+            .sheet(item: Binding(get: { model.job }, set: { model.job = $0 })) { job in
+                MongoJobSheet(session: job) { model.close(job) }
             }
-            .alert(model.mongo.lazy.compactMap(\.message).first ?? "", isPresented: Binding(
-                get: { model.mongo.contains { $0.message != nil } },
-                set: { if !$0 { for browser in model.mongo { browser.message = nil } } }
-            )) {
+            .alert(model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
                 Button("OK") {}
             }
             .task(id: servers.map(\.name)) {
@@ -980,5 +1009,33 @@ struct MongoOverviewPage: View {
         let kill: @MainActor (String) async throws -> Void = { try await session.killOperation($0) }
         let restore: (@MainActor () -> Void)? = browser.connection.readOnly ? nil : { @MainActor in browser.restoreDump() }
         return DatabaseOverviewPage(state: browser.server, readOnly: browser.connection.readOnly, read: read, kill: kill, restore: restore)
+    }
+}
+
+/// A SQL database's Overview page: connections, load, memory, replication or cluster, and the statements running now.
+struct SQLOverviewPage: View {
+    let browser: SQLBrowser
+    let session: SQLSession
+
+    var body: some View {
+        let session = session
+        let read: @MainActor () async throws -> DatabaseOverview = { try await session.overview() }
+        let kill: @MainActor (String) async throws -> Void = { try await session.cancelOperation($0) }
+        let browser = browser
+        let restore: (@MainActor () -> Void)? = browser.entry.readOnly ? nil : { @MainActor in browser.restoreDump() }
+        return DatabaseOverviewPage(state: browser.server, readOnly: browser.entry.readOnly, read: read, kill: kill, restore: restore)
+    }
+}
+
+/// A Redis's Overview page: memory, clients, replication or cluster, and the slow log.
+struct RedisOverviewPage: View {
+    let browser: RedisBrowser
+    let session: RedisSession
+
+    var body: some View {
+        let session = session
+        let read: @MainActor () async throws -> DatabaseOverview = { try await session.overview() }
+        let kill: @MainActor (String) async throws -> Void = { try await session.killClient($0) }
+        return DatabaseOverviewPage(state: browser.server, readOnly: browser.entry.readOnly, read: read, kill: kill, restore: nil)
     }
 }

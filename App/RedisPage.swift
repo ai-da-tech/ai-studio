@@ -22,6 +22,8 @@ final class RedisBrowser {
     private(set) var state = State.connecting
     private(set) var session: RedisSession?
     private(set) var info: RedisSession.Info?
+    /// The Overview page's numbers and charts, kept while the user goes elsewhere.
+    let server = DatabaseOverviewState()
     var pattern = "*"
     private(set) var keys: [RedisSession.Key] = []
     /// Where SCAN goes on; "0" once every key has been seen.
@@ -164,6 +166,9 @@ struct RedisSidebarSection: View {
                         .lineLimit(4)
                         .help(Text(verbatim: message))
                 case .connected:
+                    Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
+                        .tag(DatabaseItem.server(connection: browser.name))
+                        .help("The server's numbers, its replication or cluster and the clients busy now")
                     Label {
                         HStack {
                             Text("Keys")
