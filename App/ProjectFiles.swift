@@ -511,12 +511,8 @@ struct FileViewer: View {
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
             }
             HStack(spacing: 8) {
-                Text(verbatim: relativePath)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.head)
-                    .textSelection(.enabled)
+                JumpBar(root: root, url: url, isLocal: FileManager.default.fileExists(atPath: root.path(percentEncoded: false)))
+                    .help(Text(verbatim: relativePath))
                 if let error = files.buffer(url)?.errorMessage {
                     Text(verbatim: error)
                         .font(.caption)

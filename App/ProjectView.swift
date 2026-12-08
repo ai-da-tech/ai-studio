@@ -874,14 +874,12 @@ struct ProjectView: View {
 
     private var sidePanel: some View {
         VStack(spacing: 0) {
-            Picker("Panel", selection: $panel) {
-                Text("Files").tag(Panel.files)
-                Text("Changes").tag(Panel.changes)
-                Text("Project").tag(Panel.project)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(10)
+            NavigatorBar(selection: $panel, items: [
+                .init(pane: .files, symbol: "folder", title: "Files"),
+                .init(pane: .changes, symbol: "plusminus", title: "Changes"),
+                .init(pane: .project, symbol: "info.circle", title: "Project"),
+            ])
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
             switch panel {
             case .files:
                 if !fileRoots.isEmpty {
