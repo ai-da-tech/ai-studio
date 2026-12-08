@@ -77,6 +77,30 @@ public struct CodeEditorView: View {
         .clipShape(Rectangle())
         // Each file starts at its top with its own cursor.
         .id(url)
+        .safeAreaInset(edge: .bottom, spacing: 0) { statusBar }
+    }
+
+    /// Where the cursor is, at the editor's foot as Xcode shows it: line and column, and how much is selected.
+    private var statusBar: some View {
+        HStack(spacing: 12) {
+            Spacer()
+            if let cursor = state.cursorPositions?.first, cursor.start.line > 0 {
+                if cursor.range.location != NSNotFound, cursor.range.length > 0 {
+                    Text("\(cursor.range.length) selected")
+                }
+                Text("Line: \(cursor.start.line)  Col: \(cursor.start.column)")
+                    .monospacedDigit()
+                if (state.cursorPositions?.count ?? 0) > 1 {
+                    Text("\(state.cursorPositions?.count ?? 0) cursors")
+                }
+            }
+        }
+        .font(.system(size: 11))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 10)
+        .frame(height: 22)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
     }
 
     private var bracketPairEmphasis: BracketPairEmphasis? {

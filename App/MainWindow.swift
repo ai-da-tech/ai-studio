@@ -561,7 +561,9 @@ private struct ActivityCard: View {
     private var active: [(project: Project, task: ProjectTask)] {
         var items: [(project: Project, task: ProjectTask)] = []
         for project in projects.projects {
-            for task in workspaces.workspace(for: project).tasks where task.status == .running || task.status == .waiting {
+            // Agents' work: a tracker's task a person has in progress, with no agent on it, isn't.
+            for task in workspaces.workspace(for: project).tasks
+            where (task.status == .running || task.status == .waiting) && (task.assignee != nil || task.trackerState == nil) {
                 items.append((project, task))
             }
         }

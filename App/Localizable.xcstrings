@@ -24711,6 +24711,36 @@
           }
         }
       }
+    },
+    "Line: %lld  Col: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Строка: %lld  Столбец: %lld"
+          }
+        }
+      }
+    },
+    "%lld selected": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выделено: %lld"
+          }
+        }
+      }
+    },
+    "%lld cursors": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Курсоров: %lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

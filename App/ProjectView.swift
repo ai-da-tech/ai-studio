@@ -131,9 +131,6 @@ struct ProjectView: View {
             layoutBody
         }
         .toolbar { projectToolbar }
-        // One even bar: the pages' own columns (a list's sidebar colour) don't show through it in stripes.
-        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-        .toolbarBackground(StudioColor.ground, for: .windowToolbar)
         #if DEBUG
         // `-StudioOpenFile <path in the project>` opens that file's tab, for screenshots.
         .onAppear {
