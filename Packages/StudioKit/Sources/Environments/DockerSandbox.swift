@@ -161,14 +161,10 @@ public enum DockerSandboxes {
         _ = try? await run(["rm", "--force", claudeLoginSandbox], timeout: .seconds(120))
     }
 
-    /// A Terminal window signing in with the service's own OAuth (OpenAI's ChatGPT login), kept by sbx: its flow
-    /// wants a terminal, and opens the browser only from one.
-    public static func signInScript(_ service: String) throws -> URL {
+    /// `sbx` with `arguments`, for a terminal inside AI Studio.
+    public static func launch(_ arguments: [String]) throws -> ProcessLaunch {
         guard let executable else { throw Failure(output: String(localized: "Docker Sandboxes (sbx) isn’t installed on this Mac.")) }
-        let script = FileManager.default.temporaryDirectory.appending(path: "ai-studio-sbx-\(service)-sign-in.command")
-        try "#!/bin/zsh\n'\(executable)' secret set \(service) --oauth --force\n".write(to: script, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path(percentEncoded: false))
-        return script
+        return ProcessLaunch(executable: executable, arguments: arguments, environment: ["PATH": pathWithoutDocker])
     }
 
     /// Forgets the service's login kept by sbx — its OAuth tokens and API key, and for Anthropic the Claude

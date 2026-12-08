@@ -3,6 +3,7 @@ import AppKit
 import Environments
 import StudioArt
 import SwiftUI
+import Terminals
 
 /// Coding agents from the ACP Registry: add one, and projects can give it tasks as `@claude`, `@codex`…
 struct ExternalAgentsSection: View {
@@ -62,8 +63,8 @@ private struct CLIAgentCard: View {
     /// Logging in with an API key instead of the account: hidden until asked for, or to switch.
     @State private var usesKey = false
     @State private var signsOut = false
-    /// Terminal is signing in: the card looks until sbx has the login.
-    @State private var awaitsSignIn = false
+    /// The sign-in running in a terminal inside AI Studio.
+    @State private var signInTerminal: TerminalSession?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -134,18 +135,9 @@ private struct CLIAgentCard: View {
                 .font(.callout)
                 .disabled(working)
             }
-            if awaitsSignIn {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text("Sign in in the browser Terminal opened; this card notices when it’s done.")
-                        .foregroundStyle(.secondary)
-                    Button("Cancel") { awaitsSignIn = false }.buttonStyle(.link)
-                }
-                .font(.caption)
-            }
-            if awaitsToken {
+            if awaitsToken, signInTerminal == nil {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Terminal runs “claude setup-token” in a sandbox: sign in with your Claude account in the browser, then paste the token it prints here. It stays with sbx and never enters a sandbox.")
+                    Text("Paste the token “claude setup-token” printed. It stays with sbx and never enters a sandbox.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     HStack {
@@ -173,6 +165,22 @@ private struct CLIAgentCard: View {
         .padding(16)
         .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .task { loggedIn = await isLoggedIn() }
+        .sheet(item: $signInTerminal) { session in
+            SignInTerminalSheet(session: session, service: agent.service ?? "") { found in
+                // The Claude token, read off the screen as it is printed: kept by sbx, no pasting.
+                Task {
+                    do {
+                        try await DockerSandboxes.setClaudeToken(found)
+                        failure = nil
+                    } catch {
+                        failure = error.localizedDescription
+                    }
+                    await signInClosed()
+                }
+            } close: {
+                Task { await signInClosed() }
+            }
+        }
         .confirmationDialog("Sign \(agent.name) out of sandboxes?", isPresented: $signsOut) {
             Button("Sign Out", role: .destructive) { Task { await signOut() } }
         } message: {
@@ -221,11 +229,8 @@ private struct CLIAgentCard: View {
         defer { working = false }
         do {
             try await DockerSandboxes.prepareClaudeLogin()
-            guard let sbx = DockerSandboxes.executable else { return }
-            let script = FileManager.default.temporaryDirectory.appending(path: "ai-studio-claude-login.command")
-            try "#!/bin/zsh\n'\(sbx)' exec -it \(DockerSandboxes.claudeLoginSandbox) claude setup-token\n".write(to: script, atomically: true, encoding: .utf8)
-            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
-            NSWorkspace.shared.open(script)
+            let launch = try DockerSandboxes.launch(["exec", "-it", DockerSandboxes.claudeLoginSandbox, "claude", "setup-token"])
+            signInTerminal = TerminalSession(name: "claude setup-token", launch: launch)
             awaitsToken = true
             failure = nil
         } catch {
@@ -254,27 +259,27 @@ private struct CLIAgentCard: View {
         return agent == .claude ? await DockerSandboxes.hasClaudeToken() : false
     }
 
-    /// Opens Terminal with sbx's OAuth sign-in, which opens the browser, and waits for the login to land.
+    /// Runs sbx's OAuth sign-in in a terminal inside AI Studio — it wants one, and opens the browser from it.
     private func signIn() async {
         guard let service = agent.service else { return }
         do {
-            NSWorkspace.shared.open(try DockerSandboxes.signInScript(service))
+            signInTerminal = TerminalSession(name: "sbx", launch: try DockerSandboxes.launch(["secret", "set", service, "--oauth", "--force"]))
             failure = nil
         } catch {
             failure = error.localizedDescription
-            return
         }
-        let before = await DockerSandboxes.hasSecret(service)
-        awaitsSignIn = true
-        defer { awaitsSignIn = false }
-        // Ten minutes for the browser; a login already kept counts once Terminal has had time to replace it.
-        for round in 0..<200 {
-            try? await Task.sleep(for: .seconds(3))
-            guard awaitsSignIn else { return }
-            if await DockerSandboxes.hasSecret(service), !before || round >= 10 {
-                loggedIn = true
-                usesKey = false
-                return
+    }
+
+    /// The sign-in's terminal closed: done when sbx keeps the login now, or the token it printed was saved.
+    private func signInClosed() async {
+        signInTerminal?.close()
+        signInTerminal = nil
+        loggedIn = await isLoggedIn()
+        if loggedIn == true {
+            usesKey = false
+            if awaitsToken {
+                awaitsToken = false
+                await DockerSandboxes.removeClaudeLogin()
             }
         }
     }
@@ -557,5 +562,68 @@ private struct ExternalAgentCatalog: View {
         case .uvx(let package, _, _): "uvx \(package)"
         case .binary(let platforms): String(localized: "Download for \(platforms.keys.sorted().joined(separator: ", "))")
         }
+    }
+}
+
+/// A sign-in that runs in a terminal — sbx's OAuth, or `claude setup-token` in a sandbox — inside AI Studio rather
+/// than in Terminal: the program opens the browser, and the sheet closes when it is done.
+private struct SignInTerminalSheet: View {
+    let session: TerminalSession
+    let service: String
+    /// A Claude token seen on the screen.
+    let tokenFound: (String) -> Void
+    let close: () -> Void
+    @State private var reported = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(service == "anthropic" ? "Sign In with Claude" : "Sign In with ChatGPT").font(.headline)
+                Text(service == "anthropic"
+                     ? "Claude Code runs in a sandbox and opens the browser: sign in there, and if it asks, paste the code back here. The token it prints is kept by sbx and never enters a sandbox."
+                     : "sbx opens the browser: sign in there. The login is kept by sbx and handed to sandboxes' requests by its proxy.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+            TerminalPane(session: session)
+                .frame(minHeight: 280)
+                .background(Color(nsColor: .textBackgroundColor))
+            HStack {
+                if session.isRunning {
+                    ProgressView().controlSize(.small)
+                    Text("Waiting for the sign-in…").font(.callout).foregroundStyle(.secondary)
+                } else {
+                    Text("Done.").font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(session.isRunning ? "Cancel" : "Close") { close() }
+                    .keyboardShortcut(session.isRunning ? .cancelAction : .defaultAction)
+            }
+            .padding(16)
+        }
+        .frame(width: 680, height: 500)
+        .task {
+            // Reads the screen for the token while the program runs; the end of sbx's sign-in closes the sheet.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                if service == "anthropic", !reported, let token = Self.token(in: session.screenText()) {
+                    reported = true
+                    tokenFound(token)
+                    return
+                }
+                if !session.isRunning, service != "anthropic" {
+                    close()
+                    return
+                }
+            }
+        }
+    }
+
+    /// A Claude Code OAuth token on the screen, whole: rows the terminal wrapped come joined.
+    static func token(in screen: String) -> String? {
+        guard let range = screen.range(of: #"sk-ant-oat01-[A-Za-z0-9_\-]{40,}(?=\s|$)"#, options: .regularExpression) else { return nil }
+        return String(screen[range])
     }
 }

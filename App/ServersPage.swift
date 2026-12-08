@@ -27,6 +27,17 @@ final class ServersModel {
 
     func servers(projects: [Project]) -> [ServerEntry] {
         var found: [ServerEntry] = []
+        #if DEBUG
+        // A demo copy never lists, and so never reaches, the user's own hosts: made-up ones in their place.
+        if UserDefaults.standard.bool(forKey: "StudioDemo") {
+            found = [ServerEntry(name: "staging", login: nil, project: nil, detail: "deploy@staging.invalid:22"),
+                     ServerEntry(name: "build-box", login: nil, project: nil, detail: "ci@build-box.invalid")]
+            if UserDefaults.standard.string(forKey: "StudioServer") == "local" {
+                found.insert(ServerEntry(name: ServerBrowser.thisMac, login: nil, project: nil), at: 0)
+            }
+            return found
+        }
+        #endif
         let config = ProjectSetupCatalog.sshHostDetails()
         func detail(_ host: String, user: String?, port: Int?) -> String? {
             let known = config[host]
@@ -93,6 +104,12 @@ final class ServerBrowser {
     init(_ entry: ServerEntry) {
         self.entry = entry
         host = entry.name == Self.thisMac ? LocalHost() : SSHHost(host: entry.name, login: entry.login, vault: KeychainVault())
+    }
+
+    /// Tries again after it couldn't reach the server.
+    func retry() async {
+        error = nil
+        await start()
     }
 
     func start() async {
@@ -356,25 +373,24 @@ private struct ServerView: View {
     @Bindable var browser: ServerBrowser
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "server.rack").foregroundStyle(.secondary)
-                Text(verbatim: browser.entry.name).font(.headline)
-                Spacer()
-                Picker("Show", selection: $browser.tab) {
-                    Text("Files").tag(ServerBrowser.Tab.files)
-                    Text("Processes").tag(ServerBrowser.Tab.processes)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+        // The server's name in the title, Files | Processes in the toolbar, as a Mac window has them.
+        Group {
             switch browser.tab {
             case .files: ServerFilesView(browser: browser)
             case .processes: ServerProcessesView(browser: browser)
+            }
+        }
+        .navigationTitle(browser.entry.name)
+        .navigationSubtitle(browser.entry.detail ?? "")
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Show", selection: $browser.tab) {
+                    Label("Files", systemImage: "folder").tag(ServerBrowser.Tab.files)
+                    Label("Processes", systemImage: "cpu").tag(ServerBrowser.Tab.processes)
+                }
+                .pickerStyle(.segmented)
+                .labelStyle(.titleOnly)
+                .fixedSize()
             }
         }
         .task { await browser.start() }
@@ -401,10 +417,26 @@ private struct ServerFilesView: View {
             pathBar
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             if let error = browser.error {
-                SQLProblem(text: error)
+                ContentUnavailableView {
+                    Label("Can’t Reach \(browser.entry.name)", systemImage: "network.slash")
+                } description: {
+                    Text(verbatim: error)
+                } actions: {
+                    Button("Try Again") { Task { await browser.retry() } }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 HSplitView {
                     table
+                        .overlay {
+                            if browser.entries.isEmpty {
+                                if browser.home == nil {
+                                    ProgressView("Connecting to \(browser.entry.name)…")
+                                } else if !browser.isLoading {
+                                    Text("Empty folder").foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                         .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
                     if let preview = browser.preview {
                         VStack(spacing: 0) {
@@ -467,47 +499,48 @@ private struct ServerFilesView: View {
 
     private var pickedEntries: [RemoteEntry] { browser.entries.filter { browser.picked.contains($0.id) } }
 
+    /// As Finder's toolbar: where to go, the path, then what to do — each kind in a group of its own.
     private var pathBar: some View {
-        HStack(spacing: 6) {
-            Button { Task { await browser.up() } } label: { Image(systemName: "arrow.up") }
-                .help("Up a folder")
-                .accessibilityLabel("Up a folder")
-                .disabled(browser.path == "/" || browser.path.isEmpty)
-            Button { if let home = browser.home { Task { await browser.open(home) } } } label: { Image(systemName: "house") }
-                .help("Home folder")
-                .accessibilityLabel("Home folder")
-            TextField("Path", text: $browser.typedPath)
+        HStack(spacing: 8) {
+            ControlGroup {
+                Button { Task { await browser.up() } } label: { Label("Up a folder", systemImage: "chevron.up") }
+                    .help("Up a folder")
+                    .disabled(browser.path == "/" || browser.path.isEmpty)
+                Button { if let home = browser.home { Task { await browser.open(home) } } } label: { Label("Home folder", systemImage: "house") }
+                    .help("Home folder")
+                    .disabled(browser.home == nil)
+            }
+            .fixedSize()
+            TextField("Path", text: $browser.typedPath, prompt: Text(verbatim: "/"))
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12, design: .monospaced))
+                .labelsHidden()
                 .onSubmit { Task { await browser.open(browser.typedPath) } }
-            if browser.isLoading { ProgressView().controlSize(.mini) }
-            Button { Task { await browser.reload() } } label: { Image(systemName: "arrow.clockwise") }
-                .help("Read again")
-                .accessibilityLabel("Read again")
-            Toggle(isOn: $browser.showsHidden) { Image(systemName: "eye") }
-                .toggleStyle(.button)
-                .help("Show hidden files")
-                .accessibilityLabel("Show hidden files")
-            Divider().frame(height: 16)
-            Button { newFolder = "" } label: { Image(systemName: "folder.badge.plus") }
-                .help("New Folder…")
-                .accessibilityLabel("New Folder…")
-            Button(action: upload) { Image(systemName: "square.and.arrow.up") }
-                .help("Upload Files…")
-                .accessibilityLabel("Upload Files…")
-            Button(action: download) { Image(systemName: "square.and.arrow.down") }
-                .help("Download…")
-                .accessibilityLabel("Download…")
-                .disabled(pickedEntries.count != 1 || pickedEntries.first?.isFolder == true)
-            Button { asksToDelete = true } label: { Image(systemName: "trash") }
-                .help("Delete…")
-                .accessibilityLabel("Delete…")
-                .disabled(browser.picked.isEmpty)
+            if browser.isLoading { ProgressView().controlSize(.small) }
+            ControlGroup {
+                Button { Task { await browser.reload() } } label: { Label("Read again", systemImage: "arrow.clockwise") }
+                    .help("Read again")
+                Toggle(isOn: $browser.showsHidden) { Label("Show hidden files", systemImage: browser.showsHidden ? "eye.fill" : "eye") }
+                    .help("Show hidden files")
+            }
+            .fixedSize()
+            ControlGroup {
+                Button { newFolder = "" } label: { Label("New Folder…", systemImage: "folder.badge.plus") }
+                    .help("New Folder…")
+                Button(action: upload) { Label("Upload Files…", systemImage: "square.and.arrow.up") }
+                    .help("Upload Files…")
+                Button(action: download) { Label("Download…", systemImage: "square.and.arrow.down") }
+                    .help("Download…")
+                    .disabled(pickedEntries.count != 1 || pickedEntries.first?.isFolder == true)
+                Button { asksToDelete = true } label: { Label("Delete…", systemImage: "trash") }
+                    .help("Delete…")
+                    .disabled(browser.picked.isEmpty)
+            }
+            .fixedSize()
         }
-        .buttonStyle(.borderless)
-        .controlSize(.small)
+        .labelStyle(.iconOnly)
+        .disabled(browser.home == nil)
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.vertical, 7)
     }
 
     private var table: some View {
@@ -604,21 +637,28 @@ private struct ServerProcessesView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                TextField("Search", text: $search, prompt: Text("Search"))
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 260)
-                Text("\(shown.count) processes").foregroundStyle(.secondary).monospacedDigit()
+                HStack(spacing: 4) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search", text: $search, prompt: Text("PID, user or command"))
+                        .textFieldStyle(.plain)
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 4)
+                .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .frame(maxWidth: 280)
+                Text("\(shown.count) processes").font(.callout).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
-                Button("Stop…") { if let process { stopping = (process, false) } }
-                    .disabled(process == nil)
-                    .help("Ask the process to stop (TERM)")
-                Button("Force Stop…") { if let process { stopping = (process, true) } }
-                    .disabled(process == nil)
-                    .help("Stop the process at once (KILL)")
+                ControlGroup {
+                    Button("Stop…") { if let process { stopping = (process, false) } }
+                        .help("Ask the process to stop (TERM)")
+                    Button("Force Stop…") { if let process { stopping = (process, true) } }
+                        .help("Stop the process at once (KILL)")
+                }
+                .fixedSize()
+                .disabled(process == nil)
             }
-            .controlSize(.small)
             .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.vertical, 7)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             if let error = browser.processError {
                 SQLProblem(text: error)

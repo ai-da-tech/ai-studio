@@ -53,6 +53,20 @@ public final class TerminalSession: Identifiable {
         if isRunning { view.terminate() }
     }
 
+    /// How many columns the terminal has, once it is laid out.
+    @ObservationIgnored public private(set) var columns = 0
+
+    /// The terminal's text, a row the terminal wrapped — one that fills every column — joined to the next.
+    public func screenText() -> String {
+        let rows = String(decoding: view.getBufferAsData(), as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
+        var text = ""
+        for row in rows {
+            text += row
+            if columns == 0 || row.count < columns { text += "\n" }
+        }
+        return text
+    }
+
     /// Types `text` into the shell, as if pasted.
     public func send(_ text: String) {
         view.send(txt: text)
@@ -114,7 +128,9 @@ public final class TerminalSession: Identifiable {
         weak var session: TerminalSession?
         init(session: TerminalSession) { self.session = session }
 
-        func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
+        func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {
+            MainActor.assumeIsolated { session?.columns = newCols }
+        }
 
         func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
             MainActor.assumeIsolated { session?.titled(title) }

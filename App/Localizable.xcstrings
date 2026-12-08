@@ -25121,6 +25121,86 @@
           }
         }
       }
+    },
+    "Can’t Reach %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет связи с %@"
+          }
+        }
+      }
+    },
+    "Empty folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пустая папка"
+          }
+        }
+      }
+    },
+    "PID, user or command": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PID, пользователь или команда"
+          }
+        }
+      }
+    },
+    "Sign In with Claude": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход через Claude"
+          }
+        }
+      }
+    },
+    "Claude Code runs in a sandbox and opens the browser: sign in there, and if it asks, paste the code back here. The token it prints is kept by sbx and never enters a sandbox.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code запускается в песочнице и открывает браузер: войдите там и, если попросит, вставьте код сюда. Токен, который он выведет, хранит sbx, в песочницу он не попадает."
+          }
+        }
+      }
+    },
+    "sbx opens the browser: sign in there. The login is kept by sbx and handed to sandboxes' requests by its proxy.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sbx откроет браузер: войдите там. Вход хранит sbx, его прокси подставляет его в запросы песочниц."
+          }
+        }
+      }
+    },
+    "Waiting for the sign-in…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждём входа…"
+          }
+        }
+      }
+    },
+    "Paste the token “claude setup-token” printed. It stays with sbx and never enters a sandbox.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставьте токен, который вывел «claude setup-token». Его хранит sbx, в песочницу он не попадает."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
