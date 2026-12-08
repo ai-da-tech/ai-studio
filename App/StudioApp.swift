@@ -41,6 +41,7 @@ struct StudioApp: App {
             }
             FileCommands()
             ProjectLayoutCommands()
+            TreeCommands()
         }
 
         Window("Software Update", id: "updates") {
@@ -231,6 +232,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         default: break
+        }
+        // `-StudioLogKeys YES` prints which view each key goes to, for finding what takes the arrow keys.
+        if UserDefaults.standard.bool(forKey: "StudioLogKeys") {
+            NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                let responder = event.window?.firstResponder
+                FileHandle.standardError.write(Data("key \(event.keyCode) → \(responder.map { String(describing: type(of: $0)) } ?? "nil") key window \(NSApp.keyWindow != nil)\n".utf8))
+                return event
+            }
         }
         // `-StudioAddProject <folder>` adds a project at launch, so the sidebar and project page can be checked
         // without the folder panel.

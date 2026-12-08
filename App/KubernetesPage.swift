@@ -442,12 +442,8 @@ struct KubernetesPage: View {
                                 ProgressView().controlSize(.mini)
                                 Text("Connecting…").foregroundStyle(.secondary)
                             }
-                        case .failed(let message):
-                            Text(verbatim: message)
-                                .font(.caption)
-                                .foregroundStyle(StudioColor.failure)
-                                .lineLimit(5)
-                                .help(Text(verbatim: message))
+                        case .failed:
+                            EmptyView()
                         case .connected:
                             Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
                                 .tag(KubeSelection(context: cluster.context.name, kind: KubeSelection.overview))
@@ -462,9 +458,13 @@ struct KubernetesPage: View {
                     ConnectionHeader(icon: "helm", name: cluster.context.name,
                                      details: [{ if case .connected(let version) = cluster.state { version } else { nil } }()],
                                      help: "Connect again",
+                                     problem: { if case .failed(let message) = cluster.state { message } else { nil } }(),
                                      isExpanded: Binding(get: { !folded.contains(cluster.context.name) },
                                                          set: { if $0 { folded.remove(cluster.context.name) } else { folded.insert(cluster.context.name) } })) {
                         Task { await cluster.reconnect() }
+                    }
+                    .onTreeAll { open in
+                        withAnimation(.snappy) { if open { folded.remove(cluster.context.name) } else { folded.insert(cluster.context.name) } }
                     }
                 }
             }

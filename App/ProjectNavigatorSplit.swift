@@ -41,6 +41,8 @@ struct NavigatorPanel<List: View, Accessory: View>: View {
     let symbol: String
     @ViewBuilder let list: () -> List
     @ViewBuilder let accessory: () -> Accessory
+    /// The tree inside, for ⌥⌘→ and ⌥⌘← on its sections.
+    @State private var scope = UUID()
 
     init(title: LocalizedStringKey, symbol: String, @ViewBuilder list: @escaping () -> List,
          @ViewBuilder accessory: @escaping () -> Accessory) {
@@ -65,6 +67,8 @@ struct NavigatorPanel<List: View, Accessory: View>: View {
             list()
                 .listStyle(.sidebar)
                 .scrollContentBackground(.hidden)
+                .treeScoped(scope)
+                .navigatorFocusTarget()
         }
         .frame(maxHeight: .infinity)
         .background(.quaternary.opacity(0.15))

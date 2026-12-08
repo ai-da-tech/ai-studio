@@ -306,6 +306,13 @@ struct GitPanel: View {
             }
         }
         .environment(\.sidebarRowSize, .small)
+        .onTreeAll { open in
+            withAnimation(.snappy) {
+                repositoriesExpanded = open
+                remotesExpanded = open
+                tagsExpanded = open
+            }
+        }
         .contextMenu(forSelectionType: Place.self) { places in
             if let place = places.first, places.count == 1 { menu(for: place) }
         } primaryAction: { places in

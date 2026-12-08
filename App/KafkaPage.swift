@@ -287,21 +287,18 @@ struct KafkaSidebarSection: View {
                         ProgressView().controlSize(.mini)
                         Text("Connecting…").foregroundStyle(.secondary)
                     }
-                case .failed(let message):
-                    Text(verbatim: message)
-                        .font(.caption)
-                        .foregroundStyle(StudioColor.failure)
-                        .lineLimit(4)
-                        .help(Text(verbatim: message))
+                case .failed:
+                    EmptyView()
                 case .connected:
                     row("Topics", browser.topics.count, icon: "list.bullet.rectangle", part: .topics)
                     row("Consumer Groups", browser.groups.count, icon: "person.2", part: .groups)
                 }
             }
         } header: {
-            ConnectionHeader(icon: "wave.3.right", name: browser.name, details: ["Kafka", browser.entry.connection.place], isExpanded: $expanded) {
+            ConnectionHeader(icon: "wave.3.right", name: browser.name, details: ["Kafka", browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: $expanded) {
                 Task { await browser.reconnect() }
             }
+            .foldsWithTree($expanded)
         }
         // The rows change from one to two when the cluster answers; a fresh section keeps the list from
         // drawing the old one beside the new (seen with the second row picked at once).
@@ -341,11 +338,12 @@ struct KafkaPage: View {
             if part == .topics, let open = browser.openTopic, browser.topic(open) != nil {
                 KafkaTopicPage(state: browser.topicState(open), produce: { producing = open })
             } else {
-                bar
-                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                if case .failed = browser.state {} else {
+                    bar
+                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                }
                 if case .failed(let message) = browser.state {
-                    SQLProblem(text: message)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    ConnectionUnreachable(name: browser.name, message: message) { Task { await browser.reconnect() } }
                 } else if part == .topics {
                     VStack(spacing: 0) {
                         topicTable

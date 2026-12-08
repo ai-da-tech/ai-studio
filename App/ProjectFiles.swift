@@ -216,13 +216,13 @@ struct FileTree: View {
             // Return or a double click: a folder opens or closes.
             if let url = urls.first, rows.first(where: { $0.entry.url == url })?.entry.isFolder == true { toggle(url) }
         }
-        .onKeyPress(.rightArrow) {
-            guard let url = highlight, isFolder(url), !expanded.contains(url) else { return .ignored }
+        .onKeyPress(keys: [.rightArrow]) { press in
+            guard press.modifiers.intersection([.option, .command]).isEmpty, let url = highlight, isFolder(url), !expanded.contains(url) else { return .ignored }
             toggle(url)
             return .handled
         }
-        .onKeyPress(.leftArrow) {
-            guard let url = highlight else { return .ignored }
+        .onKeyPress(keys: [.leftArrow]) { press in
+            guard press.modifiers.intersection([.option, .command]).isEmpty, let url = highlight else { return .ignored }
             if isFolder(url), expanded.contains(url) {
                 toggle(url)
             } else if let parent = rows.first(where: { $0.entry.url.standardizedFileURL.path == url.deletingLastPathComponent().standardizedFileURL.path })?.entry.url {
@@ -233,6 +233,20 @@ struct FileTree: View {
             }
             return .handled
         }
+        // ⌥→ / ⌥← open or close the chosen folder with every folder in it; ⌥⌘→ / ⌥⌘← the whole tree.
+        .treeKeys(all: { open in
+            if open { openAll(isMultiRoot ? roots : roots.flatMap { (children[$0] ?? []).filter(\.isFolder).map(\.url) }) } else { expanded = [] }
+        }, selected: { open in
+            guard let url = highlight, isFolder(url) else { return false }
+            if open {
+                openAll([url])
+            } else {
+                let path = url.standardizedFileURL.path + "/"
+                expanded = expanded.filter { $0 != url && !$0.standardizedFileURL.path.hasPrefix(path) }
+            }
+            return true
+        })
+        .navigatorFocusTarget()
         .onChange(of: highlight) { _, url in
             if let url, !isFolder(url), url != selection { selection = url }
         }
@@ -312,15 +326,31 @@ struct FileTree: View {
 
     /// Reads a folder through the host; its entries come back folders first, folder names ending in `/`.
     private func load(_ folder: URL) {
-        let host = host
-        let path = folder.path(percentEncoded: false)
+        Task { children[folder] = await read(folder) }
+    }
+
+    private func read(_ folder: URL) async -> [FileEntry] {
+        let names = (try? await host.list(folder.path(percentEncoded: false))) ?? []
+        return names.compactMap { name in
+            let isFolder = name.hasSuffix("/")
+            let plain = isFolder ? String(name.dropLast()) : name
+            guard !Self.skipped.contains(plain) else { return nil }
+            return FileEntry(url: folder.appending(path: plain, directoryHint: isFolder ? .isDirectory : .notDirectory), isFolder: isFolder)
+        }
+    }
+
+    /// Opens `folders` and every folder inside them, reading those not read yet — 400 folders at most, so a huge
+    /// tree doesn't run away.
+    private func openAll(_ folders: [URL]) {
         Task {
-            let names = (try? await host.list(path)) ?? []
-            children[folder] = names.compactMap { name in
-                let isFolder = name.hasSuffix("/")
-                let plain = isFolder ? String(name.dropLast()) : name
-                guard !Self.skipped.contains(plain) else { return nil }
-                return FileEntry(url: folder.appending(path: plain, directoryHint: isFolder ? .isDirectory : .notDirectory), isFolder: isFolder)
+            var queue = folders
+            var opened = 0
+            while !queue.isEmpty, opened < 400 {
+                let folder = queue.removeFirst()
+                if children[folder] == nil { children[folder] = await read(folder) }
+                expanded.insert(folder)
+                opened += 1
+                queue += (children[folder] ?? []).filter(\.isFolder).map(\.url)
             }
         }
     }

@@ -283,12 +283,8 @@ struct S3SidebarSection: View {
                         ProgressView().controlSize(.mini)
                         Text("Connecting…").foregroundStyle(.secondary)
                     }
-                case .failed(let message):
-                    Text(verbatim: message)
-                        .font(.caption)
-                        .foregroundStyle(StudioColor.failure)
-                        .lineLimit(4)
-                        .help(Text(verbatim: message))
+                case .failed:
+                    EmptyView()
                 case .connected:
                     if browser.buckets.isEmpty {
                         Text("No buckets").foregroundStyle(.secondary)
@@ -300,9 +296,10 @@ struct S3SidebarSection: View {
                 }
             }
         } header: {
-            ConnectionHeader(icon: "externaldrive", name: browser.name, details: ["S3", browser.entry.connection.place], isExpanded: $expanded) {
+            ConnectionHeader(icon: "externaldrive", name: browser.name, details: ["S3", browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: $expanded) {
                 Task { await browser.reload() }
             }
+            .foldsWithTree($expanded)
         }
     }
 }

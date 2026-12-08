@@ -169,12 +169,8 @@ struct RabbitSidebarSection: View {
                         ProgressView().controlSize(.mini)
                         Text("Connecting…").foregroundStyle(.secondary)
                     }
-                case .failed(let message):
-                    Text(verbatim: message)
-                        .font(.caption)
-                        .foregroundStyle(StudioColor.failure)
-                        .lineLimit(4)
-                        .help(Text(verbatim: message))
+                case .failed:
+                    EmptyView()
                 case .connected:
                     Label {
                         HStack {
@@ -195,9 +191,10 @@ struct RabbitSidebarSection: View {
                 }
             }
         } header: {
-            ConnectionHeader(icon: "tray.2", name: browser.name, details: ["RabbitMQ", browser.entry.connection.place], isExpanded: $expanded) {
+            ConnectionHeader(icon: "tray.2", name: browser.name, details: ["RabbitMQ", browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: $expanded) {
                 Task { await browser.connect() }
             }
+            .foldsWithTree($expanded)
         }
     }
 }
@@ -213,11 +210,12 @@ struct RabbitPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            bar
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            if case .failed = browser.state {} else {
+                bar
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            }
             if case .failed(let message) = browser.state {
-                SQLProblem(text: message)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                ConnectionUnreachable(name: browser.name, message: message) { Task { await browser.connect() } }
             } else {
                 HSplitView {
                     VStack(spacing: 0) {

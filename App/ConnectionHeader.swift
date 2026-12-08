@@ -9,6 +9,9 @@ struct ConnectionHeader: View {
     let name: String
     var details: [String?] = []
     var help: LocalizedStringKey = "Connect again"
+    /// Why the connection can't be reached: the header dims, says it in short in place of the address, and the
+    /// whole message shows on hover — no line of its own under it.
+    var problem: String?
     /// Whether what is under the header shows; a chevron before the icon folds it when given.
     var isExpanded: Binding<Bool>?
     let reload: () -> Void
@@ -33,14 +36,20 @@ struct ConnectionHeader: View {
             }
             Image(systemName: icon)
                 .font(.caption)
-                .foregroundStyle(StudioColor.success)
+                .foregroundStyle(problem == nil ? AnyShapeStyle(StudioColor.success) : AnyShapeStyle(.tertiary))
                 .frame(width: 14)
             Text(verbatim: name)
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(problem == nil ? .primary : .secondary)
                 .lineLimit(1)
                 .layoutPriority(1)
-            if let place = shown.last {
+            if let problem {
+                Text(verbatim: ConnectionProblem.short(problem))
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } else if let place = shown.last {
                 Text(verbatim: place)
                     .font(.caption)
                     .foregroundStyle(.tertiary)
@@ -48,6 +57,9 @@ struct ConnectionHeader: View {
                     .truncationMode(.middle)
             }
             Spacer(minLength: 2)
+            if problem != nil {
+                Circle().fill(StudioColor.failure.opacity(0.8)).frame(width: 6, height: 6)
+            }
             Button(action: reload) {
                 Image(systemName: "arrow.clockwise").font(.caption)
             }
@@ -56,8 +68,74 @@ struct ConnectionHeader: View {
             .help(help)
             .accessibilityLabel(help)
         }
-        .help(Text(verbatim: ([name] + shown).joined(separator: "\n")))
+        .help(Text(verbatim: ([name] + shown + [problem].compactMap { $0 }).joined(separator: "\n")))
         .textCase(nil)
         .padding(.vertical, 1)
+    }
+}
+
+/// A connection that can't be reached, under its header: one quiet line — what went wrong, without the address the
+/// header already shows or the system's error codes — the whole message on hover.
+struct ConnectionProblem: View {
+    let message: String
+
+    var body: some View {
+        Label {
+            Text(verbatim: Self.short(message))
+                .lineLimit(1)
+                .truncationMode(.tail)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(StudioColor.waiting)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .help(Text(verbatim: message))
+        .selectionDisabled()
+    }
+
+    /// "localhost:27018: localhost:27018 can't be reached: Connection refused" → "Can't connect · Connection refused";
+    /// "The operation couldn't be completed. (Network.NWError error 61 - Connection refused)" → the same.
+    static func short(_ message: String) -> String {
+        var reason = message
+        if let range = reason.range(of: #"\(Network\.NWError error \d+ - ([^)]+)\)"#, options: .regularExpression) {
+            reason = String(reason[range]).replacingOccurrences(of: #"^\(Network\.NWError error \d+ - "#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: CharacterSet(charactersIn: ")"))
+        } else if let range = reason.range(of: "can't be reached: ") {
+            reason = String(reason[range.upperBound...])
+        } else if let range = reason.range(of: "can't be reached", options: .backwards) {
+            reason = String(reason[range.upperBound...]).trimmingCharacters(in: CharacterSet(charactersIn: ":. "))
+        }
+        reason = reason.trimmingCharacters(in: CharacterSet(charactersIn: ". ")).trimmingCharacters(in: .whitespaces)
+        if reason.localizedCaseInsensitiveContains("could not connect") { reason = "" }
+        let unreachable = message.contains("can't be reached") || message.contains("NWError") || message.localizedCaseInsensitiveContains("could not connect")
+        guard unreachable else { return reason }
+        return reason.isEmpty ? String(localized: "Can't connect") : reason
+    }
+}
+
+/// A page whose connection can't be reached: said once, in the middle, with what went wrong in short (the whole
+/// message on hover) and Connect Again.
+struct ConnectionUnreachable: View {
+    let name: String
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "bolt.horizontal.circle")
+                .font(.system(size: 28, weight: .light))
+                .foregroundStyle(.tertiary)
+            Text("\(name) can't be reached").font(.headline)
+            Text(verbatim: ConnectionProblem.short(message))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .help(Text(verbatim: message))
+            Button("Connect Again", action: retry)
+                .controlSize(.small)
+                .padding(.top, 4)
+        }
+        .frame(maxWidth: 360)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

@@ -65,7 +65,9 @@ struct ChatView<History: View>: View {
         }
         .onAppear {
             voice.watchFnKey()
-            composerFocused = true
+            // The message field takes the keys unless a list has them: going through the sidebar's tasks with the
+            // arrow keys opens each one, and the next arrow still moves in the list.
+            if !((NSApp.keyWindow ?? NSApp.orderedWindows.first)?.firstResponder is NSTableView) { composerFocused = true }
             #if DEBUG
             // `-StudioDictate YES` starts and stops dictation a few times by itself, to reproduce its faults.
             if UserDefaults.standard.bool(forKey: "StudioDictate") {

@@ -220,12 +220,8 @@ struct SQLSidebarSection: View {
                         ProgressView().controlSize(.mini)
                         Text("Connecting…").foregroundStyle(.secondary)
                     }
-                case .failed(let message):
-                    Text(verbatim: message)
-                        .font(.caption)
-                        .foregroundStyle(StudioColor.failure)
-                        .lineLimit(4)
-                        .help(Text(verbatim: message))
+                case .failed:
+                    EmptyView()
                 case .connected:
                     Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
                         .tag(DatabaseItem.server(connection: browser.name))
@@ -254,9 +250,11 @@ struct SQLSidebarSection: View {
                 }
             }
         } header: {
-            ConnectionHeader(icon: "cylinder.split.1x2", name: browser.name, details: [engineVersion, browser.entry.connection.place], isExpanded: $expanded) {
+            ConnectionHeader(icon: "cylinder.split.1x2", name: browser.name, details: [engineVersion, browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: $expanded) {
                 Task { await browser.reload() }
             }
+            .foldsWithTree($expanded)
+            .onTreeAll { open in browser.expanded = open ? Set(browser.schemas.map(\.schema)) : [] }
             .contextMenu {
                 runScript
                 Divider()

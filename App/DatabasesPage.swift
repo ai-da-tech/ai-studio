@@ -174,7 +174,7 @@ final class ProjectDatabases {
                     if browser.pickedQueue != nil { await browser.peek(3) }
                 }
                 #endif
-                if selection == nil { selection = .rabbit(connection: browser.name, part: .queues) }
+                if selection == nil, case .connected = browser.state { selection = .rabbit(connection: browser.name, part: .queues) }
             }
         }
     }
@@ -197,7 +197,7 @@ final class ProjectDatabases {
                     if browser.topic(pick) != nil { browser.openTopic = pick } else { browser.pickedGroup = pick }
                 }
                 #endif
-                if selection == nil { selection = .kafka(connection: browser.name, part: .topics) }
+                if selection == nil, case .connected = browser.state { selection = .kafka(connection: browser.name, part: .topics) }
             }
         }
     }
@@ -897,12 +897,8 @@ private struct MongoSidebarSection: View {
                         ProgressView().controlSize(.mini)
                         Text("Connecting…").foregroundStyle(.secondary)
                     }
-                case .failed(let message):
-                    Text(verbatim: message)
-                        .font(.caption)
-                        .foregroundStyle(StudioColor.failure)
-                        .lineLimit(4)
-                        .help(Text(verbatim: message))
+                case .failed:
+                    EmptyView()
                 case .connected:
                     // No Query row and no filter, to keep the list short: a script runs from a database's menu (Run Script).
                     Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
@@ -915,8 +911,14 @@ private struct MongoSidebarSection: View {
             }
         } header: {
             ConnectionHeader(icon: "leaf", name: browser.name, details: [mongoVersion, (try? MongoURI(browser.connection.uri))?.place],
+                             problem: { if case .failed(let message) = browser.state { message } else { nil } }(),
                              isExpanded: Binding(get: { !browser.isCollapsed }, set: { browser.isCollapsed = !$0 })) {
                 Task { await browser.reload() }
+            }
+            // ⌥⌘← folds the connection and its databases; ⌥⌘→ opens the connection.
+            .onTreeAll { open in
+                withAnimation(.snappy) { browser.isCollapsed = !open }
+                if !open { browser.expanded = [] }
             }
             .contextMenu {
                 Button("Run Script") { browser.openQuery(database: nil); select(.mongoShell(connection: browser.name)) }

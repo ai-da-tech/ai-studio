@@ -26691,6 +26691,36 @@
           }
         }
       }
+    },
+    "Focus the Navigator": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти в панель навигации"
+          }
+        }
+      }
+    },
+    "%@ can't be reached": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ недоступен"
+          }
+        }
+      }
+    },
+    "Can't connect": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удаётся подключиться"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
