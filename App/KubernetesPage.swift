@@ -371,7 +371,7 @@ struct KubernetesPage: View {
                                 KubeOverviewPage(cluster: cluster) { model.open($0, in: cluster.context.name) }
                                     .id(selection)
                             case .connected:
-                                KubeListPage(cluster: cluster, state: cluster.list(kind)) { model.open($0, in: cluster.context.name) }
+                                KubeListPage(cluster: cluster, state: cluster.list(kind), editProject: editProject) { model.open($0, in: cluster.context.name) }
                                     .id(selection)
                             case .connecting:
                                 VStack(spacing: 8) {
@@ -490,6 +490,7 @@ struct KubernetesPage: View {
 private struct KubeListPage: View {
     @Bindable var cluster: KubeCluster
     @Bindable var state: KubeListState
+    let editProject: () -> Void
     let open: (KubeLink) -> Void
 
     var body: some View {
@@ -500,7 +501,7 @@ private struct KubeListPage: View {
                 table
                     .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
                 if let row = state.pickedRow, let client = cluster.client {
-                    KubeObjectView(state: state, row: row, client: client, cluster: cluster, open: open)
+                    KubeObjectView(state: state, row: row, client: client, cluster: cluster, editProject: editProject, open: open)
                         .frame(minWidth: 320, idealWidth: 480, maxWidth: 900, maxHeight: .infinity)
                 }
             }
@@ -724,6 +725,7 @@ private struct KubeObjectView: View {
     let row: KubeRow
     let client: KubeClient
     let cluster: KubeCluster
+    let editProject: () -> Void
     let open: (KubeLink) -> Void
     @State private var forwarding = false
     @State private var logFilter = ""
@@ -746,8 +748,9 @@ private struct KubeObjectView: View {
                     .help("Forward a Port…")
                     .accessibilityLabel("Forward a Port…")
                 }
-                if cluster.allowsChanges, state.kind.scales || state.kind.restarts || state.kind == .pods {
-                    KubeChangeMenu(row: row, kind: state.kind, client: client) {
+                if state.kind.scales || state.kind.restarts || state.kind == .pods {
+                    KubeChangeMenu(row: row, kind: state.kind, client: client, allowed: cluster.allowsChanges, cluster: cluster.context.name,
+                                   editProject: editProject) {
                         await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter)
                     }
                 }

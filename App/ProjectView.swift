@@ -54,7 +54,8 @@ struct ProjectView: View {
     @AppStorage("ShowsProjectPanel") private var showsPanel = true
     /// The files panel on the code's right (the default) or its left; Settings → Editor → Layout.
     @AppStorage(EditorSettings.Key.filesOnRight) private var filesOnRight = true
-    @AppStorage("RunPanelHeight") private var runPanelHeight = 220.0
+    /// The bottom panel's share of the page's height; the Git diff's by default, so both open alike.
+    @AppStorage("RunPanelShare") private var runPanelShare = RememberedVSplit<EmptyView, EmptyView>.bottomShare
     @AppStorage(ProjectLayout.key) private var layout = ProjectLayout.unified
     /// The task's chat beside the code in IDE, shown unless turned off.
     @AppStorage("ShowsProjectChat") private var showsIDEChat = true
@@ -380,19 +381,32 @@ struct ProjectView: View {
 
     /// The center with the run panel under it when it is shown.
     private var centerWithRuns: some View {
+        withRuns { center }
+    }
+
+    /// A page with the run panel (runs, debugger, terminal) under it when it is shown: tasks and code, and Git,
+    /// Databases and Kubernetes too, so ⌘J works on every page.
+    private func withRuns<Page: View>(@ViewBuilder _ page: () -> Page) -> some View {
         let maximized = workspace.runs.showsPanel && workspace.runs.isMaximized
-        return VStack(spacing: 0) {
-            // Kept while the panel fills the page, so the open task and files keep their state.
-            center
-                .frame(maxHeight: maximized ? 0 : .infinity)
-                .opacity(maximized ? 0 : 1)
-                .allowsHitTesting(!maximized)
-            if workspace.runs.showsPanel {
-                if !maximized { BottomPanelHandle(height: $runPanelHeight) }
-                RunPanel(runs: workspace.runs, debugger: workspace.debugger)
-                    .frame(maxHeight: maximized ? .infinity : runPanelHeight)
-                    .frame(height: maximized ? nil : runPanelHeight)
-                    .transition(.move(edge: .bottom))
+        let page = page()
+        return GeometryReader { geometry in
+            let total = geometry.size.height
+            let height = min(max(runPanelShare * total, 90), max(total - 120, 90))
+            VStack(spacing: 0) {
+                // Kept while the panel fills the page, so the open task and files keep their state.
+                page
+                    .frame(maxHeight: maximized ? 0 : .infinity)
+                    .opacity(maximized ? 0 : 1)
+                    .allowsHitTesting(!maximized)
+                if workspace.runs.showsPanel {
+                    if !maximized {
+                        BottomPanelHandle(height: Binding(get: { height }, set: { runPanelShare = total > 0 ? $0 / total : runPanelShare }))
+                    }
+                    RunPanel(runs: workspace.runs, debugger: workspace.debugger)
+                        .frame(maxHeight: maximized ? .infinity : height)
+                        .frame(height: maximized ? nil : height)
+                        .transition(.move(edge: .bottom))
+                }
             }
         }
     }
@@ -619,16 +633,18 @@ struct ProjectView: View {
 
     @ViewBuilder private var layoutBody: some View {
         if mode == .git {
-            GitPanel(git: workspace.git, changes: changeCounts) { title, details in
-                if let task = workspace.create(title: title, details: details) {
-                    taskID = task.id
-                    mode = .agents
+            withRuns {
+                GitPanel(git: workspace.git, changes: changeCounts) { title, details in
+                    if let task = workspace.create(title: title, details: details) {
+                        taskID = task.id
+                        mode = .agents
+                    }
                 }
             }
         } else if mode == .databases {
-            DatabasesPage(model: workspace.databases, mcp: workspace.mcp, editProject: edit)
+            withRuns { DatabasesPage(model: workspace.databases, mcp: workspace.mcp, editProject: edit) }
         } else if mode == .kubernetes {
-            KubernetesPage(model: workspace.kubernetes, mcp: workspace.mcp, editProject: edit)
+            withRuns { KubernetesPage(model: workspace.kubernetes, mcp: workspace.mcp, editProject: edit) }
         } else {
             projectLayout
         }
@@ -1137,7 +1153,7 @@ struct BottomPanelHandle: View {
                         .onChanged { drag in
                             let start = dragStart ?? height
                             dragStart = start
-                            height = min(max(start - drag.translation.height, 90), 700)
+                            height = max(start - drag.translation.height, 90)
                         }
                         .onEnded { _ in dragStart = nil })
             }
@@ -1558,5 +1574,64 @@ private struct ProjectTitle: View {
         case .ssh: .orange
         case .sandbox, .container: StudioColor.accent
         }
+    }
+}
+
+/// Two panes one over the other with a draggable divider; the bottom pane's share of the height is remembered.
+/// Without a bottom pane the top one fills the height.
+struct RememberedVSplit<Top: View, Bottom: View>: View {
+    /// The bottom's share until the user drags: the Git diff's and the bottom panel's, so they open alike.
+    static var bottomShare: Double { 0.38 }
+
+    let minTop: CGFloat
+    let minBottom: CGFloat
+    @AppStorage private var fraction: Double
+    @State private var dragStart: Double?
+    private let top: Top
+    private let bottom: Bottom?
+
+    init(storageKey: String, minTop: CGFloat, minBottom: CGFloat, defaultFraction: Double = bottomShare,
+         @ViewBuilder top: () -> Top, @ViewBuilder bottom: () -> Bottom?) {
+        _fraction = AppStorage(wrappedValue: defaultFraction, storageKey)
+        self.minTop = minTop
+        self.minBottom = minBottom
+        self.top = top()
+        self.bottom = bottom()
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let height = geometry.size.height
+            let open = clamped(fraction, height: height) * height
+            VStack(spacing: 0) {
+                top.frame(height: bottom == nil ? height : max(height - open - 1, 0))
+                if let bottom {
+                    Rectangle()
+                        .fill(StudioColor.hairline)
+                        .frame(height: 1)
+                        .overlay {
+                            Color.clear
+                                .frame(height: 9)
+                                .contentShape(Rectangle())
+                                .onHover { inside in
+                                    if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+                                }
+                                .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                                    .onChanged { drag in
+                                        let start = dragStart ?? clamped(fraction, height: height)
+                                        dragStart = start
+                                        fraction = clamped(start - drag.translation.height / height, height: height)
+                                    }
+                                    .onEnded { _ in dragStart = nil })
+                        }
+                    bottom.frame(height: open)
+                }
+            }
+        }
+    }
+
+    private func clamped(_ value: Double, height: CGFloat) -> Double {
+        guard height > minTop + minBottom else { return 0.5 }
+        return min(max(value, minBottom / height), 1 - minTop / height)
     }
 }

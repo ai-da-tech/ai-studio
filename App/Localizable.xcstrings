@@ -26721,6 +26721,96 @@
           }
         }
       }
+    },
+    "%@ is read only in this project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ в этом проекте только для чтения"
+          }
+        }
+      }
+    },
+    "Allow Changes in the Project’s Settings…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить изменения в настройках проекта…"
+          }
+        }
+      }
+    },
+    "No keys": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключей нет"
+          }
+        }
+      }
+    },
+    "Show the Value": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать значение"
+          }
+        }
+      }
+    },
+    "Hide the Value": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть значение"
+          }
+        }
+      }
+    },
+    "Copy the Value": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать значение"
+          }
+        }
+      }
+    },
+    "Binary; shown as Base64.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Двоичные данные; показаны в Base64."
+          }
+        }
+      }
+    },
+    "Show All": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать все"
+          }
+        }
+      }
+    },
+    "Hide All": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть все"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

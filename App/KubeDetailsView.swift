@@ -1,3 +1,4 @@
+import AppKit
 import Kube
 import StudioArt
 import SwiftUI
@@ -20,6 +21,8 @@ struct KubeDetailsView: View {
                     Section(LocalizedStringKey(title)) {
                         ForEach(fields) { KubeFieldRow(field: $0, open: open) }
                     }
+                case .secret(let keys):
+                    KubeSecretSection(keys: keys, name: row.name, namespace: row.namespace ?? "", client: client)
                 case .containers(let containers):
                     ForEach(containers) { KubeContainerSection(container: $0) }
                 case .conditions(let conditions):
@@ -91,6 +94,120 @@ struct KubeDetailsView: View {
         let usage = await client.usage(.pods, namespace: kind == .nodes ? nil : namespace)
         guard !Task.isCancelled else { return }
         pods = KubeKind.pods.rows(of: list, usage: KubeUsageContext(pods: usage))
+    }
+}
+
+/// A Secret's keys: each value hidden until its eye is pressed (or Show All), then read from the cluster and shown
+/// decoded in full, in a fixed-width face, wrapped; the copy button copies it decoded. Nothing is kept once the
+/// page moves on.
+private struct KubeSecretSection: View {
+    let keys: [String]
+    let name: String
+    let namespace: String
+    let client: KubeClient
+    @State private var shown: Set<String> = []
+    @State private var values: [String: KubeSecretValue]?
+    @State private var problem: String?
+
+    var body: some View {
+        Section {
+            if keys.isEmpty {
+                Text("No keys").foregroundStyle(.secondary)
+            }
+            if let problem {
+                Text(verbatim: problem).font(.callout).foregroundStyle(StudioColor.failure).textSelection(.enabled)
+            }
+            ForEach(keys, id: \.self) { key in
+                let open = shown.contains(key)
+                let value = values?[key]
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Text(verbatim: key).font(.system(.body, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        if open, let value {
+                            Text(verbatim: value.data.count == 1 ? "1 byte" : "\(value.data.count) bytes").font(.caption).foregroundStyle(.tertiary)
+                        }
+                        Button {
+                            Task { await toggle([key]) }
+                        } label: {
+                            Image(systemName: open ? "eye.slash" : "eye")
+                        }
+                        .buttonStyle(.borderless)
+                        .help(open ? "Hide the Value" : "Show the Value")
+                        .accessibilityLabel(open ? "Hide the Value" : "Show the Value")
+                        Button {
+                            Task {
+                                guard let value = await read()?[key] else { return }
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(value.text ?? value.data.base64EncodedString(), forType: .string)
+                            }
+                        } label: {
+                            Image(systemName: "doc.on.doc")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Copy the Value")
+                        .accessibilityLabel("Copy the Value")
+                    }
+                    if open, let value {
+                        Text(verbatim: value.text ?? value.data.base64EncodedString())
+                            .font(.system(.callout, design: .monospaced))
+                            .foregroundStyle(value.text == nil ? .secondary : .primary)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(StudioColor.track.opacity(0.5)))
+                        if value.text == nil {
+                            Text("Binary; shown as Base64.").font(.caption).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text(verbatim: "••••••••").foregroundStyle(.tertiary)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        } header: {
+            HStack {
+                Text("Data")
+                Spacer()
+                if !keys.isEmpty {
+                    Button(shown.count == keys.count ? "Hide All" : "Show All") {
+                        Task { await toggle(shown.count == keys.count ? keys : keys.filter { !shown.contains($0) }) }
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+                }
+            }
+        }
+        .onChange(of: name) {
+            shown = []
+            values = nil
+            problem = nil
+        }
+        .onDisappear { values = nil }
+    }
+
+    private func toggle(_ toggled: [String]) async {
+        if toggled.allSatisfy(shown.contains) {
+            shown.subtract(toggled)
+            if shown.isEmpty { values = nil }
+            return
+        }
+        guard await read() != nil else { return }
+        shown.formUnion(toggled)
+    }
+
+    /// The values, read once while they're shown.
+    private func read() async -> [String: KubeSecretValue]? {
+        if let values { return values }
+        do {
+            let read = try await client.secretValues(name, namespace: namespace)
+            values = read
+            problem = nil
+            return read
+        } catch {
+            problem = error.localizedDescription
+            return nil
+        }
     }
 }
 

@@ -7,13 +7,36 @@ public enum KubeDetailSection: Sendable, Identifiable {
     case containers([KubeContainer])
     case conditions([KubeCondition])
     case labels(String, [(key: String, value: String)])
+    /// A Secret's keys; their values are read from the cluster only when the user asks to see one.
+    case secret([String])
 
     public var id: String {
         switch self {
+        case .secret: "Data"
         case .fields(let title, _), .labels(let title, _): title
         case .containers: "Containers"
         case .conditions: "Conditions"
         }
+    }
+}
+
+/// One of a Secret's values: text when it reads as UTF-8, otherwise its bytes.
+public struct KubeSecretValue: Sendable {
+    public let data: Data
+    public var text: String? { String(data: data, encoding: .utf8).flatMap { $0.contains("\u{0}") ? nil : $0 } }
+
+    public init(base64: String) {
+        data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters) ?? Data()
+    }
+}
+
+extension KubeClient {
+    /// A Secret's values as the cluster has them now, for the page to show while the user looks; not kept.
+    public func secretValues(_ name: String, namespace: String) async throws -> [String: KubeSecretValue] {
+        let secret = try await get(KubeKind.secrets.path(of: name, namespace: namespace))
+        var values: [String: KubeSecretValue] = [:]
+        for field in secret["data"]?.fields ?? [] { values[field.key] = KubeSecretValue(base64: field.value.string ?? "") }
+        return values
     }
 }
 
@@ -132,8 +155,8 @@ extension KubeKind {
             sections.append(.fields("Data", (object["data"]?.fields ?? []).map { KubeField($0.key, $0.value.string) }
                 + (object["binaryData"]?.fields ?? []).map { KubeField($0.key, "binary", tone: .muted) }))
         case "secrets":
-            // Values are never kept; only which keys there are.
-            sections.append(.fields("Data", (object["data"]?.fields ?? []).map { KubeField($0.key, "•••", tone: .muted) }))
+            // Values stay hidden until the user shows one; they're never written anywhere.
+            sections.append(.secret((object["data"]?.fields ?? []).map(\.key)))
         case "persistentvolumeclaims":
             sections.append(.fields("Claim", [
                 KubeField("Status", object.at("status", "phase")?.string),

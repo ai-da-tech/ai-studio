@@ -361,7 +361,8 @@ struct StreamTerminalPane: NSViewRepresentable {
     }
 }
 
-/// Scale, restart and delete, for a cluster whose server allows changes (`READ_ONLY_MODE=false`); each asks first.
+/// Scale, restart and delete; each asks first. A cluster whose server is read only (without `READ_ONLY_MODE=false`)
+/// shows them unavailable, with the way to allow them.
 struct KubeChangeMenu: View {
     enum Asked: Identifiable {
         case restart, delete
@@ -371,6 +372,10 @@ struct KubeChangeMenu: View {
     let row: KubeRow
     let kind: KubeKind
     let client: KubeClient
+    /// Whether the project's server for the cluster allows changes.
+    let allowed: Bool
+    let cluster: String
+    let editProject: () -> Void
     /// Reads the list again once the cluster took the change.
     let changed: () async -> Void
     @State private var asked: Asked?
@@ -379,9 +384,18 @@ struct KubeChangeMenu: View {
 
     var body: some View {
         Menu {
-            if kind.scales { Button("Scale…") { scaling = true } }
-            if kind.restarts { Button("Restart…") { asked = .restart } }
-            if kind == .pods { Button("Delete Pod…", role: .destructive) { asked = .delete } }
+            Group {
+                if kind.scales { Button("Scale…") { scaling = true } }
+                if kind.restarts { Button("Restart…") { asked = .restart } }
+                if kind == .pods { Button("Delete Pod…", role: .destructive) { asked = .delete } }
+            }
+            .disabled(!allowed)
+            if !allowed {
+                Divider()
+                Section("\(cluster) is read only in this project") {
+                    Button("Allow Changes in the Project’s Settings…", action: editProject)
+                }
+            }
         } label: {
             Image(systemName: "slider.horizontal.3")
         }
