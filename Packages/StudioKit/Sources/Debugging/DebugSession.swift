@@ -134,6 +134,14 @@ public actor DebugSession {
         var configuration = configuration
         // Native programs on Linux go to GDB where it has its DAP server (14 and later): LLDB's server fails in
         // a sandbox's VM, and GDB is Linux's own debugger.
+        // Swift goes to Swift's LLDB through gdbserver where LLDB's own server can't start programs — a VM that
+        // advertises SME — so its values show, as GDB doesn't know Swift's.
+        if !onMac, DebugAdapters.nativeTypes.contains(configuration.type), configuration.request == "launch", configuration.isSwift,
+           configuration.background == nil,
+           let probe = try? await host.run("grep -qw sme /proc/cpuinfo && command -v gdbserver && command -v swift", in: "/", timeout: .seconds(20)),
+           probe.status == 0 {
+            configuration = configuration.underGDBServer()
+        }
         if !onMac, DebugAdapters.nativeTypes.contains(configuration.type), configuration.request == "launch",
            let probe = try? await host.run("gdb --version 2>/dev/null | head -1", in: "/", timeout: .seconds(20)),
            let major = probe.output.firstMatch(of: /GNU gdb .*?\b(\d+)\.\d+/).flatMap({ Int($0.1) }), major >= 14 {
@@ -250,9 +258,10 @@ public actor DebugSession {
             await session.stop()
             var message = error.localizedDescription + (output.isEmpty ? "" : "\n" + output)
             // LLDB's server crashes in the Linux VM of a Mac with SME (M4 and later): the VM advertises the
-            // registers but won't give them. GDB (the native kit) still stops and steps, without Swift's values.
-            if !onMac, configuration.type != "gdb", DebugAdapters.nativeTypes.contains(configuration.type) {
-                message += "\n\n" + String(localized: "LLDB can’t start programs in this Linux VM: on a Mac with an M4 or later chip its server crashes on registers the VM doesn’t give. C, C++ and Rust debug with GDB from the native kit; Swift stops and steps under GDB but its values don’t show — debug Swift on the Mac.")
+            // registers but won't give them. GDB (the native kit) debugs C, C++ and Rust; Swift goes through the
+            // native kit's gdbserver to Swift's LLDB.
+            if !onMac, configuration.type != "gdb", configuration.request == "launch", DebugAdapters.nativeTypes.contains(configuration.type) {
+                message += "\n\n" + String(localized: "LLDB can’t start programs in this Linux VM: on a Mac with an M4 or later chip its server crashes on registers the VM doesn’t give. C, C++ and Rust debug with GDB, and Swift through gdbserver, both from the native kit — add it to the sandbox, or make the sandbox again if its native kit is older and lacks gdbserver.")
             }
             throw DAPError(message)
         }

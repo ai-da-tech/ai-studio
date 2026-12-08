@@ -205,6 +205,28 @@ import Testing
         let filled = configuration.filled(fromPrepared: "@ai-studio:root=/w/svc\n")
         #expect(filled.arguments["cwd"] == .string("/w/svc"))
     }
+
+    /// Where LLDB's server can't start programs, a Swift program runs under gdbserver and Swift's lldb-dap joins it.
+    @Test func swiftUnderGDBServer() throws {
+        let entry = EntryPoint(line: 1, kind: .main, name: "main", language: .swift)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: "/w/Sources/App", file: "main.swift"))
+        #expect(configuration.isSwift)
+        let launched = configuration.with(arguments: .object((configuration.arguments.objectValue ?? [:]).merging([
+            "args": .array([.string("--name"), .string("it's")]), "env": .object(["MODE": .string("dev")]),
+        ]) { $1 }))
+        let joined = launched.underGDBServer()
+        #expect(joined.request == "attach" && joined.type == "swift")
+        #expect(joined.arguments["attachCommands"] == .array([.string("gdb-remote 127.0.0.1:${prepared:port}")]))
+        #expect(joined.arguments["args"] == nil && joined.arguments["env"] == nil)
+        let background = try #require(joined.background)
+        #expect(background.contains("env 'MODE=dev' gdbserver --once 127.0.0.1:$port"))
+        #expect(background.contains("'--name' 'it'\\''s'"))
+        #expect(joined.filled(fromPrepared: "@ai-studio:port=41234\n").arguments["attachCommands"] == .array([.string("gdb-remote 127.0.0.1:41234")]))
+        #expect(try DebugAdapters.start(for: joined, onMac: false) == .stdio(command: DebugAdapters.swiftLLDBDAP))
+        // A C program isn't Swift: it goes to GDB as before.
+        let c = try #require(DebugConfiguration.entry(EntryPoint(line: 1, kind: .main, name: "main", language: .c), folder: "/w", file: "main.c"))
+        #expect(!c.isSwift)
+    }
 }
 
 /// t.project's way, over SSH: a Go service in a container on `DOCKER_SSH_LIVE_HOST` runs under headless dlv
@@ -734,7 +756,8 @@ extension LiveEditorDebugTests {
                              setup: "printf 'plugins {\\n    kotlin(\"jvm\") version \"2.3.0\"\\n    application\\n}\\nrepositories { mavenCentral() }\\ndependencies { testImplementation(kotlin(\"test\")) }\\napplication { mainClass = \"demo.MainKt\" }\\ntasks.test { useJUnitPlatform() }\\n' > /tmp/ais-kit/kotlin-test/build.gradle.kts && printf 'rootProject.name = \"probe\"\\n' > /tmp/ais-kit/kotlin-test/settings.gradle.kts",
                              line: 10, local: "count", value: "3"),
         // A package's executable, with the swift kit; the value in a function, as main.swift's own are globals.
-        // It needs LLDB, whose server crashes in the VM of a Mac with SME (M4 and later): there it fails.
+        // In the VM of a Mac with SME (M4 and later), whose LLDB server crashes, it runs under the native kit's
+        // gdbserver for Swift's LLDB: STUDIO_KIT_LANGUAGES=swift wants a sandbox with both kits.
         "swift": Probe(folder: "/tmp/ais-kit/swift/Sources/Probe", file: "main.swift",
                        files: ["main.swift": "func run() {\n    let count = 3\n    print(count)\n}\nrun()\n"],
                        setup: "printf '// swift-tools-version: 6.0\\nimport PackageDescription\\nlet package = Package(name: \"Probe\", targets: [.executableTarget(name: \"Probe\")])\\n' > /tmp/ais-kit/swift/Package.swift",

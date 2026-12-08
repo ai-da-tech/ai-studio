@@ -40,6 +40,9 @@ public enum DebugAdapters {
                 )
             }
             return .stdio(command: pythonAdapter)
+        case "swift" where !onMac:
+            // Swift's own lldb-dap, beside its swift: another LLVM's — the native kit's, first on the PATH — doesn't know Swift.
+            return .stdio(command: swiftLLDBDAP)
         case "lldb", "lldb-dap", "codelldb", "cppdbg", "swift":
             return .stdio(command: onMac ? "xcrun lldb-dap" : "lldb-dap")
         case "gdb":
@@ -76,6 +79,9 @@ public enum DebugAdapters {
     }
 
     /// The configurations LLDB debugs: C-family, Rust, Swift.
+    /// Swift's lldb-dap on Linux: the one in the toolchain's folder, else whichever the PATH has.
+    static let swiftLLDBDAP = #"sh -c 'swift=$(command -v swift) && [ -x "$(dirname "$swift")/lldb-dap" ] && exec "$(dirname "$swift")/lldb-dap"; exec lldb-dap'"#
+
     static let nativeTypes: Set<String> = ["lldb", "lldb-dap", "codelldb", "cppdbg", "swift"]
 
     /// GDB's own DAP server (GDB 14 and later), which Linux hosts use for native programs: LLDB's server fails in

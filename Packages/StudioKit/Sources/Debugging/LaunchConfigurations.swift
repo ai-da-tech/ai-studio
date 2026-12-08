@@ -310,6 +310,48 @@ extension DebugConfiguration {
         return with(arguments: .object(fields), type: type)
     }
 
+    /// Whether this debugs a Swift program: VS Code's Swift type, AI Studio's own build of a Swift file or package,
+    /// or a program SwiftPM built.
+    var isSwift: Bool {
+        type == "swift" || (prepare?.contains("swift build") ?? false) || (prepare?.contains("swiftc ") ?? false)
+            || (arguments["program"]?.stringValue?.contains("/.build/") ?? false)
+    }
+
+    /// The same program run by gdbserver, which Swift's LLDB joins with `gdb-remote`: where LLDB's own server can't
+    /// start programs, as in the Linux VM of a Mac with SME (M4 and later), whose ZA registers it advertises but
+    /// won't give. The program's output comes through gdbserver to the console.
+    func underGDBServer() -> DebugConfiguration {
+        var fields = arguments.objectValue ?? [:]
+        let program = fields["program"]?.stringValue ?? ""
+        let args: [String] = fields["args"]?.arrayValue?.compactMap(\.stringValue)
+            ?? (fields["args"]?.stringValue.map { [$0] } ?? [])
+        var environment: [String] = []
+        if let env = fields["env"]?.objectValue {
+            environment = env.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.stringValue ?? "")" }
+        } else if let env = fields["env"]?.arrayValue {
+            environment = env.compactMap(\.stringValue)
+        }
+        let command = (environment.isEmpty ? [] : ["env"] + environment.map(Self.quote))
+            + ["gdbserver", "--once", "127.0.0.1:$port", Self.quote(program)] + args.map(Self.quote)
+        let background = [
+            "port=$(( $(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % 30000 + 30000 ))",
+            "echo \"@ai-studio:port=$port\"",
+            command.joined(separator: " ") + " 2>&1 | while IFS= read -r line; do",
+            "  case \"$line\" in",
+            "    *\"Listening on port\"*) echo @ai-studio:ready ;;",
+            "    \"Process \"*\" created; pid = \"*|\"Remote debugging from host\"*|\"Child exited with status\"*) ;;",
+            "    *) printf '%s\\n' \"$line\" ;;",
+            "  esac",
+            "done",
+        ].joined(separator: "\n")
+        for key in ["args", "env", "disableASLR", "stopOnEntry", "launchCommands", "runInTerminal"] { fields[key] = nil }
+        fields["type"] = .string("swift")
+        fields["request"] = .string("attach")
+        fields["attachCommands"] = .array([.string("gdb-remote 127.0.0.1:${prepared:port}")])
+        return DebugConfiguration(name: name, type: "swift", request: "attach", arguments: .object(fields), preLaunchTask: preLaunchTask,
+                                  workspace: workspace, prepare: prepare, background: background)
+    }
+
     /// Where programs built for debugging go: a folder every host has.
     static let debugFolder = "/tmp/ai-studio-debug"
 

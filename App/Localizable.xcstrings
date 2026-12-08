@@ -25471,6 +25471,16 @@
           }
         }
       }
+    },
+    "LLDB can’t start programs in this Linux VM: on a Mac with an M4 or later chip its server crashes on registers the VM doesn’t give. C, C++ and Rust debug with GDB, and Swift through gdbserver, both from the native kit — add it to the sandbox, or make the sandbox again if its native kit is older and lacks gdbserver.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LLDB не может запускать программы в этой виртуальной машине Linux: на Маке с чипом M4 и новее его сервер падает на регистрах, которые машина не отдаёт. C, C++ и Rust отлаживаются через GDB, а Swift — через gdbserver, оба из native-кита: добавьте его в песочницу или создайте песочницу заново, если её native-кит старый и в нём нет gdbserver."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
