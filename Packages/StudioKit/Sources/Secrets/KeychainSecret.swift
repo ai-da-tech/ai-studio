@@ -75,9 +75,11 @@ final class SecretStore: Sendable {
         try state.withLock { state in
             if let value = try loaded(&state)[account] { return value }
             guard !state.looked.contains(account) else { return nil }
+            // Saved by an earlier version as an item of its own: moved in, read from here from now on. Looked for
+            // once only when the keychain answered: access refused this time is asked for again on the next read.
+            let own = try KeychainItem(service: KeychainSecret.defaultService, account: account).read()
             state.looked.insert(account)
-            // Saved by an earlier version as an item of its own: moved in, read from here from now on.
-            guard let value = try KeychainItem(service: KeychainSecret.defaultService, account: account).read() else { return nil }
+            guard let value = own else { return nil }
             try change(&state) { $0[account] = value }
             return value
         }
