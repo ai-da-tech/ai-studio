@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import Synchronization
 
 // Ported from Siri+ (SiriPlus/Services/KeychainStore.swift).
 
@@ -13,15 +14,106 @@ public enum KeychainError: LocalizedError {
     }
 }
 
-/// A secret, such as a provider's API key, kept as a generic password in the login keychain.
+/// A secret, such as a provider's API key, kept by AI Studio in the login keychain.
+///
+/// AI Studio's own secrets all live in one keychain item, read once per launch and kept in memory: macOS asks
+/// for access per item, and again after each new build of an app signed without a team, so a dozen items
+/// asked a dozen times — and again on every read when only "Allow" was chosen. A secret saved before as an
+/// item of its own moves into that one the first time it's read. Other services are items of their own.
 public struct KeychainSecret: Sendable {
+    public static let defaultService = "tech.ai-da.studio"
     public var service: String
     public var account: String
 
-    public init(service: String = "tech.ai-da.studio", account: String) {
+    public init(service: String = KeychainSecret.defaultService, account: String) {
         self.service = service
         self.account = account
     }
+
+    public func read() throws -> String? {
+        service == Self.defaultService ? try SecretStore.shared.read(account) : try KeychainItem(service: service, account: account).read()
+    }
+
+    public func save(_ value: String) throws {
+        if service == Self.defaultService { try SecretStore.shared.save(value, as: account) } else { try KeychainItem(service: service, account: account).save(value) }
+    }
+
+    public func delete() throws {
+        if service == Self.defaultService { try SecretStore.shared.delete(account) } else { try KeychainItem(service: service, account: account).delete() }
+    }
+}
+
+/// AI Studio's secrets as one keychain item holding them all, by account, as JSON.
+final class SecretStore: Sendable {
+    static let shared = SecretStore()
+    /// The item that holds them.
+    static let account = "ai-studio.secrets"
+
+    private struct State {
+        /// Nil until read this launch.
+        var secrets: [String: String]?
+        /// Accounts whose item of their own was looked for already.
+        var looked: Set<String> = []
+    }
+
+    private let state = Mutex(State())
+    private let item = KeychainItem(service: KeychainSecret.defaultService, account: SecretStore.account)
+
+    func read(_ account: String) throws -> String? {
+        try state.withLock { state in
+            if let value = try loaded(&state)[account] { return value }
+            guard !state.looked.contains(account) else { return nil }
+            state.looked.insert(account)
+            // Saved by an earlier version as an item of its own: moved in, read from here from now on.
+            guard let value = try KeychainItem(service: KeychainSecret.defaultService, account: account).read() else { return nil }
+            try change(&state) { $0[account] = value }
+            return value
+        }
+    }
+
+    func save(_ value: String, as account: String) throws {
+        try state.withLock { state in
+            state.looked.insert(account)
+            try change(&state) { $0[account] = value }
+        }
+    }
+
+    func delete(_ account: String) throws {
+        try state.withLock { state in
+            state.looked.insert(account)
+            try change(&state) { $0[account] = nil }
+            // An item of its own from an earlier version goes too, or it would come back on the next launch.
+            try? KeychainItem(service: KeychainSecret.defaultService, account: account).delete()
+        }
+    }
+
+    private func loaded(_ state: inout State) throws -> [String: String] {
+        if let secrets = state.secrets { return secrets }
+        let secrets = try stored()
+        state.secrets = secrets
+        return secrets
+    }
+
+    private func stored() throws -> [String: String] {
+        guard let json = try item.read() else { return [:] }
+        return (try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))) ?? [:]
+    }
+
+    /// Applies one change to the item as it is now — another AI Studio may have saved since this one read
+    /// it — and keeps the result.
+    private func change(_ state: inout State, _ apply: (inout [String: String]) -> Void) throws {
+        var secrets = try stored()
+        apply(&secrets)
+        let data = try JSONEncoder().encode(secrets)
+        try item.save(String(decoding: data, as: UTF8.self))
+        state.secrets = secrets
+    }
+}
+
+/// One generic password in the login keychain.
+struct KeychainItem: Sendable {
+    let service: String
+    let account: String
 
     private var query: [String: Any] {
         [
@@ -31,7 +123,7 @@ public struct KeychainSecret: Sendable {
         ]
     }
 
-    public func read() throws -> String? {
+    func read() throws -> String? {
         var request = query
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -43,7 +135,7 @@ public struct KeychainSecret: Sendable {
         return String(data: data, encoding: .utf8)
     }
 
-    public func save(_ value: String) throws {
+    func save(_ value: String) throws {
         let data = Data(value.utf8)
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecItemNotFound {
@@ -57,7 +149,7 @@ public struct KeychainSecret: Sendable {
         }
     }
 
-    public func delete() throws {
+    func delete() throws {
         let status = SecItemDelete(query as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw KeychainError.unexpectedStatus(status)
