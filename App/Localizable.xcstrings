@@ -25861,6 +25861,336 @@
           }
         }
       }
+    },
+    "Every 5 s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждые 5 с"
+          }
+        }
+      }
+    },
+    "Read the server again every 5 seconds while this page is open": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читать сервер заново каждые 5 секунд, пока страница открыта"
+          }
+        }
+      }
+    },
+    "Read %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитано в %@"
+          }
+        }
+      }
+    },
+    "Running now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполняется сейчас"
+          }
+        }
+      }
+    },
+    "%lld operations · %lld longer than %lld s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Операций: %1$lld · дольше %3$lld с: %2$lld"
+          }
+        }
+      }
+    },
+    "%lld operations": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Операций: %lld"
+          }
+        }
+      }
+    },
+    "Nothing runs on the server now besides this page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас на сервере ничего не выполняется, кроме запросов этой страницы."
+          }
+        }
+      }
+    },
+    "Copy the statement": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать запрос"
+          }
+        }
+      }
+    },
+    "Stop this operation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить операцию"
+          }
+        }
+      }
+    },
+    "Stop this operation?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить эту операцию?"
+          }
+        }
+      }
+    },
+    "None.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет."
+          }
+        }
+      }
+    },
+    "%@ since start": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ с запуска"
+          }
+        }
+      }
+    },
+    "Operations per second": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Операций в секунду"
+          }
+        }
+      }
+    },
+    "Network per second": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеть в секунду"
+          }
+        }
+      }
+    },
+    "Usage over time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использование во времени"
+          }
+        }
+      }
+    },
+    "Restore a Dump…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить дамп…"
+          }
+        }
+      }
+    },
+    "Load a dump into this server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить дамп на этот сервер"
+          }
+        }
+      }
+    },
+    "Restore a Dump into %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить дамп в %@"
+          }
+        }
+      }
+    },
+    "Every database of the dump is restored under its own name. To restore one of them only, name it; to put it under another name, give that too — a database that doesn't exist is made.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждая база дампа восстанавливается под своим именем. Чтобы восстановить только одну, укажите её; чтобы положить её под другим именем — укажите и его: несуществующая база будет создана."
+          }
+        }
+      }
+    },
+    "Database in the dump (all when empty)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "База в дампе (все, если пусто)"
+          }
+        }
+      }
+    },
+    "Restore as (the same name when empty)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановить как (то же имя, если пусто)"
+          }
+        }
+      }
+    },
+    "The server's numbers, its cluster and what runs on it now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показатели сервера, его кластер и что на нём выполняется сейчас"
+          }
+        }
+      }
+    },
+    "WiredTiger cache": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кэш WiredTiger"
+          }
+        }
+      }
+    },
+    "Waiting for locks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждут блокировок"
+          }
+        }
+      }
+    },
+    "Queries": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запросы"
+          }
+        }
+      }
+    },
+    "Inserts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставки"
+          }
+        }
+      }
+    },
+    "Deletes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаления"
+          }
+        }
+      }
+    },
+    "Get more": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get more"
+          }
+        }
+      }
+    },
+    "Commands": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команды"
+          }
+        }
+      }
+    },
+    "Network in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеть, вход"
+          }
+        }
+      }
+    },
+    "Network out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеть, выход"
+          }
+        }
+      }
+    },
+    "Uptime": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает"
+          }
+        }
+      }
+    },
+    "Balancer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Балансировщик"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

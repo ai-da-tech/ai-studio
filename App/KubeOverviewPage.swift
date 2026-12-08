@@ -1,4 +1,3 @@
-import Charts
 import Databases
 import Kube
 import Observation
@@ -190,7 +189,12 @@ struct KubeOverviewPage: View {
                 }
                 LabeledContent("Allocatable") { Text(verbatim: format(resource.allocatable)).monospacedDigit() }
                 LabeledContent("Capacity") { Text(verbatim: format(resource.capacity)).monospacedDigit() }
-                if !state.history.isEmpty { chart(keyPath: keyPath, color: color, format: format) }
+                if !state.history.isEmpty {
+                    TrendChart(title: "Usage over time",
+                               series: [.init(name: String(localized: "Usage"), color: color,
+                                              points: state.history.map { TrendChart.Point(time: $0.time, value: $0[keyPath: keyPath]) })],
+                               format: format, height: 130, boxed: false)
+                }
             } else {
                 HStack { Spacer(); waiting; Spacer() }
             }
@@ -201,34 +205,6 @@ struct KubeOverviewPage: View {
                 Text("Usage, requests and limits of the pods in \(cluster.namespace).").font(.caption).foregroundStyle(.secondary)
             }
         }
-    }
-
-    private func chart(keyPath: KeyPath<KubeOverviewState.Point, Double>, color: Color, format: @escaping (Double) -> String) -> some View {
-        // One reading is drawn as a level line over the last minute, as the next ones will extend it.
-        let points = state.history.count == 1
-            ? [KubeOverviewState.Point(time: state.history[0].time.addingTimeInterval(-60), cpu: state.history[0].cpu, memory: state.history[0].memory)] + state.history
-            : state.history
-        return Chart(points) { point in
-            AreaMark(x: .value("Time", point.time), y: .value("Usage", point[keyPath: keyPath]))
-                .foregroundStyle(color.opacity(0.18))
-            LineMark(x: .value("Time", point.time), y: .value("Usage", point[keyPath: keyPath]))
-                .foregroundStyle(color)
-                .lineStyle(StrokeStyle(lineWidth: 1.5))
-        }
-        .chartYAxis {
-            AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
-                AxisGridLine()
-                AxisValueLabel { Text(verbatim: value.as(Double.self).map(format) ?? "") }
-            }
-        }
-        .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisGridLine()
-                AxisValueLabel(format: .dateTime.hour().minute())
-            }
-        }
-        .frame(height: 110)
-        .padding(.vertical, 4)
     }
 
     private func workload(_ kind: KubeKind) -> some View {

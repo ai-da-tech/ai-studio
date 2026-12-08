@@ -32,6 +32,8 @@ final class MongoBrowser {
     var scriptDatabase: String?
     var scriptOutcome: MongoScript.Outcome?
     var scriptRun: Task<Void, Never>?
+    /// The Overview page's last reads and charts.
+    let server = DatabaseOverviewState()
     /// A dump or a restore running, shown in a sheet with its output.
     var job: TerminalSession?
     /// What an import came to, or why a tool couldn't start.

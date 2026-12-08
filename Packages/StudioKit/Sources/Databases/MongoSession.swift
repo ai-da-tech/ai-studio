@@ -192,7 +192,7 @@ public actor MongoSession {
 
     func connectedClient() throws -> MongoClient { try connected() }
 
-    private func connected() throws -> MongoClient {
+    func connected() throws -> MongoClient {
         guard let client else { throw MongoError(code: 0, message: "Not connected.") }
         return client
     }

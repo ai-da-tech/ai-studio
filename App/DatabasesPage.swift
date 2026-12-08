@@ -18,6 +18,8 @@ enum DatabaseItem: Hashable {
     case mongo(connection: String, database: String, collection: String)
     /// A MongoDB's mongosh console.
     case mongoShell(connection: String)
+    /// A database server's Overview page: its numbers and charts, cluster and what runs now.
+    case server(connection: String)
     /// A SQL database's console and tables, and a Redis's keys, through the helper.
     case sqlConsole(connection: String)
     case sqlTable(connection: String, schema: String, table: String)
@@ -35,7 +37,7 @@ enum DatabaseItem: Hashable {
 
     var server: String {
         switch self {
-        case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _), .mongoShell(let server),
+        case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _), .mongoShell(let server), .server(let server),
              .sqlConsole(let server), .sqlTable(let server, _, _), .redis(let server), .s3(let server, _), .rabbit(let server, _), .kafka(let server, _): server
         }
     }
@@ -228,6 +230,8 @@ final class ProjectDatabases {
                 // `-StudioDatabase db.collection` opens that collection, for screenshots.
                 // `-StudioDatabase mongosh` opens the console.
                 if UserDefaults.standard.string(forKey: "StudioDatabase") == "mongosh" { selection = .mongoShell(connection: browser.name) }
+                // `-StudioDatabase server` opens the Overview page.
+                if UserDefaults.standard.string(forKey: "StudioDatabase") == "server" { selection = .server(connection: browser.name) }
                 if let wanted = UserDefaults.standard.string(forKey: "StudioDatabase"), let dot = wanted.firstIndex(of: ".") {
                     selection = .mongo(connection: browser.name, database: String(wanted[..<dot]), collection: String(wanted[wanted.index(after: dot)...]))
                     browser.expanded.insert(String(wanted[..<dot]))
@@ -332,6 +336,9 @@ struct DatabasesPage: View {
                             .id(model.selection)
                     } else if case .mongoShell(let name)? = model.selection, let browser = model.browser(name) {
                         MongoQueryPage(browser: browser)
+                    } else if case .server(let name)? = model.selection, let browser = model.browser(name), let session = browser.session {
+                        MongoOverviewPage(browser: browser, session: session)
+                            .id(model.selection)
                     } else if case .sqlTable(let name, let schema, let table)? = model.selection, let browser = model.sqlBrowser(name) {
                         SQLTablePage(browser: browser, state: browser.table(schema, table))
                             .id(model.selection)
@@ -357,7 +364,7 @@ struct DatabasesPage: View {
                         case .collection(_, let database, let name):
                             CollectionView(server: server, database: database, collection: name, target: model.target(item))
                                 .id(item)
-                        case .mongo, .mongoShell, .sqlConsole, .sqlTable, .redis, .s3, .rabbit, .kafka:
+                        case .mongo, .mongoShell, .server, .sqlConsole, .sqlTable, .redis, .s3, .rabbit, .kafka:
                             EmptyView()
                         }
                     } else {
@@ -869,6 +876,9 @@ private struct MongoSidebarSection: View {
                         .help(Text(verbatim: message))
                 case .connected:
                     // No Query row and no filter, to keep the list short: a script runs from a database's menu (Run Script).
+                    Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
+                        .tag(DatabaseItem.server(connection: browser.name))
+                        .help("The server's numbers, its cluster and what runs on it now")
                     ForEach(browser.shownDatabases, id: \.name) { database in
                         databaseRow(database)
                     }
@@ -881,6 +891,8 @@ private struct MongoSidebarSection: View {
             }
             .contextMenu {
                 Button("Run Script") { browser.openQuery(database: nil); select(.mongoShell(connection: browser.name)) }
+                Button("Restore a Dump…") { browser.restoreDump() }
+                    .disabled(browser.connection.readOnly)
                 Button("Collapse All Databases") { browser.expanded = [] }
                     .disabled(browser.expanded.isEmpty)
                 Button(browser.isCollapsed ? "Show" : "Hide") { browser.isCollapsed.toggle() }
@@ -953,5 +965,20 @@ private struct MongoSidebarSection: View {
     private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+/// A MongoDB's Overview page: the server's numbers and charts, its cluster and what runs on it.
+struct MongoOverviewPage: View {
+    let browser: MongoBrowser
+    let session: MongoSession
+
+    var body: some View {
+        let session = session
+        let browser = browser
+        let read: @MainActor () async throws -> DatabaseOverview = { try await session.overview() }
+        let kill: @MainActor (String) async throws -> Void = { try await session.killOperation($0) }
+        let restore: (@MainActor () -> Void)? = browser.connection.readOnly ? nil : { @MainActor in browser.restoreDump() }
+        return DatabaseOverviewPage(state: browser.server, readOnly: browser.connection.readOnly, read: read, kill: kill, restore: restore)
     }
 }

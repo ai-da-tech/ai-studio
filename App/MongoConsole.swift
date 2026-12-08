@@ -85,6 +85,48 @@ extension MongoBrowser {
         }
     }
 
+    /// mongorestore of a whole dump into the server: every database in it under its own name, or one of them under
+    /// the name asked (a new database is made as it is restored into).
+    func restoreDump() {
+        guard let mongorestore = MongoCommandLine.find(.mongorestore) else {
+            message = missing(.mongorestore)
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Restore a Dump into \(connection.name)")
+        panel.message = String(localized: "A mongodump archive (.archive, .gz) or a dump folder")
+        panel.canChooseDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Restore \(url.lastPathComponent) into \(connection.name)?")
+        alert.informativeText = String(localized: "Every database of the dump is restored under its own name. To restore one of them only, name it; to put it under another name, give that too — a database that doesn't exist is made.")
+        let source = NSTextField(string: "")
+        source.placeholderString = String(localized: "Database in the dump (all when empty)")
+        let target = NSTextField(string: "")
+        target.placeholderString = String(localized: "Restore as (the same name when empty)")
+        let stack = NSStackView(views: [source, target])
+        stack.orientation = .vertical
+        stack.spacing = 8
+        stack.frame = NSRect(x: 0, y: 0, width: 300, height: 56)
+        for field in [source, target] { field.widthAnchor.constraint(equalToConstant: 300).isActive = true }
+        alert.accessoryView = stack
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = String(localized: "Drop each collection before restoring it")
+        alert.suppressionButton?.state = .off
+        alert.addButton(withTitle: String(localized: "Restore"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let from = source.stringValue.trimmingCharacters(in: .whitespaces)
+        let to = target.stringValue.trimmingCharacters(in: .whitespaces)
+        let drop = alert.suppressionButton?.state == .on
+        run(String(localized: "mongorestore \(url.lastPathComponent)")) { config in
+            MongoCommandLine.restore(mongorestore, config: config, from: url, isFolder: isFolder,
+                                     database: from.isEmpty ? nil : from, as: from.isEmpty || to.isEmpty ? nil : to, drop: drop)
+        }
+    }
+
     /// Inserts the documents of a JSON or JSON Lines file into a collection.
     func importDocuments(into database: String, _ collection: String) {
         guard let session else { return }

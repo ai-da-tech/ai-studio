@@ -107,3 +107,34 @@ struct MongoInsightTests {
     #expect(begin?.count == 4)
     #expect(begin?.probability == MongoSchema.ratio(2, 3))
 }
+
+@Test func runningOperationsLeaveOutWaitersLongestFirst() {
+    let ops: [BSON.Document] = [
+        ["opid": .int32(1), "desc": .string("conn1"), "op": .string("command"), "ns": .string("admin.$cmd"),
+         "command": .document(["hello": .int32(1), "topologyVersion": .document([:]), "maxAwaitTimeMS": .int32(10_000)]), "secs_running": .int32(9)],
+        ["opid": .int32(2), "desc": .string("ReplBatcher"), "op": .string("none"), "secs_running": .int32(100)],
+        ["opid": .string("rs0:3"), "desc": .string("conn7"), "op": .string("query"), "ns": .string("shop.items"), "shard": .string("rs0"),
+         "command": .document(["find": .string("items"), "filter": .document(["a": .int32(1)])]), "microsecs_running": .int64(12_000_000), "planSummary": .string("COLLSCAN")],
+        ["opid": .int32(4), "desc": .string("conn8"), "op": .string("update"), "ns": .string("shop.items"),
+         "command": .document(["update": .string("items")]), "microsecs_running": .int64(300_000)],
+        ["opid": .int32(5), "desc": .string("conn9"), "op": .string("command"), "command": .document(["currentOp": .int32(1)])],
+    ]
+    let rows = MongoSession.operationRows(ops, sharded: true)
+    #expect(rows.map(\.id) == ["rs0:3", "4"])
+    #expect(rows.first?.seconds == 12)
+    #expect(rows.first?.cells.contains("COLLSCAN") == true)
+    #expect(rows.first?.text.contains("\n") == false)
+}
+
+@Test func replicaSetMembersWithLag() {
+    let status: BSON.Document = ["set": .string("rs0"), "members": .array([
+        .document(["name": .string("a:27017"), "stateStr": .string("PRIMARY"), "health": .double(1), "optimeDate": .date(1_000_000)]),
+        .document(["name": .string("b:27017"), "stateStr": .string("SECONDARY"), "health": .double(1), "optimeDate": .date(997_000), "pingMs": .int32(2)]),
+        .document(["name": .string("c:27017"), "stateStr": .string("(not reachable/healthy)"), "health": .double(0)]),
+    ])]
+    let node = MongoSession.replicaSet(status)
+    #expect(node.children.map(\.role) == ["PRIMARY", "SECONDARY", "(not reachable/healthy)"])
+    #expect(node.children[1].details.first == "lag 3.0 s")
+    #expect(node.children[2].health == .bad)
+    #expect(node.health == .bad)
+}
