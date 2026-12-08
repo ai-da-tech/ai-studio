@@ -20,7 +20,7 @@ struct TaskBoard: View {
                     .font(.callout)
                     .foregroundStyle(.tertiary)
                 Spacer()
-                sourcesStatus
+                TaskSourcesSyncLine(workspace: workspace)
                 Button("New Task", systemImage: "plus", action: newTask)
                     .controlSize(.small)
             }
@@ -38,33 +38,6 @@ struct TaskBoard: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    /// Whether the project's trackers were read: syncing, how many sources failed and why, with Read Now.
-    @ViewBuilder private var sourcesStatus: some View {
-        let enabled = workspace.project.taskSources.filter(\.isEnabled)
-        if !enabled.isEmpty {
-            let failed = enabled.filter { workspace.sourceErrors[$0.id] != nil }
-            HStack(spacing: 6) {
-                if workspace.isSyncing {
-                    ProgressView().controlSize(.mini)
-                    Text("Reading the task sources…").font(.caption).foregroundStyle(.secondary)
-                } else if let first = failed.first, let error = workspace.sourceErrors[first.id] {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.failure)
-                    Text("\(failed.count) of \(enabled.count) task sources can’t be read")
-                        .font(.caption)
-                        .foregroundStyle(StudioColor.failure)
-                        .help(Text(verbatim: error))
-                } else if let last = workspace.lastSync {
-                    Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.tertiary)
-                    Text("Task sources read \(last, style: .relative) ago").font(.caption).foregroundStyle(.tertiary)
-                }
-                Button("Read Now") { workspace.syncSources() }
-                    .controlSize(.small)
-                    .buttonStyle(.borderless)
-                    .disabled(workspace.isSyncing)
-            }
-        }
     }
 
     /// Newest first, so what was just added or moved stays in sight.
@@ -168,5 +141,37 @@ private struct BoardCard: View {
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(StudioColor.hairline))
         .opacity(task.status == .done ? 0.6 : 1)
         .contentShape(Rectangle())
+    }
+}
+
+/// Whether the project's trackers were read: syncing, how many sources failed and why, or when, with Read Now.
+/// Nothing when the project has no sources.
+struct TaskSourcesSyncLine: View {
+    let workspace: TaskWorkspace
+
+    var body: some View {
+        let enabled = workspace.project.taskSources.filter(\.isEnabled)
+        if !enabled.isEmpty {
+            let failed = enabled.filter { workspace.sourceErrors[$0.id] != nil }
+            HStack(spacing: 6) {
+                if workspace.isSyncing {
+                    ProgressView().controlSize(.mini)
+                    Text("Reading the task sources…").font(.caption).foregroundStyle(.secondary)
+                } else if let first = failed.first, let error = workspace.sourceErrors[first.id] {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.failure)
+                    Text("\(failed.count) of \(enabled.count) task sources can’t be read")
+                        .font(.caption)
+                        .foregroundStyle(StudioColor.failure)
+                        .help(Text(verbatim: error))
+                } else if let last = workspace.lastSync {
+                    Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.tertiary)
+                    Text("Task sources read \(last, style: .relative) ago").font(.caption).foregroundStyle(.tertiary)
+                }
+                Button("Read Now") { workspace.syncSources() }
+                    .controlSize(.small)
+                    .buttonStyle(.borderless)
+                    .disabled(workspace.isSyncing)
+            }
+        }
     }
 }

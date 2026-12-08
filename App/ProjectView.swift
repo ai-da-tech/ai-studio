@@ -389,7 +389,7 @@ struct ProjectView: View {
                     TaskDetail(task: task, workspace: workspace, open: { taskID = $0 })
                         .id(task.id)
                 } else if workspace.tasks.isEmpty {
-                    NoTaskChosen(hasTasks: false, create: newTask)
+                    NoTaskChosen(hasTasks: false, workspace: workspace, create: newTask)
                 } else {
                     TaskBoard(workspace: workspace, open: { taskID = $0 }, newTask: newTask)
                 }
@@ -703,11 +703,7 @@ struct ProjectView: View {
     /// The pages this project has: Git where its folders are repositories, Databases where its MCP servers reach
     /// a database, storage or a broker, Kubernetes where one reaches a cluster.
     private var hasGit: Bool { !workspace.git.summaries.isEmpty }
-    private var hasDatabases: Bool {
-        let mcp = workspace.mcp
-        return !(mcp.mongoConnections().isEmpty && mcp.helperConnections().isEmpty && mcp.storageConnections().isEmpty
-            && mcp.queueConnections().isEmpty && mcp.streamConnections().isEmpty)
-    }
+    private var hasDatabases: Bool { workspace.mcp.reachesDatabases() }
     private var hasKubernetes: Bool { !workspace.mcp.kubeTargets().isEmpty }
 
     private var modeTabs: [(Mode, LocalizedStringKey)] {

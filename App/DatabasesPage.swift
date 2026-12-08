@@ -390,7 +390,7 @@ struct DatabasesPage: View {
         }
         }
         // The project's MongoDBs, read again when its servers change.
-        .task(id: mcp.statuses.keys.sorted()) {
+        .task(id: [String(mcp.secretsRead)] + mcp.statuses.keys.sorted()) {
             model.sync(mcp.mongoConnections())
             model.sync(helpers: mcp.helperConnections())
             model.sync(storage: mcp.storageConnections())

@@ -24,16 +24,52 @@ final class ProjectMCP {
     private var connecting: Task<Void, Never>?
     /// Where the servers' secrets are; their configs hold references to them.
     private let vault: any SecretVault
-    /// Servers with their secrets filled in, by name, for the config they were filled for. The pages ask for
-    /// connections on every redraw of the toolbar; the Keychain is read once per server, not each time.
+    /// Servers with their secrets filled in, by name, for the config they were filled for. The Keychain is read
+    /// off the main thread — it may wait on the user's permission — and the pages are told through
+    /// `secretsRead` when the secrets are in.
     @ObservationIgnored private var resolvedServers: [String: (config: MCPServerConfig, resolved: MCPServerConfig?)] = [:]
+    @ObservationIgnored private var filling: Task<Void, Never>?
+    /// Counts the times the secrets were read, for pages that wait for them.
+    private(set) var secretsRead = 0
 
-    /// The server with its secrets, read from the Keychain the first time; nil when one is missing.
+    /// The server with its secrets, as last read; nil while they're being read, or when one is missing.
     private func resolved(_ server: MCPServerConfig) -> MCPServerConfig? {
         if let cached = resolvedServers[server.name], cached.config == server { return cached.resolved }
-        let resolved = try? MCPSecrets.resolve(server, from: vault)
-        resolvedServers[server.name] = (server, resolved)
-        return resolved
+        fillSecrets()
+        return nil
+    }
+
+    /// Reads the servers' secrets in the background, once at a time.
+    private func fillSecrets() {
+        guard filling == nil else { return }
+        let servers = servers
+        let vault = vault
+        filling = Task { [weak self] in
+            let filled = await Self.resolve(servers, from: vault)
+            guard let self else { return }
+            for (server, result) in zip(servers, filled) { resolvedServers[server.name] = (server, try? result.get()) }
+            filling = nil
+            secretsRead += 1
+            // The servers changed while they were read: read the new ones too.
+            if servers != self.servers { fillSecrets() }
+        }
+    }
+
+    nonisolated private static func resolve(_ servers: [MCPServerConfig], from vault: any SecretVault) async -> [Result<MCPServerConfig, any Error>] {
+        await Task.detached(priority: .userInitiated) {
+            servers.map { server in Result { try MCPSecrets.resolve(server, from: vault) } }
+        }.value
+    }
+
+    /// Whether any server reaches a database, storage, a broker or a stream, by its settings alone — no secrets
+    /// read — for the project's tabs.
+    func reachesDatabases() -> Bool {
+        servers.contains { server in
+            guard case .stdio(_, let args, let env) = server.transport else { return false }
+            return env["MDB_MCP_CONNECTION_STRING"] != nil || SQLConnection.from(environment: env) != nil || S3Connection.from(environment: env) != nil
+                || env["RABBITMQ_MANAGEMENT_ENDPOINT"] != nil || env["RABBITMQ_AMQP_ENDPOINT"] != nil
+                || env["BOOTSTRAP_SERVERS"] != nil || (args.contains("--config") && args.contains { $0.contains("mcp-confluent") })
+        }
     }
 
     init(servers: [MCPServerConfig], workingDirectory: URL?, vault: any SecretVault) {
@@ -44,7 +80,7 @@ final class ProjectMCP {
 
     /// Connects the servers the first time the project is opened.
     func connectIfNeeded() {
-        guard hub == nil, !servers.isEmpty else { return }
+        guard hub == nil, connecting == nil, !servers.isEmpty else { return }
         reconnect()
     }
 
@@ -52,37 +88,46 @@ final class ProjectMCP {
     func reconnect() {
         connecting?.cancel()
         let old = hub
-        // Secrets fill in only here, in memory; a server whose secret is missing shows why instead of starting.
-        var ready: [MCPServerConfig] = []
-        var missing: [String: MCPHub.Status] = [:]
-        for server in servers {
-            do {
-                // A server built into AI Studio runs this very executable, wherever the app now is.
-                // Read again here, so a secret changed in the Keychain is taken; the pages' copy follows.
-                let filled = try MCPSecrets.resolve(server, from: vault)
-                resolvedServers[server.name] = (server, filled)
-                ready.append(filled.resolvingBuiltin(executable: Bundle.main.executablePath ?? ""))
-            } catch {
-                missing[server.name] = .failed(error.localizedDescription)
-            }
-        }
-        // A remote server asking for OAuth sends the user to the browser once; the tokens stay in the Keychain.
-        let oauth = MCPOAuth(vault: vault) { url in
-            await MainActor.run { _ = NSWorkspace.shared.open(url) }
-        }
-        let hub = MCPHub(servers: ready, workingDirectory: workingDirectory, oauth: oauth)
-        self.hub = hub
+        let servers = servers
+        let vault = vault
+        let workingDirectory = workingDirectory
+        hub = nil
         tools = []
-        statuses = Dictionary(uniqueKeysWithValues: ready.map { ($0.name, MCPHub.Status.connecting) }).merging(missing) { $1 }
-        // Statuses arrive from the hub's tasks; they land here only while this hub is still the current one.
-        let report: @Sendable (String, MCPHub.Status) -> Void = { [weak self] name, status in
-            Task { @MainActor in self?.apply(status, to: name, from: hub) }
-        }
+        statuses = Dictionary(uniqueKeysWithValues: servers.map { ($0.name, MCPHub.Status.connecting) })
         connecting = Task { [weak self] in
+            // Secrets fill in only here, in memory, read off the main thread; a server whose secret is missing
+            // shows why instead of starting.
+            let filled = await Self.resolve(servers, from: vault)
+            guard let self, !Task.isCancelled else { return }
+            var ready: [MCPServerConfig] = []
+            var missing: [String: MCPHub.Status] = [:]
+            for (server, result) in zip(servers, filled) {
+                switch result {
+                case .success(let resolved):
+                    resolvedServers[server.name] = (server, resolved)
+                    // A server built into AI Studio runs this very executable, wherever the app now is.
+                    ready.append(resolved.resolvingBuiltin(executable: Bundle.main.executablePath ?? ""))
+                case .failure(let error):
+                    resolvedServers[server.name] = (server, nil)
+                    missing[server.name] = .failed(error.localizedDescription)
+                }
+            }
+            secretsRead += 1
+            // A remote server asking for OAuth sends the user to the browser once; the tokens stay in the Keychain.
+            let oauth = MCPOAuth(vault: vault) { url in
+                await MainActor.run { _ = NSWorkspace.shared.open(url) }
+            }
+            let hub = MCPHub(servers: ready, workingDirectory: workingDirectory, oauth: oauth)
+            self.hub = hub
+            statuses = Dictionary(uniqueKeysWithValues: ready.map { ($0.name, MCPHub.Status.connecting) }).merging(missing) { $1 }
+            // Statuses arrive from the hub's tasks; they land here only while this hub is still the current one.
+            let report: @Sendable (String, MCPHub.Status) -> Void = { [weak self] name, status in
+                Task { @MainActor in self?.apply(status, to: name, from: hub) }
+            }
             await old?.stop()
             let tools = await hub.connect(report: report)
             guard !Task.isCancelled else { return }
-            self?.take(tools, from: hub)
+            take(tools, from: hub)
         }
     }
 
@@ -218,7 +263,7 @@ final class ProjectMCP {
         guard servers != self.servers || workingDirectory != self.workingDirectory else { return }
         self.servers = servers
         self.workingDirectory = workingDirectory
-        guard hub != nil else { return }
+        guard hub != nil || connecting != nil else { return }
         if servers.isEmpty {
             stop()
         } else {
@@ -228,6 +273,7 @@ final class ProjectMCP {
 
     func stop() {
         connecting?.cancel()
+        connecting = nil
         let old = hub
         hub = nil
         tools = []

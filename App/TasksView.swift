@@ -666,6 +666,8 @@ private struct EventRow<Title: View>: View {
 /// The project page with no task chosen.
 struct NoTaskChosen: View {
     let hasTasks: Bool
+    /// Its task sources' state shows under the button, so an empty board says whether trackers were read.
+    var workspace: TaskWorkspace?
     let create: () -> Void
 
     var body: some View {
@@ -679,6 +681,7 @@ struct NoTaskChosen: View {
                 .frame(maxWidth: 380)
             Button("New Task", action: create)
                 .buttonStyle(.borderedProminent)
+            if let workspace { TaskSourcesSyncLine(workspace: workspace).padding(.top, 6) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
