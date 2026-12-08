@@ -43,7 +43,8 @@
 - APM встроен (2026-12-07): `AIStudio mcp apm`, только чтение, один набор инструментов для Elastic APM (Elasticsearch,
   `traces-apm*`/`logs-apm.error*`/`apm-*`) и Jaeger (HTTP API query-сервиса, туда же OpenTelemetry): сервисы, операции,
   поиск трейсов (ошибки, длительность, свежие/медленные), трейс деревом спанов, ошибки по группам. Бэкенд определяется сам.
-  Jaeger проверен вживую (all-in-one + OTLP-трейс), Elastic — только на заглушках: **проверить на настоящем Elastic APM**.
+  Jaeger проверен вживую (all-in-one + OTLP-трейс), Elastic — на настоящем Elasticsearch 8.17 + APM Server 8.17
+  (2026-12-08, трейс и ошибка через intake v2): сервисы, трейсы, дерево спанов, ошибки читаются.
   Ядро node перевстроено (`embed-kits.py`) после Vue/Angular — новый тег на Docker Hub не опубликован, песочница соберёт сама.
 - `@codex` без Node (2026-12-07): свой адаптер `CodexAppServerSession` говорит с `codex app-server` напрямую (протокол
   из codex-rs/app-server-protocol) вместо codex-acp через npx; `codex` хоста, а если его нет — сборка OpenAI 0.174.0 из
