@@ -24611,6 +24611,86 @@
           }
         }
       }
+    },
+    "No Database": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без базы"
+          }
+        }
+      }
+    },
+    "The database `db` is in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "База, в которой `db`"
+          }
+        }
+      }
+    },
+    "Run the script (⌘↩); a cursor's first %lld documents are shown": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнить скрипт (⌘↩); из курсора показываются первые %lld документов"
+          }
+        }
+      }
+    },
+    "Run a script that may change the database?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнить скрипт, который может изменить базу?"
+          }
+        }
+      }
+    },
+    "It writes, drops or runs a command. It runs as the connection's user, with no undo.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Он пишет, удаляет или выполняет команду. Выполняется от пользователя подключения, без отмены."
+          }
+        }
+      }
+    },
+    "Done.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово."
+          }
+        }
+      }
+    },
+    "Query in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запрос в %@"
+          }
+        }
+      }
+    },
+    "Look": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

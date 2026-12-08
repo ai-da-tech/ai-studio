@@ -52,4 +52,8 @@ import Testing
     #expect(tool(["type": "object", "properties": ["sql": ["type": "string"], "db": ["type": "string"]], "required": ["sql", "db"]]).queryArgument == nil)
     #expect(tool(["type": "object", "properties": ["table": ["type": "string"]], "required": ["table"]]).queryArgument == nil)
     #expect(tool(["type": "object"]).queryArgument == nil)
+    let search = MCPTool(MCP.Tool(name: "confluence_search", description: nil,
+                                  inputSchema: ["type": "object", "properties": ["query": ["type": "string"]], "required": ["query"]]),
+                         server: "atlassian", name: "atlassian_confluence_search", connection: connection)
+    #expect(search.queryArgument == nil)
 }

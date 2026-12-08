@@ -9,18 +9,30 @@ import UniformTypeIdentifiers
 /// MongoDB's own programs for a connection, as the mongo-compass extension has them: mongosh as a console, a
 /// database or a collection dumped with mongodump and restored with mongorestore, documents imported from a file.
 extension MongoBrowser {
-    /// Opens mongosh, in `database` when given; the console open before closes.
-    func openShell(database: String?) {
-        if let shell, shellDatabase == database, shell.isRunning { return }
+    /// Opens the query page in `database`, when given; the script stays as it was.
+    func openQuery(database: String?) {
+        if let database { scriptDatabase = database }
+    }
+
+    /// Runs the script with mongosh; what it gives replaces what the last run gave.
+    func runScript() {
         guard let mongosh = MongoCommandLine.find(.mongosh) else {
-            message = missing(.mongosh)
+            scriptOutcome = .failed(missing(.mongosh))
             return
         }
-        shell?.close()
-        let launch = MongoCommandLine.shell(mongosh, uri: connection.uri, database: database)
-        shell = TerminalSession(name: database.map { "mongosh · \($0)" } ?? "mongosh",
-                                launch: ProcessLaunch(executable: launch.executable, arguments: launch.arguments, environment: launch.environment))
-        shellDatabase = database
+        scriptRun?.cancel()
+        let uri = connection.uri, database = scriptDatabase, script = script
+        scriptRun = Task {
+            let outcome = await MongoScript.run(mongosh, uri: uri, database: database, script: script)
+            guard !Task.isCancelled else { return }
+            scriptOutcome = outcome
+            scriptRun = nil
+        }
+    }
+
+    func stopScript() {
+        scriptRun?.cancel()
+        scriptRun = nil
     }
 
     /// mongodump of a database, or one of its collections, into a gzipped archive the user names.
@@ -107,15 +119,27 @@ extension MongoBrowser {
     }
 }
 
-/// The connection's mongosh, in the page: a terminal, and which database it was opened in.
-struct MongoShellPage: View {
-    let browser: MongoBrowser
+/// A mongosh script run as a SQL query is: written, run with ⌘↩, its documents shown as the collection's are —
+/// no shell to type into.
+struct MongoQueryPage: View {
+    @Bindable var browser: MongoBrowser
+    @State private var asksToRun = false
+    @AppStorage("MongoQueryLook") private var look = MongoCollectionState.Look.list
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: "terminal").foregroundStyle(.secondary)
-                Text(verbatim: browser.shell?.name ?? "mongosh").font(.headline)
+                Menu {
+                    Button("No Database") { browser.scriptDatabase = nil }
+                    Divider()
+                    ForEach(browser.databases, id: \.name) { database in
+                        Button(database.name) { browser.scriptDatabase = database.name }
+                    }
+                } label: {
+                    Label(browser.scriptDatabase ?? String(localized: "No Database"), systemImage: "cylinder")
+                }
+                .fixedSize()
+                .help("The database `db` is in")
                 if browser.connection.readOnly {
                     Text("Read only server")
                         .font(.caption)
@@ -123,34 +147,57 @@ struct MongoShellPage: View {
                         .help("The MCP server is set read-only; mongosh connects with the same user, which may still write")
                 }
                 Spacer()
-                Menu {
-                    Button("Without a Database") { browser.openShell(database: nil) }
-                    Divider()
-                    ForEach(browser.databases, id: \.name) { database in
-                        Button(database.name) { browser.openShell(database: database.name) }
+                if browser.scriptRun != nil {
+                    ProgressView().controlSize(.small)
+                    Button("Stop") { browser.stopScript() }
+                } else {
+                    Button {
+                        if MongoScript.mayWrite(browser.script) { asksToRun = true } else { browser.runScript() }
+                    } label: {
+                        Label("Run", systemImage: "play.fill")
                     }
-                } label: {
-                    Label("Database", systemImage: "cylinder")
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(browser.script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .help("Run the script (⌘↩); a cursor's first \(MongoScript.documentLimit) documents are shown")
                 }
-                .fixedSize()
-                Button {
-                    let database = browser.shellDatabase
-                    browser.shell?.close()
-                    browser.shell = nil
-                    browser.openShell(database: database)
-                } label: {
-                    Label("Restart", systemImage: "arrow.clockwise")
-                }
-                .help("Start mongosh again")
             }
             .controlSize(.small)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            if let shell = browser.shell {
-                TerminalPane(session: shell)
-                    .id(shell.id)
-            } else if MongoCommandLine.find(.mongosh) == nil {
+            VSplitView {
+                TextEditor(text: $browser.script)
+                    .font(.system(size: 12, design: .monospaced))
+                    .scrollContentBackground(.hidden)
+                    .autocorrectionDisabled()
+                    .padding(6)
+                    .frame(minHeight: 80, idealHeight: 160)
+                    .accessibilityLabel("Query")
+                    .overlay(alignment: .topLeading) {
+                        if browser.script.isEmpty {
+                            Text(verbatim: "db.orders.find({ status: \"new\" }).sort({ createdAt: -1 }).limit(20)")
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(.tertiary)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                result
+                    .frame(minHeight: 120, maxHeight: .infinity)
+            }
+        }
+        .confirmationDialog("Run a script that may change the database?", isPresented: $asksToRun) {
+            Button("Run on “\(browser.name)”", role: .destructive) { browser.runScript() }
+        } message: {
+            Text("It writes, drops or runs a command. It runs as the connection's user, with no undo.")
+        }
+    }
+
+    @ViewBuilder private var result: some View {
+        switch browser.scriptOutcome {
+        case nil:
+            if MongoCommandLine.find(.mongosh) == nil {
                 ContentUnavailableView {
                     Label("mongosh Isn't Installed", systemImage: "terminal")
                 } description: {
@@ -159,11 +206,54 @@ struct MongoShellPage: View {
                         .textSelection(.enabled)
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text("Write a query and press ⌘↩.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        }
-        .onAppear {
-            if browser.shell == nil { browser.openShell(database: nil) }
+        case .documents(let documents)?:
+            VStack(spacing: 0) {
+                HStack {
+                    Text("\(documents.count) documents")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("Look", selection: $look) {
+                        Image(systemName: "list.bullet").tag(MongoCollectionState.Look.list)
+                        Image(systemName: "curlybraces").tag(MongoCollectionState.Look.json)
+                        Image(systemName: "tablecells").tag(MongoCollectionState.Look.table)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .controlSize(.small)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                MongoDocumentsResult(documents: documents, start: 0, look: look, actions: nil)
+            }
+        case .value(let text)?:
+            ScrollView {
+                Text(verbatim: text)
+                    .font(.system(size: 12, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+            }
+        case .done?:
+            Text("Done.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .failed(let message)?:
+            ScrollView {
+                Text(verbatim: message)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(StudioColor.failure)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+            }
         }
     }
 }

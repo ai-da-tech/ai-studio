@@ -11,7 +11,9 @@ extension MCPTool {
               let properties = schema["properties"]?.objectValue,
               let required = schema["required"]?.arrayValue?.compactMap(\.stringValue),
               required.count == 1, let name = required.first, ["sql", "query"].contains(name),
-              properties[name]?.objectValue?["type"]?.stringValue == "string"
+              properties[name]?.objectValue?["type"]?.stringValue == "string",
+              // A search's query is words, not a statement: atlassian-mcp's confluence_search isn't a database.
+              name == "sql" || !nameOnServer.lowercased().contains("search")
         else { return nil }
         return name
     }

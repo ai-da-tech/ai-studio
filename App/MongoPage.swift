@@ -27,9 +27,11 @@ final class MongoBrowser {
     }
     /// What the sidebar's filter keeps: databases, and collections already read, whose names hold it.
     var filter = ""
-    /// The mongosh console, kept while the user looks elsewhere; and the database it was opened in.
-    var shell: TerminalSession?
-    var shellDatabase: String?
+    /// The query page: a mongosh script, the database it runs in, and what it last gave.
+    var script = ""
+    var scriptDatabase: String?
+    var scriptOutcome: MongoScript.Outcome?
+    var scriptRun: Task<Void, Never>?
     /// A dump or a restore running, shown in a sheet with its output.
     var job: TerminalSession?
     /// What an import came to, or why a tool couldn't start.

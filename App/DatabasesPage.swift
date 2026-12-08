@@ -326,7 +326,7 @@ struct DatabasesPage: View {
         } else {
             HSplitView {
                 sidebar(servers)
-                    .frame(minWidth: 200, idealWidth: 240, maxWidth: 360)
+                    .frame(minWidth: 200, idealWidth: 280, maxWidth: 720)
                     .sheet(item: Binding(get: { model.mongo.lazy.compactMap(\.job).first },
                                          set: { if $0 == nil { for browser in model.mongo { browser.job = nil } } })) { job in
                         MongoJobSheet(session: job) {
@@ -344,7 +344,7 @@ struct DatabasesPage: View {
                         MongoCollectionPage(browser: browser, state: browser.state(of: database, collection))
                             .id(model.selection)
                     } else if case .mongoShell(let name)? = model.selection, let browser = model.browser(name) {
-                        MongoShellPage(browser: browser)
+                        MongoQueryPage(browser: browser)
                     } else if case .sqlTable(let name, let schema, let table)? = model.selection, let browser = model.sqlBrowser(name) {
                         SQLTablePage(browser: browser, state: browser.table(schema, table))
                             .id(model.selection)
@@ -865,7 +865,7 @@ private struct MongoSidebarSection: View {
                         .lineLimit(4)
                         .help(Text(verbatim: message))
                 case .connected:
-                    Label { Text("mongosh Console") } icon: { Image(systemName: "terminal").foregroundStyle(.secondary) }
+                    Label { Text("Query") } icon: { Image(systemName: "terminal").foregroundStyle(.secondary) }
                         .tag(DatabaseItem.mongoShell(connection: browser.name))
                     if browser.databases.count > 6 {
                         HStack(spacing: 5) {
@@ -897,7 +897,7 @@ private struct MongoSidebarSection: View {
                 Task { await browser.reload() }
             }
             .contextMenu {
-                Button("Open mongosh") { browser.openShell(database: nil); select(.mongoShell(connection: browser.name)) }
+                Button("Query") { browser.openQuery(database: nil); select(.mongoShell(connection: browser.name)) }
                 Button("Collapse All Databases") { browser.expanded = [] }
                     .disabled(browser.expanded.isEmpty)
                 Button(browser.isCollapsed ? "Show" : "Hide") { browser.isCollapsed.toggle() }
@@ -926,7 +926,7 @@ private struct MongoSidebarSection: View {
                 }
                 .tag(DatabaseItem.mongo(connection: browser.name, database: database.name, collection: collection.name))
                 .contextMenu {
-                    Button("Open mongosh in \(database.name)") { shell(in: database.name) }
+                    Button("Query in \(database.name)") { shell(in: database.name) }
                     Divider()
                     Button("Dump Collection…") { browser.dump(database.name, collection: collection.name) }
                     Button("Import Documents…") { browser.importDocuments(into: database.name, collection.name) }
@@ -951,7 +951,7 @@ private struct MongoSidebarSection: View {
                 Image(systemName: "cylinder").foregroundStyle(.secondary)
             }
             .contextMenu {
-                Button("Open mongosh in \(database.name)") { shell(in: database.name) }
+                Button("Query in \(database.name)") { shell(in: database.name) }
                 Divider()
                 Button("Dump Database…") { browser.dump(database.name) }
                 Button("Restore into \(database.name)…") { browser.restore(into: database.name) }
@@ -963,7 +963,7 @@ private struct MongoSidebarSection: View {
     }
 
     private func shell(in database: String) {
-        browser.openShell(database: database)
+        browser.openQuery(database: database)
         select(.mongoShell(connection: browser.name))
     }
 
