@@ -43,9 +43,8 @@ struct GitPanel: View {
             bar
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             banners
-            RememberedSplit(storageKey: "GitSidebarFraction", minLeading: 200, minTrailing: 640, defaultFraction: 0.8) {
-                sidebar
-            } trailing: {
+            // As Code, Databases and Kubernetes: the branches where the file tree is, the log in the middle.
+            ProjectNavigatorSplit {
                 if showsStashes {
                     GitStashView(git: git, search: search, branch: { naming = Naming(kind: .fromStash($0)) }, stashChanges: { showsStash = true })
                 } else {
@@ -53,6 +52,8 @@ struct GitPanel: View {
                                newBranch: { naming = Naming(kind: .newBranch(from: $0)) },
                                rebaseInteractively: { interactiveBase = $0 })
                 }
+            } navigator: {
+                NavigatorPanel(title: "Branches", symbol: "arrow.triangle.branch") { sidebar }
             }
         }
         .task {
@@ -296,7 +297,7 @@ struct GitPanel: View {
                 }
             }
         }
-        .innerSidebar()
+        .environment(\.sidebarRowSize, .small)
         .contextMenu(forSelectionType: Place.self) { places in
             if let place = places.first, places.count == 1 { menu(for: place) }
         } primaryAction: { places in

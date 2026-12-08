@@ -270,64 +270,70 @@ struct ServersPage: View {
         let _ = configVersion
         let servers = model.servers(projects: projects.projects)
         let chosen = servers.first { $0.name == model.selection }
-        HSplitView {
-            VStack(spacing: 0) {
-                List(selection: $model.selection) {
-                    let fromProjects = servers.filter { $0.project != nil }
-                    let fromConfig = servers.filter { $0.project == nil }
-                    if !fromProjects.isEmpty {
-                        Section("Projects") { ForEach(fromProjects) { row($0) } }
-                    }
-                    if !fromConfig.isEmpty {
-                        Section("SSH config") { ForEach(fromConfig) { row($0) } }
-                    }
-                }
-                .innerSidebar()
-                .overlay {
-                    if servers.isEmpty {
-                        note("No servers yet: hosts of ~/.ssh/config and projects on SSH hosts show here.")
-                            .multilineTextAlignment(.center)
-                            .padding()
+        // As the project pages: the servers where Code has the file tree, what's on the chosen one in the middle.
+        SectionPage(title: "Servers", subtitle: "This Mac and your SSH hosts: their files and processes") {
+            ProjectNavigatorSplit(alwaysShown: true) {
+                Group {
+                    if let name = model.selection, let server = servers.first(where: { $0.name == name }) {
+                        ServerView(browser: model.browser(server))
+                            .id(name)
+                    } else {
+                        ContentUnavailableView {
+                            Label("Choose a Server", systemImage: "server.rack")
+                        } description: {
+                            Text("Its files and processes open here. AI Studio connects only to the server you choose, with ssh and your keys.")
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                // As a Mac list's foot: add and remove, then the file itself.
-                HStack(spacing: 2) {
-                    Button { adding = true } label: { Image(systemName: "plus").frame(width: 22, height: 20) }
-                        .help("Add a server to ~/.ssh/config")
-                        .accessibilityLabel("Add Server")
-                    Button { removing = chosen } label: { Image(systemName: "minus").frame(width: 22, height: 20) }
-                        .disabled(chosen == nil || chosen?.project != nil || chosen?.name == ServerBrowser.thisMac)
-                        .help(chosen?.project != nil ? "A project's server goes with its project" : "Remove the server from ~/.ssh/config")
-                        .accessibilityLabel("Remove Server")
-                    Spacer()
-                    Button {
-                        NSWorkspace.shared.open(SSHConfigFile.url)
-                    } label: {
-                        Image(systemName: "square.and.pencil").frame(width: 22, height: 20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } navigator: {
+                VStack(spacing: 0) {
+                    NavigatorPanel(title: "Hosts (\(servers.count))", symbol: "server.rack") {
+                        List(selection: $model.selection) {
+                            let fromProjects = servers.filter { $0.project != nil }
+                            let fromConfig = servers.filter { $0.project == nil }
+                            if !fromProjects.isEmpty {
+                                Section("Projects") { ForEach(fromProjects) { row($0) } }
+                            }
+                            if !fromConfig.isEmpty {
+                                Section("SSH config") { ForEach(fromConfig) { row($0) } }
+                            }
+                        }
+                        .environment(\.sidebarRowSize, .small)
+                        .overlay {
+                            if servers.isEmpty {
+                                note("No servers yet: hosts of ~/.ssh/config and projects on SSH hosts show here.")
+                                    .multilineTextAlignment(.center)
+                                    .padding()
+                            }
+                        }
                     }
-                    .help("Open ~/.ssh/config")
-                    .accessibilityLabel("Edit SSH Config")
+                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                    // As a Mac list's foot: add and remove, then the file itself.
+                    HStack(spacing: 2) {
+                        Button { adding = true } label: { Image(systemName: "plus").frame(width: 22, height: 20) }
+                            .help("Add a server to ~/.ssh/config")
+                            .accessibilityLabel("Add Server")
+                        Button { removing = chosen } label: { Image(systemName: "minus").frame(width: 22, height: 20) }
+                            .disabled(chosen == nil || chosen?.project != nil || chosen?.name == ServerBrowser.thisMac)
+                            .help(chosen?.project != nil ? "A project's server goes with its project" : "Remove the server from ~/.ssh/config")
+                            .accessibilityLabel("Remove Server")
+                        Spacer()
+                        Button {
+                            NSWorkspace.shared.open(SSHConfigFile.url)
+                        } label: {
+                            Image(systemName: "square.and.pencil").frame(width: 22, height: 20)
+                        }
+                        .help("Open ~/.ssh/config")
+                        .accessibilityLabel("Edit SSH Config")
+                    }
+                    .buttonStyle(.borderless)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(.quaternary.opacity(0.15))
                 }
-                .buttonStyle(.borderless)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
             }
-            .frame(minWidth: 200, idealWidth: 230, maxWidth: 300)
-            Group {
-                if let name = model.selection, let server = servers.first(where: { $0.name == name }) {
-                    ServerView(browser: model.browser(server))
-                        .id(name)
-                } else {
-                    ContentUnavailableView {
-                        Label("Choose a Server", systemImage: "server.rack")
-                    } description: {
-                        Text("Its files and processes open here. AI Studio connects only to the server you choose, with ssh and your keys.")
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle("Servers")
         .sheet(isPresented: $adding) {

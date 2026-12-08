@@ -3,15 +3,18 @@ import StudioArt
 import SwiftUI
 
 /// A project page with its navigator placed as Code places the file tree: on the same side, as wide, shown and
-/// hidden with the same button (⌥⌘0). Databases and Kubernetes use it, so all three read the same way.
+/// hidden with the same button (⌥⌘0). Databases, Kubernetes and Git use it, so they read the same way; Servers too,
+/// with `alwaysShown`, as its page has no such button.
 struct ProjectNavigatorSplit<Content: View, Navigator: View>: View {
     @AppStorage("ShowsProjectPanel") private var showsPanel = true
     @AppStorage(EditorSettings.Key.filesOnRight) private var onRight = true
+    /// For a page without the project's toolbar, where the panel couldn't be shown again.
+    var alwaysShown = false
     @ViewBuilder let content: () -> Content
     @ViewBuilder let navigator: () -> Navigator
 
     var body: some View {
-        if !showsPanel {
+        if !showsPanel && !alwaysShown {
             content()
         } else if onRight {
             RememberedSplit(storageKey: "ProjectTreeFractionRight", minLeading: 560, minTrailing: 200, defaultFraction: 0.22) {

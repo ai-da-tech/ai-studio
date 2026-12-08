@@ -133,8 +133,9 @@ struct ContainersPage: View {
     // MARK: Header
 
     private var header: some View {
+        // As every section page's bar: its title first, the same height and margins.
         HStack(spacing: 10) {
-            Image(systemName: "shippingbox").foregroundStyle(.secondary)
+            Text("Containers").font(.headline)
             Picker("Show", selection: $kind) {
                 ForEach(Kind.allCases) { Text($0.title).tag($0) }
             }
@@ -165,8 +166,8 @@ struct ContainersPage: View {
             }
         }
         .controlSize(.small)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 20)
+        .frame(height: 40)
     }
 
     private var engineColor: Color {

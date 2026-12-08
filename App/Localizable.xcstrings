@@ -25301,6 +25301,26 @@
           }
         }
       }
+    },
+    "Hosts (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хосты (%lld)"
+          }
+        }
+      }
+    },
+    "This Mac and your SSH hosts: their files and processes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот Мак и ваши SSH-хосты: их файлы и процессы"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
