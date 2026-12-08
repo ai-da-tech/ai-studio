@@ -93,6 +93,12 @@ public struct TaskSourceConfig: Identifiable, Hashable, Sendable, Codable {
 }
 
 /// One item of a task source as it is now: an issue, its text and whether it is still open.
+/// Where an item is in its tracker's own flow, whatever the tracker calls its states: Jira's status categories,
+/// Linear's state types.
+public enum TrackerPhase: String, Hashable, Sendable {
+    case toDo, inProgress, done
+}
+
 public struct SourceItem: Hashable, Sendable {
     /// Its id in the source, such as `owner/repo#12`.
     public let reference: String
@@ -100,13 +106,18 @@ public struct SourceItem: Hashable, Sendable {
     public let details: String
     public let url: String
     public let isOpen: Bool
+    /// The state as the tracker names it — "В разработке", "In Review" — where it has states beyond open and closed.
+    public let state: String?
+    public let phase: TrackerPhase?
 
-    public init(reference: String, title: String, details: String, url: String, isOpen: Bool) {
+    public init(reference: String, title: String, details: String, url: String, isOpen: Bool, state: String? = nil, phase: TrackerPhase? = nil) {
         self.reference = reference
         self.title = title
         self.details = details
         self.url = url
         self.isOpen = isOpen
+        self.state = state
+        self.phase = phase
     }
 }
 

@@ -40,7 +40,9 @@ public struct TaskStore: Sendable {
     @discardableResult
     public func interruptRunning(in projectID: Project.ID) throws -> Int {
         try writer.write { db in
-            let stale = try ProjectTask.filter(Column("projectID") == projectID && Column("status") == TaskStatus.running.rawValue).fetchAll(db)
+            // An agent's: one a person works on in the tracker ("В разработке") runs on without AI Studio.
+            let stale = try ProjectTask.filter(Column("projectID") == projectID && Column("status") == TaskStatus.running.rawValue
+                                               && (Column("assignee") != nil || Column("trackerState") == nil)).fetchAll(db)
             for var task in stale {
                 task.status = .waiting
                 task.updatedAt = .now
@@ -139,8 +141,11 @@ public struct TaskStore: Sendable {
 
     /// Brings the project's tasks in step with a source's items: a new open item becomes a queued task (the caller
     /// gives it to the source's agent); a changed one updates its task; a closed one's task is done; a reopened
-    /// one's is queued again. Items not given are left alone.
-    public func sync(_ items: [SourceItem], from source: TaskSourceConfig, in projectID: Project.ID) throws -> SourceSyncResult {
+    /// one's is queued again. Items not given are left alone. `status` maps an item's state in its tracker to a
+    /// status: a new task starts in it, and a task takes it when the state changes there — not otherwise, so what
+    /// the user set in AI Studio stands — unless an agent is working on it.
+    public func sync(_ items: [SourceItem], from source: TaskSourceConfig, in projectID: Project.ID,
+                     status: (SourceItem) -> TaskStatus? = { _ in nil }) throws -> SourceSyncResult {
         try writer.write { db in
             var result = SourceSyncResult()
             var known: [String: ProjectTask] = [:]
@@ -167,14 +172,24 @@ public struct TaskStore: Sendable {
                         changed = true
                         result.reopened += 1
                     }
+                    if let state = item.state, state != task.trackerState {
+                        task.trackerState = state
+                        changed = true
+                        let agentWorks = task.assignee != nil && (task.status == .running || task.status == .waiting)
+                        if item.isOpen, !agentWorks, let mapped = status(item), mapped != .done, mapped != task.status {
+                            task.status = mapped
+                            try TaskEntry(taskID: task.id, kind: .status(mapped)).insert(db)
+                        }
+                    }
                     if changed {
                         task.updatedAt = .now
                         try task.update(db)
                     }
                 } else if item.isOpen {
+                    let mapped = status(item).flatMap { $0 == .done ? nil : $0 }
                     let task = ProjectTask(
-                        projectID: projectID, title: item.title, details: item.details,
-                        source: .item(source: source.id, reference: item.reference, url: item.url)
+                        projectID: projectID, title: item.title, details: item.details, status: mapped ?? .queued,
+                        source: .item(source: source.id, reference: item.reference, url: item.url), trackerState: item.state
                     )
                     try task.insert(db)
                     result.created.append(task)

@@ -224,6 +224,11 @@ public final class StudioDatabase: Sendable {
                 table.add(column: "hooks", .jsonText).notNull().defaults(to: "[]")
             }
         }
+        migrator.registerMigration("v16: tracker state") { db in
+            try db.alter(table: ProjectTask.databaseTableName) { table in
+                table.add(column: "trackerState", .text)
+            }
+        }
         return migrator
     }
 }

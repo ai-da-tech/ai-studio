@@ -24701,6 +24701,16 @@
           }
         }
       }
+    },
+    "The item's state in its tracker": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Состояние задачи в трекере"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

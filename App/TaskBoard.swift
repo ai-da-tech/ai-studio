@@ -137,6 +137,16 @@ private struct BoardCard: View {
                 if let origin = TaskOrigin(task, sources: sources) {
                     TaskOriginBadge(origin: origin)
                 }
+                // Its state as the tracker names it, as the tracker's own list shows it.
+                if let state = task.trackerState {
+                    Text(verbatim: state)
+                        .lineLimit(1)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .overlay(Capsule().strokeBorder(.quaternary))
+                        .foregroundStyle(.secondary)
+                        .help("The item's state in its tracker")
+                }
             }
             .font(.caption)
         }

@@ -52,6 +52,23 @@ public struct TrackerSyncSettings: Equatable, Sendable {
 }
 
 extension TaskSourceReport {
+    /// The status an open item's state in its tracker stands for: the one the source's settings name it for, else
+    /// the one its name's words say, else its phase — to do is queued, in progress running. Nil leaves it be.
+    public static func status(of item: SourceItem, settings: TrackerSyncSettings = TrackerSyncSettings()) -> TaskStatus? {
+        guard item.isOpen else { return nil }
+        if let name = item.state?.lowercased(), !name.isEmpty {
+            if let named = settings.states.first(where: { $0.value.lowercased() == name })?.key { return named }
+            for status in [TaskStatus.review, .running, .queued] where (stateWords[status] ?? []).contains(where: { name.contains($0) }) {
+                return status
+            }
+        }
+        switch item.phase {
+        case .toDo?: return .queued
+        case .inProgress?: return .running
+        default: return nil
+        }
+    }
+
     /// Words a tracker's state for each status is usually named with, English and Russian.
     static let stateWords: [TaskStatus: [String]] = [
         .queued: ["to do", "todo", "open", "backlog", "reopen", "к выполнению", "открыт", "бэклог"],

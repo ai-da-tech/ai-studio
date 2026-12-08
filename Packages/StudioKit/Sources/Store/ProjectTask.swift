@@ -14,6 +14,8 @@ public struct ProjectTask: Identifiable, Hashable, Sendable, Codable {
     public var assignee: String?
     /// The goal this task is part of, when `@lead` split one into tasks.
     public var parentID: UUID?
+    /// Its item's state in the tracker, as last read — "В разработке" — for a task brought in from one.
+    public var trackerState: String?
     public var createdAt: Date
     public var updatedAt: Date
 
@@ -26,6 +28,7 @@ public struct ProjectTask: Identifiable, Hashable, Sendable, Codable {
         source: TaskSource = .user,
         assignee: String? = nil,
         parentID: UUID? = nil,
+        trackerState: String? = nil,
         createdAt: Date = .now
     ) {
         self.id = id
@@ -36,6 +39,7 @@ public struct ProjectTask: Identifiable, Hashable, Sendable, Codable {
         self.source = source
         self.assignee = assignee
         self.parentID = parentID
+        self.trackerState = trackerState
         self.createdAt = createdAt
         self.updatedAt = createdAt
     }

@@ -130,3 +130,31 @@ private func project(in database: StudioDatabase) throws -> Project {
     #expect(!left.contains(untouched.id))
     #expect(left.isSuperset(of: [handed.id, parent.id, other.id, own.id]))
 }
+
+@Test func aTrackersStateMovesItsTaskWhenItChanges() throws {
+    let database = try StudioDatabase()
+    let owner = try project(in: database)
+    let source = TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: ""))
+    let map: (SourceItem) -> TaskStatus? = { ["В разработке": .running, "Ревью": .review, "Создана": .queued][$0.state ?? ""] }
+    func item(_ state: String) -> SourceItem {
+        SourceItem(reference: "SHN-1", title: "Metrics", details: "", url: "", isOpen: true, state: state)
+    }
+    try database.tasks.sync([item("В разработке")], from: source, in: owner.id, status: map)
+    var task = try #require(try database.tasks.tasks(in: owner.id).first)
+    #expect(task.status == .running && task.trackerState == "В разработке")
+
+    // Moved in AI Studio, the tracker unchanged: it stays where the user put it.
+    try database.tasks.setStatus(.review, of: task.id)
+    try database.tasks.sync([item("В разработке")], from: source, in: owner.id, status: map)
+    #expect(try database.tasks.task(task.id)?.status == .review)
+
+    // Moved in the tracker: it follows.
+    try database.tasks.sync([item("Создана")], from: source, in: owner.id, status: map)
+    task = try #require(try database.tasks.task(task.id))
+    #expect(task.status == .queued && task.trackerState == "Создана")
+
+    // A person's work isn't taken for an agent's left over: it stays running across launches.
+    try database.tasks.sync([item("В разработке")], from: source, in: owner.id, status: map)
+    #expect(try database.tasks.interruptRunning(in: owner.id) == 0)
+    #expect(try database.tasks.task(task.id)?.status == .running)
+}

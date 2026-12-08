@@ -89,7 +89,8 @@ public enum TaskSourceSync {
                 items.append(SourceItem(reference: reference, title: task.title, details: task.details, url: task.source.url?.absoluteString ?? "", isOpen: false))
             }
         }
-        return try tasks.sync(items, from: source, in: project)
+        let settings = TrackerSyncSettings.load(for: source.id)
+        return try tasks.sync(items, from: source, in: project) { TaskSourceReport.status(of: $0, settings: settings) }
     }
 
     /// `atlassianMCP` is the atlassian-mcp program Jira sources go through; nil for Jira's REST API.

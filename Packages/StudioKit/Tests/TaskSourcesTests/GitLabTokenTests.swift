@@ -48,3 +48,21 @@ import Testing
         #expect(try TaskSourceReport.writer(for: source, vault: vault, atlassianMCP: nil, mcpServers: [stored]) != nil)
     }
 }
+
+/// A tracker's states are read as statuses: by the source's own settings, by their names' words, by their phase.
+@Suite struct TrackerStateTests {
+    private func item(_ state: String?, _ phase: TrackerPhase?, open: Bool = true) -> SourceItem {
+        SourceItem(reference: "SHN-1", title: "t", details: "", url: "", isOpen: open, state: state, phase: phase)
+    }
+
+    @Test func statesMapToStatuses() {
+        #expect(TaskSourceReport.status(of: item("В разработке", .inProgress)) == .running)
+        #expect(TaskSourceReport.status(of: item("Создана", .toDo)) == .queued)
+        #expect(TaskSourceReport.status(of: item("Code Review", .inProgress)) == .review)
+        #expect(TaskSourceReport.status(of: item("Тестирование", .inProgress)) == .review)
+        #expect(TaskSourceReport.status(of: item("Согласование", .inProgress)) == .running)
+        #expect(TaskSourceReport.status(of: item("Готово", .done, open: false)) == nil)
+        let named = TrackerSyncSettings(isOn: true, states: [.review: "Согласование"])
+        #expect(TaskSourceReport.status(of: item("Согласование", .inProgress), settings: named) == .review)
+    }
+}

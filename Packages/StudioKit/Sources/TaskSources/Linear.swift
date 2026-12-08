@@ -19,7 +19,7 @@ struct LinearIssues: ItemReader {
         }
     }
 
-    private static let fields = "identifier title description url state { type }"
+    private static let fields = "identifier title description url state { type name }"
     private static let closed: Set<String> = ["completed", "canceled"]
 
     func open() async throws -> [SourceItem] {
@@ -61,9 +61,16 @@ struct LinearIssues: ItemReader {
         let url = issue["url"] as? String ?? ""
         let description = (issue["description"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let state = (issue["state"] as? [String: Any])?["type"] as? String ?? ""
+        let phase: TrackerPhase? = switch state {
+        case "backlog", "unstarted", "triage": .toDo
+        case "started": .inProgress
+        case "completed", "canceled": .done
+        default: nil
+        }
         return SourceItem(reference: identifier, title: title,
                           details: (description.isEmpty ? "" : description + "\n\n") + "Linear issue \(identifier): \(url)",
-                          url: url, isOpen: !Self.closed.contains(state))
+                          url: url, isOpen: !Self.closed.contains(state),
+                          state: (issue["state"] as? [String: Any])?["name"] as? String, phase: phase)
     }
 }
 
@@ -124,10 +131,12 @@ struct JiraIssues: ItemReader {
         guard let key = issue["key"] as? String, let fields = issue["fields"] as? [String: Any], let summary = fields["summary"] as? String else { return nil }
         let url = site.appending(path: "browse/\(key)").absoluteString
         let description = Self.plainText(fields["description"]).trimmingCharacters(in: .whitespacesAndNewlines)
-        let category = ((fields["status"] as? [String: Any])?["statusCategory"] as? [String: Any])?["key"] as? String
+        let status = fields["status"] as? [String: Any]
+        let category = (status?["statusCategory"] as? [String: Any])?["key"] as? String
         return SourceItem(reference: key, title: summary,
                           details: (description.isEmpty ? "" : description + "\n\n") + "Jira issue \(key): \(url)",
-                          url: url, isOpen: category != "done")
+                          url: url, isOpen: category != "done", state: status?["name"] as? String,
+                          phase: category.flatMap { ["new": .toDo, "indeterminate": .inProgress, "done": .done][$0] })
     }
 
     /// Text out of Atlassian's document format: its text nodes, paragraphs and list items on lines of their own.

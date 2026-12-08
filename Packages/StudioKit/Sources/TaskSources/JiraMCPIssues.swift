@@ -58,10 +58,18 @@ struct JiraMCPIssues: ItemReader {
         guard let key = issue["key"] as? String, !key.isEmpty, let summary = issue["summary"] as? String else { return nil }
         let url = site.appending(path: "browse/\(key)").absoluteString
         let description = (issue["description"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let color = (issue["status"] as? [String: Any])?["color"] as? String
+        let status = issue["status"] as? [String: Any]
+        let color = status?["color"] as? String
+        // Jira paints its categories: blue-grey to do, yellow in progress, green done.
+        let phase: TrackerPhase? = switch color {
+        case "blue-gray", "medium-gray": .toDo
+        case "yellow": .inProgress
+        case "green": .done
+        default: nil
+        }
         return SourceItem(reference: key, title: summary,
                           details: (description.isEmpty ? "" : description + "\n\n") + "Jira issue \(key): \(url)",
-                          url: url, isOpen: color != "green")
+                          url: url, isOpen: color != "green", state: status?["name"] as? String, phase: phase)
     }
 
     private static func message(_ content: String) -> String {
