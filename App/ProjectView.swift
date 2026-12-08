@@ -143,6 +143,24 @@ struct ProjectView: View {
             if UserDefaults.standard.bool(forKey: "StudioGit") { mode = .git }
             // `-StudioNetwork YES` opens the sandbox's network window.
             if UserDefaults.standard.bool(forKey: "StudioNetwork") { showsNetwork = true }
+            // `-StudioCycle <rounds>` goes through the project's modes and its repositories' logs that many times, a
+            // second each, then writes "cycled" to the log: for watching memory across many switches.
+            let rounds = UserDefaults.standard.integer(forKey: "StudioCycle")
+            if rounds > 0 {
+                Task {
+                    for _ in 0..<rounds {
+                        for next in [Mode.agents, .editor, .databases, .git] {
+                            mode = next
+                            try? await Task.sleep(for: .seconds(1))
+                        }
+                        for root in workspace.git.roots {
+                            workspace.git.root = root
+                            try? await Task.sleep(for: .seconds(1))
+                        }
+                    }
+                    NSLog("StudioCycle: cycled")
+                }
+            }
             #endif
         }
         .onChange(of: project.id) { mode = .agents }
