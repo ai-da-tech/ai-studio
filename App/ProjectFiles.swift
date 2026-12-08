@@ -630,13 +630,13 @@ struct FileViewer: View {
                     .fixedSize()
                     .controlSize(.small)
                 }
-                Button { showsHistory = true } label: { Image(systemName: "clock.arrow.circlepath") }
+                Button { showsHistory.toggle() } label: {
+                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(showsHistory ? StudioColor.accent : .secondary)
+                }
                     .buttonStyle(.borderless)
-                    .help("History: the commits that changed this file")
+                    .keyboardShortcut("h", modifiers: [.command, .option])
+                    .help("History: the commits that changed this file, in place of it (⌥⌘H)")
                     .accessibilityLabel("History")
-                    .sheet(isPresented: $showsHistory) {
-                        FileHistorySheet(file: url.path(percentEncoded: false), host: files.host) { showsHistory = false }
-                    }
                     #if DEBUG
                     // `-StudioHistory YES` opens the open file's history, for screenshots.
                     .task { if UserDefaults.standard.bool(forKey: "StudioHistory") { try? await Task.sleep(for: .seconds(1)); showsHistory = true } }
@@ -668,19 +668,15 @@ struct FileViewer: View {
                 .buttonStyle(.borderless)
                 .help("Show in Finder")
                 .accessibilityLabel("Show in Finder")
-                Button {
-                    NSWorkspace.shared.open(url)
-                } label: {
-                    Image(systemName: "arrow.up.forward.app")
-                }
-                .buttonStyle(.borderless)
-                .help("Open in its app")
-                .accessibilityLabel("Open in its app")
                 }
             }
             .padding(.horizontal, 12)
             .frame(height: 28)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            if showsHistory {
+                FileHistoryView(file: url.path(percentEncoded: false), host: files.host) { showsHistory = false }
+                    .id(url)
+            } else {
             switch files.contents[url] {
             case nil:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -711,7 +707,9 @@ struct FileViewer: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            }
         }
+        .onChange(of: url) { showsHistory = false }
     }
 
     private var relativePath: String {

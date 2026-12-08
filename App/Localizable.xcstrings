@@ -26811,6 +26811,176 @@
           }
         }
       }
+    },
+    "Whole File": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Весь файл"
+          }
+        }
+      }
+    },
+    "History: the commits that changed this file, in place of it (⌥⌘H)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "История: коммиты, менявшие этот файл, на его месте (⌥⌘H)"
+          }
+        }
+      }
+    },
+    "Tick the files to commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметьте файлы для коммита"
+          }
+        }
+      }
+    },
+    "%lld of %lld to commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld из %lld в коммит"
+          }
+        }
+      }
+    },
+    "Put every change in the commit, or none": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все изменения в коммит или ни одного"
+          }
+        }
+      }
+    },
+    "In the commit; untick to leave it out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В коммите; снимите отметку, чтобы исключить"
+          }
+        }
+      }
+    },
+    "Tick to put it in the commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметьте, чтобы включить в коммит"
+          }
+        }
+      }
+    },
+    "Roll Back: throw away the changes to this file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откатить: отбросить изменения этого файла"
+          }
+        }
+      }
+    },
+    "Roll Back": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откатить"
+          }
+        }
+      }
+    },
+    "Roll Back…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откатить…"
+          }
+        }
+      }
+    },
+    "Show the Diff": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать дифф"
+          }
+        }
+      }
+    },
+    "Leave Out of the Commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исключить из коммита"
+          }
+        }
+      }
+    },
+    "Put in the Commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включить в коммит"
+          }
+        }
+      }
+    },
+    "Delete %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить %@?"
+          }
+        }
+      }
+    },
+    "Roll back %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откатить %@?"
+          }
+        }
+      }
+    },
+    "It isn’t in git yet: the file is deleted.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его ещё нет в git: файл будет удалён."
+          }
+        }
+      }
+    },
+    "Its changes are thrown away; it goes back to the last commit.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменения будут отброшены; файл вернётся к последнему коммиту."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

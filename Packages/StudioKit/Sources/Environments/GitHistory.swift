@@ -56,9 +56,10 @@ public enum GitHistory {
         }
     }
 
-    /// What the commit changed in the file.
-    public static func diff(of commit: Commit, in place: Place, on host: any ProjectHost) async throws -> FileDiff {
-        let text = try await output("git show --format= --no-color --find-renames \(Shell.quote(commit.hash)) -- \(Shell.quote(commit.path))", in: place.repository, on: host)
+    /// What the commit changed in the file; `wholeFile` puts every line of the file around the changes.
+    public static func diff(of commit: Commit, in place: Place, on host: any ProjectHost, wholeFile: Bool = false) async throws -> FileDiff {
+        let context = wholeFile ? " --unified=1000000" : ""
+        let text = try await output("git show --format= --no-color --find-renames\(context) \(Shell.quote(commit.hash)) -- \(Shell.quote(commit.path))", in: place.repository, on: host)
         return GitChanges.parseDiff(text)
     }
 

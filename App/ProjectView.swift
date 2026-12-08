@@ -209,6 +209,8 @@ struct ProjectView: View {
                 findQuery = text
                 showsFindInFiles = true
             }
+            // `-StudioPanel changes` opens the side panel on Changes.
+            if UserDefaults.standard.string(forKey: "StudioPanel") == "changes" { panel = .changes }
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = fileRoots.first {
                 treeSelection = root.appending(path: path)
                 // `-StudioEntry run|debug:<line>` does what the gutter's menu at that line does, once the file is open.

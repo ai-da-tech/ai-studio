@@ -47,6 +47,11 @@ public struct DiffLine: Hashable, Sendable {
 public struct FileDiff: Sendable, Equatable {
     public let lines: [DiffLine]
     public let isBinary: Bool
+    public init(lines: [DiffLine], isBinary: Bool) {
+        self.lines = lines
+        self.isBinary = isBinary
+    }
+
     public var added: Int { lines.count { $0.kind == .added } }
     public var removed: Int { lines.count { $0.kind == .removed } }
 }

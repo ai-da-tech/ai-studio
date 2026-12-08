@@ -91,6 +91,14 @@ final class ProjectChanges {
         }
     }
 
+    /// Takes every accepted change of a repository back out of the index.
+    func unstageAll(in root: String) {
+        let staged = repositories.first { $0.root == root }?.files.filter(\.isStaged) ?? []
+        perform(root) { host in
+            for file in staged { try await GitChanges.unstage(file, in: root, on: host) }
+        }
+    }
+
     /// Throws the change away, and the diff with it.
     func revert(_ file: ChangedFile, in root: String) {
         if shown?.file.path == file.path { shown = nil }
@@ -216,30 +224,26 @@ struct ChangesPanel: View {
                         repositoryHeader(repository)
                     }
                     let isFolded = isMultiRepository && folded.contains(repository.root)
-                    let pending = isFolded ? [] : files.filter { !$0.isStaged }
-                    let accepted = isFolded ? [] : files.filter(\.isStaged)
-                    if !pending.isEmpty {
+                    if !isFolded, !files.isEmpty {
+                        // One list, as IntelliJ's commit tool window has it: a file's box puts it in the commit
+                        // (the index), and the commit takes the ticked files.
                         Section {
-                            ForEach(pending.prefix(Self.shownLimit)) { file in row(file, in: repository.root) }
-                            if pending.count > Self.shownLimit {
-                                Text("And \(pending.count - Self.shownLimit) more").font(.caption).foregroundStyle(.secondary)
+                            ForEach(files.prefix(Self.shownLimit)) { file in row(file, in: repository.root) }
+                            if files.count > Self.shownLimit {
+                                Text("And \(files.count - Self.shownLimit) more").font(.caption).foregroundStyle(.secondary)
                             }
                         } header: {
-                            HStack {
-                                Text("To look at")
+                            let ticked = repository.files.count(where: \.isStaged)
+                            HStack(spacing: 6) {
+                                Toggle(isOn: Binding(get: { ticked == repository.files.count }, set: { on in
+                                    if on { changes.stageAll(in: repository.root) } else { changes.unstageAll(in: repository.root) }
+                                })) {
+                                    Text(ticked == 0 ? String(localized: "Tick the files to commit") : String(localized: "\(ticked) of \(repository.files.count) to commit"))
+                                }
+                                .toggleStyle(.checkbox)
+                                .help("Put every change in the commit, or none")
                                 Spacer()
-                                Button("Accept All") { changes.stageAll(in: repository.root) }
-                                    .buttonStyle(.link)
-                                    .font(.caption)
-                                    .help("Add every change here to the index")
                             }
-                        }
-                    }
-                    if !accepted.isEmpty {
-                        Section {
-                            ForEach(accepted.prefix(Self.shownLimit)) { file in row(file, in: repository.root) }
-                        } header: {
-                            Text("Accepted")
                         }
                     }
                 }
@@ -298,8 +302,29 @@ struct ChangesPanel: View {
     }
 
     private func row(_ file: ChangedFile, in root: String) -> some View {
-        let isShown = changes.shown?.root == root && changes.shown?.file.path == file.path
-        return HStack(spacing: 8) {
+        ChangeRow(file: file, isShown: changes.shown?.root == root && changes.shown?.file.path == file.path,
+                  toggle: { changes.toggleStaged(file, in: root) }, show: { changes.show(file, in: root) },
+                  rollback: { changes.revert(file, in: root) })
+    }
+}
+
+/// A changed file: its box (in the commit or not), its kind, name and folder; on hover the way to roll it back,
+/// which asks first. Its menu has the same and the diff.
+private struct ChangeRow: View {
+    let file: ChangedFile
+    let isShown: Bool
+    let toggle: () -> Void
+    let show: () -> Void
+    let rollback: () -> Void
+    @State private var hovering = false
+    @State private var confirms = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Toggle("", isOn: Binding(get: { file.isStaged }, set: { _ in toggle() }))
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+                .help(file.isStaged ? "In the commit; untick to leave it out" : "Tick to put it in the commit")
             Text(verbatim: file.letter)
                 .font(.caption.monospaced().weight(.bold))
                 .foregroundStyle(file.kind.color)
@@ -308,12 +333,6 @@ struct ChangesPanel: View {
             Text(verbatim: (file.path as NSString).lastPathComponent)
                 .lineLimit(1)
                 .strikethrough(file.kind == .deleted)
-            if file.isStaged {
-                Image(systemName: "checkmark")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(StudioColor.success)
-                    .help("Accepted: in the index")
-            }
             let folder = (file.path as NSString).deletingLastPathComponent
             if !folder.isEmpty {
                 Text(verbatim: folder)
@@ -323,12 +342,30 @@ struct ChangesPanel: View {
                     .truncationMode(.head)
             }
             Spacer(minLength: 0)
+            Button { confirms = true } label: { Image(systemName: "arrow.uturn.backward") }
+                .buttonStyle(.borderless)
+                .opacity(hovering ? 1 : 0)
+                .help("Roll Back: throw away the changes to this file")
+                .accessibilityLabel("Roll Back")
         }
         .padding(.vertical, 1)
         .contentShape(Rectangle())
         .listRowBackground(isShown ? StudioColor.accent.opacity(0.15) : Color.clear)
-        .onTapGesture { changes.show(file, in: root) }
+        .onTapGesture(perform: show)
+        .onHover { hovering = $0 }
         .help(Text(verbatim: file.oldPath.map { "\($0) → \(file.path)" } ?? file.path))
+        .contextMenu {
+            Button("Show the Diff", action: show)
+            Button(file.isStaged ? "Leave Out of the Commit" : "Put in the Commit", action: toggle)
+            Divider()
+            Button("Roll Back…", role: .destructive) { confirms = true }
+        }
+        .confirmationDialog(file.kind == .untracked ? "Delete \((file.path as NSString).lastPathComponent)?" : "Roll back \((file.path as NSString).lastPathComponent)?",
+                            isPresented: $confirms) {
+            Button(file.kind == .untracked ? "Delete" : "Roll Back", role: .destructive, action: rollback)
+        } message: {
+            Text(file.kind == .untracked ? "It isn’t in git yet: the file is deleted." : "Its changes are thrown away; it goes back to the last commit.")
+        }
     }
 }
 
