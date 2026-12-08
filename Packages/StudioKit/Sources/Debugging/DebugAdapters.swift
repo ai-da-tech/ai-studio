@@ -89,6 +89,18 @@ public enum DebugAdapters {
         return "sh -c '" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }()
 
+    /// debugpy's own wheel (pure Python), pinned with its SHA-256, for a Python without pip — Fedora's and Debian's
+    /// system Python have none until python3-pip is installed: fetched from PyPI and unpacked with zipfile, which
+    /// every Python has.
+    static let debugpyWheel = (
+        version: "1.8.22",
+        // curl first: it falls back from an IPv6 that doesn't answer at once, where urllib waits out its timeout.
+        fetch: "import hashlib, io, subprocess, sys, urllib.request, zipfile; u = 'https://files.pythonhosted.org/packages/56/3d/c7dc9f35bc9e22cdb53679f844bee40fd5cff871862f60595869a433400d/debugpy-1.8.22-py2.py3-none-any.whl'\n"
+            + "try: d = subprocess.run(['curl', '-fsSL', u], capture_output=True, timeout=300, check=True).stdout\n"
+            + "except Exception: d = urllib.request.urlopen(u, timeout=20).read()\n"
+            + "sys.exit('debugpy: the download is not the one expected') if hashlib.sha256(d).hexdigest() != 'a9e9d3550e15ca479c59333e90845029190531f0cacfedab3b815a57bd913947' else zipfile.ZipFile(io.BytesIO(d)).extractall(sys.argv[1])"
+    )
+
     /// debugpy's adapter under the project's Python — the nearest `.venv` or `venv` above the folder, as Run
     /// picks it — so the program it starts has the project's packages. Where that Python has no debugpy, a copy
     /// is installed once into `~/.cache/ai-studio/debugpy` for it.
@@ -97,7 +109,7 @@ public enum DebugAdapters {
             "py=python3; d=$(pwd)",
             "while [ \"$d\" != / ]; do for v in .venv venv; do if [ -x \"$d/$v/bin/python\" ]; then py=\"$d/$v/bin/python\"; break 2; fi; done; d=$(dirname \"$d\"); done",
             // A sandbox made with AI Studio's python kit has it in /usr/local/lib/ai-studio.
-            "if ! \"$py\" -c 'import debugpy' 2>/dev/null; then cache=\"${XDG_CACHE_HOME:-$HOME/.cache}/ai-studio/debugpy\"; [ -d /usr/local/lib/ai-studio/debugpy/debugpy ] && cache=/usr/local/lib/ai-studio/debugpy; if [ ! -d \"$cache/debugpy\" ]; then \"$py\" -m pip install --quiet --disable-pip-version-check --target \"$cache.part.$$\" debugpy >&2 || { rm -rf \"$cache.part.$$\"; exit 1; }; if [ -d \"$cache/debugpy\" ]; then rm -rf \"$cache.part.$$\"; else rm -rf \"$cache\"; mv \"$cache.part.$$\" \"$cache\" || exit 1; fi; fi; export PYTHONPATH=\"$cache${PYTHONPATH:+:$PYTHONPATH}\"; fi",
+            "if ! \"$py\" -c 'import debugpy' 2>/dev/null; then cache=\"${XDG_CACHE_HOME:-$HOME/.cache}/ai-studio/debugpy\"; [ -d /usr/local/lib/ai-studio/debugpy/debugpy ] && cache=/usr/local/lib/ai-studio/debugpy; if [ ! -d \"$cache/debugpy\" ]; then \"$py\" -m pip install --quiet --disable-pip-version-check --target \"$cache.part.$$\" debugpy >&2 2>/dev/null || { rm -rf \"$cache.part.$$\"; echo \"Fetching debugpy \(debugpyWheel.version)…\" >&2; \"$py\" -c \"\(debugpyWheel.fetch)\" \"$cache.part.$$\" >&2 || { rm -rf \"$cache.part.$$\"; exit 1; }; }; if [ -d \"$cache/debugpy\" ]; then rm -rf \"$cache.part.$$\"; else rm -rf \"$cache\"; mv \"$cache.part.$$\" \"$cache\" || exit 1; fi; fi; export PYTHONPATH=\"$cache${PYTHONPATH:+:$PYTHONPATH}\"; fi",
             "exec \"$py\" -m debugpy.adapter",
         ].joined(separator: "; ")
         return "sh -c '" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"

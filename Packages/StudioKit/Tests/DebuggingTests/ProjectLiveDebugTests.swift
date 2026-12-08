@@ -9,6 +9,7 @@ import Testing
 ///
 ///     STUDIO_DEBUG_FOLDERS=/path/repo1:/path/repo2   the repositories, as the host sees them
 ///     STUDIO_DEBUG_SANDBOX=<sbx sandbox>             optional: debug there rather than on this Mac
+///     STUDIO_DEBUG_SSH=<user@host>                   optional: or on that SSH host
 ///     STUDIO_DEBUG_NAME=<configuration>              optional: debug it (launch.json's or one found in the project)
 ///     STUDIO_DEBUG_BREAK=<file>:<line>               where it must stop, the file relative to the first repository
 ///     STUDIO_DEBUG_DEVICE=<flutter device>           optional, for a Flutter app
@@ -21,7 +22,8 @@ import Testing
     @Test(.enabled(if: environment["STUDIO_DEBUG_FOLDERS"] != nil), .timeLimit(.minutes(15)))
     func aProjectsOwnConfigurationStops() async throws {
         let folders = Self.environment["STUDIO_DEBUG_FOLDERS"]!.split(separator: ":").map(String.init)
-        let host: any ProjectHost = Self.environment["STUDIO_DEBUG_SANDBOX"].map { SandboxHost(name: $0) } ?? LocalHost()
+        let host: any ProjectHost = Self.environment["STUDIO_DEBUG_SANDBOX"].map { SandboxHost(name: $0) }
+            ?? Self.environment["STUDIO_DEBUG_SSH"].map { SSHHost(host: $0) } ?? LocalHost()
         // As the project's page does: an ignored `.vscode/` comes from this Mac into a sandbox's clone.
         if host is SandboxHost {
             print("== brought: \(await WorkspaceSettings.bring(folders, to: host))")

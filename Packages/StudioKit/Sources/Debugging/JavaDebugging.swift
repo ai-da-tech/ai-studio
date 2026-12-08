@@ -21,11 +21,30 @@ enum JavaDebugging {
         return root.hasPrefix("/") ? root : folder
     }
 
+    /// The file of `mainClass` (by its simple name) under a folder, else the first file with a `main`: what the
+    /// server must have open to make a project of a folder without a build.
+    static func mainFile(for mainClass: String?, under root: String, on host: any ProjectHost) async -> String? {
+        let simple = mainClass.map { String($0.split(separator: ".").last ?? Substring($0)) } ?? ""
+        let safe = simple.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "$" } ? simple : ""
+        let script = safe.isEmpty
+            ? "grep -rl --include='*.java' 'static void main' . 2>/dev/null | head -1"
+            : "f=$(find . -maxdepth 6 -name '\(safe).java' -not -path '*/.*' 2>/dev/null | head -1); [ -n \"$f\" ] || f=$(grep -rl --include='*.java' 'static void main' . 2>/dev/null | head -1); printf %s \"$f\""
+        guard let found = try? await host.run(script, in: root, timeout: .seconds(20)), found.status == 0 else { return nil }
+        let relative = found.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !relative.isEmpty else { return nil }
+        return (root as NSString).appendingPathComponent(relative.hasPrefix("./") ? String(relative.dropFirst(2)) : relative)
+    }
+
     static func start(_ configuration: DebugConfiguration, on host: any ProjectHost) async throws -> Started {
         guard let spec = LanguageServerSpec.all.first(where: { $0.id == "java" }) else { throw DAPError("No Java language server.") }
         var fields = configuration.arguments.objectValue ?? [:]
-        let file = fields["file"]?.stringValue
         let root = await projectRoot(above: configuration.workspace, on: host)
+        // launch.json names only the class; in a folder without Maven or Gradle the server makes a project of the
+        // files it has open, so the class's file is found and opened, as VS Code has it open beside the folder.
+        var file = fields["file"]?.stringValue
+        if file == nil, configuration.request != "attach" {
+            file = await mainFile(for: fields["mainClass"]?.stringValue, under: root, on: host)
+        }
         let server = try await LanguageServer.start(spec, root: root, on: host)
         do {
             // A lone file becomes a project of its own once the server has it open.
