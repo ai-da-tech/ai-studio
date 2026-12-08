@@ -17,7 +17,7 @@ extension MongoBrowser {
     /// Runs the script with mongosh; what it gives replaces what the last run gave.
     func runScript() {
         guard let mongosh = MongoCommandLine.find(.mongosh) else {
-            scriptOutcome = .failed(missing(.mongosh))
+            offer(.mongosh) { [weak self] in self?.runScript() }
             return
         }
         scriptRun?.cancel()
@@ -38,7 +38,7 @@ extension MongoBrowser {
     /// mongodump of a database, or one of its collections, into a gzipped archive the user names.
     func dump(_ database: String, collection: String? = nil) {
         guard let mongodump = MongoCommandLine.find(.mongodump) else {
-            message = missing(.mongodump)
+            offer(.mongodump) { [weak self] in self?.dump(database, collection: collection) }
             return
         }
         let panel = NSSavePanel()
@@ -54,7 +54,7 @@ extension MongoBrowser {
     /// whether collections there are dropped first.
     func restore(into database: String) {
         guard let mongorestore = MongoCommandLine.find(.mongorestore) else {
-            message = missing(.mongorestore)
+            offer(.mongorestore) { [weak self] in self?.restore(into: database) }
             return
         }
         let panel = NSOpenPanel()
@@ -89,7 +89,7 @@ extension MongoBrowser {
     /// the name asked (a new database is made as it is restored into).
     func restoreDump() {
         guard let mongorestore = MongoCommandLine.find(.mongorestore) else {
-            message = missing(.mongorestore)
+            offer(.mongorestore) { [weak self] in self?.restoreDump() }
             return
         }
         let panel = NSOpenPanel()
@@ -153,6 +153,15 @@ extension MongoBrowser {
             job = TerminalSession(name: title, launch: ProcessLaunch(executable: made.executable, arguments: made.arguments, environment: made.environment))
         } catch {
             message = error.localizedDescription
+        }
+    }
+
+    /// Offers to download the missing program, and goes on once it's there.
+    private func offer(_ tool: MongoCommandLine.Tool, then: @escaping @MainActor () -> Void) {
+        if let package = DatabaseToolPackage.package(for: tool.rawValue) {
+            DatabaseToolDownloads.shared.offer(package, for: tool.rawValue, then: then)
+        } else {
+            message = missing(tool)
         }
     }
 
@@ -243,9 +252,14 @@ struct MongoQueryPage: View {
                 ContentUnavailableView {
                     Label("mongosh Isn't Installed", systemImage: "terminal")
                 } description: {
-                    Text(verbatim: MongoCommandLine.installHint(.mongosh))
-                        .font(.system(.body, design: .monospaced))
+                    Text("AI Studio can download it into its own folder, or install it with: \(MongoCommandLine.installHint(.mongosh))")
                         .textSelection(.enabled)
+                } actions: {
+                    if DatabaseToolDownloads.shared.running[.mongosh] != nil {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Download mongosh") { DatabaseToolDownloads.shared.install(.mongosh) }
+                    }
                 }
             } else {
                 Text("Write a query and press ⌘↩.")

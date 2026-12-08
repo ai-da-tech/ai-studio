@@ -20,7 +20,7 @@ public enum SQLCommandLine {
 
     public static func find(_ tool: Tool, path: String = MCPConnection.toolPath,
                             isExecutable: (String) -> Bool = FileManager.default.isExecutableFile(atPath:)) -> String? {
-        (path.split(separator: ":").map(String.init) + kegs).map { "\($0)/\(tool.rawValue)" }.first(where: isExecutable)
+        (path.split(separator: ":").map(String.init) + kegs + DatabaseToolPackage.installedFolders).map { "\($0)/\(tool.rawValue)" }.first(where: isExecutable)
     }
 
     public static func installHint(_ tool: Tool) -> String {
@@ -44,10 +44,13 @@ public enum SQLCommandLine {
 
     public struct Missing: Error, Sendable {
         public let message: String
+        /// What AI Studio can download to have it.
+        public var package: DatabaseToolPackage?
     }
 
     static func found(_ tool: Tool) -> Result<String, Missing> {
-        find(tool).map { .success($0) } ?? .failure(Missing(message: String(localized: "\(tool.rawValue) isn't installed. Install it with: \(installHint(tool))")))
+        find(tool).map { .success($0) } ?? .failure(Missing(message: String(localized: "\(tool.rawValue) isn't installed. Install it with: \(installHint(tool))"),
+                                                            package: DatabaseToolPackage.package(for: tool.rawValue)))
     }
 
     // MARK: Secrets

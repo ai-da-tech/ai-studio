@@ -35,8 +35,13 @@
     запроса (не в read-only), самые большие таблицы и самые долгие запросы. Проверено на тестовых базах.
     Дампы: Mongo — Restore a Dump…; PostgreSQL и MySQL/MariaDB — Dump the Database… и Restore a Dump… (pg_dump/psql/
     pg_restore, mysqldump/mysql; пароль только в файле 0600), SQL Server и ClickHouse — Restore a Dump… (sqlcmd,
-    clickhouse client). Живьём проверен sqlcmd; libpq и mysql-client на Маке не стоят — pg/mysql проверены только тестами
-    аргументов. Осталось: структура SQL-таблиц (индексы с размером/использованием, как у Mongo), Kubernetes.
+    clickhouse client). Живьём проверены sqlcmd и дампы PostgreSQL/MySQL.
+    **Программы баз — внутри AI Studio по запросу (2026-12-08):** нет pg_dump/mysql/sqlcmd/clickhouse/mongosh/
+    mongodump — AI Studio спрашивает и скачивает в свою папку (`DatabaseToolPackage`): клиенты PostgreSQL и MySQL —
+    пакеты Homebrew без Homebrew (`HomebrewBottles`: formulae.brew.sh, ghcr.io с анонимным токеном, SHA-256, пути
+    `@@HOMEBREW_PREFIX@@` переписаны install_name_tool, подпись заново; тянутся только реально загружаемые
+    библиотеки), sqlcmd, ClickHouse, mongosh — из их релизов GitHub, MongoDB Database Tools — из ленты MongoDB.
+    Потом действие продолжается само. Проверено живьём: libpq и mysql-client в папке с пробелом в пути, sqlcmd. Осталось: структура SQL-таблиц (индексы с размером/использованием, как у Mongo), Kubernetes.
   - Kubernetes: функции Lens и плагина пользователя `~/Sources/vscode-extensions/kuberneties`; кривая вёрстка Pods
     (колонки обрезаны); при добавлении сервера k8s — kubeconfig из файла или из буфера, вливается в ~/.kube/config.
     **Сделано (2026-12-08):** Secrets — у каждого ключа «глаз» и копирование, Show All; значения читаются из кластера

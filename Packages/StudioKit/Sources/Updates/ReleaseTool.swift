@@ -15,20 +15,25 @@ public struct ReleaseTool: Sendable {
     /// Where the program is in its archive when the tool needs all of it (Lima: `bin/limactl` beside `share/` and
     /// `libexec/`); nil when the program alone is kept.
     public let treeExecutable: String?
+    /// Where the newest release is read when it isn't GitHub's (MongoDB's tools have a feed of their own).
+    public let feed: (@Sendable (_ transport: @escaping UpdateTransport) async throws -> Release)?
 
     public init(repository: String, command: String, folder: String, treeExecutable: String? = nil,
+                feed: (@Sendable (_ transport: @escaping UpdateTransport) async throws -> Release)? = nil,
                 assetName: @escaping @Sendable (_ tag: String) -> String) {
         self.init(repository: repository, command: command, folder: URL.applicationSupportDirectory.appending(path: "AI Studio/\(folder)"),
-                  treeExecutable: treeExecutable, assetName: assetName)
+                  treeExecutable: treeExecutable, feed: feed, assetName: assetName)
     }
 
     public init(repository: String, command: String, folder: URL, treeExecutable: String? = nil,
+                feed: (@Sendable (_ transport: @escaping UpdateTransport) async throws -> Release)? = nil,
                 assetName: @escaping @Sendable (_ tag: String) -> String) {
         self.repository = repository
         self.command = command
         self.assetName = assetName
         self.folder = folder
         self.treeExecutable = treeExecutable
+        self.feed = feed
     }
 
     /// The program within a version's folder.
@@ -76,6 +81,7 @@ public struct ReleaseTool: Sendable {
 
     /// The newest release with a build for this Mac; pre-releases and drafts aren't offered.
     public func latest(transport: @escaping UpdateTransport = urlSessionUpdateTransport) async throws -> Release {
+        if let feed { return try await feed(transport) }
         var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("AI-Studio", forHTTPHeaderField: "User-Agent")
@@ -125,26 +131,32 @@ public struct ReleaseTool: Sendable {
         try fileManager.createDirectory(at: work, withIntermediateDirectories: true)
         let name = release.archive.lastPathComponent
         let isZip = name.hasSuffix(".zip")
-        let isTar = name.hasSuffix(".tar.gz") || name.hasSuffix(".tgz")
-        // A program released as itself, not in an archive (docker compose, buildx).
-        let file = work.appending(path: isZip ? "archive.zip" : isTar ? "archive.tar.gz" : command)
+        let isTar = [".tar.gz", ".tgz", ".tar.bz2", ".tbz", ".tar.xz", ".txz"].contains { name.hasSuffix($0) }
+        // A program released as itself, not in an archive (docker compose, buildx, clickhouse).
+        let file = work.appending(path: isZip ? "archive.zip" : isTar ? "archive.tar" : command)
         try archive.write(to: file)
         if !isZip && !isTar {
         } else if isZip {
             try await Self.run("/usr/bin/ditto", ["-x", "-k", file.path(percentEncoded: false), work.path(percentEncoded: false)])
         } else {
-            try await Self.run("/usr/bin/tar", ["-xzf", file.path(percentEncoded: false), "-C", work.path(percentEncoded: false)])
+            // bsdtar tells gzip, bzip2 and xz apart itself.
+            try await Self.run("/usr/bin/tar", ["-xf", file.path(percentEncoded: false), "-C", work.path(percentEncoded: false)])
         }
         let version = folder.appending(path: release.tag)
         try? fileManager.removeItem(at: version)
         let executable = executable(in: version)
         if let treeExecutable {
-            // The whole tree, as the archive has it.
-            guard fileManager.isExecutableFile(atPath: work.appending(path: treeExecutable).path(percentEncoded: false)) else {
+            // The whole tree, as the archive has it; or what is inside its one folder (mongosh-2.14.3-darwin-arm64/).
+            try fileManager.removeItem(at: file)
+            var tree = work
+            let entries = (try? fileManager.contentsOfDirectory(atPath: work.path(percentEncoded: false)))?.filter { !$0.hasPrefix(".") } ?? []
+            if !fileManager.isExecutableFile(atPath: work.appending(path: treeExecutable).path(percentEncoded: false)), entries.count == 1 {
+                tree = work.appending(path: entries[0])
+            }
+            guard fileManager.isExecutableFile(atPath: tree.appending(path: treeExecutable).path(percentEncoded: false)) else {
                 throw UpdateError("\(release.archive.lastPathComponent) has no \(treeExecutable) in it.")
             }
-            try fileManager.removeItem(at: file)
-            try fileManager.moveItem(at: work, to: version)
+            try fileManager.moveItem(at: tree, to: version)
         } else {
             guard let program = fileManager.enumerator(at: work, includingPropertiesForKeys: nil)?
                 .compactMap({ $0 as? URL }).first(where: { $0.lastPathComponent == command }) else {

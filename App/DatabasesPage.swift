@@ -402,6 +402,9 @@ struct DatabasesPage: View {
                     }
                 }
                 .frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
+                // The database programs AI Studio downloads, while they come.
+                .overlay(alignment: .bottomTrailing) { DatabaseToolDownloadBanner() }
+                .animation(.snappy, value: DatabaseToolDownloads.shared.running.count)
             } navigator: {
                 NavigatorPanel(title: "Connections (\(servers.count + reached.count))", symbol: "cylinder.split.1x2") {
                     sidebar(servers)

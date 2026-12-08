@@ -79,7 +79,7 @@ let package = Package(
         .target(name: "Environments", dependencies: ["AgentKit", "Store", "BuiltinTools", "Secrets"]),
         .target(name: "Orchestration", dependencies: ["AgentKit", "Store"]),
         .target(name: "MCPKit", dependencies: ["AgentKit", "Store", "Secrets", .product(name: "MCP", package: "swift-sdk")]),
-        .target(name: "Databases", dependencies: ["MCPKit", "Secrets"]),
+        .target(name: "Databases", dependencies: ["MCPKit", "Secrets", "Updates"]),
         .target(name: "Kube", dependencies: ["MCPKit", "Databases", "Secrets"]),
         .target(name: "S3"),
         .target(name: "RabbitMQ"),

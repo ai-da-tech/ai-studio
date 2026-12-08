@@ -22,7 +22,11 @@ extension SQLBrowser {
         switch SQLCommandLine.dumper(for: connection.engine, mariaDB: isMariaDB) {
         case .success(let found): program = found
         case .failure(let missing):
-            message = missing.message
+            if let package = missing.package {
+                DatabaseToolDownloads.shared.offer(package, for: package.programs[0]) { [weak self] in self?.dump() }
+            } else {
+                message = missing.message
+            }
             return
         }
         guard let database = askDatabase(String(localized: "Dump which database of \(name)?"), default: connection.database) else { return }
@@ -47,11 +51,21 @@ extension SQLBrowser {
         default: String(localized: "A SQL file (.sql, .sql.gz)")
         }
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        restore(url)
+    }
+
+    /// The picked dump restored, once its program is here.
+    private func restore(_ url: URL) {
+        let connection = entry.connection
         let program: String
         switch SQLCommandLine.restorer(for: connection.engine, file: url, mariaDB: isMariaDB) {
         case .success(let found): program = found
         case .failure(let missing):
-            message = missing.message
+            if let package = missing.package {
+                DatabaseToolDownloads.shared.offer(package, for: package.programs[0]) { [weak self] in self?.restore(url) }
+            } else {
+                message = missing.message
+            }
             return
         }
         let archive = connection.engine == .postgres && SQLCommandLine.isPostgresArchive(url)

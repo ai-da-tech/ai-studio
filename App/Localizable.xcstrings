@@ -26981,6 +26981,66 @@
           }
         }
       }
+    },
+    "%@ isn't on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ нет на этом Маке"
+          }
+        }
+      }
+    },
+    "AI Studio can download %@ (%@; about %lld MB) into its own folder, checked against their SHA-256, and go on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio может скачать %@ (%@; около %lld МБ) в свою папку, сверив SHA-256, и продолжить."
+          }
+        }
+      }
+    },
+    "%@ couldn't be downloaded": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось скачать %@"
+          }
+        }
+      }
+    },
+    "Downloading %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивается %@…"
+          }
+        }
+      }
+    },
+    "AI Studio can download it into its own folder, or install it with: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio может скачать его в свою папку, или установите: %@"
+          }
+        }
+      }
+    },
+    "Download mongosh": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать mongosh"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

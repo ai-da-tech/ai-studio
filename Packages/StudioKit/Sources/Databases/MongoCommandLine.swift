@@ -21,7 +21,7 @@ public enum MongoCommandLine {
     /// The program on the PATH AI Studio gives its tools (Homebrew's folders among them); nil when not installed.
     public static func find(_ tool: Tool, path: String = MCPConnection.toolPath,
                             isExecutable: (String) -> Bool = FileManager.default.isExecutableFile(atPath:)) -> String? {
-        path.split(separator: ":").map { "\($0)/\(tool.rawValue)" }.first(where: isExecutable)
+        (path.split(separator: ":").map(String.init) + DatabaseToolPackage.installedFolders).map { "\($0)/\(tool.rawValue)" }.first(where: isExecutable)
     }
 
     /// Where to get a missing program.
