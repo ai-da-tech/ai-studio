@@ -391,7 +391,7 @@ private struct ProviderKeyRow: View {
     @State private var editing = false
     @State private var status: String?
 
-    private var hasKey: Bool { ((try? kind.keychain.read()) ?? nil)?.isEmpty == false }
+    private var hasKey: Bool { kind.keychain.isSavedForView == true }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

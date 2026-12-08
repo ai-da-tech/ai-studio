@@ -123,9 +123,10 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         KeychainSecret(account: "api-key.\(rawValue)")
     }
 
-    /// Has a key, or needs none.
-    var isReady: Bool {
-        !needsKey || ((try? keychain.read()) ?? nil)?.isEmpty == false
+    /// Has a key, or needs none — as a view asks: never waits on the keychain, and takes a key as there until the
+    /// secrets are read at launch (see `SecretPresence`).
+    @MainActor var isReady: Bool {
+        !needsKey || keychain.isSavedForView != false
     }
 
     func backend(apiKey: String?) -> any ModelBackend {

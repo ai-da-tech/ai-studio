@@ -177,7 +177,7 @@ private struct TeamAgentSection: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            if let provider = ProviderKind(rawValue: agent.provider), provider.needsKey, ((try? provider.keychain.read()) ?? nil)?.isEmpty != false {
+            if let provider = ProviderKind(rawValue: agent.provider), provider.needsKey, provider.keychain.isSavedForView == false {
                 Text("Add an API key for \(provider.title) in Settings → Providers.")
                     .font(.caption)
                     .foregroundStyle(StudioColor.waiting)

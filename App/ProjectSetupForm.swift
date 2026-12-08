@@ -365,7 +365,7 @@ struct EnvironmentSection: View {
     private var passwordSaved: Bool {
         let host = draft.sshHost.trimmingCharacters(in: .whitespaces)
         guard !host.isEmpty else { return false }
-        return ((try? KeychainVault().read(draft.sshLogin.passwordAccount(host: host))) ?? nil) != nil
+        return KeychainSecret(account: draft.sshLogin.passwordAccount(host: host)).isSavedForView == true
     }
 
     private func chooseKeyFile() {

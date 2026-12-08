@@ -223,7 +223,7 @@ private struct TaskSourceRow: View {
 
     private var hasJiraToken: Bool {
         guard case .jira(let site, let email, _) = source.kind, !site.isEmpty, !email.isEmpty else { return false }
-        return ((try? KeychainSecret(account: TaskSourceSync.jiraTokenAccount(site: site, email: email)).read()) ?? nil)?.isEmpty == false
+        return KeychainSecret(account: TaskSourceSync.jiraTokenAccount(site: site, email: email)).isSavedForView == true
     }
 
     /// A GitLab source's server, project and the server's token.
@@ -243,7 +243,7 @@ private struct TaskSourceRow: View {
     private var hasGitLabToken: Bool {
         switch source.kind {
         case .gitlabIssues(let server, _), .gitlabMergeRequests(let server, _):
-            return ((try? KeychainSecret(account: TaskSourceSync.gitLabTokenAccount(server: server)).read()) ?? nil)?.isEmpty == false
+            return KeychainSecret(account: TaskSourceSync.gitLabTokenAccount(server: server)).isSavedForView == true
         default:
             return false
         }
@@ -401,7 +401,8 @@ private struct KeychainField: View {
         } footer: {
             Text(note).font(.caption).foregroundStyle(.secondary)
         }
-        .onAppear { isSaved = ((try? KeychainSecret(account: account).read()) ?? nil)?.isEmpty == false }
+        .onAppear { isSaved = KeychainSecret(account: account).isSavedForView == true }
+        .onChange(of: SecretPresence.shared.loaded) { isSaved = KeychainSecret(account: account).isSavedForView == true }
     }
 
     private func save() {

@@ -185,6 +185,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         super.init()
         Self.current = self
+        // AI Studio's secrets are read once, here, off the main thread: views only ask whether one is saved.
+        SecretPresence.shared.preload()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

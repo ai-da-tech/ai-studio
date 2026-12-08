@@ -41,6 +41,18 @@ public struct KeychainSecret: Sendable {
     public func delete() throws {
         if service == Self.defaultService { try SecretStore.shared.delete(account) } else { try KeychainItem(service: service, account: account).delete() }
     }
+    /// Whether it's saved, without waiting on the keychain: nil until AI Studio's secrets are read this launch (see
+    /// `preload()`), or while they are being read or written. For views, which run on the main thread: a keychain that
+    /// asks first — after each new build — would otherwise hold the whole window until it's answered.
+    public var isSavedIfKnown: Bool? {
+        service == Self.defaultService ? SecretStore.shared.savedIfKnown(account) : nil
+    }
+
+    /// Reads AI Studio's secrets now, off the main thread, so that `isSavedIfKnown` knows them. Blocks while the
+    /// keychain asks; call it from a background task at launch.
+    public static func preload() {
+        SecretStore.shared.preload()
+    }
 }
 
 /// AI Studio's secrets as one keychain item holding them all, by account, as JSON.
@@ -69,6 +81,17 @@ final class SecretStore: Sendable {
             try change(&state) { $0[account] = value }
             return value
         }
+    }
+
+    func savedIfKnown(_ account: String) -> Bool? {
+        state.withLockIfAvailable { state -> Bool? in
+            guard let secrets = state.secrets else { return nil }
+            return secrets[account]?.isEmpty == false
+        } ?? nil
+    }
+
+    func preload() {
+        _ = try? state.withLock { try loaded(&$0) }
     }
 
     func save(_ value: String, as account: String) throws {

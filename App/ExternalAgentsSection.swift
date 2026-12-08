@@ -339,9 +339,6 @@ private struct ExternalAgentDetails: View {
     @State private var methods: [AgentAuthMethod] = []
     @State private var session: ExternalAgentSession?
     @State private var codex: CodexAppServerSession?
-    /// Whether a key is in the keychain: read once, off the main thread — a keychain that asks first (another build's
-    /// signature) would otherwise hold the window back while drawing it.
-    @State private var saved = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -349,7 +346,7 @@ private struct ExternalAgentDetails: View {
                 if let variable = agent.apiKeyVariable {
                     // Outside a Form a field shows no label of its own: the variable it fills is named before it.
                     Text(verbatim: variable).font(.callout.monospaced()).foregroundStyle(.secondary)
-                    SecureField(text: $key, prompt: Text(saved ? "Saved in the keychain" : "Optional")) {
+                    SecureField(text: $key, prompt: Text(KeychainSecret(account: ExternalAgents.keyAccount(agent)).isSavedForView == true ? "Saved in the keychain" : "Optional")) {
                         Text(verbatim: variable)
                     }
                     .labelsHidden()
@@ -383,11 +380,6 @@ private struct ExternalAgentDetails: View {
                 }
             }
         }
-        .task(id: agent.id) {
-            guard agent.apiKeyVariable != nil else { return }
-            let account = ExternalAgents.keyAccount(agent)
-            saved = await Task.detached { ((try? KeychainVault().read(account)) ?? nil) != nil }.value
-        }
         .onDisappear {
             if let session { Task { await session.close() } }
             if let codex { Task { await codex.close() } }
@@ -396,7 +388,6 @@ private struct ExternalAgentDetails: View {
 
     private func save() {
         ExternalAgents.shared.setAPIKey(key, for: agent)
-        saved = !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         key = ""
     }
 

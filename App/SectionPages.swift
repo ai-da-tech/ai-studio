@@ -322,7 +322,7 @@ struct AgentModelPicker: View {
             }
             EffortPicker(provider: provider ?? ProviderSettings.provider, effort: $effort)
             if let provider {
-                if provider.needsKey, ((try? provider.keychain.read()) ?? nil)?.isEmpty != false {
+                if provider.needsKey, provider.keychain.isSavedForView == false {
                     Text("Add an API key for \(provider.title) in Settings → Providers.")
                         .font(.caption)
                         .foregroundStyle(StudioColor.waiting)
