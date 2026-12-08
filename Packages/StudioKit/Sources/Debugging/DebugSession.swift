@@ -234,6 +234,8 @@ public actor DebugSession {
         }
         guard let channel = opened else { bridge?.stop(); throw DAPError(String(localized: "The debug adapter didn’t start.")) }
         let session = DebugSession(configuration: configuration, channel: channel, server: server ?? background, reconnect: reconnect)
+        // A dev server beside an adapter server of its own (js-debug's for Chrome) goes when the session does too.
+        if server != nil { await session.keep(background: background) }
         await session.keep(languageServer)
         await session.keep(bridge)
         await session.forwardEvents(serverLog: serverLog)
@@ -543,6 +545,15 @@ public actor DebugSession {
         languageServer = nil
         bridge?.stop()
         bridge = nil
+        background?.stop()
+        background = nil
+    }
+
+    /// The program the session waits on beside its adapter's server, as a front end's dev server.
+    private var background: RunningCommand?
+
+    private func keep(background: RunningCommand?) {
+        self.background = background
     }
 
     /// A language server the adapter lives in, as Java's: it goes when the session does.
@@ -559,15 +570,36 @@ public actor DebugSession {
         self.bridge = bridge
     }
 
+    /// `work`, or a timeout after `limit` — without waiting for `work` to notice it was cancelled: a task group would,
+    /// and js-debug answers Chrome's disconnect only once the browser has gone, half a minute later.
     private func withTimeout<T: Sendable>(_ limit: Duration, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
-        try await withThrowingTaskGroup(of: T.self) { group in
-            group.addTask { try await work() }
-            group.addTask {
-                try await Task.sleep(for: limit)
-                throw DAPError("Timed out.")
+        let once = ResumeOnce<T>()
+        return try await withCheckedThrowingContinuation { continuation in
+            once.set(continuation)
+            let task = Task { do { once.resume(.success(try await work())) } catch { once.resume(.failure(error)) } }
+            Task {
+                try? await Task.sleep(for: limit)
+                once.resume(.failure(DAPError("Timed out.")))
+                task.cancel()
             }
-            defer { group.cancelAll() }
-            return try await group.next()!
         }
+    }
+}
+
+/// A continuation resumed by whichever comes first.
+private final class ResumeOnce<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, any Error>?
+
+    func set(_ continuation: CheckedContinuation<T, any Error>) {
+        lock.withLock { self.continuation = continuation }
+    }
+
+    func resume(_ result: Result<T, any Error>) {
+        let continuation = lock.withLock {
+            defer { self.continuation = nil }
+            return self.continuation
+        }
+        continuation?.resume(with: result)
     }
 }

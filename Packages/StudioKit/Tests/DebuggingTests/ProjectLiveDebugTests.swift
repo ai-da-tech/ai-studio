@@ -86,6 +86,8 @@ import Testing
             let (data, response) = try await URLSession.shared.data(from: fetch)
             print("== fetched \(fetch): \((response as? HTTPURLResponse)?.statusCode ?? 0), \(data.count) bytes")
         }
+        let stopping = ContinuousClock.now
         await session.stop()
+        print("== stopped the session in \(ContinuousClock.now - stopping)")
     }
 }
