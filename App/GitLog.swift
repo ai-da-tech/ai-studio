@@ -42,8 +42,11 @@ struct GitLogView: View {
     private var log: some View {
         let entry = git.log.first { $0.id == chosen }
         return VSplitView {
-            HSplitView {
+            // The log's share stays as the user left it: an HSplitView divided the width anew whenever the log
+            // reloaded, so picking another repository narrowed the log and cut its hashes.
+            RememberedSplit(storageKey: "GitLogDetailsFraction", minLeading: 420, minTrailing: 300, defaultFraction: 0.45) {
                 table
+            } trailing: {
                 Group {
                     if let entry {
                         CommitDetailsView(git: git, entry: entry, chosenFile: $chosenFile) { reviewing = (entry, $0) }
@@ -53,7 +56,7 @@ struct GitLogView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                .frame(minWidth: 300, idealWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(minHeight: 180, idealHeight: 440, maxHeight: .infinity)
             if let entry {
@@ -91,7 +94,7 @@ struct GitLogView: View {
                         Text("No commits match.").foregroundStyle(.secondary)
                     }
                 }
-                .frame(minWidth: 420, idealWidth: 760, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
