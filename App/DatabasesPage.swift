@@ -267,14 +267,8 @@ final class ProjectDatabases {
                     await browser.loadCollections(of: String(wanted[..<dot]))
                 }
                 #endif
-                // Nothing chosen yet: the first collection of the first of the user's databases.
-                if selection == nil, let database = browser.userDatabases.first?.name {
-                    await browser.loadCollections(of: database)
-                    if selection == nil, let collection = browser.collections[database]?.first?.name {
-                        selection = .mongo(connection: browser.name, database: database, collection: collection)
-                        browser.expanded.insert(database)
-                    }
-                }
+                // Nothing chosen yet: the server's Overview; its databases stay closed until opened.
+                if selection == nil, browser.session != nil { selection = .server(connection: browser.name) }
             }
         }
     }

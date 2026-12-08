@@ -16,16 +16,16 @@ struct ProjectNavigatorSplit<Content: View, Navigator: View>: View {
     @ViewBuilder let navigator: () -> Navigator
 
     var body: some View {
-        if !alwaysShown && !(shown?.wrappedValue ?? showsPanel) {
-            content()
-        } else if onRight {
-            RememberedSplit(storageKey: "ProjectTreeFractionRight", minLeading: 560, minTrailing: 200, defaultFraction: 0.22) {
+        // Hidden, the navigator slides out as the window's sidebar does; the page keeps its views, so nothing jumps.
+        let hidden = !alwaysShown && !(shown?.wrappedValue ?? showsPanel)
+        if onRight {
+            RememberedSplit(storageKey: "ProjectTreeFractionRight", minLeading: 560, minTrailing: 200, defaultFraction: 0.22, hidesTrailing: hidden) {
                 content()
             } trailing: {
                 navigator()
             }
         } else {
-            RememberedSplit(storageKey: "ProjectTreeFraction", minLeading: 200, minTrailing: 560, defaultFraction: 0.8) {
+            RememberedSplit(storageKey: "ProjectTreeFraction", minLeading: 200, minTrailing: 560, defaultFraction: 0.8, hidesLeading: hidden) {
                 navigator()
             } trailing: {
                 content()

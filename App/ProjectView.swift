@@ -1161,12 +1161,18 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
     @State private var dragStart: Double?
     private let leading: Leading
     private let trailing: Trailing
+    /// A pane folded away: it slides out at its width, as the window's sidebar does, and the other keeps its views.
+    private let hidesLeading: Bool
+    private let hidesTrailing: Bool
 
     /// `defaultFraction`: the trailing pane's share until the user drags the divider.
-    init(storageKey: String, minLeading: CGFloat, minTrailing: CGFloat, defaultFraction: Double = 0.5, @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
+    init(storageKey: String, minLeading: CGFloat, minTrailing: CGFloat, defaultFraction: Double = 0.5, hidesLeading: Bool = false,
+         hidesTrailing: Bool = false, @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
         _fraction = AppStorage(wrappedValue: defaultFraction, storageKey)
         self.minLeading = minLeading
         self.minTrailing = minTrailing
+        self.hidesLeading = hidesLeading
+        self.hidesTrailing = hidesTrailing
         self.leading = leading()
         self.trailing = trailing()
     }
@@ -1174,10 +1180,14 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let trailingWidth = clamped(fraction, width: width) * width
+            let open = clamped(fraction, width: width) * width
+            let trailingWidth = hidesTrailing ? 0 : hidesLeading ? width : open
+            let leadingFull = max(width - open - 1, 0)
             HStack(spacing: 0) {
                 leading
-                    .frame(width: max(width - trailingWidth - 1, 0))
+                    .frame(width: hidesTrailing ? width : leadingFull)
+                    .frame(width: hidesLeading ? 0 : hidesTrailing ? width : leadingFull, alignment: .trailing)
+                    .clipped()
                 Rectangle()
                     .fill(StudioColor.hairline)
                     .frame(width: 1)
@@ -1196,8 +1206,12 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
                                 }
                                 .onEnded { _ in dragStart = nil })
                     }
+                    .frame(width: hidesLeading || hidesTrailing ? 0 : 1)
+                    .opacity(hidesLeading || hidesTrailing ? 0 : 1)
                 trailing
-                    .frame(width: trailingWidth)
+                    .frame(width: hidesLeading ? width : open)
+                    .frame(width: trailingWidth, alignment: .leading)
+                    .clipped()
             }
         }
     }

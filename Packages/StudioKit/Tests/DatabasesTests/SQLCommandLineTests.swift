@@ -83,3 +83,55 @@ func sqlcmdRestoresAScript() async throws {
     }
     #expect(try await session.query("SELECT count(*) FROM \(scratch).dbo.people", maxRows: 1).rows == [["3"]])
 }
+
+/// A database dumped and restored into a scratch one with the engine's own programs, the passwords only in their
+/// files: `STUDIO_OVERVIEW_LIVE=1` with the test databases up and the clients installed.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_OVERVIEW_LIVE"] != nil),
+      arguments: [SQLConnection(engine: .postgres, host: "127.0.0.1", port: 15432, database: "shop", user: "studio", password: "studio"),
+                  SQLConnection(engine: .mysql, host: "127.0.0.1", port: 13306, database: "shop", user: "root", password: "studio")])
+func dumpsGoAndComeBack(_ connection: SQLConnection) async throws {
+    guard case .success(let dumper) = SQLCommandLine.dumper(for: connection.engine) else { Issue.record("no dump program"); return }
+    let folder = FileManager.default.temporaryDirectory.appending(path: "sql-dump-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    func run(_ launch: SQLCommandLine.Launch) throws -> String {
+        let process = Process()
+        process.executableURL = URL(filePath: launch.executable)
+        process.arguments = launch.arguments
+        process.environment = ProcessInfo.processInfo.environment.merging(launch.environment) { $1 }
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = output
+        try process.run()
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0, "\(text)")
+        return text
+    }
+    let session = SQLSession()
+    try await session.connect(connection)
+    let scratch = "ai_studio_test_\(UUID().uuidString.prefix(6).lowercased())"
+    // MySQL's test user may make databases under any name; PostgreSQL's owns the server.
+    _ = try await session.query("CREATE DATABASE \(scratch)", maxRows: 0)
+    for name in connection.engine == .postgres ? ["shop.dump", "shop.sql"] : ["shop.sql"] {
+        let file = folder.appending(path: name)
+        let secrets = try SQLCommandLine.writeSecrets(connection, in: folder)
+        _ = try run(SQLCommandLine.dump(dumper, connection, secrets: secrets, database: "shop", to: file))
+        #expect(!FileManager.default.fileExists(atPath: secrets.path(percentEncoded: false)))
+        guard case .success(let restorer) = SQLCommandLine.restorer(for: connection.engine, file: file) else { Issue.record("no restore program"); return }
+        let target = name == "shop.sql" && connection.engine == .postgres ? scratch + "_sql" : scratch
+        if target != scratch { _ = try await session.query("CREATE DATABASE \(target)", maxRows: 0) }
+        _ = try run(SQLCommandLine.restore(restorer, connection, secrets: try SQLCommandLine.writeSecrets(connection, in: folder), database: target, from: file))
+        var copy = connection
+        copy.database = target
+        let check = SQLSession()
+        try await check.connect(copy)
+        let original = try await session.query("SELECT count(*) FROM orders", maxRows: 1).rows
+        let restored = try await check.query("SELECT count(*) FROM orders", maxRows: 1).rows
+        #expect(original == restored, "\(name)")
+        await check.close()
+        if target != scratch { _ = try await session.query("DROP DATABASE \(target)", maxRows: 0) }
+    }
+    _ = try await session.query("DROP DATABASE \(scratch)", maxRows: 0)
+    await session.close()
+}

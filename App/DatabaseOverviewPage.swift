@@ -84,17 +84,24 @@ struct DatabaseOverviewPage: View {
                         if let error = state.error {
                             Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(StudioColor.failure)
                         }
-                        ForEach(overview.notes, id: \.self) { note in
-                            Label(note, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
-                        }
                         if !overview.metrics.isEmpty { metrics(overview.metrics) }
                         charts(overview.metrics)
                         if !overview.nodes.isEmpty { cluster(overview.nodes) }
                         if let operations = overview.operations { self.operations(operations) }
                         ForEach(overview.tables) { table in self.table(table) }
+                        // Notes last: one that changes as the page reads again moves nothing above it.
+                        if !overview.notes.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(overview.notes, id: \.self) { note in
+                                    Label(note, systemImage: "info.circle").font(.caption).foregroundStyle(.tertiary)
+                                }
+                            }
+                        }
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    // A new read changes numbers in place; nothing slides or fades.
+                    .transaction { $0.animation = nil }
                 }
             } else if let error = state.error {
                 SQLProblem(text: error)
@@ -147,36 +154,57 @@ struct DatabaseOverviewPage: View {
     // MARK: Numbers
 
     private func metrics(_ metrics: [DatabaseOverview.Metric]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 10)], alignment: .leading, spacing: 10) {
-            ForEach(metrics) { metric in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: shown(metric.title)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    if let rate = state.rate(metric) {
-                        Text(verbatim: rateText(rate, of: metric)).font(.title3.monospacedDigit()).foregroundStyle(color(metric.tone))
-                        Text(verbatim: String(localized: "\(metric.value) since start")).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
-                    } else {
-                        Text(verbatim: metric.value).font(.title3.monospacedDigit()).foregroundStyle(color(metric.tone)).lineLimit(1)
-                        if let detail = metric.detail {
-                            Text(verbatim: detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                        }
-                    }
-                    if let fill = metric.fill {
-                        GeometryReader { geometry in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(StudioColor.track)
-                                Capsule().fill(color(metric.tone == .normal ? .good : metric.tone)).frame(width: max(2, geometry.size.width * min(1, fill)))
-                            }
-                        }
-                        .frame(height: 4)
-                    }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 10)], alignment: .leading, spacing: 10) {
+            ForEach(metrics) { metric in card(metric) }
+        }
+    }
+
+    /// A number's card, the same height whatever it holds: the title, the value (a rate for a counter — a dash until
+    /// the second read gives one), a line under it, and a bar where there is a share to show.
+    private func card(_ metric: DatabaseOverview.Metric) -> some View {
+        let rate = state.rate(metric)
+        let value = metric.counter != nil ? rate.map { rateText($0, of: metric) } ?? "—" : metric.value
+        let under = metric.counter != nil ? String(localized: "\(metric.value) since start") : metric.detail ?? ""
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: shown(metric.title))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Text(verbatim: value)
+                .font(.system(size: 21, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundStyle(color(metric.tone))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(verbatim: under.isEmpty ? " " : under)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.top, 1)
+            Spacer(minLength: 6)
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(StudioColor.track)
+                    Capsule().fill(color(metric.tone == .normal ? .good : metric.tone))
+                        .frame(width: max(3, geometry.size.width * min(1, metric.fill ?? 0)))
                 }
-                .padding(10)
-                .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)
-                .background(StudioColor.pane, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(StudioColor.hairline))
-                .help(Text(verbatim: [metric.title, metric.value, metric.detail].compactMap { $0 }.joined(separator: " · ")))
+            }
+            .frame(height: 3)
+            .opacity(metric.fill == nil ? 0 : 1)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 88, maxHeight: 88, alignment: .topLeading)
+        .background(StudioColor.pane, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(alignment: .leading) {
+            // A thin edge in the card's tone when it wants attention.
+            if metric.tone == .warning || metric.tone == .bad {
+                UnevenRoundedRectangle(topLeadingRadius: 10, bottomLeadingRadius: 10).fill(color(metric.tone)).frame(width: 3)
             }
         }
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(StudioColor.hairline))
+        .help(Text(verbatim: [shown(metric.title), metric.value, metric.detail].compactMap { $0 }.joined(separator: " · ")))
     }
 
     /// A title the engine gave, in the UI's language where the catalog has it.
@@ -190,10 +218,12 @@ struct DatabaseOverviewPage: View {
     @ViewBuilder private func charts(_ metrics: [DatabaseOverview.Metric]) -> some View {
         let palette: [Color] = [StudioColor.accent, StudioColor.success, .orange, StudioColor.waiting, StudioColor.spark, .pink, .teal]
         let groups = metrics.reduce(into: [(String, [DatabaseOverview.Metric])]()) { groups, metric in
-            guard state.history[metric.id] != nil else { return }
+            // Every metric that will have points gets its chart from the first read, so none appears later.
+            guard metric.counter != nil || metric.amount != nil else { return }
             if let index = groups.firstIndex(where: { $0.0 == metric.group }) { groups[index].1.append(metric) } else { groups.append((metric.group, [metric])) }
         }
         if !groups.isEmpty {
+            sectionTitle("Activity", detail: String(localized: "since this page opened"))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 360), spacing: 12)], alignment: .leading, spacing: 12) {
                 ForEach(groups, id: \.0) { group, members in
                     TrendChart(title: chartTitle(group, members),
@@ -245,11 +275,19 @@ struct DatabaseOverviewPage: View {
         }
     }
 
+    private func sectionTitle(_ title: LocalizedStringKey, detail: String? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title).font(.headline)
+            if let detail { Text(verbatim: detail).font(.caption).foregroundStyle(.tertiary) }
+        }
+        .padding(.top, 4)
+    }
+
     // MARK: Cluster
 
     private func cluster(_ nodes: [DatabaseOverview.Node]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Cluster").font(.headline)
+            sectionTitle("Cluster")
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(nodes) { node in ServerNodeRow(node: node, depth: 0) }
             }

@@ -59,8 +59,11 @@ struct TrendChart: View {
     }
 
     private var yTop: Double {
-        let top = series.flatMap { $0.points.map(\.value) }.max() ?? 0
-        return top > 0 ? top * 1.15 : 1
+        // Rounded up to 1, 2 or 5 times a power of ten, so the scale holds still while the values move inside it.
+        let top = (series.flatMap { $0.points.map(\.value) }.max() ?? 0) * 1.1
+        guard top > 0 else { return 1 }
+        let power = pow(10, floor(log10(top)))
+        return [1, 2, 2.5, 5, 10].map { $0 * power }.first { $0 >= top } ?? top
     }
 
     /// Seconds on the axis while the chart spans a few minutes only.
@@ -113,6 +116,11 @@ struct TrendChart: View {
             }
         }
         .chartLegend(.hidden)
+        .overlay {
+            if series.allSatisfy({ $0.points.isEmpty }) {
+                Text("Collecting…").font(.caption).foregroundStyle(.tertiary)
+            }
+        }
         // From zero to a little over the highest value, so a flat zero sits on the floor instead of mid-chart.
         .chartYScale(domain: 0...yTop)
         .chartYAxis {

@@ -40,7 +40,6 @@ final class SQLBrowser {
             self.session = session
             let version = try await session.connect(entry.connection)
             schemas = try await session.tree()
-            if expanded.isEmpty, let first = schemas.first { expanded = [first.schema] }
             state = .connected(version)
         } catch {
             await session?.close()
