@@ -24741,6 +24741,46 @@
           }
         }
       }
+    },
+    "%@ isn’t running.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не запущен."
+          }
+        }
+      }
+    },
+    "Start %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить %@"
+          }
+        }
+      }
+    },
+    "Use AI Studio’s Engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать движок AI Studio"
+          }
+        }
+      }
+    },
+    "AI Studio’s own Docker Engine, set up with it: nothing else to install": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собственный Docker Engine AI Studio, ставится вместе с ней: ничего больше устанавливать не нужно"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

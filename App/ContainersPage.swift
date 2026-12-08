@@ -1,4 +1,5 @@
 import Containers
+import MCPKit
 import Environments
 import StudioArt
 import SwiftUI
@@ -32,6 +33,9 @@ struct ContainersPage: View {
     @State private var loaded = false
     @State private var problem: String?
     @State private var busy: Set<String> = []
+    /// `colima start` running for the chosen engine, and what it last said.
+    @State private var startingEngine = false
+    @State private var startLine: String?
     @State private var search = ""
     @State private var picked: DockerContainer.ID?
     @State private var order = [KeyPathComparator(\DockerContainer.name)]
@@ -76,7 +80,7 @@ struct ContainersPage: View {
             if studioEngineDown {
                 stopped
             } else if let problem, !loaded {
-                SQLProblem(text: problem).padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                unreachable(problem)
             } else if !loaded {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -176,6 +180,71 @@ struct ContainersPage: View {
         case .containers: return String(localized: "Docker \(version) · \(containers.filter(\.isRunning).count) of \(containers.count) running")
         case .images: return String(localized: "Docker \(version) · \(images.count) images")
         case .volumes: return String(localized: "Docker \(version) · \(volumes.count) volumes")
+        }
+    }
+
+    /// An engine of the user's that doesn't answer, as Colima stopped: started from here where AI Studio knows how,
+    /// or AI Studio's own engine used instead — no other program to install or open.
+    private func unreachable(_ problem: String) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: "shippingbox").font(.system(size: 40)).foregroundStyle(.tertiary)
+            Text("\(engine?.name ?? "Docker") isn’t running.").font(.title3)
+            Text(verbatim: problem).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            if startingEngine {
+                ProgressView().controlSize(.small)
+            } else {
+                HStack(spacing: 10) {
+                    if let engine, let colima = Self.colima, let profile = Self.colimaProfile(of: engine) {
+                        Button("Start \(engine.name)") { startColima(colima, profile: profile) }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    if let studio = endpoints.first(where: \.isStudio), studio.id != engine?.id {
+                        Button("Use AI Studio’s Engine") {
+                            chosenEngine = studio.id
+                            picked = nil
+                            if service.state != .running { Task { await service.start() } }
+                        }
+                        .help("AI Studio’s own Docker Engine, set up with it: nothing else to install")
+                    }
+                }
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Colima's program, where Homebrew and AI Studio's tools are.
+    private static var colima: String? {
+        MCPConnection.toolPath.split(separator: ":").map { "\($0)/colima" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    /// The Colima profile an engine's socket is of (`~/.colima/<profile>/docker.sock`); nil for other engines.
+    private static func colimaProfile(of engine: DockerEndpoint) -> String? {
+        guard engine.socket.path(percentEncoded: false).contains("/.colima/") else { return nil }
+        return engine.socket.deletingLastPathComponent().lastPathComponent
+    }
+
+    private func startColima(_ colima: String, profile: String) {
+        startingEngine = true
+        Task {
+            let said = await Task.detached { () -> (Int32, String) in
+                let process = Process()
+                process.executableURL = URL(filePath: colima)
+                process.arguments = ["start", "--profile", profile]
+                var environment = ProcessInfo.processInfo.environment
+                environment["PATH"] = MCPConnection.toolPath
+                process.environment = environment
+                let pipe = Pipe()
+                process.standardOutput = pipe
+                process.standardError = pipe
+                process.standardInput = FileHandle.nullDevice
+                do { try process.run() } catch { return (-1, error.localizedDescription) }
+                let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                process.waitUntilExit()
+                return (process.terminationStatus, output)
+            }.value
+            startingEngine = false
+            if said.0 != 0 { problem = said.1.split(separator: "\n").last.map(String.init) ?? problem }
         }
     }
 
