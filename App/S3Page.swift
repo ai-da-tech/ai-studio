@@ -271,32 +271,36 @@ final class S3BucketState {
 /// An S3 in the sidebar: its buckets.
 struct S3SidebarSection: View {
     let browser: S3Browser
+    /// Whether what is under its header shows; folded with the chevron before its name, as a Mongo connection is.
+    @State private var expanded = true
 
     var body: some View {
         Section {
-            switch browser.state {
-            case .connecting:
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.mini)
-                    Text("Connecting…").foregroundStyle(.secondary)
-                }
-            case .failed(let message):
-                Text(verbatim: message)
-                    .font(.caption)
-                    .foregroundStyle(StudioColor.failure)
-                    .lineLimit(4)
-                    .help(Text(verbatim: message))
-            case .connected:
-                if browser.buckets.isEmpty {
-                    Text("No buckets").foregroundStyle(.secondary)
-                }
-                ForEach(browser.buckets) { bucket in
-                    Label { Text(verbatim: bucket.name) } icon: { Image(systemName: "archivebox") }
-                        .tag(DatabaseItem.s3(connection: browser.name, bucket: bucket.name))
+            if expanded {
+                switch browser.state {
+                case .connecting:
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.mini)
+                        Text("Connecting…").foregroundStyle(.secondary)
+                    }
+                case .failed(let message):
+                    Text(verbatim: message)
+                        .font(.caption)
+                        .foregroundStyle(StudioColor.failure)
+                        .lineLimit(4)
+                        .help(Text(verbatim: message))
+                case .connected:
+                    if browser.buckets.isEmpty {
+                        Text("No buckets").foregroundStyle(.secondary)
+                    }
+                    ForEach(browser.buckets) { bucket in
+                        Label { Text(verbatim: bucket.name) } icon: { Image(systemName: "archivebox") }
+                            .tag(DatabaseItem.s3(connection: browser.name, bucket: bucket.name))
+                    }
                 }
             }
         } header: {
-            ConnectionHeader(icon: "externaldrive", name: browser.name, details: ["S3", browser.entry.connection.place]) {
+            ConnectionHeader(icon: "externaldrive", name: browser.name, details: ["S3", browser.entry.connection.place], isExpanded: $expanded) {
                 Task { await browser.reload() }
             }
         }

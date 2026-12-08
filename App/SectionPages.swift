@@ -308,14 +308,20 @@ struct AgentModelPicker: View {
             .labelsHidden()
             .fixedSize()
             .id(commonProviderID)
-            EffortPicker(provider: provider ?? ProviderSettings.provider, effort: $effort)
-            if let provider {
-                if provider != .onDevice {
+            // With a provider of its own, the model it asks there comes next, laid out as the effort under it.
+            if let provider, provider != .onDevice {
+                HStack(spacing: 6) {
+                    Text("Name").foregroundStyle(.secondary)
                     TextField("Model", text: $model, prompt: Text(verbatim: ProviderSettings.model(for: provider)))
                         .textFieldStyle(.roundedBorder)
                         .font(.callout.monospaced())
-                        .frame(maxWidth: 240)
+                        .labelsHidden()
+                        .frame(maxWidth: 220)
+                        .help("The model it asks at this provider; empty takes the provider's own from Settings")
                 }
+            }
+            EffortPicker(provider: provider ?? ProviderSettings.provider, effort: $effort)
+            if let provider {
                 if provider.needsKey, ((try? provider.keychain.read()) ?? nil)?.isEmpty != false {
                     Text("Add an API key for \(provider.title) in Settings → Providers.")
                         .font(.caption)

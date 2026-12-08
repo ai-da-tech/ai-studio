@@ -410,7 +410,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         var summed = standUp
         summed.endedAt = standUp.startedAt.addingTimeInterval(45)
-        summed.summary = "**Summary**\n- The release build is green; shipping is planned for Friday.\n\n**Decisions**\n- Ship on Friday.\n\n**Action items**\n- Me: review the sandbox network page and comment by noon.\n\n**Open questions**\n- None."
+        summed.summary = "**In short**\nThe release build is green; shipping is planned for Friday.\n\n**Decisions**\n- Ship on Friday.\n\n**Action items**\n- Me: review the sandbox network page and comment by noon.\n\n**Open questions**\n- None."
         try database.meetings.update(summed)
         try database.automations.add(Automation(
             name: "Prepare for the stand-up", trigger: .beforeEvent(minutes: 10, titleContains: "stand-up"), projectID: project.id, agentID: "dev",

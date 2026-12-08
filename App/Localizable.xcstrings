@@ -25221,6 +25221,26 @@
           }
         }
       }
+    },
+    "Open models that run on this Mac, privately": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открытые модели, которые работают на этом Mac, приватно"
+          }
+        }
+      }
+    },
+    "The model it asks at this provider; empty takes the provider's own from Settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель, к которой агент обращается у этого провайдера; пусто — модель провайдера из Настроек"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

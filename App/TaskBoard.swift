@@ -121,31 +121,16 @@ private struct BoardCard: View {
                 .font(.callout.weight(.medium))
                 .lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 6) {
-                if let assignee = task.assignee {
-                    AgentAvatar(agentID: assignee, size: 16)
-                    Text(verbatim: "@\(assignee)")
-                        .foregroundStyle(.secondary)
+            // On one line when it fits the column; otherwise who has it, then where it came from, under it.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    assignee
+                    Spacer(minLength: 4)
+                    badges
                 }
-                Spacer(minLength: 4)
-                if !subtasks.isEmpty {
-                    Label("\(subtasks.filter { $0.status == .done }.count)/\(subtasks.count)", systemImage: "list.bullet.indent")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .help("Subtasks done")
-                }
-                if let origin = TaskOrigin(task, sources: sources) {
-                    TaskOriginBadge(origin: origin)
-                }
-                // Its state as the tracker names it, as the tracker's own list shows it.
-                if let state = task.trackerState {
-                    Text(verbatim: state)
-                        .lineLimit(1)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .overlay(Capsule().strokeBorder(.quaternary))
-                        .foregroundStyle(.secondary)
-                        .help("The item's state in its tracker")
+                VStack(alignment: .leading, spacing: 6) {
+                    assignee
+                    HStack(spacing: 6) { badges }
                 }
             }
             .font(.caption)
@@ -155,6 +140,39 @@ private struct BoardCard: View {
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(StudioColor.hairline))
         .opacity(task.status == .done ? 0.6 : 1)
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var assignee: some View {
+        if let assignee = task.assignee {
+            HStack(spacing: 6) {
+                AgentAvatar(agentID: assignee, size: 16)
+                Text(verbatim: "@\(assignee)")
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    @ViewBuilder private var badges: some View {
+        if !subtasks.isEmpty {
+            Label("\(subtasks.filter { $0.status == .done }.count)/\(subtasks.count)", systemImage: "list.bullet.indent")
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .help("Subtasks done")
+        }
+        if let origin = TaskOrigin(task, sources: sources) {
+            TaskOriginBadge(origin: origin)
+        }
+        // Its state as the tracker names it, as the tracker's own list shows it.
+        if let state = task.trackerState {
+            Text(verbatim: state)
+                .lineLimit(1)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .overlay(Capsule().strokeBorder(.quaternary))
+                .foregroundStyle(.secondary)
+                .help("The item's state in its tracker")
+        }
     }
 }
 

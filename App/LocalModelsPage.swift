@@ -45,15 +45,7 @@ struct LocalModelsSettings: View {
     private var quantizationValue: String? { quantization.isEmpty ? nil : quantization }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("", selection: $tab) {
-                Text("On this Mac").tag(Tab.here)
-                Text("Find on Hugging Face").tag(Tab.find)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .padding(.top, 14)
+        SectionPage(title: "Models", subtitle: "Open models that run on this Mac, privately") {
             Form {
                 switch tab {
                 case .here:
@@ -90,6 +82,14 @@ struct LocalModelsSettings: View {
                 }
             }
             .formStyle(.grouped)
+        } accessory: {
+            Picker("", selection: $tab) {
+                Text("On this Mac").tag(Tab.here)
+                Text("Find on Hugging Face").tag(Tab.find)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
         }
         .task { await reload() }
         .task(id: downloads.finished) { await reload() }

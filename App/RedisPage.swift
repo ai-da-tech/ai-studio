@@ -138,6 +138,8 @@ final class RedisBrowser {
 /// A Redis in the sidebar: one row for its keys, with how many and the memory used.
 struct RedisSidebarSection: View {
     let browser: RedisBrowser
+    /// Whether what is under its header shows; folded with the chevron before its name, as a Mongo connection is.
+    @State private var expanded = true
 
     /// The engine and its version, as the server tells it ("PostgreSQL 16.4"), the engine's name alone until then.
     private var engineVersion: String {
@@ -148,34 +150,36 @@ struct RedisSidebarSection: View {
 
     var body: some View {
         Section {
-            switch browser.state {
-            case .connecting:
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.mini)
-                    Text("Connecting…").foregroundStyle(.secondary)
-                }
-            case .failed(let message):
-                Text(verbatim: message)
-                    .font(.caption)
-                    .foregroundStyle(StudioColor.failure)
-                    .lineLimit(4)
-                    .help(Text(verbatim: message))
-            case .connected:
-                Label {
-                    HStack {
-                        Text("Keys")
-                        Spacer()
-                        if let info = browser.info {
-                            Text(verbatim: "\(info.keys) · \(info.memory)").font(.caption).foregroundStyle(.tertiary)
-                        }
+            if expanded {
+                switch browser.state {
+                case .connecting:
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.mini)
+                        Text("Connecting…").foregroundStyle(.secondary)
                     }
-                } icon: {
-                    Image(systemName: "key")
+                case .failed(let message):
+                    Text(verbatim: message)
+                        .font(.caption)
+                        .foregroundStyle(StudioColor.failure)
+                        .lineLimit(4)
+                        .help(Text(verbatim: message))
+                case .connected:
+                    Label {
+                        HStack {
+                            Text("Keys")
+                            Spacer()
+                            if let info = browser.info {
+                                Text(verbatim: "\(info.keys) · \(info.memory)").font(.caption).foregroundStyle(.tertiary)
+                            }
+                        }
+                    } icon: {
+                        Image(systemName: "key")
+                    }
+                    .tag(DatabaseItem.redis(connection: browser.name))
                 }
-                .tag(DatabaseItem.redis(connection: browser.name))
             }
         } header: {
-            ConnectionHeader(icon: "memorychip", name: browser.name, details: [engineVersion, browser.entry.connection.place]) {
+            ConnectionHeader(icon: "memorychip", name: browser.name, details: [engineVersion, browser.entry.connection.place], isExpanded: $expanded) {
                 Task { await browser.reload() }
             }
         }

@@ -275,27 +275,31 @@ final class KafkaTopicState {
 /// A Kafka cluster in the sidebar: its topics and its consumer groups.
 struct KafkaSidebarSection: View {
     let browser: KafkaBrowser
+    /// Whether what is under its header shows; folded with the chevron before its name, as a Mongo connection is.
+    @State private var expanded = true
 
     var body: some View {
         Section {
-            switch browser.state {
-            case .connecting:
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.mini)
-                    Text("Connecting…").foregroundStyle(.secondary)
+            if expanded {
+                switch browser.state {
+                case .connecting:
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.mini)
+                        Text("Connecting…").foregroundStyle(.secondary)
+                    }
+                case .failed(let message):
+                    Text(verbatim: message)
+                        .font(.caption)
+                        .foregroundStyle(StudioColor.failure)
+                        .lineLimit(4)
+                        .help(Text(verbatim: message))
+                case .connected:
+                    row("Topics", browser.topics.count, icon: "list.bullet.rectangle", part: .topics)
+                    row("Consumer Groups", browser.groups.count, icon: "person.2", part: .groups)
                 }
-            case .failed(let message):
-                Text(verbatim: message)
-                    .font(.caption)
-                    .foregroundStyle(StudioColor.failure)
-                    .lineLimit(4)
-                    .help(Text(verbatim: message))
-            case .connected:
-                row("Topics", browser.topics.count, icon: "list.bullet.rectangle", part: .topics)
-                row("Consumer Groups", browser.groups.count, icon: "person.3", part: .groups)
             }
         } header: {
-            ConnectionHeader(icon: "wave.3.right", name: browser.name, details: ["Kafka", browser.entry.connection.place]) {
+            ConnectionHeader(icon: "wave.3.right", name: browser.name, details: ["Kafka", browser.entry.connection.place], isExpanded: $expanded) {
                 Task { await browser.reconnect() }
             }
         }

@@ -193,6 +193,8 @@ func copyAsTSV(_ table: QueryTable) {
 /// A SQL database in the sidebar: its console, then its schemas with their tables and views.
 struct SQLSidebarSection: View {
     @Bindable var browser: SQLBrowser
+    /// Whether what is under its header shows; folded with the chevron before its name, as a Mongo connection is.
+    @State private var expanded = true
 
     /// The engine and its version, as the server tells it ("PostgreSQL 16.4"), the engine's name alone until then.
     private var engineVersion: String {
@@ -203,43 +205,45 @@ struct SQLSidebarSection: View {
 
     var body: some View {
         Section {
-            switch browser.state {
-            case .connecting:
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.mini)
-                    Text("Connecting…").foregroundStyle(.secondary)
-                }
-            case .failed(let message):
-                Text(verbatim: message)
-                    .font(.caption)
-                    .foregroundStyle(StudioColor.failure)
-                    .lineLimit(4)
-                    .help(Text(verbatim: message))
-            case .connected:
-                Label("Query", systemImage: "terminal").tag(DatabaseItem.sqlConsole(connection: browser.name))
-                if browser.schemas.count == 1, let only = browser.schemas.first {
-                    objects(of: only)
-                } else {
-                    ForEach(browser.schemas) { schema in
-                        DisclosureGroup(isExpanded: Binding(get: { browser.expanded.contains(schema.schema) },
-                                                            set: { if $0 { browser.expanded.insert(schema.schema) } else { browser.expanded.remove(schema.schema) } })) {
-                            objects(of: schema)
-                        } label: {
-                            Label {
-                                HStack {
-                                    Text(verbatim: schema.schema)
-                                    Spacer()
-                                    Text(verbatim: "\(schema.objects.count)").font(.caption).foregroundStyle(.tertiary)
+            if expanded {
+                switch browser.state {
+                case .connecting:
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.mini)
+                        Text("Connecting…").foregroundStyle(.secondary)
+                    }
+                case .failed(let message):
+                    Text(verbatim: message)
+                        .font(.caption)
+                        .foregroundStyle(StudioColor.failure)
+                        .lineLimit(4)
+                        .help(Text(verbatim: message))
+                case .connected:
+                    Label("Query", systemImage: "terminal").tag(DatabaseItem.sqlConsole(connection: browser.name))
+                    if browser.schemas.count == 1, let only = browser.schemas.first {
+                        objects(of: only)
+                    } else {
+                        ForEach(browser.schemas) { schema in
+                            DisclosureGroup(isExpanded: Binding(get: { browser.expanded.contains(schema.schema) },
+                                                                set: { if $0 { browser.expanded.insert(schema.schema) } else { browser.expanded.remove(schema.schema) } })) {
+                                objects(of: schema)
+                            } label: {
+                                Label {
+                                    HStack {
+                                        Text(verbatim: schema.schema)
+                                        Spacer()
+                                        Text(verbatim: "\(schema.objects.count)").font(.caption).foregroundStyle(.tertiary)
+                                    }
+                                } icon: {
+                                    Image(systemName: "folder")
                                 }
-                            } icon: {
-                                Image(systemName: "folder")
                             }
                         }
                     }
                 }
             }
         } header: {
-            ConnectionHeader(icon: "cylinder.split.1x2", name: browser.name, details: [engineVersion, browser.entry.connection.place]) {
+            ConnectionHeader(icon: "cylinder.split.1x2", name: browser.name, details: [engineVersion, browser.entry.connection.place], isExpanded: $expanded) {
                 Task { await browser.reload() }
             }
         }

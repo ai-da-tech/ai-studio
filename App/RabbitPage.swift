@@ -157,41 +157,45 @@ struct RabbitDraft {
 /// A RabbitMQ in the sidebar: its queues and its exchanges.
 struct RabbitSidebarSection: View {
     let browser: RabbitBrowser
+    /// Whether what is under its header shows; folded with the chevron before its name, as a Mongo connection is.
+    @State private var expanded = true
 
     var body: some View {
         Section {
-            switch browser.state {
-            case .connecting:
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.mini)
-                    Text("Connecting…").foregroundStyle(.secondary)
+            if expanded {
+                switch browser.state {
+                case .connecting:
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.mini)
+                        Text("Connecting…").foregroundStyle(.secondary)
+                    }
+                case .failed(let message):
+                    Text(verbatim: message)
+                        .font(.caption)
+                        .foregroundStyle(StudioColor.failure)
+                        .lineLimit(4)
+                        .help(Text(verbatim: message))
+                case .connected:
+                    Label {
+                        HStack {
+                            Text("Queues")
+                            Spacer()
+                            Text(verbatim: "\(browser.queues.count)").foregroundStyle(.tertiary).monospacedDigit()
+                        }
+                    } icon: { Image(systemName: "tray.2") }
+                        .tag(DatabaseItem.rabbit(connection: browser.name, part: .queues))
+                    Label {
+                        HStack {
+                            Text("Exchanges")
+                            Spacer()
+                            Text(verbatim: "\(browser.exchanges.count)").foregroundStyle(.tertiary).monospacedDigit()
+                        }
+                    } icon: { Image(systemName: "arrow.triangle.branch") }
+                        .tag(DatabaseItem.rabbit(connection: browser.name, part: .exchanges))
                 }
-            case .failed(let message):
-                Text(verbatim: message)
-                    .font(.caption)
-                    .foregroundStyle(StudioColor.failure)
-                    .lineLimit(4)
-                    .help(Text(verbatim: message))
-            case .connected:
-                Label {
-                    HStack {
-                        Text("Queues")
-                        Spacer()
-                        Text(verbatim: "\(browser.queues.count)").foregroundStyle(.tertiary).monospacedDigit()
-                    }
-                } icon: { Image(systemName: "tray.2") }
-                    .tag(DatabaseItem.rabbit(connection: browser.name, part: .queues))
-                Label {
-                    HStack {
-                        Text("Exchanges")
-                        Spacer()
-                        Text(verbatim: "\(browser.exchanges.count)").foregroundStyle(.tertiary).monospacedDigit()
-                    }
-                } icon: { Image(systemName: "arrow.triangle.branch") }
-                    .tag(DatabaseItem.rabbit(connection: browser.name, part: .exchanges))
             }
         } header: {
-            ConnectionHeader(icon: "tray.2", name: browser.name, details: ["RabbitMQ", browser.entry.connection.place]) {
+            ConnectionHeader(icon: "tray.2", name: browser.name, details: ["RabbitMQ", browser.entry.connection.place], isExpanded: $expanded) {
                 Task { await browser.connect() }
             }
         }

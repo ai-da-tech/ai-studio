@@ -307,8 +307,13 @@ struct MeetingDetail: View {
         }
     }
 
+    /// Inline Markdown, with "- " and "* " list lines shown as bullets: the summary is written as such lists.
     static func markdown(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+        let text = text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+            for marker in ["- ", "* "] where line.hasPrefix(marker) { return "•  " + line.dropFirst(2) }
+            return String(line)
+        }.joined(separator: "\n")
+        return (try? AttributedString(markdown: text, options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
     }
 }
 

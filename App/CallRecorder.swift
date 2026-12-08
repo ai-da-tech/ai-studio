@@ -247,7 +247,7 @@ final class CallRecorder {
         You sum up meetings from their transcript. "Me" is the user; "Others" is everyone else on the call, \
         not told apart. The transcript was made by speech recognition, so some words are wrong: read through them.
         Write in the transcript's language, in plain text with "- " lists and **bold** headings, without tables:
-        **Summary** — two to four sentences.
+        **In short** — two to four sentences.
         **Decisions** — what was agreed.
         **Action items** — who does what, by when, as said.
         **Open questions** — what was left unanswered.

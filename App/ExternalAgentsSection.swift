@@ -343,17 +343,19 @@ private struct ExternalAgentDetails: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 if let variable = agent.apiKeyVariable {
+                    // Outside a Form a field shows no label of its own: the variable it fills is named before it.
+                    Text(verbatim: variable).font(.callout.monospaced()).foregroundStyle(.secondary)
                     SecureField(text: $key, prompt: Text(ExternalAgents.shared.apiKey(for: agent) == nil ? "Optional" : "Saved in the keychain")) {
                         Text(verbatim: variable)
                     }
+                    .labelsHidden()
                     .onSubmit { save() }
                     Button("Save") { save() }.disabled(key.isEmpty)
-                } else {
-                    Spacer()
                 }
                 Button("Check") { Task { await check() } }
                     .disabled(checking)
                     .help("Install and start it on this Mac, and see how it logs in")
+                if agent.apiKeyVariable == nil { Spacer() }
             }
             .font(.callout)
             if checking {
