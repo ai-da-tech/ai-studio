@@ -24,7 +24,7 @@ struct GitPanel: View {
     @AppStorage("GitRepositoriesExpanded") private var repositoriesExpanded = true
 
     /// What the sidebar has chosen.
-    enum Place: Hashable { case all, current, branch(String), tag(String), stashes, repository(String) }
+    enum Place: Hashable { case all, current, branch(String), tag(String), stashes }
 
     struct Naming: Identifiable {
         enum Kind { case newBranch(from: String?), rename(String), fromStash(GitStash) }
@@ -230,16 +230,12 @@ struct GitPanel: View {
             }
         } set: { place in
             guard let place else { return }
-            if case .repository(let root) = place {
-                git.root = root
-                return
-            }
             showsStashes = place == .stashes
             switch place {
             case .all: git.logScope = .all
             case .current: git.logScope = .current
             case .branch(let name), .tag(let name): git.logScope = .branch(name)
-            case .stashes, .repository: break
+            case .stashes: break
             }
         }
     }
@@ -248,7 +244,19 @@ struct GitPanel: View {
         List(selection: place) {
             if git.roots.count > 1 {
                 Section("Repositories (\(git.roots.count))", isExpanded: $repositoriesExpanded) {
-                    ForEach(git.roots, id: \.self) { root in repositoryRow(root).tag(Place.repository(root)) }
+                    // Not a place of the list: picking a repository keeps the branch or scope picked below, rather than
+                    // a selection the list would take back to it at once.
+                    ForEach(git.roots, id: \.self) { root in
+                        repositoryRow(root)
+                            .contentShape(Rectangle())
+                            .onTapGesture { git.root = root }
+                            .contextMenu {
+                                Button("Copy Path") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(root, forType: .string)
+                                }
+                            }
+                    }
                 }
             }
             Section {
@@ -390,11 +398,6 @@ struct GitPanel: View {
             Button("Stash Changes…") { showsStash = true }
         case .all, .current:
             Button("Refresh") { Task { await git.refresh() } }
-        case .repository(let root):
-            Button("Copy Path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(root, forType: .string)
-            }
         }
     }
 
