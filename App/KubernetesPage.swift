@@ -182,7 +182,7 @@ final class KubeListState {
     private(set) var error: String?
     private(set) var isLoading = false
     private(set) var loadedAt: Date?
-    /// How many objects are read: a page at first, more on Load more; a cluster may hold thousands of pods.
+    /// How many objects are read: a page at first, more when the table is scrolled to its end; a cluster may hold thousands of pods.
     private(set) var wanted = KubeListState.page
     /// Objects the API server has beyond those read, when it says; nil when it doesn't, 0 when none.
     private(set) var remaining: Int?
@@ -346,21 +346,23 @@ final class KubeListState {
 
 // MARK: Page
 
-/// The project's Kubernetes page, as OpenLens has it: clusters and kinds on the left, the kind's objects in the
-/// middle, the picked one on the right — its object, a pod's logs, its events. What changes the cluster asks first.
+/// The project's Kubernetes page, as OpenLens has it but laid out as Code: the kind's objects in the middle, the picked
+/// one beside them (its object, a pod's logs, its events), clusters and kinds in the navigator. What changes the
+/// cluster asks first.
 struct KubernetesPage: View {
     let model: ProjectKubernetes
     let mcp: ProjectMCP
     let editProject: () -> Void
+    /// Clusters folded in the navigator, as a database connection folds.
+    @State private var folded: Set<String> = []
 
     var body: some View {
         Group {
             if model.clusters.isEmpty {
                 empty
             } else {
-                HSplitView {
-                    sidebar
-                        .frame(minWidth: 180, idealWidth: 210, maxWidth: 260)
+                // The clusters are the project's navigator, placed as the file tree is in Code.
+                ProjectNavigatorSplit {
                     Group {
                         if let selection = model.selection, let cluster = model.cluster(selection.context),
                            let kind = selection.kind == KubeSelection.overview ? KubeKind.pods : KubeKind.all.first(where: { $0.id == selection.kind }) {
@@ -394,11 +396,13 @@ struct KubernetesPage: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                         } else {
-                            note("Choose a cluster and a kind on the left.")
+                            note("Choose a cluster and a kind in the panel.")
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
                     .frame(minWidth: 500, maxWidth: .infinity, maxHeight: .infinity)
+                } navigator: {
+                    NavigatorPanel(title: "Clusters (\(model.clusters.count))", symbol: "helm") { sidebar }
                 }
             }
         }
@@ -431,42 +435,36 @@ struct KubernetesPage: View {
         List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
             ForEach(model.clusters, id: \.context.name) { cluster in
                 Section {
-                    switch cluster.state {
-                    case .connecting:
-                        HStack(spacing: 6) {
-                            ProgressView().controlSize(.mini)
-                            Text("Connecting…").foregroundStyle(.secondary)
-                        }
-                    case .failed(let message):
-                        Text(verbatim: message)
-                            .font(.caption)
-                            .foregroundStyle(StudioColor.failure)
-                            .lineLimit(5)
-                            .help(Text(verbatim: message))
-                    case .connected:
-                        Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
-                            .tag(KubeSelection(context: cluster.context.name, kind: KubeSelection.overview))
-                        ForEach(KubeKind.all) { kind in
-                            Label(LocalizedStringKey(kind.title), systemImage: kind.symbol)
-                                .tag(KubeSelection(context: cluster.context.name, kind: kind.id))
+                    if !folded.contains(cluster.context.name) {
+                        switch cluster.state {
+                        case .connecting:
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.mini)
+                                Text("Connecting…").foregroundStyle(.secondary)
+                            }
+                        case .failed(let message):
+                            Text(verbatim: message)
+                                .font(.caption)
+                                .foregroundStyle(StudioColor.failure)
+                                .lineLimit(5)
+                                .help(Text(verbatim: message))
+                        case .connected:
+                            Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
+                                .tag(KubeSelection(context: cluster.context.name, kind: KubeSelection.overview))
+                            ForEach(KubeKind.all) { kind in
+                                Label(LocalizedStringKey(kind.title), systemImage: kind.symbol)
+                                    .tag(KubeSelection(context: cluster.context.name, kind: kind.id))
+                            }
                         }
                     }
                 } header: {
-                    HStack {
-                        Image(systemName: "helm")
-                        Text(verbatim: cluster.context.name)
-                        if case .connected(let version) = cluster.state {
-                            Text(verbatim: version).foregroundStyle(.tertiary)
-                        }
-                        Spacer()
-                        Button {
-                            Task { await cluster.reconnect() }
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
-                        }
-                        .buttonStyle(.borderless)
-                        .help("Connect again")
-                        .accessibilityLabel("Connect again")
+                    // As a database connection's: a chevron that folds it, the name, its version in grey, Connect Again.
+                    ConnectionHeader(icon: "helm", name: cluster.context.name,
+                                     details: [{ if case .connected(let version) = cluster.state { version } else { nil } }()],
+                                     help: "Connect again",
+                                     isExpanded: Binding(get: { !folded.contains(cluster.context.name) },
+                                                         set: { if $0 { folded.remove(cluster.context.name) } else { folded.insert(cluster.context.name) } })) {
+                        Task { await cluster.reconnect() }
                     }
                 }
             }
@@ -482,7 +480,8 @@ struct KubernetesPage: View {
                 Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure)
             }
         }
-        .innerSidebar()
+        // Rows as close as the databases' and the code tree's.
+        .environment(\.sidebarRowSize, .small)
     }
 }
 
@@ -582,20 +581,10 @@ private struct KubeListPage: View {
         } else {
             VStack(spacing: 0) {
                 KubeTable(columns: state.columns.filter { !(cluster.namespace.isEmpty ? [] : ["namespace"]).contains($0.id) },
-                          all: state.columns, rows: state.shown, picked: $state.picked, order: $state.order, open: open)
-                if state.hasMore {
-                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                    HStack {
-                        Spacer()
-                        Button("Load more") {
-                            Task { if let client = cluster.client { await state.more(client, namespace: cluster.namespace, filter: cluster.namespaceFilter) } }
-                        }
-                        .disabled(state.isLoading)
-                    }
-                    .font(.system(size: 12))
-                    .controlSize(.small)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                          all: state.columns, rows: state.shown, picked: $state.picked, order: $state.order, open: open) {
+                    // The next page as the end comes into view, as a long list in Finder fills in.
+                    guard state.hasMore, !state.isLoading, let client = cluster.client else { return }
+                    Task { await state.more(client, namespace: cluster.namespace, filter: cluster.namespaceFilter) }
                 }
             }
         }
@@ -612,6 +601,8 @@ private struct KubeTable: View {
     @Binding var picked: String?
     @Binding var order: [KubeRowOrder]
     var open: ((KubeLink) -> Void)?
+    /// Called as the last row comes into view: the next page is read then, with no button to press.
+    var reachedEnd: (() -> Void)?
 
     var body: some View {
         Table(rows, selection: $picked, sortOrder: $order) {
@@ -620,6 +611,7 @@ private struct KubeTable: View {
                 TableColumn(LocalizedStringKey(column.title), sortUsing: KubeRowOrder(column: index)) { row in
                     KubeCellView(cell: row.cells[index], open: open)
                         .frame(maxWidth: .infinity, alignment: column.trailing ? .trailing : .leading)
+                        .onAppear { if column == columns.first, row.id == rows.last?.id { reachedEnd?() } }
                 }
                 .width(min: Self.width(column).min, ideal: Self.width(column).ideal)
             }

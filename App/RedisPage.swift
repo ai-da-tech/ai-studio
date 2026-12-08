@@ -244,9 +244,11 @@ struct RedisPage: View {
                     .font(.system(size: 12, design: .monospaced))
                     .tag(key.key)
                 }
+                // The next keys as the end comes into view, with no button to press.
                 if browser.hasMore {
-                    Button("Load more") { Task { await browser.more() } }
-                        .disabled(browser.isScanning)
+                    ProgressView().controlSize(.small)
+                        .frame(maxWidth: .infinity)
+                        .onAppear { if !browser.isScanning { Task { await browser.more() } } }
                 }
             }
             .listStyle(.plain)

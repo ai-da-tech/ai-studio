@@ -1,6 +1,5 @@
 import AgentKit
 import AppKit
-import CodeEditing
 import Databases
 import Kafka
 import MCPKit
@@ -316,10 +315,6 @@ struct DatabasesPage: View {
     let model: ProjectDatabases
     let mcp: ProjectMCP
     let editProject: () -> Void
-    /// The list of databases is the project's navigator, as the file tree is in Code: on the same side, as wide,
-    /// shown and hidden with the same button (⌥⌘0).
-    @AppStorage("ShowsProjectPanel") private var showsPanel = true
-    @AppStorage(EditorSettings.Key.filesOnRight) private var onRight = true
 
     var body: some View {
         // A MongoDB the page reaches itself isn't listed again through its MCP server.
@@ -329,7 +324,8 @@ struct DatabasesPage: View {
         if servers.isEmpty, reached.isEmpty {
             empty
         } else {
-            split(servers) {
+            // The connections are the project's navigator, placed as the file tree is in Code.
+            ProjectNavigatorSplit {
                 Group {
                     if case .mongo(let name, let database, let collection)? = model.selection, let browser = model.browser(name) {
                         MongoCollectionPage(browser: browser, state: browser.state(of: database, collection))
@@ -370,6 +366,10 @@ struct DatabasesPage: View {
                     }
                 }
                 .frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
+            } navigator: {
+                NavigatorPanel(title: "Connections (\(servers.count + reached.count))", symbol: "cylinder.split.1x2") {
+                    sidebar(servers)
+                }
             }
             // The Mongo jobs' sheet and messages hang on the page, so they show with the navigator hidden too.
             .sheet(item: Binding(get: { model.mongo.lazy.compactMap(\.job).first },
@@ -439,47 +439,6 @@ struct DatabasesPage: View {
         }
     }
 
-    /// The page and its navigator, placed and sized as Code places the file tree.
-    @ViewBuilder private func split(_ servers: [DatabaseServer], @ViewBuilder content: () -> some View) -> some View {
-        if !showsPanel {
-            content()
-        } else if onRight {
-            RememberedSplit(storageKey: "ProjectTreeFractionRight", minLeading: 560, minTrailing: 200, defaultFraction: 0.22) {
-                content()
-            } trailing: {
-                navigator(servers)
-            }
-        } else {
-            RememberedSplit(storageKey: "ProjectTreeFraction", minLeading: 200, minTrailing: 560, defaultFraction: 0.8) {
-                navigator(servers)
-            } trailing: {
-                content()
-            }
-        }
-    }
-
-    /// The databases as a navigator: a bar as the file tree's, then the list, on the file tree's ground.
-    private func navigator(_ servers: [DatabaseServer]) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Label {
-                    Text("Connections (\(servers.count + model.reachedByHelpers.count))")
-                } icon: {
-                    Image(systemName: "cylinder.split.1x2")
-                }
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                Spacer()
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            sidebar(servers)
-        }
-        .frame(maxHeight: .infinity)
-        .background(.quaternary.opacity(0.15))
-    }
-
     private func sidebar(_ servers: [DatabaseServer]) -> some View {
         List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
             ForEach(model.mongo, id: \.name) { browser in
@@ -547,8 +506,6 @@ struct DatabasesPage: View {
             }
             failures
         }
-        .listStyle(.sidebar)
-        .scrollContentBackground(.hidden)
         // Rows as close as a code tree's: many databases fit without scrolling.
         .environment(\.sidebarRowSize, .small)
         .onChange(of: model.selection) { _, item in

@@ -258,18 +258,16 @@ struct LocalModelsSettings: View {
                 }
             }
             if shown.count > resultLimit || nextPage != nil {
+                // More as the end comes into view, with no button to press.
                 HStack {
-                    Button(shown.count > resultLimit ? "Show More (\(shown.count - resultLimit))" : "Show More") {
-                        Task { await showMore() }
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(loadingMore)
-                    if loadingMore { ProgressView().controlSize(.small) }
+                    ProgressView().controlSize(.small)
                     Spacer()
                     Text("\(min(resultLimit, shown.count)) of \(shown.count)\(nextPage != nil ? "+" : "")")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
+                .onAppear { if !loadingMore { Task { await showMore() } } }
+                .id(resultLimit)
             } else if !shown.isEmpty, !searching {
                 Text("\(shown.count) models").font(.caption).foregroundStyle(.secondary)
             } else if shown.isEmpty, !searching, searchProblem == nil {

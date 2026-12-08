@@ -25281,6 +25281,26 @@
           }
         }
       }
+    },
+    "Clusters (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кластеры (%lld)"
+          }
+        }
+      }
+    },
+    "Choose a cluster and a kind in the panel.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите кластер и вид в панели."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

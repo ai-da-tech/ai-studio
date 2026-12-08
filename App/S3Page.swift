@@ -435,13 +435,18 @@ struct S3BucketPage: View {
     private var table: some View {
         // Folders stay first, whatever the order.
         let shown = state.shown.sorted(using: order)
-        return Table(shown.filter(\.isFolder) + shown.filter { !$0.isFolder }, selection: $state.picked, sortOrder: $order) {
+        let rows = shown.filter(\.isFolder) + shown.filter { !$0.isFolder }
+        return Table(rows, selection: $state.picked, sortOrder: $order) {
             TableColumn("Name", value: \.name) { entry in
                 Label {
                     Text(verbatim: entry.name)
                 } icon: {
                     Image(systemName: entry.isFolder ? "folder.fill" : "doc")
                         .foregroundStyle(entry.isFolder ? StudioColor.accent : .secondary)
+                }
+                // The next page as the end comes into view, with no button to press.
+                .onAppear {
+                    if entry.id == rows.last?.id, state.next != nil, !state.isLoading { Task { await state.more() } }
                 }
             }
             .width(min: 160, ideal: 320)
@@ -486,11 +491,7 @@ struct S3BucketPage: View {
     private var footer: some View {
         HStack {
             Text("\(state.entries.count) shown")
-            if state.next != nil {
-                Button("Load more") { Task { await state.more() } }
-                    .buttonStyle(.link)
-                    .disabled(state.isLoading)
-            }
+            if state.isLoading, !state.entries.isEmpty { ProgressView().controlSize(.mini) }
             Spacer()
         }
         .font(.caption)
