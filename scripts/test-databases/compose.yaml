@@ -1,4 +1,4 @@
-# Every database AI Studio's Databases page speaks, plus Kafka and RabbitMQ, with a little data in each, for trying
+# Every database AI Studio's Databases page speaks, plus Kafka, RabbitMQ and an S3, with a little data in each, for trying
 # the pages by hand. Ports sit away from the usual ones so they don't clash with anything of the user's.
 # Start: bash scripts/test-databases/up.sh   Stop: bash scripts/test-databases/up.sh down
 name: ai-studio-test-databases
@@ -65,3 +65,9 @@ services:
     image: rabbitmq:4-management
     environment: { RABBITMQ_DEFAULT_USER: studio, RABBITMQ_DEFAULT_PASS: studio }
     ports: ["15673:5672", "15674:15672"]
+
+  s3:
+    # An S3 for the S3 page: Adobe's S3Mock (MinIO no longer publishes images). It takes any key; up.sh fills it.
+    image: adobe/s3mock:latest
+    environment: { COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: "shop-assets,logs" }
+    ports: ["19090:9090"]

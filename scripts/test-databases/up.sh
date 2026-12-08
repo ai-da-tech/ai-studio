@@ -11,7 +11,7 @@ compose="$tools/$(cat "$tools/current" 2>/dev/null || true)/docker-compose"
 run() { if [ "$compose" = "docker compose" ]; then docker compose "$@"; else "$compose" "$@"; fi; }
 cd "$here"
 if [ "${1:-up}" = down ]; then run down -v; exit; fi
-run up -d --wait --wait-timeout 300 postgres mysql mariadb mongo redis clickhouse rabbitmq kafka || run up -d
+run up -d --wait --wait-timeout 300 postgres mysql mariadb mongo redis clickhouse rabbitmq kafka s3 || run up -d
 run up -d sqlserver
 
 echo "Filling Redis…"
@@ -37,6 +37,9 @@ run exec -T kafka bash -c '
   for t in orders events audit; do /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic $t --partitions 3 >/dev/null; done
   for i in $(seq 1 100); do echo "{\"id\":$i,\"status\":\"paid\",\"amount\":$((i * 7 % 300))}"; done | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic orders >/dev/null'
 
+echo "Filling S3…"
+bash "$here/seed/s3.sh" http://127.0.0.1:19090
+
 cat <<'TEXT'
 
 Ready (user studio, password studio unless said):
@@ -49,4 +52,5 @@ Ready (user studio, password studio unless said):
   SQL Server  localhost,11433  user sa  password Studio-Pass-1  (database shop)
   Kafka       localhost:19092 (topics orders, events, audit)
   RabbitMQ    amqp://studio:studio@localhost:15673, management http://localhost:15674
+  S3          http://localhost:19090 (S3Mock: any key; buckets shop-assets, logs)
 TEXT

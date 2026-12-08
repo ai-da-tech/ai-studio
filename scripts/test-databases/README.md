@@ -1,6 +1,6 @@
 # Test databases
 
-Every database the Databases page speaks, plus Kafka and RabbitMQ, each with a little data (a `shop` with customers,
+Every database the Databases page speaks, plus Kafka, RabbitMQ and an S3, each with a little data (a `shop` with customers,
 products and 5 000 orders; 200 000 events in ClickHouse; keys of every type in Redis; topics in Kafka), on AI Studio's
 own Docker engine when it runs, else on the current docker context.
 
@@ -21,5 +21,6 @@ RabbitMQ comes from the catalog: management URL `http://localhost:15674`, user a
 | Redis      | localhost:16379           | —                     |
 | Kafka      | localhost:19092           | —                     |
 | RabbitMQ   | amqp :15673, web :15674   | studio / studio       |
+| S3         | http://localhost:19090    | any key (S3Mock)      |
 
 SQL Server is Azure SQL Edge: SQL Server 2022 doesn't start under emulation on Apple silicon.
