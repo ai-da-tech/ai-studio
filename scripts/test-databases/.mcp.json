@@ -1,0 +1,112 @@
+{
+  "mcpServers": {
+    "test-postgres": {
+      "command": "ai-studio",
+      "args": [
+        "mcp",
+        "sql"
+      ],
+      "env": {
+        "POSTGRES_HOST": "localhost",
+        "POSTGRES_PORT": "15432",
+        "POSTGRES_DATABASE": "shop",
+        "POSTGRES_USER": "studio",
+        "POSTGRES_PASSWORD": "studio",
+        "POSTGRES_READ_ONLY": "true"
+      }
+    },
+    "test-mysql": {
+      "command": "ai-studio",
+      "args": [
+        "mcp",
+        "sql"
+      ],
+      "env": {
+        "MYSQL_HOST": "localhost",
+        "MYSQL_PORT": "13306",
+        "MYSQL_DATABASE": "shop",
+        "MYSQL_USER": "studio",
+        "MYSQL_PASSWORD": "studio",
+        "MYSQL_READ_ONLY": "true"
+      }
+    },
+    "test-mariadb": {
+      "command": "ai-studio",
+      "args": [
+        "mcp",
+        "sql"
+      ],
+      "env": {
+        "MYSQL_HOST": "localhost",
+        "MYSQL_PORT": "13307",
+        "MYSQL_DATABASE": "shop",
+        "MYSQL_USER": "studio",
+        "MYSQL_PASSWORD": "studio",
+        "MYSQL_READ_ONLY": "true"
+      }
+    },
+    "test-sqlserver": {
+      "command": "ai-studio",
+      "args": [
+        "mcp",
+        "sql"
+      ],
+      "env": {
+        "MSSQL_HOST": "localhost",
+        "MSSQL_PORT": "11433",
+        "MSSQL_DATABASE": "shop",
+        "MSSQL_USER": "sa",
+        "MSSQL_PASSWORD": "Studio-Pass-1",
+        "MSSQL_READ_ONLY": "true"
+      }
+    },
+    "test-clickhouse": {
+      "command": "ai-studio",
+      "args": [
+        "mcp",
+        "sql"
+      ],
+      "env": {
+        "CLICKHOUSE_HOST": "localhost",
+        "CLICKHOUSE_PORT": "18123",
+        "CLICKHOUSE_USER": "studio",
+        "CLICKHOUSE_PASSWORD": "studio",
+        "CLICKHOUSE_DATABASE": "shop",
+        "CLICKHOUSE_SECURE": "false"
+      }
+    },
+    "test-mongodb": {
+      "command": "ai-studio",
+      "args": [
+        "mcp",
+        "mongodb"
+      ],
+      "env": {
+        "MDB_MCP_CONNECTION_STRING": "mongodb://studio:studio@localhost:27018/?authSource=admin",
+        "MDB_MCP_READ_ONLY": "true"
+      }
+    },
+    "test-redis": {
+      "command": "ai-studio",
+      "args": [
+        "mcp",
+        "redis"
+      ],
+      "env": {
+        "REDIS_HOST": "127.0.0.1",
+        "REDIS_PORT": "16379",
+        "REDIS_READ_ONLY": "true"
+      }
+    },
+    "test-kafka": {
+      "command": "ai-studio",
+      "args": [
+        "mcp",
+        "kafka"
+      ],
+      "env": {
+        "BOOTSTRAP_SERVERS": "localhost:19092"
+      }
+    }
+  }
+}

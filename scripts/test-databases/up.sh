@@ -1,0 +1,52 @@
+#!/bin/bash
+# Starts the test databases on a Docker engine — AI Studio's own (Lima) when it runs, else the current docker
+# context — and fills those without an init folder (Redis, SQL Server, Kafka). `up.sh down` stops and removes them.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+own="$HOME/.ai-studio/lima/docker/sock/docker.sock"
+[ -S "$own" ] && export DOCKER_HOST="unix://$own"
+tools="$HOME/Library/Application Support/AI Studio/tools/docker-compose"
+compose="$tools/$(cat "$tools/current" 2>/dev/null || true)/docker-compose"
+[ -x "$compose" ] || compose="docker compose"
+run() { if [ "$compose" = "docker compose" ]; then docker compose "$@"; else "$compose" "$@"; fi; }
+cd "$here"
+if [ "${1:-up}" = down ]; then run down -v; exit; fi
+run up -d --wait --wait-timeout 300 postgres mysql mariadb mongo redis clickhouse rabbitmq kafka || run up -d
+run up -d sqlserver
+
+echo "Filling Redis…"
+run exec -T redis sh -c '
+  for i in $(seq 1 200); do echo "SET user:$i:name \"User $i\""; echo "HSET session:$i user $i ip 10.0.0.$((i % 250)) ttl 3600"; done
+  echo "RPUSH queue:emails a@example.com b@example.com c@example.com"
+  echo "SADD tags swift kotlin go rust"
+  echo "ZADD leaderboard 100 alice 85 bob 120 carol"
+  echo "XADD events * kind click page /home"
+  echo "SET counter 42"' | run exec -T redis redis-cli >/dev/null
+
+echo "Waiting for SQL Server…"
+for _ in $(seq 1 60); do
+  if docker run --rm --network ai-studio-test-databases_default mcr.microsoft.com/mssql-tools:latest \
+       /opt/mssql-tools/bin/sqlcmd -S sqlserver -U sa -P 'Studio-Pass-1' -Q "SELECT 1" >/dev/null 2>&1; then break; fi
+  sleep 3
+done
+docker run --rm --network ai-studio-test-databases_default -v "$here/seed:/seed:ro" mcr.microsoft.com/mssql-tools:latest \
+  /opt/mssql-tools/bin/sqlcmd -S sqlserver -U sa -P 'Studio-Pass-1' -i /seed/sqlserver.sql >/dev/null
+
+echo "Filling Kafka…"
+run exec -T kafka bash -c '
+  for t in orders events audit; do /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic $t --partitions 3 >/dev/null; done
+  for i in $(seq 1 100); do echo "{\"id\":$i,\"status\":\"paid\",\"amount\":$((i * 7 % 300))}"; done | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic orders >/dev/null'
+
+cat <<'TEXT'
+
+Ready (user studio, password studio unless said):
+  PostgreSQL  postgresql://studio:studio@localhost:15432/shop
+  MySQL       mysql://studio:studio@localhost:13306/shop
+  MariaDB     mysql://studio:studio@localhost:13307/shop
+  MongoDB     mongodb://studio:studio@localhost:27018/?authSource=admin
+  Redis       redis://localhost:16379
+  ClickHouse  http://studio:studio@localhost:18123 (database shop)
+  SQL Server  localhost,11433  user sa  password Studio-Pass-1  (database shop)
+  Kafka       localhost:19092 (topics orders, events, audit)
+  RabbitMQ    amqp://studio:studio@localhost:15673, management http://localhost:15674
+TEXT

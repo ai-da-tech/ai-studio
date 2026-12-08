@@ -1,0 +1,67 @@
+# Every database AI Studio's Databases page speaks, plus Kafka and RabbitMQ, with a little data in each, for trying
+# the pages by hand. Ports sit away from the usual ones so they don't clash with anything of the user's.
+# Start: bash scripts/test-databases/up.sh   Stop: bash scripts/test-databases/up.sh down
+name: ai-studio-test-databases
+
+services:
+  postgres:
+    image: postgres:17
+    environment: { POSTGRES_USER: studio, POSTGRES_PASSWORD: studio, POSTGRES_DB: shop }
+    ports: ["15432:5432"]
+    volumes: ["./seed/postgres.sql:/docker-entrypoint-initdb.d/seed.sql:ro"]
+
+  mysql:
+    image: mysql:8.4
+    environment: { MYSQL_ROOT_PASSWORD: studio, MYSQL_DATABASE: shop, MYSQL_USER: studio, MYSQL_PASSWORD: studio }
+    ports: ["13306:3306"]
+    volumes: ["./seed/mysql.sql:/docker-entrypoint-initdb.d/seed.sql:ro"]
+
+  mariadb:
+    image: mariadb:11
+    environment: { MARIADB_ROOT_PASSWORD: studio, MARIADB_DATABASE: shop, MARIADB_USER: studio, MARIADB_PASSWORD: studio }
+    ports: ["13307:3306"]
+    volumes: ["./seed/mariadb.sql:/docker-entrypoint-initdb.d/seed.sql:ro"]
+
+  mongo:
+    image: mongo:8
+    environment: { MONGO_INITDB_ROOT_USERNAME: studio, MONGO_INITDB_ROOT_PASSWORD: studio, MONGO_INITDB_DATABASE: shop }
+    ports: ["27018:27017"]
+    volumes: ["./seed/mongo.js:/docker-entrypoint-initdb.d/seed.js:ro"]
+
+  redis:
+    image: redis:7
+    ports: ["16379:6379"]
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.3
+    environment: { CLICKHOUSE_USER: studio, CLICKHOUSE_PASSWORD: studio, CLICKHOUSE_DB: shop }
+    ports: ["18123:8123", "19000:9000"]
+    volumes: ["./seed/clickhouse.sql:/docker-entrypoint-initdb.d/seed.sql:ro"]
+    ulimits: { nofile: { soft: 262144, hard: 262144 } }
+
+  sqlserver:
+    # SQL Server 2022 doesn't start under emulation on Apple silicon; Azure SQL Edge speaks the same TDS.
+    image: mcr.microsoft.com/azure-sql-edge:latest
+    environment: { ACCEPT_EULA: "1", MSSQL_SA_PASSWORD: "Studio-Pass-1" }
+    ports: ["11433:1433"]
+
+  kafka:
+    image: apache/kafka:4.1.0
+    ports: ["19092:19092"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,EXTERNAL://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment: { RABBITMQ_DEFAULT_USER: studio, RABBITMQ_DEFAULT_PASS: studio }
+    ports: ["15673:5672", "15674:15672"]
