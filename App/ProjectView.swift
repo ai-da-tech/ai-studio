@@ -567,6 +567,32 @@ struct ProjectView: View {
                 workspace.runs.showsPanel = true
                 workspace.debugger.start(name, runs: workspace.runs)
             }
+            // `-StudioSoak <rounds>`: each round opens a terminal that prints 50 000 lines and closes it, then debugs
+            // `-StudioSoakDebug <name>` to its end, for watching memory over a long session; "soaked" when done.
+            let soak = UserDefaults.standard.integer(forKey: "StudioSoak")
+            if soak > 0 {
+                Task {
+                    workspace.runs.showTerminal()
+                    for round in 1...soak {
+                        let terminal = workspace.runs.terminals.open(name: "soak \(round)", launch: ProcessLaunch(
+                            executable: "/bin/sh", arguments: ["-c", "seq 1 50000; sleep 1"], directory: folders.first))
+                        try? await Task.sleep(for: .seconds(4))
+                        workspace.runs.terminals.close(terminal)
+                        var debugged = "-"
+                        if let name = UserDefaults.standard.string(forKey: "StudioSoakDebug") {
+                            do {
+                                let run = try await workspace.debugger.launch(name, runs: workspace.runs)
+                                for _ in 0..<150 where run.isLive { try? await Task.sleep(for: .milliseconds(200)) }
+                                debugged = "\(run.state)"
+                            } catch {
+                                debugged = "failed: \(error.localizedDescription)"
+                            }
+                        }
+                        soakReport("round \(round): terminals \(workspace.runs.terminals.sessions.count), debug \(debugged)")
+                    }
+                    soakReport("soaked")
+                }
+            }
             #endif
         } catch {
             fileRoots = []
@@ -1117,6 +1143,15 @@ struct BottomPanelHandle: View {
             }
     }
 }
+
+#if DEBUG
+/// Appends a line to `-StudioSoakReport <file>`, if given.
+@MainActor func soakReport(_ line: String) {
+    guard let path = UserDefaults.standard.string(forKey: "StudioSoakReport") else { return }
+    let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+    try? (text + line + "\n").write(toFile: path, atomically: true, encoding: .utf8)
+}
+#endif
 
 /// Two panes side by side with a draggable divider; the trailing pane's share of the width is remembered.
 struct RememberedSplit<Leading: View, Trailing: View>: View {

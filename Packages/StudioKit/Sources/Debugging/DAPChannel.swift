@@ -9,7 +9,10 @@ public typealias DAPChannel = ByteChannel
 /// A TCP connection to an adapter listening on this Mac.
 public final class SocketChannel: ByteChannel {
     public let incoming: AsyncStream<Data>
+    /// Nothing comes on it — a socket has no stderr — but it ends with the connection, so whoever reads it
+    /// stops too: kept open, it held a finished debug session, its client and output, for good.
     public let diagnostics: AsyncStream<String>
+    private let diagnosticsSink: AsyncStream<String>.Continuation
     private let connection: NWConnection
 
     /// Connects, trying again for `patience` while nothing listens yet, as with an adapter that is starting.
@@ -31,7 +34,9 @@ public final class SocketChannel: ByteChannel {
         self.connection = connection
         let (incoming, sink) = AsyncStream.makeStream(of: Data.self)
         self.incoming = incoming
-        (diagnostics, _) = AsyncStream.makeStream(of: String.self)
+        let (diagnostics, diagnosticsSink) = AsyncStream.makeStream(of: String.self)
+        self.diagnostics = diagnostics
+        self.diagnosticsSink = diagnosticsSink
         let once = Mutex(false)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             connection.stateUpdateHandler = { state in
@@ -41,9 +46,9 @@ public final class SocketChannel: ByteChannel {
                 }
                 switch state {
                 case .ready: resume(.success(()))
-                case .failed(let error): resume(.failure(error)); sink.finish()
+                case .failed(let error): resume(.failure(error)); sink.finish(); diagnosticsSink.finish()
                 case .waiting(let error): resume(.failure(error)); connection.cancel()
-                case .cancelled: resume(.failure(DAPError("The connection was closed."))); sink.finish()
+                case .cancelled: resume(.failure(DAPError("The connection was closed."))); sink.finish(); diagnosticsSink.finish()
                 default: break
                 }
             }
@@ -52,7 +57,7 @@ public final class SocketChannel: ByteChannel {
         @Sendable func receive() {
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, complete, error in
                 if let data, !data.isEmpty { sink.yield(data) }
-                if complete || error != nil { sink.finish() } else { receive() }
+                if complete || error != nil { sink.finish(); diagnosticsSink.finish() } else { receive() }
             }
         }
         receive()
@@ -64,6 +69,7 @@ public final class SocketChannel: ByteChannel {
 
     public func close() {
         connection.cancel()
+        diagnosticsSink.finish()
     }
 }
 

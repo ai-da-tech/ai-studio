@@ -93,11 +93,13 @@ public actor DebugSession {
     /// The adapter's latest output, added to a launch error that says to look at the console.
     private var recentOutput = ""
 
-    /// Hands the adapter's requests to the session, made after the client that receives them.
+    /// Hands the adapter's requests to the session, made after the client that receives them. It holds the session
+    /// weakly: the session holds the client, which holds this, and a strong hold kept every finished session.
     private final class Reverse: Sendable {
-        let session = Mutex<DebugSession?>(nil)
+        struct Weak { weak var session: DebugSession? }
+        let session = Mutex(Weak())
         func handle(_ command: String, _ arguments: JSONValue) async -> JSONValue? {
-            guard let session = session.withLock({ $0 }) else { return nil }
+            guard let session = session.withLock({ $0.session }) else { return nil }
             return await session.reverse(command, arguments)
         }
     }
@@ -112,7 +114,7 @@ public actor DebugSession {
         root = DAPClient(channel: channel) { await reverse.handle($0, $1) }
         client = root
         (events, sink) = AsyncStream.makeStream(of: DAPEvent.self)
-        reverse.session.withLock { $0 = self }
+        reverse.session.withLock { $0.session = self }
     }
 
     /// Starts the adapter, launches or attaches, sets `breakpoints` (lines by file path on the host) and lets the
