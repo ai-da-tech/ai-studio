@@ -118,6 +118,25 @@ struct ToolsPage: View {
                 .padding(20)
             }
         }
+        #if DEBUG
+        // `-StudioToolsProject <name>` shows that project's tools, its MCP servers' among them, for checks.
+        .task {
+            guard let name = UserDefaults.standard.string(forKey: "StudioToolsProject") else { return }
+            for _ in 0..<40 where projects.projects.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
+            place = projects.projects.first { $0.name == name }?.id
+            // `-StudioMCPReport <file>` connects the project's MCP servers and writes how each did, with its tools.
+            guard let report = UserDefaults.standard.string(forKey: "StudioMCPReport"),
+                  let project = projects.projects.first(where: { $0.name == name }) else { return }
+            let mcp = workspaces.workspace(for: project).mcp
+            mcp.connectIfNeeded()
+            for _ in 0..<120 where mcp.statuses.values.contains(where: { if case .connecting = $0 { true } else { false } }) {
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            let lines = mcp.statuses.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }
+                + mcp.tools.map { "tool \($0.spec.name) [\($0.spec.risk)]" }
+            try? lines.joined(separator: "\n").write(toFile: report, atomically: true, encoding: .utf8)
+        }
+        #endif
     }
 
     private var note: some View {
