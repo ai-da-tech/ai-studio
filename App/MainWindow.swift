@@ -93,96 +93,41 @@ struct MainWindow: View {
     let automations: Automations
     let calls: CallRecorder
     @State private var selection: SidebarSelection = .section(.inbox)
-    @State private var showsSidebar = true
+    /// The sidebar shown or hidden, with the toolbar's own button or ⌃⌘S.
+    @State private var columns = NavigationSplitViewVisibility.all
     @State private var showsNewProject = false
     @State private var editedProject: Project?
     @State private var newTaskProject: Project?
     @State private var showsMCPCatalog = false
     @State private var showsPalette = false
-    /// The sidebar's width, dragged at its right edge and remembered.
-    @AppStorage("SidebarWidth") private var sidebarWidth = 300.0
-    @State private var dragStartWidth: Double?
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
 
-    /// A strip along the sidebar's right edge that widens or narrows it; a double click goes back to the usual width.
-    private var sidebarHandle: some View {
-        Color.clear
-            .frame(width: 8)
-            .contentShape(Rectangle())
-            .onHover { inside in
-                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
-            }
-            .gesture(
-                DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .onChanged { drag in
-                        let start = dragStartWidth ?? sidebarWidth
-                        dragStartWidth = start
-                        sidebarWidth = min(max(start + drag.translation.width, 220), 520)
-                    }
-                    .onEnded { _ in dragStartWidth = nil }
-            )
-            .onTapGesture(count: 2) { sidebarWidth = 300 }
-            .offset(x: 4)
-            .accessibilityLabel("Sidebar width")
-    }
-
     var body: some View {
-        HStack(spacing: 0) {
-            if showsSidebar {
-                Sidebar(
-                    selection: $selection,
-                    projects: projects,
-                    workspaces: workspaces,
-                    chats: chats,
-                    editProject: { editedProject = $0 },
-                    newTask: { newTaskProject = $0 }
-                )
-                    .frame(width: sidebarWidth)
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(alignment: .trailing) { sidebarHandle }
-                    .padding(Sidebar.panelInset)
-                    // The panel floats from the window's top edge and holds the window buttons, as macOS 26 sidebars do.
-                    .ignoresSafeArea(.container, edges: .top)
-                    .transition(.move(edge: .leading).combined(with: .opacity))
-            }
+        // The system's sidebar, as Xcode's: its glass, the window buttons above it, its own button in the toolbar
+        // and its edge dragged to widen it.
+        NavigationSplitView(columnVisibility: $columns) {
+            Sidebar(
+                selection: $selection,
+                projects: projects,
+                workspaces: workspaces,
+                chats: chats,
+                editProject: { editedProject = $0 },
+                newTask: { newTaskProject = $0 }
+            )
+            .navigationSplitViewColumnWidth(min: 220, ideal: 280, max: 520)
+        } detail: {
             detail
         }
-        // Outside the panel, so it goes the moment the panel starts to slide away and the toolbar's button
-        // takes its place — never both at once.
-        .background {
-            // The panel's right edge, from the window's left: its own padding and width.
-            TitlebarSidebarButton(visible: showsSidebar, trailingEdge: Sidebar.panelInset + sidebarWidth - 8) {
-                withAnimation(.snappy) { showsSidebar = false }
-            }
-        }
         .navigationTitle(title)
+        // Each page names itself, a project in the middle of the toolbar.
         .toolbar(removing: .title)
-        .toolbar {
-            // Always there, so the title bar keeps one height and macOS lines the button up with the window's own
-            // buttons and passes it the clicks there.
-            // With the sidebar shown its own button hides it, at the panel's edge in the title bar (`TitlebarSidebarButton`);
-            // the empty item keeps the toolbar, so the window's buttons stay where they are.
-            ToolbarItem(placement: .navigation) {
-                if showsSidebar {
-                    Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
-                } else {
-                    Button {
-                        withAnimation(.snappy) { showsSidebar = true }
-                    } label: {
-                        Label("Sidebar", systemImage: "sidebar.left")
-                    }
-                    .help("Show the sidebar (⌃⌘S)")
-                }
-            }
-            .sharedBackgroundVisibility(showsSidebar ? .hidden : .automatic)
-        }
         .frame(minWidth: 760, minHeight: 480)
         .background {
             Button("Open Command Palette") { showsPalette = true }
                 .keyboardShortcut("k")
                 .hidden()
-            Button("Show or Hide the Sidebar") { withAnimation(.snappy) { showsSidebar.toggle() } }
+            Button("Show or Hide the Sidebar") { withAnimation(.snappy) { columns = columns == .detailOnly ? .all : .detailOnly } }
                 .keyboardShortcut("s", modifiers: [.control, .command])
                 .hidden()
         }
@@ -198,7 +143,6 @@ struct MainWindow: View {
         .sheet(isPresented: $showsPalette) {
             CommandPalette(items: paletteItems) { showsPalette = false }
         }
-        .containerBackground(for: .window) { StudioBackdrop() }
         // The first run shows the components being installed; `-StudioComponents YES` shows them for screenshots.
         .task {
             let defaults = UserDefaults.standard
@@ -386,7 +330,7 @@ struct MainWindow: View {
     }
 }
 
-/// The floating glass sidebar: room for the window buttons, the wordmark, the sections, projects and what runs now.
+/// The window's sidebar: the sections, projects and what runs now.
 private struct Sidebar: View {
     @Binding var selection: SidebarSelection
     let projects: ProjectList
@@ -395,14 +339,9 @@ private struct Sidebar: View {
     let editProject: (Project) -> Void
     let newTask: (Project) -> Void
     @State private var collapsed: Set<Project.ID> = []
-    /// The gap between the window's top edge and the floating panel's.
-    static let panelInset: CGFloat = 8
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Room for the window's buttons and the toolbar's sidebar button above the wordmark.
-            Color.clear.frame(height: 46)
-            SidebarBrand()
             List(selection: listSelection) {
                 Section {
                     row(.inbox)
@@ -544,7 +483,7 @@ private struct ProjectTaskRows: View {
             if let origin = TaskOrigin(task, sources: workspace.project.taskSources) {
                 Spacer(minLength: 4)
                 // The number stays whole; the title is what gets shortened.
-                TaskOriginBadge(origin: origin)
+                TaskOriginBadge(origin: origin, compact: true)
                     .fixedSize()
             }
         }
@@ -683,131 +622,5 @@ private struct ActivityCard: View {
         .font(.caption)
         .padding(12)
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(StudioColor.hairline))
-    }
-}
-
-/// The product's name atop the sidebar: by day on a card of the ai-da sky, by night plain, as JetBrains' own.
-private struct SidebarBrand: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        let onSky = colorScheme == .light
-        HStack(spacing: 10) {
-            // The app's own icon, the ai-da brand's.
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 26, height: 26)
-                .accessibilityHidden(true)
-            // The product name, rounded like the letters of the ai-da mark.
-            Text(verbatim: "ai studio")
-                .font(.system(.title3, design: .rounded, weight: .semibold))
-                .foregroundStyle(onSky ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            Spacer()
-            Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                .font(.caption2)
-                .foregroundStyle(onSky ? AnyShapeStyle(.white.opacity(0.75)) : AnyShapeStyle(.tertiary))
-        }
-        .padding(.horizontal, onSky ? 12 : 16)
-        .padding(.vertical, onSky ? 11 : 0)
-        .background {
-            if onSky {
-                SkyGround().clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-        }
-        .padding(.horizontal, onSky ? 10 : 0)
-        .padding(.bottom, onSky ? 8 : 6)
-    }
-}
-
-/// The round glass button that hides the sidebar, as Photos has it: at the panel's right edge on the line of the
-/// window's own buttons. It lives in the title bar beside them, as the title bar takes the clicks there, and is centred
-/// on them wherever macOS puts them. Gone with the panel.
-private struct TitlebarSidebarButton: NSViewRepresentable {
-    /// Whether the panel shows; the button is there only then.
-    let visible: Bool
-    /// Where the button's right edge goes, from the window's left edge.
-    let trailingEdge: CGFloat
-    let action: () -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeNSView(context: Context) -> NSView {
-        let anchor = AnchorView()
-        let coordinator = context.coordinator
-        coordinator.action = action
-        coordinator.trailingEdge = trailingEdge
-        coordinator.visible = visible
-        anchor.joined = { [weak coordinator] window in
-            guard let coordinator, coordinator.visible else { return }
-            coordinator.install(in: window)
-        }
-        return anchor
-    }
-
-    func updateNSView(_ anchor: NSView, context: Context) {
-        let coordinator = context.coordinator
-        coordinator.action = action
-        coordinator.trailingEdge = trailingEdge
-        coordinator.visible = visible
-        if visible { coordinator.install(in: anchor.window) } else { coordinator.remove() }
-    }
-
-    static func dismantleNSView(_ anchor: NSView, coordinator: Coordinator) {
-        coordinator.remove()
-    }
-
-    /// Says when it is in a window.
-    final class AnchorView: NSView {
-        var joined: ((NSWindow?) -> Void)?
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            joined?(window)
-        }
-    }
-
-    @MainActor
-    final class Coordinator: NSObject {
-        var action: (() -> Void)?
-        var visible = true
-        var trailingEdge: CGFloat = 0 {
-            didSet { leading?.constant = trailingEdge - Self.size }
-        }
-        private var glass: NSGlassEffectView?
-        private var leading: NSLayoutConstraint?
-        static let size: CGFloat = 30
-
-        func install(in window: NSWindow?) {
-            guard let window, let close = window.standardWindowButton(.closeButton), let bar = close.superview else { return }
-            if let glass, glass.superview === bar { return }
-            remove()
-            let symbol = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: String(localized: "Hide the sidebar"))?
-                .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
-            let button = NSButton(image: symbol ?? NSImage(), target: self, action: #selector(press))
-            button.isBordered = false
-            button.contentTintColor = .labelColor
-            button.toolTip = String(localized: "Hide the sidebar (⌃⌘S)")
-            let glass = NSGlassEffectView()
-            glass.cornerRadius = Self.size / 2
-            glass.contentView = button
-            glass.translatesAutoresizingMaskIntoConstraints = false
-            bar.addSubview(glass)
-            let leading = glass.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: trailingEdge - Self.size)
-            NSLayoutConstraint.activate([
-                glass.widthAnchor.constraint(equalToConstant: Self.size),
-                glass.heightAnchor.constraint(equalToConstant: Self.size),
-                glass.centerYAnchor.constraint(equalTo: close.centerYAnchor),
-                leading,
-            ])
-            self.glass = glass
-            self.leading = leading
-        }
-
-        func remove() {
-            glass?.removeFromSuperview()
-            glass = nil
-            leading = nil
-        }
-
-        @objc private func press() { action?() }
     }
 }

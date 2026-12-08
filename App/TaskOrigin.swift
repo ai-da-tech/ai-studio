@@ -53,10 +53,12 @@ struct TaskOrigin {
 /// "Jira" — then `shine !7318`.
 struct TaskOriginBadge: View {
     let origin: TaskOrigin
+    /// Only the mark and the number, where a heading above already names the tracker, as the sidebar's groups do.
+    var compact = false
 
     var body: some View {
         HStack(spacing: 4) {
-            if !origin.tracker.isEmpty {
+            if !origin.tracker.isEmpty, !compact {
                 HStack(spacing: 3) {
                     Image(systemName: origin.symbol)
                     Text(verbatim: [origin.tracker, origin.kind].filter { !$0.isEmpty }.joined(separator: " "))
