@@ -24691,6 +24691,16 @@
           }
         }
       }
+    },
+    "Filters the folders opened so far; ⇧⌘O finds any file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищет в уже открытых папках; любой файл находит ⇧⌘O"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

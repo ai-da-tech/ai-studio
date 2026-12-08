@@ -31,6 +31,8 @@ struct FileTree: View {
     /// The file whose git history is shown.
     @State private var history: URL?
     @State private var annotated: URL?
+    /// What the filter at the bottom keeps: files and folders whose names hold it, in the folders read so far.
+    @State private var filter = ""
 
     /// Folders that are tools' output rather than the project's own files.
     static let skipped: Set<String> = [".git", ".DS_Store", "node_modules", ".build", "DerivedData", ".swiftpm", "build", "dist", "target", ".gradle", ".idea", "Pods", "__pycache__", ".venv"]
@@ -46,7 +48,29 @@ struct FileTree: View {
         VStack(spacing: 0) {
             if isMultiRoot { repositoryBar }
             list
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            filterField
         }
+    }
+
+    /// At the navigator's foot, as Xcode has it.
+    private var filterField: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "line.3.horizontal.decrease.circle")
+                .foregroundStyle(filter.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.tint))
+            TextField("Filter", text: $filter, prompt: Text("Filter"))
+                .textFieldStyle(.plain)
+            if !filter.isEmpty {
+                Button { filter = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityLabel("Clear")
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .help("Filters the folders opened so far; ⇧⌘O finds any file")
     }
 
     /// Which repositories show — all, or one alone — and closing them all.
@@ -244,8 +268,20 @@ struct FileTree: View {
     /// The visible rows: the root's entries and, under each open folder, its own.
     private var rows: [Row] {
         var result: [Row] = []
+        let wanted = filter.trimmingCharacters(in: .whitespaces).lowercased()
+        // Filtering: whatever was read matches, opened or not, with the folders down to it.
+        func matches(_ entry: FileEntry) -> Bool {
+            if entry.url.lastPathComponent.lowercased().contains(wanted) { return true }
+            return entry.isFolder && (children[entry.url] ?? []).contains(where: matches)
+        }
         func add(_ folder: URL, depth: Int) {
             for entry in children[folder] ?? [] {
+                if !wanted.isEmpty {
+                    guard matches(entry) else { continue }
+                    result.append(Row(entry: entry, depth: depth))
+                    if entry.isFolder { add(entry.url, depth: depth + 1) }
+                    continue
+                }
                 result.append(Row(entry: entry, depth: depth))
                 if entry.isFolder, expanded.contains(entry.url) { add(entry.url, depth: depth + 1) }
             }
