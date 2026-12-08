@@ -24,6 +24,17 @@ final class ProjectMCP {
     private var connecting: Task<Void, Never>?
     /// Where the servers' secrets are; their configs hold references to them.
     private let vault: any SecretVault
+    /// Servers with their secrets filled in, by name, for the config they were filled for. The pages ask for
+    /// connections on every redraw of the toolbar; the Keychain is read once per server, not each time.
+    @ObservationIgnored private var resolvedServers: [String: (config: MCPServerConfig, resolved: MCPServerConfig?)] = [:]
+
+    /// The server with its secrets, read from the Keychain the first time; nil when one is missing.
+    private func resolved(_ server: MCPServerConfig) -> MCPServerConfig? {
+        if let cached = resolvedServers[server.name], cached.config == server { return cached.resolved }
+        let resolved = try? MCPSecrets.resolve(server, from: vault)
+        resolvedServers[server.name] = (server, resolved)
+        return resolved
+    }
 
     init(servers: [MCPServerConfig], workingDirectory: URL?, vault: any SecretVault) {
         self.servers = servers
@@ -47,7 +58,10 @@ final class ProjectMCP {
         for server in servers {
             do {
                 // A server built into AI Studio runs this very executable, wherever the app now is.
-                ready.append(try MCPSecrets.resolve(server, from: vault).resolvingBuiltin(executable: Bundle.main.executablePath ?? ""))
+                // Read again here, so a secret changed in the Keychain is taken; the pages' copy follows.
+                let filled = try MCPSecrets.resolve(server, from: vault)
+                resolvedServers[server.name] = (server, filled)
+                ready.append(filled.resolvingBuiltin(executable: Bundle.main.executablePath ?? ""))
             } catch {
                 missing[server.name] = .failed(error.localizedDescription)
             }
@@ -94,7 +108,7 @@ final class ProjectMCP {
     func mongoConnections() -> [MongoConnection] {
         servers.compactMap { server in
             guard case .stdio(_, _, let env) = server.transport, env["MDB_MCP_CONNECTION_STRING"] != nil,
-                  let resolved = try? MCPSecrets.resolve(server, from: vault),
+                  let resolved = resolved(server),
                   case .stdio(_, _, let filled) = resolved.transport, let uri = filled["MDB_MCP_CONNECTION_STRING"], !uri.isEmpty
             else { return nil }
             return MongoConnection(name: server.name, uri: uri, readOnly: (filled["MDB_MCP_READ_ONLY"] ?? "").lowercased() == "true")
@@ -112,7 +126,7 @@ final class ProjectMCP {
     func helperConnections() -> [HelperConnection] {
         servers.compactMap { server in
             guard case .stdio(_, _, let env) = server.transport, SQLConnection.from(environment: env) != nil,
-                  let resolved = try? MCPSecrets.resolve(server, from: vault),
+                  let resolved = resolved(server),
                   case .stdio(_, _, let filled) = resolved.transport, let found = SQLConnection.from(environment: filled)
             else { return nil }
             return HelperConnection(name: server.name, connection: found.connection, readOnly: found.readOnly)
@@ -129,7 +143,7 @@ final class ProjectMCP {
     func storageConnections() -> [StorageConnection] {
         servers.compactMap { server in
             guard case .stdio(_, _, let env) = server.transport, S3Connection.from(environment: env) != nil,
-                  let resolved = try? MCPSecrets.resolve(server, from: vault),
+                  let resolved = resolved(server),
                   case .stdio(_, _, let filled) = resolved.transport, let found = S3Connection.from(environment: filled)
             else { return nil }
             return StorageConnection(name: server.name, connection: found.connection, readOnly: found.readOnly)
@@ -148,7 +162,7 @@ final class ProjectMCP {
             // The endpoints carry the password, so they're keychain references until resolved.
             guard case .stdio(_, let args, let env) = server.transport,
                   env["RABBITMQ_MANAGEMENT_ENDPOINT"] != nil || env["RABBITMQ_AMQP_ENDPOINT"] != nil,
-                  let resolved = try? MCPSecrets.resolve(server, from: vault),
+                  let resolved = resolved(server),
                   case .stdio(_, _, let filled) = resolved.transport, let found = RabbitConnection.from(environment: filled, arguments: args)
             else { return nil }
             return QueueConnection(name: server.name, connection: found.connection, readOnly: found.readOnly)
@@ -167,7 +181,7 @@ final class ProjectMCP {
         servers.compactMap { server in
             guard case .stdio(_, let args, let env) = server.transport,
                   env["BOOTSTRAP_SERVERS"] != nil || (args.contains("--config") && args.contains { $0.contains("mcp-confluent") }),
-                  let resolved = try? MCPSecrets.resolve(server, from: vault),
+                  let resolved = resolved(server),
                   case .stdio(_, _, let filled) = resolved.transport, let found = KafkaConnection.from(environment: filled, arguments: args)
             else { return nil }
             return StreamConnection(name: server.name, connection: found, allowsWrites: filled["KAFKA_ALLOW_WRITES"]?.lowercased() == "true")

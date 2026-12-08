@@ -240,8 +240,7 @@ struct MainWindow: View {
         .task {
             let defaults = UserDefaults.standard
             guard defaults.bool(forKey: "StudioEditProject") || defaults.string(forKey: "StudioSelectProject") != nil else { return }
-            // Late enough that the sidebar's list doesn't put its own first choice over it.
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(1))
             for _ in 0..<40 where projects.projects.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
             let wanted = defaults.string(forKey: "StudioDemoSSH") != nil ? projects.projects.first { $0.environment.kind == .ssh }
                 : defaults.string(forKey: "StudioAddProject") != nil ? projects.projects.last
