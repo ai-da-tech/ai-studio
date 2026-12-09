@@ -73,3 +73,52 @@ func aTestClustersReleasesAreRead() async throws {
     #expect(!releases.isEmpty)
     #expect(releases.allSatisfy { !$0.chart.isEmpty && $0.updated != nil && $0.revision > 0 })
 }
+
+@Test func storedChartsStayInTheirFolder() throws {
+    let chart = KubeHelmStoredChart(chart: JSONNode.parse("""
+    {"metadata": {"name": "demo", "version": "0.1.0", "apiVersion": "v2"}, "values": {"replicaCount": 1},
+     "templates": [{"name": "templates/a.yaml", "data": "a2luZDogQQ=="}, {"name": "../../evil", "data": "eA=="}, {"name": "/etc/evil", "data": "eA=="}],
+     "files": [{"name": "README.md", "data": "aGk="}]}
+    """)!)
+    #expect(chart.isUsable && chart.name == "demo" && chart.version == "0.1.0")
+    let folder = FileManager.default.temporaryDirectory.appending(path: "chart-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let root = try chart.write(into: folder)
+    #expect(try String(contentsOf: root.appending(path: "templates/a.yaml"), encoding: .utf8) == "kind: A")
+    #expect(try String(contentsOf: root.appending(path: "Chart.yaml"), encoding: .utf8).contains("name: demo"))
+    #expect(FileManager.default.fileExists(atPath: root.appending(path: "README.md").path(percentEncoded: false)))
+    #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "../evil").standardizedFileURL.path(percentEncoded: false)))
+    let withSubcharts = KubeHelmStoredChart(chart: JSONNode.parse(#"{"metadata": {"name": "a", "dependencies": [{"name": "b"}]}, "templates": [{"name": "t", "data": ""}]}"#)!)
+    #expect(!withSubcharts.isUsable)
+}
+
+/// helm upgrade from the chart a release keeps, on the test k3s (scripts/test-kubernetes, its release shop-web):
+/// `STUDIO_K3S_LIVE=1` with it up.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_K3S_LIVE"] != nil))
+func helmUpgradesWithNewValuesOnTheTestCluster() async throws {
+    let path = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".ai-studio/test-k3s/kubeconfig").path(percentEncoded: false)
+    let config = try await KubeConfig.load(path: path)
+    let client = try KubeClient(try #require(config.contexts.first { $0.name == "ai-studio-test" }))
+    let release = try #require(try await client.helmReleases(namespace: "shop").first { $0.name == "shop-web" })
+    let chart = try #require(try await client.helmStoredChart(release))
+    #expect(chart.isUsable)
+    let folder = FileManager.default.temporaryDirectory.appending(path: "helm-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let root = try chart.write(into: folder)
+    let values = folder.appending(path: "values.yaml")
+    let replicas = (release.values["replicaCount"]?.int ?? 1) == 1 ? 2 : 1
+    try Data("replicaCount: \(replicas)\n".utf8).write(to: values)
+
+    let output = try await KubeHelmCommand.run(KubeHelmCommand.upgrade(release, chart: root.path(percentEncoded: false), version: nil,
+                                                                      valuesFile: values.path(percentEncoded: false), dryRun: true),
+                                               context: "ai-studio-test", kubeconfig: path)
+    let manifest = try #require(KubeHelmCommand.manifest(ofJSON: output))
+    #expect(manifest.contains("replicas: \(replicas)"))
+    #expect(try await client.helmReleases(namespace: "shop").first { $0.name == "shop-web" }?.revision == release.revision)
+
+    _ = try await KubeHelmCommand.run(KubeHelmCommand.upgrade(release, chart: root.path(percentEncoded: false), version: nil,
+                                                             valuesFile: values.path(percentEncoded: false), dryRun: false),
+                                      context: "ai-studio-test", kubeconfig: path)
+    let upgraded = try #require(try await client.helmReleases(namespace: "shop").first { $0.name == "shop-web" })
+    #expect(upgraded.revision == release.revision + 1 && upgraded.values["replicaCount"]?.int == replicas)
+}

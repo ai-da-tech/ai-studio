@@ -229,3 +229,68 @@ public enum KubeYAMLWriter {
         return !text.unicodeScalars.contains { $0.value < 0x20 }
     }
 }
+
+/// The chart a release keeps in its Secret, written out as a chart folder for `helm upgrade`: the same chart
+/// version with new values, no repository needed. Subcharts aren't kept there, so a chart with dependencies can't be.
+public struct KubeHelmStoredChart: Sendable {
+    public let chart: JSONNode
+
+    public var name: String { chart.at("metadata", "name")?.string ?? "chart" }
+    public var version: String { chart.at("metadata", "version")?.string ?? "" }
+
+    /// Whether helm can upgrade from it: it has templates and needs no subcharts.
+    public var isUsable: Bool {
+        !(chart["templates"]?.items.isEmpty ?? true) && (chart.at("metadata", "dependencies")?.items.isEmpty ?? true)
+    }
+
+    /// Writes the chart under `folder` (Chart.yaml, values.yaml, the schema, its templates and files) and returns
+    /// the chart's own folder. A file whose name would leave the folder is left out.
+    public func write(into folder: URL) throws -> URL {
+        let root = folder.appending(path: name, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(KubeYAMLWriter.yaml(chart["metadata"] ?? .object([])).utf8).write(to: root.appending(path: "Chart.yaml"))
+        try Data(KubeYAMLWriter.yaml(chart["values"] ?? .object([])).utf8).write(to: root.appending(path: "values.yaml"))
+        if let schema = chart["schema"]?.string, let data = Data(base64Encoded: schema) {
+            try data.write(to: root.appending(path: "values.schema.json"))
+        }
+        let base = root.standardizedFileURL.path(percentEncoded: false)
+        for file in (chart["templates"]?.items ?? []) + (chart["files"]?.items ?? []) {
+            guard let name = file["name"]?.string, !name.hasPrefix("/"), !name.split(separator: "/").contains("..") else { continue }
+            let target = root.appending(path: name).standardizedFileURL
+            guard target.path(percentEncoded: false).hasPrefix(base.hasSuffix("/") ? base : base + "/") else { continue }
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try (Data(base64Encoded: file["data"]?.string ?? "") ?? Data()).write(to: target)
+        }
+        return root
+    }
+}
+
+extension KubeClient {
+    /// The chart a release's revision keeps, from its Secret.
+    public func helmStoredChart(_ release: KubeHelmRelease) async throws -> KubeHelmStoredChart? {
+        let secret = try await get(KubeKind.secrets.path(of: "sh.helm.release.v1.\(release.name).v\(release.revision)", namespace: release.namespace), query: [:])
+        guard let stored = secret.at("data", "release")?.string, let outer = Data(base64Encoded: stored), let inner = Data(base64Encoded: outer),
+              let decoded = JSONNode.parse(String(decoding: KubeHelmRelease.gunzip(inner) ?? inner, as: UTF8.self)),
+              let chart = decoded["chart"] else { return nil }
+        return KubeHelmStoredChart(chart: chart)
+    }
+}
+
+extension KubeHelmCommand {
+    /// `helm upgrade` of a release to `chart` (a folder, repo/chart or oci://…) with the values in `valuesFile`,
+    /// which replace those given before. `dryRun` asks the server and keeps nothing, the release as JSON, Secrets hidden.
+    public static func upgrade(_ release: KubeHelmRelease, chart: String, version: String?, valuesFile: String, dryRun: Bool) -> [String] {
+        var arguments = ["upgrade", release.name, chart]
+        if let version, !version.isEmpty { arguments += ["--version", version] }
+        arguments += ["--namespace", release.namespace, "--values", valuesFile]
+        arguments += dryRun ? ["--dry-run=server", "--hide-secret", "--output", "json"] : ["--wait", "--timeout", "5m"]
+        return arguments
+    }
+
+    /// The manifest of a release helm printed as JSON, as a dry run gives it.
+    public static func manifest(ofJSON text: String) -> String? {
+        // helm may print warnings before the JSON.
+        guard let start = text.firstIndex(of: "{"), let release = JSONNode.parse(String(text[start...])) else { return nil }
+        return release["manifest"]?.string
+    }
+}

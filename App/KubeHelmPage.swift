@@ -137,12 +137,18 @@ struct KubeHelmPage: View {
                                        description: Text("Helm keeps its releases in Secrets labelled owner=helm; there are none here."))
             } else {
                 Table(state.shown.sorted(using: sortOrder), selection: $state.picked, sortOrder: $sortOrder) {
-                    TableColumn("Name", value: \.name) { Text(verbatim: $0.name) }
+                    TableColumn("Name", value: \.name) { Text(verbatim: $0.name).help($0.name) }
+                        .width(min: 100, ideal: 160)
                     TableColumn("Namespace", value: \.namespace) { Text(verbatim: $0.namespace).foregroundStyle(.secondary) }
+                        .width(min: 70, ideal: 100)
                     TableColumn("Chart", value: \.chart) { Text(verbatim: $0.chart) }
+                        .width(min: 60, ideal: 90)
                     TableColumn("Version", value: \.chartVersion) { Text(verbatim: $0.chartVersion).foregroundStyle(.secondary) }
+                        .width(min: 50, ideal: 70)
                     TableColumn("App Version", value: \.appVersion) { Text(verbatim: $0.appVersion).foregroundStyle(.secondary) }
+                        .width(min: 50, ideal: 80)
                     TableColumn("Revision", value: \.revision) { Text(verbatim: "\($0.revision)").monospacedDigit() }
+                        .width(min: 40, ideal: 60)
                         .width(min: 50, ideal: 60)
                     TableColumn("Status", value: \.status) { KubeHelmStatus(status: $0.status) }
                     TableColumn("Updated", value: \.updatedSort) { release in
@@ -176,6 +182,7 @@ private struct KubeHelmReleaseView: View {
     let client: KubeClient
     let editProject: () -> Void
     @State private var asked: Asked?
+    @State private var upgrading = false
     @State private var working: String?
     @State private var problem: String?
 
@@ -195,6 +202,8 @@ private struct KubeHelmReleaseView: View {
                     Text(verbatim: working).foregroundStyle(.secondary).font(.callout)
                 }
                 Menu {
+                    Button("Edit Values and Upgrade…") { upgrading = true }
+                        .disabled(!cluster.allowsChanges)
                     Button("Uninstall…", role: .destructive) { asked = .uninstall }
                         .disabled(!cluster.allowsChanges)
                     if !cluster.allowsChanges {
@@ -212,9 +221,15 @@ private struct KubeHelmReleaseView: View {
             .padding(.horizontal, 12)
             .padding(.top, 8)
             HStack(spacing: 8) {
-                Text(verbatim: "\(release.chart) \(release.chartVersion) · \(release.appVersion)")
-                    .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(verbatim: release.appVersion.isEmpty ? "\(release.chart) \(release.chartVersion)" : "\(release.chart) \(release.chartVersion) · app \(release.appVersion)")
+                    .foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                    .help("\(release.chart) \(release.chartVersion), app \(release.appVersion)")
                 Spacer()
+            }
+            .font(.callout)
+            .padding(.horizontal, 12)
+            .padding(.top, 2)
+            HStack {
                 Picker("Show", selection: $state.tab) {
                     Text("Values").tag(KubeHelmState.Tab.values)
                     Text("Manifest").tag(KubeHelmState.Tab.manifest)
@@ -225,10 +240,10 @@ private struct KubeHelmReleaseView: View {
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()
+                Spacer()
             }
-            .font(.callout)
             .padding(.horizontal, 12)
-            .padding(.top, 4)
+            .padding(.top, 6)
             .padding(.bottom, 8)
             if let problem {
                 Label { Text(verbatim: problem).textSelection(.enabled).lineLimit(4) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
@@ -257,6 +272,10 @@ private struct KubeHelmReleaseView: View {
                         } label: { Image(systemName: "doc.on.doc") }
                         .buttonStyle(.borderless)
                         .help("Copy the values")
+                        if cluster.allowsChanges {
+                            Button("Edit…") { upgrading = true }
+                                .help("Edit the values given and upgrade the release with helm")
+                        }
                     }
                     .controlSize(.small)
                     .padding(.horizontal, 12)
@@ -275,7 +294,18 @@ private struct KubeHelmReleaseView: View {
                 history
             }
         }
-        .task(id: "\(release.id)|\(release.revision)") { await state.loadHistory(client) }
+        .task(id: "\(release.id)|\(release.revision)") {
+            await state.loadHistory(client)
+            #if DEBUG
+            if cluster.allowsChanges, UserDefaults.standard.string(forKey: "StudioKubeHelmUpgrade") != nil { upgrading = true }
+            #endif
+        }
+        .sheet(isPresented: $upgrading) {
+            KubeHelmUpgradeSheet(cluster: cluster, release: release, client: client, close: { upgrading = false }) {
+                await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter)
+                await state.loadHistory(client)
+            }
+        }
         .confirmationDialog(title, isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), presenting: asked) { asked in
             switch asked {
             case .rollback: Button("Roll Back") { Task { await run(asked) } }

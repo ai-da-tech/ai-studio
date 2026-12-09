@@ -49,6 +49,11 @@ public struct KubeManifest: Sendable {
         self.documents = documents
     }
 
+    /// A manifest without its Secrets, as a dry run with `--hide-secret` prints it: what Helm's review compares.
+    public static func withoutSecrets(_ text: String) -> String {
+        split(text).filter { fields($0).kind != "Secret" }.joined(separator: "---\n")
+    }
+
     /// The documents, apart by `---` lines; those with nothing but comments left out.
     static func split(_ text: String) -> [String] {
         var parts: [[Substring]] = [[]]

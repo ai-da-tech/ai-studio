@@ -28611,6 +28611,146 @@
           }
         }
       }
+    },
+    "Edit Values and Upgrade…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить values и обновить…"
+          }
+        }
+      }
+    },
+    "Edit the values given and upgrade the release with helm": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить заданные values и обновить релиз через helm"
+          }
+        }
+      }
+    },
+    "Upgrade %@ in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить %@ в %@"
+          }
+        }
+      }
+    },
+    "Kept in the release: %@ %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранённый в релизе: %@ %@"
+          }
+        }
+      }
+    },
+    "From a repository or registry": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из репозитория или реестра"
+          }
+        }
+      }
+    },
+    "repo/chart, oci://… or a folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "repo/chart, oci://… или папка"
+          }
+        }
+      }
+    },
+    "the newest": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "новейшая"
+          }
+        }
+      }
+    },
+    "The manifest stays as it is.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Манифест не изменится."
+          }
+        }
+      }
+    },
+    "These values replace those given before; the chart's own stay under them. Secrets are left out of the review.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эти values заменят заданные раньше; values чарта остаются под ними. Секреты в сравнение не попадают."
+          }
+        }
+      }
+    },
+    "Upgrade": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить"
+          }
+        }
+      }
+    },
+    "Asking the cluster…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашиваю кластер…"
+          }
+        }
+      }
+    },
+    "Upgrading, waiting for the release to be ready…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновляю, жду готовности релиза…"
+          }
+        }
+      }
+    },
+    "helm didn't print the release it would make.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "helm не вывел релиз, который получился бы."
+          }
+        }
+      }
+    },
+    "%@ %@, app %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@, приложение %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

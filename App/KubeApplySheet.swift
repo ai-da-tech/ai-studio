@@ -135,27 +135,30 @@ struct KubeApplySheet: View {
 
     /// Each object: new, changed with its diff, or unchanged.
     private func reviewList(_ objects: [KubeApplied]) -> some View {
-        ScrollView([.vertical, .horizontal]) {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(objects) { object in
-                    let lines = KubeYAML.diff(object.before ?? "", object.after)
-                    HStack(spacing: 8) {
-                        Text(verbatim: object.document.kind).font(.callout.weight(.semibold))
-                        Text(verbatim: object.document.name)
-                        if let namespace = object.namespace { Text(verbatim: namespace).foregroundStyle(.secondary) }
-                        badge(object.before == nil ? "New" : lines.isEmpty ? "Unchanged" : "Changed",
-                              tint: object.before == nil ? StudioColor.success : lines.isEmpty ? .secondary : .orange)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.top, 10)
-                    .padding(.bottom, 4)
-                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                        DiffRow(line: DiffLine(kind: line.kind.applyDiffKind, text: line.kind == .gap ? "⋯" : line.text,
-                                               oldNumber: line.old, newNumber: line.new), runs: nil)
+        GeometryReader { geometry in
+            ScrollView([.vertical, .horizontal]) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(objects) { object in
+                        let lines = KubeYAML.diff(object.before ?? "", object.after)
+                        HStack(spacing: 8) {
+                            Text(verbatim: object.document.kind).font(.callout.weight(.semibold))
+                            Text(verbatim: object.document.name)
+                            if let namespace = object.namespace { Text(verbatim: namespace).foregroundStyle(.secondary) }
+                            badge(object.before == nil ? "New" : lines.isEmpty ? "Unchanged" : "Changed",
+                                  tint: object.before == nil ? StudioColor.success : lines.isEmpty ? .secondary : .orange)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.top, 10)
+                        .padding(.bottom, 4)
+                        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                            DiffRow(line: DiffLine(kind: line.kind.diffKind, text: line.kind == .gap ? "⋯" : line.text,
+                                                   oldNumber: line.old, newNumber: line.new), runs: nil)
+                        }
                     }
                 }
+                .padding(.bottom, 8)
+                .frame(minWidth: geometry.size.width, alignment: .leading)
             }
-            .padding(.bottom, 8)
         }
     }
 
@@ -212,17 +215,6 @@ struct KubeApplySheet: View {
         } catch {
             review = nil
             problem = error.localizedDescription
-        }
-    }
-}
-
-private extension KubeYAML.Line.Kind {
-    var applyDiffKind: DiffLine.Kind {
-        switch self {
-        case .same: .context
-        case .added: .added
-        case .removed: .removed
-        case .gap: .hunk
         }
     }
 }

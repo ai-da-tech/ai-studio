@@ -60,7 +60,9 @@
   редактором, Review Changes — server-side apply с dryRun, у каждого объекта New/Changed/Unchanged и diff; Apply — как
   kubectl apply --server-side, field manager ai-studio; Secret точками; проверено на k3s), Cluster Doctor (сделан: «Doctor» в навигаторе — 14 проверок только чтением,
   как в плагине; на lime-k2-test нашёл отставание версии, падающий под, 226 контейнеров без requests, PDB, 87
-  предупреждений), Helm install/upgrade с values, топология, локальные/облачные кластеры, k3s по SSH, помощники секретов.
+  предупреждений), Helm install/upgrade с values (upgrade сделан: Edit Values and Upgrade… / «Edit…» у values — лист с заданными values,
+  чарт из релиза или из репозитория/OCI с версией, Review Changes = helm upgrade --dry-run=server, diff манифеста без
+  секретов; Upgrade ждёт готовности; проверено на k3s. Install из Artifact Hub — следующий), топология, локальные/облачные кластеры, k3s по SSH, помощники секретов.
 - **Запрос пользователя 2026-12-08 (в работе):** доделать Kubernetes, Mongo и остальные базы.
   - Mongo (сделано, 3abec57): индексы, схема, валидация «сделаны плохо» — довести до уровня расширения mongo-compass (тип, размер,
     использование с датой, статус индекса; схема таблицей со сводкой; валидация с пустым состоянием и правилами по полям);

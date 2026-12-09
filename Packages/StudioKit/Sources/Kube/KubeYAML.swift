@@ -49,8 +49,12 @@ public enum KubeYAML {
     /// The lines that differ between `old` and `new`, with `context` lines around each change and a gap line for
     /// what's left out; empty when they're the same.
     public static func diff(_ old: String, _ new: String, context: Int = 3) -> [Line] {
-        let before = old.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        let after = new.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        // A text's last line break ends its last line, not a line of its own; an empty text has no lines.
+        let split = { (text: String) in
+            (text.hasSuffix("\n") ? String(text.dropLast()) : text).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        }
+        let before = old.isEmpty ? [] : split(old)
+        let after = new.isEmpty ? [] : split(new)
         let difference = after.difference(from: before)
         var removed = Set<Int>(), inserted = Set<Int>()
         for change in difference {

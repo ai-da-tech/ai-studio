@@ -46,7 +46,7 @@ struct KubeYAMLView: View {
             if loading {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let review {
-                diff(review)
+                KubeDiffList(lines: review)
             } else if editing {
                 CodeEditorView(text: $draft, url: url)
             } else {
@@ -121,18 +121,6 @@ struct KubeYAMLView: View {
         .disabled(loading)
     }
 
-    private func diff(_ lines: [KubeYAML.Line]) -> some View {
-        ScrollView([.vertical, .horizontal]) {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    DiffRow(line: DiffLine(kind: line.kind.diffKind, text: line.kind == .gap ? "⋯" : line.text,
-                                           oldNumber: line.old, newNumber: line.new), runs: nil)
-                }
-            }
-            .padding(.vertical, 6)
-        }
-    }
-
     private func load() async {
         loading = text.isEmpty
         do {
@@ -187,7 +175,28 @@ struct KubeYAMLView: View {
     }
 }
 
-private extension KubeYAML.Line.Kind {
+
+/// A diff of two YAML texts, as Review Changes shows it: each line's stripe across the whole pane, however wide.
+struct KubeDiffList: View {
+    let lines: [KubeYAML.Line]
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView([.vertical, .horizontal]) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        DiffRow(line: DiffLine(kind: line.kind.diffKind, text: line.kind == .gap ? "⋯" : line.text,
+                                               oldNumber: line.old, newNumber: line.new), runs: nil)
+                    }
+                }
+                .padding(.vertical, 6)
+                .frame(minWidth: geometry.size.width, alignment: .leading)
+            }
+        }
+    }
+}
+
+extension KubeYAML.Line.Kind {
     var diffKind: DiffLine.Kind {
         switch self {
         case .same: .context
