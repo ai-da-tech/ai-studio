@@ -37791,6 +37791,826 @@
           }
         }
       }
+    },
+    "Add Field": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить поле"
+          }
+        }
+      }
+    },
+    "Check-and-set": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check-and-set"
+          }
+        }
+      }
+    },
+    "Copy — the clipboard is cleared in a minute": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать — буфер обмена очистится через минуту"
+          }
+        }
+      }
+    },
+    "Delete All Versions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить все версии"
+          }
+        }
+      }
+    },
+    "Delete All…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить всё…"
+          }
+        }
+      }
+    },
+    "Destroy Version %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уничтожить версию %lld"
+          }
+        }
+      }
+    },
+    "Destroy…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уничтожить…"
+          }
+        }
+      }
+    },
+    "Doesn't expire": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бессрочный"
+          }
+        }
+      }
+    },
+    "Edit %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить %@"
+          }
+        }
+      }
+    },
+    "Every version and the metadata of %@ are removed for good. Kubernetes secrets synced from it stop updating.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все версии и метаданные %@ удаляются навсегда. Секреты Kubernetes, синхронизируемые из него, перестанут обновляться."
+          }
+        }
+      }
+    },
+    "Expires %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Истекает %@"
+          }
+        }
+      }
+    },
+    "Finish signing in in the browser. AI Studio waits for its answer on localhost:8250.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершите вход в браузере. AI Studio ждёт его ответа на localhost:8250."
+          }
+        }
+      }
+    },
+    "Generate a random value": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сгенерировать случайное значение"
+          }
+        }
+      }
+    },
+    "Hides the version's values; Undelete brings them back.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрывает значения версии; «Восстановить» вернёт их."
+          }
+        }
+      }
+    },
+    "Metadata": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Метаданные"
+          }
+        }
+      }
+    },
+    "New Secret": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый секрет"
+          }
+        }
+      }
+    },
+    "New Secret…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый секрет…"
+          }
+        }
+      }
+    },
+    "No secrets engines": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет хранилищ секретов"
+          }
+        }
+      }
+    },
+    "No secrets here yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Секретов здесь пока нет."
+          }
+        }
+      }
+    },
+    "Pick a secrets engine on the left.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите хранилище секретов слева."
+          }
+        }
+      }
+    },
+    "Policies: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Политики: %@"
+          }
+        }
+      }
+    },
+    "Remove the field": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить поле"
+          }
+        }
+      }
+    },
+    "Renew": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продлить"
+          }
+        }
+      }
+    },
+    "Save Version": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить версию"
+          }
+        }
+      }
+    },
+    "Sign In": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти"
+          }
+        }
+      }
+    },
+    "Sign In…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти…"
+          }
+        }
+      }
+    },
+    "Signing In…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход…"
+          }
+        }
+      }
+    },
+    "The project's Vault server doesn't allow writes (VAULT_ALLOW_WRITES), so this page doesn't write either.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер Vault проекта не разрешает запись (VAULT_ALLOW_WRITES), поэтому эта страница тоже не пишет."
+          }
+        }
+      }
+    },
+    "The server's settings name no OIDC role: set VAULT_OIDC_ROLE.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В настройках сервера не указана роль OIDC: задайте VAULT_OIDC_ROLE."
+          }
+        }
+      }
+    },
+    "The token comes from the server's settings (VAULT_TOKEN).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен взят из настроек сервера (VAULT_TOKEN)."
+          }
+        }
+      }
+    },
+    "The token may not see any KV mount.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токену не видно ни одного KV-хранилища."
+          }
+        }
+      }
+    },
+    "The version's values are removed from Vault for good; it can't be undeleted.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Значения версии удаляются из Vault навсегда; восстановить её будет нельзя."
+          }
+        }
+      }
+    },
+    "Undelete": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановить"
+          }
+        }
+      }
+    },
+    "Versions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версии"
+          }
+        }
+      }
+    },
+    "Versions kept": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранится версий"
+          }
+        }
+      }
+    },
+    "Writes this version's values as a new version.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записывает значения этой версии как новую версию."
+          }
+        }
+      }
+    },
+    "%lld characters": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld символов"
+          }
+        }
+      }
+    },
+    "current": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "текущая"
+          }
+        }
+      }
+    },
+    "deleted %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "удалена %@"
+          }
+        }
+      }
+    },
+    "destroyed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "уничтожена"
+          }
+        }
+      }
+    },
+    "key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ключ"
+          }
+        }
+      }
+    },
+    "value": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "значение"
+          }
+        }
+      }
+    },
+    "v%lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v%lld"
+          }
+        }
+      }
+    },
+    "v%lld, current": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v%lld, текущая"
+          }
+        }
+      }
+    },
+    "Sign In to Vault": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход в Vault"
+          }
+        }
+      }
+    },
+    "A token for %@. It is kept in the Keychain, and the project's Vault MCP server uses it too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен для %@. Он хранится в Связке ключей, и MCP-сервер Vault проекта тоже им пользуется."
+          }
+        }
+      }
+    },
+    "The token may not read this secret's values.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токену нельзя читать значения этого секрета."
+          }
+        }
+      }
+    },
+    "This version was destroyed: its values are gone for good.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта версия уничтожена: её значений больше нет."
+          }
+        }
+      }
+    },
+    "This version is deleted. Undelete brings its values back.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта версия удалена. «Восстановить» вернёт её значения."
+          }
+        }
+      }
+    },
+    "Version %lld has no values to bring back.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У версии %lld нет значений, которые можно вернуть."
+          }
+        }
+      }
+    },
+    "Signing in opens the provider's page in the browser, as vault login -method=oidc does (%@, role %@). The token is kept in the Keychain; the agents' Vault server uses it too, and never tells them values.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход открывает страницу провайдера в браузере, как vault login -method=oidc (%@, роль %@). Токен хранится в Связке ключей; сервер Vault для агентов тоже им пользуется и никогда не сообщает им значения."
+          }
+        }
+      }
+    },
+    "Signing in takes a Vault token. It is kept in the Keychain; the agents' Vault server uses it too, and never tells them values.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для входа нужен токен Vault. Он хранится в Связке ключей; сервер Vault для агентов тоже им пользуется и никогда не сообщает им значения."
+          }
+        }
+      }
+    },
+    "Destroy version %lld of “%@”?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уничтожить версию %lld секрета «%@»?"
+          }
+        }
+      }
+    },
+    "Delete “%@” with all its versions?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить «%@» со всеми версиями?"
+          }
+        }
+      }
+    },
+    "The token may not write this secret.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токену нельзя записывать этот секрет."
+          }
+        }
+      }
+    },
+    "An old version is shown: edit the current one, or roll back to this.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показана старая версия: измените текущую или откатитесь к этой."
+          }
+        }
+      }
+    },
+    "The current version has no values: undelete it or roll back.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У текущей версии нет значений: восстановите её или откатитесь."
+          }
+        }
+      }
+    },
+    "Edit… — saves a new version": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить… — сохраняет новую версию"
+          }
+        }
+      }
+    },
+    "the mount's setting": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "как задано для хранилища"
+          }
+        }
+      }
+    },
+    "not required": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не обязателен"
+          }
+        }
+      }
+    },
+    "The secret needs a path.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите путь секрета."
+          }
+        }
+      }
+    },
+    "A secret is already there: edit it instead.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Там уже есть секрет: лучше измените его."
+          }
+        }
+      }
+    },
+    "Nothing changed yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока ничего не изменено."
+          }
+        }
+      }
+    },
+    "Every field needs a key.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У каждого поля должен быть ключ."
+          }
+        }
+      }
+    },
+    "Two fields have the same key.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У двух полей одинаковый ключ."
+          }
+        }
+      }
+    },
+    "%@ isn't JSON any more.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ больше не JSON."
+          }
+        }
+      }
+    },
+    "The secret changed since it was opened: close, read it again and edit the newest version.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Секрет изменился, пока был открыт: закройте, перечитайте и измените новую версию."
+          }
+        }
+      }
+    },
+    "Vault doesn't know the token: it expired or was revoked.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault не знает этот токен: он истёк или отозван."
+          }
+        }
+      }
+    },
+    "The server's settings give a token (VAULT_TOKEN), and it comes back next time: change it there.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен задан в настройках сервера (VAULT_TOKEN) и вернётся при следующем запуске: поменяйте его там."
+          }
+        }
+      }
+    },
+    "Vault says the token may not do this (403).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault отвечает, что токену это нельзя (403)."
+          }
+        }
+      }
+    },
+    "Vault is sealed or in standby (503).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault запечатан или в режиме standby (503)."
+          }
+        }
+      }
+    },
+    "Vault answered %lld.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault ответил %lld."
+          }
+        }
+      }
+    },
+    "Not signed in to Vault.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход в Vault не выполнен."
+          }
+        }
+      }
+    },
+    "The sign-in was turned down: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход отклонён: %@"
+          }
+        }
+      }
+    },
+    "The sign-in came back without a code.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход вернулся без кода."
+          }
+        }
+      }
+    },
+    "Port %lld can't be listened on — is a vault login running? %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порт %lld занят — не запущен ли vault login? %@"
+          }
+        }
+      }
+    },
+    "Port %lld can't be listened on: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порт %lld не удалось открыть: %@"
+          }
+        }
+      }
+    },
+    "The sign-in didn't go through. Go back to AI Studio.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход не удался. Вернитесь в AI Studio."
+          }
+        }
+      }
+    },
+    "Signed in to Vault. This tab can be closed; AI Studio goes on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход в Vault выполнен. Эту вкладку можно закрыть, AI Studio продолжит сам."
+          }
+        }
+      }
+    },
+    "The sign-in wasn't finished in time.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход не завершён вовремя."
+          }
+        }
+      }
+    },
+    "Vault gave no sign-in address: the role may not allow %@ or may not exist.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault не дал адрес для входа: роль, возможно, не разрешает %@ или её нет."
+          }
+        }
+      }
+    },
+    "Vault gave no token for the sign-in.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault не выдал токен при входе."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

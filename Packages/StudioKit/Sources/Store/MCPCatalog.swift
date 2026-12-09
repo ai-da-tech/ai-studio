@@ -66,7 +66,7 @@ public struct MCPPreset: Identifiable, Sendable {
 }
 
 public enum MCPCatalog {
-    public static let presets: [MCPPreset] = [xcode, github, gitlab, figma, atlassian, kubernetes, apm, kafka, rabbitmq, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
+    public static let presets: [MCPPreset] = [xcode, github, gitlab, figma, atlassian, kubernetes, vault, apm, kafka, rabbitmq, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
 
     /// Environment variables from fields whose ids are the variable names.
     private static func environment(_ values: [String: String], _ names: [String]) -> [String: String] {
@@ -168,6 +168,27 @@ public enum MCPCatalog {
             command: values["command"] ?? "k8s-mcp", args: ["stdio"],
             env: environment(values, ["KUBECONFIG", "KUBE_CONTEXTS_ALLOWED", "KUBE_CONTEXT", "KUBE_NAMESPACES_FILTER", "READ_ONLY_MODE"])
         )
+    }
+
+    static let vault = MCPPreset(
+        id: "vault", name: "Vault",
+        summary: "HashiCorp Vault with AI Studio’s own server — nothing to install. The Databases page shows the KV secrets to you, values behind an eye, with their versions; agents learn paths, field names, versions and metadata but never a value. Sign in through OIDC (Keycloak and the like) as vault login does, or with a token.",
+        category: .infrastructure, needs: "", docs: URL(string: "https://github.com/ai-da-tech/ai-studio/blob/main/docs/ROADMAP.md")!,
+        fields: [
+            .init("VAULT_ADDR", "Address", placeholder: "https://vault.example.com", required: true),
+            .init("VAULT_AUTH_METHOD", "Sign in with", placeholder: "oidc or token; oidc when a role is given", default: "oidc"),
+            .init("VAULT_OIDC_ROLE", "OIDC role", placeholder: "default — the role must allow http://localhost:8250/oidc/callback"),
+            .init("VAULT_AUTH_MOUNT", "OIDC mount", placeholder: "oidc"),
+            .init("VAULT_TOKEN", "Token", kind: .secret, placeholder: "Only for token sign-in; otherwise AI Studio keeps the signed-in token in the Keychain"),
+            .init("VAULT_NAMESPACE", "Namespace", placeholder: "Vault Enterprise or HCP only"),
+            .init("VAULT_CACERT", "Certificate authority", placeholder: "~/vault/ca.pem — when the server's certificate is its own"),
+            .init("VAULT_SKIP_VERIFY", "Don't check the server's certificate", kind: .toggle(value: "true")),
+            .init("VAULT_ALLOW_WRITES", "Allow writes: new versions, deletes, generated secrets", kind: .toggle(value: "true")),
+        ]
+    ) { values in
+        .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "vault"],
+               env: environment(values, ["VAULT_ADDR", "VAULT_AUTH_METHOD", "VAULT_OIDC_ROLE", "VAULT_AUTH_MOUNT", "VAULT_TOKEN", "VAULT_NAMESPACE", "VAULT_CACERT",
+                                         "VAULT_SKIP_VERIFY", "VAULT_ALLOW_WRITES"]))
     }
 
     static let apm = MCPPreset(

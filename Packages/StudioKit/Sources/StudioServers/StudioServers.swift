@@ -2,15 +2,16 @@ import Databases
 import Foundation
 import Kafka
 import MCP
+import Vault
 
-/// The MCP servers built into AI Studio, served on stdin and stdout: `AIStudio mcp kafka`, `mcp sql`, `mcp mongodb`, `mcp redis`, `mcp gitlab`, `mcp apm`.
+/// The MCP servers built into AI Studio, served on stdin and stdout: `AIStudio mcp kafka`, `mcp sql`, `mcp mongodb`, `mcp redis`, `mcp gitlab`, `mcp apm`, `mcp vault`.
 public enum StudioServers {
     public static func run(_ arguments: [String], environment: [String: String] = ProcessInfo.processInfo.environment) async -> Int32 {
         func fail(_ message: String) -> Int32 {
             FileHandle.standardError.write(Data((message + "\n").utf8))
             return 2
         }
-        guard let kind = arguments.first else { return fail("Which server? kafka, sql, mongodb, redis, gitlab or apm") }
+        guard let kind = arguments.first else { return fail("Which server? kafka, sql, mongodb, redis, gitlab, apm or vault") }
         switch kind {
         case "kafka":
             guard let connection = KafkaConnection.from(environment: environment, arguments: Array(arguments.dropFirst())) else {
@@ -64,6 +65,11 @@ public enum StudioServers {
                                  password: credentials.password, indices: environment["APM_INDICES"])
             let source = backend == .elastic ? "Elastic APM" : "Jaeger"
             return await serve("apm", instructions: "\(source) through AI Studio, read-only: services, their operations, traces by service, operation, errors and duration, one trace as a tree of spans, and errors grouped. Start from apm_services or apm_errors; open a trace with apm_trace.",
+                               tools: tools.tools) { await tools.call($0, $1) }
+        case "vault":
+            guard let connection = VaultConnection.from(environment: environment) else { return fail("Set VAULT_ADDR, and VAULT_TOKEN or sign in on AI Studio's Databases page.") }
+            let tools = VaultTools(connection: connection)
+            return await serve("vault", instructions: "HashiCorp Vault through AI Studio: KV mounts, folders, and secrets described by their field names, versions and metadata — never their values, which only the user sees in AI Studio\(connection.allowsWrites ? "; a field can be set to a value AI Studio generates without showing it" : ""). Start from vault_mounts or vault_search.",
                                tools: tools.tools) { await tools.call($0, $1) }
         default:
             return fail("No built-in server \(kind).")

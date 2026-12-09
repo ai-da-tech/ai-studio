@@ -114,7 +114,12 @@
     удалить), синхронные standby, публикации и подписки; у standby приём, пауза/продолжение применения WAL, Promote;
     у MySQL каналы с потоками (START/STOP REPLICA, по одному потоку), смена и забывание источника, read_only, ошибочные
     GTID, бинарные логи с PURGE. Тестовые пары pg-primary/pg-standby (15433/15434) и mysql-source/mysql-replica
-    (13308/13309). Дальше: SQL Server (логины, Always On), ClickHouse system.replicas, Redis Cluster/Sentinel; Vault.
+    (13308/13309). Дальше: SQL Server (логины, Always On), ClickHouse system.replicas, Redis Cluster/Sentinel.
+    Vault (сделано 2026-12-09): свой клиент (модуль `Vault`), вход токеном или OIDC как `vault login -method=oidc`,
+    токен в Связке ключей; на Databases — KV-хранилища, папки, секрет со скрытыми значениями, версии (откат, удаление,
+    восстановление, уничтожение), правка новой версией с check-and-set, кнопки по capabilities; `AIStudio mcp vault`
+    для агентов без значений. Тестовый dev Vault в compose (18200). Дальше: ExternalSecrets в Kubernetes (путь в Vault,
+    статус, синхронизировать сейчас); OIDC вживую — когда будет провайдер (Keycloak в тестовом стенде).
   - Kubernetes: функции Lens и плагина пользователя `~/Sources/vscode-extensions/kuberneties`; кривая вёрстка Pods
     (колонки обрезаны); при добавлении сервера k8s — kubeconfig из файла или из буфера, вливается в ~/.kube/config.
     **Сделано (2026-12-08):** Secrets — у каждого ключа «глаз» и копирование, Show All; значения читаются из кластера

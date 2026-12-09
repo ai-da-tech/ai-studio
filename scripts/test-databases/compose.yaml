@@ -58,6 +58,13 @@ services:
     ports: ["13309:3306"]
     volumes: ["./seed/mysql-replica.sql:/docker-entrypoint-initdb.d/replica.sql:ro"]
 
+  # A Vault in dev mode for the Vault page and server: unsealed, in memory, root token "studio", KV 2 at secret/.
+  vault:
+    image: hashicorp/vault:1.20
+    command: ["server", "-dev", "-dev-root-token-id=studio", "-dev-listen-address=0.0.0.0:8200"]
+    cap_add: [IPC_LOCK]
+    ports: ["18200:8200"]
+
   mongo:
     image: mongo:8
     environment: { MONGO_INITDB_ROOT_USERNAME: studio, MONGO_INITDB_ROOT_PASSWORD: studio, MONGO_INITDB_DATABASE: shop }

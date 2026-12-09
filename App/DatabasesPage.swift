@@ -9,6 +9,7 @@ import S3
 import StudioArt
 import SwiftUI
 import Terminals
+import Vault
 
 /// What the Databases page shows: a SQL server's console, or a MongoDB collection.
 enum DatabaseItem: Hashable {
@@ -48,11 +49,13 @@ enum DatabaseItem: Hashable {
     case kafka(connection: String, part: KafkaPart)
 
     enum KafkaPart: Hashable { case topics, groups }
+    /// A KV mount of a Vault.
+    case vault(connection: String, mount: String)
 
     var server: String {
         switch self {
         case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _), .mongoShell(let server), .server(let server), .mongoUsers(let server), .mongoOplog(let server), .mongoProfiler(let server), .mongoSharding(let server), .mongoReplicaSet(let server),
-             .sqlConsole(let server), .sqlTable(let server, _, _), .sqlUsers(let server), .sqlReplication(let server), .redis(let server), .s3(let server, _), .rabbit(let server, _), .kafka(let server, _): server
+             .sqlConsole(let server), .sqlTable(let server, _, _), .sqlUsers(let server), .sqlReplication(let server), .redis(let server), .s3(let server, _), .rabbit(let server, _), .kafka(let server, _), .vault(let server, _): server
         }
     }
 }
@@ -149,10 +152,12 @@ final class ProjectDatabases {
     private(set) var brokers: [RabbitBrowser] = []
     /// The project's Kafka clusters.
     private(set) var streams: [KafkaBrowser] = []
+    /// The project's Vaults.
+    private(set) var vaults: [VaultBrowser] = []
 
     /// Names of the servers the page reaches itself; their MCP servers aren't listed again.
     var reachedByHelpers: Set<String> {
-        Set(mongo.map(\.name) + sql.map(\.name) + redis.map(\.name) + storage.map(\.name) + brokers.map(\.name) + streams.map(\.name))
+        Set(mongo.map(\.name) + sql.map(\.name) + redis.map(\.name) + storage.map(\.name) + brokers.map(\.name) + streams.map(\.name) + vaults.map(\.name))
     }
 
     /// Keeps a browser for each S3: new ones list their buckets, gone or changed ones are dropped.
@@ -174,6 +179,38 @@ final class ProjectDatabases {
     }
 
     func storageBrowser(_ name: String) -> S3Browser? { storage.first { $0.name == name } }
+
+    /// Keeps a browser for each Vault: new ones sign in with the token they have and list their mounts.
+    func sync(vaults connections: [ProjectMCP.VaultEntry]) {
+        let kept = vaults.filter { connections.contains($0.entry) }
+        vaults = connections.map { entry in
+            if let browser = kept.first(where: { $0.entry == entry }) { return browser }
+            let browser = VaultBrowser(entry)
+            browser.signedIn = { [weak self, weak browser] in
+                guard let self, let browser, case .vault(browser.name, "")? = selection, let mount = browser.mounts.first else { return }
+                selection = .vault(connection: browser.name, mount: mount.path)
+            }
+            return browser
+        }
+        for browser in vaults where browser.mounts.isEmpty {
+            Task {
+                await browser.connect()
+                #if DEBUG
+                // `-StudioDatabase name/mount` opens that mount.
+                if let wanted = UserDefaults.standard.string(forKey: "StudioDatabase"), wanted.hasPrefix(browser.name + "/") {
+                    selection = .vault(connection: browser.name, mount: String(wanted.dropFirst(browser.name.count + 1)))
+                }
+                #endif
+                if selection == nil {
+                    selection = .vault(connection: browser.name, mount: browser.mounts.first?.path ?? "")
+                } else if case .vault(browser.name, "")? = selection, let mount = browser.mounts.first {
+                    selection = .vault(connection: browser.name, mount: mount.path)
+                }
+            }
+        }
+    }
+
+    func vaultBrowser(_ name: String) -> VaultBrowser? { vaults.first { $0.name == name } }
 
     /// Keeps a browser for each RabbitMQ, as for S3.
     func sync(brokers connections: [ProjectMCP.QueueConnection]) {
@@ -450,6 +487,13 @@ struct DatabasesPage: View {
                     } else if case .rabbit(let name, let part)? = model.selection, let browser = model.rabbitBrowser(name) {
                         RabbitPage(browser: browser, part: part)
                             .id(model.selection)
+                    } else if case .vault(let name, let mount)? = model.selection, let browser = model.vaultBrowser(name) {
+                        if let found = browser.mounts.first(where: { $0.path == mount || $0.name == mount }) {
+                            VaultMountPage(state: browser.state(of: found))
+                                .id(model.selection)
+                        } else {
+                            VaultSignInPage(browser: browser)
+                        }
                     } else if case .kafka(let name, let part)? = model.selection, let browser = model.kafkaBrowser(name) {
                         KafkaPage(browser: browser, part: part)
                             .id(model.selection)
@@ -460,7 +504,7 @@ struct DatabasesPage: View {
                         case .collection(_, let database, let name):
                             CollectionView(server: server, database: database, collection: name, target: model.target(item))
                                 .id(item)
-                        case .mongo, .mongoShell, .server, .mongoUsers, .mongoOplog, .mongoProfiler, .mongoSharding, .mongoReplicaSet, .sqlConsole, .sqlTable, .sqlUsers, .sqlReplication, .redis, .s3, .rabbit, .kafka:
+                        case .mongo, .mongoShell, .server, .mongoUsers, .mongoOplog, .mongoProfiler, .mongoSharding, .mongoReplicaSet, .sqlConsole, .sqlTable, .sqlUsers, .sqlReplication, .vault, .redis, .s3, .rabbit, .kafka:
                             EmptyView()
                         }
                     } else {
@@ -507,6 +551,7 @@ struct DatabasesPage: View {
             model.sync(storage: mcp.storageConnections())
             model.sync(brokers: mcp.queueConnections())
             model.sync(streams: mcp.streamConnections())
+            model.sync(vaults: mcp.vaultConnections())
         }
     }
 
@@ -565,6 +610,9 @@ struct DatabasesPage: View {
             }
             ForEach(model.streams, id: \.name) { browser in
                 KafkaSidebarSection(browser: browser)
+            }
+            ForEach(model.vaults, id: \.name) { browser in
+                VaultSidebarSection(browser: browser)
             }
             ForEach(servers, id: \.name) { server in
                 Section {

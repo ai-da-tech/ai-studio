@@ -31,6 +31,7 @@
 		AA0000000000000000000110 /* Kube in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000111 /* Kube */; };
 		AA0000000000000000000112 /* S3 in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000113 /* S3 */; };
 		AA0000000000000000000114 /* RabbitMQ in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000115 /* RabbitMQ */; };
+		AA0000000000000000000120 /* Vault in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000121 /* Vault */; };
 		AA0000000000000000000116 /* Kafka in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000117 /* Kafka */; };
 		AA0000000000000000000118 /* StudioServers in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000119 /* StudioServers */; };
 /* End PBXBuildFile section */
@@ -80,6 +81,7 @@
 				AA0000000000000000000110 /* Kube in Frameworks */,
 				AA0000000000000000000112 /* S3 in Frameworks */,
 				AA0000000000000000000114 /* RabbitMQ in Frameworks */,
+				AA0000000000000000000120 /* Vault in Frameworks */,
 				AA0000000000000000000116 /* Kafka in Frameworks */,
 				AA0000000000000000000118 /* StudioServers in Frameworks */,
 				AA00000000000000000000E2 /* Providers in Frameworks */,
@@ -149,6 +151,7 @@
 				AA0000000000000000000111 /* Kube */,
 				AA0000000000000000000113 /* S3 */,
 				AA0000000000000000000115 /* RabbitMQ */,
+				AA0000000000000000000121 /* Vault */,
 				AA0000000000000000000117 /* Kafka */,
 				AA0000000000000000000119 /* StudioServers */,
 				AA00000000000000000000E3 /* Providers */,
@@ -423,6 +426,10 @@
 		AA0000000000000000000113 /* S3 */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = S3;
+		};
+		AA0000000000000000000121 /* Vault */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Vault;
 		};
 		AA0000000000000000000115 /* RabbitMQ */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -24,6 +24,7 @@ RabbitMQ comes from the catalog: management URL `http://localhost:15674`, user a
 | MongoDB three members | localhost:27021–27023 (rs1; 27024 a spare outside the set) | no users — for the Replica Set page |
 | PostgreSQL primary / standby | localhost:15433 / 15434, `shop` | studio / studio — streaming through slot standby1 |
 | MySQL source / replica | localhost:13308 / 13309, `shop` | root / studio — the replica follows by GTID |
+| Vault (dev) | http://localhost:18200    | token `studio`; KV 2 at `secret/`, in memory |
 | Redis      | localhost:16379           | —                     |
 | Kafka      | localhost:19092           | —                     |
 | RabbitMQ   | amqp :15673, web :15674   | studio / studio       |

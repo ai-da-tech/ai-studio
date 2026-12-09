@@ -9,6 +9,7 @@ import RabbitMQ
 import S3
 import Secrets
 import Store
+import Vault
 
 /// A project's MCP servers while AI Studio runs: their status for the page and their tools for the agents.
 /// Servers connect when the project is opened and again after its servers change.
@@ -68,7 +69,7 @@ final class ProjectMCP {
             guard case .stdio(_, let args, let env) = server.transport else { return false }
             return env["MDB_MCP_CONNECTION_STRING"] != nil || SQLConnection.from(environment: env) != nil || S3Connection.from(environment: env) != nil
                 || env["RABBITMQ_MANAGEMENT_ENDPOINT"] != nil || env["RABBITMQ_AMQP_ENDPOINT"] != nil
-                || env["BOOTSTRAP_SERVERS"] != nil || (args.contains("--config") && args.contains { $0.contains("mcp-confluent") })
+                || env["BOOTSTRAP_SERVERS"] != nil || env["VAULT_ADDR"] != nil || (args.contains("--config") && args.contains { $0.contains("mcp-confluent") })
         }
     }
 
@@ -192,6 +193,22 @@ final class ProjectMCP {
                   case .stdio(_, _, let filled) = resolved.transport, let found = S3Connection.from(environment: filled)
             else { return nil }
             return StorageConnection(name: server.name, connection: found.connection, readOnly: found.readOnly)
+        }
+    }
+
+    /// A Vault MCP server of the project: the page reaches the same Vault, signed in as the server is.
+    struct VaultEntry: Hashable {
+        let name: String
+        let connection: VaultConnection
+    }
+
+    func vaultConnections() -> [VaultEntry] {
+        servers.compactMap { server in
+            guard case .stdio(_, _, let env) = server.transport, env["VAULT_ADDR"] != nil,
+                  let resolved = resolved(server),
+                  case .stdio(_, _, let filled) = resolved.transport, let found = VaultConnection.from(environment: filled)
+            else { return nil }
+            return VaultEntry(name: server.name, connection: found)
         }
     }
 

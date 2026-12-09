@@ -362,6 +362,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             env["SCHEMA_REGISTRY_ENDPOINT"] = UserDefaults.standard.string(forKey: "StudioDemoSchemaRegistry")
             configured.mcpServers.append(MCPServerConfig(name: "kafka", transport: .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "kafka"], env: env)))
         }
+        // `-StudioDemoVault http://host:port` gives it AI Studio's Vault server there with the token of
+        // `-StudioDemoVaultToken` (the test Vault's dev root token), writes allowed with `-StudioDemoVaultWrites YES`.
+        if let address = UserDefaults.standard.string(forKey: "StudioDemoVault") {
+            var env = ["VAULT_ADDR": address, "VAULT_AUTH_METHOD": "token"]
+            env["VAULT_TOKEN"] = UserDefaults.standard.string(forKey: "StudioDemoVaultToken")
+            if UserDefaults.standard.bool(forKey: "StudioDemoVaultWrites") { env["VAULT_ALLOW_WRITES"] = "true" }
+            configured.mcpServers.append(MCPServerConfig(name: "vault", transport: .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "vault"], env: env)))
+        }
         // `-StudioDemoKube context,context` gives the demo project the Kubernetes server for those contexts;
         // `-StudioDemoKubeChanges YES` lets it change them (READ_ONLY_MODE=false); only the test k3s is given that.
         if let contexts = UserDefaults.standard.string(forKey: "StudioDemoKube") {

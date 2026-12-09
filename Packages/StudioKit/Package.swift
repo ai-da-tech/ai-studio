@@ -31,6 +31,7 @@ let package = Package(
         .library(name: "RabbitMQ", targets: ["RabbitMQ"]),
         // Kafka through its own protocol: metadata, offsets, messages, consumer groups.
         .library(name: "Kafka", targets: ["Kafka"]),
+        .library(name: "Vault", targets: ["Vault"]),
         // AI Studio's own MCP servers, run as `AIStudio mcp <name>`: Kafka for now.
         .library(name: "StudioServers", targets: ["StudioServers"]),
         // @lead: the tools it runs a goal's tasks with.
@@ -84,7 +85,8 @@ let package = Package(
         .target(name: "S3"),
         .target(name: "RabbitMQ"),
         .target(name: "Kafka", dependencies: ["Secrets"]),
-        .target(name: "StudioServers", dependencies: ["Kafka", "Databases", .product(name: "MCP", package: "swift-sdk")]),
+        .target(name: "Vault", dependencies: ["Secrets"]),
+        .target(name: "StudioServers", dependencies: ["Kafka", "Databases", "Vault", .product(name: "MCP", package: "swift-sdk")]),
         // tree-sitter-vue's parser, for highlighting Vue single-file components (CodeEdit's languages have no Vue).
         .target(name: "TreeSitterVue", exclude: ["LICENSE"], cSettings: [.headerSearchPath("src"), .unsafeFlags(["-w"])]),
         .target(name: "CodeEditing", dependencies: ["Updates", "TreeSitterVue", .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),
@@ -110,7 +112,8 @@ let package = Package(
         .testTarget(name: "S3Tests", dependencies: ["S3"]),
         .testTarget(name: "RabbitMQTests", dependencies: ["RabbitMQ"]),
         .testTarget(name: "KafkaTests", dependencies: ["Kafka", "Secrets"]),
-        .testTarget(name: "StudioServersTests", dependencies: ["StudioServers", "Kafka", "Databases", .product(name: "MCP", package: "swift-sdk")]),
+        .testTarget(name: "VaultTests", dependencies: ["Vault", "Secrets"]),
+        .testTarget(name: "StudioServersTests", dependencies: ["StudioServers", "Kafka", "Databases", "Vault", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "MCPKitTests", dependencies: ["MCPKit", "AgentKit", "Store", "Secrets", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "OrchestrationTests", dependencies: ["Orchestration", "AgentKit", "Store", "Providers"]),
         .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store", "AgentKit", "Secrets"]),

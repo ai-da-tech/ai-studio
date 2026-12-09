@@ -235,6 +235,7 @@ extension MCPPreset {
         case "figma": "paintbrush.pointed"
         case "kafka": "wave.3.right"
         case "apm": "waveform.path.ecg"
+        case "vault": "lock.shield"
         case "rabbitmq": "tray.2"
         case "s3": "externaldrive"
         default: "cylinder.split.1x2"
