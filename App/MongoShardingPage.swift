@@ -27,6 +27,8 @@ final class MongoShardingState {
     private(set) var running: [String] = []
     private(set) var error: String?
     private(set) var isLoading = false
+    /// Counts the reads, so what hangs off them (a collection's chunks) is read again too.
+    private(set) var loads = 0
     var problem: String?
     var note: String?
 
@@ -35,6 +37,7 @@ final class MongoShardingState {
         defer { isLoading = false }
         do {
             sharding = try await session.sharding()
+            loads += 1
             reshardings = (try? await session.reshardings()) ?? []
             error = nil
         } catch is CancellationError {
@@ -144,7 +147,7 @@ struct MongoShardingPage: View {
             await state.load(session)
             #if DEBUG
             // `-StudioMongoSharding shards|databases` opens that part; `pick` picks the first row; `shard:db.coll`,
-            // `analyze:db.coll`, `window` open their sheet.
+            // `analyze:db.coll`, `window` open their sheet; `zoneRange` the first sharded collection's.
             if let wanted = UserDefaults.standard.string(forKey: "StudioMongoSharding") {
                 if wanted == "shards" { state.part = .shards; state.pickedShard = state.sharding?.shards.first?.id }
                 if wanted == "databases" { state.part = .databases; state.pickedDatabase = state.sharding?.databases.last?.id }
@@ -152,6 +155,10 @@ struct MongoShardingPage: View {
                 if wanted.hasPrefix("shard:") { sheet = .shard(namespace: String(wanted.dropFirst(6))) }
                 if wanted.hasPrefix("analyze:") { sheet = .analyze(namespace: String(wanted.dropFirst(8))) }
                 if wanted == "window" { sheet = .window }
+                if wanted == "zoneRange", let first = state.sharding?.collections.first(where: { $0.key != nil }) {
+                    state.pickedCollection = first.id
+                    sheet = .zoneRange(first)
+                }
             }
             #endif
         }
@@ -473,10 +480,58 @@ struct MongoShardingPage: View {
                     }
                     .controlSize(.small)
                 }
+                if collection.key != nil {
+                    zoneRanges(collection)
+                    MongoChunkList(collection: collection, state: state, session: session, writes: writes).id(collection.id)
+                }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func zoneRanges(_ collection: ShardedCollection) -> some View {
+        let ranges = state.sharding?.zoneRanges.filter { $0.namespace == collection.namespace } ?? []
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Zone Ranges").font(.headline)
+                Spacer()
+                if writes {
+                    Button("Add a Zone Range…") { sheet = .zoneRange(collection) }.controlSize(.small)
+                }
+            }
+            if ranges.isEmpty {
+                Text("None: the balancer may put any chunk on any shard.").font(.callout).foregroundStyle(.secondary)
+            }
+            ForEach(ranges) { range in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(verbatim: range.zone).font(.callout.weight(.medium))
+                    Text(verbatim: zoneShards(range.zone)).font(.callout).foregroundStyle(.secondary)
+                    Text(verbatim: range.rangeText)
+                        .font(.system(size: 11, design: .monospaced))
+                        .lineLimit(1).truncationMode(.middle)
+                        .textSelection(.enabled)
+                        .help(range.minText + " ≤ key < " + range.maxText)
+                    Spacer(minLength: 0)
+                    if writes {
+                        Button {
+                            state.change(session) { try await session.updateZoneRange(range.namespace, min: range.min, max: range.max, zone: nil) }
+                        } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Remove the Range")
+                    }
+                }
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    /// The shards of a zone, or a warning when none is in it.
+    private func zoneShards(_ zone: String) -> String {
+        let shards = state.sharding?.shards.filter { $0.zones.contains(zone) }.map(\.name) ?? []
+        return shards.isEmpty ? String(localized: "(no shard in it)") : "(" + shards.joined(separator: ", ") + ")"
     }
 
     // MARK: Shards
@@ -724,6 +779,7 @@ struct MongoShardingSheet: View {
         case addShard
         case removeShard(MongoShard)
         case window
+        case zoneRange(ShardedCollection)
 
         var id: String {
             switch self {
@@ -737,6 +793,7 @@ struct MongoShardingSheet: View {
             case .addShard: "addShard"
             case .removeShard(let shard): "removeShard " + shard.id
             case .window: "window"
+            case .zoneRange(let collection): "zoneRange " + collection.id
             }
         }
     }
@@ -756,6 +813,9 @@ struct MongoShardingSheet: View {
     @State private var stop = "05:00"
     @State private var anyTime = false
     @State private var typed = ""
+    @State private var zone = ""
+    @State private var lower = ""
+    @State private var upper = ""
     @State private var analysis: MongoSession.ShardKeyAnalysis?
     @State private var removal: MongoSession.ShardRemoval?
     @State private var working = false
@@ -805,6 +865,12 @@ struct MongoShardingSheet: View {
             break
         case .window:
             if let window = state.sharding?.balancer.window { (start, stop) = window }
+        case .zoneRange(let collection):
+            zone = state.sharding?.zones.first ?? ""
+            if let key = collection.key {
+                lower = BSON.document(MongoSession.extremeBound(key, max: false)).shell(width: 10_000)
+                upper = BSON.document(MongoSession.extremeBound(key, max: true)).shell(width: 10_000)
+            }
         }
         if case .move(let namespace) = kind, let database = namespace.split(separator: ".").first.map(String.init) {
             let primary = state.sharding?.databases.first { $0.name == database }?.primary
@@ -824,6 +890,7 @@ struct MongoShardingSheet: View {
         case .addShard: "Add a Shard"
         case .removeShard(let shard): "Remove \(shard.name)"
         case .window: "Balancing Hours"
+        case .zoneRange(let collection): "Add a Zone Range to \(collection.namespace)"
         }
     }
 
@@ -839,6 +906,7 @@ struct MongoShardingSheet: View {
         case .addShard: "Add"
         case .removeShard: removal == nil ? "Start Draining" : "Check Again"
         case .window: "Save"
+        case .zoneRange: "Add"
         }
     }
 
@@ -870,6 +938,16 @@ struct MongoShardingSheet: View {
         case .window:
             if anyTime { return nil }
             return MongoSession.isWindowTime(start) && MongoSession.isWindowTime(stop) ? nil : String(localized: "Hours as HH:MM.")
+        case .zoneRange(let collection):
+            if state.sharding?.zones.isEmpty ?? true { return String(localized: "No zones yet: add a shard to a zone under Shards first.") }
+            guard let key = collection.key else { return nil }
+            do {
+                _ = try MongoSession.keyBound(lower, key: key)
+                _ = try MongoSession.keyBound(upper, key: key)
+            } catch {
+                return error.localizedDescription
+            }
+            return nil
         }
     }
 
@@ -946,6 +1024,14 @@ struct MongoShardingSheet: View {
             }
             .formStyle(.columns)
             caption("Hours of the config servers' clock; the balancer moves chunks only then. A window past midnight, such as 23:00 to 04:00, works too.")
+        case .zoneRange(let collection):
+            Form {
+                Picker("Zone", selection: $zone) { ForEach(state.sharding?.zones ?? [], id: \.self) { Text(verbatim: $0).tag($0) } }
+                TextField("From", text: $lower).font(.system(size: 12, design: .monospaced))
+                TextField("Until", text: $upper).font(.system(size: 12, design: .monospaced))
+            }
+            .formStyle(.columns)
+            caption("Documents with \(collection.keyText) from the first bound up to, not including, the second are kept on the zone's shards; the balancer moves the chunks there. MinKey and MaxKey stand for below and above every value.")
         }
     }
 
@@ -1069,6 +1155,10 @@ struct MongoShardingSheet: View {
                     return
                 case .window:
                     try await session.setBalancerWindow(anyTime ? nil : (start, stop))
+                case .zoneRange(let collection):
+                    let key = collection.key ?? [:]
+                    try await session.updateZoneRange(collection.namespace, min: try MongoSession.keyBound(lower, key: key),
+                                                      max: try MongoSession.keyBound(upper, key: key), zone: zone)
                 default:
                     break
                 }
@@ -1078,6 +1168,99 @@ struct MongoShardingSheet: View {
                 problem = error.localizedDescription
             }
             working = false
+        }
+    }
+}
+
+/// A sharded collection's chunks in key order, each with its shard; moved or split from its menu.
+struct MongoChunkList: View {
+    let collection: MongoSession.ShardedCollection
+    let state: MongoShardingState
+    let session: MongoSession
+    let writes: Bool
+    @State private var chunks: [MongoSession.Chunk]?
+    @State private var error: String?
+
+    private static let limit = 500
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Chunks").font(.headline)
+                if let chunks {
+                    Text(verbatim: chunks.count >= Self.limit ? String(localized: "the first \(Self.limit)") : "\(chunks.count)")
+                        .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            if let error {
+                Text(verbatim: error).font(.callout).foregroundStyle(.red).textSelection(.enabled)
+            } else if chunks == nil {
+                ProgressView().controlSize(.small)
+            }
+            LazyVStack(alignment: .leading, spacing: 3) {
+                ForEach(chunks ?? []) { chunk in row(chunk) }
+            }
+        }
+        .padding(.top, 4)
+        .task(id: state.loads) { await read() }
+    }
+
+    private func row(_ chunk: MongoSession.Chunk) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            RoundedRectangle(cornerRadius: 2).fill(state.color(of: chunk.shard)).frame(width: 9, height: 9)
+            Text(verbatim: chunk.shard).font(.callout).frame(minWidth: 60, alignment: .leading)
+            Text(verbatim: chunk.rangeText)
+                .font(.system(size: 11, design: .monospaced))
+                .lineLimit(1).truncationMode(.middle)
+                .textSelection(.enabled)
+                .help(chunk.minText + " ≤ key < " + chunk.maxText)
+            if chunk.jumbo {
+                Text("jumbo").font(.caption).foregroundStyle(.orange)
+                    .help("Too big to move as it is; split it first.")
+            }
+            Spacer(minLength: 0)
+            if writes {
+                Menu {
+                    let others = state.sharding?.shards.map(\.name).filter { $0 != chunk.shard } ?? []
+                    ForEach(others, id: \.self) { shard in
+                        Button("Move to \(shard)") {
+                            state.change(session) { try await session.moveRange(collection.namespace, min: chunk.min, to: shard) }
+                        }
+                    }
+                    Divider()
+                    Button("Split at…") { split(chunk) }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Move or Split the Chunk")
+            }
+        }
+    }
+
+    private func read() async {
+        do {
+            chunks = try await session.chunks(of: collection, limit: Self.limit)
+            error = nil
+        } catch is CancellationError {
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func split(_ chunk: MongoSession.Chunk) {
+        guard let key = collection.key,
+              let text = TextPrompt.ask(String(localized: "Split the Chunk"),
+                                        detail: String(localized: "A value of the key inside \(chunk.minText) → \(chunk.maxText); the chunk becomes two there."),
+                                        value: chunk.minText),
+              !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        do {
+            let middle = try MongoSession.keyBound(text, key: key)
+            state.change(session) { try await session.split(collection.namespace, at: middle) }
+        } catch {
+            state.problem = error.localizedDescription
         }
     }
 }

@@ -85,6 +85,9 @@ public enum MongoShell {
             case .object(let fields): return .document(BSON.Document(fields.map { ($0.0, $0.1.bson) }))
             case .date(let ms): return .date(ms.isFinite ? Int64(ms) : 0)
             case .bson(let value): return value
+            // MinKey and MaxKey stand bare in mongosh, as the docs' zone ranges write them: { zipcode: MinKey }.
+            case .function("MinKey"): return .minKey
+            case .function("MaxKey"): return .maxKey
             case .function(let name): return .string(name)
             }
         }

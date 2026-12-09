@@ -35291,6 +35291,196 @@
           }
         }
       }
+    },
+    "Zone Ranges": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диапазоны зон"
+          }
+        }
+      }
+    },
+    "Add a Zone Range…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить диапазон зоны…"
+          }
+        }
+      }
+    },
+    "None: the balancer may put any chunk on any shard.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет: балансировщик может положить любой чанк на любой шард."
+          }
+        }
+      }
+    },
+    "Remove the Range": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить диапазон"
+          }
+        }
+      }
+    },
+    "(no shard in it)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(в ней нет шардов)"
+          }
+        }
+      }
+    },
+    "Add a Zone Range to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диапазон зоны для %@"
+          }
+        }
+      }
+    },
+    "No zones yet: add a shard to a zone under Shards first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зон пока нет: сначала добавьте шард в зону на вкладке «Шарды»."
+          }
+        }
+      }
+    },
+    "Zone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зона"
+          }
+        }
+      }
+    },
+    "Documents with %@ from the first bound up to, not including, the second are kept on the zone's shards; the balancer moves the chunks there. MinKey and MaxKey stand for below and above every value.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документы, у которых %@ от первой границы до второй (не включая её), хранятся на шардах зоны; балансировщик перенесёт туда чанки. MinKey и MaxKey — ниже и выше любого значения."
+          }
+        }
+      }
+    },
+    "the first %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "первые %lld"
+          }
+        }
+      }
+    },
+    "jumbo": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "jumbo"
+          }
+        }
+      }
+    },
+    "Too big to move as it is; split it first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слишком большой, чтобы перенести как есть; сначала разделите его."
+          }
+        }
+      }
+    },
+    "Move to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенести на %@"
+          }
+        }
+      }
+    },
+    "Split at…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разделить по…"
+          }
+        }
+      }
+    },
+    "Move or Split the Chunk": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенести или разделить чанк"
+          }
+        }
+      }
+    },
+    "Split the Chunk": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разделить чанк"
+          }
+        }
+      }
+    },
+    "A value of the key inside %1$@ → %2$@; the chunk becomes two there.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Значение ключа внутри %1$@ → %2$@; здесь чанк разделится на два."
+          }
+        }
+      }
+    },
+    "A bound is a document of the key's fields.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Граница — документ из полей ключа."
+          }
+        }
+      }
+    },
+    "A bound names each field of the key: %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В границе должно быть каждое поле ключа: %@."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -24,6 +24,8 @@ extension MongoSession {
         public var key: BSON.Document?
         public var unique: Bool
         public var balancing: Bool
+        /// config.collections' uuid, which its chunks carry.
+        public var uuid: Data?
         /// Chunks per shard.
         public var chunks: [String: Int] = [:]
         /// Bytes and documents each shard owns.
@@ -69,7 +71,33 @@ extension MongoSession {
         public var collections: [ShardedCollection] = []
         public var databases: [ShardedDatabase] = []
         public var balancer = Balancer(mode: "full", running: false)
-        public var zones: [String] { Array(Set(shards.flatMap(\.zones))).sorted() }
+        /// Ranges of collections' keys kept on a zone's shards.
+        public var zoneRanges: [ZoneRange] = []
+        public var zones: [String] { Array(Set(shards.flatMap(\.zones) + zoneRanges.map(\.zone))).sorted() }
+    }
+
+    /// A range of a collection's shard key that the balancer keeps on the shards of a zone (config.tags).
+    public struct ZoneRange: Sendable, Equatable, Identifiable {
+        public var namespace: String
+        public var zone: String
+        public var min: BSON.Document
+        public var max: BSON.Document
+        public var id: String { namespace + " " + BSON.document(min).shell(width: 10_000) }
+        public var minText: String { BSON.document(min).shell(width: 10_000) }
+        public var maxText: String { BSON.document(max).shell(width: 10_000) }
+        public var rangeText: String { MongoSession.boundValues(min) + " → " + MongoSession.boundValues(max) }
+    }
+
+    /// A chunk of a sharded collection: its key range and the shard holding it.
+    public struct Chunk: Sendable, Equatable, Identifiable {
+        public var min: BSON.Document
+        public var max: BSON.Document
+        public var shard: String
+        public var jumbo = false
+        public var id: String { minText }
+        public var minText: String { BSON.document(min).shell(width: 10_000) }
+        public var maxText: String { BSON.document(max).shell(width: 10_000) }
+        public var rangeText: String { MongoSession.boundValues(min) + " → " + MongoSession.boundValues(max) }
     }
 
     public func sharding() async throws -> Sharding {
@@ -98,9 +126,14 @@ extension MongoSession {
         for document in collections {
             guard let namespace = document["_id"]?.stringValue, !namespace.hasPrefix("config.") else { continue }
             let unsplittable = document["unsplittable"]?.boolValue == true
-            if case .binary(_, let data)? = document["uuid"] { byUUID[BSON.hex(data)] = sharding.collections.count }
+            var uuid: Data?
+            if case .binary(_, let data)? = document["uuid"] {
+                byUUID[BSON.hex(data)] = sharding.collections.count
+                uuid = data
+            }
             sharding.collections.append(ShardedCollection(namespace: namespace, key: unsplittable ? nil : document["key"]?.document,
-                                                          unique: document["unique"]?.boolValue == true, balancing: document["noBalance"]?.boolValue != true))
+                                                          unique: document["unique"]?.boolValue == true, balancing: document["noBalance"]?.boolValue != true,
+                                                          uuid: uuid))
         }
         let chunkGroups = try? await client.documents(try await client.run([
             "aggregate": .string("chunks"),
@@ -126,6 +159,14 @@ extension MongoSession {
                         sharding.shards[shardIndex].ownedDocuments += documents
                     }
                 }
+            }
+        }
+
+        if let tags = try? await client.documents(try await client.run(["find": .string("tags"), "sort": .document(["ns": .int32(1), "min": .int32(1)])], database: "config"),
+                                                  database: "config", limit: nil) {
+            sharding.zoneRanges = tags.compactMap { tag in
+                guard let namespace = tag["ns"]?.stringValue, let zone = tag["tag"]?.stringValue, let min = tag["min"]?.document, let max = tag["max"]?.document else { return nil }
+                return ZoneRange(namespace: namespace, zone: zone, min: min, max: max)
             }
         }
 
@@ -348,5 +389,72 @@ extension MongoSession {
 
     public func removeShard(_ shard: String, fromZone zone: String) async throws {
         _ = try await connected().run(["removeShardFromZone": .string(shard), "zone": .string(zone)], database: "admin")
+    }
+
+    // MARK: Zone ranges and chunks
+
+    /// Keeps `min`..<`max` of the collection's key on the zone's shards; nil removes the range (it must be given
+    /// exactly as it was made).
+    public func updateZoneRange(_ namespace: String, min: BSON.Document, max: BSON.Document, zone: String?) async throws {
+        _ = try await connected().run(["updateZoneKeyRange": .string(namespace), "min": .document(min), "max": .document(max),
+                                       "zone": zone.map(BSON.string) ?? .null], database: "admin")
+    }
+
+    /// A range's bound from mongosh text, its fields those of the key in the key's order: `{ region: "EU", _id: MinKey }`.
+    public static func keyBound(_ text: String, key: BSON.Document) throws -> BSON.Document {
+        guard case .document(let bound) = try MongoShell.document(text) else {
+            throw MongoError(code: 0, message: String(localized: "A bound is a document of the key's fields."))
+        }
+        let fields = key.keys
+        guard Set(bound.keys) == Set(fields), bound.keys.count == fields.count else {
+            throw MongoError(code: 0, message: String(localized: "A bound names each field of the key: \(fields.joined(separator: ", "))."))
+        }
+        return BSON.Document(fields.map { ($0, bound[$0]!) })
+    }
+
+    /// A bound shown by its values alone, the key's fields being known: `("EU", MinKey)`, or `42` for a key of one field.
+    public static func boundValues(_ bound: BSON.Document) -> String {
+        let values = bound.keys.map { field in
+            bound[field].map { value -> String in
+                switch value {
+                case .minKey: "MinKey"
+                case .maxKey: "MaxKey"
+                default: value.shell(width: 10_000)
+                }
+            } ?? "?"
+        }
+        return values.count == 1 ? values[0] : "(" + values.joined(separator: ", ") + ")"
+    }
+
+    /// The bound below or above every value of the key: each field MinKey or MaxKey.
+    public static func extremeBound(_ key: BSON.Document, max: Bool) -> BSON.Document {
+        BSON.Document(key.keys.map { ($0, max ? BSON.maxKey : BSON.minKey) })
+    }
+
+    /// The collection's chunks in key order, at most `limit`.
+    public func chunks(of collection: ShardedCollection, limit: Int = 500) async throws -> [Chunk] {
+        guard let uuid = collection.uuid else { return [] }
+        let client = try connected()
+        let reply = try await client.run(["find": .string("chunks"), "filter": .document(["uuid": .binary(subtype: 4, data: uuid)]),
+                                          "sort": .document(["min": .int32(1)]), "limit": .int32(Int32(limit)),
+                                          "projection": .document(["min": .int32(1), "max": .int32(1), "shard": .int32(1), "jumbo": .int32(1)])], database: "config")
+        return try await client.documents(reply, database: "config", limit: limit).compactMap { chunk in
+            guard let min = chunk["min"]?.document, let max = chunk["max"]?.document, let shard = chunk["shard"]?.stringValue else { return nil }
+            return Chunk(min: min, max: max, shard: shard, jumbo: chunk["jumbo"]?.boolValue == true)
+        }
+    }
+
+    /// Moves the chunk starting at `min` to the shard; moveChunk where moveRange (MongoDB 6) isn't known.
+    public func moveRange(_ namespace: String, min: BSON.Document, to shard: String) async throws {
+        do {
+            _ = try await connected().run(["moveRange": .string(namespace), "min": .document(min), "toShard": .string(shard)], database: "admin")
+        } catch let error as MongoError where error.codeName == "CommandNotFound" || error.code == 59 {
+            _ = try await connected().run(["moveChunk": .string(namespace), "find": .document(min), "to": .string(shard)], database: "admin")
+        }
+    }
+
+    /// Splits the chunk holding `middle` into two there.
+    public func split(_ namespace: String, at middle: BSON.Document) async throws {
+        _ = try await connected().run(["split": .string(namespace), "middle": .document(middle)], database: "admin")
     }
 }

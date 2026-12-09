@@ -617,6 +617,17 @@ func mongoOplogAndProfilerOnALiveReplicaSet() async throws {
 }
 
 @Suite struct MongoShardingTests {
+    @Test func boundsFollowTheKey() throws {
+        let key: BSON.Document = ["region": .int32(1), "_id": .int32(1)]
+        let bound = try MongoSession.keyBound("{ _id: MinKey, region: 'EU' }", key: key)
+        #expect(bound.keys == ["region", "_id"] && bound["_id"] == .minKey)
+        #expect(MongoSession.boundValues(bound) == "(\"EU\", MinKey)")
+        #expect(MongoSession.boundValues(["n": .int32(42)]) == "42")
+        #expect(throws: MongoError.self) { try MongoSession.keyBound("{ region: 'EU' }", key: key) }
+        #expect(throws: MongoError.self) { try MongoSession.keyBound("{ region: 'EU', _id: 1, x: 2 }", key: key) }
+        #expect(MongoSession.extremeBound(key, max: true) == ["region": .maxKey, "_id": .maxKey])
+    }
+
     @Test func keysAndWindows() throws {
         #expect(try MongoSession.shardKey("city") == .document(["city": .int32(1)]))
         #expect(try MongoSession.shardKey("{ _id: 'hashed' }") == .document(["_id": .string("hashed")]))
@@ -681,6 +692,23 @@ func mongoShardingOnALiveCluster() async throws {
 
     try await session.addShard(other, toZone: "ais-zone")
     #expect(try await session.sharding().shards.first { $0.name == other }?.zones == ["ais-zone"])
+
+    // Orders split at Riga, the upper chunk moved; then [Oslo, Riga) kept on the zone, and the range taken back.
+    let orders = try #require(sharding.collections.first { $0.namespace == "\(database).orders" })
+    try await session.setBalancing(orders.namespace, enabled: false)
+    #expect(try await session.chunks(of: orders).count == 1)
+    try await session.split(orders.namespace, at: ["city": .string("Riga")])
+    var chunks = try await session.chunks(of: orders)
+    #expect(chunks.count == 2 && chunks[1].minText == "{ city: \"Riga\" }" && chunks[0].min["city"] == .minKey)
+    try await session.moveRange(orders.namespace, min: chunks[1].min, to: chunks[0].shard == "shard1" ? "shard2" : "shard1")
+    chunks = try await session.chunks(of: orders)
+    #expect(Set(chunks.map(\.shard)).count == 2)
+    let low = try MongoSession.keyBound("{ city: 'Oslo' }", key: try #require(orders.key))
+    let high = try MongoSession.keyBound("{ city: 'Riga' }", key: try #require(orders.key))
+    try await session.updateZoneRange(orders.namespace, min: low, max: high, zone: "ais-zone")
+    #expect(try await session.sharding().zoneRanges.contains { $0.namespace == orders.namespace && $0.zone == "ais-zone" && $0.minText == "{ city: \"Oslo\" }" })
+    try await session.updateZoneRange(orders.namespace, min: low, max: high, zone: nil)
+    #expect(try await session.sharding().zoneRanges.contains { $0.namespace == orders.namespace } == false)
     try await session.removeShard(other, fromZone: "ais-zone")
 
     // Unsharded again, then moved; the database's primary moved to the other shard.
