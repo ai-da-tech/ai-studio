@@ -27,6 +27,9 @@ struct ChatView<History: View>: View {
     @State private var draftBeforeVoice = ""
     @State private var voice = VoiceInput()
     @FocusState private var composerFocused: Bool
+    /// Whether the conversation is scrolled to its end: an answer coming in is followed only then, so reading
+    /// further up isn't pulled down by it.
+    @State private var atEnd = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -49,8 +52,21 @@ struct ChatView<History: View>: View {
                     .padding(.horizontal, 24)
                     .padding(.vertical, 20)
                 }
-                .onChange(of: session.turns.last?.transcript) { proxy.scrollTo("end", anchor: .bottom) }
-                .onChange(of: session.turns.count) { proxy.scrollTo("end", anchor: .bottom) }
+                // Opens at the end and stays there as the content grows, without a scroll per word.
+                .defaultScrollAnchor(.bottom)
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - 48
+                } action: { _, isAtEnd in
+                    atEnd = isAtEnd
+                }
+                .onChange(of: session.turns.last?.transcript) {
+                    if atEnd { proxy.scrollTo("end", anchor: .bottom) }
+                }
+                // A new question goes to the end, wherever the reader was.
+                .onChange(of: session.turns.count) {
+                    atEnd = true
+                    proxy.scrollTo("end", anchor: .bottom)
+                }
             }
             if let approval = session.approval {
                 ApprovalCard(approval: approval, agent: session.agent) { session.resolve($0) }

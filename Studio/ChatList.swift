@@ -143,7 +143,10 @@ final class ChatList {
     }
 
     /// The question as kept, with the files given with it named after it.
-    private static func prompt(_ turn: AgentSession.Turn) -> String {
+    /// What tells a kept turn from the others: its prompt and its answer.
+    static func keptKey(prompt: String, answer: String) -> String { prompt + "\u{0}" + answer }
+
+    static func prompt(_ turn: AgentSession.Turn) -> String {
         let names = turn.files.map { "📎 " + $0.lastPathComponent }
         return ([turn.question].filter { !$0.isEmpty } + (names.isEmpty ? [] : [names.joined(separator: "\n")])).joined(separator: "\n\n")
     }
@@ -183,8 +186,11 @@ struct ChatPage: View {
 
     var body: some View {
         let session = list.session(for: chat)
-        ChatView(session: session, agents: AgentProfile.builtIn, showsFinishedTurns: false, send: { list.ask($0, files: $1, in: chat) }) {
-            let turns = list.turns[chat.id] ?? []
+        ChatView(session: session, agents: AgentProfile.builtIn, send: { list.ask($0, files: $1, in: chat) }) {
+            // A turn answered in this session stays where it was drawn; its kept copy isn't shown again above it,
+            // so nothing moves when it is kept.
+            let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.keptKey(prompt: ChatList.prompt($0), answer: $0.transcript.text) })
+            let turns = (list.turns[chat.id] ?? []).filter { !live.contains(ChatList.keptKey(prompt: $0.prompt, answer: $0.answer)) }
             VStack(alignment: .leading, spacing: 20) {
                 if turns.isEmpty, session.turns.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
@@ -201,5 +207,13 @@ struct ChatPage: View {
         }
         .id(chat.id)
         .onAppear { list.watchTurns(of: chat.id) }
+        #if DEBUG
+        // `-StudioAsk <text>` asks it in the chat opened, for watching an answer come in.
+        .task {
+            guard let text = UserDefaults.standard.string(forKey: "StudioAsk") else { return }
+            try? await Task.sleep(for: .seconds(2))
+            list.ask(text, files: [], in: chat)
+        }
+        #endif
     }
 }

@@ -158,7 +158,8 @@ final class AgentSession {
         var turn = Turn(agentID: agent.id, question: question, files: files)
         let rules = policy(agent)
         let (provider, model) = (rules.provider, rules.model)
-        let apiKey = try? provider.keychain.read()
+        // The models on this Mac take no key: the Keychain isn't asked for one.
+        let apiKey = [.onDevice, .localEngine].contains(provider) ? nil : try? provider.keychain.read()
         if provider.needsKey, (apiKey ?? "").isEmpty {
             turn.errorMessage = String(localized: "Add an API key for \(provider.title) in Settings → Providers, or pick another provider there.")
             turns.append(turn)

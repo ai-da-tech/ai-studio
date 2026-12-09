@@ -78,8 +78,13 @@ struct TaskDetail: View {
         VStack(spacing: 0) {
             header
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            ChatView(session: session, agents: workspace.agents, showsFinishedTurns: false, send: { workspace.ask($0, files: $1, about: task) }) {
-                TaskTimeline(task: task, entries: workspace.entries[task.id] ?? [], subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace) { addingSubtask = true }
+            ChatView(session: session, agents: workspace.agents, send: { workspace.ask($0, files: $1, about: task) }) {
+                // A turn answered in this session stays where it was drawn, not swapped for its kept entry.
+                let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.keptKey(prompt: $0.question, answer: $0.transcript.text) })
+                TaskTimeline(task: task, entries: (workspace.entries[task.id] ?? []).filter { entry in
+                    guard case .turn(_, let prompt, let answer, _, _) = entry.kind else { return true }
+                    return !live.contains(ChatList.keptKey(prompt: prompt, answer: answer))
+                }, subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace) { addingSubtask = true }
             }
         }
         .onAppear {
