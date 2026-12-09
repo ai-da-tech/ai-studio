@@ -27491,6 +27491,246 @@
           }
         }
       }
+    },
+    "Helm Releases": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Релизы Helm"
+          }
+        }
+      }
+    },
+    "Can't read the releases": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать релизы"
+          }
+        }
+      }
+    },
+    "No Helm releases": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет релизов Helm"
+          }
+        }
+      }
+    },
+    "Helm keeps its releases in Secrets labelled owner=helm; there are none here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Helm хранит релизы в секретах с меткой owner=helm; здесь их нет."
+          }
+        }
+      }
+    },
+    "Chart": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чарт"
+          }
+        }
+      }
+    },
+    "App Version": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия приложения"
+          }
+        }
+      }
+    },
+    "Revision": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ревизия"
+          }
+        }
+      }
+    },
+    "Uninstall…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить релиз…"
+          }
+        }
+      }
+    },
+    "Values": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Значения"
+          }
+        }
+      }
+    },
+    "Manifest": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Манифест"
+          }
+        }
+      }
+    },
+    "Notes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заметки"
+          }
+        }
+      }
+    },
+    "Given": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заданные"
+          }
+        }
+      }
+    },
+    "All, with the Chart’s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все, с чартом"
+          }
+        }
+      }
+    },
+    "Copy the values": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать значения"
+          }
+        }
+      }
+    },
+    "The chart has no notes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У чарта нет заметок."
+          }
+        }
+      }
+    },
+    "Uninstall": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        }
+      }
+    },
+    "helm rollback puts revision %lld's manifest and values back as a new revision, and waits for it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "helm rollback вернёт манифест и значения ревизии %lld новой ревизией и дождётся её."
+          }
+        }
+      }
+    },
+    "helm uninstall deletes what the release made, and the release with its history.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "helm uninstall удалит всё, что создал релиз, и сам релиз с историей."
+          }
+        }
+      }
+    },
+    "Roll %@ back to revision %lld?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откатить %@ к ревизии %lld?"
+          }
+        }
+      }
+    },
+    "Uninstall %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить релиз %@?"
+          }
+        }
+      }
+    },
+    "Roll back to this revision with helm": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откатить к этой ревизии через helm"
+          }
+        }
+      }
+    },
+    "Rolling back…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откатываю…"
+          }
+        }
+      }
+    },
+    "Uninstalling…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаляю…"
+          }
+        }
+      }
+    },
+    "helm isn't installed. Install it with: brew install helm": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "helm не установлен. Установите: brew install helm"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

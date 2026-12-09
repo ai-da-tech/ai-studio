@@ -13,6 +13,8 @@ struct KubeSelection: Hashable {
 
     /// The kind a cluster's Overview page goes by.
     static let overview = "overview"
+    /// The kind its Helm Releases page goes by.
+    static let helm = "helm"
 }
 
 /// The project's clusters: the contexts its Kubernetes MCP servers allow, read straight from their API servers.
@@ -38,8 +40,8 @@ final class ProjectKubernetes {
                 let (contexts, _) = try await KubeConfig.load(path: target.kubeconfig)
                 let chosen = target.contexts.isEmpty ? contexts.filter { !$0.looksLikeProduction } : target.contexts.compactMap { name in contexts.first { $0.name == name } }
                 for context in chosen where !found.contains(where: { $0.context.name == context.name }) {
-                    let kept = clusters.first { $0.context == context && $0.namespaceFilter == target.namespaces && $0.allowsChanges == target.allowsChanges }
-                    found.append(kept ?? KubeCluster(context, namespaces: target.namespaces, allowsChanges: target.allowsChanges))
+                    let kept = clusters.first { $0.context == context && $0.namespaceFilter == target.namespaces && $0.allowsChanges == target.allowsChanges && $0.kubeconfig == target.kubeconfig }
+                    found.append(kept ?? KubeCluster(context, namespaces: target.namespaces, allowsChanges: target.allowsChanges, kubeconfig: target.kubeconfig))
                 }
                 let missing = target.contexts.filter { name in !contexts.contains { $0.name == name } }
                 if !missing.isEmpty { error = String(localized: "Not in the kubeconfig: \(missing.joined(separator: ", "))") }
@@ -116,8 +118,14 @@ final class KubeCluster {
         forwards.removeAll { $0.id == item.id }
     }
 
-    init(_ context: KubeContext, namespaces: [String], allowsChanges: Bool) {
+    /// The kubeconfig its server names (KUBECONFIG), for helm; kubectl's own when nil.
+    let kubeconfig: String?
+    /// The cluster's Helm releases, once read.
+    let helm = KubeHelmState()
+
+    init(_ context: KubeContext, namespaces: [String], allowsChanges: Bool, kubeconfig: String?) {
         self.context = context
+        self.kubeconfig = kubeconfig
         namespaceFilter = namespaces
         self.allowsChanges = allowsChanges
         namespace = namespaces.count == 1 ? namespaces[0] : ""
@@ -373,8 +381,11 @@ struct KubernetesPage: View {
                 ProjectNavigatorSplit {
                     Group {
                         if let selection = model.selection, let cluster = model.cluster(selection.context),
-                           let kind = selection.kind == KubeSelection.overview ? KubeKind.pods : cluster.kind(selection.kind) {
+                           let kind = [KubeSelection.overview, KubeSelection.helm].contains(selection.kind) ? KubeKind.pods : cluster.kind(selection.kind) {
                             switch cluster.state {
+                            case .connected where selection.kind == KubeSelection.helm:
+                                KubeHelmPage(cluster: cluster, state: cluster.helm, editProject: editProject)
+                                    .id(selection)
                             case .connected where selection.kind == KubeSelection.overview:
                                 KubeOverviewPage(cluster: cluster) { model.open($0, in: cluster.context.name) }
                                     .id(selection)
@@ -459,6 +470,8 @@ struct KubernetesPage: View {
                                 Label(LocalizedStringKey(kind.title), systemImage: kind.symbol)
                                     .tag(KubeSelection(context: cluster.context.name, kind: kind.id))
                             }
+                            Label("Helm Releases", systemImage: "ferry")
+                                .tag(KubeSelection(context: cluster.context.name, kind: KubeSelection.helm))
                             if !cluster.customKinds.isEmpty {
                                 KubeCustomKindsTree(cluster: cluster)
                             }

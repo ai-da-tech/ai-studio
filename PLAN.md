@@ -45,7 +45,10 @@
   проверено на lime-k2-test (156 CRD). YAML сделан: вкладка YAML (вместо JSON) — как
   `kubectl edit`, без managedFields, у секрета значения точками; Edit → Review Changes (PUT с dryRun=All, diff того, что есть,
   с тем, что станет) → Apply; устаревший resourceVersion отказывается; Delete… для любого объекта. Проверено на своём
-  k3s (`scripts/test-kubernetes/up.sh`, контекст ai-studio-test, kubeconfig в ~/.ai-studio/test-k3s). Дальше: Helm, метрики.
+  k3s (`scripts/test-kubernetes/up.sh`, контекст ai-studio-test, kubeconfig в ~/.ai-studio/test-k3s). Helm сделан: «Helm Releases» в навигаторе —
+  релизы читаются прямо из секретов owner=helm (base64 → gzip → JSON, без helm): чарт, версии, ревизия, статус, обновлён;
+  у релиза Values (заданные или все с чартом, YAML), Manifest, Notes, History; Roll Back… и Uninstall… — через helm, если
+  проекту разрешены изменения. lime-k2-test: 474 релиза за 9 с; откат проверен на k3s. Дальше: метрики.
 - **Запрос пользователя 2026-12-08 (в работе):** доделать Kubernetes, Mongo и остальные базы.
   - Mongo (сделано, 3abec57): индексы, схема, валидация «сделаны плохо» — довести до уровня расширения mongo-compass (тип, размер,
     использование с датой, статус индекса; схема таблицей со сводкой; валидация с пустым состоянием и правилами по полям);
