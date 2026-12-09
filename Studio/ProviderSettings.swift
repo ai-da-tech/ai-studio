@@ -310,13 +310,21 @@ final class ProviderModels {
     private(set) var lists: [ProviderKind: [ModelChoice]] = [:]
     private var asked: Set<ProviderKind> = []
 
-    func models(of kind: ProviderKind) -> [ModelChoice] { lists[kind] ?? [] }
+    /// A Claude subscription runs Claude's models: with an Anthropic key, every one the API lists, older versions too.
+    func models(of kind: ProviderKind) -> [ModelChoice] {
+        let list = lists[kind] ?? []
+        guard kind == .claudeSubscription else { return list }
+        let known = Set(list.map(\.id))
+        return list + (lists[.anthropic] ?? []).filter { $0.id.hasPrefix("claude-") && !known.contains($0.id) }
+    }
 
     /// A list read elsewhere, such as in Settings.
     func keep(_ list: [ModelChoice], of kind: ProviderKind) { lists[kind] = list }
 
     /// Asks the providers not asked yet; the key is read off the main thread, and an unreachable one leaves no list.
     func load(_ kinds: [ProviderKind]) {
+        // The subscription's list grows by the API's when there is a key for it.
+        let kinds = kinds.contains(.claudeSubscription) && ProviderKind.anthropic.keychain.isSavedForView == true ? kinds + [.anthropic] : kinds
         for kind in kinds where !asked.contains(kind) && kind != .onDevice {
             asked.insert(kind)
             Task {

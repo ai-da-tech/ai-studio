@@ -36,15 +36,17 @@ public actor ClaudeCodeSession: CodingAgentSession {
         return command
     }
 
-    /// Claude Code's model aliases, each the newest of its family.
-    static let models: [AgentConfigOption.Choice] = [
-        .init(value: defaultChoice, name: "Default"), .init(value: "fable", name: "Fable"), .init(value: "opus", name: "Opus"),
-        .init(value: "sonnet", name: "Sonnet"), .init(value: "haiku", name: "Haiku"),
-    ]
+    /// Claude Code's model aliases, each the newest of its family, then the models by version.
+    static let models: [AgentConfigOption.Choice] = [.init(value: defaultChoice, name: String(localized: "Default"))]
+        + SubscriptionBackend.claudeModels.map { .init(value: $0.id, name: $0.name ?? $0.id) }
     /// Its effort levels; which a model takes is the model's business, a higher one runs at the highest it has.
     static let efforts: [AgentConfigOption.Choice] = [
-        .init(value: defaultChoice, name: "Default"), .init(value: "low", name: "Low"), .init(value: "medium", name: "Medium"),
-        .init(value: "high", name: "High"), .init(value: "xhigh", name: "Extra High"), .init(value: "max", name: "Max"),
+        .init(value: defaultChoice, name: String(localized: "Default")),
+        .init(value: "low", name: String(localized: "Low")),
+        .init(value: "medium", name: String(localized: "Medium")),
+        .init(value: "high", name: String(localized: "High")),
+        .init(value: "xhigh", name: String(localized: "Extra High")),
+        .init(value: "max", name: String(localized: "Max")),
     ]
     public static let defaultChoice = "default"
     public static let modelOption = "model"

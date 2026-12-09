@@ -300,10 +300,17 @@ private func quote(_ word: String) -> String {
 }
 
 extension SubscriptionBackend {
-    /// Claude Code's names for its current models; with `[1m]` added each gets the 1M window.
+    /// Claude's current models by version, as Claude Code's `--model` takes them.
+    public static let claudeVersions: [(id: String, name: String)] = [
+        ("claude-fable-5-2", "Fable 5.2"), ("claude-opus-5-5", "Opus 5.5"), ("claude-sonnet-5-5", "Sonnet 5.5"), ("claude-haiku-5-5", "Haiku 5.5"),
+    ]
+
+    /// Claude Code's names that follow each family's newest model, then the models by version; with `[1m]` added
+    /// each gets the 1M window.
     public static let claudeModels: [ModelChoice] = ["fable", "opus", "sonnet", "haiku"].map {
-        ModelChoice(id: $0, name: $0.prefix(1).uppercased() + $0.dropFirst(), efforts: ["low", "medium", "high", "xhigh", "max"])
-    }
+        ModelChoice(id: $0, name: String(localized: "\($0.prefix(1).uppercased() + $0.dropFirst()) · newest"),
+                    efforts: ["low", "medium", "high", "xhigh", "max"])
+    } + claudeVersions.map { ModelChoice(id: $0.id, name: $0.name, efforts: ["low", "medium", "high", "xhigh", "max"]) }
 
     /// The models the program offers this user: Claude Code's names, or what Codex lists for the account it is
     /// signed in with (`codex debug models`), leaving out those it hides. Nil when Codex isn't on this Mac.
