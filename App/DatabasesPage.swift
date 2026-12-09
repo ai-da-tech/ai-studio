@@ -21,6 +21,8 @@ enum DatabaseItem: Hashable {
     case mongoShell(connection: String)
     /// A database server's Overview page: its numbers and charts, cluster and what runs now.
     case server(connection: String)
+    /// A MongoDB's users and roles.
+    case mongoUsers(connection: String)
     /// A SQL database's console and tables, and a Redis's keys, through the helper.
     case sqlConsole(connection: String)
     case sqlTable(connection: String, schema: String, table: String)
@@ -38,7 +40,7 @@ enum DatabaseItem: Hashable {
 
     var server: String {
         switch self {
-        case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _), .mongoShell(let server), .server(let server),
+        case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _), .mongoShell(let server), .server(let server), .mongoUsers(let server),
              .sqlConsole(let server), .sqlTable(let server, _, _), .redis(let server), .s3(let server, _), .rabbit(let server, _), .kafka(let server, _): server
         }
     }
@@ -267,6 +269,8 @@ final class ProjectDatabases {
                 if UserDefaults.standard.string(forKey: "StudioDatabase") == "mongosh" { selection = .mongoShell(connection: browser.name) }
                 // `-StudioDatabase server` opens the Overview page.
                 if UserDefaults.standard.string(forKey: "StudioDatabase") == "server" { selection = .server(connection: browser.name) }
+                // `-StudioDatabase users` opens Users & Roles.
+                if UserDefaults.standard.string(forKey: "StudioDatabase") == "users" { selection = .mongoUsers(connection: browser.name) }
                 if let wanted = UserDefaults.standard.string(forKey: "StudioDatabase"), let dot = wanted.firstIndex(of: ".") {
                     selection = .mongo(connection: browser.name, database: String(wanted[..<dot]), collection: String(wanted[wanted.index(after: dot)...]))
                     browser.expanded.insert(String(wanted[..<dot]))
@@ -383,6 +387,9 @@ struct DatabasesPage: View {
                             .id(model.selection)
                     } else if case .mongoShell(let name)? = model.selection, let browser = model.browser(name) {
                         MongoQueryPage(browser: browser)
+                    } else if case .mongoUsers(let name)? = model.selection, let browser = model.browser(name), let session = browser.session {
+                        MongoUsersPage(browser: browser, session: session)
+                            .id(model.selection)
                     } else if case .server(let name)? = model.selection, let browser = model.browser(name), let session = browser.session {
                         MongoOverviewPage(browser: browser, session: session)
                             .id(model.selection)
@@ -417,7 +424,7 @@ struct DatabasesPage: View {
                         case .collection(_, let database, let name):
                             CollectionView(server: server, database: database, collection: name, target: model.target(item))
                                 .id(item)
-                        case .mongo, .mongoShell, .server, .sqlConsole, .sqlTable, .redis, .s3, .rabbit, .kafka:
+                        case .mongo, .mongoShell, .server, .mongoUsers, .sqlConsole, .sqlTable, .redis, .s3, .rabbit, .kafka:
                             EmptyView()
                         }
                     } else {
@@ -932,6 +939,9 @@ private struct MongoSidebarSection: View {
                     Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
                         .tag(DatabaseItem.server(connection: browser.name))
                         .help("The server's numbers, its cluster and what runs on it now")
+                    Label("Users & Roles", systemImage: "person.2")
+                        .tag(DatabaseItem.mongoUsers(connection: browser.name))
+                        .help("Who signs in to the server, and what each may do")
                     ForEach(browser.shownDatabases, id: \.name) { database in
                         databaseRow(database)
                     }

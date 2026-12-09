@@ -31071,6 +31071,786 @@
           }
         }
       }
+    },
+    "Users & Roles": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователи и роли"
+          }
+        }
+      }
+    },
+    "Who signs in to the server, and what each may do": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто входит на сервер и что каждому можно"
+          }
+        }
+      }
+    },
+    "Type a name.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите имя."
+          }
+        }
+      }
+    },
+    "A name can't start or end with a space.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя не может начинаться или заканчиваться пробелом."
+          }
+        }
+      }
+    },
+    "A name can't hold a null character.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В имени не может быть нулевого символа."
+          }
+        }
+      }
+    },
+    "A role's name can't hold “@”.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В имени роли не может быть «@»."
+          }
+        }
+      }
+    },
+    "Privileges must be an array.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Привилегии должны быть массивом."
+          }
+        }
+      }
+    },
+    "The users can't be read": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователей не удалось прочитать"
+          }
+        }
+      }
+    },
+    "Read Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитать снова"
+          }
+        }
+      }
+    },
+    "%lld of %lld users": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователей: %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld roles": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ролей: %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "Users": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователи"
+          }
+        }
+      }
+    },
+    "Signed in as %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход как %@"
+          }
+        }
+      }
+    },
+    "Built-in roles": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенные роли"
+          }
+        }
+      }
+    },
+    "The roles MongoDB has itself, such as readWrite and clusterMonitor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Роли, которые есть в самой MongoDB, например readWrite и clusterMonitor"
+          }
+        }
+      }
+    },
+    "Create User…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать пользователя…"
+          }
+        }
+      }
+    },
+    "Create Role…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать роль…"
+          }
+        }
+      }
+    },
+    "The project's MongoDB server is read-only, so this page changes nothing either.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MongoDB-сервер проекта только для чтения, поэтому и эта страница ничего не меняет."
+          }
+        }
+      }
+    },
+    "you": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "вы"
+          }
+        }
+      }
+    },
+    "Change Password…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить пароль…"
+          }
+        }
+      }
+    },
+    "Drop User…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить пользователя…"
+          }
+        }
+      }
+    },
+    "No users. Without them the server lets anyone in, if access control is off.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователей нет. Без них сервер пускает всех, если контроль доступа выключен."
+          }
+        }
+      }
+    },
+    "Role": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Роль"
+          }
+        }
+      }
+    },
+    "Custom": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Своя"
+          }
+        }
+      }
+    },
+    "Inherits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Наследует"
+          }
+        }
+      }
+    },
+    "Drop Role…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить роль…"
+          }
+        }
+      }
+    },
+    "No roles match.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подходящих ролей нет."
+          }
+        }
+      }
+    },
+    "No custom roles. Built-in ones are shown with the checkbox above.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Своих ролей нет. Встроенные показываются флажком выше."
+          }
+        }
+      }
+    },
+    "Every database": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все базы"
+          }
+        }
+      }
+    },
+    "Another Role…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другая роль…"
+          }
+        }
+      }
+    },
+    "Grant a Role": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выдать роль"
+          }
+        }
+      }
+    },
+    "As role@database; without @ it's in %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В виде роль@база; без @ — роль базы %@."
+          }
+        }
+      }
+    },
+    "Signs in to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Входит в базу %@"
+          }
+        }
+      }
+    },
+    "AI Studio is signed in as this user.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio подключена под этим пользователем."
+          }
+        }
+      }
+    },
+    "No roles: it can sign in and do nothing else.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ролей нет: может войти и больше ничего."
+          }
+        }
+      }
+    },
+    "Revoke this role": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отозвать эту роль"
+          }
+        }
+      }
+    },
+    "Grant Role": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выдать роль"
+          }
+        }
+      }
+    },
+    "Sign-in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход"
+          }
+        }
+      }
+    },
+    "Custom Data": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свои данные"
+          }
+        }
+      }
+    },
+    "Inherits %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Наследует %@"
+          }
+        }
+      }
+    },
+    "Built into MongoDB · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроена в MongoDB · %@"
+          }
+        }
+      }
+    },
+    "Custom role in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Своя роль в %@"
+          }
+        }
+      }
+    },
+    "Privileges": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Привилегии"
+          }
+        }
+      }
+    },
+    "None of its own; it has those of the roles it inherits.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Своих нет; есть те, что у наследуемых ролей."
+          }
+        }
+      }
+    },
+    "And %lld through the roles it inherits.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "И ещё %lld через наследуемые роли."
+          }
+        }
+      }
+    },
+    "Show this role": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать эту роль"
+          }
+        }
+      }
+    },
+    "Users Granted It": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У кого она есть"
+          }
+        }
+      }
+    },
+    "None directly.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напрямую ни у кого."
+          }
+        }
+      }
+    },
+    "Show this user": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать этого пользователя"
+          }
+        }
+      }
+    },
+    "The cluster itself: its servers, shards and replication": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сам кластер: его серверы, шарды и репликация"
+          }
+        }
+      }
+    },
+    "Everything, the server's own collections too": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё, включая собственные коллекции сервера"
+          }
+        }
+      }
+    },
+    "Every collection of every database, but not the server's own": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все коллекции всех баз, кроме собственных коллекций сервера"
+          }
+        }
+      }
+    },
+    "Collections of this name in every database": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коллекции с этим именем во всех базах"
+          }
+        }
+      }
+    },
+    "Every collection of this database": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все коллекции этой базы"
+          }
+        }
+      }
+    },
+    "This collection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта коллекция"
+          }
+        }
+      }
+    },
+    "Create a User": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать пользователя"
+          }
+        }
+      }
+    },
+    "Create a Role": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать роль"
+          }
+        }
+      }
+    },
+    "New Password for %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый пароль для %@"
+          }
+        }
+      }
+    },
+    "Change Password": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить пароль"
+          }
+        }
+      }
+    },
+    "Name the user.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назовите пользователя."
+          }
+        }
+      }
+    },
+    "Give it a password.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задайте пароль."
+          }
+        }
+      }
+    },
+    "%@@%@ exists already.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@@%2$@ уже есть."
+          }
+        }
+      }
+    },
+    "Name the role.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назовите роль."
+          }
+        }
+      }
+    },
+    "The privileges aren't an array as mongosh writes it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Привилегии — не массив в синтаксисе mongosh."
+          }
+        }
+      }
+    },
+    "Type the new password.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите новый пароль."
+          }
+        }
+      }
+    },
+    "Type the user's name to drop it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы удалить, введите имя пользователя."
+          }
+        }
+      }
+    },
+    "Type the role's name to drop it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы удалить, введите имя роли."
+          }
+        }
+      }
+    },
+    "The user signs in to its database (authSource) and can be given roles in any.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователь входит в свою базу (authSource), а роли может получить в любой."
+          }
+        }
+      }
+    },
+    "An array of { resource, actions }; collection \"\" means all of a database's, db \"\" every database's, { cluster: true } the cluster.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Массив { resource, actions }; collection \"\" — все коллекции базы, db \"\" — все базы, { cluster: true } — кластер."
+          }
+        }
+      }
+    },
+    "An array of { resource, actions } on %@'s collections; collection \"\" means all of them. A role outside admin inherits only roles of its own database.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Массив { resource, actions } для коллекций %@; collection \"\" — все они. Роль вне admin наследует только роли своей базы."
+          }
+        }
+      }
+    },
+    "AI Studio signs in as this user: change its password in the project's MongoDB server too, or the next connection fails.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio подключается под этим пользователем: смените пароль и в MongoDB-сервере проекта, иначе следующее подключение не удастся."
+          }
+        }
+      }
+    },
+    "AI Studio is signed in as this user; once it's dropped the connection stops working.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio подключена под этим пользователем; после удаления подключение перестанет работать."
+          }
+        }
+      }
+    },
+    "Whoever signs in as it can't any more.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто входил под ним, больше не сможет."
+          }
+        }
+      }
+    },
+    "No user has it directly.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напрямую её нет ни у кого."
+          }
+        }
+      }
+    },
+    "%lld users lose it and what it allows.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователей, которые потеряют её и то, что она разрешает: %lld."
+          }
+        }
+      }
+    },
+    "Generate": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сгенерировать"
+          }
+        }
+      }
+    },
+    "Add a Role": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить роль"
+          }
+        }
+      }
+    },
+    "Add Another": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить ещё"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

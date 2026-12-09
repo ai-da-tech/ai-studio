@@ -435,3 +435,87 @@ extension MongoCodeExportTests {
         }
     }
 }
+
+@Suite struct MongoUsersTests {
+    @Test func rolesAreReadAsTyped() {
+        #expect(MongoSession.RoleRef.parse("readWrite, read@analytics , ", database: "shop")
+                == [.init(role: "readWrite", db: "shop"), .init(role: "read", db: "analytics")])
+    }
+
+    @Test func usersAndRolesAreReadFromTheirReplies() {
+        let users = MongoSession.users(["users": .array([
+            .document(["user": .string("app"), "db": .string("shop"), "roles": .array([.document(["role": .string("readWrite"), "db": .string("shop")])]),
+                       "mechanisms": .array([.string("SCRAM-SHA-256")]), "customData": .document(["team": .string("web")])]),
+            .document(["user": .string("root"), "db": .string("admin"), "roles": .array([]), "customData": .document([:])]),
+        ])])
+        #expect(users.map(\.id) == ["root@admin", "app@shop"])
+        #expect(users[1].roles == [.init(role: "readWrite", db: "shop")])
+        #expect(users[1].customData == "{ team: \"web\" }" && users[0].customData == nil)
+
+        let roles = MongoSession.roles(["roles": .array([.document([
+            "role": .string("reporter"), "db": .string("shop"), "isBuiltin": .bool(false),
+            "roles": .array([.document(["role": .string("read"), "db": .string("analytics")])]),
+            "privileges": .array([
+                .document(["resource": .document(["db": .string("shop"), "collection": .string("")]), "actions": .array([.string("find"), .string("collStats")])]),
+                .document(["resource": .document(["cluster": .bool(true)]), "actions": .array([.string("serverStatus")])]),
+                .document(["resource": .document(["db": .string(""), "collection": .string("orders")]), "actions": .array([.string("find")])]),
+            ]),
+        ])])])
+        #expect(roles.first?.privileges.map(\.resource) == ["shop.*", "cluster", "*.orders"])
+        #expect(roles.first?.privileges.first?.actions == ["collStats", "find"])
+        #expect(roles.first?.roles == [.init(role: "read", db: "analytics")])
+    }
+
+    @Test func namesAndPasswords() {
+        #expect(MongoSession.problem(withUserName: "") != nil)
+        #expect(MongoSession.problem(withUserName: " app") != nil)
+        #expect(MongoSession.problem(withUserName: "app") == nil)
+        #expect(MongoSession.problem(withRoleName: "a@b") != nil)
+        let password = MongoSession.generatedPassword()
+        #expect(password.count == 24 && password != MongoSession.generatedPassword())
+    }
+}
+
+/// Users and roles made, changed and dropped on a real MongoDB (see `STUDIO_MONGO_LIVE`); the user signs in with its password.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_MONGO_LIVE"] != nil))
+func mongoUsersAreManagedOnALiveServer() async throws {
+    let live = ProcessInfo.processInfo.environment["STUDIO_MONGO_LIVE"]!
+    let session = MongoSession()
+    _ = try await session.connect(live)
+    let suffix = UInt32.random(in: 0...UInt32.max)
+    let (user, role, database) = ("ais_user_\(suffix)", "ais_role_\(suffix)", "ais_users_\(suffix)")
+    defer { Task { try? await session.dropUser(user, in: database); try? await session.dropRole(role, in: database); await session.close() } }
+
+    let signedIn = try await session.signedIn()
+    #expect(!signedIn.users.isEmpty)
+
+    try await session.createRole(role, in: database, privileges: "[{ resource: { db: '\(database)', collection: '' }, actions: ['find', 'listCollections'] }]",
+                                 inherits: [.init(role: "read", db: database)])
+    let password = MongoSession.generatedPassword()
+    try await session.createUser(user, in: database, password: password, roles: [.init(role: "readWrite", db: database)])
+    try await session.grant([.init(role: role, db: database)], to: user, in: database)
+    var found = try await session.users().first { $0.user == user }
+    #expect(found?.roles == [.init(role: role, db: database), .init(role: "readWrite", db: database)].sorted())
+    try await session.revoke([.init(role: "readWrite", db: database)], from: user, in: database)
+    found = try await session.users().first { $0.user == user }
+    #expect(found?.roles == [.init(role: role, db: database)])
+
+    let roles = try await session.roles(in: [database])
+    let made = roles.first { $0.role == role }
+    #expect(made?.isBuiltin == false && made?.privileges.first?.resource == "\(database).*" && made?.roles == [.init(role: "read", db: database)])
+    #expect(roles.contains { $0.role == "root" && $0.isBuiltin })
+
+    // The new user signs in with the password, then with a changed one.
+    let host = live.components(separatedBy: "@").last!.components(separatedBy: "/").first!
+    let other = MongoSession()
+    _ = try await other.connect("mongodb://\(user):\(password)@\(host)/?authSource=\(database)")
+    await other.close()
+    let changed = MongoSession.generatedPassword()
+    try await session.changePassword(of: user, in: database, to: changed)
+    _ = try await other.connect("mongodb://\(user):\(changed)@\(host)/?authSource=\(database)")
+    await other.close()
+
+    try await session.dropUser(user, in: database)
+    try await session.dropRole(role, in: database)
+    #expect(try await session.users().contains { $0.user == user } == false)
+}

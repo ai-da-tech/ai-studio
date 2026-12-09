@@ -53,7 +53,7 @@ struct MongoManageSheet: View {
 }
 
 /// The bar under a sheet: what went wrong, then its buttons.
-private struct MongoSheetFooter<Buttons: View>: View {
+struct MongoSheetFooter<Buttons: View>: View {
     let problem: String?
     let working: Bool
     /// Why the main button waits, said quietly.
