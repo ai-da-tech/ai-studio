@@ -41,6 +41,63 @@ services:
       timeout: 10s
       retries: 20
 
+  # A sharded cluster for the Sharding page: a config server, two one-member shards and a mongos on 127.0.0.1:27020.
+  # No users (members of a cluster with them need a key file). Resharding (reshard, unshard, move) lasts at
+  # least 5 s here instead of MongoDB's 5 min. Each replica set starts itself; mongo-sharded-init
+  # adds the shards once.
+  mongo-cfg:
+    image: mongo:8
+    command: ["--configsvr", "--replSet", "cfg", "--bind_ip_all", "--port", "27017", "--setParameter", "reshardingMinimumOperationDurationMillis=5000"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval",
+             "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'cfg', configsvr: true, members: [{ _id: 0, host: 'mongo-cfg:27017' }] }).ok }"]
+      interval: 3s
+      timeout: 10s
+      retries: 30
+
+  mongo-shard1:
+    image: mongo:8
+    command: ["--shardsvr", "--replSet", "shard1", "--bind_ip_all", "--port", "27017", "--setParameter", "reshardingMinimumOperationDurationMillis=5000"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval",
+             "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'shard1', members: [{ _id: 0, host: 'mongo-shard1:27017' }] }).ok }"]
+      interval: 3s
+      timeout: 10s
+      retries: 30
+
+  mongo-shard2:
+    image: mongo:8
+    command: ["--shardsvr", "--replSet", "shard2", "--bind_ip_all", "--port", "27017", "--setParameter", "reshardingMinimumOperationDurationMillis=5000"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval",
+             "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'shard2', members: [{ _id: 0, host: 'mongo-shard2:27017' }] }).ok }"]
+      interval: 3s
+      timeout: 10s
+      retries: 30
+
+  mongo-mongos:
+    image: mongo:8
+    command: ["mongos", "--configdb", "cfg/mongo-cfg:27017", "--bind_ip_all", "--port", "27017"]
+    ports: ["27020:27017"]
+    depends_on:
+      mongo-cfg: { condition: service_healthy }
+
+  mongo-sharded-init:
+    image: mongo:8
+    restart: "no"
+    depends_on:
+      mongo-mongos: { condition: service_started }
+      mongo-shard1: { condition: service_healthy }
+      mongo-shard2: { condition: service_healthy }
+    entrypoint:
+      - bash
+      - -c
+      - |
+        until mongosh --host mongo-mongos --quiet --eval 'db.adminCommand({ ping: 1 })' >/dev/null 2>&1; do sleep 1; done
+        mongosh --host mongo-mongos --quiet --eval "
+          const have = db.adminCommand({ listShards: 1 }).shards.map(s => s._id);
+          for (const s of ['shard1', 'shard2']) if (!have.includes(s)) printjson(sh.addShard(s + '/mongo-' + s + ':27017'));"
+
   redis:
     image: redis:7
     ports: ["16379:6379"]

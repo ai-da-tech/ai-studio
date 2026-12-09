@@ -615,3 +615,81 @@ func mongoOplogAndProfilerOnALiveReplicaSet() async throws {
     #expect(try await session.profiler(database).level == 2)
     try await session.setProfiler(database, .init())
 }
+
+@Suite struct MongoShardingTests {
+    @Test func keysAndWindows() throws {
+        #expect(try MongoSession.shardKey("city") == .document(["city": .int32(1)]))
+        #expect(try MongoSession.shardKey("{ _id: 'hashed' }") == .document(["_id": .string("hashed")]))
+        #expect(throws: (any Error).self) { try MongoSession.shardKey("") }
+        #expect(MongoSession.isWindowTime("02:30") && MongoSession.isWindowTime("23:59"))
+        #expect(!MongoSession.isWindowTime("24:00") && !MongoSession.isWindowTime("2:30"))
+    }
+
+    @Test func repliesAreRead() {
+        let removal = MongoSession.shardRemoval(["state": .string("ongoing"), "remaining": .document(["chunks": .int64(12)]),
+                                                 "dbsToMove": .array([.string("shop")])])
+        #expect(removal == .init(state: "ongoing", remainingChunks: 12, databasesToMove: ["shop"]))
+        let analysis = MongoSession.shardKeyAnalysis(["keyCharacteristics": .document([
+            "numDocsTotal": .int64(2000), "numDistinctValues": .int64(4), "isUnique": .bool(false),
+            "monotonicity": .document(["type": .string("not monotonic")]), "avgDocSizeBytes": .int32(60),
+            "mostCommonValues": .array([.document(["value": .document(["city": .string("Riga")]), "frequency": .int64(500)])]),
+        ])])
+        #expect(analysis.distinctValues == 4 && analysis.monotonicity == "not monotonic")
+        #expect(analysis.mostCommon.first?.value == "{ city: \"Riga\" }" && analysis.mostCommon.first?.count == 500)
+    }
+}
+
+/// Sharding on a real cluster: `STUDIO_MONGO_SHARDED_LIVE=mongodb://127.0.0.1:27020` (scripts/test-databases' mongos,
+/// shards shard1 and shard2). Works in a database of its own, puts back what it changed and drops it.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_MONGO_SHARDED_LIVE"] != nil))
+func mongoShardingOnALiveCluster() async throws {
+    let session = MongoSession()
+    _ = try await session.connect(ProcessInfo.processInfo.environment["STUDIO_MONGO_SHARDED_LIVE"]!)
+    let database = "ais_shard_\(UInt32.random(in: 0...UInt32.max))"
+    // Awaited at the end rather than in a defer, whose Task the test process may outlive.
+    func cleanUp() async {
+        try? await session.setBalancerWindow(nil)
+        try? await session.dropDatabase(database)
+        await session.close()
+    }
+
+    var sharding = try await session.sharding()
+    #expect(sharding.shards.map(\.name) == ["shard1", "shard2"])
+
+    _ = try await session.insert(database, "orders", documents: "[" + (0..<2000).map { "{ _id: \($0), city: '\(["Riga", "Oslo", "Tallinn", "Vilnius"][$0 % 4])' }" }.joined(separator: ",") + "]")
+    _ = try await session.createIndex(database, "orders", keys: "{ city: 1 }", options: "{}")
+    let analysis = try await session.analyzeShardKey("\(database).orders", key: "city")
+    #expect(analysis.distinctValues == 4 && analysis.documents == 2000)
+
+    // An empty collection sharded on a hashed key starts with chunks on both shards.
+    try await session.shardCollection("\(database).events", key: "{ _id: 'hashed' }", unique: false)
+    try await session.shardCollection("\(database).orders", key: "{ city: 1 }", unique: false)
+    sharding = try await session.sharding()
+    let events = try #require(sharding.collections.first { $0.namespace == "\(database).events" })
+    #expect(events.keyText == "{ _id: \"hashed\" }" && Set(events.chunks.keys) == ["shard1", "shard2"] && events.balancing)
+    let primary = try #require(sharding.databases.first { $0.name == database }?.primary)
+    let other = primary == "shard1" ? "shard2" : "shard1"
+
+    try await session.setBalancing("\(database).events", enabled: false)
+    #expect(try await session.sharding().collections.first { $0.namespace == "\(database).events" }?.balancing == false)
+    try await session.setBalancing("\(database).events", enabled: true)
+
+    try await session.setBalancerWindow(("01:00", "05:30"))
+    #expect(try await session.sharding().balancer.window?.start == "01:00")
+    try await session.setBalancerWindow(nil)
+    #expect(try await session.sharding().balancer.window == nil)
+
+    try await session.addShard(other, toZone: "ais-zone")
+    #expect(try await session.sharding().shards.first { $0.name == other }?.zones == ["ais-zone"])
+    try await session.removeShard(other, fromZone: "ais-zone")
+
+    // Unsharded again, then moved; the database's primary moved to the other shard.
+    try await session.unshardCollection("\(database).events", to: primary)
+    try await session.moveCollection("\(database).events", to: other)
+    _ = try await session.insert(database, "notes", documents: "[{ n: 1 }]")
+    try await session.movePrimary(database, to: other)
+    sharding = try await session.sharding()
+    #expect(sharding.databases.first { $0.name == database }?.primary == other)
+    #expect(sharding.collections.first { $0.namespace == "\(database).events" }?.key == nil)
+    await cleanUp()
+}

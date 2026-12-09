@@ -32491,6 +32491,1226 @@
           }
         }
       }
+    },
+    "Done: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово: %@"
+          }
+        }
+      }
+    },
+    "The cluster's sharding can't be read": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шардирование кластера не удалось прочитать"
+          }
+        }
+      }
+    },
+    "Shard a Collection…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шардировать коллекцию…"
+          }
+        }
+      }
+    },
+    "Move an Unsharded Collection…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенести нешардированную коллекцию…"
+          }
+        }
+      }
+    },
+    "Analyze a Shard Key…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить ключ шардирования…"
+          }
+        }
+      }
+    },
+    "Add a Shard…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить шард…"
+          }
+        }
+      }
+    },
+    "Balancer: balancing now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Балансировщик: балансирует"
+          }
+        }
+      }
+    },
+    "Balancer: on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Балансировщик: включён"
+          }
+        }
+      }
+    },
+    "Balancer: stopped": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Балансировщик: остановлен"
+          }
+        }
+      }
+    },
+    "%@–%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@–%2$@"
+          }
+        }
+      }
+    },
+    "The balancer only runs in these hours, the config servers' time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Балансировщик работает только в эти часы, по времени config-серверов"
+          }
+        }
+      }
+    },
+    "Stop the Balancer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить балансировщик"
+          }
+        }
+      }
+    },
+    "Start the Balancer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить балансировщик"
+          }
+        }
+      }
+    },
+    "Balancing Hours…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часы балансировки…"
+          }
+        }
+      }
+    },
+    "Start or stop the balancer, or limit its hours": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить или остановить балансировщик, ограничить его часы"
+          }
+        }
+      }
+    },
+    "Abort it; the collection stays as it was": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прервать; коллекция останется как была"
+          }
+        }
+      }
+    },
+    "Unsharding": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмена шардирования"
+          }
+        }
+      }
+    },
+    "Moving": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенос"
+          }
+        }
+      }
+    },
+    "Resharding": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Решардирование"
+          }
+        }
+      }
+    },
+    "about %@ left": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "осталось около %@"
+          }
+        }
+      }
+    },
+    "Shard Key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ шардирования"
+          }
+        }
+      }
+    },
+    "unsharded": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не шардирована"
+          }
+        }
+      }
+    },
+    "Chunks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чанки"
+          }
+        }
+      }
+    },
+    "Spread": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Распределение"
+          }
+        }
+      }
+    },
+    "Balancing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Балансировка"
+          }
+        }
+      }
+    },
+    "No sharded collections yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шардированных коллекций пока нет."
+          }
+        }
+      }
+    },
+    "No collections match.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подходящих коллекций нет."
+          }
+        }
+      }
+    },
+    "%@: %lld chunks · %@ · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: чанков %2$lld · %3$@ · %4$@"
+          }
+        }
+      }
+    },
+    "Stop Balancing It": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не балансировать"
+          }
+        }
+      }
+    },
+    "Balance It Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снова балансировать"
+          }
+        }
+      }
+    },
+    "Reshard…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Решардировать…"
+          }
+        }
+      }
+    },
+    "Refine the Key…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уточнить ключ…"
+          }
+        }
+      }
+    },
+    "Unshard…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить шардирование…"
+          }
+        }
+      }
+    },
+    "Shard…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шардировать…"
+          }
+        }
+      }
+    },
+    "Move to Another Shard…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенести на другой шард…"
+          }
+        }
+      }
+    },
+    " · unique": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " · уникальный"
+          }
+        }
+      }
+    },
+    "Unsharded; the cluster keeps it on one shard.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не шардирована; кластер держит её на одном шарде."
+          }
+        }
+      }
+    },
+    "Shard": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шард"
+          }
+        }
+      }
+    },
+    "on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "включена"
+          }
+        }
+      }
+    },
+    "off — its chunks stay where they are": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "выключена — её чанки остаются на месте"
+          }
+        }
+      }
+    },
+    "draining": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "опустошается"
+          }
+        }
+      }
+    },
+    "Sharded Data": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шард. данные"
+          }
+        }
+      }
+    },
+    "Primary For": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primary для"
+          }
+        }
+      }
+    },
+    "Zones": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зоны"
+          }
+        }
+      }
+    },
+    "Copy Hosts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать хосты"
+          }
+        }
+      }
+    },
+    "Add to a Zone…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить в зону…"
+          }
+        }
+      }
+    },
+    "Check the Removal…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить удаление…"
+          }
+        }
+      }
+    },
+    "Remove the Shard…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить шард…"
+          }
+        }
+      }
+    },
+    "Draining: its chunks are being moved to the other shards before it goes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Опустошается: перед удалением его чанки переносятся на другие шарды."
+          }
+        }
+      }
+    },
+    "%@ of sharded data · %@ documents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ шардированных данных · документов: %2$@"
+          }
+        }
+      }
+    },
+    "Primary Shard Of": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primary-шард для"
+          }
+        }
+      }
+    },
+    "No database.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни одной базы."
+          }
+        }
+      }
+    },
+    "Move…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенести…"
+          }
+        }
+      }
+    },
+    "Take the shard out of this zone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать шард из этой зоны"
+          }
+        }
+      }
+    },
+    "Add %@ to a Zone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить %@ в зону"
+          }
+        }
+      }
+    },
+    "A zone's name; ranges of a collection's key can then be kept on the zone's shards.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя зоны; потом диапазоны ключа коллекции можно держать на шардах этой зоны."
+          }
+        }
+      }
+    },
+    "Primary shard": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primary-шард"
+          }
+        }
+      }
+    },
+    "Its unsharded collections live on the primary shard, unless one was moved to another.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Её нешардированные коллекции лежат на primary-шарде, если какую-то не перенесли на другой."
+          }
+        }
+      }
+    },
+    "Sharded or Moved": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шардированные или перенесённые"
+          }
+        }
+      }
+    },
+    "Show it under Collections": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать в коллекциях"
+          }
+        }
+      }
+    },
+    "Move the Primary…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенести primary…"
+          }
+        }
+      }
+    },
+    "Primary Shard": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primary-шард"
+          }
+        }
+      }
+    },
+    "Where its unsharded collections live": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Где лежат её нешардированные коллекции"
+          }
+        }
+      }
+    },
+    "Sharded Collections": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шардированные коллекции"
+          }
+        }
+      }
+    },
+    "Shard a Collection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шардировать коллекцию"
+          }
+        }
+      }
+    },
+    "Move an Unsharded Collection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенести нешардированную коллекцию"
+          }
+        }
+      }
+    },
+    "Analyze a Shard Key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить ключ шардирования"
+          }
+        }
+      }
+    },
+    "Reshard %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Решардировать %@"
+          }
+        }
+      }
+    },
+    "Refine the Key of %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уточнить ключ %@"
+          }
+        }
+      }
+    },
+    "Unshard %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить шардирование %@"
+          }
+        }
+      }
+    },
+    "Move the Primary Shard of %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенести primary-шард %@"
+          }
+        }
+      }
+    },
+    "Add a Shard": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить шард"
+          }
+        }
+      }
+    },
+    "Balancing Hours": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часы балансировки"
+          }
+        }
+      }
+    },
+    "Move": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенести"
+          }
+        }
+      }
+    },
+    "Reshard": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Решардировать"
+          }
+        }
+      }
+    },
+    "Refine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уточнить"
+          }
+        }
+      }
+    },
+    "Unshard": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить шардирование"
+          }
+        }
+      }
+    },
+    "Start Draining": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начать опустошение"
+          }
+        }
+      }
+    },
+    "Name the collection as database.collection.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите коллекцию как база.коллекция."
+          }
+        }
+      }
+    },
+    "Type the shard key.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите ключ шардирования."
+          }
+        }
+      }
+    },
+    "Add fields after the current ones.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте поля после нынешних."
+          }
+        }
+      }
+    },
+    "Choose the shard.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите шард."
+          }
+        }
+      }
+    },
+    "Type the collection's name to unshard it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите имя коллекции, чтобы отменить шардирование."
+          }
+        }
+      }
+    },
+    "Type the shard's replica set as name/host:port,…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите replica set шарда как имя/хост:порт,…"
+          }
+        }
+      }
+    },
+    "Type the shard's name to start removing it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите имя шарда, чтобы начать удаление."
+          }
+        }
+      }
+    },
+    "Hours as HH:MM.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часы в виде ЧЧ:ММ."
+          }
+        }
+      }
+    },
+    "An index beginning with the key is made if the collection is empty, otherwise it must exist. { field: \"hashed\" } spreads writes evenly; a range key keeps near values together.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для пустой коллекции индекс, начинающийся с ключа, создаётся сам, иначе он должен уже быть. { field: \"hashed\" } равномерно распределяет запись; диапазонный ключ держит близкие значения вместе."
+          }
+        }
+      }
+    },
+    "How the key would spread the documents: how many distinct values, the most common ones, whether it grows with time. An index beginning with the key must exist.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как ключ распределит документы: сколько разных значений, самые частые, растёт ли он со временем. Индекс, начинающийся с ключа, должен быть."
+          }
+        }
+      }
+    },
+    "The whole collection is copied under the new key while it stays in use; it lasts at least 5 minutes (the cluster's resharding minimum) and needs room for a second copy. It can be stopped from the page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вся коллекция копируется под новый ключ, оставаясь доступной; это длится не меньше 5 минут (минимум решардирования кластера) и требует места для второй копии. Остановить можно со страницы."
+          }
+        }
+      }
+    },
+    "Fields are added after %@; an index on the whole new key must exist. Nothing is moved.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поля добавляются после %@; индекс по всему новому ключу должен быть. Ничего не переносится."
+          }
+        }
+      }
+    },
+    "To Shard": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На шард"
+          }
+        }
+      }
+    },
+    "All its documents are gathered on one shard (MongoDB 8); it lasts at least 5 minutes and can be stopped from the page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все её документы собираются на одном шарде (MongoDB 8); это длится не меньше 5 минут, остановить можно со страницы."
+          }
+        }
+      }
+    },
+    "An unsharded collection is copied to the shard while it stays in use (MongoDB 8); it lasts at least 5 minutes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нешардированная коллекция копируется на шард, оставаясь доступной (MongoDB 8); это длится не меньше 5 минут."
+          }
+        }
+      }
+    },
+    "The database's unsharded collections are copied to the shard; writes to them wait while it runs.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нешардированные коллекции базы копируются на шард; запись в них ждёт, пока это идёт."
+          }
+        }
+      }
+    },
+    "Replica Set": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replica set"
+          }
+        }
+      }
+    },
+    "The members of a replica set started with --shardsvr; the shard takes the set's name.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Участники replica set, запущенного с --shardsvr; шард получит имя набора."
+          }
+        }
+      }
+    },
+    "Its chunks are moved to the other shards; it can be checked again until it's empty and gone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его чанки переносятся на другие шарды; проверять можно снова, пока он не опустеет и не уйдёт."
+          }
+        }
+      }
+    },
+    "Its chunks are moved to the other shards. It's the primary of %@: move those first or once it has drained.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его чанки переносятся на другие шарды. Он primary для %@: перенесите их сначала или когда он опустеет."
+          }
+        }
+      }
+    },
+    "At any time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В любое время"
+          }
+        }
+      }
+    },
+    "Until": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "До"
+          }
+        }
+      }
+    },
+    "Hours of the config servers' clock; the balancer moves chunks only then. A window past midnight, such as 23:00 to 04:00, works too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часы по времени config-серверов; балансировщик переносит чанки только в это время. Окно через полночь, например с 23:00 до 04:00, тоже подходит."
+          }
+        }
+      }
+    },
+    "Distinct values": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разных значений"
+          }
+        }
+      }
+    },
+    "yes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "да"
+          }
+        }
+      }
+    },
+    "no": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нет"
+          }
+        }
+      }
+    },
+    "Grows with time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Растёт со временем"
+          }
+        }
+      }
+    },
+    "Average document": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Средний документ"
+          }
+        }
+      }
+    },
+    "Most common values": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самые частые значения"
+          }
+        }
+      }
+    },
+    "Few distinct values: the data can't be split into more chunks than that, so it won't spread well.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мало разных значений: данные не разделить на большее число чанков, так что распределятся они плохо."
+          }
+        }
+      }
+    },
+    "It grows with time: every insert goes to the same shard. A hashed key, or another field first, spreads them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Растёт со временем: каждая вставка идёт на один и тот же шард. Хешированный ключ или другое поле первым распределят их."
+          }
+        }
+      }
+    },
+    "Removed: the shard holds nothing and has left the cluster.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалён: на шарде ничего нет, и он вышел из кластера."
+          }
+        }
+      }
+    },
+    "Draining has started.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Опустошение началось."
+          }
+        }
+      }
+    },
+    "Still draining.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё опустошается."
+          }
+        }
+      }
+    },
+    "%lld chunks left to move.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осталось перенести чанков: %lld."
+          }
+        }
+      }
+    },
+    "Move the primary of %@ to another shard; it can't go before.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенесите primary для %@ на другой шард; до этого он уйти не может."
+          }
+        }
+      }
+    },
+    "Resharding %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Решардирование %@"
+          }
+        }
+      }
+    },
+    "Unsharding %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмена шардирования %@"
+          }
+        }
+      }
+    },
+    "Moving %@ to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенос %1$@ на %2$@"
+          }
+        }
+      }
+    },
+    "Moving the primary of %@ to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенос primary %1$@ на %2$@"
+          }
+        }
+      }
+    },
+    "Sharding": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шардирование"
+          }
+        }
+      }
+    },
+    "The balancer, the sharded collections, the shards and each database's primary": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Балансировщик, шардированные коллекции, шарды и primary каждой базы"
+          }
+        }
+      }
+    },
+    "%lld collections": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коллекций: %lld"
+          }
+        }
+      }
+    },
+    "off": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "выключена"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
