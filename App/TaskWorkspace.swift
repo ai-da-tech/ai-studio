@@ -84,6 +84,8 @@ final class TaskWorkspace {
 
     /// Bumped when spend is recorded, so what shows it reads it again.
     var spendVersion = 0
+    /// Whether the project builds for Apple's platforms and Android, looked up once (see `platforms()`).
+    @ObservationIgnored var platformsFound: (apple: Bool, android: Bool)?
     #endif
 
     init(project: Project, store: TaskStore?, usage: UsageStore? = nil, vault: any SecretVault) {

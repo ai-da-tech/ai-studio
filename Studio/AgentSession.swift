@@ -163,11 +163,13 @@ final class AgentSession {
         if let workplace = workplace() {
             profile.systemPrompt += "\n\n" + workplace
         }
-        if messages.isEmpty, let briefing = briefing() {
-            profile.systemPrompt += "\n\n" + briefing
-        }
+        // What changes from turn to turn goes in the message, not the instructions: those stay the same bytes for the
+        // whole conversation, so the provider's prompt cache keeps serving them and the history after them. The task's
+        // briefing opens the first message and so stays in the history the model sees on every later turn.
+        var lead: [String] = []
+        if messages.isEmpty, let briefing = briefing() { lead.append(briefing) }
         if !messages.isEmpty, let lastAnswering, lastAnswering != agent.id {
-            profile.systemPrompt += "\n\nYou are @\(agent.id). The earlier answers in this conversation came from @\(lastAnswering); you take it over from here."
+            lead.append("You are @\(agent.id). The earlier answers in this conversation came from @\(lastAnswering); you take it over from here.")
         }
         // `@lead` runs goals with task tools, so it isn't one to ask; nor are external agents.
         // Command-line agents answer a question too, reading the project; ACP ones keep to their own sessions.
@@ -191,7 +193,8 @@ final class AgentSession {
         let gate = RiskPolicy { [weak self] call, spec in
             await self?.decide(call, spec: spec) ?? .deny
         }
-        let conversation = messages + [MessageAttachments.message(question, files: files, sees: provider.seesImages, imageText: TaskAttachments.imageText)]
+        let asked = lead.isEmpty ? question : (lead + ["The user's message:\n" + question]).joined(separator: "\n\n")
+        let conversation = messages + [MessageAttachments.message(asked, files: files, sees: provider.seesImages, imageText: TaskAttachments.imageText)]
         turns.append(turn)
         let index = turns.count - 1
         isRunning = true

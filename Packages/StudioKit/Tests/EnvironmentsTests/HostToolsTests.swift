@@ -168,3 +168,17 @@ func aRealSSHHostRunsListsReadsAndWrites() async throws {
         _ = try await read.call(.object(["path": .string("src/main.swift"), "offset": .number(offset), "limit": .number(limit)]))
     }
 }
+
+@Test func aMinifiedOrHugeFileIsReadInPagesThatFit() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "pages-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let long = String(repeating: "x", count: 5_000)
+    try (["short", long] + Array(repeating: String(repeating: "y", count: 1_000), count: 200)).joined(separator: "\n")
+        .write(to: root.appending(path: "big.js"), atomically: true, encoding: .utf8)
+    let read = try await tools(at: root)["read_file"]!.call(.object(["path": .string("big.js")])).content
+    #expect(read.hasPrefix("1\tshort\n2\t" + String(repeating: "x", count: 2_000) + "… [3000 more characters]"))
+    #expect(read.utf8.count < 62_000)
+    let next = try #require(read.split(separator: "\n").last)
+    #expect(next.hasPrefix("[") && next.contains("read on with offset"))
+}

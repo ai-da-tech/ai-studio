@@ -117,7 +117,9 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
             maxTokens: 64000
         )
         let body = AnthropicBackend.body(for: request)
-        #expect(body["system"] == .string("Be brief."))
+        // The instructions and the last message carry the prompt cache's marks, and nothing else does.
+        let mark = JSONValue.object(["type": .string("ephemeral")])
+        #expect(body["system"] == .array([.object(["type": .string("text"), "text": .string("Be brief."), "cache_control": mark])]))
         #expect(body["fallbacks"] == .string("default"))
         #expect(body["tools"]?.arrayValue?.first?["input_schema"] == .object(["type": .string("object")]))
         let messages = body["messages"]?.arrayValue ?? []
@@ -125,8 +127,9 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         #expect(messages[1]["content"] == .array([thinking, .object(["type": .string("tool_use"), "id": .string("toolu_1"), "name": .string("read_file"), "input": .object(["path": .string("a")])])]))
         #expect(messages[2]["content"] == .array([
             .object(["type": .string("tool_result"), "tool_use_id": .string("toolu_1"), "content": .string("no such file"), "is_error": .bool(true)]),
-            .object(["type": .string("text"), "text": .string("Try b")])
+            .object(["type": .string("text"), "text": .string("Try b"), "cache_control": mark])
         ]))
+        #expect(messages[0]["content"] == .array([.object(["type": .string("text"), "text": .string("Read a")])]))
     }
 
     @Test func headersAndFallbacksDependOnTheModel() {

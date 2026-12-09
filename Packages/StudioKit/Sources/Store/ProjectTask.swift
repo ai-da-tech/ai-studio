@@ -172,6 +172,9 @@ extension ProjectTask {
             if kept.count < history.count { kept.insert("- (earlier events left out)", at: 0) }
             text += "\nWhat has happened so far:\n" + kept.joined(separator: "\n") + "\n\nContinue from there."
         }
+        // The task is the job: a short or unclear message from the user ("go", a stray letter) is no reason to ask
+        // whether to start.
+        text += "\n\nThe task above is your job: work on it now with your tools. The user's message adds to it or steers it; if it is short or unclear, go on with the task rather than asking whether to start. Ask the user only for what you can't find out or decide yourself."
         return text
     }
 

@@ -374,12 +374,42 @@ extension TaskWorkspace {
         )
         // Simulators are on this Mac whatever the project's place, for apps built here or through Xcode.
         // Builds go into the task's own DerivedData; a project elsewhere is built from a copy on this Mac.
+        // Each tool's description goes with every request: Apple's and Android's only to a project that builds for them.
+        let platforms = platforms()
         let key = task.map { XcodeTools.TaskKey(id: "\($0.id)", title: $0.title) }
         let xcode = XcodeTools(task: key, root: project.environment.kind == .local ? ProjectHosts.folders(of: project).first : nil)
-        let simulators = SimulatorTools.isAvailable
+        let simulators = SimulatorTools.isAvailable && platforms.apple
             ? SimulatorTools(axe: ToolUpdates.axe.installed?.executable).all + DeviceTools().all + xcode.all : []
-        let android = AndroidTools.available()?.all ?? []
-        return BuiltinTools.all().filter { !HostTools.names.contains($0.spec.name) } + host.all + runTools.all + debugTools.all + simulators + android
+        let android = platforms.android ? AndroidTools.available()?.all ?? [] : []
+        // A task is the project's work: the Mac's calendar, reminders and clipboard stay with the chats.
+        let builtin = BuiltinTools.all().filter { !HostTools.names.contains($0.spec.name) && !Self.personalTools.contains($0.spec.name) }
+        return builtin + host.all + runTools.all + debugTools.all + simulators + android
+    }
+
+    static let personalTools: Set<String> = [
+        "calendar_events", "create_event", "reminders", "create_reminder", "complete_reminder", "read_clipboard", "write_clipboard",
+    ]
+
+    /// Whether the project builds for Apple's platforms or Android, from what its repositories hold at the top:
+    /// an Xcode project, a Swift package or Flutter; Gradle or an android folder. A project elsewhere than this Mac
+    /// can't be looked into cheaply, so it gets both.
+    func platforms() -> (apple: Bool, android: Bool) {
+        if let known = platformsFound { return known }
+        guard project.environment.kind == .local else { return (true, true) }
+        var apple = false
+        var android = false
+        for folder in ProjectHosts.folders(of: project) {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+            for name in names {
+                if name.hasSuffix(".xcodeproj") || name.hasSuffix(".xcworkspace") || ["Package.swift", "Podfile", "project.yml", "ios", "macos"].contains(name) {
+                    apple = true
+                }
+                if name.hasPrefix("build.gradle") || name.hasPrefix("settings.gradle") || name == "android" { android = true }
+                if name == "pubspec.yaml" { apple = true; android = true }
+            }
+        }
+        platformsFound = (apple, android)
+        return (apple, android)
     }
 
     /// Where the project is, for the agent's instructions.

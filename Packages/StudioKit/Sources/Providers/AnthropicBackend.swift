@@ -58,9 +58,14 @@ public struct AnthropicBackend: ModelBackend {
             "model": .string(request.model),
             "max_tokens": .number(Double(request.maxTokens)),
             "stream": .bool(true),
-            "messages": .array(messages(request.messages))
+            "messages": .array(cached(messages(request.messages)))
         ]
-        if !request.system.isEmpty { body["system"] = .string(request.system) }
+        // The prompt cache: the instructions (and the tools before them) are the same bytes for the whole
+        // conversation, so a mark on them is read back by every step; the mark on the last message lets the next
+        // step read the whole history up to it, paying full price only for what it adds.
+        if !request.system.isEmpty {
+            body["system"] = .array([.object(["type": .string("text"), "text": .string(request.system), "cache_control": cacheMark])])
+        }
         if !request.tools.isEmpty {
             body["tools"] = .array(request.tools.map { tool in
                 .object(["name": .string(tool.name), "description": .string(tool.description), "input_schema": tool.inputSchema])
@@ -69,6 +74,19 @@ public struct AnthropicBackend: ModelBackend {
         if fallbackModels.contains(request.model) { body["fallbacks"] = .string("default") }
         if let effort = request.effort, !effort.isEmpty { body["output_config"] = .object(["effort": .string(effort)]) }
         return .object(body)
+    }
+
+    static let cacheMark: JSONValue = .object(["type": .string("ephemeral")])
+
+    /// The messages with a cache mark on the last one's last block, where the API takes one.
+    static func cached(_ messages: [JSONValue]) -> [JSONValue] {
+        guard var last = messages.last?.objectValue, var content = last["content"]?.arrayValue,
+              var block = content.last?.objectValue,
+              ["text", "tool_result", "tool_use", "image"].contains(block["type"]?.stringValue ?? "") else { return messages }
+        block["cache_control"] = cacheMark
+        content[content.count - 1] = .object(block)
+        last["content"] = .array(content)
+        return messages.dropLast() + [.object(last)]
     }
 
     /// Claude's messages: tool results go in a user turn, and turns of the same role are joined,

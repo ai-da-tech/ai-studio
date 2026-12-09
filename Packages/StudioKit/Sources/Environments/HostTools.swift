@@ -93,6 +93,9 @@ private struct ReadFile: AgentKit.Tool {
         return spec.with(risk: .external, note: "It is outside the project's folders or may hold secrets, so the user is asked.")
     }
 
+    static let lineLimit = 2_000
+    static let pageLimit = 60_000
+
     func call(_ arguments: JSONValue) async throws -> ToolResult {
         let path = tools.resolve(try string(arguments, "path"))
         let text = String(decoding: try await tools.host.read(path), as: UTF8.self)
@@ -101,9 +104,21 @@ private struct ReadFile: AgentKit.Tool {
         let start = min(max((arguments["offset"]?.intValue ?? 1) - 1, 0), Int(Int32.max))
         let count = min(max(arguments["limit"]?.intValue ?? 2000, 1), 100_000)
         guard start < max(lines.count, 1) else { return ToolResult("The file has \(lines.count) lines.") }
-        let slice = lines[start..<min(start + count, lines.count)]
-        var result = slice.enumerated().map { "\(start + $0.offset + 1)\t\($0.element)" }.joined(separator: "\n")
-        if start + count < lines.count { result += "\n[\(lines.count - start - count) more lines; read on with offset \(start + count + 1)]" }
+        // What is read goes with every later step of the conversation: a minified line is cut, and a page stops at
+        // about 60 KB with where to read on.
+        var result = ""
+        var bytes = 0
+        var next = start
+        while next < min(start + count, lines.count) {
+            var line = lines[next]
+            if line.count > Self.lineLimit { line = line.prefix(Self.lineLimit) + "… [\(line.count - Self.lineLimit) more characters]" }
+            let numbered = "\(next + 1)\t\(line)"
+            if bytes > 0, bytes + numbered.utf8.count > Self.pageLimit { break }
+            result += (bytes > 0 ? "\n" : "") + numbered
+            bytes += numbered.utf8.count + 1
+            next += 1
+        }
+        if next < lines.count { result += "\n[\(lines.count - next) more lines; read on with offset \(next + 1)]" }
         return ToolResult(result)
     }
 }
