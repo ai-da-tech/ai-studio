@@ -103,7 +103,11 @@ public actor KubeClient {
     func change(_ method: String, _ path: String, query: [String: String] = [:], body: Data, type: String, accept: String = "application/json") async throws -> Data {
         var components = URLComponents(url: context.server, resolvingAgainstBaseURL: false)!
         components.path = (components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path) + path
-        if !query.isEmpty { components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
+        if !query.isEmpty {
+            components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+            // A "+" left as it is reads as a space on the server; PromQL's regular expressions have them.
+            components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        }
         guard let url = components.url else { throw Failure(message: "Not an address: \(path)", status: nil) }
         var request = URLRequest(url: url)
         request.httpMethod = method
@@ -123,7 +127,11 @@ public actor KubeClient {
     func fetch(_ path: String, query: [String: String], accept: String = "application/json") async throws -> Data {
         var components = URLComponents(url: context.server, resolvingAgainstBaseURL: false)!
         components.path = (components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path) + path
-        if !query.isEmpty { components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
+        if !query.isEmpty {
+            components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+            // A "+" left as it is reads as a space on the server; PromQL's regular expressions have them.
+            components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        }
         guard let url = components.url else { throw Failure(message: "Not an address: \(path)", status: nil) }
         var request = URLRequest(url: url)
         request.httpMethod = "GET"

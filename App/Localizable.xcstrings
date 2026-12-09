@@ -27731,6 +27731,116 @@
           }
         }
       }
+    },
+    "1 hour": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 час"
+          }
+        }
+      }
+    },
+    "6 hours": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 часов"
+          }
+        }
+      }
+    },
+    "24 hours": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "24 часа"
+          }
+        }
+      }
+    },
+    "Read from %@ through the API server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читается из %@ через API-сервер"
+          }
+        }
+      }
+    },
+    "Span": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Период"
+          }
+        }
+      }
+    },
+    "No Prometheus or VictoriaMetrics in the cluster: the metrics server's figures, since this opened.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В кластере нет Prometheus или VictoriaMetrics: данные metrics server с момента открытия."
+          }
+        }
+      }
+    },
+    "No Prometheus or VictoriaMetrics in the cluster to chart its pods with.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В кластере нет Prometheus или VictoriaMetrics, чтобы построить графики его подов."
+          }
+        }
+      }
+    },
+    "Looking for a metrics store…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищу хранилище метрик…"
+          }
+        }
+      }
+    },
+    "Cores": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ядра"
+          }
+        }
+      }
+    },
+    "Working set": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рабочий набор"
+          }
+        }
+      }
+    },
+    "Metrics": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Метрики"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

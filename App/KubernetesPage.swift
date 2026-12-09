@@ -122,6 +122,15 @@ final class KubeCluster {
     let kubeconfig: String?
     /// The cluster's Helm releases, once read.
     let helm = KubeHelmState()
+    /// Where its charts come from: a Prometheus-compatible store, looked for once.
+    enum MetricsStore { case unknown, looking, found(KubeMetricsSource), none }
+    private(set) var metricsStore = MetricsStore.unknown
+
+    func findMetricsStore() async {
+        guard case .unknown = metricsStore, let client else { return }
+        metricsStore = .looking
+        metricsStore = await client.metricsSource().map { .found($0) } ?? .none
+    }
 
     init(_ context: KubeContext, namespaces: [String], allowsChanges: Bool, kubeconfig: String?) {
         self.context = context
@@ -188,9 +197,14 @@ final class KubeCluster {
 @MainActor
 @Observable
 final class KubeListState {
-    enum Tab: String { case details, object, logs, shell, events }
+    enum Tab: String { case details, object, logs, shell, events, metrics }
 
     let kind: KubeKind
+
+    /// Pods, nodes and the workloads whose pods are known by name have charts.
+    static func hasMetrics(_ kind: KubeKind) -> Bool {
+        ["pods", "nodes", "deployments", "statefulsets", "daemonsets"].contains(kind.id)
+    }
     /// The objects read, as the API server gave them; the rows are built from them and what they use.
     private var objects: [JSONNode] = []
     private var usage = KubeUsageContext()
@@ -871,6 +885,9 @@ private struct KubeObjectView: View {
                         Text("Logs").tag(KubeListState.Tab.logs)
                         Text("Shell").tag(KubeListState.Tab.shell)
                     }
+                    if KubeListState.hasMetrics(state.kind) {
+                        Text("Metrics").tag(KubeListState.Tab.metrics)
+                    }
                     Text("Events").tag(KubeListState.Tab.events)
                     Text(verbatim: "YAML").tag(KubeListState.Tab.object)
                 }
@@ -884,7 +901,7 @@ private struct KubeObjectView: View {
             .padding(.top, 4)
             .padding(.bottom, 8)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            switch (state.tab == .logs || state.tab == .shell) && state.kind != .pods ? .details : state.tab {
+            switch (state.tab == .logs || state.tab == .shell) && state.kind != .pods || state.tab == .metrics && !KubeListState.hasMetrics(state.kind) ? .details : state.tab {
             case .details:
                 KubeDetailsView(kind: state.kind, row: row, client: client, open: open)
             case .object:
@@ -898,6 +915,8 @@ private struct KubeObjectView: View {
                 KubeShellView(state: state, row: row, client: client)
             case .events:
                 events
+            case .metrics:
+                KubeMetricsView(cluster: cluster, kind: state.kind, row: row, client: client)
             }
         }
         .sheet(isPresented: $forwarding) {
