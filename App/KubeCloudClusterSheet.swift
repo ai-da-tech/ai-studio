@@ -186,7 +186,7 @@ struct KubeCloudClusterSheet: View {
 
 /// Which of the two sheets making a cluster is open.
 enum KubeClusterMaking: String, Identifiable {
-    case local, cloud
+    case local, cloud, k3s
     var id: String { rawValue }
 }
 
@@ -210,6 +210,12 @@ struct KubeClusterMakingSheet: View {
                 }
             case .cloud:
                 KubeCloudClusterSheet(kubeconfig: kubeconfig, added: added, close: close)
+            case .k3s:
+                if let taken {
+                    KubeK3sSheet(kubeconfig: kubeconfig, taken: taken, added: added, close: close)
+                } else {
+                    ProgressView().frame(width: 640, height: 600)
+                }
             }
         }
         .task {

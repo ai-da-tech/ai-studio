@@ -29931,6 +29931,236 @@
           }
         }
       }
+    },
+    "Install k3s on Your Servers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить k3s на свои серверы"
+          }
+        }
+      }
+    },
+    "Install k3s on Your Servers…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить k3s на свои серверы…"
+          }
+        }
+      }
+    },
+    "Create a local cluster, connect a managed one or install k3s on your servers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать локальный кластер, подключить облачный или установить k3s на свои серверы"
+          }
+        }
+      }
+    },
+    "Stable, with Traefik": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stable, с Traefik"
+          }
+        }
+      }
+    },
+    "Stable, without Traefik": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stable, без Traefik"
+          }
+        }
+      }
+    },
+    "Latest, with Traefik": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latest, с Traefik"
+          }
+        }
+      }
+    },
+    "A Version…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия…"
+          }
+        }
+      }
+    },
+    "SSH Port": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порт SSH"
+          }
+        }
+      }
+    },
+    "Workers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рабочие узлы"
+          }
+        }
+      }
+    },
+    "Optional: ubuntu@10.0.0.11 ubuntu@10.0.0.12": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно: ubuntu@10.0.0.11 ubuntu@10.0.0.12"
+          }
+        }
+      }
+    },
+    "A host, user@host or a host of ~/.ssh/config. The API address goes into the server’s certificate and the kubeconfig: the one this Mac reaches it at. Reading what the installer leaves needs a key login; sudo may ask its password in the terminal.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хост, user@host или хост из ~/.ssh/config. Адрес API попадает в сертификат сервера и в kubeconfig — это адрес, по которому этот Mac до него достаёт. Чтобы прочитать оставленное установщиком, нужен вход по ключу; sudo может спросить пароль в терминале."
+          }
+        }
+      }
+    },
+    "Installed with k3s’s own installer from get.k3s.io, run on each server.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ставится собственным установщиком k3s с get.k3s.io, который запускается на каждом сервере."
+          }
+        }
+      }
+    },
+    "The server is a host, user@host or a host of ~/.ssh/config.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер — это хост, user@host или хост из ~/.ssh/config."
+          }
+        }
+      }
+    },
+    "Each worker is a host or user@host, apart by spaces.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый рабочий узел — хост или user@host, через пробел."
+          }
+        }
+      }
+    },
+    "Write the version as v1.31.4+k3s1.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите версию в виде v1.31.4+k3s1."
+          }
+        }
+      }
+    },
+    "Check the port and the address.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте порт и адрес."
+          }
+        }
+      }
+    },
+    "Then %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Затем %@"
+          }
+        }
+      }
+    },
+    "Installing k3s on %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установка k3s на %@"
+          }
+        }
+      }
+    },
+    "The installation didn’t finish; the terminal says why.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установка не завершилась; причина — в терминале."
+          }
+        }
+      }
+    },
+    "%@ didn’t join; the terminal says why.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не подключился; причина — в терминале."
+          }
+        }
+      }
+    },
+    "Joining %@ to the cluster": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключение %@ к кластеру"
+          }
+        }
+      }
+    },
+    "Didn’t join: %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не подключились: %@."
+          }
+        }
+      }
+    },
+    "Reading what the installer left needs a key login to %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы прочитать оставленное установщиком, нужен вход на %@ по ключу."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

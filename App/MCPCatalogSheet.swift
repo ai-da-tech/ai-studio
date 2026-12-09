@@ -70,6 +70,7 @@ struct MCPCatalogSheet: View {
                                 Menu("New Cluster") {
                                     Button("Create a Local Cluster…") { makingCluster = .local }
                                     Button("Connect a Managed Cluster…") { makingCluster = .cloud }
+                                    Button("Install k3s on Your Servers…") { makingCluster = .k3s }
                                 }
                                 .fixedSize()
                                 if importing { ProgressView().controlSize(.small) }

@@ -502,13 +502,14 @@ struct KubernetesPage: View {
         Menu {
             Button("Create a Local Cluster…") { makingCluster = .local }
             Button("Connect a Managed Cluster…") { makingCluster = .cloud }
+            Button("Install k3s on Your Servers…") { makingCluster = .k3s }
         } label: {
             Image(systemName: "plus")
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Create a local cluster or connect a managed one")
+        .help("Create a local cluster, connect a managed one or install k3s on your servers")
         .accessibilityLabel("New Cluster")
     }
 
@@ -547,6 +548,7 @@ struct KubernetesPage: View {
                     HStack {
                         Button("Create a Local Cluster…") { makingCluster = .local }
                         Button("Connect a Managed Cluster…") { makingCluster = .cloud }
+            Button("Install k3s on Your Servers…") { makingCluster = .k3s }
                     }
                 }
             }
