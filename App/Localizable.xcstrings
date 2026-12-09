@@ -28401,6 +28401,56 @@
           }
         }
       }
+    },
+    "Go to Resource…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти к ресурсу…"
+          }
+        }
+      }
+    },
+    "Go to Resource": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти к ресурсу"
+          }
+        }
+      }
+    },
+    "Name, kind or namespace in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя, вид или пространство имён в %@"
+          }
+        }
+      }
+    },
+    "%lld objects": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Объектов: %lld"
+          }
+        }
+      }
+    },
+    "Reading the cluster…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читаю кластер…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

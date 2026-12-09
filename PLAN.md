@@ -54,7 +54,8 @@
   хранилища — metrics server с момента открытия. На lime-k2-test — vmselect. Обзор кластера уже был (Overview).
   Паритет с Lens по выбранному закрыт; дальше — по запросу.
 - **Дальше (2026-12-09, «делай дальше»):** HSplitView заменён на RememberedSplit у Containers, Kafka, RabbitMQ, S3,
-  файлов сервера (таблицы больше не вылезают за окно). Плагин пользователя kuberneties — чего нет: Go to Resource…,
+  файлов сервера (таблицы больше не вылезают за окно). Плагин пользователя kuberneties — чего нет: Go to Resource… (сделан: ⇧⌘O на странице Kubernetes —
+  имена 13 видов и Helm-релизов одними метаданными, параллельно; Enter открывает объект в его списке; lime-k2-test),
   Apply YAML / New Resource From Template, Cluster Doctor (сделан: «Doctor» в навигаторе — 14 проверок только чтением,
   как в плагине; на lime-k2-test нашёл отставание версии, падающий под, 226 контейнеров без requests, PDB, 87
   предупреждений), Helm install/upgrade с values, топология, локальные/облачные кластеры, k3s по SSH, помощники секретов.

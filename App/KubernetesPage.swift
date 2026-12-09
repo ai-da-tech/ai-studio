@@ -389,6 +389,8 @@ struct KubernetesPage: View {
     let editProject: () -> Void
     /// Clusters folded in the navigator, as a database connection folds.
     @State private var folded: Set<String> = []
+    /// The cluster Go to Resource searches, while it is open.
+    @State private var goingTo: KubeCluster?
 
     var body: some View {
         Group {
@@ -447,6 +449,32 @@ struct KubernetesPage: View {
             }
         }
         .task(id: mcp.kubeTargets()) { await model.sync(mcp.kubeTargets()) }
+        .focusedSceneValue(\.goToResource, connectedCluster.map { cluster in ProjectMenuAction { goingTo = cluster } })
+        .sheet(item: $goingTo) { cluster in
+            KubeGoToResource(cluster: cluster, open: { go(to: $0, in: cluster) }, close: { goingTo = nil })
+        }
+        #if DEBUG
+        .task(id: connectedCluster?.context.name) {
+            if UserDefaults.standard.string(forKey: "StudioKubeGoTo") != nil, let cluster = connectedCluster { goingTo = cluster }
+        }
+        #endif
+    }
+
+    /// The cluster picked in the navigator, once it answers.
+    private var connectedCluster: KubeCluster? {
+        guard let selection = model.selection, let cluster = model.cluster(selection.context), case .connected = cluster.state else { return nil }
+        return cluster
+    }
+
+    /// Opens what Go to Resource found: a Helm release on the Helm page, anything else picked in its kind's list.
+    private func go(to object: KubeObjectName, in cluster: KubeCluster) {
+        if object.kind == KubeSelection.helm {
+            cluster.helm.search = ""
+            cluster.helm.picked = "\(object.namespace ?? "")/\(object.name)"
+            model.selection = KubeSelection(context: cluster.context.name, kind: KubeSelection.helm)
+        } else {
+            model.open(KubeLink(kind: object.kind, name: object.name, namespace: object.namespace), in: cluster.context.name)
+        }
     }
 
     private var empty: some View {

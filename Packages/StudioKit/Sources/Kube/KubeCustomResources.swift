@@ -197,3 +197,61 @@ public enum KubeJSONPath {
         return .filter(path: path, op: op, value: value)
     }
 }
+
+/// An object found by Go to Resource: its kind, name and namespace.
+public struct KubeObjectName: Sendable, Hashable, Identifiable {
+    public let kind: String
+    public let name: String
+    public let namespace: String?
+    public var id: String { "\(kind)|\(namespace ?? "")|\(name)" }
+
+    public init(kind: String, name: String, namespace: String?) {
+        self.kind = kind
+        self.name = name
+        self.namespace = namespace
+    }
+}
+
+extension KubeClient {
+    /// The names of a kind's objects, as metadata alone: what Go to Resource searches, without reading whole objects.
+    public func names(_ kind: KubeKind, namespace: String?) async throws -> [KubeObjectName] {
+        let data = try await fetch(kind.path(namespace: namespace), query: [:],
+                                   accept: "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1, application/json")
+        guard let list = JSONNode.parse(String(decoding: data, as: UTF8.self)) else { return [] }
+        return list["items"]?.items.compactMap { item in
+            item.at("metadata", "name")?.string.map { KubeObjectName(kind: kind.id, name: $0, namespace: item.at("metadata", "namespace")?.string) }
+        } ?? []
+    }
+
+    /// The Helm releases' names, from their Secrets' labels.
+    public func helmNames(namespace: String?) async throws -> [KubeObjectName] {
+        let data = try await fetch(KubeKind.secrets.path(namespace: namespace), query: ["labelSelector": "owner=helm"],
+                                   accept: "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1, application/json")
+        guard let list = JSONNode.parse(String(decoding: data, as: UTF8.self)) else { return [] }
+        var seen = Set<String>()
+        return list["items"]?.items.compactMap { item -> KubeObjectName? in
+            guard let name = item.at("metadata", "labels", "name")?.string else { return nil }
+            let namespace = item.at("metadata", "namespace")?.string
+            guard seen.insert("\(namespace ?? "")/\(name)").inserted else { return nil }
+            return KubeObjectName(kind: "helm", name: name, namespace: namespace)
+        } ?? []
+    }
+}
+
+/// Go to Resource's matching: every word of the query in the name, kind or namespace, names starting with the
+/// first word first, then shorter names.
+public enum KubeSearch {
+    public static func matches(_ objects: [KubeObjectName], query: String, title: (String) -> String) -> [KubeObjectName] {
+        let words = query.lowercased().split(separator: " ").map(String.init)
+        guard !words.isEmpty else { return [] }
+        let found = objects.filter { object in
+            let text = "\(object.name) \(object.namespace ?? "") \(title(object.kind))".lowercased()
+            return words.allSatisfy { text.contains($0) }
+        }
+        return found.sorted { a, b in
+            let aStarts = a.name.lowercased().hasPrefix(words[0]), bStarts = b.name.lowercased().hasPrefix(words[0])
+            if aStarts != bStarts { return aStarts }
+            return (a.name.count, a.name) < (b.name.count, b.name)
+        }
+    }
+}

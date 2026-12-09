@@ -18,6 +18,8 @@ extension FocusedValues {
     @Entry var fileActions: FileActions?
     /// Go to File in the project shown: across all its repositories.
     @Entry var goToFile: ProjectMenuAction?
+    /// Go to Resource on the Kubernetes page: ⇧⌘O there, where Go to File has nothing to find.
+    @Entry var goToResource: ProjectMenuAction?
     /// Find in Files in the project shown.
     @Entry var findInFiles: ProjectMenuAction?
 }
@@ -27,6 +29,7 @@ struct FileCommands: Commands {
     @FocusedValue(\.fileActions) private var actions
     @FocusedValue(\.goToFile) private var goToFile
     @FocusedValue(\.findInFiles) private var findInFiles
+    @FocusedValue(\.goToResource) private var goToResource
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -41,9 +44,14 @@ struct FileCommands: Commands {
                 .keyboardShortcut("o", modifiers: .command)
                 .disabled(actions == nil)
             Divider()
-            Button("Go to File…") { goToFile?.run() }
-                .keyboardShortcut("o", modifiers: [.command, .shift])
-                .disabled(goToFile == nil)
+            if let goToResource {
+                Button("Go to Resource…") { goToResource.run() }
+                    .keyboardShortcut("o", modifiers: [.command, .shift])
+            } else {
+                Button("Go to File…") { goToFile?.run() }
+                    .keyboardShortcut("o", modifiers: [.command, .shift])
+                    .disabled(goToFile == nil)
+            }
             Button("Find in Files…") { findInFiles?.run() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(findInFiles == nil)

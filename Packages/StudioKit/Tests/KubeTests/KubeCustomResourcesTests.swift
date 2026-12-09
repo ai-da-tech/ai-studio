@@ -43,3 +43,32 @@ private func node(_ text: String) throws -> JSONNode { try #require(JSONNode.par
     #expect(row.cells.map(\.text) == ["tls", "web", "False", "tls-secret", "8d"])
     #expect(row.cells[2].tone == .failure)
 }
+
+@Test func goToResourceMatchesEveryWordAndPutsPrefixesFirst() {
+    let objects = [
+        KubeObjectName(kind: "pods", name: "shop-web-7d9f", namespace: "shop"),
+        KubeObjectName(kind: "deployments", name: "web", namespace: "shop"),
+        KubeObjectName(kind: "services", name: "web", namespace: "blog"),
+        KubeObjectName(kind: "nodes", name: "worker-1", namespace: nil),
+    ]
+    let title = { (kind: String) in kind.capitalized }
+    #expect(KubeSearch.matches(objects, query: "web", title: title).map(\.kind) == ["deployments", "services", "pods"])
+    #expect(KubeSearch.matches(objects, query: "web shop", title: title).map(\.kind) == ["deployments", "pods"])
+    #expect(KubeSearch.matches(objects, query: "web services", title: title).map(\.namespace) == ["blog"])
+    #expect(KubeSearch.matches(objects, query: "  ", title: title).isEmpty)
+}
+
+/// Names on a real test cluster, as metadata alone: `STUDIO_KUBE_LIVE` names a test context; it is only read.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_KUBE_LIVE"] != nil))
+func namesComeAsMetadata() async throws {
+    let name = ProcessInfo.processInfo.environment["STUDIO_KUBE_LIVE"]!
+    let context = try #require(try await KubeConfig.load().contexts.first { $0.name == name })
+    let client = try KubeClient(context)
+    let namespaces = try await client.names(.namespaces, namespace: nil)
+    #expect(namespaces.contains { $0.name == "kube-system" && $0.namespace == nil })
+    let pods = try await client.names(.pods, namespace: "kube-system")
+    #expect(!pods.isEmpty && pods.allSatisfy { $0.namespace == "kube-system" })
+    let helm = try await client.helmNames(namespace: nil)
+    #expect(Set(helm.map(\.id)).count == helm.count)
+    print("namespaces \(namespaces.count), kube-system pods \(pods.count), helm releases \(helm.count)")
+}
