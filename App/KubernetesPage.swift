@@ -15,6 +15,8 @@ struct KubeSelection: Hashable {
     static let overview = "overview"
     /// The kind its Helm Releases page goes by.
     static let helm = "helm"
+    /// The kind its Doctor page goes by.
+    static let doctor = "doctor"
 }
 
 /// The project's clusters: the contexts its Kubernetes MCP servers allow, read straight from their API servers.
@@ -122,6 +124,8 @@ final class KubeCluster {
     let kubeconfig: String?
     /// The cluster's Helm releases, once read.
     let helm = KubeHelmState()
+    /// The cluster's last check-up.
+    let doctor = KubeDoctorState()
     /// Where its charts come from: a Prometheus-compatible store, looked for once.
     enum MetricsStore { case unknown, looking, found(KubeMetricsSource), none }
     private(set) var metricsStore = MetricsStore.unknown
@@ -395,8 +399,11 @@ struct KubernetesPage: View {
                 ProjectNavigatorSplit {
                     Group {
                         if let selection = model.selection, let cluster = model.cluster(selection.context),
-                           let kind = [KubeSelection.overview, KubeSelection.helm].contains(selection.kind) ? KubeKind.pods : cluster.kind(selection.kind) {
+                           let kind = [KubeSelection.overview, KubeSelection.helm, KubeSelection.doctor].contains(selection.kind) ? KubeKind.pods : cluster.kind(selection.kind) {
                             switch cluster.state {
+                            case .connected where selection.kind == KubeSelection.doctor:
+                                KubeDoctorPage(cluster: cluster, state: cluster.doctor) { model.open($0, in: cluster.context.name) }
+                                    .id(selection)
                             case .connected where selection.kind == KubeSelection.helm:
                                 KubeHelmPage(cluster: cluster, state: cluster.helm, editProject: editProject)
                                     .id(selection)
@@ -480,6 +487,8 @@ struct KubernetesPage: View {
                         case .connected:
                             Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
                                 .tag(KubeSelection(context: cluster.context.name, kind: KubeSelection.overview))
+                            Label("Doctor", systemImage: "stethoscope")
+                                .tag(KubeSelection(context: cluster.context.name, kind: KubeSelection.doctor))
                             ForEach(KubeKind.all) { kind in
                                 Label(LocalizedStringKey(kind.title), systemImage: kind.symbol)
                                     .tag(KubeSelection(context: cluster.context.name, kind: kind.id))

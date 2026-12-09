@@ -27841,6 +27841,566 @@
           }
         }
       }
+    },
+    "Doctor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диагностика"
+          }
+        }
+      }
+    },
+    "Problems": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проблемы"
+          }
+        }
+      }
+    },
+    "Fine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В порядке"
+          }
+        }
+      }
+    },
+    "Hide %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть %lld"
+          }
+        }
+      }
+    },
+    "Show %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать %lld"
+          }
+        }
+      }
+    },
+    "Open %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть %@"
+          }
+        }
+      }
+    },
+    "Control plane": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Управляющий слой"
+          }
+        }
+      }
+    },
+    "Core services": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Основные службы"
+          }
+        }
+      }
+    },
+    "API usage": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использование API"
+          }
+        }
+      }
+    },
+    "API server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-сервер"
+          }
+        }
+      }
+    },
+    "Kubernetes version support": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поддержка версии Kubernetes"
+          }
+        }
+      }
+    },
+    "Node health": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Состояние узлов"
+          }
+        }
+      }
+    },
+    "Kubelet version skew": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расхождение версий kubelet"
+          }
+        }
+      }
+    },
+    "Schedulable capacity": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свободная ёмкость"
+          }
+        }
+      }
+    },
+    "Metrics API": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API метрик"
+          }
+        }
+      }
+    },
+    "Cluster DNS": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DNS кластера"
+          }
+        }
+      }
+    },
+    "Default StorageClass": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "StorageClass по умолчанию"
+          }
+        }
+      }
+    },
+    "Ingress controller": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingress-контроллер"
+          }
+        }
+      }
+    },
+    "Failing pods": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Падающие поды"
+          }
+        }
+      }
+    },
+    "Resource requests": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запросы ресурсов"
+          }
+        }
+      }
+    },
+    "Disruption budgets": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бюджеты прерываний"
+          }
+        }
+      }
+    },
+    "Warning events (last hour)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предупреждения (за час)"
+          }
+        }
+      }
+    },
+    "Removed and deprecated APIs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалённые и устаревшие API"
+          }
+        }
+      }
+    },
+    "Reachable at %@, Kubernetes %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доступен по %@, Kubernetes %@."
+          }
+        }
+      }
+    },
+    "%@ doesn't answer.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не отвечает."
+          }
+        }
+      }
+    },
+    "1.%lld is %lld minor versions behind the latest 1.%lld; upstream supports the last three. Plan an upgrade.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1.%lld отстаёт на %lld минорных версий от последней 1.%lld; поддерживаются три последние. Запланируйте обновление."
+          }
+        }
+      }
+    },
+    "1.%lld is within the upstream support window (latest 1.%lld).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1.%lld в окне поддержки (последняя — 1.%lld)."
+          }
+        }
+      }
+    },
+    "%lld/%lld nodes ready": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готовы %lld из %lld узлов"
+          }
+        }
+      }
+    },
+    ", %lld under pressure": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", под нагрузкой: %lld"
+          }
+        }
+      }
+    },
+    ", %lld cordoned": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", закрыты для размещения: %lld"
+          }
+        }
+      }
+    },
+    "All kubelets are within the supported skew.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все kubelet в допустимом расхождении версий."
+          }
+        }
+      }
+    },
+    "Some kubelets are newer than the API server or more than three minors older.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть kubelet новее API-сервера или старше больше чем на три минорные версии."
+          }
+        }
+      }
+    },
+    "%@: CPU %lld%%, memory %lld%% requested": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: запрошено CPU %lld%%, памяти %lld%%"
+          }
+        }
+      }
+    },
+    "All nodes have room for new pods.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На всех узлах есть место для новых подов."
+          }
+        }
+      }
+    },
+    "Requests on some nodes are above 90% of what they can give; new pods may stay Pending.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На части узлов запрошено больше 90% доступного; новые поды могут остаться в Pending."
+          }
+        }
+      }
+    },
+    "metrics-server is available: usage columns, the Overview and kubectl top work.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "metrics-server доступен: колонки использования, Overview и kubectl top работают."
+          }
+        }
+      }
+    },
+    "metrics-server is missing or not ready: no CPU or memory usage, and HPAs can't scale.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "metrics-server нет или он не готов: нет данных о CPU и памяти, HPA не масштабируют."
+          }
+        }
+      }
+    },
+    "%@: %lld/%lld ready.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: готово %lld из %lld."
+          }
+        }
+      }
+    },
+    "No CoreDNS or kube-dns Deployment in kube-system.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В kube-system нет Deployment CoreDNS или kube-dns."
+          }
+        }
+      }
+    },
+    "“%@” (%@) is the default.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» (%@) — по умолчанию."
+          }
+        }
+      }
+    },
+    "There is no StorageClass: volume claims can't be provisioned.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет ни одного StorageClass: тома по запросам не создаются."
+          }
+        }
+      }
+    },
+    "There are StorageClasses (%@) but none is the default: claims without a class stay Pending.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "StorageClass есть (%@), но ни один не по умолчанию: запросы без класса остаются в Pending."
+          }
+        }
+      }
+    },
+    ", default": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", по умолчанию"
+          }
+        }
+      }
+    },
+    "No ingress controller: Ingress objects have no effect.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет ingress-контроллера: объекты Ingress ни на что не влияют."
+          }
+        }
+      }
+    },
+    "IngressClasses: %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IngressClass: %@."
+          }
+        }
+      }
+    },
+    "No failing or stuck pods.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет падающих или зависших подов."
+          }
+        }
+      }
+    },
+    "%lld failing, %lld pending for more than 5 minutes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Падают: %lld, ждут дольше 5 минут: %lld."
+          }
+        }
+      }
+    },
+    "Every container outside kube-system declares resource requests.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У всех контейнеров вне kube-system заданы запросы ресурсов."
+          }
+        }
+      }
+    },
+    "%lld containers outside kube-system have no CPU or memory requests: the scheduler can't place them well and they're evicted first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У %lld контейнеров вне kube-system нет запросов CPU и памяти: планировщику трудно их размещать, и их выселяют первыми."
+          }
+        }
+      }
+    },
+    "No PodDisruptionBudget blocks draining a node.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни один PodDisruptionBudget не мешает освобождать узлы."
+          }
+        }
+      }
+    },
+    "These PodDisruptionBudgets allow no disruption now: draining nodes and upgrades wait on them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эти PodDisruptionBudget сейчас не допускают прерываний: освобождение узлов и обновления будут их ждать."
+          }
+        }
+      }
+    },
+    "No warning events in the last hour.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "За последний час предупреждений нет."
+          }
+        }
+      }
+    },
+    "%lld warning events in the last hour.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предупреждений за последний час: %lld."
+          }
+        }
+      }
+    },
+    "Helm release %@/%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Релиз Helm %@/%@"
+          }
+        }
+      }
+    },
+    "No Helm release uses an API version removed up to 1.%lld.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни один релиз Helm не использует версий API, удалённых до 1.%lld."
+          }
+        }
+      }
+    },
+    "Helm releases use API versions removed in this or one of the next two Kubernetes versions; upgrading them will fail.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Релизы Helm используют версии API, удалённые в этой или одной из двух следующих версий Kubernetes; их обновление не пройдёт."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
