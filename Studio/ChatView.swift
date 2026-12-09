@@ -553,10 +553,36 @@ private struct AgentAndModelMenu: View {
         _effort = AppStorage(wrappedValue: "", ProviderSettings.agentEffortKey(session.agent.id))
     }
 
-    private var effectiveProvider: ProviderKind { ProviderKind(rawValue: providerID) ?? ProviderSettings.provider }
+    private var effectiveProvider: ProviderKind { ProviderKind(rawValue: chosenProvider) ?? ProviderSettings.provider }
 
-    /// Built-in agents take a model from here; a team's are set in the team.
-    private var choosesModel: Bool { AgentProfile.builtIn.contains { $0.id == session.agent.id } }
+    /// A project team's member: its model and effort are the team's, changed here as in Edit Project → Team.
+    private var member: ProjectAgent? { session.teamMember?(session.agent.id) }
+    private var chosenProvider: String { member?.provider ?? providerID }
+    private var chosenModel: String { member?.model ?? modelID }
+    private var chosenEffort: String { member.map { $0.effort ?? "" } ?? effort }
+
+    private func choose(_ provider: String, _ model: String) {
+        if var member {
+            member.provider = provider
+            member.model = model
+            session.setTeamMember?(member)
+        } else {
+            providerID = provider
+            modelID = model
+        }
+    }
+
+    private func chooseEffort(_ level: String) {
+        if var member {
+            member.effort = level.isEmpty ? nil : level
+            session.setTeamMember?(member)
+        } else {
+            effort = level
+        }
+    }
+
+    /// Built-in agents and a team's take a model from here; an external agent offers its own.
+    private var choosesModel: Bool { AgentProfile.builtIn.contains { $0.id == session.agent.id } || member != nil }
 
     /// An agent of its own — Claude Code, Codex, an ACP agent — whose model and effort it offers itself.
     private var isExternal: Bool {
@@ -565,7 +591,17 @@ private struct AgentAndModelMenu: View {
 
     /// The label's model: what the external agent says it runs on, with its thinking level, once it has started.
     private var shownModel: String {
-        guard isExternal else { return session.policy(session.agent).model }
+        guard isExternal else {
+            let policy = session.policy(session.agent)
+            // A subscription's "default" is its program's own choice: said so, with which program.
+            var model = policy.model
+            if model == SubscriptionBackend.defaultModel, let program = policy.provider.subscription {
+                model = program == .claude ? String(localized: "Claude Code’s default") : String(localized: "Codex’s default")
+            }
+            // The effort beside it, its own or Settings'.
+            let effort = policy.effort ?? ProviderSettings.effort(for: policy.provider)
+            return [model, effort].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        }
         let options = session.agentOptions
         let model = options.first { $0.category == "model" }?.currentName
         // Claude Code's own default effort goes unsaid; its default model is named so.
@@ -590,35 +626,35 @@ private struct AgentAndModelMenu: View {
             }
             if choosesModel {
                 Section("Model") {
-                    Toggle(isOn: Binding(get: { providerID.isEmpty }, set: { if $0 { providerID = ""; modelID = "" } })) {
+                    Toggle(isOn: Binding(get: { chosenProvider.isEmpty }, set: { if $0 { choose("", "") } })) {
                         Text("As in Settings")
                         Text(verbatim: "\(ProviderSettings.provider.title) · \(ProviderSettings.model(for: ProviderSettings.provider))")
                     }
                     ForEach(ProviderKind.allCases.filter(\.isReady)) { kind in
                         let list = models.models(of: kind)
-                        let current = providerID == kind.rawValue
+                        let current = chosenProvider == kind.rawValue
                         if list.isEmpty {
-                            Toggle(isOn: Binding(get: { current }, set: { if $0 { providerID = kind.rawValue; modelID = "" } })) {
+                            Toggle(isOn: Binding(get: { current }, set: { if $0 { choose(kind.rawValue, "") } })) {
                                 Text(verbatim: kind.title)
                                 Text(verbatim: ProviderSettings.model(for: kind))
                             }
                         } else {
                             // The provider's own models, as its list gives them; its model from Settings first.
                             Menu {
-                                Toggle(isOn: Binding(get: { current && modelID.isEmpty }, set: { if $0 { providerID = kind.rawValue; modelID = "" } })) {
+                                Toggle(isOn: Binding(get: { current && chosenModel.isEmpty }, set: { if $0 { choose(kind.rawValue, "") } })) {
                                     Text("As in Settings")
                                     Text(verbatim: ProviderSettings.model(for: kind))
                                 }
                                 Divider()
                                 ForEach(list) { model in
-                                    Toggle(isOn: Binding(get: { current && modelID == model.id }, set: { if $0 { providerID = kind.rawValue; modelID = model.id } })) {
+                                    Toggle(isOn: Binding(get: { current && chosenModel == model.id }, set: { if $0 { choose(kind.rawValue, model.id) } })) {
                                         Text(verbatim: model.name ?? model.id)
                                         if model.name != nil, model.name != model.id { Text(verbatim: model.id) }
                                     }
                                 }
                             } label: {
                                 if current {
-                                    Label(kind.title + " · " + (modelID.isEmpty ? ProviderSettings.model(for: kind) : modelID), systemImage: "checkmark")
+                                    Label(kind.title + " · " + (chosenModel.isEmpty ? ProviderSettings.model(for: kind) : chosenModel), systemImage: "checkmark")
                                 } else {
                                     Text(verbatim: kind.title)
                                 }
@@ -629,12 +665,12 @@ private struct AgentAndModelMenu: View {
                 }
                 if !effectiveProvider.efforts.isEmpty {
                     Section("Effort") {
-                        Toggle(isOn: Binding(get: { effort.isEmpty }, set: { if $0 { effort = "" } })) {
+                        Toggle(isOn: Binding(get: { chosenEffort.isEmpty }, set: { if $0 { chooseEffort("") } })) {
                             Text("As in Settings")
                             if let common = ProviderSettings.effort(for: effectiveProvider) { Text(verbatim: common) }
                         }
                         ForEach(effectiveProvider.efforts, id: \.self) { level in
-                            Toggle(level, isOn: Binding(get: { effort == level }, set: { if $0 { effort = level } }))
+                            Toggle(level, isOn: Binding(get: { chosenEffort == level }, set: { if $0 { chooseEffort(level) } }))
                         }
                     }
                 }

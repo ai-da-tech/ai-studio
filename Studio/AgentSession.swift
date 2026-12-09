@@ -51,6 +51,9 @@ final class AgentSession {
     var onUsage: (_ agentID: String, _ provider: ProviderKind, _ model: String, _ usage: TokenUsage) -> Void = { _, _, _, _ in }
     /// How each agent runs here: model, tools, whether it consults and pays.
     var policy: (AgentProfile) -> AgentPolicy = { AgentPolicy.standard($0) }
+    /// A project team's member by handle, and saving one changed in the chat's menu; nil outside a project's team.
+    var teamMember: ((String) -> ProjectAgent?)?
+    var setTeamMember: ((ProjectAgent) -> Void)?
     /// Passes the conversation to another agent with a note, after an agent's `hand_off`; by default the next
     /// agent just takes the next turn here. A task records it in its history instead.
     var onHandOff: ((AgentProfile, String) -> Void)?

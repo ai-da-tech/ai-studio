@@ -59,7 +59,15 @@ extension TaskWorkspace {
         return rules
     }
 
-    /// What a task cost, by agent and model.
+    /// A team member changed outside Edit Project — its model or effort from the chat's menu — saved with the project.
+    func changeTeamMember(_ member: ProjectAgent) {
+        guard let index = project.team.firstIndex(where: { $0.id == member.id }) else { return }
+        var changed = project
+        changed.team[index] = member
+        if saveProject?(changed) ?? true { project = changed }
+    }
+
+    /// What a task took, by agent and model.
     func spend(of taskID: ProjectTask.ID) -> [AgentSpend] {
         _ = spendVersion
         return (try? usage?.spend(ofTask: taskID)) ?? []
@@ -76,12 +84,6 @@ extension TaskWorkspace {
         _ = spendVersion
         let start = Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now
         return (try? usage?.spend(ofProject: project.id, since: start)) ?? []
-    }
-
-    /// Money for a spend where the agent has prices in the team; nil shows tokens only.
-    func cost(_ spend: AgentSpend) -> Double? {
-        guard let member = project.team.first(where: { $0.handle == spend.agentID }), let input = member.priceInput, let output = member.priceOutput else { return nil }
-        return spend.cost(input: input, output: output)
     }
 
     /// What the agents last answered on a task, for the feed.
@@ -188,6 +190,8 @@ extension TaskWorkspace {
         session.workplace = { [weak self] in self?.workplaceText() }
         session.consultants = { [weak self] in self?.agents ?? [] }
         session.policy = { [weak self] agent in self?.policy(for: agent) ?? .standard(agent) }
+        session.teamMember = { [weak self] handle in self?.project.team.first { $0.handle == handle } }
+        session.setTeamMember = { [weak self] member in self?.changeTeamMember(member) }
         session.onUsage = { [weak self] agentID, provider, model, tokens in
             guard let self else { return }
             try? self.usage?.record(UsageRecord(projectID: self.project.id, taskID: task.id, agentID: agentID, provider: provider.rawValue,

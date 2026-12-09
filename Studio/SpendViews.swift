@@ -8,12 +8,7 @@ func shortTokens(_ count: Int) -> String {
     count.formatted(.number.notation(.compactName))
 }
 
-func money(_ amount: Double) -> String {
-    amount.formatted(.currency(code: "USD").precision(.fractionLength(amount < 1 ? 3 : 2)))
-}
-
-/// What a task cost so far, by its header: tokens, and money where the agents have prices; a click shows its
-/// statistics by model and over time.
+/// What a task took so far, by its header: tokens; a click shows them by model and over time.
 struct TaskSpendChip: View {
     let workspace: TaskWorkspace
     let task: ProjectTask
@@ -23,14 +18,12 @@ struct TaskSpendChip: View {
         let spend = workspace.spend(of: task.id)
         if !spend.isEmpty {
             let tokens = spend.reduce(0) { $0 + $1.tokens }
-            let costs = spend.compactMap(workspace.cost)
             Button {
                 showsDetail.toggle()
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "gauge.with.dots.needle.33percent")
                     Text(verbatim: shortTokens(tokens))
-                    if !costs.isEmpty { Text(verbatim: "· " + money(costs.reduce(0, +))) }
                 }
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -71,7 +64,6 @@ struct TaskSpendDetail: View {
     var body: some View {
         let spend = workspace.spend(of: task.id)
         let records = workspace.usage(of: task.id)
-        let costs = spend.compactMap(workspace.cost)
         let models = Dictionary(grouping: spend, by: \.model).map { model, items in
             (model: model, input: items.reduce(0) { $0 + $1.inputTokens }, output: items.reduce(0) { $0 + $1.outputTokens })
         }.sorted { $0.input + $0.output > $1.input + $1.output }
@@ -79,7 +71,7 @@ struct TaskSpendDetail: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Spend on this task").font(.headline)
                 Spacer()
-                Text(verbatim: shortTokens(spend.reduce(0) { $0 + $1.tokens }) + (costs.isEmpty ? "" : " · " + money(costs.reduce(0, +))))
+                Text(verbatim: shortTokens(spend.reduce(0) { $0 + $1.tokens }))
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
@@ -122,19 +114,9 @@ struct TaskSpendDetail: View {
                         Text(verbatim: item.model).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text("\(shortTokens(item.inputTokens)) read · \(shortTokens(item.outputTokens)) written")
-                            .font(.caption.monospacedDigit())
-                        if let cost = workspace.cost(item) {
-                            Text(verbatim: money(cost)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        }
-                    }
+                    Text("\(shortTokens(item.inputTokens)) read · \(shortTokens(item.outputTokens)) written")
+                        .font(.caption.monospacedDigit())
                 }
-            }
-            if costs.isEmpty {
-                Text("Money shows where the team’s agents have prices: Edit Project → Team.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
         .padding(16)
@@ -155,7 +137,7 @@ struct TaskSpendDetail: View {
     }
 }
 
-/// The project's spend this month on its panel: each agent's tokens and, where priced, money.
+/// The project's spend this month on its panel: each agent's tokens.
 struct ProjectSpendCard: View {
     let workspace: TaskWorkspace
 
@@ -165,9 +147,8 @@ struct ProjectSpendCard: View {
             HStack {
                 Text("Spend this month").font(.headline)
                 Spacer()
-                let costs = spend.compactMap(workspace.cost)
-                if !costs.isEmpty {
-                    Text(verbatim: money(costs.reduce(0, +))).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                if !spend.isEmpty {
+                    Text(verbatim: shortTokens(spend.reduce(0) { $0 + $1.tokens })).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 }
             }
             if spend.isEmpty {
@@ -182,12 +163,7 @@ struct ProjectSpendCard: View {
                         Text(verbatim: item.model).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text(verbatim: shortTokens(item.tokens)).font(.callout.monospacedDigit())
-                        if let cost = workspace.cost(item) {
-                            Text(verbatim: money(cost)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        }
-                    }
+                    Text(verbatim: shortTokens(item.tokens)).font(.callout.monospacedDigit())
                 }
                 .padding(.vertical, 2)
             }

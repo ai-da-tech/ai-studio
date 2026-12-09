@@ -40391,6 +40391,26 @@
           }
         }
       }
+    },
+    "Claude Code’s default": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "по умолчанию Claude Code"
+          }
+        }
+      }
+    },
+    "Codex’s default": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "по умолчанию Codex"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

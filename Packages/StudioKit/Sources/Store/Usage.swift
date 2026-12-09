@@ -41,11 +41,6 @@ public struct AgentSpend: Hashable, Sendable, Identifiable {
     public let outputTokens: Int
     public var id: String { agentID + "·" + model }
     public var tokens: Int { inputTokens + outputTokens }
-
-    /// What it cost at a price in dollars per million tokens read and written.
-    public func cost(input: Double, output: Double) -> Double {
-        Double(inputTokens) / 1_000_000 * input + Double(outputTokens) / 1_000_000 * output
-    }
 }
 
 /// Spend: every model turn's tokens, summed by agent for a task, a chat or a project.

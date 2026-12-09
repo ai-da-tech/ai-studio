@@ -170,25 +170,6 @@ private struct TeamAgentSection: View {
             if agent.tier == .paid {
                 Stepper("At most \(agent.dailyLimit) calls a day", value: $agent.dailyLimit, in: 1...100)
             }
-            LabeledContent("$ per 1M tokens") {
-                HStack(spacing: 6) {
-                    Text("in").foregroundStyle(.secondary)
-                    TextField("In", value: $agent.priceInput, format: .number, prompt: Text(verbatim: "0"))
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 64)
-                    Text("out").foregroundStyle(.secondary)
-                        .padding(.leading, 6)
-                    TextField("Out", value: $agent.priceOutput, format: .number, prompt: Text(verbatim: "0"))
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 64)
-                }
-                .fixedSize()
-            }
-            .help("Read and written; with both set, its spend shows in dollars")
             // Its own block: a paragraph reads from the left, under its label, not squeezed to the row's end.
             VStack(alignment: .leading, spacing: 6) {
                 Text("Instructions")

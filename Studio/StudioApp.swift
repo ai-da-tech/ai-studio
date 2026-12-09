@@ -182,6 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         super.init()
         Self.current = self
+        workspaces.saveProject = { [projects] in projects.update($0) }
         // AI Studio's secrets are read once, here, off the main thread: views only ask whether one is saved.
         SecretPresence.shared.preload()
     }
@@ -290,8 +291,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // `-StudioDemoTeam YES` gives the demo project the ladder of subagents.
         if UserDefaults.standard.bool(forKey: "StudioDemoTeam") {
             configured.team = TeamTemplate.ladder.agents
-            configured.team[0].priceInput = 1.25
-            configured.team[0].priceOutput = 10
         }
         // `-StudioDemoSandbox <name>` runs the demo project in that sbx sandbox, to check its network views.
         if UserDefaults.standard.string(forKey: "StudioDemoSandbox") != nil { configured.environment = .sandbox(kit: "shell") }

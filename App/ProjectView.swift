@@ -210,6 +210,10 @@ struct ProjectView: View {
             for _ in 0..<40 where fileRoots.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
             #if !EDITOR_ONLY
             if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.string(forKey: "StudioMode") == nil, !UserDefaults.standard.bool(forKey: "StudioGit") { taskID = workspace.tasks.first(where: { $0.assignee == "lead" })?.id }
+            #if DEBUG
+            // `-StudioOpenTask <title>` opens that task.
+            if let title = UserDefaults.standard.string(forKey: "StudioOpenTask") { taskID = workspace.tasks.first { $0.title == title }?.id }
+            #endif
             #endif
             // `-StudioTerminal YES` opens the Terminal tab with a shell; `-StudioTerminals <n>` with n shells of the
             // offered kinds.

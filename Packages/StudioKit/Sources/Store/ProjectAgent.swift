@@ -36,9 +36,6 @@ public struct ProjectAgent: Identifiable, Hashable, Sendable, Codable {
     public var maxSteps: Int
     /// Calls a day at most, for paid agents.
     public var dailyLimit: Int
-    /// Dollars per million tokens read and written, to show its spend as money; nil shows tokens only.
-    public var priceInput: Double?
-    public var priceOutput: Double?
     /// How hard its model thinks, in its provider's words (`low`, `high`…); nil or empty for the provider's setting.
     public var effort: String?
 

@@ -13,7 +13,6 @@ import Testing
     #expect(spend.map(\.agentID) == ["scout", "coordinator"])
     let coordinator = try #require(spend.last)
     #expect(coordinator.inputTokens == 1500 && coordinator.outputTokens == 300)
-    #expect(abs(coordinator.cost(input: 2, output: 10) - 0.006) < 1e-9)
     #expect(try database.usage.spend(ofProject: project, since: .now.addingTimeInterval(-60)).reduce(0) { $0 + $1.tokens } == 4868)
     #expect(try database.usage.spend(ofProject: project, since: .now.addingTimeInterval(60)).isEmpty)
 }
