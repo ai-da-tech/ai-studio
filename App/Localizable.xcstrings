@@ -39281,6 +39281,266 @@
           }
         }
       }
+    },
+    "SQL Server login": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Логин SQL Server"
+          }
+        }
+      }
+    },
+    "Windows login": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Логин Windows"
+          }
+        }
+      }
+    },
+    "Windows group": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Группа Windows"
+          }
+        }
+      }
+    },
+    "Microsoft Entra login": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Логин Microsoft Entra"
+          }
+        }
+      }
+    },
+    "Microsoft Entra group": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Группа Microsoft Entra"
+          }
+        }
+      }
+    },
+    "Applies to": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действует на"
+          }
+        }
+      }
+    },
+    "the whole server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "весь сервер"
+          }
+        }
+      }
+    },
+    "User in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователь в %@"
+          }
+        }
+      }
+    },
+    "none: it can't use this database": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нет: этой базой он пользоваться не может"
+          }
+        }
+      }
+    },
+    "Password policy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Политика паролей"
+          }
+        }
+      }
+    },
+    "checked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "проверяется"
+          }
+        }
+      }
+    },
+    "expires": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "истекает"
+          }
+        }
+      }
+    },
+    "the database %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "базу %@"
+          }
+        }
+      }
+    },
+    "its own password (contained user)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "своим паролем (пользователь автономной базы)"
+          }
+        }
+      }
+    },
+    "nothing: a user without a login": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "никак: пользователь без логина"
+          }
+        }
+      }
+    },
+    "Default schema": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Схема по умолчанию"
+          }
+        }
+      }
+    },
+    "database %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "база %@"
+          }
+        }
+      }
+    },
+    "server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "сервер"
+          }
+        }
+      }
+    },
+    "no login": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "без логина"
+          }
+        }
+      }
+    },
+    "no user in this database": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нет пользователя в этой базе"
+          }
+        }
+      }
+    },
+    "Disabled: it can't sign in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отключён: войти не может"
+          }
+        }
+      }
+    },
+    "A role of the database %@: its rights there go to its members.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Роль базы %@: её права в ней получают её участники."
+          }
+        }
+      }
+    },
+    "A server role: its rights on the whole server go to its members.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Роль сервера: её права на весь сервер получают её участники."
+          }
+        }
+      }
+    },
+    "A user of the database %@ without a login on the server.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователь базы %@ без логина на сервере."
+          }
+        }
+      }
+    },
+    "A login's rights on the server, then its user's in this database: on the database, its schemas and objects.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Права логина на сервере, затем права его пользователя в этой базе: на саму базу, её схемы и объекты."
+          }
+        }
+      }
+    },
+    "The login and its user in this database are dropped; its users in other databases stay, without a login.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаляются логин и его пользователь в этой базе; его пользователи в других базах остаются, без логина."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

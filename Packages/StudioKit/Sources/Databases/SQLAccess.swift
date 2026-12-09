@@ -1,7 +1,8 @@
 import Foundation
 
 // Users and roles of the SQL databases: PostgreSQL's roles (a user being a role that signs in), MySQL's and MariaDB's
-// accounts and roles, ClickHouse's users and roles — read into one shape, changed with each engine's own statements.
+// accounts and roles, ClickHouse's users and roles, SQL Server's logins and server roles with the users and roles of the
+// connection's database — read into one shape, changed with each engine's own statements.
 
 /// A user or a role of a SQL database.
 public struct SQLAccount: Sendable, Identifiable, Hashable {
@@ -30,8 +31,17 @@ public struct SQLAccount: Sendable, Identifiable, Hashable {
     public var facts: [(String, String)] = []
     /// False for ClickHouse's users of users.xml, which only the server's configuration changes.
     public var editable = true
+    /// SQL Server: the database a role or a user without a login belongs to; nil for logins and server roles.
+    public var database: String?
+    /// SQL Server: a login's user in the connection's database, which the database's rights and roles go to.
+    public var databaseUser: String?
+    /// False where the server doesn't keep its password: SQL Server's Windows and Entra logins, users without a login.
+    public var hasPassword = true
 
-    public var id: String { host.map { "\(name)@\($0)" } ?? name }
+    public var id: String {
+        if let database { return "\(database).\(name)" }
+        return host.map { "\(name)@\($0)" } ?? name
+    }
 
     public init(name: String, host: String? = nil, kind: Kind) {
         self.name = name
@@ -41,7 +51,8 @@ public struct SQLAccount: Sendable, Identifiable, Hashable {
 
     public static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.id == rhs.id && lhs.kind == rhs.kind && lhs.builtin == rhs.builtin && lhs.locked == rhs.locked && lhs.flags == rhs.flags
-            && lhs.memberOf == rhs.memberOf && lhs.editable == rhs.editable && lhs.facts.map { $0.0 + "\u{1}" + $0.1 } == rhs.facts.map { $0.0 + "\u{1}" + $0.1 }
+            && lhs.memberOf == rhs.memberOf && lhs.editable == rhs.editable && lhs.databaseUser == rhs.databaseUser
+            && lhs.hasPassword == rhs.hasPassword && lhs.facts.map { $0.0 + "\u{1}" + $0.1 } == rhs.facts.map { $0.0 + "\u{1}" + $0.1 }
     }
 
     public func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -64,7 +75,7 @@ public struct SQLAccess: Sendable, Equatable {
 
 /// The statements that change users, roles and rights, each engine's own; written here so they can be checked alone.
 public struct SQLAccessStatements: Sendable {
-    public enum Dialect: Sendable { case postgres, mysql, mariadb, clickhouse }
+    public enum Dialect: Sendable { case postgres, mysql, mariadb, clickhouse, sqlserver }
 
     public let dialect: Dialect
 
@@ -77,7 +88,11 @@ public struct SQLAccessStatements: Sendable {
     }
 
     public var targets: [Target] {
-        dialect == .postgres ? [.table, .schemaTables, .schema, .database] : [.table, .database, .everything]
+        switch dialect {
+        case .postgres: [.table, .schemaTables, .schema, .database]
+        case .sqlserver: [.table, .schema, .database]
+        default: [.table, .database, .everything]
+        }
     }
 
     /// The privileges usually granted on a target; others may be typed.
@@ -87,6 +102,11 @@ public struct SQLAccessStatements: Sendable {
         case (.postgres, .schema): ["USAGE", "CREATE"]
         case (.postgres, _): ["CONNECT", "CREATE", "TEMPORARY"]
         case (.clickhouse, _): ["SELECT", "INSERT", "ALTER", "CREATE", "DROP", "TRUNCATE", "OPTIMIZE", "SHOW"]
+        case (.sqlserver, .table): ["SELECT", "INSERT", "UPDATE", "DELETE", "REFERENCES", "ALTER", "VIEW DEFINITION", "CONTROL"]
+        case (.sqlserver, .database):
+            ["CONNECT", "CREATE TABLE", "CREATE VIEW", "CREATE PROCEDURE", "CREATE FUNCTION", "CREATE SCHEMA", "BACKUP DATABASE",
+             "SHOWPLAN", "VIEW DEFINITION", "VIEW DATABASE STATE", "ALTER", "CONTROL"]
+        case (.sqlserver, _): ["SELECT", "INSERT", "UPDATE", "DELETE", "EXECUTE", "REFERENCES", "ALTER", "VIEW DEFINITION", "CONTROL"]
         case (_, .table): ["SELECT", "INSERT", "UPDATE", "DELETE", "CREATE", "DROP", "ALTER", "INDEX", "TRIGGER", "REFERENCES"]
         default: ["SELECT", "INSERT", "UPDATE", "DELETE", "CREATE", "DROP", "ALTER", "INDEX", "EXECUTE", "CREATE VIEW", "SHOW VIEW", "TRIGGER", "EVENT"]
         }
@@ -95,8 +115,8 @@ public struct SQLAccessStatements: Sendable {
     /// An example of the target's name, for the field.
     public func example(of target: Target) -> String {
         switch target {
-        case .table: dialect == .postgres ? "public.orders" : "shop.orders"
-        case .schemaTables, .schema: "public"
+        case .table: dialect == .postgres ? "public.orders" : dialect == .sqlserver ? "dbo.orders" : "shop.orders"
+        case .schemaTables, .schema: dialect == .sqlserver ? "dbo" : "public"
         case .database: "shop"
         case .everything: "*.*"
         }
@@ -112,6 +132,8 @@ public struct SQLAccessStatements: Sendable {
                 && name.allSatisfy { $0 == "_" || ($0.isASCII && ($0.isLowercase || $0.isNumber)) }
                 && !Self.reserved.contains(name)
             return plain ? name : "\"" + name.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        case .sqlserver:
+            return "[" + name.replacingOccurrences(of: "]", with: "]]") + "]"
         default:
             return "`" + name.replacingOccurrences(of: "`", with: "``") + "`"
         }
@@ -127,8 +149,8 @@ public struct SQLAccessStatements: Sendable {
         for character in text.trimmingCharacters(in: .whitespaces) {
             if let open = quote {
                 current.append(character)
-                if character == (open == "`" ? "`" : "\"") { quote = nil }
-            } else if character == "\"" || character == "`" {
+                if character == (open == "`" ? "`" : open == "[" ? "]" : "\"") { quote = nil }
+            } else if character == "\"" || character == "`" || (character == "[" && dialect == .sqlserver) {
                 quote = character
                 current.append(character)
             } else if character == "." {
@@ -141,16 +163,34 @@ public struct SQLAccessStatements: Sendable {
         parts.append(current)
         return parts.map { part in
             let part = part.trimmingCharacters(in: .whitespaces)
-            if part == "*" || part.hasPrefix("\"") || part.hasPrefix("`") { return part }
+            if part == "*" || part.hasPrefix("\"") || part.hasPrefix("`") || (part.hasPrefix("[") && dialect == .sqlserver) { return part }
             return identifier(part)
         }.joined(separator: ".")
     }
 
-    /// Text as a string literal; MySQL and ClickHouse read backslashes as escapes, PostgreSQL doesn't.
+    /// Text as a string literal; MySQL and ClickHouse read backslashes as escapes, PostgreSQL and SQL Server don't,
+    /// and SQL Server's is N'…', so a name in any script survives.
     public func literal(_ text: String) -> String {
         var text = text
-        if dialect != .postgres { text = text.replacingOccurrences(of: "\\", with: "\\\\") }
-        return "'" + text.replacingOccurrences(of: "'", with: "''") + "'"
+        if dialect != .postgres, dialect != .sqlserver { text = text.replacingOccurrences(of: "\\", with: "\\\\") }
+        return (dialect == .sqlserver ? "N'" : "'") + text.replacingOccurrences(of: "'", with: "''") + "'"
+    }
+
+    /// Whom a database's rights and roles go to: SQL Server's login's user in the database, the account elsewhere.
+    public func principal(_ account: SQLAccount) -> String {
+        dialect == .sqlserver ? identifier(account.databaseUser ?? account.name) : self.account(account)
+    }
+
+    /// SQL Server: a login without a user in the database gets one, named as the login, before rights or roles there.
+    private func userFirst(_ account: SQLAccount) -> String {
+        guard dialect == .sqlserver, account.kind == .user, account.database == nil, account.databaseUser == nil else { return "" }
+        return "CREATE USER \(identifier(account.name)) FOR LOGIN \(identifier(account.name)); "
+    }
+
+    /// Whether the role can be granted to the account: SQL Server keeps the server's roles and a database's apart.
+    public func canGrant(_ role: SQLAccount, to account: SQLAccount) -> Bool {
+        guard dialect == .sqlserver else { return true }
+        return role.database == nil ? account.database == nil : !(account.kind == .role && account.database == nil)
     }
 
     /// The account as statements name it: `'name'@'host'` in MySQL, a role of MariaDB by its name.
@@ -175,6 +215,9 @@ public struct SQLAccessStatements: Sendable {
             return "CREATE USER \(literal(name))@\(literal(host ?? "%")) IDENTIFIED BY \(literal(password))"
         case .clickhouse:
             return "CREATE USER \(identifier(name)) IDENTIFIED WITH sha256_password BY \(literal(password))"
+        case .sqlserver:
+            // A login on the server and its user in the connection's database, as SSMS's New Login with a mapping.
+            return "CREATE LOGIN \(identifier(name)) WITH PASSWORD = \(literal(password)); CREATE USER \(identifier(name)) FOR LOGIN \(identifier(name))"
         }
     }
 
@@ -182,11 +225,19 @@ public struct SQLAccessStatements: Sendable {
         switch dialect {
         case .postgres: "CREATE ROLE \(identifier(name)) NOLOGIN"
         case .mysql, .mariadb: "CREATE ROLE \(literal(name))"
-        case .clickhouse: "CREATE ROLE \(identifier(name))"
+        case .clickhouse, .sqlserver: "CREATE ROLE \(identifier(name))"
         }
     }
 
     public func drop(_ account: SQLAccount) -> String {
+        if dialect == .sqlserver {
+            switch (account.kind, account.database) {
+            case (.role, nil): return "DROP SERVER ROLE \(identifier(account.name))"
+            case (.role, _): return "DROP ROLE \(identifier(account.name))"
+            case (.user, nil): return (account.databaseUser.map { "DROP USER \(identifier($0)); " } ?? "") + "DROP LOGIN \(identifier(account.name))"
+            case (.user, _): return "DROP USER \(identifier(account.name))"
+            }
+        }
         let what = dialect == .postgres || account.kind == .role ? "ROLE" : "USER"
         return "DROP \(what) \(self.account(account))"
     }
@@ -196,6 +247,7 @@ public struct SQLAccessStatements: Sendable {
         case .postgres: "ALTER ROLE \(self.account(account)) PASSWORD \(literal(password))"
         case .mysql, .mariadb: "ALTER USER \(self.account(account)) IDENTIFIED BY \(literal(password))"
         case .clickhouse: "ALTER USER \(self.account(account)) IDENTIFIED WITH sha256_password BY \(literal(password))"
+        case .sqlserver: "ALTER \(account.database == nil ? "LOGIN" : "USER") \(self.account(account)) WITH PASSWORD = \(literal(password))"
         }
     }
 
@@ -204,13 +256,18 @@ public struct SQLAccessStatements: Sendable {
         "ALTER ROLE \(self.account(account)) \(on ? "" : "NO")\(flag.keyword)"
     }
 
-    /// MySQL's account lock.
+    /// MySQL's account lock; SQL Server's login disabled.
     public func lock(_ account: SQLAccount, _ locked: Bool) -> String {
-        "ALTER USER \(self.account(account)) ACCOUNT \(locked ? "LOCK" : "UNLOCK")"
+        if dialect == .sqlserver { return "ALTER LOGIN \(self.account(account)) \(locked ? "DISABLE" : "ENABLE")" }
+        return "ALTER USER \(self.account(account)) ACCOUNT \(locked ? "LOCK" : "UNLOCK")"
     }
 
     public func grant(_ role: SQLAccount, to account: SQLAccount) -> String {
-        "GRANT \(self.account(role)) TO \(self.account(account))"
+        if dialect == .sqlserver {
+            if role.database == nil { return "ALTER SERVER ROLE \(identifier(role.name)) ADD MEMBER \(identifier(account.name))" }
+            return userFirst(account) + "ALTER ROLE \(identifier(role.name)) ADD MEMBER \(principal(account))"
+        }
+        return "GRANT \(self.account(role)) TO \(self.account(account))"
     }
 
     /// What makes granted roles count at sign-in: MySQL's roles are off until made default, MariaDB takes one default role.
@@ -223,7 +280,11 @@ public struct SQLAccessStatements: Sendable {
     }
 
     public func revoke(_ role: SQLAccount, from account: SQLAccount) -> String {
-        "REVOKE \(self.account(role)) FROM \(self.account(account))"
+        if dialect == .sqlserver {
+            if role.database == nil { return "ALTER SERVER ROLE \(identifier(role.name)) DROP MEMBER \(identifier(account.name))" }
+            return "ALTER ROLE \(identifier(role.name)) DROP MEMBER \(principal(account))"
+        }
+        return "REVOKE \(self.account(role)) FROM \(self.account(account))"
     }
 
     /// Privileges on a target: `GRANT SELECT, INSERT ON TABLE public.orders TO x`.
@@ -233,11 +294,15 @@ public struct SQLAccessStatements: Sendable {
         case (.postgres, .schemaTables): "ALL TABLES IN SCHEMA " + object(name)
         case (.postgres, .schema): "SCHEMA " + object(name)
         case (.postgres, _): "DATABASE " + object(name)
+        case (.sqlserver, .table): "OBJECT::" + object(name)
+        case (.sqlserver, .schema), (.sqlserver, .schemaTables): "SCHEMA::" + object(name)
+        case (.sqlserver, _): ""
         case (_, .everything): "*.*"
         case (_, .database): object(name) + ".*"
         default: object(name)
         }
-        return "GRANT \(privileges.joined(separator: ", ")) ON \(on) TO \(self.account(account))" + (grantable ? " WITH GRANT OPTION" : "")
+        let clause = on.isEmpty ? "" : " ON " + on
+        return userFirst(account) + "GRANT \(privileges.joined(separator: ", "))\(clause) TO \(principal(account))" + (grantable ? " WITH GRANT OPTION" : "")
     }
 
     /// What undoes a grant as SHOW GRANTS writes it; nil for what can't be revoked (MySQL's USAGE) or isn't a grant.
@@ -245,11 +310,16 @@ public struct SQLAccessStatements: Sendable {
         var text = grant.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.uppercased().hasPrefix("GRANT ") else { return nil }
         if text.uppercased().hasPrefix("GRANT USAGE ON *.*") { return nil }
+        var optioned = false
         for option in [" WITH GRANT OPTION", " WITH ADMIN OPTION"] where text.uppercased().hasSuffix(option) {
             text = String(text.dropLast(option.count))
+            optioned = true
         }
         guard let to = text.range(of: " TO ", options: [.backwards, .caseInsensitive]) else { return nil }
-        return "REVOKE " + text[text.index(text.startIndex, offsetBy: 6)..<to.lowerBound] + " FROM " + text[to.upperBound...]
+        let grantee = text[to.upperBound...]
+        // SQL Server takes back what was granted on with its grant option only with CASCADE.
+        let cascade = optioned && grantee.hasPrefix("[") ? " CASCADE" : ""
+        return "REVOKE " + text[text.index(text.startIndex, offsetBy: 6)..<to.lowerBound] + " FROM " + grantee + cascade
     }
 }
 
@@ -261,7 +331,8 @@ extension SQLSession {
         case .postgres: return SQLAccessStatements(.postgres)
         case .mysql: return SQLAccessStatements(version?.localizedCaseInsensitiveContains("mariadb") == true ? .mariadb : .mysql)
         case .clickhouse: return SQLAccessStatements(.clickhouse)
-        case .mssql, .redis: throw SQLFailure("Users and roles are read for PostgreSQL, MySQL, MariaDB and ClickHouse.")
+        case .mssql: return SQLAccessStatements(.sqlserver)
+        case .redis: throw SQLFailure("Users and roles are read for PostgreSQL, MySQL, MariaDB, ClickHouse and SQL Server.")
         }
     }
 
@@ -271,6 +342,7 @@ extension SQLSession {
         case .mysql: try await mysqlAccess(mariadb: false)
         case .mariadb: try await mysqlAccess(mariadb: true)
         case .clickhouse: try await clickHouseAccess()
+        case .sqlserver: try await sqlServerAccess()
         }
     }
 
@@ -280,6 +352,8 @@ extension SQLSession {
         switch statements.dialect {
         case .postgres:
             return try await postgresGrants(of: account, statements)
+        case .sqlserver:
+            return try await sqlServerGrants(of: account, statements)
         default:
             // Roles granted show under Member Of; here only rights on something, without MySQL's USAGE, which every account has.
             return try await query("SHOW GRANTS FOR \(statements.account(account))", maxRows: 2000).rows.compactMap { $0.first ?? nil }
@@ -442,6 +516,145 @@ extension SQLSession {
         }
         access.signedIn = try await query("SELECT currentUser()", maxRows: 1).rows.first?.first.flatMap { $0 } ?? ""
         return access
+    }
+
+    // MARK: SQL Server
+
+    /// Logins and server roles, and the users and roles of the connection's database; a login's user there joins it.
+    private func sqlServerAccess() async throws -> SQLAccess {
+        var access = SQLAccess()
+        let database = try await query("SELECT DB_NAME()", maxRows: 1).rows.first?.first.flatMap { $0 } ?? ""
+        let server = SQLRows(try await query("""
+            SELECT p.name, p.type, CAST(p.is_disabled AS int) AS disabled, CAST(p.is_fixed_role AS int) AS fixed,
+                   p.default_database_name AS defaultdb, CAST(l.is_policy_checked AS int) AS policy,
+                   CAST(l.is_expiration_checked AS int) AS expiration, CONVERT(varchar(19), p.create_date, 120) AS created
+            FROM sys.server_principals p LEFT JOIN sys.sql_logins l ON l.principal_id = p.principal_id
+            WHERE p.type IN ('S', 'U', 'G', 'E', 'X', 'R') ORDER BY p.name
+            """, maxRows: 10_000))
+        let serverMembers = SQLRows(try await query("""
+            SELECT r.name AS role, m.name AS member FROM sys.server_role_members rm
+            JOIN sys.server_principals r ON r.principal_id = rm.role_principal_id
+            JOIN sys.server_principals m ON m.principal_id = rm.member_principal_id
+            """, maxRows: 50_000))
+        let local = SQLRows(try await query("""
+            SELECT dp.name, dp.type, CAST(dp.is_fixed_role AS int) AS fixed, dp.default_schema_name AS schemaname,
+                   dp.authentication_type_desc AS auth, sp.name AS login
+            FROM sys.database_principals dp LEFT JOIN sys.server_principals sp ON sp.sid = dp.sid AND dp.type <> 'R'
+            WHERE dp.type IN ('S', 'U', 'G', 'E', 'X', 'R') ORDER BY dp.name
+            """, maxRows: 10_000))
+        let localMembers = SQLRows(try await query("""
+            SELECT r.name AS role, m.name AS member FROM sys.database_role_members rm
+            JOIN sys.database_principals r ON r.principal_id = rm.role_principal_id
+            JOIN sys.database_principals m ON m.principal_id = rm.member_principal_id
+            """, maxRows: 50_000))
+        func localRoles(of member: String) -> [String] {
+            localMembers.rows.filter { $0["member"] == member }.compactMap { $0["role"].map { "\(database).\($0)" } }
+        }
+        let userOfLogin = Dictionary(local.rows.compactMap { row in row["login"].flatMap { login in row["name"].map { (login, $0) } } },
+                                     uniquingKeysWith: { first, _ in first })
+        let types = ["S": String(localized: "SQL Server login"), "U": String(localized: "Windows login"), "G": String(localized: "Windows group"),
+                     "E": String(localized: "Microsoft Entra login"), "X": String(localized: "Microsoft Entra group")]
+        for row in server.rows {
+            guard let name = row["name"], let type = row["type"] else { continue }
+            if type == "R" {
+                var role = SQLAccount(name: name, kind: .role)
+                role.builtin = row["fixed"] == "1" || name == "public"
+                role.memberOf = serverMembers.rows.filter { $0["member"] == name }.compactMap { $0["role"] }
+                role.facts.append((String(localized: "Applies to"), String(localized: "the whole server")))
+                access.accounts.append(role)
+                continue
+            }
+            var login = SQLAccount(name: name, kind: .user)
+            login.builtin = name.hasPrefix("##") || name.hasPrefix("NT ")
+            login.locked = row["disabled"] == "1"
+            login.hasPassword = type == "S"
+            login.databaseUser = userOfLogin[name]
+            login.memberOf = serverMembers.rows.filter { $0["member"] == name }.compactMap { $0["role"] }
+                + (login.databaseUser.map(localRoles) ?? [])
+            login.facts.append((String(localized: "Signs in with"), types[type] ?? type))
+            login.facts.append((String(localized: "User in \(database)"), login.databaseUser ?? String(localized: "none: it can't use this database")))
+            if let defaultDatabase = row["defaultdb"] { login.facts.append((String(localized: "Default database"), defaultDatabase)) }
+            if type == "S" {
+                login.facts.append((String(localized: "Password policy"), row["policy"] == "1" ? String(localized: "checked") : String(localized: "off")))
+                if row["expiration"] == "1" { login.facts.append((String(localized: "Password"), String(localized: "expires"))) }
+            }
+            if let created = row["created"] { login.facts.append((String(localized: "Created"), created)) }
+            access.accounts.append(login)
+        }
+        for row in local.rows where row["login"] == nil {
+            guard let name = row["name"], let type = row["type"] else { continue }
+            var account = SQLAccount(name: name, kind: type == "R" ? .role : .user)
+            account.database = database
+            account.memberOf = localRoles(of: name)
+            if type == "R" {
+                account.builtin = row["fixed"] == "1" || name == "public"
+                account.facts.append((String(localized: "Applies to"), String(localized: "the database \(database)")))
+            } else {
+                account.builtin = ["dbo", "guest", "sys", "INFORMATION_SCHEMA"].contains(name)
+                account.hasPassword = row["auth"] == "DATABASE"
+                account.facts.append((String(localized: "Signs in with"), row["auth"] == "DATABASE" ? String(localized: "its own password (contained user)")
+                                                                                       : String(localized: "nothing: a user without a login")))
+                if let schema = row["schemaname"] { account.facts.append((String(localized: "Default schema"), schema)) }
+            }
+            access.accounts.append(account)
+        }
+        access.signedIn = try await query("SELECT SUSER_SNAME()", maxRows: 1).rows.first?.first.flatMap { $0 } ?? ""
+        return access
+    }
+
+    /// The rights of the account's principal in this database, and a login's on the server, as GRANT (or DENY) statements.
+    private func sqlServerGrants(of account: SQLAccount, _ statements: SQLAccessStatements) async throws -> [String] {
+        var grants: [String] = []
+        if account.database == nil {
+            // CONNECT SQL every login has, as MySQL's USAGE.
+            let rows = SQLRows(try await query("""
+                SELECT sp.state_desc AS state, sp.permission_name AS permission, sp.class_desc AS class,
+                       COALESCE(e.name, '') AS endpoint
+                FROM sys.server_permissions sp JOIN sys.server_principals p ON p.principal_id = sp.grantee_principal_id
+                LEFT JOIN sys.endpoints e ON sp.class = 105 AND e.endpoint_id = sp.major_id
+                WHERE p.name = \(statements.literal(account.name)) AND sp.permission_name <> 'CONNECT SQL'
+                ORDER BY sp.permission_name
+                """, maxRows: 5_000))
+            for row in rows.rows {
+                guard let state = row["state"], let permission = row["permission"] else { continue }
+                let on = row["class"] == "ENDPOINT" ? " ON ENDPOINT::" + statements.identifier(row["endpoint"] ?? "") : ""
+                grants.append(Self.statement(state, permission, on, statements.identifier(account.name)))
+            }
+        }
+        guard let principal = account.database != nil ? account.name : account.databaseUser else { return grants }
+        let rows = SQLRows(try await query("""
+            SELECT dp.state_desc AS state, dp.permission_name AS permission, dp.class_desc AS class,
+                   QUOTENAME(OBJECT_SCHEMA_NAME(dp.major_id)) + '.' + QUOTENAME(OBJECT_NAME(dp.major_id)) AS object,
+                   QUOTENAME(SCHEMA_NAME(dp.major_id)) AS schemaname
+            FROM sys.database_permissions dp JOIN sys.database_principals p ON p.principal_id = dp.grantee_principal_id
+            WHERE p.name = \(statements.literal(principal)) AND NOT (dp.class = 0 AND dp.permission_name = 'CONNECT')
+                  AND dp.class IN (0, 1, 3) AND dp.minor_id = 0
+            ORDER BY dp.class, 4, 5, dp.permission_name
+            """, maxRows: 20_000))
+        // One statement per object and state, its permissions together.
+        var grouped: [(key: String, state: String, on: String, permissions: [String])] = []
+        for row in rows.rows {
+            guard let state = row["state"], let permission = row["permission"] else { continue }
+            let on: String = switch row["class"] {
+            case "OBJECT_OR_COLUMN": " ON OBJECT::" + (row["object"] ?? "")
+            case "SCHEMA": " ON SCHEMA::" + (row["schemaname"] ?? "")
+            default: ""
+            }
+            let key = state + on
+            if let index = grouped.firstIndex(where: { $0.key == key }) { grouped[index].permissions.append(permission) }
+            else { grouped.append((key, state, on, [permission])) }
+        }
+        grants += grouped.map { Self.statement($0.state, $0.permissions.joined(separator: ", "), $0.on, statements.identifier(principal)) }
+        return grants
+    }
+
+    /// GRANT, GRANT … WITH GRANT OPTION or DENY, as sys.*_permissions' state_desc says.
+    private static func statement(_ state: String, _ permissions: String, _ on: String, _ grantee: String) -> String {
+        switch state {
+        case "DENY": "DENY \(permissions)\(on) TO \(grantee)"
+        case "GRANT_WITH_GRANT_OPTION": "GRANT \(permissions)\(on) TO \(grantee) WITH GRANT OPTION"
+        default: "GRANT \(permissions)\(on) TO \(grantee)"
+        }
     }
 
     private static func storage(_ storage: String?) -> String {

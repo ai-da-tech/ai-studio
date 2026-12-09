@@ -248,7 +248,7 @@ struct SQLSidebarSection: View {
                     Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
                         .tag(DatabaseItem.server(connection: browser.name))
                         .help("The server's numbers, its replication or cluster and what runs on it now")
-                    if [.postgres, .mysql, .clickhouse].contains(browser.entry.connection.engine) {
+                    if [.postgres, .mysql, .clickhouse, .mssql].contains(browser.entry.connection.engine) {
                         Label("Users & Roles", systemImage: "person.2")
                             .tag(DatabaseItem.sqlUsers(connection: browser.name))
                             .help("Who signs in, the roles and what each may do")

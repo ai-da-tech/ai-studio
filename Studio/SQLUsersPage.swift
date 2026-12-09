@@ -5,7 +5,8 @@ import SwiftUI
 
 /// A SQL database's users and roles, as the Mongo page has them: PostgreSQL's roles (a user being a role that signs in)
 /// with their attributes, MySQL's and MariaDB's accounts and roles, ClickHouse's users and roles; for each what it is a
-/// member of and what it may do, as GRANT statements. Changes only where the connection isn't read-only.
+/// member of and what it may do, as GRANT statements; SQL Server's logins and server roles with the users and roles of the
+/// connection's database. Changes only where the connection isn't read-only.
 @MainActor
 @Observable
 final class SQLUsersState {
@@ -235,7 +236,7 @@ struct SQLUsersPage: View {
                 if writes, account.editable, !account.builtin {
                     Divider()
                     Button("Grant Privileges…") { sheet = .grant(account) }
-                    if account.kind == .user { Button("Change Password…") { sheet = .password(account) } }
+                    if account.kind == .user, account.hasPassword { Button("Change Password…") { sheet = .password(account) } }
                     Button(account.kind == .user ? "Drop User…" : "Drop Role…") { sheet = .drop(account) }
                 }
             }
@@ -260,6 +261,13 @@ struct SQLUsersPage: View {
             return summary.isEmpty ? (account.flags.contains(.login) ? "—" : String(localized: "can't sign in")) : summary
         case .clickhouse:
             return account.editable ? "—" : String(localized: "users.xml")
+        case .sqlserver:
+            if account.kind == .role {
+                return account.database.map { String(localized: "database \($0)") } ?? String(localized: "server")
+            }
+            if account.database != nil { return String(localized: "no login") }
+            if account.locked { return String(localized: "disabled") }
+            return account.databaseUser == nil ? String(localized: "no user in this database") : "—"
         default:
             return account.locked ? String(localized: "locked") : "—"
         }
@@ -311,6 +319,10 @@ private struct SQLAccountView: View {
                             Toggle("Locked: it can't sign in", isOn: Binding(get: { account.locked }, set: { state.change(session, [statements.lock(account, $0)]) }))
                                 .disabled(!writes)
                         }
+                        if account.kind == .user, statements.dialect == .sqlserver, account.database == nil {
+                            Toggle("Disabled: it can't sign in", isOn: Binding(get: { account.locked }, set: { state.change(session, [statements.lock(account, $0)]) }))
+                                .disabled(!writes)
+                        }
                         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 4) {
                             ForEach(account.facts.indices, id: \.self) { index in
                                 GridRow {
@@ -326,7 +338,7 @@ private struct SQLAccountView: View {
                 privileges
                 if writes {
                     HStack {
-                        if account.kind == .user { Button("Change Password…") { sheet = .password(account) } }
+                        if account.kind == .user, account.hasPassword { Button("Change Password…") { sheet = .password(account) } }
                         Button(account.kind == .user ? "Drop User…" : "Drop Role…", role: .destructive) { sheet = .drop(account) }
                     }
                     .controlSize(.small)
@@ -345,6 +357,14 @@ private struct SQLAccountView: View {
             Group {
                 if let host = account.host {
                     Text(host == "%" ? String(localized: "Signs in from any host") : String(localized: "Signs in from \(host)"))
+                } else if statements.dialect == .sqlserver, account.kind == .role {
+                    if let database = account.database {
+                        Text("A role of the database \(database): its rights there go to its members.")
+                    } else {
+                        Text("A server role: its rights on the whole server go to its members.")
+                    }
+                } else if statements.dialect == .sqlserver, let database = account.database {
+                    Text("A user of the database \(database) without a login on the server.")
                 } else if account.kind == .role {
                     Text(statements.dialect == .postgres ? "A role: it doesn't sign in; its rights go to its members." : "A role: its rights go to those it is granted to.")
                 } else if statements.dialect == .postgres, !account.flags.contains(.login) {
@@ -403,7 +423,7 @@ private struct SQLAccountView: View {
                 }
             }
             if writes {
-                let open = access.roles.filter { $0.id != account.id && !account.memberOf.contains($0.id) }
+                let open = access.roles.filter { $0.id != account.id && !account.memberOf.contains($0.id) && statements.canGrant($0, to: account) }
                 Menu("Grant Role") {
                     ForEach(open.filter { !$0.builtin }) { role in Button(role.id) { grantRole(role) } }
                     let builtin = open.filter(\.builtin)
@@ -474,6 +494,11 @@ private struct SQLAccountView: View {
             }
             if statements.dialect == .postgres {
                 Text("On this database's tables, schemas and itself; an owner's rights on what it owns aren't listed.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if statements.dialect == .sqlserver {
+                Text("A login's rights on the server, then its user's in this database: on the database, its schemas and objects.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -600,10 +625,11 @@ struct SQLUsersSheet: View {
         let database = browser.entry.connection.database
         switch target {
         case .table:
-            let schema = schemas.first { $0.schema == "public" } ?? schemas.first { !$0.objects.isEmpty }
+            let schema = schemas.first { $0.schema == "public" || $0.schema == "dbo" } ?? schemas.first { !$0.objects.isEmpty }
             return schema.flatMap { schema in schema.objects.first.map { "\(schema.schema).\($0.name)" } } ?? ""
         case .schemaTables, .schema:
-            return schemas.contains { $0.schema == "public" } ? "public" : schemas.first?.schema ?? ""
+            if let usual = ["public", "dbo"].first(where: { name in schemas.contains { $0.schema == name } }) { return usual }
+            return schemas.first?.schema ?? ""
         case .database:
             return database.isEmpty ? schemas.first?.schema ?? "" : database
         case .everything:
@@ -612,7 +638,8 @@ struct SQLUsersSheet: View {
     }
 
     private var chosen: [String] {
-        if all { return [statements.dialect == .clickhouse ? "ALL" : "ALL PRIVILEGES"] }
+        // SQL Server's ALL is deprecated; CONTROL is everything on what it is granted on.
+        if all { return [statements.dialect == .clickhouse ? "ALL" : statements.dialect == .sqlserver ? "CONTROL" : "ALL PRIVILEGES"] }
         return statements.privileges(on: target).filter { picked.contains($0) }
     }
 
@@ -634,7 +661,7 @@ struct SQLUsersSheet: View {
         case .grant:
             if target != .everything, object.trimmingCharacters(in: .whitespaces).isEmpty { return String(localized: "Name what the privileges are on.") }
             if target == .table, !object.contains(".") {
-                return String(localized: statements.dialect == .postgres ? "Name the table as schema.table." : "Name the table as database.table.")
+                return String(localized: statements.dialect == .postgres || statements.dialect == .sqlserver ? "Name the table as schema.table." : "Name the table as database.table.")
             }
             return chosen.isEmpty ? String(localized: "Choose the privileges.") : nil
         case .drop(let account):
@@ -753,6 +780,9 @@ struct SQLUsersSheet: View {
         if statements.dialect == .postgres {
             return String(localized: "It can't be dropped while it owns something: give that to another role first (REASSIGN OWNED BY).")
         }
+        if statements.dialect == .sqlserver, account.database == nil {
+            return String(localized: "The login and its user in this database are dropped; its users in other databases stay, without a login.")
+        }
         return String(localized: "Whoever signs in as it can't any more.")
     }
 
@@ -822,6 +852,8 @@ struct SQLUsersSheet: View {
             work.append(statements.createUser(name, host: state.hasHosts ? host : nil, password: password, flags: flags))
             var user = SQLAccount(name: name, host: state.hasHosts ? host : nil, kind: .user)
             user.flags = flags
+            // SQL Server's new login comes with its user in this database, which the database's roles go to.
+            if statements.dialect == .sqlserver { user.databaseUser = name }
             let granted = roles.compactMap { state.access?.account($0) }
             work += granted.map { statements.grant($0, to: user) } + statements.activate(granted, of: user)
             pick = (.users, user.id)
@@ -841,7 +873,10 @@ struct SQLUsersSheet: View {
                 await state.load(session)
                 if let (part, id) = pick {
                     state.part = part
-                    if part == .users { state.pickedUser = id } else { state.pickedRole = id }
+                    // SQL Server's database roles are known by their database too: the one of that name, then.
+                    let found = state.access?.account(id)?.id
+                        ?? state.access?.accounts.first { $0.name == name && ($0.kind == .role) == (part == .roles) }?.id ?? id
+                    if part == .users { state.pickedUser = found } else { state.pickedRole = found }
                 }
                 close()
             } catch {

@@ -237,7 +237,7 @@ extension SQLSession {
         case .postgres: return SQLReplicationStatements(.postgres)
         case .mysql: return SQLReplicationStatements(.mysql)
         case .mariadb: return SQLReplicationStatements(.mariadb)
-        case .clickhouse: throw SQLFailure("Replication is read for PostgreSQL, MySQL and MariaDB.")
+        case .clickhouse, .sqlserver: throw SQLFailure("Replication is read for PostgreSQL, MySQL and MariaDB.")
         }
     }
 
