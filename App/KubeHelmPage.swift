@@ -66,6 +66,7 @@ struct KubeHelmPage: View {
     @Bindable var state: KubeHelmState
     let editProject: () -> Void
     @State private var sortOrder = [KeyPathComparator(\KubeHelmRelease.name)]
+    @State private var installing = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -83,18 +84,29 @@ struct KubeHelmPage: View {
                 }
             }
         }
+        .sheet(isPresented: $installing) { installSheet }
         .task(id: "\(cluster.namespace)|\(cluster.client != nil)") {
             guard let client = cluster.client else { return }
             if state.readFor != cluster.namespace { state.releases = [] }
             state.readFor = cluster.namespace
             await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter)
             #if DEBUG
+            if cluster.allowsChanges, UserDefaults.standard.string(forKey: "StudioKubeHelmInstall") != nil { installing = true }
             // `-StudioKubePick prefix` picks that release, `-StudioKubeHelmTab tab` opens that tab: for screenshots.
             if state.picked == nil, let wanted = UserDefaults.standard.string(forKey: "StudioKubePick") {
                 state.picked = state.releases.first { $0.name.contains(wanted) }?.id
                 if let tab = UserDefaults.standard.string(forKey: "StudioKubeHelmTab").flatMap(KubeHelmState.Tab.init(rawValue:)) { state.tab = tab }
             }
             #endif
+        }
+    }
+
+    private var installSheet: some View {
+        KubeHelmInstallSheet(cluster: cluster, close: { installing = false }) { id in
+            guard let client = cluster.client else { return }
+            state.search = ""
+            await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter)
+            state.picked = id
         }
     }
 
@@ -109,6 +121,22 @@ struct KubeHelmPage: View {
                 ForEach(cluster.namespaces, id: \.self) { Text(verbatim: $0).tag($0) }
             }
             .frame(maxWidth: 240)
+            if cluster.allowsChanges {
+                Button { installing = true } label: { Image(systemName: "plus") }
+                    .buttonStyle(.borderless)
+                    .help("Install a chart from Artifact Hub")
+                    .accessibilityLabel("Install a Chart")
+            } else {
+                Menu {
+                    Section("\(cluster.context.name) is read only in this project") {
+                        Button("Allow Changes in the Project’s Settings…", action: editProject)
+                    }
+                } label: { Image(systemName: "plus") }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("\(cluster.context.name) is read only in this project")
+            }
             TextField("Search", text: $state.search, prompt: Text("Search"))
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 180)

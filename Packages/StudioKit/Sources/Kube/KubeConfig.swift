@@ -1,3 +1,4 @@
+import Databases
 import Foundation
 import MCPKit
 
@@ -166,8 +167,9 @@ public enum KubeConfig {
             process.standardOutput = output
             process.standardError = errors
             process.standardInput = FileHandle.nullDevice
+            let ended: @Sendable () async -> Int32
             do {
-                try process.run()
+                ended = try ProcessExit.launch(process)
             } catch {
                 throw Failure(message: "\(arguments[0]) couldn't start: \(error.localizedDescription)")
             }
@@ -175,10 +177,10 @@ public enum KubeConfig {
             async let said = Task.detached { errors.fileHandleForReading.readDataToEndOfFile() }.value
             let data = output.fileHandleForReading.readDataToEndOfFile()
             let complaint = await said
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else {
+            let status = await ended()
+            guard status == 0 else {
                 let message = String(decoding: complaint, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                throw Failure(message: message.isEmpty ? "\(arguments[0]) failed (\(process.terminationStatus))." : message)
+                throw Failure(message: message.isEmpty ? "\(arguments[0]) failed (\(status))." : message)
             }
             return data
         }.value

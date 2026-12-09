@@ -28751,6 +28751,216 @@
           }
         }
       }
+    },
+    "Search Artifact Hub": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск в Artifact Hub"
+          }
+        }
+      }
+    },
+    "Search Artifact Hub: redis, postgresql, keycloak…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск в Artifact Hub: redis, postgresql, keycloak…"
+          }
+        }
+      }
+    },
+    "Charts are found on artifacthub.io; only what you type is sent.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чарты ищутся на artifacthub.io; отправляется только то, что вы набрали."
+          }
+        }
+      }
+    },
+    "Install into %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установка в %@"
+          }
+        }
+      }
+    },
+    "Official": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Официальный"
+          }
+        }
+      }
+    },
+    "Verified Publisher": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверенный издатель"
+          }
+        }
+      }
+    },
+    "Deprecated": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устарел"
+          }
+        }
+      }
+    },
+    "Name the release": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назовите релиз"
+          }
+        }
+      }
+    },
+    "Lowercase letters, digits and dashes, at most 53": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Строчные буквы, цифры и дефисы, не больше 53"
+          }
+        }
+      }
+    },
+    "Name the namespace": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назовите неймспейс"
+          }
+        }
+      }
+    },
+    "Another chart": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другой чарт"
+          }
+        }
+      }
+    },
+    "Install %@ into %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить %@ в %@"
+          }
+        }
+      }
+    },
+    "Release name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя релиза"
+          }
+        }
+      }
+    },
+    "Made when it doesn't exist": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создаётся, если его нет"
+          }
+        }
+      }
+    },
+    "What helm would make, checked by the cluster; nothing is installed yet. Secrets are left out.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что сделал бы helm, проверено кластером; пока ничего не установлено. Секреты не показаны."
+          }
+        }
+      }
+    },
+    "The chart's default values: change what you need, delete the rest.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Values чарта по умолчанию: измените нужное, остальное можно удалить."
+          }
+        }
+      }
+    },
+    "Installing, waiting for the release to be ready…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устанавливаю, жду готовности релиза…"
+          }
+        }
+      }
+    },
+    "Install a chart from Artifact Hub": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить чарт из Artifact Hub"
+          }
+        }
+      }
+    },
+    "Install a Chart": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить чарт"
+          }
+        }
+      }
+    },
+    "Artifact Hub answered %lld.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artifact Hub ответил %lld."
+          }
+        }
+      }
+    },
+    "The chart publishes no default values.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чарт не публикует values по умолчанию."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

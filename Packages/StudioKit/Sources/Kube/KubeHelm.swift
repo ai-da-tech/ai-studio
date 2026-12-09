@@ -138,17 +138,15 @@ public enum KubeHelmCommand {
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe
-        return try await withCheckedThrowingContinuation { continuation in
-            process.terminationHandler = { process in
-                let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                if process.terminationStatus == 0 {
-                    continuation.resume(returning: text)
-                } else {
-                    continuation.resume(throwing: KubeClient.Failure(message: text.isEmpty ? "helm: exit \(process.terminationStatus)" : text, status: nil))
-                }
-            }
-            do { try process.run() } catch { continuation.resume(throwing: error) }
+        let ended = try ProcessExit.launch(process)
+        // Read while helm writes: a dry run's JSON is larger than the pipe holds, and helm would wait for room.
+        let data = await Task.detached { pipe.fileHandleForReading.readDataToEndOfFile() }.value
+        let status = await ended()
+        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard status == 0 else {
+            throw KubeClient.Failure(message: text.isEmpty ? "helm: exit \(status)" : text, status: nil)
         }
+        return text
     }
 }
 

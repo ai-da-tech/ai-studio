@@ -161,8 +161,9 @@ public enum MongoScript {
         process.standardOutput = output
         process.standardError = errors
         process.standardInput = FileHandle.nullDevice
+        let ended: @Sendable () async -> Int32
         do {
-            try process.run()
+            ended = try ProcessExit.launch(process)
         } catch {
             return .failed(error.localizedDescription)
         }
@@ -170,10 +171,10 @@ public enum MongoScript {
             async let out = Task.detached { output.fileHandleForReading.readDataToEndOfFile() }.value
             async let err = Task.detached { errors.fileHandleForReading.readDataToEndOfFile() }.value
             let (stdout, stderr) = await (out, err)
-            process.waitUntilExit()
+            let status = await ended()
             if Task.isCancelled { return .failed("Stopped.") }
             return outcome(output: String(decoding: stdout, as: UTF8.self), errors: String(decoding: stderr, as: UTF8.self),
-                           status: process.terminationStatus)
+                           status: status)
         } onCancel: {
             process.terminate()
         }

@@ -124,6 +124,7 @@ struct KubeHelmUpgradeSheet: View {
             if working != nil { ProgressView().controlSize(.small) }
             if review != nil {
                 Button("Back to Editing") { review = nil }
+                    .disabled(working != nil)
                 Button("Upgrade") { Task { await run(dryRun: false) } }
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent)
