@@ -579,6 +579,8 @@ private struct KubeListPage: View {
     @AppStorage("KubeHiddenColumns") private var hiddenStore = ""
     /// Apply YAML, while its sheet is open.
     @State private var applying: KubeApplyDraft?
+    /// A Secret or ConfigMap helper, while its sheet is open.
+    @State private var makingSecret: KubeSecretSheet.Mode?
 
     private var hiddenColumns: [String: String] {
         get { (try? JSONDecoder().decode([String: String].self, from: Data(hiddenStore.utf8))) ?? [:] }
@@ -635,9 +637,18 @@ private struct KubeListPage: View {
         }) { draft in
             KubeApplySheet(cluster: cluster, draft: draft, close: { applying = nil }, open: open)
         }
+        .sheet(item: $makingSecret, onDismiss: {
+            Task { if let client = cluster.client { await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter) } }
+        }) { mode in
+            KubeSecretSheet(cluster: cluster, mode: mode, close: { makingSecret = nil }, open: open)
+        }
         #if DEBUG
-        // `-StudioKubeApply "Deployment + Service"` opens Apply YAML with that template, for screenshots.
+        // `-StudioKubeApply "Deployment + Service"` opens Apply YAML with that template, `-StudioKubeSecret tls` that
+        // helper: for screenshots.
         .task {
+            if cluster.allowsChanges, let mode = UserDefaults.standard.string(forKey: "StudioKubeSecret").flatMap(KubeSecretSheet.Mode.init) {
+                makingSecret = mode
+            }
             if cluster.allowsChanges, let wanted = UserDefaults.standard.string(forKey: "StudioKubeApply"),
                let template = KubeTemplate.all.first(where: { $0.title == wanted }) {
                 applying = KubeApplyDraft(text: template.text(namespace: cluster.namespace))
@@ -665,6 +676,12 @@ private struct KubeListPage: View {
             Menu {
                 if cluster.allowsChanges {
                     Button("Apply YAML…") { applying = KubeApplyDraft(text: "") }
+                    Section("Secrets and ConfigMaps") {
+                        Button("Image Pull Secret…") { makingSecret = .registry }
+                        Button("TLS Secret From Files…") { makingSecret = .tls }
+                        Button("Secret or ConfigMap From a .env File…") { makingSecret = .dotEnv }
+                        Button("Secret or ConfigMap From Files…") { makingSecret = .files }
+                    }
                     Section("New From Template") {
                         ForEach(KubeTemplate.all) { template in
                             Button {

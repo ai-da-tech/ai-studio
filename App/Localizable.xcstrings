@@ -29051,6 +29051,336 @@
           }
         }
       }
+    },
+    "New Image Pull Secret": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый секрет для загрузки образов"
+          }
+        }
+      }
+    },
+    "New TLS Secret": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый TLS-секрет"
+          }
+        }
+      }
+    },
+    "New Secret or ConfigMap From a .env File": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый Secret или ConfigMap из .env-файла"
+          }
+        }
+      }
+    },
+    "New Secret or ConfigMap From Files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый Secret или ConfigMap из файлов"
+          }
+        }
+      }
+    },
+    "Make": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать"
+          }
+        }
+      }
+    },
+    "Registry": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Реестр"
+          }
+        }
+      }
+    },
+    "Other…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другой…"
+          }
+        }
+      }
+    },
+    "Username": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователь"
+          }
+        }
+      }
+    },
+    "Password or Token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароль или токен"
+          }
+        }
+      }
+    },
+    "Pods name it under imagePullSecrets to pull from this registry.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поды указывают его в imagePullSecrets, чтобы загружать образы из этого реестра."
+          }
+        }
+      }
+    },
+    "Certificate": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сертификат"
+          }
+        }
+      }
+    },
+    "Private Key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрытый ключ"
+          }
+        }
+      }
+    },
+    "Names": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена"
+          }
+        }
+      }
+    },
+    "Valid Until": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действует до"
+          }
+        }
+      }
+    },
+    "The key belongs to the certificate": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ подходит к сертификату"
+          }
+        }
+      }
+    },
+    ".env File": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ".env-файл"
+          }
+        }
+      }
+    },
+    "Each variable becomes a key; the values aren't shown.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждая переменная станет ключом; значения не показываются."
+          }
+        }
+      }
+    },
+    "Add Files…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить файлы…"
+          }
+        }
+      }
+    },
+    "Leave it out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать"
+          }
+        }
+      }
+    },
+    "Each file becomes a key named after it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый файл станет ключом с его именем."
+          }
+        }
+      }
+    },
+    "%@ can't be read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не читается."
+          }
+        }
+      }
+    },
+    "%@ has no variables.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В %@ нет переменных."
+          }
+        }
+      }
+    },
+    "Kubernetes keeps at most 1 MB in one object; this is %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kubernetes хранит в одном объекте не больше 1 МБ; здесь %@."
+          }
+        }
+      }
+    },
+    "%@ already exists in %@. Replace it?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ уже есть в %@. Заменить?"
+          }
+        }
+      }
+    },
+    "Secrets and ConfigMaps": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Секреты и ConfigMap"
+          }
+        }
+      }
+    },
+    "Image Pull Secret…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Секрет для загрузки образов…"
+          }
+        }
+      }
+    },
+    "TLS Secret From Files…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TLS-секрет из файлов…"
+          }
+        }
+      }
+    },
+    "Secret or ConfigMap From a .env File…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secret или ConfigMap из .env-файла…"
+          }
+        }
+      }
+    },
+    "Secret or ConfigMap From Files…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secret или ConfigMap из файлов…"
+          }
+        }
+      }
+    },
+    "The certificate file has no PEM certificate.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В файле сертификата нет PEM-сертификата."
+          }
+        }
+      }
+    },
+    "The key file has no private key this Mac can read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В файле ключа нет закрытого ключа, который этот Mac может прочитать."
+          }
+        }
+      }
+    },
+    "The private key doesn't belong to the certificate.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрытый ключ не подходит к сертификату."
+          }
+        }
+      }
+    },
+    "The certificate expired on %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Срок сертификата истёк %@."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
