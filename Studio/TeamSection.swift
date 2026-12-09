@@ -24,6 +24,16 @@ struct TeamSection: View {
                         Label("Add Agent", systemImage: "plus")
                     }
                     templates(title: "Replace with a Template")
+                    if draft.team.contains(where: \.hasOwnModel) {
+                        Button("Use Settings’ Model for All") {
+                            for index in draft.team.indices {
+                                draft.team[index].provider = ""
+                                draft.team[index].model = ""
+                                draft.team[index].effort = nil
+                            }
+                        }
+                        .help("Every agent asks the provider, model and effort chosen in Settings → Providers")
+                    }
                     Spacer()
                     Button("Stop Using a Team", role: .destructive) { draft.team = [] }
                         .buttonStyle(.link)
@@ -130,12 +140,16 @@ private struct TeamAgentSection: View {
     @Binding var agent: ProjectAgent
     let makeCoordinator: () -> Void
     let remove: () -> Void
+    /// Settings' provider, watched so "As in Settings" names the one chosen there now, even with the sheet open.
+    @AppStorage(ProviderSettings.providerKey) private var commonProviderID = ProviderKind.openAI.rawValue
+    /// Bumped when Settings change a model, so the model's hint follows.
+    @State private var settingsChanged = 0
 
     var body: some View {
         Section {
             TextField("Handle", text: Binding(get: { agent.handle }, set: { agent.handle = ProjectAgent.handle(from: $0) }), prompt: Text(verbatim: "planner"))
             Picker("Provider", selection: $agent.provider) {
-                Text("As in Settings").tag("")
+                Text("As in Settings: \(ProviderSettings.provider.title)").tag("")
                 Divider()
                 ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
             }
@@ -156,20 +170,31 @@ private struct TeamAgentSection: View {
             }
             LabeledContent("$ per 1M tokens") {
                 HStack(spacing: 6) {
-                    TextField("In", value: $agent.priceInput, format: .number, prompt: Text("in"))
+                    Text("in").foregroundStyle(.secondary)
+                    TextField("In", value: $agent.priceInput, format: .number, prompt: Text(verbatim: "0"))
                         .labelsHidden()
-                        .frame(width: 70)
-                    Text(verbatim: "/")
-                    TextField("Out", value: $agent.priceOutput, format: .number, prompt: Text("out"))
+                        .textFieldStyle(.roundedBorder)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 64)
+                    Text("out").foregroundStyle(.secondary)
+                        .padding(.leading, 6)
+                    TextField("Out", value: $agent.priceOutput, format: .number, prompt: Text(verbatim: "0"))
                         .labelsHidden()
-                        .frame(width: 70)
+                        .textFieldStyle(.roundedBorder)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 64)
                 }
                 .fixedSize()
-                .multilineTextAlignment(.trailing)
             }
             .help("Read and written; with both set, its spend shows in dollars")
-            TextField("Instructions", text: $agent.role, prompt: Text("Who it is and how it works"), axis: .vertical)
-                .lineLimit(2...8)
+            // Its own block: a paragraph reads from the left, under its label, not squeezed to the row's end.
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Instructions")
+                TextField("Instructions", text: $agent.role, prompt: Text("Who it is and how it works"), axis: .vertical)
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .lineLimit(2...8)
+            }
             if let program = ProviderKind(rawValue: agent.provider)?.subscription, !agent.isCoordinator {
                 Text(agent.tools == .none
                      ? "Answers from what it is told, through \(program.name)."
@@ -203,10 +228,19 @@ private struct TeamAgentSection: View {
                     .accessibilityLabel("Remove this agent")
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in settingsChanged += 1 }
     }
 
+    /// The model it asks when the field is empty: its provider's in Settings, or Settings' own provider's.
     private var modelPrompt: String {
+        _ = settingsChanged
+        _ = commonProviderID
         if let provider = ProviderKind(rawValue: agent.provider) { return ProviderSettings.model(for: provider) }
         return ProviderSettings.model(for: ProviderSettings.provider)
     }
+}
+
+extension ProjectAgent {
+    /// Whether it asks a provider, model or effort of its own rather than Settings'.
+    var hasOwnModel: Bool { !provider.isEmpty || !model.isEmpty || effort != nil }
 }

@@ -1,3 +1,4 @@
+import AgentClients
 import AgentKit
 import Orchestration
 import Store
@@ -540,6 +541,20 @@ private struct AgentAndModelMenu: View {
     /// Built-in agents take a model from here; a team's are set in the team.
     private var choosesModel: Bool { AgentProfile.builtIn.contains { $0.id == session.agent.id } }
 
+    /// An agent of its own — Claude Code, Codex, an ACP agent — whose model and effort it offers itself.
+    private var isExternal: Bool {
+        ExternalAgents.shared.cliAgent(for: session.agent) != nil || ExternalAgents.shared.agent(for: session.agent) != nil
+    }
+
+    /// The label's model: what the external agent says it runs on, with its thinking level, once it has started.
+    private var shownModel: String {
+        guard isExternal else { return session.policy(session.agent).model }
+        let options = session.agentOptions
+        let model = options.first { $0.category == "model" }?.currentName
+        let thinking = options.first { $0.category == "thought_level" }?.currentName
+        return [model, thinking].compactMap { $0 }.joined(separator: " · ")
+    }
+
     var body: some View {
         // Read so the label follows a change made here or in Settings.
         let _ = (providerID, modelID, effort, commonProviderID)
@@ -580,8 +595,28 @@ private struct AgentAndModelMenu: View {
                     }
                 }
             }
+            if isExternal {
+                // What the agent itself offers for its session, in its order: model, mode, thinking…
+                if let problem = session.optionError {
+                    Text(verbatim: problem)
+                }
+                if session.agentOptions.isEmpty {
+                    Text("Its model, effort and mode are here once it has started: send it a message.")
+                }
+                ForEach(session.agentOptions) { option in
+                    Section(option.id == AgentConfigOption.modesID ? String(localized: "Mode") : option.name) {
+                        ForEach(option.choices) { choice in
+                            Toggle(isOn: Binding(get: { option.currentValue == choice.value },
+                                                 set: { if $0 { session.setAgentOption(option.id, to: choice.value) } })) {
+                                Text(verbatim: choice.name)
+                                if let description = choice.description { Text(verbatim: description) }
+                            }
+                        }
+                    }
+                }
+            }
         } label: {
-            ComposerAgentLabel(agentID: session.agent.id, model: session.policy(session.agent).model, canChange: agents.count > 1 || choosesModel)
+            ComposerAgentLabel(agentID: session.agent.id, model: shownModel, canChange: agents.count > 1 || choosesModel || isExternal)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

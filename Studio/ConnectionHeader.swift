@@ -114,28 +114,37 @@ struct ConnectionProblem: View {
     }
 }
 
-/// A page whose connection can't be reached: said once, in the middle, with what went wrong in short (the whole
-/// message on hover) and Connect Again.
+/// A page whose connection didn't answer — a database, a broker, a cluster: said once, in the middle, the same on
+/// every page, with what went wrong (the whole message on hover), where to look, and Connect Again.
 struct ConnectionUnreachable: View {
     let name: String
     let message: String
+    var hint: LocalizedStringKey = "If it is reached through a VPN, connect it first."
     let retry: () -> Void
 
     var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "bolt.horizontal.circle")
-                .font(.system(size: 28, weight: .light))
-                .foregroundStyle(.tertiary)
-            Text("\(name) can't be reached").font(.headline)
-            Text(verbatim: ConnectionProblem.short(message))
+        VStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle").font(.title).foregroundStyle(StudioColor.failure)
+            Text("\(name) didn't answer").font(.headline)
+            Text(verbatim: shown)
                 .font(.callout)
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .textSelection(.enabled)
                 .help(Text(verbatim: message))
+            Text(hint)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
             Button("Connect Again", action: retry)
-                .controlSize(.small)
-                .padding(.top, 4)
         }
-        .frame(maxWidth: 360)
+        .frame(maxWidth: 460)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The message in short where it is a network failure's, whole otherwise.
+    private var shown: String {
+        let short = ConnectionProblem.short(message)
+        return short.isEmpty ? message : short
     }
 }

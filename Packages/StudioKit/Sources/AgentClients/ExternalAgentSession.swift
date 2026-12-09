@@ -62,6 +62,9 @@ public actor ExternalAgentSession {
     /// Notifications taken off the connection's stream and handled.
     private var handled = 0
     private var terminals: [String: Terminal] = [:]
+    /// What the agent lets the user choose for the session — model, mode, thinking — as it said last.
+    public private(set) var configOptions: [AgentConfigOption] = []
+    private var optionsChanged: (@Sendable ([AgentConfigOption]) -> Void)?
     private let permission: @Sendable (AgentPermissionRequest) async -> String?
 
     /// A command the agent runs in a "terminal", with what it printed so far and how it ended.
@@ -130,6 +133,42 @@ public actor ExternalAgentSession {
         let result = try await connection.request("session/new", .object(["cwd": .string(folder), "mcpServers": mcpServers]))
         guard let id = result["sessionId"]?.stringValue else { throw ACPConnection.RemoteError(code: -32603, message: "The agent gave no session.") }
         sessionID = id
+        // Config options supersede modes; an agent that offers only modes still gets its mode chosen.
+        var options = AgentConfigOption.parse(result["configOptions"])
+        if options.isEmpty, let modes = AgentConfigOption.modes(result["modes"]) { options = [modes] }
+        setOptions(options)
+    }
+
+    /// Called with the session's options whenever they change: set by the client, or by the agent itself.
+    public func onConfigOptions(_ handler: @escaping @Sendable ([AgentConfigOption]) -> Void) {
+        optionsChanged = handler
+        handler(configOptions)
+    }
+
+    /// Sets one of the session's options; the agent answers with all of them as they are now.
+    public func setOption(_ id: String, to value: String) async throws {
+        guard let sessionID else { throw ACPConnection.RemoteError(code: -32603, message: "No session yet.") }
+        if id == AgentConfigOption.modesID {
+            _ = try await connection.request("session/set_mode", .object(["sessionId": .string(sessionID), "modeId": .string(value)]))
+            setCurrent(id, value)
+        } else {
+            let result = try await connection.request("session/set_config_option", .object([
+                "sessionId": .string(sessionID), "configId": .string(id), "value": .string(value),
+            ]))
+            let options = AgentConfigOption.parse(result["configOptions"])
+            if options.isEmpty { setCurrent(id, value) } else { setOptions(options) }
+        }
+    }
+
+    private func setOptions(_ options: [AgentConfigOption]) {
+        configOptions = options
+        optionsChanged?(options)
+    }
+
+    private func setCurrent(_ id: String, _ value: String) {
+        guard let index = configOptions.firstIndex(where: { $0.id == id }) else { return }
+        configOptions[index].currentValue = value
+        optionsChanged?(configOptions)
     }
 
     /// Sends a prompt; the updates stream ends with `.finished` when the turn ends.
@@ -185,6 +224,17 @@ public actor ExternalAgentSession {
     // MARK: What the agent says
 
     private func received(_ update: JSONValue) {
+        // The session's settings change between turns too.
+        switch update["sessionUpdate"]?.stringValue {
+        case "config_option_update":
+            setOptions(AgentConfigOption.parse(update["configOptions"]))
+            return
+        case "current_mode_update":
+            if let mode = update["currentModeId"]?.stringValue { setCurrent(AgentConfigOption.modesID, mode) }
+            return
+        default:
+            break
+        }
         guard let updates else { return }
         switch update["sessionUpdate"]?.stringValue {
         case "agent_message_chunk":

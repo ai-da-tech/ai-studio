@@ -333,6 +333,29 @@ final class ProjectDatabases {
     }
 
     func sqlBrowser(_ name: String) -> SQLBrowser? { sql.first { $0.name == name } }
+
+    /// Why the connection `name` didn't connect, whichever kind it is; nil while it connects or once it has.
+    func failure(of name: String) -> String? {
+        if let browser = browser(name), case .failed(let message) = browser.state { return message }
+        if let browser = sqlBrowser(name), case .failed(let message) = browser.state { return message }
+        if let browser = redisBrowser(name), case .failed(let message) = browser.state { return message }
+        if let browser = storageBrowser(name), case .failed(let message) = browser.state { return message }
+        if let browser = rabbitBrowser(name), case .failed(let message) = browser.state { return message }
+        if let browser = kafkaBrowser(name), case .failed(let message) = browser.state { return message }
+        if let browser = vaultBrowser(name), case .failed(let message) = browser.state { return message }
+        return nil
+    }
+
+    /// Connects `name` again after it failed.
+    func reconnect(_ name: String) async {
+        if let browser = browser(name) { await browser.connect() }
+        else if let browser = sqlBrowser(name) { await browser.connect() }
+        else if let browser = redisBrowser(name) { await browser.connect() }
+        else if let browser = storageBrowser(name) { await browser.connect() }
+        else if let browser = rabbitBrowser(name) { await browser.connect() }
+        else if let browser = kafkaBrowser(name) { await browser.reconnect() }
+        else if let browser = vaultBrowser(name) { await browser.connect() }
+    }
     func redisBrowser(_ name: String) -> RedisBrowser? { redis.first { $0.name == name } }
 
     /// Keeps a browser for each MongoDB connection: new ones connect, gone or changed ones close.
@@ -466,7 +489,11 @@ struct DatabasesPage: View {
             // The connections are the project's navigator, placed as the file tree is in Code.
             ProjectNavigatorSplit {
                 Group {
-                    if case .mongo(let name, let database, let collection)? = model.selection, let browser = model.browser(name) {
+                    // A connection that didn't answer says so in the middle, as a cluster on the Kubernetes page does,
+                    // rather than its page waiting.
+                    if let name = model.selection?.server, let message = model.failure(of: name) {
+                        ConnectionUnreachable(name: name, message: message) { Task { await model.reconnect(name) } }
+                    } else if case .mongo(let name, let database, let collection)? = model.selection, let browser = model.browser(name) {
                         MongoCollectionPage(browser: browser, state: browser.state(of: database, collection))
                             .id(model.selection)
                     } else if case .mongoShell(let name)? = model.selection, let browser = model.browser(name) {

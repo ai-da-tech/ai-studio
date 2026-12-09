@@ -270,7 +270,8 @@ struct EffortPicker: View {
                 if !effort.isEmpty, !provider.efforts.contains(effort) { Text(verbatim: effort).tag(effort) }
             }
             .labelsHidden(!labeled)
-            .fixedSize()
+            // In a form the row lays the picker out at its end, as the other rows' are.
+            .fixedSize(horizontal: !labeled, vertical: false)
             .help("How hard the agent's model thinks before it answers")
     }
 }

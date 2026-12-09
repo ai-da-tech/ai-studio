@@ -106,6 +106,8 @@ final class AgentSession {
     /// The external agent's ACP session, kept between turns so it remembers them.
     private var external: (any CodingAgentSession)?
     private var externalAgentID: String?
+    /// What the external agent lets the user choose for its session — model, mode, thinking — once it has started.
+    private(set) var agentOptions: [AgentConfigOption] = []
 
     /// The Docker Engine's tools while AI Studio's engine runs: containers, logs, start and stop, exec.
     private var dockerTools: [any Tool] {
@@ -403,7 +405,40 @@ final class AgentSession {
         if let external { Task { await external.close() } }
         external = nil
         externalAgentID = nil
+        agentOptions = []
     }
+
+    /// Where the user's choice of an agent's option is kept, so its next session starts with it.
+    static func optionKey(agent: String, option: String) -> String { "AgentOption.\(agent).\(option)" }
+
+    /// Takes a new ACP session's options: the user's earlier choices set again, then followed as they change.
+    private func adopt(_ session: ExternalAgentSession) async {
+        let agentID = agent.id
+        for option in await session.configOptions {
+            guard let wanted = UserDefaults.standard.string(forKey: Self.optionKey(agent: agentID, option: option.id)),
+                  wanted != option.currentValue, option.choices.contains(where: { $0.value == wanted }) else { continue }
+            try? await session.setOption(option.id, to: wanted)
+        }
+        await session.onConfigOptions { [weak self] options in
+            Task { @MainActor [weak self] in self?.agentOptions = options }
+        }
+    }
+
+    /// Sets one of the external agent's options for this session and the next ones.
+    func setAgentOption(_ id: String, to value: String) {
+        UserDefaults.standard.set(value, forKey: Self.optionKey(agent: agent.id, option: id))
+        guard let session = external as? ExternalAgentSession else { return }
+        Task {
+            do {
+                try await session.setOption(id, to: value)
+            } catch {
+                self.optionError = error.localizedDescription
+            }
+        }
+    }
+
+    /// Why the agent didn't take an option, shown once under the field.
+    var optionError: String?
 
     // MARK: External agents
 
@@ -497,6 +532,7 @@ final class AgentSession {
                 ? String(localized: "\(agent.name) needs you to log in: open a terminal in its sandbox (Sandboxes) and run \(agent.program) login.")
                 : String(localized: "\(agent.name) needs you to log in: open Agents and log it in for sandboxes."))
         }
+        await adopt(session)
         external = session
         externalAgentID = handle
         return session
@@ -515,6 +551,7 @@ final class AgentSession {
             await session.close()
             throw HostFailure(String(localized: "\(agent.name) needs you to log in: open Agents, choose Check on its card and log in, or give it an API key."))
         }
+        await adopt(session)
         external = session
         externalAgentID = handle
         return session

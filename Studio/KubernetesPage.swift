@@ -441,19 +441,9 @@ struct KubernetesPage: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                             case .failed(let message):
                                 // Said where the list would be, not only in the sidebar's small print.
-                                VStack(spacing: 10) {
-                                    Image(systemName: "exclamationmark.triangle").font(.title).foregroundStyle(StudioColor.failure)
-                                    Text("\(cluster.context.name) didn't answer").font(.headline)
-                                    Text(verbatim: message)
-                                        .font(.callout)
-                                        .foregroundStyle(.secondary)
-                                        .multilineTextAlignment(.center)
-                                        .textSelection(.enabled)
-                                        .frame(maxWidth: 460)
-                                    note("If the cluster is reached through a VPN, connect it first.")
-                                    Button("Connect Again") { Task { await cluster.reconnect() } }
+                                ConnectionUnreachable(name: cluster.context.name, message: message, hint: "If the cluster is reached through a VPN, connect it first.") {
+                                    Task { await cluster.reconnect() }
                                 }
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                         } else {
                             note("Choose a cluster and a kind in the panel.")
