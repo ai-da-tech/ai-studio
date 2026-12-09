@@ -29,10 +29,15 @@ public struct ProjectStore: Sendable {
     }
 
     /// Adds `folder` on this Mac as a project named after it, worked on in place: the folder itself, or the git
-    /// repositories inside it when it holds several and isn't one.
+    /// repositories inside it when it holds several and isn't one. A project on this Mac that has the folder as one
+    /// of its repositories already — edited since, or a workspace of several — is returned instead.
     @discardableResult
     public func addLocal(folder: URL) throws -> Project {
-        try add(Project(name: folder.lastPathComponent, repositories: Self.repositories(in: folder), environment: .local))
+        let path = Self.path(of: folder)
+        if let existing = try all().first(where: { $0.environment == .local && $0.repositories.contains { $0.path == path } }) {
+            return existing
+        }
+        return try add(Project(name: folder.lastPathComponent, repositories: Self.repositories(in: folder), environment: .local))
     }
 
     /// What adding `folder` adds: the folder when it is a git working copy or holds none; otherwise each one

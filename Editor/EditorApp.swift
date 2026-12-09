@@ -10,14 +10,22 @@ struct EditorApp: App {
 
     var body: some Scene {
         Window("AI Studio Code", id: "main") {
-            EditorWindow(projects: delegate.projects, workspaces: delegate.workspaces)
+            EditorWindow(projects: delegate.projects, workspaces: delegate.workspaces, opened: delegate.opened)
         }
         .defaultSize(width: 1240, height: 780)
         .windowResizability(.contentMinSize)
         .commands {
+            CommandGroup(after: .appInfo) {
+                CheckForUpdatesButton()
+            }
             FileCommands()
             TreeCommands()
         }
+
+        Window("Software Update", id: "updates") {
+            SoftwareUpdateView(update: .shared)
+        }
+        .windowResizability(.contentSize)
 
         Settings {
             SettingsView()
@@ -30,6 +38,8 @@ struct EditorApp: App {
 final class EditorDelegate: NSObject, NSApplicationDelegate {
     let projects: ProjectList
     let workspaces: TaskWorkspaces
+    /// Folders given to the editor from outside — dropped on its Dock icon, Open With in Finder, `open -a`.
+    let opened = OpenedFolders()
 
     override init() {
         // The projects are AI Studio's own list, so a project opened in one is there in the other. Secrets stay in
@@ -54,6 +64,12 @@ final class EditorDelegate: NSObject, NSApplicationDelegate {
         // ending the editor.
         signal(SIGPIPE, SIG_IGN)
         AppTheme.apply()
+        SoftwareUpdate.shared.checkInBackground()
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let folders = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+        opened.folders.append(contentsOf: folders)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -67,4 +83,10 @@ final class EditorDelegate: NSObject, NSApplicationDelegate {
         return database
     }
     #endif
+}
+
+/// Folders waiting for the window to open them as projects.
+@MainActor @Observable
+final class OpenedFolders {
+    var folders: [URL] = []
 }

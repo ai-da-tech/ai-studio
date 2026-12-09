@@ -1,6 +1,6 @@
 name: Release
 
-# A tag such as v0.2.0 builds AI Studio, signs it with the certificate in the STUDIO_SIGNING_P12 secret (see
+# A tag such as v0.2.0 builds AI Studio and AI Studio Code, signs them with the certificate in the STUDIO_SIGNING_P12 secret (see
 # scripts/make-signing-identity.sh) and publishes the disk image to install from, and the archive installed copies
 # update from, each with its checksum.
 on:
@@ -13,7 +13,7 @@ permissions:
 jobs:
   release:
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -46,4 +46,6 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           gh release create "$GITHUB_REF_NAME" --title "AI Studio $version" --generate-notes \
             "build/release/AIStudio-$version.dmg" "build/release/AIStudio-$version.dmg.sha256" \
-            "build/release/AIStudio-$version.zip" "build/release/AIStudio-$version.zip.sha256"
+            "build/release/AIStudio-$version.zip" "build/release/AIStudio-$version.zip.sha256" \
+            "build/release/AIStudioCode-$version.dmg" "build/release/AIStudioCode-$version.dmg.sha256" \
+            "build/release/AIStudioCode-$version.zip" "build/release/AIStudioCode-$version.zip.sha256"

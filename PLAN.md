@@ -27,8 +27,10 @@
 **Продолжить отсюда (после 2026-12-08):**
 - **AI Studio Code** (2026-12-09) — сделано: редактор отдельным приложением из тех же исходников. `App/` — общее,
   `Studio/` — только AI Studio, `Editor/` — только редактор (`EDITOR_ONLY`); схема `AIStudioCode`,
-  `STUDIO_SCHEME=AIStudioCode bash scripts/build.sh`, в launch.json — «AI Studio Code.app (build and debug)». Дальше:
-  своя иконка, релиз и обновления (SoftwareUpdate пока не подключён), открытие папки из Finder/командной строки.
+  `STUDIO_SCHEME=AIStudioCode bash scripts/build.sh`, в launch.json — «AI Studio Code.app (build and debug)». Сделано
+  потом: иконка из брендбука (`brand/editor`), папки из Dock/Finder/`open -a`, свои entitlements, релиз обоих приложений
+  одним тегом и обновления редактора (`AIStudioCode-<version>.zip`). Проверить на первом релизе: что редактор находит
+  свой архив и ставится поверх себя.
 - **Порядок на 2026-12-09 (согласован с пользователем):** 1) ~~Kubernetes — вёрстка Pods и kubeconfig из файла/буфера~~
   сделано: таблица делит ширину страницы сама (HSplitView раздувал её по всем колонкам и обрезал с обеих сторон),
   колонки, которые не помещаются, скрываются по важности, меню «Колонки» с запоминанием; в окне добавления

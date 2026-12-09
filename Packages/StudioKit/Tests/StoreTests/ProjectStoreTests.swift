@@ -21,6 +21,16 @@ import Testing
     #expect(try projects.all().count == 1)
 }
 
+@Test func addingAFolderAProjectHasAlreadyGivesThatProject() throws {
+    let projects = try StudioDatabase().projects
+    var project = try projects.addLocal(folder: URL(filePath: "/tmp/front"))
+    project.repositories.append(ProjectRepository(name: "back", source: .folder(path: "/tmp/back"), path: "/tmp/back"))
+    try projects.update(project)
+    #expect(try projects.addLocal(folder: URL(filePath: "/tmp/back/")).id == project.id)
+    #expect(try projects.addLocal(folder: URL(filePath: "/tmp/front")).id == project.id)
+    #expect(try projects.addLocal(folder: URL(filePath: "/tmp/other")).id != project.id)
+}
+
 @Test func projectsAreListedByNameIgnoringCase() throws {
     let projects = try StudioDatabase().projects
     for name in ["beta", "Alpha", "gamma"] {

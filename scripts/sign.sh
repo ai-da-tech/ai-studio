@@ -1,6 +1,7 @@
 #!/bin/bash
-# Signs AI Studio with the stable "AI Studio Local Signing" certificate:
+# Signs AI Studio, or AI Studio Code, with the stable "AI Studio Local Signing" certificate:
 #   bash scripts/sign.sh path/to/AIStudio.app [--debuggable]
+#   bash scripts/sign.sh path/to/AIStudioCode.app [--debuggable]
 #
 # --debuggable (Debug builds) adds get-task-allow, without which the hardened runtime keeps a debugger
 # (LLDB from VS Code or Xcode) from attaching; release copies go without it.
@@ -29,7 +30,11 @@ if [ -z "$identity" ]; then
     exit 0
 fi
 
-entitlements="$project_dir/Config/AIStudio.entitlements"
+# Each app with its own: the editor asks for no microphone, calendars or Apple Events.
+case "$(basename "$app")" in
+    AIStudioCode.app) entitlements="$project_dir/Config/Editor.entitlements" ;;
+    *) entitlements="$project_dir/Config/AIStudio.entitlements" ;;
+esac
 if [ "$debuggable" = "--debuggable" ]; then
     debug_entitlements="$(mktemp -t ai-studio-entitlements).plist"
     trap 'rm -f "$debug_entitlements"' EXIT

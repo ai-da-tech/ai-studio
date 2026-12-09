@@ -83,18 +83,6 @@ struct StudioApp: App {
     }
 }
 
-/// "Check for Updates…" in the app menu: opens the Software Update window, which looks.
-private struct CheckForUpdatesButton: View {
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        Button("Check for Updates…") {
-            openWindow(id: "updates")
-            NSApp.activate()
-        }
-    }
-}
-
 /// "Components…" in the app menu: the programs AI Studio installs from their releases.
 private struct ComponentsButton: View {
     @Environment(\.openWindow) private var openWindow
@@ -161,7 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let projects: ProjectList
     let workspaces: TaskWorkspaces
     let chats: ChatList
-    let softwareUpdate = SoftwareUpdate()
+    let softwareUpdate = SoftwareUpdate.shared
     let automations: Automations
     let calls: CallRecorder
     /// Offers to record a call when one starts; made at launch, after `calls`.

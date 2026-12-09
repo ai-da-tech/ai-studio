@@ -7,6 +7,7 @@ import SwiftUI
 struct EditorWindow: View {
     let projects: ProjectList
     let workspaces: TaskWorkspaces
+    let opened: OpenedFolders
     @AppStorage("EditorProject") private var picked: String = ""
     @State private var columns = NavigationSplitViewVisibility.all
     @State private var showsNewProject = false
@@ -92,6 +93,19 @@ struct EditorWindow: View {
             }
             #endif
             if project == nil { selection.wrappedValue = projects.projects.first?.id }
+            openGivenFolders()
+        }
+        .onChange(of: opened.folders) { openGivenFolders() }
+    }
+
+    /// Opens the folders given from outside, each as its project — the one that has it already, or a new one —
+    /// and shows the last.
+    private func openGivenFolders() {
+        guard !opened.folders.isEmpty else { return }
+        let folders = opened.folders
+        opened.folders = []
+        for folder in folders {
+            if let project = projects.addLocal(folder: folder) { selection.wrappedValue = project.id }
         }
     }
 

@@ -522,15 +522,15 @@ private struct GeneralSettings: View {
             } footer: {
                 Text("AI Studio stays in the menu bar; open its window from there.")
             }
+            #endif
             Section {
-                if let update = AppDelegate.current?.softwareUpdate { UpdateRow(update: update) }
+                UpdateRow(update: .shared)
                 Toggle("Check for updates automatically", isOn: $checksForUpdates)
             } header: {
                 Text("Updates")
             } footer: {
-                Text("Once a day, from AI Studio’s releases on GitHub. Nothing is installed until you say so, and only a release signed like this copy.")
+                Text("Once a day, from the releases on GitHub. Nothing is installed until you say so, and only a release signed like this copy.")
             }
-            #endif
         }
         .formStyle(.grouped)
     }
@@ -581,7 +581,7 @@ private struct UpdateRow: View {
                 Button("Check Now") { Task { await update.check() } }
             }
         } label: {
-            Text("AI Studio \(SoftwareUpdate.current?.description ?? "—")")
+            Text(verbatim: "\(SoftwareUpdate.appName) \(SoftwareUpdate.current?.description ?? "—")")
             switch update.state {
             case .upToDate: Text("Up to date")
             case .available(let release): Text("\(release.version.description) is out")

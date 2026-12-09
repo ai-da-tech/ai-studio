@@ -47,8 +47,10 @@ private func serving(_ files: [String: Data], release: [String: Any]) -> UpdateT
 private func release(_ tag: String, prerelease: Bool = false) -> [String: Any] {
     let version = AppVersion(tag)!
     let name = AppRelease.archiveName(version)
+    let editor = AppRelease.archiveName(version, product: "AIStudioCode")
     return ["tag_name": tag, "body": "What's new.", "prerelease": prerelease, "html_url": "https://github.com/acme/app/releases/\(tag)",
-            "assets": [["name": name, "url": "https://api.github.com/assets/1"], ["name": name + ".sha256", "url": "https://api.github.com/assets/2"]]]
+            "assets": [["name": name, "url": "https://api.github.com/assets/1"], ["name": name + ".sha256", "url": "https://api.github.com/assets/2"],
+                       ["name": editor, "url": "https://api.github.com/assets/3"], ["name": editor + ".sha256", "url": "https://api.github.com/assets/4"]]]
 }
 
 @Suite struct UpdatesTests {
@@ -69,6 +71,15 @@ private func release(_ tag: String, prerelease: Bool = false) -> [String: Any] {
             bare["assets"] = []
             _ = try await AppUpdater(token: nil, transport: serving([:], release: bare)).newer(than: current)
         }
+    }
+
+    @Test func eachAppTakesItsOwnArchiveOfTheRelease() async throws {
+        let current = AppVersion("0.1.0")!
+        let studio = try await AppUpdater(token: nil, transport: serving([:], release: release("v0.2.0"))).newer(than: current)
+        let editor = try await AppUpdater(product: "AIStudioCode", token: nil, transport: serving([:], release: release("v0.2.0"))).newer(than: current)
+        #expect(studio?.archive.path == "/assets/1")
+        #expect(editor?.archive.path == "/assets/3")
+        #expect(editor?.checksum.path == "/assets/4")
     }
 
     @Test func aReleaseSignedLikeThisCopyIsUnpackedAndOthersAreRefused() async throws {

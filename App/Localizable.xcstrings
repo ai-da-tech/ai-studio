@@ -39071,6 +39071,46 @@
           }
         }
       }
+    },
+    "%@ is up to date": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У вас последняя версия %@"
+          }
+        }
+      }
+    },
+    "%@ %@ is out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вышла %@ %@"
+          }
+        }
+      }
+    },
+    "Installing %@ %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устанавливается %@ %@…"
+          }
+        }
+      }
+    },
+    "Once a day, from the releases on GitHub. Nothing is installed until you say so, and only a release signed like this copy.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раз в день, из выпусков на GitHub. Ничего не устанавливается без вашего согласия, и только выпуск с той же подписью, что у этой копии."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

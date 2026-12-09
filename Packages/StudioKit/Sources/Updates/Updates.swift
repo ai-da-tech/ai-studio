@@ -53,20 +53,24 @@ public struct AppRelease: Sendable, Equatable {
     public let archive: URL
     public let checksum: URL
 
-    /// `AIStudio-<version>.zip` and `AIStudio-<version>.zip.sha256`, as scripts/release.sh makes them.
-    public static func archiveName(_ version: AppVersion) -> String { "AIStudio-\(version).zip" }
+    /// `AIStudio-<version>.zip` and `AIStudio-<version>.zip.sha256`, as scripts/release.sh makes them; the editor's
+    /// are `AIStudioCode-<version>.zip` in the same release.
+    public static func archiveName(_ version: AppVersion, product: String = "AIStudio") -> String { "\(product)-\(version).zip" }
 }
 
 /// Finds and installs newer releases of AI Studio from a GitHub repository.
 public struct AppUpdater: Sendable {
     public let repository: String
+    /// Which app's archive a release is read for: `AIStudio`, or `AIStudioCode` for the editor.
+    public let product: String
     let token: String?
     let transport: UpdateTransport
     let api: URL
 
-    public init(repository: String = "ai-da-tech/ai-studio", token: String?, transport: @escaping UpdateTransport = urlSessionUpdateTransport,
+    public init(repository: String = "ai-da-tech/ai-studio", product: String = "AIStudio", token: String?, transport: @escaping UpdateTransport = urlSessionUpdateTransport,
                 api: URL = URL(string: "https://api.github.com")!) {
         self.repository = repository
+        self.product = product
         self.token = token.flatMap { $0.isEmpty ? nil : $0 }
         self.transport = transport
         self.api = api
@@ -93,17 +97,17 @@ public struct AppUpdater: Sendable {
         default: throw UpdateError("GitHub answered \(response.statusCode).")
         }
         guard let release = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw UpdateError("GitHub sent something other than a release.") }
-        return try Self.release(from: release).flatMap { $0.version > current ? $0 : nil }
+        return try Self.release(from: release, product: product).flatMap { $0.version > current ? $0 : nil }
     }
 
-    static func release(from json: [String: Any]) throws -> AppRelease? {
+    static func release(from json: [String: Any], product: String = "AIStudio") throws -> AppRelease? {
         guard json["draft"] as? Bool != true, json["prerelease"] as? Bool != true,
               let tag = json["tag_name"] as? String, let version = AppVersion(tag) else { return nil }
         let assets = json["assets"] as? [[String: Any]] ?? []
         func asset(_ name: String) -> URL? {
             (assets.first { $0["name"] as? String == name }?["url"] as? String).flatMap(URL.init(string:))
         }
-        let name = AppRelease.archiveName(version)
+        let name = AppRelease.archiveName(version, product: product)
         guard let archive = asset(name), let checksum = asset(name + ".sha256") else {
             throw UpdateError("Release \(tag) has no \(name) with its .sha256.")
         }
@@ -123,7 +127,7 @@ public struct AppUpdater: Sendable {
 
         let folder = FileManager.default.temporaryDirectory.appending(path: "ai-studio-update-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let zip = folder.appending(path: AppRelease.archiveName(release.version))
+        let zip = folder.appending(path: AppRelease.archiveName(release.version, product: product))
         try archive.write(to: zip)
         try Self.run("/usr/bin/ditto", ["-x", "-k", zip.path(percentEncoded: false), folder.appending(path: "app").path(percentEncoded: false)])
         let apps = (try? FileManager.default.contentsOfDirectory(at: folder.appending(path: "app"), includingPropertiesForKeys: nil)) ?? []

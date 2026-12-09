@@ -5,7 +5,7 @@ import StudioArt
 import SwiftUI
 import Updates
 
-/// AI Studio's updates from its GitHub releases: looked for once a day and from the menu, downloaded and checked
+/// AI Studio's updates, and AI Studio Code's, from their GitHub releases (one release carries both apps): looked for once a day and from the menu, downloaded and checked
 /// (the release's SHA-256, and a signature like this copy's) before anything is replaced; installed only when
 /// the user says so, then AI Studio reopens.
 @MainActor
@@ -20,17 +20,30 @@ final class SoftwareUpdate {
         case failed(String)
     }
 
+    /// The app's one updater, for its window, its menu item and Settings.
+    static let shared = SoftwareUpdate()
+
     private(set) var state = State.idle
     static let automaticKey = "updates.automatic"
     private static let lastCheckKey = "updates.lastCheck"
+
+    /// This app's name, as its updates are spoken of: AI Studio or AI Studio Code.
+    static var appName: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "AI Studio"
+    }
 
     static var current: AppVersion? {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap(AppVersion.init)
     }
 
     private var updater: AppUpdater {
-        // The repository is private until it goes public: the GitHub token from Settings reads its releases.
+        #if EDITOR_ONLY
+        // The editor reads the public releases without a token: AI Studio's Keychain items would ask for access.
+        AppUpdater(product: "AIStudioCode", token: nil)
+        #else
+        // The GitHub token from Settings, where there is one, reads the releases past the anonymous rate limit.
         AppUpdater(token: (try? KeychainVault().read("github-token")) ?? nil)
+        #endif
     }
 
     /// Once a day at most, when the user hasn't turned it off; quietly unless there is an update.
@@ -136,10 +149,22 @@ struct SoftwareUpdateView: View {
     private var headline: String {
         switch update.state {
         case .idle, .checking: String(localized: "Looking for updates…")
-        case .upToDate: String(localized: "AI Studio is up to date")
-        case .available(let release): String(localized: "AI Studio \(release.version.description) is out")
-        case .installing(let release): String(localized: "Installing AI Studio \(release.version.description)…")
+        case .upToDate: String(localized: "\(SoftwareUpdate.appName) is up to date")
+        case .available(let release): String(localized: "\(SoftwareUpdate.appName) \(release.version.description) is out")
+        case .installing(let release): String(localized: "Installing \(SoftwareUpdate.appName) \(release.version.description)…")
         case .failed: String(localized: "Couldn’t look for updates")
+        }
+    }
+}
+
+/// "Check for Updates…" in the app menu: opens the Software Update window, which looks.
+struct CheckForUpdatesButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Check for Updates…") {
+            openWindow(id: "updates")
+            NSApp.activate()
         }
     }
 }
