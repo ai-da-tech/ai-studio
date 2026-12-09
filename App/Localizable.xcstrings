@@ -36441,6 +36441,1356 @@
           }
         }
       }
+    },
+    "Replica": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Реплика"
+          }
+        }
+      }
+    },
+    "Standby": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standby"
+          }
+        }
+      }
+    },
+    "Standalone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без репликации"
+          }
+        }
+      }
+    },
+    "Replica and Source": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Реплика и источник"
+          }
+        }
+      }
+    },
+    "%@ ago": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ назад"
+          }
+        }
+      }
+    },
+    "— stopped": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "— остановлена"
+          }
+        }
+      }
+    },
+    "A replica is listed with its host when it was started with report_host.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хост реплики виден, если она запущена с report_host."
+          }
+        }
+      }
+    },
+    "A replica is usually read-only, so nothing written to it by mistake parts it from its source.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Реплику обычно делают только для чтения, чтобы случайная запись не разошлась с источником."
+          }
+        }
+      }
+    },
+    "A slot nobody reads keeps WAL until it is dropped; the disk fills if its reader is gone for good.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слот, который никто не читает, держит WAL, пока его не удалят; если читатель пропал навсегда, диск заполнится."
+          }
+        }
+      }
+    },
+    "Applied GTIDs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применённые GTID"
+          }
+        }
+      }
+    },
+    "Applied Up To": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применено до"
+          }
+        }
+      }
+    },
+    "Applying": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применение"
+          }
+        }
+      }
+    },
+    "Applying Error": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка применения"
+          }
+        }
+      }
+    },
+    "Behind": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отставание"
+          }
+        }
+      }
+    },
+    "Binary Logs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бинарные логи"
+          }
+        }
+      }
+    },
+    "By GTID (MASTER_USE_GTID = slave_pos)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По GTID (MASTER_USE_GTID = slave_pos)"
+          }
+        }
+      }
+    },
+    "By GTID (SOURCE_AUTO_POSITION)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По GTID (SOURCE_AUTO_POSITION)"
+          }
+        }
+      }
+    },
+    "Change the Source": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить источник"
+          }
+        }
+      }
+    },
+    "Change the Source…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить источник…"
+          }
+        }
+      }
+    },
+    "Channel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Канал"
+          }
+        }
+      }
+    },
+    "Create a Slot…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать слот…"
+          }
+        }
+      }
+    },
+    "Create a Replication Slot": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать слот репликации"
+          }
+        }
+      }
+    },
+    "Disable": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключить"
+          }
+        }
+      }
+    },
+    "Enable": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включить"
+          }
+        }
+      }
+    },
+    "Doing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас"
+          }
+        }
+      }
+    },
+    "Drop the Slot": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить слот"
+          }
+        }
+      }
+    },
+    "Drop the slot": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить слот"
+          }
+        }
+      }
+    },
+    "Drop the slot %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить слот %@?"
+          }
+        }
+      }
+    },
+    "Every 3 s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждые 3 с"
+          }
+        }
+      }
+    },
+    "Executed GTIDs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполненные GTID"
+          }
+        }
+      }
+    },
+    "Follow a Source": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следовать за источником"
+          }
+        }
+      }
+    },
+    "Follow a Source…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следовать за источником…"
+          }
+        }
+      }
+    },
+    "Following": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откуда реплицируется"
+          }
+        }
+      }
+    },
+    "the primary at %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "primary на %@"
+          }
+        }
+      }
+    },
+    "Forget the Source": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Забыть источник"
+          }
+        }
+      }
+    },
+    "Forget the Source…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Забыть источник…"
+          }
+        }
+      }
+    },
+    "Forget the source %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Забыть источник %@?"
+          }
+        }
+      }
+    },
+    "Forget the channel %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Забыть канал %@?"
+          }
+        }
+      }
+    },
+    "In Use": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используется"
+          }
+        }
+      }
+    },
+    "It doesn't follow a source.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни за каким источником не следует."
+          }
+        }
+      }
+    },
+    "It stops following its primary for good and starts taking writes. The old primary doesn't know: stop it or make it a standby, or two servers take writes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Он навсегда перестанет следовать за primary и начнёт принимать запись. Старый primary об этом не узнает: остановите его или сделайте standby, иначе писать будут два сервера."
+          }
+        }
+      }
+    },
+    "Last Replayed Commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последний применённый коммит"
+          }
+        }
+      }
+    },
+    "Logical Replication": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Логическая репликация"
+          }
+        }
+      }
+    },
+    "Logical, for a consumer of changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Логический, для потребителя изменений"
+          }
+        }
+      }
+    },
+    "Physical, for a standby": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Физический, для standby"
+          }
+        }
+      }
+    },
+    "Make it a primary that takes writes (pg_promote)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделать его primary, принимающим запись (pg_promote)"
+          }
+        }
+      }
+    },
+    "No replica reads from this server.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С этого сервера никакая реплика не читает."
+          }
+        }
+      }
+    },
+    "No standby streams from this server.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С этого сервера никакой standby не получает поток."
+          }
+        }
+      }
+    },
+    "None in this database.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этой базе нет."
+          }
+        }
+      }
+    },
+    "None. A slot keeps the WAL a standby or a logical consumer hasn't read yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет. Слот хранит WAL, который standby или логический потребитель ещё не прочитал."
+          }
+        }
+      }
+    },
+    "None: a commit doesn't wait for any standby.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет: коммит не ждёт ни один standby."
+          }
+        }
+      }
+    },
+    "Not Replayed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не применено"
+          }
+        }
+      }
+    },
+    "%@ not replayed yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ещё не применено"
+          }
+        }
+      }
+    },
+    "Off: without them nothing can replicate from this server.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключены: без них с этого сервера ничего не реплицируется."
+          }
+        }
+      }
+    },
+    "Output Plugin": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Плагин вывода"
+          }
+        }
+      }
+    },
+    "Pause Replay": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приостановить применение"
+          }
+        }
+      }
+    },
+    "Resume Replay": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжить применение"
+          }
+        }
+      }
+    },
+    "Promote": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повысить"
+          }
+        }
+      }
+    },
+    "Promote…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повысить…"
+          }
+        }
+      }
+    },
+    "Promote this standby to a primary?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повысить этот standby до primary?"
+          }
+        }
+      }
+    },
+    "Primary Last Heard": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primary был на связи"
+          }
+        }
+      }
+    },
+    "Publications": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Публикации"
+          }
+        }
+      }
+    },
+    "Subscriptions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписки"
+          }
+        }
+      }
+    },
+    "Purge Before…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить предыдущие…"
+          }
+        }
+      }
+    },
+    "Purge the binary logs before %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить бинарные логи до %@?"
+          }
+        }
+      }
+    },
+    "Queries here see the data as it is now until replay resumes; the WAL keeps coming.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запросы здесь видят данные на текущий момент, пока применение не возобновится; WAL продолжает поступать."
+          }
+        }
+      }
+    },
+    "Read Up To": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитано до"
+          }
+        }
+      }
+    },
+    "Read only: only administrators write": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только чтение: пишут лишь администраторы"
+          }
+        }
+      }
+    },
+    "Super read only: nobody writes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Строго только чтение: не пишет никто"
+          }
+        }
+      }
+    },
+    "Received": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получено"
+          }
+        }
+      }
+    },
+    "Received GTIDs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Полученные GTID"
+          }
+        }
+      }
+    },
+    "Receiver": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приём"
+          }
+        }
+      }
+    },
+    "Receiving": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приём"
+          }
+        }
+      }
+    },
+    "Receiving Error": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка приёма"
+          }
+        }
+      }
+    },
+    "Refresh Tables": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить таблицы"
+          }
+        }
+      }
+    },
+    "Replay": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применение"
+          }
+        }
+      }
+    },
+    "Replay Lag": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задержка применения"
+          }
+        }
+      }
+    },
+    "Replayed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применено"
+          }
+        }
+      }
+    },
+    "Replication Slots": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слоты репликации"
+          }
+        }
+      }
+    },
+    "Replication can't be read": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репликацию не удалось прочитать"
+          }
+        }
+      }
+    },
+    "Replication stops and its settings and relay logs are removed; following again needs the source set anew.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репликация остановится, её настройки и relay-логи будут удалены; чтобы снова следовать, источник придётся задать заново."
+          }
+        }
+      }
+    },
+    "Replication stops first. The user needs REPLICATION SLAVE on the source; by GTID the replica finds where to go on by itself, which needs GTIDs on at both ends.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала репликация останавливается. Пользователю нужно право REPLICATION SLAVE на источнике; по GTID реплика сама находит, откуда продолжить, — для этого GTID должны быть включены с обеих сторон."
+          }
+        }
+      }
+    },
+    "Save and Start": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить и запустить"
+          }
+        }
+      }
+    },
+    "Slot": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слот"
+          }
+        }
+      }
+    },
+    "Standbys": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standby-серверы"
+          }
+        }
+      }
+    },
+    "Standbys and slots, or the source followed and the binary logs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standby и слоты или источник и бинарные логи"
+          }
+        }
+      }
+    },
+    "Start Applying": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить применение"
+          }
+        }
+      }
+    },
+    "Stop Applying": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить применение"
+          }
+        }
+      }
+    },
+    "Start Receiving": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить приём"
+          }
+        }
+      }
+    },
+    "Stop Receiving": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить приём"
+          }
+        }
+      }
+    },
+    "Start Both Threads": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить оба потока"
+          }
+        }
+      }
+    },
+    "Start Replica": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить репликацию"
+          }
+        }
+      }
+    },
+    "Stop Replica": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить репликацию"
+          }
+        }
+      }
+    },
+    "Start replicating": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить репликацию"
+          }
+        }
+      }
+    },
+    "Sync": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронность"
+          }
+        }
+      }
+    },
+    "Synchronous Standbys": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронные standby"
+          }
+        }
+      }
+    },
+    "Take up tables added to its publications since (REFRESH PUBLICATION)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подхватить таблицы, добавленные в её публикации (REFRESH PUBLICATION)"
+          }
+        }
+      }
+    },
+    "The WAL it keeps is freed. A standby or consumer reading through it can't catch up any more once that WAL is gone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранимый им WAL освободится. Standby или потребитель, читавший через него, не догонит, когда этого WAL не станет."
+          }
+        }
+      }
+    },
+    "The binary logs before it are deleted. A replica still reading them can't catch up, and point-in-time recovery from them is gone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бинарные логи до него будут удалены. Реплика, которая их ещё читает, не догонит, а восстановление на момент времени по ним станет невозможным."
+          }
+        }
+      }
+    },
+    "The last 12 of %lld.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последние 12 из %lld."
+          }
+        }
+      }
+    },
+    "%lld, %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld, %@"
+          }
+        }
+      }
+    },
+    "%lld tables": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "таблиц: %lld"
+          }
+        }
+      }
+    },
+    "The receiving (IO) and applying (SQL) threads one at a time: stop applying to hold the data still while the log keeps coming": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Потоки приёма (IO) и применения (SQL) по отдельности: остановите применение, чтобы данные не менялись, пока лог продолжает поступать"
+          }
+        }
+      }
+    },
+    "Transactions written on this replica itself (%@). Its source never had them; once it becomes a source, replicas that follow it fail on them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этой реплике есть транзакции, записанные на ней самой (%@). У источника их не было; когда она станет источником, следующие за ней реплики на них сломаются."
+          }
+        }
+      }
+    },
+    "WAL Kept": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранится WAL"
+          }
+        }
+      }
+    },
+    "WAL Status": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Состояние WAL"
+          }
+        }
+      }
+    },
+    "When the primary has no writes this grows too; it's lag only while there are some.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда на primary нет записи, это время тоже растёт; задержкой оно является, только пока запись идёт."
+          }
+        }
+      }
+    },
+    "Where this server's WAL is: written on a primary, replayed on a standby": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Позиция WAL этого сервера: записанная на primary, применённая на standby"
+          }
+        }
+      }
+    },
+    "Where this server's binary log is written": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Позиция записи бинарного лога этого сервера"
+          }
+        }
+      }
+    },
+    "Writes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись"
+          }
+        }
+      }
+    },
+    "Written %@, flushed %@, replayed %@ after a commit here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После коммита здесь: записано через %@, сброшено на диск через %@, применено через %@"
+          }
+        }
+      }
+    },
+    "all tables": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "все таблицы"
+          }
+        }
+      }
+    },
+    "enabled, not running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "включена, не работает"
+          }
+        }
+      }
+    },
+    "receiving": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "получает"
+          }
+        }
+      }
+    },
+    "disabled": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "выключена"
+          }
+        }
+      }
+    },
+    "heard %@ ago": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на связи %@ назад"
+          }
+        }
+      }
+    },
+    "paused — WAL is received and kept, not applied": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "приостановлено — WAL принимается и хранится, но не применяется"
+          }
+        }
+      }
+    },
+    "pausing…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "приостанавливается…"
+          }
+        }
+      }
+    },
+    "synchronous_commit = %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "synchronous_commit = %@"
+          }
+        }
+      }
+    },
+    " (temporary)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (временный)"
+          }
+        }
+      }
+    },
+    "Name the slot.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назовите слот."
+          }
+        }
+      }
+    },
+    "A slot's name is lower-case letters, digits and _.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя слота — строчные латинские буквы, цифры и _."
+          }
+        }
+      }
+    },
+    "Name the output plugin.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите плагин вывода."
+          }
+        }
+      }
+    },
+    "Type the source's host.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите хост источника."
+          }
+        }
+      }
+    },
+    "The port is a number.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порт — это число."
+          }
+        }
+      }
+    },
+    "Type the user it signs in as.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите пользователя, под которым входить."
+          }
+        }
+      }
+    },
+    "Type the user's password.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите пароль пользователя."
+          }
+        }
+      }
+    },
+    "It keeps this database's changes from now on for one consumer — a subscription, Debezium, wal2json — decoded by the plugin; it needs wal_level = logical.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С этого момента он хранит изменения этой базы для одного потребителя — подписки, Debezium, wal2json — в виде, который даёт плагин; нужен wal_level = logical."
+          }
+        }
+      }
+    },
+    "It keeps the WAL from now on until a standby set to use it (primary_slot_name) has read it, so the standby can't fall too far behind.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С этого момента он хранит WAL, пока его не прочитает standby, настроенный на этот слот (primary_slot_name), — так standby не отстанет безнадёжно."
+          }
+        }
+      }
+    },
+    "Synchronous Standbys ": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронные standby"
+          }
+        }
+      }
+    },
+    "The standbys a commit waits for, by application_name: FIRST 1 (a, b), ANY 2 (a, b, c), or * for any. Empty: none. A name no standby has makes every commit wait.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standby, которых ждёт коммит, по application_name: FIRST 1 (a, b), ANY 2 (a, b, c) или * — любой. Пусто — никого. Имя, которого нет ни у одного standby, заставит каждый коммит ждать."
+          }
+        }
+      }
+    },
+    "default": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "по умолчанию"
+          }
+        }
+      }
+    },
+    "UUID": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UUID"
+          }
+        }
+      }
+    },
+    "logical · %@ · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "логический · %@ · %@"
+          }
+        }
+      }
+    },
+    "physical": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "физический"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

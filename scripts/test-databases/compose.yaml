@@ -22,6 +22,42 @@ services:
     ports: ["13307:3306"]
     volumes: ["./seed/mariadb.sql:/docker-entrypoint-initdb.d/seed.sql:ro"]
 
+  # PostgreSQL streaming replication for the Replication page: a primary on 15433 and a standby on 15434 that
+  # copies it (pg_basebackup) the first time and then follows it through the slot standby1.
+  pg-primary:
+    image: postgres:17
+    environment: { POSTGRES_USER: studio, POSTGRES_PASSWORD: studio, POSTGRES_DB: shop }
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10"]
+    ports: ["15433:5432"]
+    volumes: ["./seed/postgres.sql:/docker-entrypoint-initdb.d/seed.sql:ro", "./seed/pg-primary.sh:/docker-entrypoint-initdb.d/zz-replication.sh:ro"]
+
+  pg-standby:
+    image: postgres:17
+    environment: { PGPASSWORD: studio }
+    depends_on: [pg-primary]
+    entrypoint: ["bash", "-c", "until pg_isready -h pg-primary -U studio; do sleep 1; done;
+      if [ ! -s \"$$PGDATA/PG_VERSION\" ]; then
+        pg_basebackup -h pg-primary -U studio -D \"$$PGDATA\" -R -S standby1 -X stream &&
+        chown -R postgres:postgres \"$$PGDATA\" && chmod 700 \"$$PGDATA\"; fi;
+      exec docker-entrypoint.sh postgres"]
+    ports: ["15434:5432"]
+
+  # MySQL replication for the Replication page: a source on 13308 and a replica on 13309 following it by GTID.
+  mysql-source:
+    image: mysql:8.4
+    environment: { MYSQL_ROOT_PASSWORD: studio, MYSQL_DATABASE: shop }
+    command: ["--server-id=1", "--gtid-mode=ON", "--enforce-gtid-consistency=ON"]
+    ports: ["13308:3306"]
+    volumes: ["./seed/mysql.sql:/docker-entrypoint-initdb.d/seed.sql:ro"]
+
+  mysql-replica:
+    image: mysql:8.4
+    environment: { MYSQL_ROOT_PASSWORD: studio }
+    command: ["--server-id=2", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--read-only=ON", "--report-host=mysql-replica"]
+    depends_on: [mysql-source]
+    ports: ["13309:3306"]
+    volumes: ["./seed/mysql-replica.sql:/docker-entrypoint-initdb.d/replica.sql:ro"]
+
   mongo:
     image: mongo:8
     environment: { MONGO_INITDB_ROOT_USERNAME: studio, MONGO_INITDB_ROOT_PASSWORD: studio, MONGO_INITDB_DATABASE: shop }
