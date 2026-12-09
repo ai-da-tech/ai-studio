@@ -1,11 +1,15 @@
 name: Release
 
-# A tag such as v0.2.0 builds AI Studio and AI Studio Code, signs them with the certificate in the STUDIO_SIGNING_P12 secret (see
-# scripts/make-signing-identity.sh) and publishes the disk image to install from, and the archive installed copies
-# update from, each with its checksum.
+# Releases are built on a Mac and published by scripts/publish-release.sh. This is the stand-in, run by hand: it
+# builds AI Studio and AI Studio Code for the tag given, signs them with the certificate in the STUDIO_SIGNING_P12
+# secret (see scripts/make-signing-identity.sh) and publishes each app's disk image to install from and the archive
+# installed copies update from, each with its checksum.
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The tag to release, such as v0.2.0, made on main if it isn't there"
+        required: true
 
 permissions:
   contents: write
@@ -37,14 +41,17 @@ jobs:
           echo "STUDIO_SIGNING_KEYCHAIN_PASSWORD=studio-ci" >> "$GITHUB_ENV"
 
       - name: Build, sign and pack
-        run: bash scripts/release.sh "${GITHUB_REF_NAME}"
+        env:
+          TAG: ${{ inputs.tag }}
+        run: bash scripts/release.sh "$TAG"
 
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" --title "AI Studio $version" --generate-notes \
+          version="${TAG#v}"
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "AI Studio $version" --generate-notes \
             "build/release/AIStudio-$version.dmg" "build/release/AIStudio-$version.dmg.sha256" \
             "build/release/AIStudio-$version.zip" "build/release/AIStudio-$version.zip.sha256" \
             "build/release/AIStudioCode-$version.dmg" "build/release/AIStudioCode-$version.dmg.sha256" \

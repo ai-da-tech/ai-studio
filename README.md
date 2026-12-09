@@ -57,6 +57,8 @@ Or open `AIStudio.xcodeproj` and run the **AIStudio** or **AIStudioCode** scheme
 
 **AI Studio Code** is AI Studio's editor on its own, built from the same sources: a project's files in the code editor with its language servers, Git, the terminal, runs and the debugger — no agents, tasks, chats, databases or clusters. It shares AI Studio's list of projects; a folder dropped on its Dock icon, opened with it from Finder or given to `open -a "AI Studio Code" <folder>` opens as a project. Each release carries both apps (`AIStudioCode-<version>.dmg` beside AI Studio's), and each updates itself from it.
 
+A release is built here and published with `bash scripts/publish-release.sh <version>`: from a clean main that is pushed, it builds and signs both apps and makes the `v<version>` release with their disk images and update archives.
+
 macOS forgets microphone and screen-recording permissions when an app's signature changes, and ad-hoc signatures change with every build. Run `bash scripts/make-signing-identity.sh` once to create a stable local certificate that `scripts/build.sh` then uses.
 
 ## Layout
