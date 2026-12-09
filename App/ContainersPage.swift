@@ -280,15 +280,18 @@ struct ContainersPage: View {
             }
             switch kind {
             case .containers:
-                HSplitView {
+                RememberedSplit(storageKey: "ContainerDetailsShare", minLeading: 360, minTrailing: 300, defaultFraction: 0.4, hidesTrailing: containers.first(where: { $0.id == picked }) == nil || api == nil || engine == nil) {
                     containerTable
-                        .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } trailing: {
                     if let container = containers.first(where: { $0.id == picked }), let api, let engine {
                         ContainerInspector(container: container, api: api, socket: engine.socket, busy: busy.contains(container.id),
                                            act: { act(on: container.id, $0) }, shell: { openShell(container) },
                                            remove: { removing = .container(container) })
                             .id(container.id)
-                            .frame(minWidth: 320, idealWidth: 440, maxWidth: 800, maxHeight: .infinity)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        Color.clear
                     }
                 }
             case .images: imageTable

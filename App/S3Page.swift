@@ -320,16 +320,19 @@ struct S3BucketPage: View {
                 SQLProblem(text: error)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             } else {
-                HSplitView {
+                RememberedSplit(storageKey: "S3DetailsShare", minLeading: 360, minTrailing: 300, defaultFraction: 0.4, hidesTrailing: state.detail == nil) {
                     VStack(spacing: 0) {
                         table
                         Rectangle().fill(StudioColor.hairline).frame(height: 1)
                         footer
                     }
-                    .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } trailing: {
                     if let detail = state.detail {
                         S3ObjectView(state: state, detail: detail)
-                            .frame(minWidth: 280, idealWidth: 400, maxWidth: 900, maxHeight: .infinity)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        Color.clear
                     }
                 }
             }

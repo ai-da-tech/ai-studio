@@ -351,16 +351,19 @@ struct KafkaPage: View {
                         footer(Text("\(browser.shownTopics.count) of \(browser.topics.count) topics"))
                     }
                 } else {
-                    HSplitView {
+                    RememberedSplit(storageKey: "KafkaGroupShare", minLeading: 360, minTrailing: 300, defaultFraction: 0.4, hidesTrailing: browser.pickedGroup == nil) {
                         VStack(spacing: 0) {
                             groupTable
                             Rectangle().fill(StudioColor.hairline).frame(height: 1)
                             footer(Text("\(browser.shownGroups.count) of \(browser.groups.count) groups"))
                         }
-                        .frame(minWidth: 280, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } trailing: {
                         if browser.pickedGroup != nil {
                             KafkaGroupView(browser: browser)
-                                .frame(minWidth: 360, idealWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            Color.clear
                         }
                     }
                 }
@@ -591,7 +594,7 @@ private struct KafkaTopicPage: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            HSplitView {
+            RememberedSplit(storageKey: "KafkaRecordShare", minLeading: 360, minTrailing: 300, defaultFraction: 0.4, hidesTrailing: state.record == nil) {
                 VStack(spacing: 0) {
                     recordTable
                     Rectangle().fill(StudioColor.hairline).frame(height: 1)
@@ -608,11 +611,14 @@ private struct KafkaTopicPage: View {
                     .padding(.horizontal, 8)
                     .frame(height: 22)
                 }
-                .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } trailing: {
                 if let record = state.record {
                     KafkaRecordView(record: record, key: state.full(record, "key"), value: state.full(record, "value"),
                                     schema: state.decoded[record.id + "|value"]?.schema) { state.picked = nil }
-                        .frame(minWidth: 300, idealWidth: 420, maxWidth: 900, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    Color.clear
                 }
             }
         }

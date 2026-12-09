@@ -217,19 +217,22 @@ struct RabbitPage: View {
             if case .failed(let message) = browser.state {
                 ConnectionUnreachable(name: browser.name, message: message) { Task { await browser.connect() } }
             } else {
-                HSplitView {
+                RememberedSplit(storageKey: "RabbitDetailsShare", minLeading: 360, minTrailing: 300, defaultFraction: 0.4, hidesTrailing: !(part == .queues && browser.queue != nil || part == .exchanges && browser.exchange != nil)) {
                     VStack(spacing: 0) {
                         if part == .queues { queueTable } else { exchangeTable }
                         Rectangle().fill(StudioColor.hairline).frame(height: 1)
                         footer
                     }
-                    .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } trailing: {
                     if part == .queues, let queue = browser.queue {
                         RabbitQueueView(browser: browser, queue: queue, publish: { publishing = draft(to: "", key: queue.name, vhost: queue.vhost) }, purge: { purging = queue })
-                            .frame(minWidth: 300, idealWidth: 360, maxWidth: 900, maxHeight: .infinity)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if part == .exchanges, let exchange = browser.exchange {
                         RabbitExchangeView(browser: browser, exchange: exchange, publish: { publishing = draft(to: exchange.name, key: "", vhost: exchange.vhost) })
-                            .frame(minWidth: 300, idealWidth: 380, maxWidth: 900, maxHeight: .infinity)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        Color.clear
                     }
                 }
             }

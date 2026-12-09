@@ -437,7 +437,7 @@ private struct ServerFilesView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                HSplitView {
+                RememberedSplit(storageKey: "ServerPreviewShare", minLeading: 360, minTrailing: 300, defaultFraction: 0.4, hidesTrailing: browser.preview == nil) {
                     table
                         .overlay {
                             if browser.entries.isEmpty {
@@ -448,7 +448,8 @@ private struct ServerFilesView: View {
                                 }
                             }
                         }
-                        .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } trailing: {
                     if let preview = browser.preview {
                         VStack(spacing: 0) {
                             HStack {
@@ -473,7 +474,9 @@ private struct ServerFilesView: View {
                                     .padding(10)
                             }
                         }
-                        .frame(minWidth: 280, idealWidth: 440, maxWidth: 900, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        Color.clear
                     }
                 }
             }
