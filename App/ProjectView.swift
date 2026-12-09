@@ -522,9 +522,11 @@ struct ProjectView: View {
         let debugger = workspace.debugger
         let languages = workspace.languages
         languages.host = host
+        let changes = workspace.changes
         files.saved = {
             debugger.saved($0)
             languages.saved($0)
+            changes.refresh(quietly: true)
         }
         files.beforeSave = { url, text in
             let defaults = UserDefaults.standard
@@ -962,10 +964,22 @@ struct ProjectView: View {
                     FileTree(roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: $treeSelection,
                              summaries: workspace.git.summaries,
                              changes: changeCounts,
+                             decorations: workspace.changes.decorations,
                              showInGit: { root in
                                  workspace.git.root = root
                                  if mode != .git { toggleGit() }
                              })
+                    // Files change outside the editor too — agents, terminals, git — so the colours are read again
+                    // every 10 seconds while the tree shows and AI Studio is in front, and on coming back to it.
+                    .task {
+                        while !Task.isCancelled {
+                            if NSApp.isActive { workspace.changes.refresh(quietly: true) }
+                            try? await Task.sleep(for: .seconds(10))
+                        }
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                        workspace.changes.refresh(quietly: true)
+                    }
                 } else if loadingRoots {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

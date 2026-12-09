@@ -20,6 +20,8 @@ struct FileTree: View {
     var summaries: [String: GitSummary] = [:]
     /// How many files each repository has changed, by its path.
     var changes: [String: Int] = [:]
+    /// What git says of each file and folder: the name in its colour, a letter or a dot at the end; ignored ones dimmed.
+    var decorations = GitDecorations()
     /// Opens the Git page on a repository.
     var showInGit: ((String) -> Void)?
     /// The one repository shown alone; nil for all.
@@ -132,6 +134,21 @@ struct FileTree: View {
         if !expanded.contains(root) { toggle(root) }
     }
 
+    /// VS Code's mark at a row's end: the change's letter for a file, a dot for a folder holding changes.
+    @ViewBuilder private func gitMark(_ kind: ChangedFile.Kind, isFolder: Bool) -> some View {
+        if isFolder {
+            Circle().fill(kind.color).frame(width: 6, height: 6)
+                .padding(.trailing, 3)
+                .help("Holds changes")
+        } else {
+            Text(verbatim: kind.letter)
+                .font(.caption.monospaced().weight(.semibold))
+                .foregroundStyle(kind.color)
+                .padding(.trailing, 2)
+                .help(kind.title)
+        }
+    }
+
     /// A repository at the top: its name, branch, ahead/behind and how many files it changed.
     private func repositoryRow(_ root: URL) -> some View {
         let summary = summaries[Self.key(root)]
@@ -177,10 +194,17 @@ struct FileTree: View {
                     if isMultiRoot, row.depth == 0 {
                         repositoryRow(row.entry.url)
                     } else {
+                        let kind = decorations.kind(of: Self.key(row.entry.url), isFolder: row.entry.isFolder)
                         FileIcon(fileName: row.entry.url.lastPathComponent, isFolder: row.entry.isFolder, size: 16)
                         Text(verbatim: row.entry.url.lastPathComponent)
                             .lineLimit(1)
                             .truncationMode(.middle)
+                            .foregroundStyle(kind.map { AnyShapeStyle($0.color) }
+                                             ?? (decorations.isIgnored(Self.key(row.entry.url)) ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary)))
+                        if let kind {
+                            Spacer(minLength: 4)
+                            gitMark(kind, isFolder: row.entry.isFolder)
+                        }
                     }
                 }
                 .padding(.leading, CGFloat(row.depth) * 14)

@@ -14,6 +14,36 @@ import Testing
         #expect(files.first { $0.path == "Sources/App.swift" }?.isStaged == false)
     }
 
+    @Test func theTreeMarksFilesAndTheFoldersHoldingThem() {
+        let files = GitChanges.parseStatus(" M Sources/App/main.swift\0?? Sources/App/new.swift\0?? docs/notes.md\0 D old/gone.c\0UU Sources/Kit/both.go\0 M top.txt\0")
+        let marks = GitDecorations([(root: "/work/app/", files: files)])
+        #expect(marks.kind(of: "/work/app/Sources/App/main.swift", isFolder: false) == .modified)
+        #expect(marks.kind(of: "/work/app/Sources/App/new.swift", isFolder: false) == .untracked)
+        #expect(marks.kind(of: "/work/app/Sources/App", isFolder: true) == .modified)
+        #expect(marks.kind(of: "/work/app/Sources", isFolder: true) == .conflicted)
+        #expect(marks.kind(of: "/work/app/docs", isFolder: true) == .untracked)
+        #expect(marks.kind(of: "/work/app/old", isFolder: true) == .deleted)
+        #expect(marks.kind(of: "/work/app/top.txt", isFolder: false) == .modified)
+        // The repository itself and folders outside it aren't marked.
+        #expect(marks.kind(of: "/work/app", isFolder: true) == nil && marks.kind(of: "/work", isFolder: true) == nil)
+        #expect(marks.kind(of: "/work/app/Sources/Kit/clean.go", isFolder: false) == nil)
+
+        let dimmed = GitDecorations([(root: "/work/app", files: files)], ignored: ["/work/app": [".build/", "Config/secrets.env"]])
+        #expect(dimmed.isIgnored("/work/app/.build") && dimmed.isIgnored("/work/app/.build/debug/app"))
+        #expect(dimmed.isIgnored("/work/app/Config/secrets.env") && !dimmed.isIgnored("/work/app/Config"))
+        #expect(!dimmed.isIgnored("/work/app/Sources/App/main.swift") && !marks.isIgnored("/work/app/.build"))
+    }
+
+    @Test func ignoredFilesAreReadFromGit() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ignored-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder.appending(path: "build/out"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let host = LocalHost()
+        let path = folder.path(percentEncoded: false)
+        _ = try await host.run("git init -q && printf 'build/\\n*.log\\n' > .gitignore && touch build/out/a.o app.log main.c", in: path, timeout: .seconds(30))
+        #expect(Set(try await GitChanges.ignored(in: path, on: host)) == ["build/", "app.log"])
+    }
+
     @Test func diffLinesKeepTheirNumbers() {
         let output = """
         diff --git a/main.go b/main.go

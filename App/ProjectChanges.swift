@@ -46,21 +46,43 @@ final class ProjectChanges {
         refresh()
     }
 
-    func refresh() {
-        guard let host, !isLoading, !repositories.isEmpty else { return }
+    /// The file tree's colours and letters, worked out once per read.
+    private(set) var decorations = GitDecorations()
+    /// A read asked for while one runs: done once that one ends, so a save just then isn't missed; whether it
+    /// reads the shown diff again too.
+    private var readAgain: Bool?
+
+    /// Reads the repositories' changes again, and the diff shown; `quietly`, as the tree's periodic read, the diff
+    /// only when a file's change came or went.
+    func refresh(quietly: Bool = false) {
+        guard let host, !repositories.isEmpty else { return }
+        guard !isLoading else {
+            readAgain = (readAgain ?? false) || !quietly
+            return
+        }
         isLoading = true
         Task {
+            let before = repositories.map(\.files)
+            var ignored: [String: [String]] = [:]
             for index in repositories.indices {
+                let root = repositories[index].root
                 do {
-                    repositories[index].files = try await GitChanges.files(in: repositories[index].root, on: host)
+                    repositories[index].files = try await GitChanges.files(in: root, on: host)
                     repositories[index].error = nil
+                    ignored[root] = (try? await GitChanges.ignored(in: root, on: host)) ?? []
                 } catch {
                     repositories[index].files = []
                     repositories[index].error = error.localizedDescription
                 }
             }
+            let marks = GitDecorations(repositories.map { (root: $0.root, files: $0.files) }, ignored: ignored)
+            if marks != decorations { decorations = marks }
             isLoading = false
-            if let shown { await load(shown.file, in: shown.root) }
+            if let shown, !quietly || repositories.map(\.files) != before { await load(shown.file, in: shown.root) }
+            if let again = readAgain {
+                readAgain = nil
+                refresh(quietly: !again)
+            }
         }
     }
 
@@ -144,6 +166,17 @@ final class ProjectChanges {
 }
 
 extension ChangedFile.Kind {
+    var title: String {
+        switch self {
+        case .modified: String(localized: "Modified")
+        case .added: String(localized: "Added")
+        case .deleted: String(localized: "Deleted")
+        case .renamed: String(localized: "Renamed")
+        case .untracked: String(localized: "Untracked: new, not yet in git")
+        case .conflicted: String(localized: "Conflict")
+        }
+    }
+
     var color: Color {
         switch self {
         case .added, .untracked: StudioColor.success

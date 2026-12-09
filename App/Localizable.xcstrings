@@ -35241,6 +35241,56 @@
           }
         }
       }
+    },
+    "Holds changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внутри есть изменения"
+          }
+        }
+      }
+    },
+    "Deleted": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалён"
+          }
+        }
+      }
+    },
+    "Renamed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименован"
+          }
+        }
+      }
+    },
+    "Untracked: new, not yet in git": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый, ещё не в git"
+          }
+        }
+      }
+    },
+    "Conflict": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конфликт"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

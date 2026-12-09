@@ -16,8 +16,12 @@ public struct ChangedFile: Hashable, Sendable, Identifiable {
     public var id: String { path }
 
     /// The letter VS Code and JetBrains show: M, A, D, R, U for untracked, ! for a conflict.
+    public var letter: String { kind.letter }
+}
+
+extension ChangedFile.Kind {
     public var letter: String {
-        switch kind {
+        switch self {
         case .modified: "M"
         case .added: "A"
         case .deleted: "D"
@@ -71,6 +75,14 @@ public enum GitChanges {
         let result = try await host.run("git status --porcelain=v1 -z --untracked-files=all", in: repository, timeout: .seconds(60))
         guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return parseStatus(result.output)
+    }
+
+    /// What .gitignore and the like keep out of git, relative to the repository: a folder ignored whole once, ending
+    /// in `/`, rather than each file in it.
+    public static func ignored(in repository: String, on host: any ProjectHost) async throws -> [String] {
+        let result = try await host.run("git ls-files -z --others --ignored --exclude-standard --directory", in: repository, timeout: .seconds(60))
+        guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return result.output.split(separator: "\0").map(String.init).filter { !$0.isEmpty }
     }
 
     /// A file's diff against HEAD, staged and not; an untracked file shows whole as added.
@@ -235,5 +247,66 @@ public enum SideBySide {
         }
         flush()
         return rows
+    }
+}
+
+/// How the file tree marks what git says, as VS Code's explorer does: each changed file by its kind, and each folder
+/// that holds changes by the weightiest of them — a conflict over a change, a change over a new file, a new file
+/// over a deletion; what git ignores, dimmed. Paths are full paths on the host, without a trailing slash.
+public struct GitDecorations: Equatable, Sendable {
+    public private(set) var files: [String: ChangedFile.Kind] = [:]
+    public private(set) var folders: [String: ChangedFile.Kind] = [:]
+    /// Ignored files and folders; what is inside an ignored folder is ignored too.
+    public private(set) var ignored: Set<String> = []
+
+    public init() {}
+
+    public init(_ repositories: [(root: String, files: [ChangedFile])], ignored: [String: [String]] = [:]) {
+        for (root, paths) in ignored {
+            let root = root.count > 1 && root.hasSuffix("/") ? String(root.dropLast()) : root
+            for path in paths {
+                let full = root + "/" + path
+                self.ignored.insert(full.hasSuffix("/") ? String(full.dropLast()) : full)
+            }
+        }
+        for (root, changed) in repositories {
+            let root = root.count > 1 && root.hasSuffix("/") ? String(root.dropLast()) : root
+            for file in changed {
+                let path = root + "/" + file.path
+                files[path] = file.kind
+                // Every folder between the file and the repository; the repository's own row says its count.
+                var folder = (path as NSString).deletingLastPathComponent
+                while folder.count > root.count, folder.hasPrefix(root) {
+                    if folders[folder].map({ Self.weight($0) < Self.weight(file.kind) }) ?? true { folders[folder] = file.kind }
+                    folder = (folder as NSString).deletingLastPathComponent
+                }
+            }
+        }
+    }
+
+    public var isEmpty: Bool { files.isEmpty }
+
+    public func kind(of path: String, isFolder: Bool) -> ChangedFile.Kind? {
+        isFolder ? folders[path] : files[path]
+    }
+
+    /// Whether git leaves it out: it or a folder it is in is ignored.
+    public func isIgnored(_ path: String) -> Bool {
+        guard !ignored.isEmpty else { return false }
+        var path = path
+        while path.count > 1 {
+            if ignored.contains(path) { return true }
+            path = (path as NSString).deletingLastPathComponent
+        }
+        return false
+    }
+
+    static func weight(_ kind: ChangedFile.Kind) -> Int {
+        switch kind {
+        case .conflicted: 4
+        case .modified, .renamed: 3
+        case .added, .untracked: 2
+        case .deleted: 1
+        }
     }
 }
