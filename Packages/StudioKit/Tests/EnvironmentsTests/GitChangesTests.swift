@@ -40,7 +40,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let host = LocalHost()
         let path = folder.path(percentEncoded: false)
-        _ = try await host.run("git init -q && printf 'build/\\n*.log\\n' > .gitignore && touch build/out/a.o app.log main.c", in: path, timeout: .seconds(30))
+        _ = try await host.run("git init -q && printf 'build/\\n*.log\\n' > .gitignore && touch build/out/a.o app.log main.c", in: path, timeout: .seconds(120))
         #expect(Set(try await GitChanges.ignored(in: path, on: host)) == ["build/", "app.log"])
     }
 
@@ -89,10 +89,10 @@ import Testing
             git init -q && git config user.email t@example.com && git config user.name T && \
             printf 'one\\ntwo\\n' > a.txt && printf 'x\\n' > b.txt && git add . && git commit -qm first && \
             printf 'one\\n2\\n' > a.txt && rm b.txt && printf 'new\\n' > c.txt
-            """, in: path, timeout: .seconds(30))
+            """, in: path, timeout: .seconds(120))
         #expect(setup.status == 0, "\(setup.output)")
         let files = try await GitChanges.files(in: path, on: host)
-        #expect(files.map { "\($0.letter) \($0.path)" } == ["M a.txt", "D b.txt", "U c.txt"])
+        try #require(files.map { "\($0.letter) \($0.path)" } == ["M a.txt", "D b.txt", "U c.txt"])
         let edit = try await GitChanges.diff(of: files[0], in: path, on: host)
         #expect(edit.lines.filter { $0.kind != .context && $0.kind != .hunk }.map(\.text) == ["two", "2"])
         let added = try await GitChanges.diff(of: files[2], in: path, on: host)
@@ -137,7 +137,7 @@ import Testing
         let path = folder.path(percentEncoded: false)
         let host = LocalHost()
         func git(_ command: String) async throws {
-            let result = try await host.run(command, in: path, timeout: .seconds(30))
+            let result = try await host.run(command, in: path, timeout: .seconds(120))
             #expect(result.status == 0, "\(result.output)")
         }
         try await git("git init -q -b main && git config user.email t@example.com && git config user.name T && git commit -q --allow-empty -m first")

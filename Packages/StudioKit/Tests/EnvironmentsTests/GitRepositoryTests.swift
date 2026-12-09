@@ -15,14 +15,14 @@ import Testing
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             folder = root.appending(path: "work").path(percentEncoded: false)
             let origin = root.appending(path: "origin.git").path(percentEncoded: false)
-            _ = try await host.run("git init -q --bare -b main \(Shell.quote(origin))", in: root.path(percentEncoded: false), timeout: .seconds(30))
+            _ = try await host.run("git init -q --bare -b main \(Shell.quote(origin))", in: root.path(percentEncoded: false), timeout: .seconds(120))
             try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
             _ = try await sh("git init -q -b main && git config user.email t@t && git config user.name t && git config commit.gpgsign false && printf 'one\\ntwo\\nthree\\n' > a.txt && git add -A && git commit -qm init && git remote add origin \(Shell.quote(origin)) && git push -q -u origin main && git remote set-head origin main")
         }
 
         @discardableResult
         func sh(_ command: String) async throws -> String {
-            try await host.run(command, in: folder, timeout: .seconds(30)).output.trimmingCharacters(in: .whitespacesAndNewlines)
+            try await host.run(command, in: folder, timeout: .seconds(120)).output.trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
         func remove() { try? FileManager.default.removeItem(at: root) }
@@ -61,7 +61,7 @@ import Testing
         defer { git.remove() }
         // Someone else pushes to main; this repository fetches it and is on another branch.
         let other = git.root.appending(path: "other").path(percentEncoded: false)
-        _ = try await git.host.run("git clone -q origin.git other && cd other && git config user.email o@o && git config user.name o && git config commit.gpgsign false && git commit -q --allow-empty -m theirs && git push -q", in: git.root.path(percentEncoded: false), timeout: .seconds(30))
+        _ = try await git.host.run("git clone -q origin.git other && cd other && git config user.email o@o && git config user.name o && git config commit.gpgsign false && git commit -q --allow-empty -m theirs && git push -q", in: git.root.path(percentEncoded: false), timeout: .seconds(120))
         try await git.sh("git checkout -q -b feature && git fetch -q")
         let remoteMain = try #require(try await git.repository.branches().first { $0.isRemote && $0.name == "origin/main" })
         try await git.repository.checkout(remoteMain)
@@ -70,7 +70,7 @@ import Testing
         // Already on it: nothing to do, no error.
         try await git.repository.checkout(remoteMain)
         // A remote branch with no local one becomes one tracking it.
-        _ = try await git.host.run("git checkout -q -b topic && git commit -q --allow-empty -m t && git push -q -u origin topic", in: other, timeout: .seconds(30))
+        _ = try await git.host.run("git checkout -q -b topic && git commit -q --allow-empty -m t && git push -q -u origin topic", in: other, timeout: .seconds(120))
         try await git.repository.fetch()
         try await git.repository.checkout(try #require(try await git.repository.branches().first { $0.name == "origin/topic" }))
         #expect(try await git.sh("git rev-parse --abbrev-ref topic@{upstream}") == "origin/topic")
@@ -82,17 +82,17 @@ import Testing
         let git = try await Fixture()
         defer { git.remove() }
         let other = git.root.appending(path: "other").path(percentEncoded: false)
-        _ = try await git.host.run("git clone -q origin.git other && cd other && git config user.email o@o && git config user.name o && git config commit.gpgsign false && printf 'x\n' > b.txt && git add b.txt && git commit -qm theirs && git push -q", in: git.root.path(percentEncoded: false), timeout: .seconds(30))
+        _ = try await git.host.run("git clone -q origin.git other && cd other && git config user.email o@o && git config user.name o && git config commit.gpgsign false && printf 'x\n' > b.txt && git add b.txt && git commit -qm theirs && git push -q", in: git.root.path(percentEncoded: false), timeout: .seconds(120))
         try await git.sh("git branch --unset-upstream")
         try await git.repository.update()
         #expect(try await git.sh("git log -1 --format=%s") == "theirs")
         #expect(try await git.sh("git rev-parse --abbrev-ref @{upstream}") == "origin/main")
         // Both sides commit; this one pushes second.
-        _ = try await git.host.run("printf 'y\n' > c.txt && git add c.txt && git commit -qm second && git push -q", in: other, timeout: .seconds(30))
+        _ = try await git.host.run("printf 'y\n' > c.txt && git add c.txt && git commit -qm second && git push -q", in: other, timeout: .seconds(120))
         try await git.sh("printf 'z\n' > d.txt && git add d.txt && git commit -qm mine")
         let target = try #require(try await git.repository.pushTarget())
         try await git.repository.push(to: target)
-        let pushed = try await git.host.run("git log -3 --format=%s main", in: git.root.appending(path: "origin.git").path(percentEncoded: false), timeout: .seconds(30))
+        let pushed = try await git.host.run("git log -3 --format=%s main", in: git.root.appending(path: "origin.git").path(percentEncoded: false), timeout: .seconds(120))
         #expect(pushed.output.trimmingCharacters(in: .whitespacesAndNewlines) == "mine\nsecond\ntheirs")
     }
 

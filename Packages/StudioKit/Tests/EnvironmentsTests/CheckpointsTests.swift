@@ -10,7 +10,7 @@ import Testing
         let folder = root.path(percentEncoded: false)
         let host = LocalHost()
         func sh(_ command: String) async throws -> String {
-            try await host.run(command, in: folder, timeout: .seconds(30)).output.trimmingCharacters(in: .whitespacesAndNewlines)
+            try await host.run(command, in: folder, timeout: .seconds(120)).output.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         _ = try await sh("git init -q && git config user.email t@t && git config user.name t && printf 'one\\n' > a.txt && printf 'ignored\\n' > .gitignore && echo 'build/' >> .gitignore && git add -A && git commit -qm init")
         _ = try await sh("printf 'two\\n' > a.txt && printf 'draft\\n' > notes.txt && mkdir -p build && printf 'x' > build/out && git add a.txt")

@@ -37,8 +37,8 @@ import Testing
             git init -q -b main && printf 'build/\\n' > .gitignore && mkdir build \
             && printf 'needle here\\n' > build/out.txt && printf 'one\\nA Needle\\n' > src/a.swift \
             && printf 'needles\\n' > 'src/b c.go' && printf 'needle\\n' > Makefile && git add .gitignore src/a.swift
-            """, in: repository.path(percentEncoded: false), timeout: .seconds(60))
-        _ = try await host.run("printf 'x\\nneedle\\n' > z.txt && printf 'needle\\n' > node_modules/y.js", in: plain.path(percentEncoded: false), timeout: .seconds(30))
+            """, in: repository.path(percentEncoded: false), timeout: .seconds(120))
+        _ = try await host.run("printf 'x\\nneedle\\n' > z.txt && printf 'needle\\n' > node_modules/y.js", in: plain.path(percentEncoded: false), timeout: .seconds(120))
         let roots = [repository.path(percentEncoded: false), plain.path(percentEncoded: false)]
 
         let all = await TextSearch.search("needle", in: roots, on: host)

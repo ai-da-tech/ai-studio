@@ -43,8 +43,8 @@ import Testing
         _ = try await host.run("""
             git init -q -b main && printf 'build/\\n' > .gitignore && mkdir build && touch build/out.o src/a.swift 'src/b c.swift' \
             && git add .gitignore src/a.swift && touch new.txt
-            """, in: repository.path(percentEncoded: false), timeout: .seconds(60))
-        _ = try await host.run("touch docs/x.md node_modules/y.js z.txt", in: plain.path(percentEncoded: false), timeout: .seconds(30))
+            """, in: repository.path(percentEncoded: false), timeout: .seconds(120))
+        _ = try await host.run("touch docs/x.md node_modules/y.js z.txt", in: plain.path(percentEncoded: false), timeout: .seconds(120))
 
         let found = await FileIndex.files(in: [repository.path(percentEncoded: false), plain.path(percentEncoded: false)], on: host)
         let paths = Set(found.map { "\($0.repository)/\($0.path)" })

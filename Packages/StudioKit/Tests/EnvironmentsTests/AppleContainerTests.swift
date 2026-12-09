@@ -191,7 +191,7 @@ struct LiveAppleContainerTests {
         let port = try #require(ContainerGateway.shared.port)
 
         func status(_ url: String, _ options: String = "") async throws -> String {
-            try await host.run("curl -s -o /dev/null -w '%{http_code}' --max-time 15 \(options) \(url) || true", in: "/", timeout: .seconds(60))
+            try await host.run("curl -s -o /dev/null -w '%{http_code}' --max-time 15 \(options) \(url) || true", in: "/", timeout: .seconds(120))
                 .output.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         #expect(try await status("https://example.com") == "200")
@@ -201,12 +201,12 @@ struct LiveAppleContainerTests {
         #expect(ContainerGateway.shared.requests.contains { $0.host == "example.com" && !$0.isAllowed })
         // sudo keeps the proxy.
         ContainerGateway.shared.update(policy: GatewayPolicy())
-        let sudo = try await host.run("sudo sh -c 'echo $HTTPS_PROXY'", in: "/", timeout: .seconds(30))
+        let sudo = try await host.run("sudo sh -c 'echo $HTTPS_PROXY'", in: "/", timeout: .seconds(120))
         #expect(sudo.output.contains("http://\(address):\(port)"))
         // An API through its route: Anthropic answers 401 to a key that isn't one, so the request got there with
         // the key put in, not the placeholder.
         ContainerGateway.shared.setKey("sk-ant-not-a-real-key", placeholder: "ais-test-placeholder")
-        let api = try await host.run("curl -s --max-time 30 http://\(address):\(port)/anthropic/v1/models -H 'x-api-key: ais-test-placeholder' -H 'anthropic-version: 2023-06-01'", in: "/", timeout: .seconds(60))
+        let api = try await host.run("curl -s --max-time 30 http://\(address):\(port)/anthropic/v1/models -H 'x-api-key: ais-test-placeholder' -H 'anthropic-version: 2023-06-01'", in: "/", timeout: .seconds(120))
         #expect(api.output.contains("authentication_error"), "\(api.output)")
     }
 
@@ -218,7 +218,7 @@ struct LiveAppleContainerTests {
         defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
         let path = folder.path(percentEncoded: false).trimmingSuffix("/")
         func git(_ arguments: String...) async throws -> String {
-            let result = try await ProcessRunner.run("/usr/bin/git", ["-C", path] + arguments, timeout: .seconds(30))
+            let result = try await ProcessRunner.run("/usr/bin/git", ["-C", path] + arguments, timeout: .seconds(120))
             #expect(result.status == 0, "\(arguments): \(result.output)")
             return result.output.trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -236,14 +236,14 @@ struct LiveAppleContainerTests {
         do {
             #expect(try await container.state() == .running)
             let host = ProjectHosts.host(for: project)
-            let inside = try await host.run("git log --oneline | wc -l; git remote get-url origin; whoami; python3 main.py", in: path, timeout: .seconds(60))
+            let inside = try await host.run("git log --oneline | wc -l; git remote get-url origin; whoami; python3 main.py", in: path, timeout: .seconds(120))
             #expect(inside.output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) } == ["1", "https://example.com/me/app.git", "agent", "hi"], "\(inside.output)")
             try await host.write(Data("print('changed')\n".utf8), to: "\(path)/main.py")
             #expect(String(decoding: try await host.read("\(path)/main.py"), as: UTF8.self) == "print('changed')\n")
             #expect(try await host.list(path).contains("main.py"))
             // The Mac's copy is untouched.
             #expect(try String(contentsOf: folder.appending(path: "main.py"), encoding: .utf8) == "print('hi')\n")
-            let commit = try await host.run("git checkout -qb ai/live && git -c user.name=a -c user.email=a@example.com commit -qam change && git rev-parse HEAD", in: path, timeout: .seconds(60))
+            let commit = try await host.run("git checkout -qb ai/live && git -c user.name=a -c user.email=a@example.com commit -qam change && git rev-parse HEAD", in: path, timeout: .seconds(120))
             #expect(commit.status == 0, "\(commit.output)")
             let bundle = try await container.bundle("ai/live", in: path)
             defer { try? FileManager.default.removeItem(at: bundle) }

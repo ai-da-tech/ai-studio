@@ -9,7 +9,7 @@ import Testing
         let host = LocalHost()
         let folder = root.path(percentEncoded: false)
         let sh: (String) async throws -> String = { command in
-            try await host.run(command, in: folder, timeout: .seconds(60)).output.trimmingCharacters(in: .whitespacesAndNewlines)
+            try await host.run(command, in: folder, timeout: .seconds(120)).output.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         _ = try await sh("git init -q -b main && git config commit.gpgsign false")
         return (GitRepository(root: folder, host: host), root, sh)

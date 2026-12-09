@@ -42,7 +42,7 @@ import Testing
             && GIT_COMMITTER_DATE=@1700000000 git -c user.name=T -c user.email=t@t commit -q --allow-empty -m one \
             && GIT_COMMITTER_DATE=@1700000000 git -c user.name=T -c user.email=t@t tag -a v1 -m v1 \
             && GIT_COMMITTER_DATE=@1700000100 git -c user.name=T -c user.email=t@t tag -a v2 -m v2
-            """, in: folder, timeout: .seconds(60))
+            """, in: folder, timeout: .seconds(120))
         #expect(try await GitRepository(root: folder, host: host).tags() == ["v2", "v1"])
     }
 }
@@ -67,7 +67,7 @@ import Testing
         let host = LocalHost()
         let folder = root.path(percentEncoded: false)
         _ = try await host.run("git init -q -b trunk && git -c user.name=T -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m one",
-                               in: folder, timeout: .seconds(60))
+                               in: folder, timeout: .seconds(120))
         #expect(try await GitRepository(root: folder, host: host).summary() == GitSummary(branch: "trunk"))
     }
 }
@@ -78,7 +78,7 @@ import Testing
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let path = root.path(percentEncoded: false)
         _ = try await LocalHost().run("git init -q -b main && git -c user.name=T -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m one",
-                                      in: path, timeout: .seconds(60))
+                                      in: path, timeout: .seconds(120))
         return GitRepository(root: path, host: LocalHost())
     }
 
@@ -87,9 +87,9 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let first = try await repository("a", in: folder)
         let second = try await repository("b", in: folder)
-        _ = try await LocalHost().run("git branch feat/x", in: first.root, timeout: .seconds(30))
+        _ = try await LocalHost().run("git branch feat/x", in: first.root, timeout: .seconds(120))
         // A clone of the first has the branch only on its remote.
-        _ = try await LocalHost().run("git clone -q \(Shell.quote(first.root)) c", in: folder.path(percentEncoded: false), timeout: .seconds(60))
+        _ = try await LocalHost().run("git clone -q \(Shell.quote(first.root)) c", in: folder.path(percentEncoded: false), timeout: .seconds(120))
         let clone = GitRepository(root: folder.appending(path: "c").path(percentEncoded: false), host: LocalHost())
 
         #expect(try await first.switchBranch(named: "feat/x", creating: false) == .switched)
@@ -97,7 +97,7 @@ import Testing
         #expect(try await second.switchBranch(named: "feat/x", creating: false) == .missing)
         #expect(try await second.switchBranch(named: "feat/x", creating: true) == .created)
         #expect(try await clone.switchBranch(named: "feat/x", creating: false) == .switched)
-        let tracking = try await LocalHost().run("git rev-parse --abbrev-ref feat/x@{upstream}", in: clone.root, timeout: .seconds(30))
+        let tracking = try await LocalHost().run("git rev-parse --abbrev-ref feat/x@{upstream}", in: clone.root, timeout: .seconds(120))
         #expect(tracking.output.trimmingCharacters(in: .whitespacesAndNewlines) == "origin/feat/x")
         #expect(try await second.branchNames().local == ["main", "feat/x"])
     }

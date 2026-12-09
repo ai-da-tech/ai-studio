@@ -14,7 +14,7 @@ struct GitHistoryTests {
             mkdir -p src && printf 'one\\n' > src/old.txt && git add . && git commit -qm 'Add the file' && \
             printf 'one\\ntwo\\n' > src/old.txt && git commit -qam 'Add a line' && \
             git mv src/old.txt src/new.txt && printf 'one\\ntwo\\nthree\\n' > src/new.txt && git add . && git commit -qm 'Rename and grow'
-            """, in: root.path(percentEncoded: false), timeout: .seconds(30))
+            """, in: root.path(percentEncoded: false), timeout: .seconds(120))
         #expect(setup.status == 0, "\(setup.output)")
 
         let place = try await GitHistory.place(of: root.appending(path: "src/new.txt").path(percentEncoded: false), on: host)

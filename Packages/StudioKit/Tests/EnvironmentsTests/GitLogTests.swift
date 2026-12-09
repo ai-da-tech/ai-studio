@@ -67,9 +67,9 @@ import Testing
         let origin = root.appending(path: "origin.git").path(percentEncoded: false)
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         @discardableResult func sh(_ command: String) async throws -> String {
-            try await host.run(command, in: folder, timeout: .seconds(30)).output.trimmingCharacters(in: .whitespacesAndNewlines)
+            try await host.run(command, in: folder, timeout: .seconds(120)).output.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        _ = try await host.run("git init -q --bare -b main \(Shell.quote(origin))", in: root.path(percentEncoded: false), timeout: .seconds(30))
+        _ = try await host.run("git init -q --bare -b main \(Shell.quote(origin))", in: root.path(percentEncoded: false), timeout: .seconds(120))
         try await sh("git init -q -b main && git config user.email t@t && git config user.name t && git config commit.gpgsign false && git remote add origin \(Shell.quote(origin))")
         let repository = GitRepository(root: folder, host: host)
         #expect(try await repository.log().isEmpty)

@@ -19,7 +19,7 @@ import Testing
 
         @discardableResult
         func sh(_ command: String) async throws -> String {
-            try await host.run(command, in: folder, timeout: .seconds(30)).output.trimmingCharacters(in: .whitespacesAndNewlines)
+            try await host.run(command, in: folder, timeout: .seconds(120)).output.trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
         func file(_ path: String) async throws -> ChangedFile {

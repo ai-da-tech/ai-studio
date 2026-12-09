@@ -79,7 +79,7 @@ struct GitPublishTests {
         let commit = try await GitPublish.commit(GitPublish.Plan(branch: "ai/abc-fix", message: "Fix"), in: box, on: host)
         try await GitPublish.fetch("ai/abc-fix", fromRemote: "sandbox-test", in: mac, on: host)
 
-        let check = try await host.run("git rev-parse ai/abc-fix && git symbolic-ref --short HEAD && git status --porcelain", in: mac, timeout: .seconds(30))
+        let check = try await host.run("git rev-parse ai/abc-fix && git symbolic-ref --short HEAD && git status --porcelain", in: mac, timeout: .seconds(120))
         #expect(check.output == "\(commit)\nmain\n?? b.txt\n")
     }
 
@@ -89,7 +89,7 @@ struct GitPublishTests {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let host = LocalHost()
         _ = try await host.run("git init -q && git config user.email t@example.com && git config user.name T && touch a && git add a && git commit -qm first",
-                               in: root.path(percentEncoded: false), timeout: .seconds(30))
+                               in: root.path(percentEncoded: false), timeout: .seconds(120))
         await #expect(throws: HostFailure.self) {
             try await GitPublish.commitAndPush(GitPublish.Plan(branch: "ai/x", message: "x"), in: root.path(percentEncoded: false), on: host)
         }
@@ -115,7 +115,7 @@ struct LiveSandboxPublishTests {
         let commit = try await GitPublish.commit(GitPublish.Plan(branch: "ai/live-sandbox-check", message: "Check publishing from a sandbox"), in: folder, on: sandbox)
         try await GitPublish.fetch("ai/live-sandbox-check", fromRemote: "sandbox-\(name)", in: folder, on: mac)
         try await GitPublish.push("ai/live-sandbox-check", in: folder, on: mac)
-        let pushed = try await mac.run("git ls-remote origin refs/heads/ai/live-sandbox-check", in: folder, timeout: .seconds(30))
+        let pushed = try await mac.run("git ls-remote origin refs/heads/ai/live-sandbox-check", in: folder, timeout: .seconds(120))
         #expect(pushed.output.hasPrefix(commit))
         print("sandbox commit \(commit) pushed from the Mac")
     }

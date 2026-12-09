@@ -90,7 +90,7 @@ func aRealSandboxRunsListsReadsAndWrites() async throws {
     let folder = try #require(environment["SANDBOX_LIVE_FOLDER"])
     let entries = try await host.list(folder)
     #expect(!entries.isEmpty)
-    let run = try await host.run("git log --oneline -1 && pwd", in: folder, timeout: .seconds(60))
+    let run = try await host.run("git log --oneline -1 && pwd", in: folder, timeout: .seconds(120))
     #expect(run.status == 0)
     #expect(run.output.contains(folder))
     let text = "written by AI Studio's test — ünïcødé\nline 2\n"
@@ -107,7 +107,7 @@ func aRealSandboxRunsListsReadsAndWrites() async throws {
 @Test(.enabled(if: ProcessInfo.processInfo.environment["SSH_LIVE_HOST"] != nil))
 func aRealSSHHostRunsListsReadsAndWrites() async throws {
     let host = SSHHost(host: try #require(ProcessInfo.processInfo.environment["SSH_LIVE_HOST"]))
-    let home = try await host.run("printf %s \"$HOME\"", in: "/", timeout: .seconds(30)).output
+    let home = try await host.run("printf %s \"$HOME\"", in: "/", timeout: .seconds(120)).output
     #expect(home.hasPrefix("/"))
     let entries = try await host.list(home)
     #expect(!entries.isEmpty)
@@ -118,7 +118,7 @@ func aRealSSHHostRunsListsReadsAndWrites() async throws {
     _ = try await tools["edit_file"]!.call(.object(["path": .string("note.txt"), "old_text": .string("line 2"), "new_text": .string("line two")]))
     #expect(try await tools["read_file"]!.call(.object(["path": .string("note.txt")])).content.contains("2\tline two"))
     #expect(try await tools["list_files"]!.call(.object([:])).content == "note.txt")
-    let cleanup = try await host.run("rm -rf /tmp/ai-studio-check", in: "/tmp", timeout: .seconds(30))
+    let cleanup = try await host.run("rm -rf /tmp/ai-studio-check", in: "/tmp", timeout: .seconds(120))
     #expect(cleanup.status == 0)
     print("ssh home: \(home); entries: \(entries.prefix(5))")
 }

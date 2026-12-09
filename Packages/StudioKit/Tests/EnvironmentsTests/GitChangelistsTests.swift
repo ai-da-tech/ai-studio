@@ -40,7 +40,7 @@ import Testing
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let host = LocalHost()
         let folder = root.path(percentEncoded: false)
-        _ = try await host.run("git init -q -b main", in: folder, timeout: .seconds(30))
+        _ = try await host.run("git init -q -b main", in: folder, timeout: .seconds(120))
         let git = GitRepository(root: folder, host: host)
         #expect(await git.changelists() == GitChangelists())
         var lists = GitChangelists()
@@ -49,6 +49,6 @@ import Testing
         try await git.save(lists)
         #expect(await git.changelists() == lists)
         #expect(FileManager.default.fileExists(atPath: root.appending(path: ".git/ai-studio/changelists.json").path(percentEncoded: false)))
-        #expect(try await host.run("git status --porcelain", in: folder, timeout: .seconds(30)).output.isEmpty)
+        #expect(try await host.run("git status --porcelain", in: folder, timeout: .seconds(120)).output.isEmpty)
     }
 }

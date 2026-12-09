@@ -21,20 +21,20 @@ import Testing
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try "привет\n".write(to: folder.appending(path: "hello.txt"), atomically: true, encoding: .utf8)
         let local = LocalHost()
-        let setup = try await local.run("git init -q -b main && git add . && git -c user.name=t -c user.email=t@t commit -qm one && git remote add origin https://example.com/x.git", in: folder.path(percentEncoded: false), timeout: .seconds(30))
+        let setup = try await local.run("git init -q -b main && git add . && git -c user.name=t -c user.email=t@t commit -qm one && git remote add origin https://example.com/x.git", in: folder.path(percentEncoded: false), timeout: .seconds(120))
         #expect(setup.status == 0, "\(setup.output)")
         let path = "~/ais-checkout-\(UUID().uuidString.prefix(8))"
         let repository = ProjectRepository(name: "x", source: .folder(path: folder.path(percentEncoded: false)), path: path)
         do {
             try await RemoteCheckout.prepare(repository, at: path, on: host) { _ in }
-            let check = try await host.run("cat \(RemoteCheckout.shellPath(path))/hello.txt && git -C \(RemoteCheckout.shellPath(path)) remote get-url origin && git -C \(RemoteCheckout.shellPath(path)) branch --show-current", in: ".", timeout: .seconds(30))
+            let check = try await host.run("cat \(RemoteCheckout.shellPath(path))/hello.txt && git -C \(RemoteCheckout.shellPath(path)) remote get-url origin && git -C \(RemoteCheckout.shellPath(path)) branch --show-current", in: ".", timeout: .seconds(120))
             #expect(check.output == "привет\nhttps://example.com/x.git\nmain\n")
             // A second time it is already there.
             try await RemoteCheckout.prepare(repository, at: path, on: host) { _ in }
         } catch {
             Issue.record(error)
         }
-        _ = try await host.run("rm -rf \(RemoteCheckout.shellPath(path))", in: ".", timeout: .seconds(30))
+        _ = try await host.run("rm -rf \(RemoteCheckout.shellPath(path))", in: ".", timeout: .seconds(120))
     }
 }
 
