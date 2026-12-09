@@ -567,7 +567,8 @@ private struct AgentAndModelMenu: View {
         guard isExternal else { return session.policy(session.agent).model }
         let options = session.agentOptions
         let model = options.first { $0.category == "model" }?.currentName
-        let thinking = options.first { $0.category == "thought_level" }?.currentName
+        // Claude Code's own default effort goes unsaid; its default model is named so.
+        let thinking = options.first { $0.category == "thought_level" && $0.currentValue != ClaudeCodeSession.defaultChoice }?.currentName
         return [model, thinking].compactMap { $0 }.joined(separator: " · ")
     }
 

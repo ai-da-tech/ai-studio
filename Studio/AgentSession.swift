@@ -428,6 +428,19 @@ final class AgentSession {
     /// Sets one of the external agent's options for this session and the next ones.
     func setAgentOption(_ id: String, to value: String) {
         UserDefaults.standard.set(value, forKey: Self.optionKey(agent: agent.id, option: id))
+        if let claude = external as? ClaudeCodeSession {
+            // `claude -p` takes its model and effort when it starts: the next turn starts it again, resuming this one.
+            if let index = agentOptions.firstIndex(where: { $0.id == id }) { agentOptions[index].currentValue = value }
+            let options = agentOptions
+            Task {
+                let id = await claude.sessionID
+                guard !self.isRunning, self.external === claude else { return }
+                self.closeExternal()
+                self.claudeResume = id
+                self.agentOptions = options
+            }
+            return
+        }
         guard let session = external as? ExternalAgentSession else { return }
         Task {
             do {
@@ -512,7 +525,34 @@ final class AgentSession {
         if agent == .claude, place.host is SandboxHost, await DockerSandboxes.hasClaudeToken() {
             token = DockerSandboxes.claudeTokenPlaceholder
         }
-        return try agent.session(on: place.host, in: place.folder, freely: place.freely, claudeToken: token)
+        var model: String?, effort: String?
+        if agent == .claude {
+            // `claude -p` lists nothing itself: its model and effort are offered as an ACP agent's would be.
+            model = UserDefaults.standard.string(forKey: Self.optionKey(agent: self.agent.id, option: ClaudeCodeSession.modelOption))
+            effort = UserDefaults.standard.string(forKey: Self.optionKey(agent: self.agent.id, option: ClaudeCodeSession.effortOption))
+            agentOptions = Self.claudeOptions(model: model, effort: effort)
+        }
+        let resume = claudeResume
+        claudeResume = nil
+        return try agent.session(on: place.host, in: place.folder, freely: place.freely, claudeToken: token,
+                                 model: model, effort: effort, resume: resume)
+    }
+
+    /// The `claude -p` session to continue: one closed to start again with another model or effort.
+    private var claudeResume: String?
+
+    /// Claude Code's choices, named in the user's language.
+    private static func claudeOptions(model: String?, effort: String?) -> [AgentConfigOption] {
+        ClaudeCodeSession.options(model: model, effort: effort).map { option in
+            AgentConfigOption(
+                id: option.id,
+                name: option.id == ClaudeCodeSession.modelOption ? String(localized: "Model") : String(localized: "Effort"),
+                category: option.category, currentValue: option.currentValue,
+                choices: option.choices.map { choice in
+                    choice.value == ClaudeCodeSession.defaultChoice
+                        ? AgentConfigOption.Choice(value: choice.value, name: String(localized: "Claude’s Default")) : choice
+                })
+        }
     }
 
     /// Copilot, OpenCode, Kiro or Cursor from its sbx kit, over its own ACP mode: in its sandbox it acts freely,

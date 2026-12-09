@@ -22,10 +22,47 @@ public actor ClaudeCodeSession: CodingAgentSession {
     public private(set) var sessionID: String?
     public private(set) var model: String?
 
-    /// The command line. `bypassPermissions` lets Claude act without asking, which only a sandbox allows.
-    public static func command(skipPermissions: Bool) -> String {
-        "claude -p --input-format stream-json --output-format stream-json --verbose"
-            + (skipPermissions ? " --permission-mode bypassPermissions" : "")
+    /// The command line. `bypassPermissions` lets Claude act without asking, which only a sandbox allows; `model`
+    /// and `effort` are values of `options`' choices (`default` or nil leaves Claude's own); `resume` continues an
+    /// earlier session, so a session started again with another model remembers what was said.
+    public static func command(skipPermissions: Bool, model: String? = nil, effort: String? = nil, resume: String? = nil) -> String {
+        var command = "claude -p --input-format stream-json --output-format stream-json --verbose"
+        if skipPermissions { command += " --permission-mode bypassPermissions" }
+        if let model = known(model, in: models) { command += " --model " + model }
+        if let effort = known(effort, in: efforts) { command += " --effort " + effort }
+        if let resume, !resume.isEmpty, resume.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) {
+            command += " --resume " + resume
+        }
+        return command
+    }
+
+    /// Claude Code's model aliases, each the newest of its family.
+    static let models: [AgentConfigOption.Choice] = [
+        .init(value: defaultChoice, name: "Default"), .init(value: "fable", name: "Fable"), .init(value: "opus", name: "Opus"),
+        .init(value: "sonnet", name: "Sonnet"), .init(value: "haiku", name: "Haiku"),
+    ]
+    /// Its effort levels; which a model takes is the model's business, a higher one runs at the highest it has.
+    static let efforts: [AgentConfigOption.Choice] = [
+        .init(value: defaultChoice, name: "Default"), .init(value: "low", name: "Low"), .init(value: "medium", name: "Medium"),
+        .init(value: "high", name: "High"), .init(value: "xhigh", name: "Extra High"), .init(value: "max", name: "Max"),
+    ]
+    public static let defaultChoice = "default"
+    public static let modelOption = "model"
+    public static let effortOption = "effort"
+
+    /// What the user may choose for `claude -p`, as an ACP agent would list it: set when the session starts.
+    public static func options(model: String?, effort: String?) -> [AgentConfigOption] {
+        [
+            AgentConfigOption(id: modelOption, name: "Model", category: "model",
+                              currentValue: known(model, in: models) ?? defaultChoice, choices: models),
+            AgentConfigOption(id: effortOption, name: "Effort", category: "thought_level",
+                              currentValue: known(effort, in: efforts) ?? defaultChoice, choices: efforts),
+        ]
+    }
+
+    private static func known(_ value: String?, in choices: [AgentConfigOption.Choice]) -> String? {
+        guard let value, value != defaultChoice, choices.contains(where: { $0.value == value }) else { return nil }
+        return value
     }
 
     public init(launch: ProcessLaunch) throws {

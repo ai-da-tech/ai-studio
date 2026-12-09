@@ -39151,6 +39151,16 @@
           }
         }
       }
+    },
+    "Claude’s Default": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию у Claude"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

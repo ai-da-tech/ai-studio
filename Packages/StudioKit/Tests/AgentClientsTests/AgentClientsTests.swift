@@ -184,6 +184,13 @@ import Testing
         #expect(ClaudeCodeSession.title("Edit", .object(["file_path": .string("/a/b/main.go")])) == "Edit main.go")
         #expect(ClaudeCodeSession.title("TodoWrite", .object([:])) == "TodoWrite")
         #expect(ClaudeCodeSession.command(skipPermissions: true).hasSuffix("--permission-mode bypassPermissions"))
+        let chosen = ClaudeCodeSession.command(skipPermissions: false, model: "opus", effort: "xhigh", resume: "4f1c-9a")
+        #expect(chosen.hasSuffix(" --model opus --effort xhigh --resume 4f1c-9a"))
+        // Claude's defaults, unknown values and a resume id a shell would read add nothing.
+        #expect(ClaudeCodeSession.command(skipPermissions: false, model: "default", effort: "turbo", resume: "x; rm -rf ~")
+            == ClaudeCodeSession.command(skipPermissions: false))
+        let options = ClaudeCodeSession.options(model: "sonnet", effort: nil)
+        #expect(options.map(\.currentValue) == ["sonnet", ClaudeCodeSession.defaultChoice])
     }
 }
 
