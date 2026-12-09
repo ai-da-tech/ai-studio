@@ -39541,6 +39541,316 @@
           }
         }
       }
+    },
+    "not started": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не запущен"
+          }
+        }
+      }
+    },
+    "started and running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "запущен и работает"
+          }
+        }
+      }
+    },
+    "not started, failed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не запущен, сбой"
+          }
+        }
+      }
+    },
+    "Fail Over": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключить"
+          }
+        }
+      }
+    },
+    "This replica becomes the group's primary and the primary a secondary, without losing data: it is synchronized. Connections to the old primary's databases are dropped; a listener moves with the group.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта реплика становится основной в группе, а основная — вторичной, без потери данных: реплика синхронизирована. Подключения к базам старой основной разрываются; прослушиватель переезжает вместе с группой."
+          }
+        }
+      }
+    },
+    "Fail %@ over to this replica?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключить %@ на эту реплику?"
+          }
+        }
+      }
+    },
+    "Secondary": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вторичная"
+          }
+        }
+      }
+    },
+    "Primary and Secondary": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Основная и вторичная"
+          }
+        }
+      }
+    },
+    "Always On": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always On"
+          }
+        }
+      }
+    },
+    "Availability groups are off on this instance. They are turned on in SQL Server Configuration Manager, or on Linux with mssql-conf set hadr.hadrenabled 1, and a restart.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Группы доступности на этом экземпляре выключены. Они включаются в SQL Server Configuration Manager, на Linux — командой mssql-conf set hadr.hadrenabled 1, и перезапуском."
+          }
+        }
+      }
+    },
+    "Always On is on, and this instance is a replica of no availability group.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always On включён, но этот экземпляр не реплика ни одной группы доступности."
+          }
+        }
+      }
+    },
+    "primary %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "основная %@"
+          }
+        }
+      }
+    },
+    "Failover": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключение"
+          }
+        }
+      }
+    },
+    "Readable": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтение"
+          }
+        }
+      }
+    },
+    "this one": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "эта"
+          }
+        }
+      }
+    },
+    "Make Asynchronous": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделать асинхронной"
+          }
+        }
+      }
+    },
+    "Make Synchronous": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделать синхронной"
+          }
+        }
+      }
+    },
+    "Asynchronous: commits don't wait for it, and it fails over by hand only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Асинхронная: фиксации её не ждут, а переключение на неё — только вручную"
+          }
+        }
+      }
+    },
+    "Synchronous: commits wait until it has hardened the log": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронная: фиксации ждут, пока она запишет журнал"
+          }
+        }
+      }
+    },
+    "Fail Over to This Replica…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключить на эту реплику…"
+          }
+        }
+      }
+    },
+    "A planned failover, without data loss.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Плановое переключение, без потери данных."
+          }
+        }
+      }
+    },
+    "A planned failover needs this replica synchronous and its databases synchronized.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для планового переключения реплика должна быть синхронной, а её базы — синхронизированы."
+          }
+        }
+      }
+    },
+    "Send queue": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очередь отправки"
+          }
+        }
+      }
+    },
+    "Redo queue": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очередь повтора"
+          }
+        }
+      }
+    },
+    "suspended": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "приостановлена"
+          }
+        }
+      }
+    },
+    "Resume": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжить"
+          }
+        }
+      }
+    },
+    "Send (or receive) its log again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снова отправлять (или принимать) её журнал"
+          }
+        }
+      }
+    },
+    "Stop sending (or receiving) its log; the primary's log grows until it resumes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перестать отправлять (или принимать) её журнал; журнал основной растёт, пока передача не продолжится"
+          }
+        }
+      }
+    },
+    "healthy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в порядке"
+          }
+        }
+      }
+    },
+    "partly healthy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "частично в порядке"
+          }
+        }
+      }
+    },
+    "not healthy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не в порядке"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

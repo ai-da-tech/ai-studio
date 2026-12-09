@@ -1,12 +1,13 @@
 import Foundation
 
 // Replication of PostgreSQL and MySQL/MariaDB: a primary's standbys and slots, a standby's receiver and replay, logical
-// publications and subscriptions; a MySQL source's replicas and binary logs, a replica's channels and their threads.
+// publications and subscriptions; a MySQL source's replicas and binary logs, a replica's channels and their threads;
+// SQL Server's Always On availability groups, their replicas and databases.
 // Read into one shape, changed with each engine's own statements.
 
 /// What a server says of its replication.
 public struct SQLReplication: Sendable, Equatable {
-    public enum Engine: Sendable, Equatable { case postgres, mysql, mariadb }
+    public enum Engine: Sendable, Equatable { case postgres, mysql, mariadb, sqlserver }
 
     public var engine: Engine = .postgres
     /// PostgreSQL: in recovery, so a standby.
@@ -32,7 +33,58 @@ public struct SQLReplication: Sendable, Equatable {
     /// Nil where the server has no super_read_only (MariaDB).
     public var superReadOnly: Bool?
 
+    // SQL Server
+    /// Always On is turned on for the instance (SERVERPROPERTY('IsHadrEnabled')).
+    public var hadrEnabled = false
+    public var groups: [AvailabilityGroup] = []
+
     public init() {}
+
+    /// An Always On availability group this instance is a replica of.
+    public struct AvailabilityGroup: Sendable, Equatable, Identifiable {
+        public var name: String
+        public var primary: String
+        public var health: String
+        public var replicas: [AvailabilityReplica] = []
+        public var databases: [AvailabilityDatabase] = []
+        public var id: String { name }
+        /// This instance's replica.
+        public var local: AvailabilityReplica? { replicas.first(where: \.isLocal) }
+    }
+
+    public struct AvailabilityReplica: Sendable, Equatable, Identifiable {
+        public var server: String
+        /// PRIMARY, SECONDARY, RESOLVING; empty where this instance doesn't know.
+        public var role: String
+        /// SYNCHRONOUS_COMMIT, ASYNCHRONOUS_COMMIT, CONFIGURATION_ONLY.
+        public var mode: String
+        /// AUTOMATIC, MANUAL, EXTERNAL.
+        public var failover: String
+        public var connected: String
+        public var health: String
+        public var readable: String
+        public var seeding: String
+        public var isLocal: Bool
+        public var id: String { server }
+        public var synchronous: Bool { mode == "SYNCHRONOUS_COMMIT" }
+    }
+
+    public struct AvailabilityDatabase: Sendable, Equatable, Identifiable {
+        public var name: String
+        public var server: String
+        /// SYNCHRONIZED, SYNCHRONIZING, NOT SYNCHRONIZING, REVERTING, INITIALIZING.
+        public var state: String
+        public var health: String
+        public var suspended: Bool
+        public var suspendReason: String
+        /// KB of log not yet sent to the secondary, and received there but not yet redone.
+        public var sendQueueKB: Double?
+        public var redoQueueKB: Double?
+        public var lagSeconds: Double?
+        public var lastCommit: String
+        public var isLocal: Bool
+        public var id: String { name + "@" + server }
+    }
 
     public struct Setting: Sendable, Equatable, Identifiable {
         public var name: String
@@ -160,7 +212,14 @@ public struct SQLReplicationStatements: Sendable {
 
     public init(_ engine: SQLReplication.Engine) { self.engine = engine }
 
-    private var access: SQLAccessStatements { SQLAccessStatements(engine == .postgres ? .postgres : engine == .mariadb ? .mariadb : .mysql) }
+    private var access: SQLAccessStatements {
+        switch engine {
+        case .postgres: SQLAccessStatements(.postgres)
+        case .mariadb: SQLAccessStatements(.mariadb)
+        case .mysql: SQLAccessStatements(.mysql)
+        case .sqlserver: SQLAccessStatements(.sqlserver)
+        }
+    }
     private func literal(_ text: String) -> String { access.literal(text) }
 
     // MARK: PostgreSQL
@@ -229,6 +288,23 @@ public struct SQLReplicationStatements: Sendable {
 
     /// Removes the binary logs before `file`.
     public func purge(before file: String) -> String { "PURGE BINARY LOGS TO \(literal(file))" }
+
+    // MARK: SQL Server
+
+    /// A planned manual failover, without data loss: run on the synchronized secondary that becomes the primary.
+    public func failover(_ group: String) -> String { "ALTER AVAILABILITY GROUP \(access.identifier(group)) FAILOVER" }
+
+    /// A replica's commit mode, set on the primary; an asynchronous one fails over by hand only, so that comes first.
+    public func availabilityMode(_ group: String, replica server: String, synchronous: Bool) -> [String] {
+        let modify = "ALTER AVAILABILITY GROUP \(access.identifier(group)) MODIFY REPLICA ON \(literal(server)) WITH "
+        if synchronous { return [modify + "(AVAILABILITY_MODE = SYNCHRONOUS_COMMIT)"] }
+        return [modify + "(FAILOVER_MODE = MANUAL)", modify + "(AVAILABILITY_MODE = ASYNCHRONOUS_COMMIT)"]
+    }
+
+    /// Stops or starts sending a database's log to (on a secondary, receiving it from) the other replicas.
+    public func dataMovement(_ database: String, suspend: Bool) -> String {
+        "ALTER DATABASE \(access.identifier(database)) SET HADR \(suspend ? "SUSPEND" : "RESUME")"
+    }
 }
 
 extension SQLSession {
@@ -237,7 +313,8 @@ extension SQLSession {
         case .postgres: return SQLReplicationStatements(.postgres)
         case .mysql: return SQLReplicationStatements(.mysql)
         case .mariadb: return SQLReplicationStatements(.mariadb)
-        case .clickhouse, .sqlserver: throw SQLFailure("Replication is read for PostgreSQL, MySQL and MariaDB.")
+        case .sqlserver: return SQLReplicationStatements(.sqlserver)
+        case .clickhouse: throw SQLFailure("Replication is read for PostgreSQL, MySQL, MariaDB and SQL Server.")
         }
     }
 
@@ -246,7 +323,81 @@ extension SQLSession {
         case .postgres: try await postgresReplication()
         case .mysql: try await mysqlReplication(mariadb: false)
         case .mariadb: try await mysqlReplication(mariadb: true)
+        case .sqlserver: try await sqlServerReplication()
         }
+    }
+
+    // MARK: SQL Server
+
+    /// Always On as this instance sees it: on a primary every replica and database, on a secondary its own and the group's.
+    private func sqlServerReplication() async throws -> SQLReplication {
+        var replication = SQLReplication()
+        replication.engine = .sqlserver
+        let head = SQLRows(try await query("""
+            SELECT CAST(SERVERPROPERTY('IsHadrEnabled') AS int) AS hadr, CAST(SERVERPROPERTY('HadrManagerStatus') AS int) AS manager,
+                   @@SERVERNAME AS server, CAST(SERVERPROPERTY('Edition') AS nvarchar(128)) AS edition,
+                   CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)) AS version
+            """, maxRows: 1)).first
+        replication.hadrEnabled = head["hadr"] == "1"
+        let manager = switch head["manager"] {
+        case "0": String(localized: "not started")
+        case "1": String(localized: "started and running")
+        case "2": String(localized: "not started, failed")
+        default: "—"
+        }
+        replication.settings = [
+            .init(name: "@@SERVERNAME", value: head["server"] ?? ""),
+            .init(name: "Edition", value: head["edition"] ?? ""),
+            .init(name: "ProductVersion", value: head["version"] ?? ""),
+            .init(name: "IsHadrEnabled", value: head["hadr"] ?? ""),
+        ]
+        // With Always On off the manager reads "not started, failed", which says nothing more.
+        guard replication.hadrEnabled else { return replication }
+        replication.settings.append(.init(name: "HadrManagerStatus", value: manager))
+        let groups = SQLRows(try await query("""
+            SELECT ag.name AS ag, COALESCE(gs.primary_replica, '') AS primaryreplica, COALESCE(gs.synchronization_health_desc, '') AS health
+            FROM sys.availability_groups ag LEFT JOIN sys.dm_hadr_availability_group_states gs ON gs.group_id = ag.group_id
+            ORDER BY ag.name
+            """, maxRows: 1000))
+        let replicas = SQLRows(try await query("""
+            SELECT ag.name AS ag, ar.replica_server_name AS server, COALESCE(ars.role_desc, '') AS role,
+                   ar.availability_mode_desc AS mode, ar.failover_mode_desc AS failover,
+                   COALESCE(ars.connected_state_desc, '') AS connected, COALESCE(ars.synchronization_health_desc, '') AS health,
+                   ar.secondary_role_allow_connections_desc AS readable, ar.seeding_mode_desc AS seeding,
+                   CAST(COALESCE(ars.is_local, 0) AS int) AS islocal
+            FROM sys.availability_groups ag JOIN sys.availability_replicas ar ON ar.group_id = ag.group_id
+            LEFT JOIN sys.dm_hadr_availability_replica_states ars ON ars.replica_id = ar.replica_id
+            ORDER BY ag.name, ar.replica_server_name
+            """, maxRows: 5000))
+        let databases = SQLRows(try await query("""
+            SELECT ag.name AS ag, adc.database_name AS db, ar.replica_server_name AS server,
+                   drs.synchronization_state_desc AS state, drs.synchronization_health_desc AS health,
+                   CAST(drs.is_suspended AS int) AS suspended, COALESCE(drs.suspend_reason_desc, '') AS reason,
+                   drs.log_send_queue_size AS sendqueue, drs.redo_queue_size AS redoqueue, drs.secondary_lag_seconds AS lag,
+                   COALESCE(CONVERT(varchar(19), drs.last_commit_time, 120), '') AS lastcommit, CAST(drs.is_local AS int) AS islocal
+            FROM sys.dm_hadr_database_replica_states drs
+            JOIN sys.availability_replicas ar ON ar.replica_id = drs.replica_id
+            JOIN sys.availability_groups ag ON ag.group_id = drs.group_id
+            JOIN sys.availability_databases_cluster adc ON adc.group_database_id = drs.group_database_id AND adc.group_id = drs.group_id
+            ORDER BY ag.name, adc.database_name, ar.replica_server_name
+            """, maxRows: 20_000))
+        replication.groups = groups.rows.compactMap { row in
+            guard let name = row["ag"] else { return nil }
+            var group = SQLReplication.AvailabilityGroup(name: name, primary: row["primaryreplica"] ?? "", health: row["health"] ?? "")
+            group.replicas = replicas.rows.filter { $0["ag"] == name }.map { row in
+                SQLReplication.AvailabilityReplica(server: row["server"] ?? "", role: row["role"] ?? "", mode: row["mode"] ?? "",
+                                                   failover: row["failover"] ?? "", connected: row["connected"] ?? "", health: row["health"] ?? "",
+                                                   readable: row["readable"] ?? "", seeding: row["seeding"] ?? "", isLocal: row["islocal"] == "1")
+            }
+            group.databases = databases.rows.filter { $0["ag"] == name }.map { row in
+                SQLReplication.AvailabilityDatabase(name: row["db"] ?? "", server: row["server"] ?? "", state: row["state"] ?? "",
+                                                    health: row["health"] ?? "", suspended: row["suspended"] == "1", suspendReason: row["reason"] ?? "",
+                                                    sendQueueKB: row.number("sendqueue"), redoQueueKB: row.number("redoqueue"),
+                                                    lagSeconds: row.number("lag"), lastCommit: row["lastcommit"] ?? "", isLocal: row["islocal"] == "1")
+            }
+            return group
+        }
+        return replication
     }
 
     /// The rows of the first statement the server takes: the newer names first, the older after.

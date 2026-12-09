@@ -62,9 +62,11 @@ struct SQLReplicationPage: View {
         case dropSlot(String)
         case forget(SQLReplication.Channel)
         case purge(String)
+        case failover(String)
 
         var id: String {
             switch self {
+            case .failover(let group): "failover " + group
             case .promote: "promote"
             case .dropSlot(let name): "dropSlot " + name
             case .forget(let channel): "forget " + channel.name
@@ -92,6 +94,8 @@ struct SQLReplicationPage: View {
                     VStack(alignment: .leading, spacing: 22) {
                         if replication.engine == .postgres {
                             postgres(replication, statements)
+                        } else if replication.engine == .sqlserver {
+                            sqlServer(replication, statements)
                         } else {
                             mysql(replication, statements)
                         }
@@ -137,6 +141,8 @@ struct SQLReplicationPage: View {
                     }
                 case .purge(let file):
                     Button("Purge", role: .destructive) { state.change(session, [statements.purge(before: file)]) }
+                case .failover(let group):
+                    Button("Fail Over") { state.change(session, [statements.failover(group)]) }
                 }
             }
         } message: { what in
@@ -149,6 +155,8 @@ struct SQLReplicationPage: View {
                 Text("Replication stops and its settings and relay logs are removed; following again needs the source set anew.")
             case .purge:
                 Text("The binary logs before it are deleted. A replica still reading them can't catch up, and point-in-time recovery from them is gone.")
+            case .failover:
+                Text("This replica becomes the group's primary and the primary a secondary, without losing data: it is synchronized. Connections to the old primary's databases are dropped; a listener moves with the group.")
             }
         }
         .sheet(item: $sheet) { kind in
@@ -165,6 +173,7 @@ struct SQLReplicationPage: View {
         case .forget(let channel)?: channel.name.isEmpty ? String(localized: "Forget the source \(channel.source)?")
                                                          : String(localized: "Forget the channel \(channel.name)?")
         case .purge(let file)?: String(localized: "Purge the binary logs before \(file)?")
+        case .failover(let group)?: String(localized: "Fail \(group) over to this replica?")
         case nil: ""
         }
     }
@@ -207,6 +216,12 @@ struct SQLReplicationPage: View {
         switch replication.engine {
         case .postgres:
             return replication.isStandby ? String(localized: "Standby") : String(localized: "Primary")
+        case .sqlserver:
+            let roles = Set(replication.groups.compactMap { $0.local?.role })
+            if !replication.hadrEnabled || roles.isEmpty { return String(localized: "Standalone") }
+            if roles == ["PRIMARY"] { return String(localized: "Primary") }
+            if roles == ["SECONDARY"] { return String(localized: "Secondary") }
+            return String(localized: "Primary and Secondary")
         default:
             let follows = !replication.channels.isEmpty
             let serves = !replication.replicas.isEmpty
@@ -553,6 +568,135 @@ struct SQLReplicationPage: View {
                     Text("The last 12 of \(replication.binaryLogs.count).").font(.caption).foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+
+    // MARK: SQL Server
+
+    @ViewBuilder private func sqlServer(_ replication: SQLReplication, _ statements: SQLReplicationStatements) -> some View {
+        if !replication.hadrEnabled {
+            section("Always On") {
+                Text("Availability groups are off on this instance. They are turned on in SQL Server Configuration Manager, or on Linux with mssql-conf set hadr.hadrenabled 1, and a restart.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else if replication.groups.isEmpty {
+            section("Always On") {
+                Text("Always On is on, and this instance is a replica of no availability group.").foregroundStyle(.secondary)
+            }
+        }
+        ForEach(replication.groups) { group in
+            availabilityGroup(group, statements)
+        }
+    }
+
+    private func availabilityGroup(_ group: SQLReplication.AvailabilityGroup, _ statements: SQLReplicationStatements) -> some View {
+        let local = group.local
+        let primaryHere = local?.role == "PRIMARY"
+        return section(LocalizedStringKey(group.name), detail: [group.primary.isEmpty ? nil : String(localized: "primary \(group.primary)"),
+                                                               group.health.isEmpty ? nil : health(group.health)].compactMap { $0 }.joined(separator: " · ")) {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 5) {
+                GridRow {
+                    header("Replica"); header("Role"); header("Commit"); header("Failover"); header("Connected"); header("Health"); header("Readable"); Color.clear.frame(width: 1, height: 1)
+                }
+                ForEach(group.replicas) { replica in
+                    GridRow {
+                        HStack(spacing: 4) {
+                            Text(verbatim: replica.server).fontWeight(replica.isLocal ? .semibold : .regular)
+                            if replica.isLocal { Text("this one").font(.caption2).foregroundStyle(.secondary) }
+                        }
+                        Text(verbatim: words(replica.role))
+                        Text(verbatim: words(replica.mode.replacingOccurrences(of: "_COMMIT", with: "")))
+                        Text(verbatim: words(replica.failover))
+                        Text(verbatim: words(replica.connected)).foregroundStyle(replica.connected == "DISCONNECTED" ? StudioColor.failure : .primary)
+                        Text(verbatim: health(replica.health)).foregroundStyle(tone(replica.health))
+                        Text(verbatim: words(replica.readable))
+                        if writes, primaryHere, replica.mode != "CONFIGURATION_ONLY" {
+                            Menu {
+                                Button(replica.synchronous ? "Make Asynchronous" : "Make Synchronous") {
+                                    state.change(session, statements.availabilityMode(group.name, replica: replica.server, synchronous: !replica.synchronous))
+                                }
+                            } label: {
+                                Image(systemName: "ellipsis.circle")
+                            }
+                            .menuStyle(.button)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .help(replica.synchronous ? "Asynchronous: commits don't wait for it, and it fails over by hand only"
+                                                      : "Synchronous: commits wait until it has hardened the log")
+                        } else {
+                            Color.clear.frame(width: 1, height: 1)
+                        }
+                    }
+                }
+            }
+            if writes, let local, local.role == "SECONDARY" {
+                let synchronized = group.databases.filter(\.isLocal).allSatisfy { $0.state == "SYNCHRONIZED" }
+                HStack(spacing: 8) {
+                    Button("Fail Over to This Replica…") { confirm = .failover(group.name) }
+                        .disabled(!local.synchronous || !synchronized)
+                    Text(local.synchronous && synchronized ? "A planned failover, without data loss."
+                                                           : "A planned failover needs this replica synchronous and its databases synchronized.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .controlSize(.small)
+            }
+            if !group.databases.isEmpty {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 5) {
+                    GridRow {
+                        header("Database"); header("Replica"); header("State"); header("Health"); header("Send queue"); header("Redo queue"); header("Lag"); Color.clear.frame(width: 1, height: 1)
+                    }
+                    ForEach(group.databases) { database in
+                        GridRow {
+                            Text(verbatim: database.name)
+                            Text(verbatim: database.server).foregroundStyle(.secondary)
+                            HStack(spacing: 4) {
+                                Text(verbatim: words(database.state))
+                                if database.suspended {
+                                    Text("suspended").font(.caption).foregroundStyle(StudioColor.waiting)
+                                        .help(Text(verbatim: words(database.suspendReason)))
+                                }
+                            }
+                            Text(verbatim: health(database.health)).foregroundStyle(tone(database.health))
+                            mono(database.sendQueueKB.map { ByteCountFormatter.string(fromByteCount: Int64($0 * 1024), countStyle: .binary) } ?? "—")
+                            mono(database.redoQueueKB.map { ByteCountFormatter.string(fromByteCount: Int64($0 * 1024), countStyle: .binary) } ?? "—")
+                            mono(database.lagSeconds.map { Duration.seconds($0).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow)) } ?? "—")
+                            if writes, database.isLocal {
+                                Button(database.suspended ? "Resume" : "Suspend") {
+                                    state.change(session, [statements.dataMovement(database.name, suspend: !database.suspended)])
+                                }
+                                .controlSize(.small)
+                                .help(database.suspended ? "Send (or receive) its log again" : "Stop sending (or receiving) its log; the primary's log grows until it resumes")
+                            } else {
+                                Color.clear.frame(width: 1, height: 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// SQL Server's upper-case descriptions in words: SYNCHRONOUS_COMMIT, "synchronous commit".
+    private func words(_ text: String) -> String {
+        text.isEmpty ? "—" : text.replacingOccurrences(of: "_", with: " ").lowercased()
+    }
+
+    private func health(_ text: String) -> String {
+        switch text {
+        case "HEALTHY": String(localized: "healthy")
+        case "PARTIALLY_HEALTHY": String(localized: "partly healthy")
+        case "NOT_HEALTHY": String(localized: "not healthy")
+        default: words(text)
+        }
+    }
+
+    private func tone(_ health: String) -> Color {
+        switch health {
+        case "HEALTHY": StudioColor.success
+        case "PARTIALLY_HEALTHY": StudioColor.waiting
+        case "NOT_HEALTHY": StudioColor.failure
+        default: .secondary
         }
     }
 

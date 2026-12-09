@@ -24,12 +24,34 @@ import Testing
         #expect(mariadb.changeSource(host: "db1", port: 3306, user: "repl", password: "x", autoPosition: true)
                 == "CHANGE MASTER TO MASTER_HOST = 'db1', MASTER_PORT = 3306, MASTER_USER = 'repl', MASTER_PASSWORD = 'x', MASTER_USE_GTID = slave_pos")
         #expect(mariadb.forget(channel: "eu") == "RESET REPLICA 'eu' ALL")
+
+        let sqlserver = SQLReplicationStatements(.sqlserver)
+        #expect(sqlserver.failover("ag]1") == "ALTER AVAILABILITY GROUP [ag]]1] FAILOVER")
+        #expect(sqlserver.availabilityMode("ag1", replica: "sql-2", synchronous: true)
+                == ["ALTER AVAILABILITY GROUP [ag1] MODIFY REPLICA ON N'sql-2' WITH (AVAILABILITY_MODE = SYNCHRONOUS_COMMIT)"])
+        // An asynchronous replica fails over by hand only: that is set first.
+        #expect(sqlserver.availabilityMode("ag1", replica: "sql-2", synchronous: false)
+                == ["ALTER AVAILABILITY GROUP [ag1] MODIFY REPLICA ON N'sql-2' WITH (FAILOVER_MODE = MANUAL)",
+                    "ALTER AVAILABILITY GROUP [ag1] MODIFY REPLICA ON N'sql-2' WITH (AVAILABILITY_MODE = ASYNCHRONOUS_COMMIT)"])
+        #expect(sqlserver.dataMovement("shop", suspend: true) == "ALTER DATABASE [shop] SET HADR SUSPEND")
     }
+}
+
+/// SQL Server's Always On read on the test server (scripts/test-databases), where it is off: `STUDIO_REPLICATION_LIVE=mssql`.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_REPLICATION_LIVE"] == "mssql"))
+func alwaysOnIsReadWhereItIsOff() async throws {
+    let session = SQLSession()
+    try await session.connect(SQLConnection(engine: .mssql, host: "127.0.0.1", port: 11433, database: "shop", user: "sa", password: "Studio-Pass-1"))
+    let replication = try await session.replication()
+    #expect(replication.engine == .sqlserver)
+    #expect(!replication.hadrEnabled && replication.groups.isEmpty)
+    #expect(replication.setting("@@SERVERNAME")?.isEmpty == false)
+    await session.close()
 }
 
 /// Replication read and changed on the test pairs (scripts/test-databases: pg-primary/pg-standby, mysql-source/mysql-replica):
 /// `STUDIO_REPLICATION_LIVE=1`. Nothing is promoted or forgotten; what is stopped or paused is started again.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_REPLICATION_LIVE"] != nil))
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_REPLICATION_LIVE"] == "1"))
 func replicationIsReadAndSteered() async throws {
     func connect(_ engine: SQLConnection.Engine, _ port: Int) async throws -> SQLSession {
         let session = SQLSession()
