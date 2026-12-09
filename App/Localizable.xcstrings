@@ -28961,6 +28961,96 @@
           }
         }
       }
+    },
+    "Topology": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Топология"
+          }
+        }
+      }
+    },
+    "Nothing runs in %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В %@ ничего не запущено."
+          }
+        }
+      }
+    },
+    "%lld of %lld pods": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld из %lld подов"
+          }
+        }
+      }
+    },
+    "No namespace to draw.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет неймспейса для отрисовки."
+          }
+        }
+      }
+    },
+    "Open %@ in its list": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть %@ в его списке"
+          }
+        }
+      }
+    },
+    "Ingresses": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingress"
+          }
+        }
+      }
+    },
+    "Services": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервисы"
+          }
+        }
+      }
+    },
+    "ReplicaSets and Jobs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ReplicaSet и Job"
+          }
+        }
+      }
+    },
+    "Config and Storage": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конфигурация и хранилище"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
