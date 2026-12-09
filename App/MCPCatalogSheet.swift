@@ -1,6 +1,9 @@
+import AppKit
+import Kube
 import Store
 import StudioArt
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Adding an MCP server from AI Studio's catalog: pick the system, fill in what it asks for.
 struct MCPCatalogSheet: View {
@@ -11,6 +14,9 @@ struct MCPCatalogSheet: View {
     @State private var chosen = MCPCatalog.presets[0]
     @State private var values: [String: String] = [:]
     @State private var name = ""
+    @State private var importing = false
+    @State private var imported: String?
+    @State private var importProblem: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,6 +58,26 @@ struct MCPCatalogSheet: View {
                         }
                         if chosen.id == "kubernetes" {
                             MCPProgramStatus(setup: .kubernetes, purpose: "agents get its cluster tools")
+                        }
+                    }
+                    if chosen.id == "kubernetes" {
+                        Section {
+                            HStack {
+                                Button("From a File…") { importKubeconfig(fromFile: true) }
+                                Button("From the Clipboard") { importKubeconfig(fromFile: false) }
+                                Spacer()
+                                if importing { ProgressView().controlSize(.small) }
+                            }
+                            if let imported {
+                                Text(verbatim: imported).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                            }
+                            if let importProblem {
+                                Text(verbatim: importProblem).font(.callout).foregroundStyle(StudioColor.failure).textSelection(.enabled)
+                            }
+                        } header: {
+                            Text("Add Clusters to the Kubeconfig")
+                        } footer: {
+                            Text("Another kubeconfig’s clusters join \(kubeconfigTarget.path(percentEncoded: false)); a copy of it is kept first, and names it has already get a number.")
                         }
                     }
                     Section {
@@ -115,10 +141,64 @@ struct MCPCatalogSheet: View {
         return nil
     }
 
+    /// The kubeconfig the server will read: the one typed in, else ~/.kube/config.
+    private var kubeconfigTarget: URL {
+        let typed = (values["KUBECONFIG"] ?? "").split(separator: ":").first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+        return typed.isEmpty ? KubeConfigImport.defaultTarget : URL(filePath: (typed as NSString).expandingTildeInPath)
+    }
+
+    /// Another kubeconfig, from a file or the clipboard, merged into the server's; the contexts it adds join the
+    /// allowed ones when the field lists some.
+    private func importKubeconfig(fromFile: Bool) {
+        imported = nil
+        importProblem = nil
+        let text: String
+        if fromFile {
+            let panel = NSOpenPanel()
+            panel.title = String(localized: "Add Clusters from a Kubeconfig")
+            panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Downloads")
+            panel.showsHiddenFiles = true
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            guard let read = try? String(contentsOf: url, encoding: .utf8) else {
+                importProblem = String(localized: "The file couldn’t be read as text.")
+                return
+            }
+            text = read
+        } else {
+            guard let copied = NSPasteboard.general.string(forType: .string), !copied.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                importProblem = String(localized: "The clipboard holds no text.")
+                return
+            }
+            text = copied
+        }
+        importing = true
+        let target = kubeconfigTarget
+        Task {
+            defer { importing = false }
+            do {
+                let outcome = try await KubeConfigImport.merge(text, into: target)
+                let allowed = (values["KUBE_CONTEXTS_ALLOWED"] ?? "").split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
+                if !allowed.isEmpty {
+                    values["KUBE_CONTEXTS_ALLOWED"] = (allowed + outcome.added.filter { !allowed.contains($0) }).joined(separator: ", ")
+                }
+                var lines = [String(localized: "Added: \(outcome.added.joined(separator: ", ")).")]
+                for (old, new) in outcome.renamed.sorted(by: { $0.key < $1.key }) {
+                    lines.append(String(localized: "\(old) was there already; the new one is \(new)."))
+                }
+                if let backup = outcome.backup { lines.append(String(localized: "The old file is kept as \(backup.lastPathComponent).")) }
+                imported = lines.joined(separator: "\n")
+            } catch {
+                importProblem = error.localizedDescription
+            }
+        }
+    }
+
     private func choose(_ preset: MCPPreset) {
         chosen = preset
         values = prefill[preset.id] ?? [:]
         name = ""
+        imported = nil
+        importProblem = nil
     }
 }
 

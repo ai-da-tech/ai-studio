@@ -27041,6 +27041,136 @@
           }
         }
       }
+    },
+    "Columns that don't fit are left out, the least needed first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Колонки, которые не помещаются, скрываются — сначала наименее нужные."
+          }
+        }
+      }
+    },
+    "From a File…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из файла…"
+          }
+        }
+      }
+    },
+    "From the Clipboard": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из буфера обмена"
+          }
+        }
+      }
+    },
+    "Add Clusters to the Kubeconfig": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить кластеры в kubeconfig"
+          }
+        }
+      }
+    },
+    "Another kubeconfig’s clusters join %@; a copy of it is kept first, and names it has already get a number.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кластеры из другого kubeconfig добавляются в %@; сначала сохраняется его копия, а совпадающим именам добавляется номер."
+          }
+        }
+      }
+    },
+    "Add Clusters from a Kubeconfig": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить кластеры из kubeconfig"
+          }
+        }
+      }
+    },
+    "The file couldn’t be read as text.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл не читается как текст."
+          }
+        }
+      }
+    },
+    "The clipboard holds no text.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В буфере обмена нет текста."
+          }
+        }
+      }
+    },
+    "Added: %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавлено: %@."
+          }
+        }
+      }
+    },
+    "%@ was there already; the new one is %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ уже был; новый называется %@."
+          }
+        }
+      }
+    },
+    "The old file is kept as %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прежний файл сохранён как %@."
+          }
+        }
+      }
+    },
+    "There are no contexts in it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В нём нет контекстов."
+          }
+        }
+      }
+    },
+    "That isn't a kubeconfig.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это не kubeconfig."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

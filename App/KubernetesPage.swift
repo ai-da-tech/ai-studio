@@ -492,17 +492,33 @@ private struct KubeListPage: View {
     @Bindable var state: KubeListState
     let editProject: () -> Void
     let open: (KubeLink) -> Void
+    /// The columns the user turned off, by kind: "pods" → "node,qos".
+    @AppStorage("KubeHiddenColumns") private var hiddenStore = ""
+
+    private var hiddenColumns: [String: String] {
+        get { (try? JSONDecoder().decode([String: String].self, from: Data(hiddenStore.utf8))) ?? [:] }
+        nonmutating set { hiddenStore = (try? String(decoding: JSONEncoder().encode(newValue), as: UTF8.self)) ?? "" }
+    }
+
+    private var hidden: Set<String> {
+        Set((hiddenColumns[state.kind.id] ?? "").split(separator: ",").map(String.init))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            HSplitView {
+            // The page's own width divided: an HSplitView sized the table to all its columns and ran past the window.
+            RememberedSplit(storageKey: "KubeDetailsShare", minLeading: 320, minTrailing: 320, defaultFraction: 0.4,
+                            hidesTrailing: state.pickedRow == nil || cluster.client == nil) {
                 table
-                    .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } trailing: {
                 if let row = state.pickedRow, let client = cluster.client {
                     KubeObjectView(state: state, row: row, client: client, cluster: cluster, editProject: editProject, open: open)
-                        .frame(minWidth: 320, idealWidth: 480, maxWidth: 900, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    Color.clear
                 }
             }
         }
@@ -547,6 +563,24 @@ private struct KubeListPage: View {
             TextField("Search", text: $state.search, prompt: Text("Search"))
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 180)
+            Menu {
+                ForEach(state.columns.filter { $0.id != "name" }) { column in
+                    Toggle(LocalizedStringKey(column.title), isOn: Binding(get: { !hidden.contains(column.id) }, set: { shown in
+                        var ids = hidden
+                        if shown { ids.remove(column.id) } else { ids.insert(column.id) }
+                        hiddenColumns[state.kind.id] = ids.sorted().joined(separator: ",")
+                    }))
+                }
+                Divider()
+                Text("Columns that don't fit are left out, the least needed first.")
+            } label: {
+                Image(systemName: "tablecells")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Columns")
+            .accessibilityLabel("Columns")
             Group {
                 if let remaining = state.remaining, state.hasMore, state.search.isEmpty {
                     Text("\(state.rows.count) of \(state.rows.count + remaining)")
@@ -581,7 +615,9 @@ private struct KubeListPage: View {
             note("Nothing here.").frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 0) {
-                KubeTable(columns: state.columns.filter { !(cluster.namespace.isEmpty ? [] : ["namespace"]).contains($0.id) },
+                KubeTable(columns: state.columns.filter { column in
+                              !(cluster.namespace.isEmpty ? [] : ["namespace"]).contains(column.id) && !hidden.contains(column.id)
+                          },
                           all: state.columns, rows: state.shown, picked: $state.picked, order: $state.order, open: open) {
                     // The next page as the end comes into view, as a long list in Finder fills in.
                     guard state.hasMore, !state.isLoading, let client = cluster.client else { return }
@@ -606,6 +642,47 @@ private struct KubeTable: View {
     var reachedEnd: (() -> Void)?
 
     var body: some View {
+        GeometryReader { geometry in
+            table(Self.fitting(columns, width: geometry.size.width))
+        }
+    }
+
+    /// The columns that fit the width as the table lays them out (at their ideal widths), the most needed kept: a
+    /// column that doesn't fit is left out rather than the table running past the edge, and the rest keep their order.
+    static func fitting(_ columns: [KubeColumn], width: CGFloat) -> [KubeColumn] {
+        var room = width - 24
+        var kept: Set<String> = []
+        for column in columns.sorted(by: { rank($0) < rank($1) }) {
+            let need = self.width(column).ideal + 8
+            if kept.isEmpty || need <= room {
+                kept.insert(column.id)
+                room -= need
+            }
+        }
+        return columns.filter { kept.contains($0.id) }
+    }
+
+    /// How much a column is needed: the name and state first, where it runs and its labels last.
+    static func rank(_ column: KubeColumn) -> Int {
+        switch column.id {
+        case "name": 0
+        case "status", "ready": 1
+        case "containers", "pods": 2
+        case "restarts": 3
+        case "cpu": 4
+        case "memory": 5
+        case "age", "lastSeen": 6
+        case "type", "reason", "message", "keys", "schedule", "version", "roles": 7
+        case "namespace": 8
+        case "owner", "object": 10
+        case "node", "ip", "clusterIP", "external", "address", "ports": 11
+        case "qos": 13
+        case "labels", "selector", "nodeSelector", "conditions", "taints": 14
+        default: 9
+        }
+    }
+
+    private func table(_ columns: [KubeColumn]) -> some View {
         Table(rows, selection: $picked, sortOrder: $order) {
             TableColumnForEach(columns) { column in
                 let index = all.firstIndex(of: column) ?? 0
@@ -617,6 +694,8 @@ private struct KubeTable: View {
                 .width(min: Self.width(column).min, ideal: Self.width(column).ideal)
             }
         }
+        // A new set of columns is a new table, laid out afresh for the width.
+        .id(columns.map(\.id).joined(separator: ","))
     }
 
     static func width(_ column: KubeColumn) -> (min: CGFloat, ideal: CGFloat) {
