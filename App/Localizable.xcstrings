@@ -35481,6 +35481,966 @@
           }
         }
       }
+    },
+    "Who signs in, the roles and what each may do": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто входит, роли и что каждому разрешено"
+          }
+        }
+      }
+    },
+    "Attributes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Атрибуты"
+          }
+        }
+      }
+    },
+    "Granted On": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На что"
+          }
+        }
+      }
+    },
+    "May": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Может"
+          }
+        }
+      }
+    },
+    "built-in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "встроенная"
+          }
+        }
+      }
+    },
+    "AI Studio is signed in as this account.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio подключена под этой учётной записью."
+          }
+        }
+      }
+    },
+    "Can't sign in.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не может входить."
+          }
+        }
+      }
+    },
+    "Defined in the server's configuration (users.xml); it is changed there, not here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задан в конфигурации сервера (users.xml); меняется там, а не здесь."
+          }
+        }
+      }
+    },
+    "Nobody yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока никому."
+          }
+        }
+      }
+    },
+    "On this database's tables, schemas and itself; an owner's rights on what it owns aren't listed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На таблицы, схемы и саму эту базу; права владельца на своё здесь не перечислены."
+          }
+        }
+      }
+    },
+    "The server's own; it isn't changed here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Принадлежит серверу; здесь не меняется."
+          }
+        }
+      }
+    },
+    "From Host": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С хоста"
+          }
+        }
+      }
+    },
+    "All of them": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все"
+          }
+        }
+      }
+    },
+    "Locked: it can't sign in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заблокирован: не может входить"
+          }
+        }
+      }
+    },
+    "May grant them on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Может передавать их другим"
+          }
+        }
+      }
+    },
+    "A role gathers privileges; granting it to users gives them all at once. Its privileges are granted once it exists.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Роль собирает привилегии: выдав её пользователям, вы даёте им все сразу. Привилегии выдаются роли после создания."
+          }
+        }
+      }
+    },
+    "AI Studio signs in as this account: change its password in the project's database server too, or the next connection fails.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio входит под этой учётной записью: смените пароль и в сервере базы данных проекта, иначе следующее подключение не удастся."
+          }
+        }
+      }
+    },
+    "Create databases": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создавать базы данных"
+          }
+        }
+      }
+    },
+    "Create roles": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создавать роли"
+          }
+        }
+      }
+    },
+    "Do anything (superuser)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё (суперпользователь)"
+          }
+        }
+      }
+    },
+    "Revoke: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отозвать: %@"
+          }
+        }
+      }
+    },
+    "The project's database server is read-only, so this page changes nothing either.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер базы данных проекта только для чтения, поэтому и эта страница ничего не меняет."
+          }
+        }
+      }
+    },
+    "AI Studio is signed in as this account; once it's dropped the connection stops working.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio подключена под этой учётной записью; после удаления подключение перестанет работать."
+          }
+        }
+      }
+    },
+    "Choose the privileges.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите привилегии."
+          }
+        }
+      }
+    },
+    "Connection limit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лимит подключений"
+          }
+        }
+      }
+    },
+    "Default database": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "База по умолчанию"
+          }
+        }
+      }
+    },
+    "Default roles": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Роли по умолчанию"
+          }
+        }
+      }
+    },
+    "Defined in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Где задан"
+          }
+        }
+      }
+    },
+    "It can't be dropped while it owns something: give that to another role first (REASSIGN OWNED BY).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Её нельзя удалить, пока ей что-то принадлежит: сначала передайте это другой роли (REASSIGN OWNED BY)."
+          }
+        }
+      }
+    },
+    "Name what the privileges are on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите, на что выдаются привилегии."
+          }
+        }
+      }
+    },
+    "Nobody has it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Её ни у кого нет."
+          }
+        }
+      }
+    },
+    "Password lifetime": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Срок действия пароля"
+          }
+        }
+      }
+    },
+    "Password valid until": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароль действует до"
+          }
+        }
+      }
+    },
+    "SQL (access storage on disk)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SQL (хранилище доступа на диске)"
+          }
+        }
+      }
+    },
+    "SQL, replicated over the cluster": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SQL, реплицируется по кластеру"
+          }
+        }
+      }
+    },
+    "Say where it signs in from: % is any host.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите, откуда входить: % — любой хост."
+          }
+        }
+      }
+    },
+    "Signs in from %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Входит с %@"
+          }
+        }
+      }
+    },
+    "Signs in from any host": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Входит с любого хоста"
+          }
+        }
+      }
+    },
+    "Signs in with": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Способ входа"
+          }
+        }
+      }
+    },
+    "Type the name to drop it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите имя, чтобы удалить."
+          }
+        }
+      }
+    },
+    "%lld accounts lose it and what it allows.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учётных записей, которые её потеряют вместе с правами: %lld."
+          }
+        }
+      }
+    },
+    "%@ days": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ дн."
+          }
+        }
+      }
+    },
+    "any": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "любой"
+          }
+        }
+      }
+    },
+    "anywhere": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "откуда угодно"
+          }
+        }
+      }
+    },
+    "bypasses row security": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "обходит защиту строк"
+          }
+        }
+      }
+    },
+    "can't sign in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не может входить"
+          }
+        }
+      }
+    },
+    "creates databases": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "создаёт базы"
+          }
+        }
+      }
+    },
+    "creates roles": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "создаёт роли"
+          }
+        }
+      }
+    },
+    "expired": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "истёк"
+          }
+        }
+      }
+    },
+    "locked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "заблокирован"
+          }
+        }
+      }
+    },
+    "replication": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "репликация"
+          }
+        }
+      }
+    },
+    "superuser": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "суперпользователь"
+          }
+        }
+      }
+    },
+    "the server's configuration (users.xml)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "конфигурация сервера (users.xml)"
+          }
+        }
+      }
+    },
+    "users.xml": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "users.xml"
+          }
+        }
+      }
+    },
+    "Account": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учётная запись"
+          }
+        }
+      }
+    },
+    "Granted To": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выдана"
+          }
+        }
+      }
+    },
+    "Member Of": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Входит в роли"
+          }
+        }
+      }
+    },
+    "PostgreSQL's own roles, such as pg_read_all_data and pg_monitor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собственные роли PostgreSQL, например pg_read_all_data и pg_monitor"
+          }
+        }
+      }
+    },
+    "The server's own accounts, such as mysql.sys": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собственные учётные записи сервера, например mysql.sys"
+          }
+        }
+      }
+    },
+    "No users.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователей нет."
+          }
+        }
+      }
+    },
+    "No roles yet: a role gathers rights to give to many users at once.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ролей пока нет: роль собирает права, чтобы выдать их многим пользователям сразу."
+          }
+        }
+      }
+    },
+    "Nothing matches.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего не найдено."
+          }
+        }
+      }
+    },
+    "A role: it doesn't sign in; its rights go to its members.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Роль: не входит сама, её права получают участники."
+          }
+        }
+      }
+    },
+    "A role: its rights go to those it is granted to.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Роль: её права получают те, кому она выдана."
+          }
+        }
+      }
+    },
+    "Can sign in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Может входить"
+          }
+        }
+      }
+    },
+    "Superuser": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Суперпользователь"
+          }
+        }
+      }
+    },
+    "Creates databases": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создаёт базы данных"
+          }
+        }
+      }
+    },
+    "Creates roles": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создаёт роли"
+          }
+        }
+      }
+    },
+    "Bypasses row security": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обходит защиту строк"
+          }
+        }
+      }
+    },
+    "Inherits its roles' rights": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Наследует права своих ролей"
+          }
+        }
+      }
+    },
+    "LOGIN: a user rather than a role": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LOGIN: пользователь, а не роль"
+          }
+        }
+      }
+    },
+    "SUPERUSER: every check is skipped": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SUPERUSER: никакие проверки не применяются"
+          }
+        }
+      }
+    },
+    "CREATEDB": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CREATEDB"
+          }
+        }
+      }
+    },
+    "CREATEROLE: makes, changes and drops other roles": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CREATEROLE: создаёт, меняет и удаляет другие роли"
+          }
+        }
+      }
+    },
+    "REPLICATION: may stream the WAL to a replica or a backup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "REPLICATION: может передавать WAL реплике или резервной копии"
+          }
+        }
+      }
+    },
+    "BYPASSRLS: row-level security policies don't apply to it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BYPASSRLS: политики защиты строк к ней не применяются"
+          }
+        }
+      }
+    },
+    "INHERIT: without it, a member has its roles' rights only after SET ROLE": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "INHERIT: без него участник получает права ролей только после SET ROLE"
+          }
+        }
+      }
+    },
+    "No roles: only what is granted to it directly.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ролей нет: только то, что выдано напрямую."
+          }
+        }
+      }
+    },
+    "No roles.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ролей нет."
+          }
+        }
+      }
+    },
+    "No other roles: make one under Roles.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Других ролей нет: создайте роль на вкладке «Роли»."
+          }
+        }
+      }
+    },
+    "None granted directly.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напрямую ничего не выдано."
+          }
+        }
+      }
+    },
+    "Grant Privileges…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выдать привилегии…"
+          }
+        }
+      }
+    },
+    "Grant Privileges to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Привилегии для %@"
+          }
+        }
+      }
+    },
+    "Drop the Role %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить роль %@?"
+          }
+        }
+      }
+    },
+    "Grant": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выдать"
+          }
+        }
+      }
+    },
+    "Name the table as schema.table.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите таблицу как схема.таблица."
+          }
+        }
+      }
+    },
+    "Name the table as database.table.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите таблицу как база.таблица."
+          }
+        }
+      }
+    },
+    "% is any host; an address or a pattern such as 10.0.% limits where it signs in from. It gets only the roles' rights until privileges are granted.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "% — любой хост; адрес или шаблон вроде 10.0.% ограничивает, откуда можно входить. Пока привилегии не выданы, у него только права ролей."
+          }
+        }
+      }
+    },
+    "It gets only the roles' rights until privileges are granted to it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока привилегии не выданы, у него только права ролей."
+          }
+        }
+      }
+    },
+    "A table": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Таблица"
+          }
+        }
+      }
+    },
+    "Every table of a schema": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все таблицы схемы"
+          }
+        }
+      }
+    },
+    "A schema": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Схема"
+          }
+        }
+      }
+    },
+    "A database": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "База данных"
+          }
+        }
+      }
+    },
+    "Everything": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё"
+          }
+        }
+      }
+    },
+    "Users and roles are read for PostgreSQL, MySQL, MariaDB and ClickHouse.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователи и роли читаются для PostgreSQL, MySQL, MariaDB и ClickHouse."
+          }
+        }
+      }
+    },
+    "%@ exists already.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ уже есть."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -33,6 +33,8 @@ enum DatabaseItem: Hashable {
     /// A SQL database's console and tables, and a Redis's keys, through the helper.
     case sqlConsole(connection: String)
     case sqlTable(connection: String, schema: String, table: String)
+    /// A SQL database's users and roles.
+    case sqlUsers(connection: String)
     case redis(connection: String)
     /// A bucket of an S3 the page reaches with its server's key.
     case s3(connection: String, bucket: String)
@@ -48,7 +50,7 @@ enum DatabaseItem: Hashable {
     var server: String {
         switch self {
         case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _), .mongoShell(let server), .server(let server), .mongoUsers(let server), .mongoOplog(let server), .mongoProfiler(let server), .mongoSharding(let server), .mongoReplicaSet(let server),
-             .sqlConsole(let server), .sqlTable(let server, _, _), .redis(let server), .s3(let server, _), .rabbit(let server, _), .kafka(let server, _): server
+             .sqlConsole(let server), .sqlTable(let server, _, _), .sqlUsers(let server), .redis(let server), .s3(let server, _), .rabbit(let server, _), .kafka(let server, _): server
         }
     }
 }
@@ -238,7 +240,9 @@ final class ProjectDatabases {
                     if wanted == browser.name { selection = .sqlConsole(connection: browser.name) }
                     // `name/overview` opens its Overview page.
                     if wanted == browser.name + "/overview" { selection = .server(connection: browser.name) }
-                    if wanted.hasPrefix(browser.name + "/"), let dot = wanted.lastIndex(of: ".") {
+                    // `name/users` its Users & Roles.
+                    if wanted == browser.name + "/users" { selection = .sqlUsers(connection: browser.name) }
+                    if wanted != browser.name + "/users", wanted.hasPrefix(browser.name + "/"), let dot = wanted.lastIndex(of: ".") {
                         let schema = wanted[wanted.index(wanted.startIndex, offsetBy: browser.name.count + 1)..<dot]
                         selection = .sqlTable(connection: browser.name, schema: String(schema), table: String(wanted[wanted.index(after: dot)...]))
                     }
@@ -422,6 +426,9 @@ struct DatabasesPage: View {
                     } else if case .server(let name)? = model.selection, let browser = model.redisBrowser(name), let session = browser.session {
                         RedisOverviewPage(browser: browser, session: session)
                             .id(model.selection)
+                    } else if case .sqlUsers(let name)? = model.selection, let browser = model.sqlBrowser(name), let session = browser.session {
+                        SQLUsersPage(browser: browser, session: session)
+                            .id(model.selection)
                     } else if case .sqlTable(let name, let schema, let table)? = model.selection, let browser = model.sqlBrowser(name) {
                         SQLTablePage(browser: browser, state: browser.table(schema, table))
                             .id(model.selection)
@@ -447,7 +454,7 @@ struct DatabasesPage: View {
                         case .collection(_, let database, let name):
                             CollectionView(server: server, database: database, collection: name, target: model.target(item))
                                 .id(item)
-                        case .mongo, .mongoShell, .server, .mongoUsers, .mongoOplog, .mongoProfiler, .mongoSharding, .mongoReplicaSet, .sqlConsole, .sqlTable, .redis, .s3, .rabbit, .kafka:
+                        case .mongo, .mongoShell, .server, .mongoUsers, .mongoOplog, .mongoProfiler, .mongoSharding, .mongoReplicaSet, .sqlConsole, .sqlTable, .sqlUsers, .redis, .s3, .rabbit, .kafka:
                             EmptyView()
                         }
                     } else {
