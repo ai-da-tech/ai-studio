@@ -39221,6 +39221,66 @@
           }
         }
       }
+    },
+    "Explain Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain ещё раз"
+          }
+        }
+      }
+    },
+    "Run it with the server's explain again (⌘↩)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снова выполнить explain на сервере (⌘↩)"
+          }
+        }
+      }
+    },
+    "What to explain: the filter of Documents, or the pipeline of Aggregations": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что объяснить: фильтр из Documents или конвейер из Aggregations"
+          }
+        }
+      }
+    },
+    "How the server runs this query: the plan, the indexes it uses, what it reads, shard by shard on a cluster": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как сервер выполняет этот запрос: план, индексы, что он читает, по шардам в кластере"
+          }
+        }
+      }
+    },
+    "A pipeline with $out or $merge is only planned, not run.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конвейер с $out или $merge только планируется, но не выполняется."
+          }
+        }
+      }
+    },
+    "The database's plan for these rows: the indexes it uses, what it reads": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "План базы для этих строк: какие индексы она использует и что читает"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

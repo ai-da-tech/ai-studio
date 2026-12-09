@@ -282,10 +282,22 @@ final class MongoCollectionState {
         }
     }
 
-    /// From the Aggregations section: the pipeline's plan in Explain.
+    /// Whether the plan's sheet is open, over Documents or Aggregations.
+    var explainShown = false
+    var explainError: String? { errors[.explain] }
+    var isExplaining: Bool { runs[.explain] != nil }
+
+    /// From Documents: the filter's plan, in a sheet over the page.
+    func explainQuery(_ session: MongoSession) {
+        explainsPipeline = false
+        explainShown = true
+        explain(session)
+    }
+
+    /// From Aggregations: the pipeline's plan, in a sheet over the page.
     func explainPipeline(_ session: MongoSession) {
         explainsPipeline = true
-        section = .explain
+        explainShown = true
         explain(session)
     }
 
@@ -438,10 +450,21 @@ struct MongoCollectionPage: View {
                 case .schema: MongoSchemaView(state: state, session: session)
                 case .validation: MongoValidationView(browser: browser, state: state, session: session)
                 case .indexes: MongoIndexesView(browser: browser, state: state, session: session)
-                case .explain: MongoExplainView(state: state, session: session)
+                // Explain opens as a sheet from Documents and Aggregations; the section stays only as its runs' key.
+                case .explain: MongoDocumentsView(browser: browser, state: state, session: session)
                 case .stats: MongoStatsView(state: state, session: session)
                 }
             }
+            .sheet(isPresented: $state.explainShown) {
+                MongoExplainView(state: state, session: session) { state.explainShown = false }
+            }
+            #if DEBUG
+            // `-StudioMongoExplain query|pipeline` explains that at once, for screenshots.
+            .task {
+                guard let wanted = UserDefaults.standard.string(forKey: "StudioMongoExplain"), state.explained == nil else { return }
+                if wanted == "pipeline" { state.explainPipeline(session) } else { state.explainQuery(session) }
+            }
+            #endif
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -490,7 +513,6 @@ struct MongoCollectionPage: View {
             Text("Schema").tag(MongoCollectionState.Section.schema)
             Text("Validation").tag(MongoCollectionState.Section.validation)
             Text("Indexes").tag(MongoCollectionState.Section.indexes)
-            Text("Explain").tag(MongoCollectionState.Section.explain)
             Text("Stats").tag(MongoCollectionState.Section.stats)
         }
         .pickerStyle(.segmented)
@@ -517,7 +539,10 @@ private struct MongoDocumentsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            MongoQueryBar(state: state, apply: { state.apply($0, session) }) { state.query.skip = 0; state.find(session) }
+            MongoQueryBar(state: state, apply: { state.apply($0, session) }, explain: { state.explainQuery(session) }) {
+                state.query.skip = 0
+                state.find(session)
+            }
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             toolbar
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
@@ -651,6 +676,7 @@ private struct MongoDocumentsView: View {
 private struct MongoQueryBar: View {
     @Bindable var state: MongoCollectionState
     let apply: (MongoQueryRecord) -> Void
+    let explain: () -> Void
     let find: () -> Void
 
     var body: some View {
@@ -671,6 +697,8 @@ private struct MongoQueryBar: View {
                     find()
                 }
                 .help("Clear the query bar and find again")
+                Button("Explain", action: explain)
+                    .help("How the server runs this query: the plan, the indexes it uses, what it reads, shard by shard on a cluster")
                 Button("Find", action: find)
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent)
@@ -1802,10 +1830,12 @@ private struct MongoIndexEditor: View {
 private struct MongoExplainView: View {
     @Bindable var state: MongoCollectionState
     let session: MongoSession
+    let close: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
+                Text("Explain").font(.headline)
                 Picker("Explain", selection: $state.explainsPipeline) {
                     Text("Documents Query").tag(false)
                     Text("Pipeline").tag(true)
@@ -1813,7 +1843,7 @@ private struct MongoExplainView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                .help("What to explain: the filter of the Documents section, or the pipeline of the Aggregations section")
+                .help("What to explain: the filter of Documents, or the pipeline of Aggregations")
                 Text(verbatim: shown)
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(.secondary)
@@ -1821,67 +1851,66 @@ private struct MongoExplainView: View {
                     .truncationMode(.tail)
                     .help(Text(verbatim: shown))
                 Spacer()
-                Button("Explain", systemImage: "play.fill") { state.explain(session) }
-                    .buttonStyle(.borderedProminent)
+                Button("Explain Again", systemImage: "arrow.clockwise") { state.explain(session) }
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(state.isRunning)
-                    .help("Run it with the server's explain (⌘↩): the plan, the indexes, what it read")
+                    .disabled(state.isExplaining)
+                    .help("Run it with the server's explain again (⌘↩)")
             }
             .controlSize(.small)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .onChange(of: state.explainsPipeline) { state.clearExplained() }
-            #if DEBUG
-            // `-StudioMongoExplain query|pipeline` explains that at once, for screenshots.
-            .task {
-                guard let wanted = UserDefaults.standard.string(forKey: "StudioMongoExplain"), state.explained == nil else { return }
-                state.explainsPipeline = wanted == "pipeline"
-                state.explain(session)
-            }
-            #endif
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .onChange(of: state.explainsPipeline) { state.explain(session) }
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            if let error = state.error {
-                MongoProblem(text: error)
-            } else if state.isRunning {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let plan = state.explained {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if let stats = plan.executionStats {
-                            HStack(spacing: 16) {
-                                stat("Returned", stats.nReturned)
-                                stat("Keys examined", stats.totalKeysExamined)
-                                stat("Documents examined", stats.totalDocsExamined)
-                                stat("Time, ms", stats.executionTimeMillis)
+            Group {
+                if let error = state.explainError {
+                    MongoProblem(text: error)
+                } else if state.isExplaining || state.explained == nil {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let plan = state.explained {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            if state.explainsPipeline, state.pipeline.contains("$out") || state.pipeline.contains("$merge") {
+                                Label("A pipeline with $out or $merge is only planned, not run.", systemImage: "info.circle").font(.caption)
+                            }
+                            if let stats = plan.executionStats {
+                                HStack(spacing: 16) {
+                                    stat("Returned", stats.nReturned)
+                                    stat("Keys examined", stats.totalKeysExamined)
+                                    stat("Documents examined", stats.totalDocsExamined)
+                                    stat("Time, ms", stats.executionTimeMillis)
+                                }
+                            }
+                            ForEach(plan.insights, id: \.self) { insight in
+                                // The hints mark their key words as Markdown, **collection scan**.
+                                Label {
+                                    Text((try? AttributedString(markdown: insight)) ?? AttributedString(insight))
+                                } icon: {
+                                    Image(systemName: "lightbulb")
+                                }
+                                .font(.caption)
+                            }
+                            ForEach(plan.tree) { node in MongoPlanNode(node: node) }
+                            DisclosureGroup("Raw Plan") {
+                                Text(verbatim: plan.rawText)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
-                        ForEach(plan.insights, id: \.self) { insight in
-                            Label(insight, systemImage: "lightbulb").font(.caption)
-                        }
-                        ForEach(plan.tree) { node in MongoPlanNode(node: node) }
-                        DisclosureGroup("Raw Plan") {
-                            Text(verbatim: plan.rawText)
-                                .font(.system(size: 11, design: .monospaced))
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
                     }
-                    .padding(12)
                 }
-            } else {
-                VStack(spacing: 8) {
-                    Text(state.explainsPipeline
-                         ? "Press Explain (⌘↩) to see how the server runs the Aggregations pipeline: each stage, the indexes it uses, what each shard reads. A pipeline with $out or $merge is only planned, not run."
-                         : "Press Explain (⌘↩) to see how the server runs the Documents query: the plan, the indexes it uses, what it reads, shard by shard on a cluster.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 480)
-                    Button("Explain") { state.explain(session) }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            HStack {
+                Spacer()
+                Button("Done", action: close).keyboardShortcut(.cancelAction)
+            }
+            .padding(12)
         }
+        .frame(minWidth: 720, idealWidth: 820, minHeight: 480, idealHeight: 620)
     }
 
     /// The query or the pipeline, on one line.

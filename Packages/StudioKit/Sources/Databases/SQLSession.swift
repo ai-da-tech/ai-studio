@@ -265,6 +265,12 @@ public actor SQLSession {
         return try result.get()
     }
 
+    /// The plan of the statement that reads a page of a table's rows, as `rows` runs it, kept from writing.
+    public func explainRows(_ schema: String, _ table: String, _ page: Page) async throws -> SQLResult {
+        let driver = try connected()
+        return try await readOnly(driver.page(schema, table, page), plan: true)
+    }
+
     /// The database's plan for `sql`, without running it where the database allows.
     public func explain(_ sql: String) async throws -> SQLResult {
         try await connected().explain(sql)

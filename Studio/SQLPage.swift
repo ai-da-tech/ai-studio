@@ -146,6 +146,28 @@ final class SQLTableState {
         load(session)
     }
 
+    /// The plan of the page as the filter and order now say, for the sheet; its failure says why.
+    private(set) var plan: Result<SQLResult, any Error>?
+    var planShown = false
+    private var planning: Task<Void, Never>?
+
+    func explain(_ session: SQLSession) {
+        var page = page
+        page.filter = filter
+        page.orderBy = orderBy
+        page.limit = pageSize
+        page.offset = 0
+        let (schema, table) = (schema, table)
+        plan = nil
+        planShown = true
+        planning?.cancel()
+        planning = Task {
+            let result: Result<SQLResult, any Error>
+            do { result = .success(try await session.explainRows(schema, table, page)) } catch { result = .failure(error) }
+            if !Task.isCancelled { plan = result }
+        }
+    }
+
     func loadStructure(_ session: SQLSession) {
         let (schema, table) = (schema, table)
         work.run {
@@ -336,6 +358,57 @@ struct SQLTablePage: View {
     }
 }
 
+/// A statement's plan as the database gives it, over the page it was asked from.
+struct SQLPlanSheet: View {
+    let title: String
+    let plan: Result<SQLResult, any Error>?
+    let close: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text("Explain").font(.headline)
+                Text(verbatim: title).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            Group {
+                switch plan {
+                case nil:
+                    ProgressView()
+                case .failure(let error):
+                    SQLProblem(text: error.localizedDescription)
+                case .success(let result) where result.columns.count == 1:
+                    // PostgreSQL's, SQLite-like and ClickHouse's plans are one column of lines: read as text, whole.
+                    ScrollView([.vertical, .horizontal]) {
+                        Text(verbatim: result.rows.map { $0.first.flatMap { $0 } ?? "" }.joined(separator: "\n"))
+                            .font(.system(size: 12, design: .monospaced))
+                            .textSelection(.enabled)
+                            .fixedSize()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
+                    }
+                case .success(let result):
+                    QueryTableView(table: result.table, picked: .constant(nil))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            HStack {
+                if case .success(let result) = plan {
+                    Button("Copy as TSV") { copyAsTSV(result.table) }
+                }
+                Spacer()
+                Button("Done", action: close).keyboardShortcut(.cancelAction)
+            }
+            .padding(12)
+        }
+        .frame(minWidth: 720, idealWidth: 860, minHeight: 420, idealHeight: 560)
+    }
+}
+
 struct ReadOnlyBadge: View {
     var body: some View {
         Text("Read only")
@@ -377,6 +450,13 @@ private struct SQLRowsView: View {
         }
         .task {
             if state.rows == nil { state.apply(session) }
+            #if DEBUG
+            // `-StudioSQLExplain YES` opens the page's plan at once, for screenshots.
+            if UserDefaults.standard.bool(forKey: "StudioSQLExplain"), state.plan == nil { state.explain(session) }
+            #endif
+        }
+        .sheet(isPresented: $state.planShown) {
+            SQLPlanSheet(title: "\(state.schema).\(state.table)", plan: state.plan) { state.planShown = false }
         }
     }
 
@@ -396,6 +476,8 @@ private struct SQLRowsView: View {
             if state.work.isRunning {
                 Button("Stop") { state.work.cancel() }
             } else {
+                Button("Explain") { state.explain(session) }
+                    .help("The database's plan for these rows: the indexes it uses, what it reads")
                 Button("Apply", systemImage: "line.3.horizontal.decrease") { state.apply(session) }
                     .keyboardShortcut(.return, modifiers: .command)
                     .help("Show the rows that match (↩)")
