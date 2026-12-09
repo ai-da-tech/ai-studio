@@ -387,7 +387,8 @@ struct KubeChangeMenu: View {
             Group {
                 if kind.scales { Button("Scale…") { scaling = true } }
                 if kind.restarts { Button("Restart…") { asked = .restart } }
-                if kind == .pods { Button("Delete Pod…", role: .destructive) { asked = .delete } }
+                if kind.scales || kind.restarts { Divider() }
+                Button("Delete…", role: .destructive) { asked = .delete }
             }
             .disabled(!allowed)
             if !allowed {
@@ -404,14 +405,16 @@ struct KubeChangeMenu: View {
         .fixedSize()
         .help("Change…")
         .accessibilityLabel("Change…")
-        .confirmationDialog(asked == .delete ? "Delete the pod \(row.name)?" : "Restart \(row.name)?",
+        .confirmationDialog(asked == .delete ? "Delete \(row.name)?" : "Restart \(row.name)?",
                             isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), presenting: asked) { asked in
             Button(asked == .delete ? "Delete" : "Restart", role: asked == .delete ? .destructive : nil) {
                 Task { await run(asked) }
             }
         } message: { asked in
-            if asked == .delete {
+            if asked == .delete && kind == .pods {
                 Text("Its owner, if it has one, starts another in its place; a pod nobody owns is gone.")
+            } else if asked == .delete {
+                Text("\(String(localized: String.LocalizationValue(kind.title))) \(row.name) is deleted from the cluster, with what it owns.")
             } else {
                 Text("Its pods are replaced one by one, as kubectl rollout restart does.")
             }
@@ -430,7 +433,7 @@ struct KubeChangeMenu: View {
         do {
             switch asked {
             case .restart: try await client.restart(kind, name: row.name, namespace: row.namespace ?? "")
-            case .delete: try await client.deletePod(row.name, namespace: row.namespace ?? "")
+            case .delete: try await client.delete(kind, name: row.name, namespace: row.namespace)
             }
             await changed()
         } catch {

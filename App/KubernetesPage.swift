@@ -838,7 +838,7 @@ private struct KubeObjectView: View {
                     .help("Forward a Port…")
                     .accessibilityLabel("Forward a Port…")
                 }
-                if state.kind.scales || state.kind.restarts || state.kind == .pods {
+                if state.kind != .events {
                     KubeChangeMenu(row: row, kind: state.kind, client: client, allowed: cluster.allowsChanges, cluster: cluster.context.name,
                                    editProject: editProject) {
                         await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter)
@@ -859,7 +859,7 @@ private struct KubeObjectView: View {
                         Text("Shell").tag(KubeListState.Tab.shell)
                     }
                     Text("Events").tag(KubeListState.Tab.events)
-                    Text(verbatim: "JSON").tag(KubeListState.Tab.object)
+                    Text(verbatim: "YAML").tag(KubeListState.Tab.object)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -875,7 +875,10 @@ private struct KubeObjectView: View {
             case .details:
                 KubeDetailsView(kind: state.kind, row: row, client: client, open: open)
             case .object:
-                monospaced(row.object.shown().pretty())
+                KubeYAMLView(kind: state.kind, row: row, client: client, allowed: cluster.allowsChanges, cluster: cluster.context.name,
+                             editProject: editProject) {
+                    await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter)
+                }
             case .logs:
                 logs
             case .shell:

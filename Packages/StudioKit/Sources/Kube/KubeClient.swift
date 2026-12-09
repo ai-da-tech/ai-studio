@@ -85,8 +85,22 @@ public actor KubeClient {
         return KubeStream(task: session.webSocketTask(with: request))
     }
 
+    /// The message of the Status the API server answered a refusal with, in JSON or, when YAML was asked for, YAML.
+    static func statusMessage(_ data: Data) -> String? {
+        let text = String(decoding: data, as: UTF8.self)
+        if let message = JSONNode.parse(text)?["message"]?.string { return message }
+        guard let line = text.split(separator: "\n").first(where: { $0.hasPrefix("message: ") }) else { return nil }
+        var message = String(line.dropFirst("message: ".count))
+        if message.hasPrefix("'"), message.hasSuffix("'"), message.count >= 2 {
+            message = String(message.dropFirst().dropLast()).replacingOccurrences(of: "''", with: "'")
+        } else if message.hasPrefix("\""), let decoded = JSONNode.parse(message)?.string {
+            message = decoded
+        }
+        return message
+    }
+
     /// A request that changes something: a debug container, a scale, a restart, a pod deleted — each after the page asked.
-    func change(_ method: String, _ path: String, query: [String: String] = [:], body: Data, type: String) async throws -> Data {
+    func change(_ method: String, _ path: String, query: [String: String] = [:], body: Data, type: String, accept: String = "application/json") async throws -> Data {
         var components = URLComponents(url: context.server, resolvingAgainstBaseURL: false)!
         components.path = (components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path) + path
         if !query.isEmpty { components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
@@ -95,31 +109,31 @@ public actor KubeClient {
         request.httpMethod = method
         if !body.isEmpty { request.httpBody = body }
         request.setValue(type, forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(accept, forHTTPHeaderField: "Accept")
         if let token = try await bearer() { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
-            let message = JSONNode.parse(String(decoding: data, as: UTF8.self))?["message"]?.string
+            let message = Self.statusMessage(data)
             throw Failure(message: message ?? HTTPURLResponse.localizedString(forStatusCode: status), status: status)
         }
         return data
     }
 
-    private func fetch(_ path: String, query: [String: String]) async throws -> Data {
+    func fetch(_ path: String, query: [String: String], accept: String = "application/json") async throws -> Data {
         var components = URLComponents(url: context.server, resolvingAgainstBaseURL: false)!
         components.path = (components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path) + path
         if !query.isEmpty { components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
         guard let url = components.url else { throw Failure(message: "Not an address: \(path)", status: nil) }
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(accept, forHTTPHeaderField: "Accept")
         if let token = try await bearer() { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             // The API server explains itself in a Status object.
-            let message = JSONNode.parse(String(decoding: data, as: UTF8.self))?["message"]?.string
+            let message = Self.statusMessage(data)
             if status == 401 { token = nil }
             throw Failure(message: message ?? HTTPURLResponse.localizedString(forStatusCode: status), status: status)
         }

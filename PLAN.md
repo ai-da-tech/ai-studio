@@ -42,7 +42,10 @@
   метрики (CPU/память подов и узлов), правка YAML с diff и apply, удаление, Helm (релизы, values, история, rollback),
   CRD и их объекты, обзор кластера. CRD сделаны: в навигаторе «Custom Resources (N)» по API-группам (раскрытые
   запоминаются), колонки из additionalPrinterColumns (JSONPath с фильтрами `[?(@.type=="Ready")]`), True/False цветом;
-  проверено на lime-k2-test (156 CRD). Дальше: правка YAML с diff и apply, удаление, Helm, метрики.
+  проверено на lime-k2-test (156 CRD). YAML сделан: вкладка YAML (вместо JSON) — как
+  `kubectl edit`, без managedFields, у секрета значения точками; Edit → Review Changes (PUT с dryRun=All, diff того, что есть,
+  с тем, что станет) → Apply; устаревший resourceVersion отказывается; Delete… для любого объекта. Проверено на своём
+  k3s (`scripts/test-kubernetes/up.sh`, контекст ai-studio-test, kubeconfig в ~/.ai-studio/test-k3s). Дальше: Helm, метрики.
 - **Запрос пользователя 2026-12-08 (в работе):** доделать Kubernetes, Mongo и остальные базы.
   - Mongo (сделано, 3abec57): индексы, схема, валидация «сделаны плохо» — довести до уровня расширения mongo-compass (тип, размер,
     использование с датой, статус индекса; схема таблицей со сводкой; валидация с пустым состоянием и правилами по полям);

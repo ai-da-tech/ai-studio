@@ -363,10 +363,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             configured.mcpServers.append(MCPServerConfig(name: "kafka", transport: .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "kafka"], env: env)))
         }
         // `-StudioDemoKube context,context` gives the demo project the Kubernetes server for those contexts;
-        // `-StudioDemoKubeChanges YES` lets it change them (READ_ONLY_MODE=false).
+        // `-StudioDemoKubeChanges YES` lets it change them (READ_ONLY_MODE=false); only the test k3s is given that.
         if let contexts = UserDefaults.standard.string(forKey: "StudioDemoKube") {
             var env = ["KUBE_CONTEXTS_ALLOWED": contexts]
             if UserDefaults.standard.bool(forKey: "StudioDemoKubeChanges") { env["READ_ONLY_MODE"] = "false" }
+            // `-StudioDemoKubeConfig path`: another kubeconfig, as the test k3s's (scripts/test-kubernetes).
+            if let path = UserDefaults.standard.string(forKey: "StudioDemoKubeConfig") { env["KUBECONFIG"] = path }
             configured.mcpServers.append(MCPServerConfig(name: "kubernetes", transport: .stdio(command: "k8s-mcp", args: ["stdio"], env: env)))
         }
         // `-StudioDemoMongo mongodb://host:port` connects AI Studio's own MongoDB server to that database.

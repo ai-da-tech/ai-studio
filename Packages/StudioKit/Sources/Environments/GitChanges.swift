@@ -42,6 +42,13 @@ public struct DiffLine: Hashable, Sendable {
     public let text: String
     public let oldNumber: Int?
     public let newNumber: Int?
+
+    public init(kind: Kind, text: String, oldNumber: Int?, newNumber: Int?) {
+        self.kind = kind
+        self.text = text
+        self.oldNumber = oldNumber
+        self.newNumber = newNumber
+    }
 }
 
 public struct FileDiff: Sendable, Equatable {

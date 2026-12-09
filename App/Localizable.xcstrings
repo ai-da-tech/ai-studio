@@ -27381,6 +27381,116 @@
           }
         }
       }
+    },
+    "Checked by the cluster, not applied yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверено кластером, ещё не применено"
+          }
+        }
+      }
+    },
+    "Review Changes asks the cluster first": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Проверить изменения» сначала спросит кластер"
+          }
+        }
+      }
+    },
+    "Back to Editing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуться к правке"
+          }
+        }
+      }
+    },
+    "Review Changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить изменения"
+          }
+        }
+      }
+    },
+    "Copy the YAML, the values left out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать YAML без значений"
+          }
+        }
+      }
+    },
+    "Copy the YAML": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать YAML"
+          }
+        }
+      }
+    },
+    "Edit the YAML; the Secret's values show, as base64": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить YAML; значения секрета будут видны в base64"
+          }
+        }
+      }
+    },
+    "Edit the YAML": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить YAML"
+          }
+        }
+      }
+    },
+    "The cluster finds nothing to change.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кластер не видит изменений."
+          }
+        }
+      }
+    },
+    "Applied.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применено."
+          }
+        }
+      }
+    },
+    "%@ %@ is deleted from the cluster, with what it owns.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ будет удалён из кластера вместе со всем, чем он владеет."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
