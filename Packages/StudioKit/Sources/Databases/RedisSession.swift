@@ -242,6 +242,19 @@ public actor RedisSession {
         return node
     }
 
+    /// Every node of the cluster that isn't failing, masters and replicas; this node among them as itself.
+    func clusterNodes() async throws -> [RedisSession] {
+        let text = try await call(["CLUSTER", "NODES"]).string ?? ""
+        var found: [RedisSession] = []
+        for line in text.split(whereSeparator: \.isNewline) {
+            let parts = line.split(separator: " ").map(String.init)
+            guard parts.count >= 8, !parts[2].contains("fail"), !parts[2].contains("noaddr") else { continue }
+            let address = parts[1].split(separator: "@").first.map(String.init) ?? parts[1]
+            found.append(parts[2].contains("myself") ? self : try await node(address))
+        }
+        return found
+    }
+
     /// The cluster's masters that hold slots and aren't failing, in slot order; this node among them as itself.
     private func masters() async throws -> [RedisSession] {
         let text = try await call(["CLUSTER", "NODES"]).string ?? ""

@@ -82,3 +82,12 @@ import Testing
         #expect(ProjectStore.repositories(in: root.appending(path: "docs")).map(\.name) == ["docs"])
     }
 }
+
+@Test func aProjectKeepsWhatItsAgentsRunOn() throws {
+    let database = try StudioDatabase()
+    var project = try database.projects.add(Project(name: "p", repositories: [], environment: .local))
+    #expect(project.engines.isEmpty)
+    project.engines["dev"] = AgentEngine(provider: "claudeSubscription", model: "claude-opus-5-5", effort: "high")
+    try database.projects.update(project)
+    #expect(try database.projects.all().first?.engines["dev"] == AgentEngine(provider: "claudeSubscription", model: "claude-opus-5-5", effort: "high"))
+}

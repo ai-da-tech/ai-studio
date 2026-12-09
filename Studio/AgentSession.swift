@@ -413,6 +413,23 @@ final class AgentSession {
     /// Takes a new ACP session's options: the user's earlier choices set again, then followed as they change.
     private func adopt(_ session: ExternalAgentSession) async {
         let agentID = agent.id
+        if engineProgram != nil {
+            // A role's engine names its model and effort: the agent's nearest choices are set.
+            let rules = policy(agent)
+            let effort = rules.effort ?? ProviderSettings.effort(for: rules.provider)
+            for option in await session.configOptions {
+                let wanted: String? = switch option.category {
+                case "model": rules.model == SubscriptionBackend.defaultModel ? nil : Self.closest(rules.model, in: option.choices)
+                case "thought_level": effort.flatMap { level in option.choices.first { $0.value == level }?.value }
+                default: nil
+                }
+                if let wanted, wanted != option.currentValue { try? await session.setOption(option.id, to: wanted) }
+            }
+            await session.onConfigOptions { [weak self] options in
+                Task { @MainActor [weak self] in self?.agentOptions = options }
+            }
+            return
+        }
         for option in await session.configOptions {
             guard let wanted = UserDefaults.standard.string(forKey: Self.optionKey(agent: agentID, option: option.id)),
                   wanted != option.currentValue, option.choices.contains(where: { $0.value == wanted }) else { continue }
@@ -421,6 +438,17 @@ final class AgentSession {
         await session.onConfigOptions { [weak self] options in
             Task { @MainActor [weak self] in self?.agentOptions = options }
         }
+    }
+
+    /// The agent's choice for a model id: the same value, else the one whose value or name has its family and
+    /// version ("claude-opus-5-5" → "opus" or "Opus 5.5").
+    static func closest(_ model: String, in choices: [AgentConfigOption.Choice]) -> String? {
+        if let same = choices.first(where: { $0.value == model }) { return same.value }
+        let words = model.lowercased().split(separator: "-").map(String.init)
+        guard let family = ["fable", "opus", "sonnet", "haiku"].first(where: words.contains) else { return nil }
+        let version = words.drop { $0 != family }.dropFirst().joined(separator: ".")
+        let named = choices.filter { ($0.value + " " + $0.name).lowercased().contains(family) }
+        return (named.first { !version.isEmpty && ($0.value + " " + $0.name).lowercased().contains(version) } ?? named.first)?.value
     }
 
     /// Sets one of the external agent's options for this session and the next ones.
@@ -460,7 +488,7 @@ final class AgentSession {
         if let agent = ExternalAgents.shared.agent(for: self.agent) {
             return { try await self.externalSession(agent) }
         }
-        guard let agent = ExternalAgents.shared.cliAgent(for: self.agent) else { return nil }
+        guard let agent = ExternalAgents.shared.cliAgent(for: self.agent) ?? engineProgram else { return nil }
         // In a Docker Sandbox project it works in a sandbox of its own; on this Mac, an SSH host or an Apple
         // container through its ACP adapter, which asks before it changes anything.
         if agent == .codex, let place = place(), !(place.host is SandboxHost) {
@@ -469,6 +497,27 @@ final class AgentSession {
             return { try await self.externalSession(adapter) }
         }
         return { try await self.cliSession(agent, turn: index) }
+    }
+
+    /// The program an AI Studio agent (built-in or a team's) acts through when its engine is a subscription:
+    /// Claude Code or Codex as an agent, with their own tools, asking before they change anything — a subscription
+    /// reached as a bare model answers in text only and couldn't read a file. @lead stays AI Studio's: its tools
+    /// are the tasks'. Nil for every other agent.
+    var engineProgram: CLIAgent? {
+        guard ExternalAgents.shared.cliAgent(for: agent) == nil, ExternalAgents.shared.agent(for: agent) == nil, agent.id != "lead" else { return nil }
+        let rules = policy(agent)
+        guard rules.tools != .none, let program = rules.provider.subscription else { return nil }
+        return program == .claude ? .claude : .codex
+    }
+
+    /// The role's instructions, for the program that acts for it.
+    private var engineRole: String? {
+        guard engineProgram != nil else { return nil }
+        let instructions = agent.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = "You work as @\(agent.id) in AI Studio."
+        if !instructions.isEmpty { text += " Your instructions:\n" + instructions }
+        if policy(agent).tools == .readOnly { text += "\nYou may only read: don't change files or run commands that change anything." }
+        return text
     }
 
     /// Whether an external agent is being started without a question, for its options.
@@ -520,9 +569,9 @@ final class AgentSession {
                 external = session
                 externalAgentID = self.agent.id
                 // Its first question carries the briefing, a session started for its options included.
-                let briefing = externalAsked ? nil : briefing()
+                let opening = externalAsked ? [] : [engineRole, briefing()].compactMap { $0 }
                 externalAsked = true
-                let prompt = briefing.map { $0 + "\n\n" + question } ?? question
+                let prompt = opening.isEmpty ? question : (opening + [question]).joined(separator: "\n\n")
                 var calls: [String: ToolCall] = [:]
                 for await update in try await session.prompt(prompt) {
                     switch update {
@@ -576,7 +625,12 @@ final class AgentSession {
             token = DockerSandboxes.claudeTokenPlaceholder
         }
         var model: String?, effort: String?
-        if agent == .claude {
+        if agent == .claude, engineProgram != nil {
+            // A role on Claude's subscription: the model and effort its engine names.
+            let rules = policy(self.agent)
+            model = rules.model == SubscriptionBackend.defaultModel ? nil : rules.model
+            effort = rules.effort ?? ProviderSettings.effort(for: rules.provider)
+        } else if agent == .claude {
             // `claude -p` lists nothing itself: its model and effort are offered as an ACP agent's would be.
             model = UserDefaults.standard.string(forKey: Self.optionKey(agent: self.agent.id, option: ClaudeCodeSession.modelOption))
             effort = UserDefaults.standard.string(forKey: Self.optionKey(agent: self.agent.id, option: ClaudeCodeSession.effortOption))

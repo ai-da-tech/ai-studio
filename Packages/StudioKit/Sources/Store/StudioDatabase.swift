@@ -229,6 +229,11 @@ public final class StudioDatabase: Sendable {
                 table.add(column: "trackerState", .text)
             }
         }
+        migrator.registerMigration("v17: project engines") { db in
+            try db.alter(table: Project.databaseTableName) { table in
+                table.add(column: "engines", .jsonText).notNull().defaults(to: "{}")
+            }
+        }
         return migrator
     }
 }
