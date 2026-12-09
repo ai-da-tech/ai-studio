@@ -30981,6 +30981,96 @@
           }
         }
       }
+    },
+    "Export to Language…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспорт в язык…"
+          }
+        }
+      }
+    },
+    "Write all the pipeline's results into a file, or the pipeline as code": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записать все результаты конвейера в файл или сам конвейер — кодом"
+          }
+        }
+      }
+    },
+    "Write all the documents the filter finds into a file, with Project and Sort, or the query as code": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записать в файл все документы, найденные фильтром, с Project и Sort, или сам запрос — кодом"
+          }
+        }
+      }
+    },
+    "Export the Pipeline to a Language": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспорт конвейера в язык"
+          }
+        }
+      }
+    },
+    "Export the Query to a Language": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспорт запроса в язык"
+          }
+        }
+      }
+    },
+    "The connection string goes in without its password.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Строка подключения вставлена без пароля."
+          }
+        }
+      }
+    },
+    "Copy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копировать"
+          }
+        }
+      }
+    },
+    "Copied": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировано"
+          }
+        }
+      }
+    },
+    "Save…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

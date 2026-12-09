@@ -354,3 +354,84 @@ struct MongoQueryLibraryTests {
         #expect(MongoQueryLibrary.load(from: file.appending(path: "missing")) == MongoQueryLibrary())
     }
 }
+
+@Suite struct MongoCodeExportTests {
+    var query: MongoSession.Query {
+        var query = MongoSession.Query()
+        query.filter = "{ _id: ObjectId('6b17c7f20d3646e26bed0745'), at: { $gte: ISODate('2026-12-08T09:03:46.384Z') }, n: NumberLong(5), name: /^ab/i }"
+        query.project = "{ name: 1 }"
+        query.sort = "{ at: -1 }"
+        query.collation = "{ locale: 'en', strength: 2 }"
+        query.skip = 10
+        return query
+    }
+
+    func code(_ language: MongoCodeExport.Language, _ source: MongoCodeExport.Source? = nil) throws -> String {
+        try MongoCodeExport.code(language, source ?? .find(query), database: "shop", collection: "orders",
+                                 uri: "mongodb://studio:secret@127.0.0.1:27018/?authSource=admin")
+    }
+
+    @Test func thePasswordIsLeftOut() {
+        #expect(MongoCodeExport.withoutPassword("mongodb://studio:secret@a:1,b:2/db?x=1") == "mongodb://studio:<password>@a:1,b:2/db?x=1")
+        #expect(MongoCodeExport.withoutPassword("mongodb+srv://studio@cluster.example.net") == "mongodb+srv://studio@cluster.example.net")
+        #expect(MongoCodeExport.withoutPassword("mongodb://127.0.0.1:27017") == "mongodb://127.0.0.1:27017")
+    }
+
+    @Test func everyLanguageKeepsTheTypes() throws {
+        for language in MongoCodeExport.Language.allCases {
+            let text = try code(language)
+            #expect(!text.contains("secret"), "\(language)")
+            #expect(text.contains("6b17c7f20d3646e26bed0745"), "\(language)")
+            #expect(text.contains("shop") && text.contains("orders"), "\(language)")
+        }
+        let python = try code(.python)
+        #expect(python.contains("from bson.objectid import ObjectId"))
+        #expect(python.contains("datetime(2026, 12, 8, 9, 3, 46, 384000, tzinfo=timezone.utc)"))
+        #expect(python.contains("Int64(5)"))
+        #expect(python.contains("Regex(\"^ab\", \"i\")"))
+        #expect(python.contains("sort = [(\"at\", -1)]"))
+        #expect(python.contains("collation={\"locale\": \"en\", \"strength\": 2}"))
+        #expect(python.contains("skip=10") && python.contains("limit=20") && !python.contains("max_time_ms"))
+        let java = try code(.java)
+        #expect(java.contains(".collation(Collation.builder().locale(\"en\").collationStrength(CollationStrength.fromInt(2)).build())"))
+        #expect(java.contains("new Date(1796720626384L)") && java.contains("5L"))
+        let csharp = try code(.csharp)
+        #expect(csharp.contains("new Collation(\"en\", strength: CollationStrength.Secondary)"))
+        let go = try code(.go)
+        #expect(go.contains("SetCollation(&options.Collation{Locale: \"en\", Strength: 2})"))
+        #expect(go.contains("func objectID(hex string) bson.ObjectID"))
+        let rust = try code(.rust)
+        #expect(rust.contains("use mongodb::{bson::{DateTime, Document, Regex, doc, oid::ObjectId}, Client};"))
+        #expect(rust.contains(".strength(CollationStrength::Secondary)"))
+        let node = try code(.typescript)
+        #expect(node.contains("import { MongoClient, BSONRegExp, Long, ObjectId, type FindOptions } from \"mongodb\";"))
+        let shell = try code(.shell)
+        #expect(shell.contains(".collation({ locale: \"en\", strength: 2 })"))
+    }
+
+    @Test func aPipelineIsWrittenToo() throws {
+        let source = MongoCodeExport.Source.pipeline("[{ $match: { status: 'paid' } }, { $group: { _id: '$city', n: { $sum: 1 } } }]")
+        #expect(try code(.go, source).contains("pipeline := mongo.Pipeline{"))
+        #expect(try code(.php, source).contains("$collection->aggregate($pipeline)"))
+        #expect(try code(.ruby, source).contains("'$group' => {"))
+        #expect(try code(.rust, source).contains("doc! { \"$match\": { \"status\": \"paid\" } },"))
+    }
+}
+
+extension MongoCodeExportTests {
+    /// `STUDIO_EXPORT_DIR=…` writes every language's find and pipeline there, to be compiled by hand.
+    @Test func writesTheProgramsWhenAsked() throws {
+        guard let folder = ProcessInfo.processInfo.environment["STUDIO_EXPORT_DIR"] else { return }
+        let pipeline = MongoCodeExport.Source.pipeline("[{ $match: { status: 'paid', d: NumberDecimal('1.50'), u: UUID('0e0a3a59-34b5-4b6a-9b9a-1f6c0d1e2f30'), t: Timestamp(5, 1), x: 1.5, y: Double(2), z: null, k: MinKey() } }, { $group: { _id: '$city', n: { $sum: 1 } } }, { $sort: { n: -1 } }]")
+        for language in MongoCodeExport.Language.allCases {
+            var real = MongoSession.Query()
+            (real.filter, real.sort, real.collation, real.limit) = ("{ status: 'shipped' }", "{ customerId: -1 }", "{ locale: 'en', strength: 2 }", 3)
+            let grouped = MongoCodeExport.Source.pipeline("[{ $group: { _id: '$status', n: { $sum: 1 } } }, { $sort: { _id: 1 } }]")
+            for (name, source) in [("find", MongoCodeExport.Source.find(query)), ("pipeline", pipeline), ("real", .find(real)), ("grouped", grouped)] {
+                let url = URL(fileURLWithPath: folder).appending(path: "\(name)-\(language.rawValue)").appending(path: language.fileName)
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try code(language, source).write(to: url, atomically: true, encoding: .utf8)
+            }
+        }
+    }
+}

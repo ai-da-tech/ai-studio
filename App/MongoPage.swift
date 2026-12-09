@@ -589,7 +589,7 @@ private struct MongoDocumentsView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
-            MongoExportMenu(state: state, pipeline: false, session: session)
+            MongoExportMenu(state: state, pipeline: false, session: session, uri: browser.connection.uri)
             Spacer()
             status
             pagination
@@ -1038,7 +1038,7 @@ private struct MongoAggregationView: View {
                     MongoQueryHistoryButton(kind: .aggregate, connection: state.connection, database: state.database, collection: state.collection,
                                             current: { MongoQueryRecord(pipeline: state.pipeline, connection: state.connection, database: state.database, collection: state.collection) },
                                             apply: { state.apply($0, session) })
-                    MongoExportMenu(state: state, pipeline: true, session: session)
+                    MongoExportMenu(state: state, pipeline: true, session: session, uri: browser.connection.uri)
                     Button("Explain") { state.explainPipeline(session) }
                         .help("How the server runs this pipeline: each stage, the indexes, what each shard reads")
                     if state.isRunning {
@@ -1108,6 +1108,9 @@ private struct MongoExportMenu: View {
     let state: MongoCollectionState
     let pipeline: Bool
     let session: MongoSession
+    /// For the code: the password is left out.
+    let uri: String
+    @State private var code: MongoCodeExport.Source?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -1121,12 +1124,28 @@ private struct MongoExportMenu: View {
                     Button("JSON") { state.export(.json, pipeline: pipeline, session) }
                     Button("JSON Lines") { state.export(.jsonLines, pipeline: pipeline, session) }
                     Button("CSV") { state.export(.csv, pipeline: pipeline, session) }
+                    Divider()
+                    Button("Export to Language…") { code = pipeline ? .pipeline(state.pipeline) : .find(state.query) }
                 } label: {
                     Label("Export", systemImage: "square.and.arrow.up")
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .help(pipeline ? Text("Write all the pipeline's results into a file") : Text("Write all the documents the filter finds into a file, with Project and Sort"))
+                .help(pipeline ? Text("Write all the pipeline's results into a file, or the pipeline as code") : Text("Write all the documents the filter finds into a file, with Project and Sort, or the query as code"))
+            }
+        }
+        #if DEBUG
+        // `-StudioMongoCode go` opens Export to Language in that language, for screenshots.
+        .task {
+            guard let wanted = UserDefaults.standard.string(forKey: "StudioMongoCode"), state.section == (pipeline ? .aggregations : .documents) else { return }
+            UserDefaults.standard.set(wanted, forKey: "MongoExportLanguage")
+            try? await Task.sleep(for: .seconds(3))
+            code = pipeline ? .pipeline(state.pipeline) : .find(state.query)
+        }
+        #endif
+        .sheet(isPresented: Binding(get: { code != nil }, set: { if !$0 { code = nil } })) {
+            if let code {
+                MongoCodeSheet(source: code, database: state.database, collection: state.collection, uri: uri) { self.code = nil }
             }
         }
     }
