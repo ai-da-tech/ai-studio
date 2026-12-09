@@ -21,12 +21,14 @@ import Testing
     #expect(DatabaseToolPackage.package(for: "mongosh") == .mongosh)
 }
 
-/// `STUDIO_TOOLS_LIVE=1` installs sqlcmd from its GitHub release into a scratch folder and runs it.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_TOOLS_LIVE"] != nil), .timeLimit(.minutes(10)))
-func sqlcmdComesFromItsRelease() async throws {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "AI Studio sqlcmd \(UUID().uuidString.prefix(6))")
+/// `STUDIO_TOOLS_LIVE=1` installs each package that comes from a release — sqlcmd and ClickHouse from GitHub, mongosh
+/// from GitHub, MongoDB's database tools from MongoDB's feed — into a scratch folder and runs its program.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_TOOLS_LIVE"] != nil), .timeLimit(.minutes(40)),
+      arguments: [(DatabaseToolPackage.sqlcmd, "sqlcmd"), (.clickhouse, "ClickHouse"), (.mongosh, "."), (.mongoTools, "mongodump")])
+func packagesComeFromTheirReleases(_ package: DatabaseToolPackage, _ says: String) async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "AI Studio \(package.rawValue) \(UUID().uuidString.prefix(6))")
     defer { try? FileManager.default.removeItem(at: folder) }
-    let tool = try #require(DatabaseToolPackage.sqlcmd.release)
+    let tool = try #require(package.release)
     let scratch = ReleaseToolCopy.at(folder, of: tool)
     let installed = try await scratch.install(try await scratch.latest())
     let process = Process()
@@ -34,8 +36,10 @@ func sqlcmdComesFromItsRelease() async throws {
     process.arguments = ["--version"]
     let pipe = Pipe()
     process.standardOutput = pipe
+    process.standardError = pipe
     try process.run()
+    let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
     process.waitUntilExit()
-    #expect(process.terminationStatus == 0)
-    #expect(String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).contains("sqlcmd"))
+    #expect(process.terminationStatus == 0, "\(text)")
+    #expect(text.contains(says), "\(installed.executable.path(percentEncoded: false)): \(text)")
 }
