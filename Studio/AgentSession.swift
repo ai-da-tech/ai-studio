@@ -106,6 +106,8 @@ final class AgentSession {
     /// The external agent's ACP session, kept between turns so it remembers them.
     private var external: (any CodingAgentSession)?
     private var externalAgentID: String?
+    /// Whether the external session has had a question yet.
+    private var externalAsked = false
     /// What the external agent lets the user choose for its session — model, mode, thinking — once it has started.
     private(set) var agentOptions: [AgentConfigOption] = []
 
@@ -139,20 +141,8 @@ final class AgentSession {
             TaskAttachments.set(files, of: folder)
             files = TaskAttachments.files(of: folder)
         }
-        if let agent = ExternalAgents.shared.agent(for: self.agent) {
-            askExternal(question, files: files) { try await self.externalSession(agent) }
-            return
-        }
-        if let agent = ExternalAgents.shared.cliAgent(for: self.agent) {
-            // In a Docker Sandbox project it works in a sandbox of its own; on this Mac, an SSH host or an Apple
-            // container through its ACP adapter, which asks before it changes anything.
-            if agent == .codex, let place = place(), !(place.host is SandboxHost) {
-                askExternal(question, files: files) { try await self.codexSession(place) }
-            } else if let place = place(), !(place.host is SandboxHost), let adapter = ExternalAgents.shared.adapter(for: agent) {
-                askExternal(question, files: files) { try await self.externalSession(adapter) }
-            } else {
-                askExternal(question, files: files) { try await self.cliSession(agent, turn: self.turns.count - 1) }
-            }
+        if let start = externalStart(turn: turns.count) {
+            askExternal(question, files: files, start: start)
             return
         }
         var turn = Turn(agentID: agent.id, question: question, files: files)
@@ -406,6 +396,8 @@ final class AgentSession {
         if let external { Task { await external.close() } }
         external = nil
         externalAgentID = nil
+        // A `claude -p` session started again with another model goes on with the conversation it resumes.
+        externalAsked = claudeResume != nil
         agentOptions = []
     }
 
@@ -456,6 +448,52 @@ final class AgentSession {
 
     // MARK: External agents
 
+    /// What starts the external agent this session's agent stands for; nil for AI Studio's own agents. `index` is
+    /// the turn whose transcript shows how starting goes.
+    private func externalStart(turn index: Int) -> (@MainActor () async throws -> any CodingAgentSession)? {
+        if let agent = ExternalAgents.shared.agent(for: self.agent) {
+            return { try await self.externalSession(agent) }
+        }
+        guard let agent = ExternalAgents.shared.cliAgent(for: self.agent) else { return nil }
+        // In a Docker Sandbox project it works in a sandbox of its own; on this Mac, an SSH host or an Apple
+        // container through its ACP adapter, which asks before it changes anything.
+        if agent == .codex, let place = place(), !(place.host is SandboxHost) {
+            return { try await self.codexSession(place, turn: index) }
+        } else if let place = place(), !(place.host is SandboxHost), let adapter = ExternalAgents.shared.adapter(for: agent) {
+            return { try await self.externalSession(adapter) }
+        }
+        return { try await self.cliSession(agent, turn: index) }
+    }
+
+    /// Whether an external agent is being started without a question, for its options.
+    private(set) var isPreparing = false
+    private var preparing: Task<Void, Never>?
+
+    /// Starts the external agent without a question, so its model, mode and effort can be chosen before the first one.
+    func prepareExternal() {
+        guard !isRunning, !isPreparing, externalAgentID != agent.id || external == nil,
+              let start = externalStart(turn: -1) else { return }
+        closeExternal()
+        isPreparing = true
+        optionError = nil
+        let handle = agent.id
+        preparing = Task {
+            do {
+                let session = try await start()
+                if agent.id == handle {
+                    external = session
+                    externalAgentID = handle
+                } else {
+                    await session.close()
+                }
+            } catch {
+                optionError = error.localizedDescription
+            }
+            isPreparing = false
+            preparing = nil
+        }
+    }
+
     /// A turn of an external agent over ACP: started on the project's host the first time, it keeps its
     /// session; its messages and tool calls fill the transcript, its requests to act come to the approval bar.
     private func askExternal(_ question: String, files: [URL] = [], start: @escaping @MainActor () async throws -> any CodingAgentSession) {
@@ -464,14 +502,20 @@ final class AgentSession {
         turns.append(turn)
         let index = turns.count - 1
         isRunning = true
-        if externalAgentID != self.agent.id { closeExternal() }
-        let briefing = external == nil ? briefing() : nil
+        let started = preparing
+        if started == nil, externalAgentID != self.agent.id { closeExternal() }
         task = Task {
             do {
+                // An agent being started for its options is waited for, then used.
+                await started?.value
+                if externalAgentID != self.agent.id { closeExternal() }
                 await checkpoint()
                 let session = try await start()
                 external = session
                 externalAgentID = self.agent.id
+                // Its first question carries the briefing, a session started for its options included.
+                let briefing = externalAsked ? nil : briefing()
+                externalAsked = true
                 let prompt = briefing.map { $0 + "\n\n" + question } ?? question
                 var calls: [String: ToolCall] = [:]
                 for await update in try await session.prompt(prompt) {
@@ -600,10 +644,9 @@ final class AgentSession {
 
     /// Codex through its own app-server where the project runs: it asks before it runs or changes anything, as the
     /// ACP agents do. Logged in on its host already, or here with the OpenAI key given for it.
-    private func codexSession(_ place: (host: any ProjectHost, folder: String)) async throws -> any CodingAgentSession {
+    private func codexSession(_ place: (host: any ProjectHost, folder: String), turn index: Int) async throws -> any CodingAgentSession {
         if let external { return external }
         let handle = self.agent.id
-        let index = turns.count - 1
         let session = try await ExternalAgents.shared.startCodex(on: place.host, in: place.folder, progress: { [weak self] note in
             guard let self, self.turns.indices.contains(index) else { return }
             self.turns[index].transcript.apply(.text(note + "\n"))

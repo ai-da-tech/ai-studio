@@ -154,7 +154,7 @@ struct ProjectSettingsSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 860, height: 640)
+        .frame(width: 860, height: 720)
         .disabled(progress != nil)
     }
 

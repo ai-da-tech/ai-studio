@@ -294,7 +294,12 @@ private struct ModelSettings: View {
         do {
             let key = kind.needsKey ? try? kind.keychain.read() : nil
             let list = try await kind.models(apiKey: key ?? nil)
-            if let list { ProviderSettings.remember(list, of: kind) }
+            if let list {
+                ProviderSettings.remember(list, of: kind)
+                #if !EDITOR_ONLY
+                ProviderModels.shared.keep(list, of: kind)
+                #endif
+            }
             guard kind == provider else { return }
             models = list
         } catch {

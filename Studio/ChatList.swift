@@ -1,4 +1,5 @@
 import AgentKit
+import Environments
 import Providers
 import Store
 import StudioArt
@@ -109,9 +110,20 @@ final class ChatList {
     /// The chat's session, made the first time, with the kept conversation for the model to go on from.
     func session(for chat: Chat) -> AgentSession {
         if let session = sessions[chat.id] { return session }
-        let agent = AgentProfile.builtIn.first { $0.id == chat.agentID } ?? .general
+        let agent = Self.agents.first { $0.id == chat.agentID } ?? .general
         let session = AgentSession(agent: agent)
         session.consultants = { AgentProfile.builtIn }
+        // @claude, @codex and the agents added on the Agents page work on this Mac, in a folder of the chat's own:
+        // they read and write there and ask before anything else.
+        let folder = Self.folder(of: chat.id)
+        session.place = {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return (LocalHost(), folder.path(percentEncoded: false))
+        }
+        session.cliPlace = { _, _ in
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return (LocalHost(), folder.path(percentEncoded: false), false)
+        }
         let kept = (try? store?.turns(of: chat.id)) ?? []
         session.resume(from: kept.flatMap { turn -> [ModelMessage] in
             let answer = turn.error.map { "[The answer stopped: \($0)]" } ?? turn.answer
@@ -125,6 +137,14 @@ final class ChatList {
         session.onTurnFinished = { [weak self] turn in self?.keep(turn, in: id) }
         sessions[chat.id] = session
         return session
+    }
+
+    /// Who may answer in a chat: the built-in agents, then Claude Code, Codex and the agents added on the Agents page.
+    static var agents: [AgentProfile] { AgentProfile.builtIn + ExternalAgents.shared.profiles }
+
+    /// Where an external agent works for a chat.
+    static func folder(of chat: Chat.ID) -> URL {
+        URL.applicationSupportDirectory.appending(path: "AI Studio/Chats/\(chat.uuidString)", directoryHint: .isDirectory)
     }
 
     func ask(_ question: String, files: [URL] = [], in chat: Chat) {
@@ -186,7 +206,7 @@ struct ChatPage: View {
 
     var body: some View {
         let session = list.session(for: chat)
-        ChatView(session: session, agents: AgentProfile.builtIn, send: { list.ask($0, files: $1, in: chat) }) {
+        ChatView(session: session, agents: ChatList.agents, send: { list.ask($0, files: $1, in: chat) }) {
             // A turn answered in this session stays where it was drawn; its kept copy isn't shown again above it,
             // so nothing moves when it is kept.
             let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.keptKey(prompt: ChatList.prompt($0), answer: $0.transcript.text) })

@@ -218,15 +218,7 @@ struct AgentModelPicker: View {
             .id(commonProviderID)
             // With a provider of its own, the model it asks there comes next, laid out as the effort under it.
             if let provider, provider != .onDevice {
-                HStack(spacing: 6) {
-                    Text("Name").foregroundStyle(.secondary)
-                    TextField("Model", text: $model, prompt: Text(verbatim: ProviderSettings.model(for: provider)))
-                        .textFieldStyle(.roundedBorder)
-                        .font(.callout.monospaced())
-                        .labelsHidden()
-                        .frame(maxWidth: 220)
-                        .help("The model it asks at this provider; empty takes the provider's own from Settings")
-                }
+                ModelField(provider: provider, model: $model)
             }
             EffortPicker(provider: provider ?? ProviderSettings.provider, effort: $effort)
             if let provider {
@@ -237,6 +229,71 @@ struct AgentModelPicker: View {
                 }
             }
         }
+    }
+}
+
+/// The model an agent asks at its provider: one of the provider's own list, or typed where there is no list or the
+/// one wanted isn't on it. Empty takes the provider's model from Settings.
+struct ModelField: View {
+    let provider: ProviderKind
+    @Binding var model: String
+    /// With its label, as in a form; without, under the provider on an agent's card.
+    var labeled = false
+    @State private var typing = false
+    private let models = ProviderModels.shared
+    /// The provider's model in Settings, watched so "As in Settings" follows a change made there.
+    @AppStorage private var settingsModel: String
+
+    init(provider: ProviderKind, model: Binding<String>, labeled: Bool = false) {
+        self.provider = provider
+        _model = model
+        self.labeled = labeled
+        _settingsModel = AppStorage(wrappedValue: "", ProviderSettings.modelKey(for: provider))
+    }
+
+    private var settingsChoice: String { settingsModel.isEmpty ? provider.defaultModel : settingsModel }
+
+    var body: some View {
+        if labeled {
+            LabeledContent("Model") { control }
+        } else {
+            // On a card it sits under the provider, in the card's Model row.
+            control
+        }
+    }
+
+    private var control: some View {
+        let list = models.models(of: provider)
+        return HStack(spacing: 4) {
+            if provider == .onDevice {
+                // Apple's model on this Mac is the only one there.
+                Text(verbatim: provider.defaultModel).foregroundStyle(.secondary)
+            } else if list.isEmpty || typing {
+                TextField("Model", text: $model, prompt: Text(verbatim: settingsChoice))
+                    .textFieldStyle(.roundedBorder)
+                    .font(.callout.monospaced())
+                    .labelsHidden()
+                    .frame(maxWidth: 240)
+            } else {
+                Picker("Model", selection: $model) {
+                    Text("As in Settings: \(settingsChoice)").tag("")
+                    Divider()
+                    ForEach(list) { choice in Text(verbatim: choice.name ?? choice.id).tag(choice.id) }
+                    if !model.isEmpty, !list.contains(where: { $0.id == model }) { Text(verbatim: model).tag(model) }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            if !list.isEmpty {
+                Button(typing ? "Choose from the List" : "Type a Model ID", systemImage: typing ? "list.bullet" : "character.cursor.ibeam") {
+                    typing.toggle()
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+            }
+        }
+        .help("The model it asks at this provider; As in Settings takes the provider's model from Settings → Providers")
+        .task(id: provider) { if provider.isReady { models.load([provider]) } }
     }
 }
 

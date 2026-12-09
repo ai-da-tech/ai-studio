@@ -146,6 +146,8 @@ private struct TeamAgentSection: View {
     @State private var settingsChanged = 0
 
     var body: some View {
+        // Read so "As in Settings" and the effort's hint follow Settings while the sheet is open.
+        let _ = (settingsChanged, commonProviderID)
         Section {
             TextField("Handle", text: Binding(get: { agent.handle }, set: { agent.handle = ProjectAgent.handle(from: $0) }), prompt: Text(verbatim: "planner"))
             Picker("Provider", selection: $agent.provider) {
@@ -153,7 +155,7 @@ private struct TeamAgentSection: View {
                 Divider()
                 ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
             }
-            TextField("Model", text: $agent.model, prompt: Text(verbatim: modelPrompt))
+            ModelField(provider: ProviderKind(rawValue: agent.provider) ?? ProviderSettings.provider, model: $agent.model, labeled: true)
             EffortPicker(provider: ProviderKind(rawValue: agent.provider) ?? ProviderSettings.provider,
                          effort: Binding(get: { agent.effort ?? "" }, set: { agent.effort = $0.isEmpty ? nil : $0 }), labeled: true)
             if !agent.isCoordinator {
@@ -229,14 +231,6 @@ private struct TeamAgentSection: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in settingsChanged += 1 }
-    }
-
-    /// The model it asks when the field is empty: its provider's in Settings, or Settings' own provider's.
-    private var modelPrompt: String {
-        _ = settingsChanged
-        _ = commonProviderID
-        if let provider = ProviderKind(rawValue: agent.provider) { return ProviderSettings.model(for: provider) }
-        return ProviderSettings.model(for: ProviderSettings.provider)
     }
 }
 

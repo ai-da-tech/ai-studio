@@ -1,6 +1,7 @@
 import AgentClients
 import AgentKit
 import Foundation
+import Observation
 import LocalInference
 import Providers
 import Store
@@ -296,6 +297,37 @@ struct AgentPolicy {
         case .all: tools
         case .readOnly: tools.filter { $0.spec.risk == .read && !$0.spec.alwaysAsks }
         case .none: []
+        }
+    }
+}
+
+/// Each provider's models, as its own list gives them: asked for once a run, so the chat's menu can offer them.
+@MainActor
+@Observable
+final class ProviderModels {
+    static let shared = ProviderModels()
+
+    private(set) var lists: [ProviderKind: [ModelChoice]] = [:]
+    private var asked: Set<ProviderKind> = []
+
+    func models(of kind: ProviderKind) -> [ModelChoice] { lists[kind] ?? [] }
+
+    /// A list read elsewhere, such as in Settings.
+    func keep(_ list: [ModelChoice], of kind: ProviderKind) { lists[kind] = list }
+
+    /// Asks the providers not asked yet; the key is read off the main thread, and an unreachable one leaves no list.
+    func load(_ kinds: [ProviderKind]) {
+        for kind in kinds where !asked.contains(kind) && kind != .onDevice {
+            asked.insert(kind)
+            Task {
+                let list = await Task.detached {
+                    let key = kind.needsKey ? ((try? kind.keychain.read()) ?? nil) : nil
+                    return try? await kind.models(apiKey: key)
+                }.value
+                guard let list, !list.isEmpty else { return }
+                ProviderSettings.remember(list, of: kind)
+                lists[kind] = list
+            }
         }
     }
 }

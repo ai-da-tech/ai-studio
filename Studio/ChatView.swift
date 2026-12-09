@@ -543,6 +543,7 @@ private struct AgentAndModelMenu: View {
     @AppStorage private var effort: String
     @AppStorage(ProviderSettings.providerKey) private var commonProviderID = ProviderKind.openAI.rawValue
     @Environment(\.openSettings) private var openSettings
+    private let models = ProviderModels.shared
 
     init(session: AgentSession, agents: [AgentProfile]) {
         self.session = session
@@ -581,7 +582,8 @@ private struct AgentAndModelMenu: View {
                     ForEach(agents) { agent in
                         Toggle(isOn: Binding(get: { session.agent.id == agent.id }, set: { if $0 { session.agent = agent } })) {
                             Text(verbatim: "@\(agent.id)")
-                            Text(verbatim: session.policy(agent).model)
+                            // An external agent runs on what it chooses itself: its name says which it is.
+                            Text(verbatim: agent.model.hasPrefix("cli:") || agent.model.hasPrefix("acp:") ? agent.displayName : session.policy(agent).model)
                         }
                     }
                 }
@@ -593,9 +595,34 @@ private struct AgentAndModelMenu: View {
                         Text(verbatim: "\(ProviderSettings.provider.title) · \(ProviderSettings.model(for: ProviderSettings.provider))")
                     }
                     ForEach(ProviderKind.allCases.filter(\.isReady)) { kind in
-                        Toggle(isOn: Binding(get: { providerID == kind.rawValue }, set: { if $0 { providerID = kind.rawValue; modelID = "" } })) {
-                            Text(verbatim: kind.title)
-                            Text(verbatim: ProviderSettings.model(for: kind))
+                        let list = models.models(of: kind)
+                        let current = providerID == kind.rawValue
+                        if list.isEmpty {
+                            Toggle(isOn: Binding(get: { current }, set: { if $0 { providerID = kind.rawValue; modelID = "" } })) {
+                                Text(verbatim: kind.title)
+                                Text(verbatim: ProviderSettings.model(for: kind))
+                            }
+                        } else {
+                            // The provider's own models, as its list gives them; its model from Settings first.
+                            Menu {
+                                Toggle(isOn: Binding(get: { current && modelID.isEmpty }, set: { if $0 { providerID = kind.rawValue; modelID = "" } })) {
+                                    Text("As in Settings")
+                                    Text(verbatim: ProviderSettings.model(for: kind))
+                                }
+                                Divider()
+                                ForEach(list) { model in
+                                    Toggle(isOn: Binding(get: { current && modelID == model.id }, set: { if $0 { providerID = kind.rawValue; modelID = model.id } })) {
+                                        Text(verbatim: model.name ?? model.id)
+                                        if model.name != nil, model.name != model.id { Text(verbatim: model.id) }
+                                    }
+                                }
+                            } label: {
+                                if current {
+                                    Label(kind.title + " · " + (modelID.isEmpty ? ProviderSettings.model(for: kind) : modelID), systemImage: "checkmark")
+                                } else {
+                                    Text(verbatim: kind.title)
+                                }
+                            }
                         }
                     }
                     Button("Add a Key…", systemImage: "key") { SettingsPage.providers.open(with: openSettings) }
@@ -618,7 +645,12 @@ private struct AgentAndModelMenu: View {
                     Text(verbatim: problem)
                 }
                 if session.agentOptions.isEmpty {
-                    Text("Its model, effort and mode are here once it has started: send it a message.")
+                    if session.isPreparing {
+                        Text("Starting @\(session.agent.id)…")
+                    } else {
+                        // The agent lists its models, modes and efforts itself, once started: here without a question.
+                        Button("Show Its Models and Modes", systemImage: "slider.horizontal.3") { session.prepareExternal() }
+                    }
                 }
                 ForEach(session.agentOptions) { option in
                     Section(option.id == AgentConfigOption.modesID ? String(localized: "Mode") : option.name) {
@@ -639,6 +671,7 @@ private struct AgentAndModelMenu: View {
         .buttonStyle(.plain)
         .fixedSize()
         .disabled(session.isRunning)
+        .task { if choosesModel { models.load(ProviderKind.allCases.filter(\.isReady)) } }
         .help("Who answers and on which model; type @name to switch agents")
     }
 }

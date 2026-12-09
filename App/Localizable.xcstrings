@@ -39161,6 +39161,56 @@
           }
         }
       }
+    },
+    "Starting @%@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускается @%@…"
+          }
+        }
+      }
+    },
+    "Show Its Models and Modes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать его модели и режимы"
+          }
+        }
+      }
+    },
+    "Choose from the List": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать из списка"
+          }
+        }
+      }
+    },
+    "Type a Model ID": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ввести ID модели"
+          }
+        }
+      }
+    },
+    "The model it asks at this provider; As in Settings takes the provider's model from Settings → Providers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель, к которой он обращается у этого провайдера; «Как в Настройках» — модель провайдера из Настройки → Провайдеры"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
