@@ -439,6 +439,8 @@ extension KubeKind {
         "Pod": "pods", "Deployment": "deployments", "StatefulSet": "statefulsets", "DaemonSet": "daemonsets", "Job": "jobs",
         "CronJob": "cronjobs", "Service": "services", "Ingress": "ingresses", "ConfigMap": "configmaps", "Secret": "secrets",
         "PersistentVolumeClaim": "persistentvolumeclaims", "Node": "nodes", "Namespace": "namespaces",
+        // External Secrets Operator's, when the cluster has them: a synced Secret's owner is its ExternalSecret.
+        "ExternalSecret": KubeExternalSecret.kindID, "SecretStore": KubeSecretStore.kindID, "ClusterSecretStore": KubeSecretStore.clusterKindID,
     ]
 
     static func ownerCell(_ object: JSONNode) -> KubeCell {

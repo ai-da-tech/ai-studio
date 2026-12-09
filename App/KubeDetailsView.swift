@@ -10,16 +10,29 @@ struct KubeDetailsView: View {
     let row: KubeRow
     let client: KubeClient
     let open: (KubeLink) -> Void
+    /// Whether the page may change the cluster, and how it reads the list again after a change.
+    var allowsChanges = false
+    var reload: (() async -> Void)?
     /// A workload's or a node's pods, read when it's picked.
     @State private var pods: [KubeRow]?
+
+    private var externalSecret: KubeExternalSecret? {
+        kind.id == KubeExternalSecret.kindID ? KubeExternalSecret(row.object) : nil
+    }
 
     var body: some View {
         Form {
             ForEach(kind.details(of: row.object)) { section in
                 switch section {
+                case .fields("Remote Keys", _) where externalSecret != nil:
+                    // The ExternalSecret's section below shows them, as Vault paths when the store is a Vault.
+                    EmptyView()
                 case .fields(let title, let fields):
                     Section(LocalizedStringKey(title)) {
                         ForEach(fields) { KubeFieldRow(field: $0, open: open) }
+                    }
+                    if title == "Sync", let externalSecret {
+                        KubeExternalSecretSection(secret: externalSecret, client: client, allowsChanges: allowsChanges, reload: reload)
                     }
                 case .secret(let keys):
                     KubeSecretSection(keys: keys, name: row.name, namespace: row.namespace ?? "", client: client)

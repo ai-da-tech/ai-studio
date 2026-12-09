@@ -187,7 +187,9 @@ final class ProjectDatabases {
             if let browser = kept.first(where: { $0.entry == entry }) { return browser }
             let browser = VaultBrowser(entry)
             browser.signedIn = { [weak self, weak browser] in
-                guard let self, let browser, case .vault(browser.name, "")? = selection, let mount = browser.mounts.first else { return }
+                guard let self, let browser, case .vault(browser.name, "")? = selection else { return }
+                if vaultToReveal?.vault == browser.name { return revealWaitingVault() }
+                guard let mount = browser.mounts.first else { return }
                 selection = .vault(connection: browser.name, mount: mount.path)
             }
             return browser
@@ -195,6 +197,7 @@ final class ProjectDatabases {
         for browser in vaults where browser.mounts.isEmpty {
             Task {
                 await browser.connect()
+                defer { revealWaitingVault() }
                 #if DEBUG
                 // `-StudioDatabase name/mount` opens that mount.
                 if let wanted = UserDefaults.standard.string(forKey: "StudioDatabase"), wanted.hasPrefix(browser.name + "/") {
@@ -211,6 +214,32 @@ final class ProjectDatabases {
     }
 
     func vaultBrowser(_ name: String) -> VaultBrowser? { vaults.first { $0.name == name } }
+
+    /// A secret another page asked to show, until its Vault has listed its mounts.
+    private var vaultToReveal: (vault: String, path: String)?
+
+    /// Shows a secret of a Vault by its full path (mount first), as the Kubernetes page's ExternalSecrets ask.
+    func revealVault(_ name: String, path: String) {
+        vaultToReveal = (name, path)
+        revealWaitingVault()
+    }
+
+    private func revealWaitingVault() {
+        guard let wanted = vaultToReveal, let browser = vaultBrowser(wanted.vault) else { return }
+        guard browser.state == .connected else {
+            // Signed out, the Vault's sign-in shows; the secret waits for it.
+            if case .signedOut = browser.state { selection = .vault(connection: browser.name, mount: "") }
+            return
+        }
+        vaultToReveal = nil
+        guard let mount = browser.mounts.filter({ wanted.path.hasPrefix($0.path) }).max(by: { $0.path.count < $1.path.count }) else {
+            selection = .vault(connection: browser.name, mount: browser.mounts.first?.path ?? "")
+            return
+        }
+        selection = .vault(connection: browser.name, mount: mount.path)
+        let state = browser.state(of: mount)
+        Task { await state.reveal(String(wanted.path.dropFirst(mount.path.count))) }
+    }
 
     /// Keeps a browser for each RabbitMQ, as for S3.
     func sync(brokers connections: [ProjectMCP.QueueConnection]) {

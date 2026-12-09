@@ -653,6 +653,11 @@ struct ProjectView: View {
             withRuns { DatabasesPage(model: workspace.databases, mcp: workspace.mcp, editProject: edit) }
         } else if mode == .kubernetes {
             withRuns { KubernetesPage(model: workspace.kubernetes, mcp: workspace.mcp, editProject: edit, contextsChanged: allowKubeContexts) }
+                // An ExternalSecret's keys open on the Vault page.
+                .environment(\.vaultLinks, VaultLinks(entries: workspace.mcp.vaultConnections()) { name, path in
+                    mode = .databases
+                    workspace.databases.revealVault(name, path: path)
+                })
         } else {
             projectLayout
         }

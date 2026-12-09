@@ -49,6 +49,10 @@ run exec -T kafka bash -c '
 echo "Filling S3…"
 bash "$here/seed/s3.sh" http://127.0.0.1:19090
 
+echo "Filling Vault…"
+for _ in $(seq 1 30); do curl -sf http://127.0.0.1:18200/v1/sys/health >/dev/null && break; sleep 1; done
+bash "$here/seed/vault.sh" http://127.0.0.1:18200
+
 cat <<'TEXT'
 
 Ready (user studio, password studio unless said):

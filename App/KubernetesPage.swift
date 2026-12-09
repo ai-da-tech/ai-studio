@@ -1071,7 +1071,9 @@ private struct KubeObjectView: View {
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             switch (state.tab == .logs || state.tab == .shell) && state.kind != .pods || state.tab == .metrics && !KubeListState.hasMetrics(state.kind) ? .details : state.tab {
             case .details:
-                KubeDetailsView(kind: state.kind, row: row, client: client, open: open)
+                KubeDetailsView(kind: state.kind, row: row, client: client, open: open, allowsChanges: cluster.allowsChanges) {
+                    await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter)
+                }
             case .object:
                 KubeYAMLView(kind: state.kind, row: row, client: client, allowed: cluster.allowsChanges, cluster: cluster.context.name,
                              editProject: editProject) {

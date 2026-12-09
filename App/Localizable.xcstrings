@@ -38611,6 +38611,376 @@
           }
         }
       }
+    },
+    "Synced": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизирован"
+          }
+        }
+      }
+    },
+    "Not synced": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не синхронизирован"
+          }
+        }
+      }
+    },
+    "Waiting for the operator": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждёт оператора"
+          }
+        }
+      }
+    },
+    "never — only when changed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "никогда — только при изменении"
+          }
+        }
+      }
+    },
+    "Valid": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действует"
+          }
+        }
+      }
+    },
+    "Invalid": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не действует"
+          }
+        }
+      }
+    },
+    "found under": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "найденные в"
+          }
+        }
+      }
+    },
+    "all of": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "все поля"
+          }
+        }
+      }
+    },
+    "Sign in to %@ on the Databases page first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала войдите в %@ на странице «Базы данных»."
+          }
+        }
+      }
+    },
+    "No KV mount of %@ that your token may see.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для %@ нет KV-хранилища, которое видно вашему токену."
+          }
+        }
+      }
+    },
+    "The operator's log says no more, or can't be read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В логе оператора больше ничего нет, или его не прочитать."
+          }
+        }
+      }
+    },
+    "SecretStore": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SecretStore"
+          }
+        }
+      }
+    },
+    "ClusterSecretStore": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ClusterSecretStore"
+          }
+        }
+      }
+    },
+    "There: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Есть: %@"
+          }
+        }
+      }
+    },
+    "No field %@; it has %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет поля %@; есть %@."
+          }
+        }
+      }
+    },
+    "Add a Vault server to the project to look keys up": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте в проект сервер Vault, чтобы проверять ключи"
+          }
+        }
+      }
+    },
+    "Asked %@; the operator syncs within seconds.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запрошено в %@; оператор синхронизирует за секунды."
+          }
+        }
+      }
+    },
+    "Asks the operator to read the store now rather than at the next refresh (the force-sync annotation).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просит оператора прочитать хранилище сейчас, не дожидаясь следующего обновления (аннотация force-sync)."
+          }
+        }
+      }
+    },
+    "Check in Vault": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить в Vault"
+          }
+        }
+      }
+    },
+    "Creation Policy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Политика создания"
+          }
+        }
+      }
+    },
+    "External Secret": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External Secret"
+          }
+        }
+      }
+    },
+    "KV Version": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия KV"
+          }
+        }
+      }
+    },
+    "Last Sync": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последняя синхронизация"
+          }
+        }
+      }
+    },
+    "Looks each key up in Vault with your sign-in of %@: whether the secret and its field are there. Values aren't shown.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищет каждый ключ в Vault под вашим входом в %@: есть ли секрет и его поле. Значения не показываются."
+          }
+        }
+      }
+    },
+    "Looks each key up in %@ (%@), the project's only Vault — the cluster names it %@. Values aren't shown.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищет каждый ключ в %@ (%@), единственном Vault проекта — кластер называет его %@. Значения не показываются."
+          }
+        }
+      }
+    },
+    "Open in Vault": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в Vault"
+          }
+        }
+      }
+    },
+    "Read the store now rather than at the next refresh": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитать хранилище сейчас, не дожидаясь обновления"
+          }
+        }
+      }
+    },
+    "Refresh Interval": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Интервал обновления"
+          }
+        }
+      }
+    },
+    "Remote Keys": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние ключи"
+          }
+        }
+      }
+    },
+    "Signs In With": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход"
+          }
+        }
+      }
+    },
+    "Sync Now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизировать"
+          }
+        }
+      }
+    },
+    "Target Secret": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Целевой Secret"
+          }
+        }
+      }
+    },
+    "The project's Kubernetes server is read-only, so the page doesn't change the cluster.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер Kubernetes проекта только для чтения, поэтому страница не меняет кластер."
+          }
+        }
+      }
+    },
+    "Vault": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault"
+          }
+        }
+      }
+    },
+    "Vault has no such secret.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В Vault нет такого секрета."
+          }
+        }
+      }
+    },
+    "Why": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Почему"
+          }
+        }
+      }
+    },
+    "Your token may not read it either: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вашему токену его тоже не прочитать: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

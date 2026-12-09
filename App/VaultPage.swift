@@ -220,33 +220,57 @@ final class VaultMountState {
         }
     }
 
+    /// A secret to show once the mount is read: one another page sent the user to.
+    private var waiting: String?
+
     func start() async {
         guard !started else { return }
         started = true
-        await open("")
         #if DEBUG
         // `-StudioVaultPick folder/secret` opens the secret's folder and shows it, for screenshots.
-        if let path = UserDefaults.standard.string(forKey: "StudioVaultPick") {
-            let folder = path.split(separator: "/").dropLast().map { $0 + "/" }.joined()
-            await open(folder)
-            picked = folder.isEmpty ? path : String(path.dropFirst(folder.count))
-            show(picked)
-        }
+        if waiting == nil { waiting = UserDefaults.standard.string(forKey: "StudioVaultPick") }
         #endif
+        if let path = waiting {
+            waiting = nil
+            await reveal(path)
+        } else {
+            await open("")
+        }
     }
 
+    /// Opens the secret's folder and shows it — or the folder, for a path ending in "/".
+    func reveal(_ path: String) async {
+        guard started else {
+            waiting = path
+            return
+        }
+        let folder = path.split(separator: "/", omittingEmptySubsequences: true).dropLast(path.hasSuffix("/") ? 0 : 1).map { $0 + "/" }.joined()
+        await open(folder)
+        guard !path.hasSuffix("/") else { return }
+        let key = String(path.dropFirst(folder.count))
+        picked = key
+        show(key)
+    }
+
+    /// The folder asked for last: an answer for an earlier one that comes after it is dropped.
+    private var opening = 0
+
     func open(_ folder: String) async {
+        opening += 1
+        let ticket = opening
         isLoading = true
-        defer { isLoading = false }
+        defer { if ticket == opening { isLoading = false } }
         do {
-            keys = try await client.list(mount, folder)
+            let keys = try await client.list(mount, folder)
+            guard ticket == opening else { return }
+            self.keys = keys
             self.folder = folder
             picked = nil
             detail = nil
             filter = ""
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            if ticket == opening { self.error = error.localizedDescription }
         }
     }
 

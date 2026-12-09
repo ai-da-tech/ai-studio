@@ -193,7 +193,7 @@ extension KubeKind {
                 KubeField("Last Seen", "\(Self.age(Self.eventTime(object), now: now)) ago"),
             ]))
         default:
-            break
+            sections += externalSecretsDetails(object, now: now)
         }
         let conditions = (object.at("status", "conditions")?.items ?? []).map { condition in
             KubeCondition(type: condition["type"]?.string ?? "", status: condition["status"]?.string ?? "", reason: condition["reason"]?.string ?? "",
