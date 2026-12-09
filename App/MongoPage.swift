@@ -38,6 +38,8 @@ final class MongoBrowser {
     var job: TerminalSession?
     /// What an import came to, or why a tool couldn't start.
     var message: String?
+    /// A sheet making, renaming, copying or dropping a database or collection, or a database's numbers.
+    var managing: MongoManaging?
 
     init(_ connection: ProjectMCP.MongoConnection) {
         self.connection = connection
@@ -67,13 +69,26 @@ final class MongoBrowser {
             let session = MongoSession()
             self.session = session
             let server = try await session.connect(connection.uri)
-            let found = try await session.databases()
-            // The server's own databases last.
-            let system: Set = ["admin", "config", "local"]
-            databases = found.filter { !system.contains($0.name) } + found.filter { system.contains($0.name) }
+            databases = Self.ordered(try await session.databases())
             state = .connected(server)
         } catch {
             state = .failed(error.localizedDescription)
+        }
+    }
+
+    /// The server's own databases last.
+    static let systemDatabases: Set = ["admin", "config", "local"]
+
+    private static func ordered(_ found: [MongoSession.Database]) -> [MongoSession.Database] {
+        found.filter { !systemDatabases.contains($0.name) } + found.filter { systemDatabases.contains($0.name) }
+    }
+
+    /// Reads the databases again after one was made or dropped, and `database`'s collections after a change in it.
+    func refresh(_ database: String?) async {
+        guard let session else { return }
+        if let found = try? await session.databases() { databases = Self.ordered(found) }
+        if let database {
+            collections[database] = databases.contains { $0.name == database } ? (try? await session.collections(in: database)) ?? [] : nil
         }
     }
 
@@ -129,7 +144,7 @@ final class MongoBrowser {
 @MainActor
 @Observable
 final class MongoCollectionState {
-    enum Section: String, CaseIterable { case documents, aggregations, schema, validation, indexes, explain }
+    enum Section: String, CaseIterable { case documents, aggregations, schema, validation, indexes, explain, stats }
     enum Look: String { case list, table, json }
 
     let database: String
@@ -396,6 +411,7 @@ struct MongoCollectionPage: View {
                 case .validation: MongoValidationView(browser: browser, state: state, session: session)
                 case .indexes: MongoIndexesView(browser: browser, state: state, session: session)
                 case .explain: MongoExplainView(state: state, session: session)
+                case .stats: MongoStatsView(state: state, session: session)
                 }
             }
         } else {
@@ -447,6 +463,7 @@ struct MongoCollectionPage: View {
             Text("Validation").tag(MongoCollectionState.Section.validation)
             Text("Indexes").tag(MongoCollectionState.Section.indexes)
             Text("Explain").tag(MongoCollectionState.Section.explain)
+            Text("Stats").tag(MongoCollectionState.Section.stats)
         }
         .pickerStyle(.segmented)
         .labelsHidden()

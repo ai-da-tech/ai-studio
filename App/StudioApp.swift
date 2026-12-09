@@ -374,7 +374,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // `-StudioDemoMongo mongodb://host:port` connects AI Studio's own MongoDB server to that database.
         if let address = UserDefaults.standard.string(forKey: "StudioDemoMongo") {
             configured.mcpServers.append(MCPServerConfig(name: "mongo", transport: .stdio(
-                command: MCPServerConfig.builtinCommand, args: ["mcp", "mongodb"], env: ["MDB_MCP_CONNECTION_STRING": address, "MDB_MCP_READ_ONLY": "true"])))
+                command: MCPServerConfig.builtinCommand, args: ["mcp", "mongodb"], env: ["MDB_MCP_CONNECTION_STRING": address,
+                       // `-StudioDemoMongoChanges YES` lets the page change it, as with a test server.
+                       "MDB_MCP_READ_ONLY": UserDefaults.standard.bool(forKey: "StudioDemoMongoChanges") ? "false" : "true"])))
         }
         configured.taskSources = [
             TaskSourceConfig(kind: .githubIssues(repository: "ai-da-tech/ai-studio"), labels: ["ai-studio"], handTo: "dev"),

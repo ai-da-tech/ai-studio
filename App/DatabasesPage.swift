@@ -114,6 +114,12 @@ final class ProjectDatabases {
         for browser in sql where browser.job?.id == job.id { browser.job = nil }
     }
 
+    /// A MongoDB's sheet for its databases and collections, with the connection it is on; nil closes it.
+    var managing: MongoManagingSheet? {
+        get { mongo.lazy.compactMap { browser in browser.managing.map { MongoManagingSheet(browser: browser, what: $0) } }.first }
+        set { if newValue == nil { for browser in mongo { browser.managing = nil } } }
+    }
+
     /// What a Mongo or SQL connection has to tell the user; nil once it is read.
     var message: String? {
         get { mongo.lazy.compactMap(\.message).first ?? sql.lazy.compactMap(\.message).first }
@@ -266,6 +272,24 @@ final class ProjectDatabases {
                     browser.expanded.insert(String(wanted[..<dot]))
                     await browser.loadCollections(of: String(wanted[..<dot]))
                 }
+                // `-StudioMongoManage newCollection:shop` (newDatabase, newView, rename, duplicate, dropCollection,
+                // dropDatabase, databaseStats; `:database[.collection]`) opens that sheet.
+                if let wanted = UserDefaults.standard.string(forKey: "StudioMongoManage") {
+                    let parts = wanted.split(separator: ":", maxSplits: 1).map(String.init)
+                    let place = parts.count > 1 ? parts[1].split(separator: ".", maxSplits: 1).map(String.init) : []
+                    let database = place.first ?? "", collection = place.count > 1 ? place[1] : ""
+                    if !database.isEmpty { await browser.loadCollections(of: database) }
+                    browser.managing = switch parts[0] {
+                    case "newCollection": .newCollection(database: database)
+                    case "newView": .newView(database: database)
+                    case "rename": .rename(database: database, collection: collection)
+                    case "duplicate": .duplicate(database: database, collection: collection)
+                    case "dropCollection": .dropCollection(database: database, collection: collection)
+                    case "dropDatabase": .dropDatabase(database: database)
+                    case "databaseStats": .databaseStats(database: database)
+                    default: .newDatabase
+                    }
+                }
                 #endif
                 // Nothing chosen yet: the server's Overview; its databases stay closed until opened.
                 if selection == nil, browser.session != nil { selection = .server(connection: browser.name) }
@@ -413,6 +437,13 @@ struct DatabasesPage: View {
             // The Mongo jobs' sheet and messages hang on the page, so they show with the navigator hidden too.
             .sheet(item: Binding(get: { model.job }, set: { model.job = $0 })) { job in
                 MongoJobSheet(session: job) { model.close(job) }
+            }
+            .sheet(item: Binding(get: { model.managing }, set: { model.managing = $0 })) { sheet in
+                MongoManageSheet(browser: sheet.browser, what: sheet.what, open: { model.selection = $0 }, dropped: { database, collection in
+                    if case .mongo(let name, let shown, let named)? = model.selection, name == sheet.browser.name, shown == database, collection == nil || named == collection {
+                        model.selection = .server(connection: name)
+                    }
+                }) { model.managing = nil }
             }
             .alert(model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
                 Button("OK") {}
@@ -919,6 +950,8 @@ private struct MongoSidebarSection: View {
             }
             .contextMenu {
                 Button("Run Script") { browser.openQuery(database: nil); select(.mongoShell(connection: browser.name)) }
+                Button("Create Database…") { browser.managing = .newDatabase }
+                    .disabled(browser.connection.readOnly || browser.session == nil)
                 Button("Restore a Dump…") { browser.restoreDump() }
                     .disabled(browser.connection.readOnly)
                 Button("Collapse All Databases") { browser.expanded = [] }
@@ -949,11 +982,24 @@ private struct MongoSidebarSection: View {
                 }
                 .tag(DatabaseItem.mongo(connection: browser.name, database: database.name, collection: collection.name))
                 .contextMenu {
+                    let readOnly = browser.connection.readOnly
+                    let system = collection.name.hasPrefix("system.")
                     Button("Run Script in \(database.name)") { shell(in: database.name) }
+                    Button("Collection Stats") {
+                        browser.state(of: database.name, collection.name).section = .stats
+                        select(.mongo(connection: browser.name, database: database.name, collection: collection.name))
+                    }
                     Divider()
                     Button("Dump Collection…") { browser.dump(database.name, collection: collection.name) }
                     Button("Import Documents…") { browser.importDocuments(into: database.name, collection.name) }
-                        .disabled(browser.connection.readOnly)
+                        .disabled(readOnly)
+                    Divider()
+                    Button("Rename…") { browser.managing = .rename(database: database.name, collection: collection.name) }
+                        .disabled(readOnly || system)
+                    Button("Duplicate…") { browser.managing = .duplicate(database: database.name, collection: collection.name) }
+                        .disabled(readOnly || system || collection.type == "timeseries")
+                    Button("Drop Collection…", role: .destructive) { browser.managing = .dropCollection(database: database.name, collection: collection.name) }
+                        .disabled(readOnly || system)
                     Divider()
                     Button("Copy Namespace") { copy("\(database.name).\(collection.name)") }
                 }
@@ -974,12 +1020,22 @@ private struct MongoSidebarSection: View {
                 Image(systemName: "cylinder").foregroundStyle(.secondary)
             }
             .contextMenu {
+                let readOnly = browser.connection.readOnly
+                let system = MongoBrowser.systemDatabases.contains(database.name)
                 Button("Run Script in \(database.name)") { shell(in: database.name) }
+                Button("Database Stats") { browser.managing = .databaseStats(database: database.name) }
+                Divider()
+                Button("Create Collection…") { browser.managing = .newCollection(database: database.name) }
+                    .disabled(readOnly || system)
+                Button("Create View…") { browser.managing = .newView(database: database.name) }
+                    .disabled(readOnly || system)
                 Divider()
                 Button("Dump Database…") { browser.dump(database.name) }
                 Button("Restore into \(database.name)…") { browser.restore(into: database.name) }
-                    .disabled(browser.connection.readOnly)
+                    .disabled(readOnly)
                 Divider()
+                Button("Drop Database…", role: .destructive) { browser.managing = .dropDatabase(database: database.name) }
+                    .disabled(readOnly || system)
                 Button("Copy Name") { copy(database.name) }
             }
         }

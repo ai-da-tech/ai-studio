@@ -30161,6 +30161,656 @@
           }
         }
       }
+    },
+    "Create Database…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать базу…"
+          }
+        }
+      }
+    },
+    "Database Stats": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Статистика базы"
+          }
+        }
+      }
+    },
+    "Collection Stats": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Статистика коллекции"
+          }
+        }
+      }
+    },
+    "Create Collection…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать коллекцию…"
+          }
+        }
+      }
+    },
+    "Create View…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать представление…"
+          }
+        }
+      }
+    },
+    "Drop Database…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить базу…"
+          }
+        }
+      }
+    },
+    "Drop Collection…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить коллекцию…"
+          }
+        }
+      }
+    },
+    "Duplicate…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дублировать…"
+          }
+        }
+      }
+    },
+    "Stats": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Статистика"
+          }
+        }
+      }
+    },
+    "First Collection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первая коллекция"
+          }
+        }
+      }
+    },
+    "Collection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коллекция"
+          }
+        }
+      }
+    },
+    "Capped": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ограниченная"
+          }
+        }
+      }
+    },
+    "Time Series": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Временной ряд"
+          }
+        }
+      }
+    },
+    "Clustered": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кластеризованная"
+          }
+        }
+      }
+    },
+    "New Collection in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая коллекция в %@"
+          }
+        }
+      }
+    },
+    "New Database": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая база"
+          }
+        }
+      }
+    },
+    "MongoDB makes a database with its first collection.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MongoDB создаёт базу вместе с её первой коллекцией."
+          }
+        }
+      }
+    },
+    "%lld MB": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld МБ"
+          }
+        }
+      }
+    },
+    "At Most": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не больше"
+          }
+        }
+      }
+    },
+    "Any number of documents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Любое число документов"
+          }
+        }
+      }
+    },
+    "A fixed size: once full, the oldest documents make room for new ones, in the order they came.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фиксированный размер: когда место кончается, самые старые документы уступают его новым, в порядке поступления."
+          }
+        }
+      }
+    },
+    "Time Field": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поле времени"
+          }
+        }
+      }
+    },
+    "Series Field": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поле серии"
+          }
+        }
+      }
+    },
+    "Optional: what names each series, e.g. sensor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно: что называет серию, например sensor"
+          }
+        }
+      }
+    },
+    "Measurements": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Измерения"
+          }
+        }
+      }
+    },
+    "Seconds apart": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раз в секунды"
+          }
+        }
+      }
+    },
+    "Minutes apart": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раз в минуты"
+          }
+        }
+      }
+    },
+    "Hours apart": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раз в часы"
+          }
+        }
+      }
+    },
+    "Measurements over time, stored together by series and time. Each document needs the time field, a date.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Измерения во времени, хранятся вместе по серии и времени. В каждом документе нужно поле времени — дата."
+          }
+        }
+      }
+    },
+    "Documents stored in _id order, without a separate _id index: quick to read by _id or a range of them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документы хранятся в порядке _id без отдельного индекса _id: быстро читать по _id или их диапазону."
+          }
+        }
+      }
+    },
+    "Remove After": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалять через"
+          }
+        }
+      }
+    },
+    "Seconds; empty: kept": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Секунды; пусто — хранить"
+          }
+        }
+      }
+    },
+    "There is a database %@ already.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "База %@ уже есть."
+          }
+        }
+      }
+    },
+    "Name the time field.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите поле времени."
+          }
+        }
+      }
+    },
+    "New View in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новое представление в %@"
+          }
+        }
+      }
+    },
+    "Stages as in mongosh. The view keeps no documents: each read runs the pipeline on the source.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стадии как в mongosh. Представление не хранит документы: каждое чтение запускает конвейер на источнике."
+          }
+        }
+      }
+    },
+    "New Name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новое имя"
+          }
+        }
+      }
+    },
+    "Duplicate %@.%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дублировать %1$@.%2$@"
+          }
+        }
+      }
+    },
+    "Rename %@.%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовать %1$@.%2$@"
+          }
+        }
+      }
+    },
+    "The server copies the documents, then the indexes are made on the copy. A large collection takes a while.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер копирует документы, затем на копии создаются индексы. Большая коллекция копируется не сразу."
+          }
+        }
+      }
+    },
+    "Pages and scripts that use the old name stop finding it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страницы и скрипты со старым именем перестанут её находить."
+          }
+        }
+      }
+    },
+    "Duplicate": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дублировать"
+          }
+        }
+      }
+    },
+    "There is a collection %@ already.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коллекция %@ уже есть."
+          }
+        }
+      }
+    },
+    "Drop the database %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить базу %@?"
+          }
+        }
+      }
+    },
+    "Drop %@.%@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить %1$@.%2$@?"
+          }
+        }
+      }
+    },
+    "Every collection in it goes, with its documents and indexes; it can’t be brought back. Type its name to drop it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уйдут все её коллекции с документами и индексами; вернуть нельзя. Введите имя, чтобы удалить."
+          }
+        }
+      }
+    },
+    "Its documents and indexes go; it can’t be brought back. Type its name to drop it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уйдут её документы и индексы; вернуть нельзя. Введите имя, чтобы удалить."
+          }
+        }
+      }
+    },
+    "Collections": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коллекции"
+          }
+        }
+      }
+    },
+    "Views": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Представления"
+          }
+        }
+      }
+    },
+    "Average Document": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Средний документ"
+          }
+        }
+      }
+    },
+    "On Disk": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На диске"
+          }
+        }
+      }
+    },
+    "%@ of %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ из %2$@"
+          }
+        }
+      }
+    },
+    "Free for Reuse": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свободно для повторного использования"
+          }
+        }
+      }
+    },
+    "Shards": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шарды"
+          }
+        }
+      }
+    },
+    "Indexes · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Индексы · %@"
+          }
+        }
+      }
+    },
+    "Made As": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создана как"
+          }
+        }
+      }
+    },
+    "Removed After": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаляются через"
+          }
+        }
+      }
+    },
+    "Rules set": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила заданы"
+          }
+        }
+      }
+    },
+    "Time series": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Временной ряд"
+          }
+        }
+      }
+    },
+    "Name the collection.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назовите коллекцию."
+          }
+        }
+      }
+    },
+    "A collection’s name has no $.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В имени коллекции не может быть $."
+          }
+        }
+      }
+    },
+    "Names starting with system. are the server’s.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена, начинающиеся с system., принадлежат серверу."
+          }
+        }
+      }
+    },
+    "Name the database.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назовите базу."
+          }
+        }
+      }
+    },
+    "A database’s name has no spaces or / \\ . \" $ * < > : | ?.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В имени базы не может быть пробелов и / \\ . \" $ * < > : | ?."
+          }
+        }
+      }
+    },
+    "Use at most 63 characters.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не больше 63 символов."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

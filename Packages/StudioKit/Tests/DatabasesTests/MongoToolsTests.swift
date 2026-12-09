@@ -193,3 +193,103 @@ func mongoValidationExportAndStagesOnALiveServer() async throws {
     let paths = try await session.fieldPaths(database, "people").map(\.path)
     #expect(paths == ["_id", "address", "address.city", "age", "at", "name"])
 }
+
+struct MongoCollectionsTests {
+    @Test func namesAreChecked() {
+        #expect(MongoSession.problem(withCollectionName: "orders") == nil)
+        #expect(MongoSession.problem(withCollectionName: "") != nil)
+        #expect(MongoSession.problem(withCollectionName: "a$b") != nil)
+        #expect(MongoSession.problem(withCollectionName: "system.views") != nil)
+        #expect(MongoSession.problem(withDatabaseName: "shop_2") == nil)
+        #expect(MongoSession.problem(withDatabaseName: "my shop") != nil)
+        #expect(MongoSession.problem(withDatabaseName: "a.b") != nil)
+        #expect(MongoSession.problem(withDatabaseName: String(repeating: "a", count: 64)) != nil)
+    }
+
+    @Test func optionsBecomeTheCreateCommand() {
+        var options = MongoSession.CollectionOptions()
+        #expect(options.fields.isEmpty)
+        options.kind = .capped
+        options.cappedSize = 100
+        options.cappedMax = 50
+        #expect(options.fields.shell(width: 200) == "{ capped: true, size: NumberLong(4096), max: NumberLong(50) }")
+        options.kind = .timeSeries
+        options.metaField = " sensor "
+        options.expireAfterSeconds = 3600
+        #expect(options.fields.shell(width: 200) == #"{ timeseries: { timeField: "timestamp", metaField: "sensor", granularity: "seconds" }, expireAfterSeconds: NumberLong(3600) }"#)
+        options.kind = .clustered
+        options.expireAfterSeconds = 0
+        #expect(options.fields.shell(width: 200) == "{ clusteredIndex: { key: { _id: 1 }, unique: true } }")
+    }
+
+    @Test func statsAreRead() {
+        let db = MongoSession.databaseStats(["collections": .int32(3), "views": .int32(1), "objects": .int64(10), "dataSize": .double(1000),
+                                             "storageSize": .double(4096), "indexes": .int32(4), "indexSize": .double(8192), "fsUsedSize": .double(5), "fsTotalSize": .double(10)])
+        #expect(db.collections == 3 && db.views == 1 && db.documents == 10 && db.averageDocument == 100 && db.diskTotal == 10)
+
+        let listed: BSON.Document = ["name": .string("m"), "type": .string("timeseries"),
+                                     "options": .document(["timeseries": .document(["timeField": .string("at"), "metaField": .string("sensor"), "granularity": .string("minutes")]),
+                                                           "expireAfterSeconds": .int64(60), "validator": .document(["a": .int32(1)])])]
+        var stats = MongoSession.collectionStats(options: listed)
+        #expect(stats.type == "timeseries" && stats.timeField == "at" && stats.metaField == "sensor" && stats.granularity == "minutes")
+        #expect(stats.expireAfterSeconds == 60 && stats.validated)
+        MongoSession.add([
+            ["storageStats": .document(["count": .int32(2), "size": .double(200), "storageSize": .double(4096), "freeStorageSize": .double(10),
+                                        "indexSizes": .document(["_id_": .double(100), "at_1": .double(50)])])],
+            ["storageStats": .document(["count": .int32(3), "size": .double(300), "storageSize": .double(4096),
+                                        "indexSizes": .document(["_id_": .double(20), "at_1": .double(5)])])],
+        ], to: &stats)
+        #expect(stats.shards == 2 && stats.documents == 5 && stats.dataSize == 500 && stats.freeStorage == 10)
+        #expect(stats.indexes.map(\.name) == ["_id_", "at_1"] && stats.indexes.map(\.size) == [120, 55] && stats.indexSize == 175)
+
+        let view = MongoSession.collectionStats(options: ["type": .string("view"), "options": .document(["viewOn": .string("orders"), "pipeline": .array([.document(["$match": .document([:])])])])])
+        #expect(view.viewOn == "orders" && view.pipeline == "[{ $match: {} }]")
+    }
+}
+
+/// Collections made, copied, renamed, viewed and dropped on a real MongoDB (`STUDIO_MONGO_LIVE`), in a database of
+/// the test's, dropped at the end.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_MONGO_LIVE"] != nil))
+func mongoCollectionsAreManagedOnALiveServer() async throws {
+    let session = MongoSession()
+    _ = try await session.connect(ProcessInfo.processInfo.environment["STUDIO_MONGO_LIVE"]!)
+    let database = "ais_collections_\(UInt32.random(in: 0...UInt32.max))"
+    defer { Task { try? await session.dropDatabase(database); await session.close() } }
+
+    try await session.createCollection(database, "orders")
+    #expect(try await session.databases().contains { $0.name == database })
+    _ = try await session.insert(database, "orders", documents: #"[{ n: 1, city: "Riga" }, { n: 2, city: "Oslo" }, { n: 3, city: "Riga" }]"#)
+    _ = try await session.createIndex(database, "orders", keys: "{ city: 1 }", options: "{}")
+
+    var capped = MongoSession.CollectionOptions()
+    capped.kind = .capped
+    capped.cappedMax = 10
+    try await session.createCollection(database, "log", options: capped)
+    var series = MongoSession.CollectionOptions()
+    series.kind = .timeSeries
+    series.metaField = "sensor"
+    try await session.createCollection(database, "readings", options: series)
+    try await session.createView(database, "riga", source: "orders", pipeline: #"[{ $match: { city: "Riga" } }]"#)
+
+    let names = try await session.collections(in: database)
+    #expect(Set(names.map(\.name)).isSuperset(of: ["orders", "log", "readings", "riga"]))
+    #expect(names.first { $0.name == "riga" }?.type == "view")
+    #expect(try await session.count(database, "riga", filter: "") == 2)
+
+    #expect(try await session.duplicateCollection(database, from: "orders", to: "orders_copy") == 3)
+    #expect(try await session.indexes(database, "orders_copy").map(\.name).contains("city_1"))
+    try await session.renameCollection(database, from: "orders_copy", to: "archive")
+    await #expect(throws: (any Error).self) { try await session.renameCollection(database, from: "archive", to: "orders") }
+    try await session.dropCollection(database, "archive")
+    #expect(try await !session.collections(in: database).contains { $0.name == "archive" })
+
+    let stats = try await session.collectionStats(database, "orders")
+    #expect(stats.documents == 3 && stats.indexes.map(\.name).sorted() == ["_id_", "city_1"] && stats.storageSize > 0)
+    #expect(try await session.collectionStats(database, "log").capped)
+    let readings = try await session.collectionStats(database, "readings")
+    #expect(readings.type == "timeseries" && readings.metaField == "sensor")
+    let view = try await session.collectionStats(database, "riga")
+    #expect(view.viewOn == "orders" && view.pipeline?.contains("Riga") == true)
+    let db = try await session.databaseStats(database)
+    #expect(db.views >= 1 && db.collections >= 3 && db.documents >= 3)
+}
