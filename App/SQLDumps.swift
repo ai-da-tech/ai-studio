@@ -11,11 +11,11 @@ extension SQLBrowser {
         return false
     }
 
-    /// PostgreSQL and MySQL have a dump program; SQL Server and ClickHouse back up on the server itself.
-    var canDump: Bool { [.postgres, .mysql].contains(entry.connection.engine) && session != nil }
+    /// PostgreSQL and MySQL have a dump program; SQL Server's and ClickHouse's dumps AI Studio writes itself.
+    var canDump: Bool { entry.connection.engine != .redis && session != nil }
 
     /// The connection's database dumped into a file the user names: PostgreSQL's custom format (or SQL when the
-    /// name ends in .sql), MySQL's SQL.
+    /// name ends in .sql), MySQL's SQL, SQL Server's and ClickHouse's SQL scripts.
     func dump() {
         let connection = entry.connection
         let program: String
@@ -34,9 +34,15 @@ extension SQLBrowser {
         panel.title = String(localized: "Dump \(database)")
         let day = Date.now.formatted(.iso8601.year().month().day())
         panel.nameFieldStringValue = "\(database)-\(day).\(connection.engine == .postgres ? "dump" : "sql")"
-        panel.message = connection.engine == .postgres ? String(localized: "A name ending in .dump makes pg_dump's custom format, for pg_restore; .sql makes SQL.") : ""
+        panel.message = switch connection.engine {
+        case .postgres: String(localized: "A name ending in .dump makes pg_dump's custom format, for pg_restore; .sql makes SQL.")
+        case .mssql: String(localized: "A script of the tables, their rows as INSERT statements, indexes, keys, views and routines, for sqlcmd.")
+        case .clickhouse: String(localized: "A script of the tables, their rows as INSERT statements, views and dictionaries, for clickhouse client.")
+        default: ""
+        }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        run(String(localized: "Dump \(database)")) { secrets in
+        let script = SQLScriptDump.engines.contains(connection.engine)
+        run(String(localized: "Dump \(database)"), secrets: script ? { try SQLScriptDump.writeTarget($0, database: database) } : nil) { secrets in
             SQLCommandLine.dump(program, connection, secrets: secrets, database: database, to: url)
         }
     }
@@ -108,9 +114,10 @@ extension SQLBrowser {
         return name.isEmpty ? nil : name
     }
 
-    private func run(_ title: String, _ launch: (URL) -> SQLCommandLine.Launch) {
+    /// `launch` run in the sheet, with the password in the file `secrets` writes: the tool's own by default.
+    private func run(_ title: String, secrets write: ((SQLConnection) throws -> URL)? = nil, _ launch: (URL) -> SQLCommandLine.Launch) {
         do {
-            let secrets = try SQLCommandLine.writeSecrets(entry.connection)
+            let secrets = try (write ?? { try SQLCommandLine.writeSecrets($0) })(entry.connection)
             let made = launch(secrets)
             job?.close()
             job = TerminalSession(name: title, launch: ProcessLaunch(executable: made.executable, arguments: made.arguments, environment: made.environment))

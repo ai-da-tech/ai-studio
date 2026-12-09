@@ -38,9 +38,16 @@ public enum SQLCommandLine {
         switch engine {
         case .postgres: return found(.pgDump)
         case .mysql: return mariaDB ? found(.mariadbDump).flatMapError { _ in found(.mysqldump) } : found(.mysqldump).flatMapError { _ in found(.mariadbDump) }
-        default: return .failure(Missing(message: "\(engine.title) dumps are made on the server itself."))
+        // SQL Server and ClickHouse have no client program that writes a script: AI Studio writes it (`SQLScriptDump`).
+        case .mssql, .clickhouse:
+            guard let studio = scriptDumper else { return .failure(Missing(message: "\(engine.title) dumps are written by AI Studio itself.")) }
+            return .success(studio)
+        case .redis: return .failure(Missing(message: "Redis saves its own RDB files."))
         }
     }
+
+    /// AI Studio's own program, which writes SQL Server's and ClickHouse's dumps as `AIStudio sql-dump`.
+    public static let scriptDumper: String? = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main.executablePath : nil
 
     public struct Missing: Error, Sendable {
         public let message: String
@@ -92,6 +99,9 @@ public enum SQLCommandLine {
         case .postgres:
             let format = file.pathExtension.lowercased() == "dump" ? "--format=custom" : "--format=plain"
             return wrapped(program, postgresTarget(connection, database: database) + [format, "--no-owner", "--file=" + path], secrets: secrets, engine: .postgres)
+        case .mssql, .clickhouse:
+            // `secrets` is SQLScriptDump's connection file, with the database; it needs nothing in the environment.
+            return wrapped(program, ["sql-dump", secrets.path(percentEncoded: false), path], secrets: secrets, engine: .clickhouse)
         default:
             return wrapped(program, ["--defaults-extra-file=" + secrets.path(percentEncoded: false)] + mysqlTarget(connection)
                            + ["--single-transaction", "--routines", "--triggers", "--result-file=" + path, database], secrets: secrets, engine: .mysql)

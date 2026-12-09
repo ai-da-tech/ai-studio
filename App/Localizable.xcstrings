@@ -27311,6 +27311,66 @@
           }
         }
       }
+    },
+    "Tables: %lld, indexes: %lld, foreign keys: %lld, views and routines: %lld.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Таблиц: %lld, индексов: %lld, внешних ключей: %lld, представлений и процедур: %lld."
+          }
+        }
+      }
+    },
+    "%@.%@: %lld rows": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@.%@: строк — %lld"
+          }
+        }
+      }
+    },
+    "%@: %lld rows": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: строк — %lld"
+          }
+        }
+      }
+    },
+    "Tables, views and dictionaries: %lld.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Таблиц, представлений и словарей: %lld."
+          }
+        }
+      }
+    },
+    "A script of the tables, their rows as INSERT statements, indexes, keys, views and routines, for sqlcmd.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрипт с таблицами, их строками в виде INSERT, индексами, ключами, представлениями и процедурами — для sqlcmd."
+          }
+        }
+      }
+    },
+    "A script of the tables, their rows as INSERT statements, views and dictionaries, for clickhouse client.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрипт с таблицами, их строками в виде INSERT, представлениями и словарями — для clickhouse client."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

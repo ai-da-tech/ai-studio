@@ -1,3 +1,4 @@
+import Databases
 import Environments
 import LocalInference
 import Secrets
@@ -6,7 +7,8 @@ import StudioArt
 import StudioServers
 import SwiftUI
 
-/// AI Studio, or — as `AIStudio mcp <name>` — one of its own MCP servers on stdin and stdout, without any window.
+/// AI Studio, or — as `AIStudio mcp <name>` — one of its own MCP servers on stdin and stdout, without any window; or,
+/// as `AIStudio sql-dump <connection file> <script>`, a SQL Server or ClickHouse dump the Databases page runs.
 @main
 enum StudioEntry {
     static func main() {
@@ -14,6 +16,12 @@ enum StudioEntry {
         if arguments.count > 2, arguments[1] == "mcp" {
             Task.detached {
                 exit(await StudioServers.run(Array(arguments.dropFirst(2))))
+            }
+            dispatchMain()
+        }
+        if arguments.count > 1, arguments[1] == "sql-dump" {
+            Task.detached {
+                exit(await SQLScriptDump.run(Array(arguments.dropFirst(2))))
             }
             dispatchMain()
         }
