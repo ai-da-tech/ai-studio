@@ -19,6 +19,7 @@ RabbitMQ comes from the catalog: management URL `http://localhost:15674`, user a
 | SQL Server | localhost:11433, `shop`   | sa / Studio-Pass-1    |
 | ClickHouse | http://localhost:18123    | studio / studio       |
 | MongoDB    | localhost:27018           | studio / studio (authSource admin) |
+| MongoDB replica set | localhost:27019 (rs0, `?directConnection=true`) | no users — for the oplog and profiler |
 | Redis      | localhost:16379           | —                     |
 | Kafka      | localhost:19092           | —                     |
 | RabbitMQ   | amqp :15673, web :15674   | studio / studio       |

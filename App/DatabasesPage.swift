@@ -23,6 +23,9 @@ enum DatabaseItem: Hashable {
     case server(connection: String)
     /// A MongoDB's users and roles.
     case mongoUsers(connection: String)
+    /// A replica set's oplog, and a MongoDB's profiler.
+    case mongoOplog(connection: String)
+    case mongoProfiler(connection: String)
     /// A SQL database's console and tables, and a Redis's keys, through the helper.
     case sqlConsole(connection: String)
     case sqlTable(connection: String, schema: String, table: String)
@@ -40,7 +43,7 @@ enum DatabaseItem: Hashable {
 
     var server: String {
         switch self {
-        case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _), .mongoShell(let server), .server(let server), .mongoUsers(let server),
+        case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _), .mongoShell(let server), .server(let server), .mongoUsers(let server), .mongoOplog(let server), .mongoProfiler(let server),
              .sqlConsole(let server), .sqlTable(let server, _, _), .redis(let server), .s3(let server, _), .rabbit(let server, _), .kafka(let server, _): server
         }
     }
@@ -271,6 +274,8 @@ final class ProjectDatabases {
                 if UserDefaults.standard.string(forKey: "StudioDatabase") == "server" { selection = .server(connection: browser.name) }
                 // `-StudioDatabase users` opens Users & Roles.
                 if UserDefaults.standard.string(forKey: "StudioDatabase") == "users" { selection = .mongoUsers(connection: browser.name) }
+                if UserDefaults.standard.string(forKey: "StudioDatabase") == "oplog" { selection = .mongoOplog(connection: browser.name) }
+                if UserDefaults.standard.string(forKey: "StudioDatabase") == "profiler" { selection = .mongoProfiler(connection: browser.name) }
                 if let wanted = UserDefaults.standard.string(forKey: "StudioDatabase"), let dot = wanted.firstIndex(of: ".") {
                     selection = .mongo(connection: browser.name, database: String(wanted[..<dot]), collection: String(wanted[wanted.index(after: dot)...]))
                     browser.expanded.insert(String(wanted[..<dot]))
@@ -387,6 +392,12 @@ struct DatabasesPage: View {
                             .id(model.selection)
                     } else if case .mongoShell(let name)? = model.selection, let browser = model.browser(name) {
                         MongoQueryPage(browser: browser)
+                    } else if case .mongoOplog(let name)? = model.selection, let browser = model.browser(name), let session = browser.session {
+                        MongoOplogPage(browser: browser, session: session)
+                            .id(model.selection)
+                    } else if case .mongoProfiler(let name)? = model.selection, let browser = model.browser(name), let session = browser.session {
+                        MongoProfilerPage(browser: browser, session: session)
+                            .id(model.selection)
                     } else if case .mongoUsers(let name)? = model.selection, let browser = model.browser(name), let session = browser.session {
                         MongoUsersPage(browser: browser, session: session)
                             .id(model.selection)
@@ -424,7 +435,7 @@ struct DatabasesPage: View {
                         case .collection(_, let database, let name):
                             CollectionView(server: server, database: database, collection: name, target: model.target(item))
                                 .id(item)
-                        case .mongo, .mongoShell, .server, .mongoUsers, .sqlConsole, .sqlTable, .redis, .s3, .rabbit, .kafka:
+                        case .mongo, .mongoShell, .server, .mongoUsers, .mongoOplog, .mongoProfiler, .sqlConsole, .sqlTable, .redis, .s3, .rabbit, .kafka:
                             EmptyView()
                         }
                     } else {
@@ -942,6 +953,14 @@ private struct MongoSidebarSection: View {
                     Label("Users & Roles", systemImage: "person.2")
                         .tag(DatabaseItem.mongoUsers(connection: browser.name))
                         .help("Who signs in to the server, and what each may do")
+                    if case .connected(let server) = browser.state, server.topology == "replicaSet" {
+                        Label("Oplog", systemImage: "clock.arrow.2.circlepath")
+                            .tag(DatabaseItem.mongoOplog(connection: browser.name))
+                            .help("The replica set's journal of changes, newest first")
+                    }
+                    Label("Profiler", systemImage: "gauge.with.needle")
+                        .tag(DatabaseItem.mongoProfiler(connection: browser.name))
+                        .help("The operations a database's profiler records, slow ones first worth a look")
                     ForEach(browser.shownDatabases, id: \.name) { database in
                         databaseRow(database)
                     }

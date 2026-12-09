@@ -519,3 +519,99 @@ func mongoUsersAreManagedOnALiveServer() async throws {
     try await session.dropRole(role, in: database)
     #expect(try await session.users().contains { $0.user == user } == false)
 }
+
+@Suite struct MongoOplogTests {
+    @Test func entriesAreReadAndSummed() throws {
+        let update = try #require(MongoSession.oplogEntry([
+            "ts": .timestamp(t: 1_800_000_000, i: 3), "op": .string("u"), "ns": .string("shop.orders"),
+            "o": .document(["$v": .int32(2), "diff": .document(["u": .document(["status": .string("paid")])])]),
+            "o2": .document(["_id": .int32(7)]), "wall": .date(1_800_000_000_123),
+        ]))
+        #expect(update.kind == .update && update.id == "1800000000.3")
+        #expect(update.summary == "_id: 7 · { $v: 2, diff: { u: { status: \"paid\" } } }")
+        #expect(update.time == Date(timeIntervalSince1970: 1_800_000_000.123))
+        let transaction = try #require(MongoSession.oplogEntry([
+            "ts": .timestamp(t: 1, i: 1), "op": .string("c"), "ns": .string("admin.$cmd"),
+            "o": .document(["applyOps": .array([.document([:]), .document([:])])]),
+        ]))
+        #expect(transaction.summary == "Transaction of 2 operations")
+        #expect(MongoSession.oplogEntry(["op": .string("i")]) == nil)
+    }
+
+    @Test func theFilterNarrowsByNamespaceAndKind() {
+        var filter = MongoSession.OplogFilter()
+        #expect(filter.bson["$or"]?.array?.count == 2)
+        filter.namespace = "shop"
+        #expect(filter.bson["$and"]?.array?.count == 2)
+        filter.namespace = "shop.orders"
+        filter.kinds = Set(MongoSession.OplogEntry.Kind.allCases)
+        #expect(filter.bson == ["$or": .array([.document(["ns": .string("shop.orders")]), .document(["o.applyOps.ns": .string("shop.orders")])])])
+        filter.namespace = "shop"
+        let entry = MongoSession.OplogEntry(t: 1, i: 1, time: .now, kind: .insert, op: "i", namespace: "shopping.orders", object: [:], raw: [:])
+        #expect(!filter.matches(entry))
+    }
+
+    @Test func aBatchIsUnfolded() {
+        let parts = MongoSession.oplogEntries([
+            "ts": .timestamp(t: 5, i: 1), "op": .string("c"), "ns": .string("admin.$cmd"),
+            "o": .document(["applyOps": .array([
+                .document(["op": .string("i"), "ns": .string("shop.orders"), "o": .document(["_id": .int32(1)])]),
+                .document(["op": .string("i"), "ns": .string("shop.orders"), "o": .document(["_id": .int32(2)])]),
+            ])]),
+        ], newestFirst: true)
+        #expect(parts.map(\.id) == ["5.1.1", "5.1.0"])
+        #expect(parts.allSatisfy { $0.kind == .insert && $0.batchSize == 2 && !$0.inTransaction })
+    }
+
+    @Test func profiledOperationsAreRead() {
+        let operation = MongoSession.profiledOperation([
+            "op": .string("query"), "ns": .string("shop.orders"), "millis": .int32(120), "docsExamined": .int32(5000), "nreturned": .int32(2),
+            "keysExamined": .int32(0), "planSummary": .string("COLLSCAN"), "ts": .date(1_800_000_000_000),
+            "command": .document(["find": .string("orders"), "filter": .document(["city": .string("Riga")]), "lsid": .document([:]), "$db": .string("shop")]),
+        ], index: 0)
+        #expect(operation.command == "{ find: \"orders\", filter: { city: \"Riga\" } }")
+        #expect(operation.examinedPerReturned == 2500 && operation.planSummary == "COLLSCAN")
+    }
+}
+
+/// The oplog and the profiler on a replica set: `STUDIO_MONGO_RS_LIVE=mongodb://127.0.0.1:27019/?directConnection=true`
+/// (scripts/test-databases' mongo-rs). Works in a database of its own and drops it.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_MONGO_RS_LIVE"] != nil))
+func mongoOplogAndProfilerOnALiveReplicaSet() async throws {
+    let session = MongoSession()
+    _ = try await session.connect(ProcessInfo.processInfo.environment["STUDIO_MONGO_RS_LIVE"]!)
+    let database = "ais_oplog_\(UInt32.random(in: 0...UInt32.max))"
+    defer { Task { try? await session.dropDatabase(database); await session.close() } }
+
+    let window = try await session.oplogWindow()
+    #expect(window.maxBytes > 0 && window.first != nil)
+
+    _ = try await session.insert(database, "orders", documents: "[{ _id: 1, city: 'Riga' }, { _id: 2, city: 'Oslo' }]")
+    _ = try await session.update(database, "orders", filter: "{ _id: 1 }", update: "{ $set: { city: 'Tallinn' } }", many: false)
+    _ = try await session.delete(database, "orders", filter: "{ _id: 2 }", many: false)
+    var filter = MongoSession.OplogFilter()
+    filter.namespace = database
+    let entries = try await session.oplog(filter, limit: 50)
+    #expect(entries.filter { $0.namespace == "\(database).orders" }.map(\.kind) == [.delete, .update, .insert, .insert])
+    filter.namespace = "\(database).orders"
+    filter.kinds = [.update]
+    #expect(try await session.oplog(filter, limit: 50).first?.target?["_id"] == .int32(1))
+
+    // Following: only what came after the newest seen.
+    let newest = try #require(entries.first)
+    _ = try await session.insert(database, "orders", documents: "[{ _id: 3 }, { _id: 4 }]")
+    filter.kinds = [.insert]
+    let after = try await session.oplog(filter, limit: 50, after: (newest.t, newest.i))
+    #expect(after.map { $0.object["_id"] } == [.int32(3), .int32(4)])
+
+    // The profiler records every operation at level 2, then is cleared and turned off.
+    try await session.setProfiler(database, .init(level: 2, slowMS: 50))
+    #expect(try await session.profiler(database) == .init(level: 2, slowMS: 50))
+    _ = try await session.find(database, "orders", MongoSession.Query())
+    let profiled = try await session.profiled(database, collection: "orders", limit: 20)
+    #expect(profiled.contains { $0.op == "query" && $0.command.contains("find") })
+    try await session.clearProfile(database)
+    #expect(try await session.profiled(database, limit: 20).allSatisfy { !$0.namespace.hasSuffix(".orders") })
+    #expect(try await session.profiler(database).level == 2)
+    try await session.setProfiler(database, .init())
+}

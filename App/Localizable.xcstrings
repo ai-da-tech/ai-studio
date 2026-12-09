@@ -31851,6 +31851,646 @@
           }
         }
       }
+    },
+    "Transaction of %lld operations": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Транзакция из %lld операций"
+          }
+        }
+      }
+    },
+    "The oplog can't be read": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oplog не удалось прочитать"
+          }
+        }
+      }
+    },
+    "Insert": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставка"
+          }
+        }
+      }
+    },
+    "No-op": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No-op"
+          }
+        }
+      }
+    },
+    "Documents inserted": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставленные документы"
+          }
+        }
+      }
+    },
+    "Documents changed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменённые документы"
+          }
+        }
+      }
+    },
+    "Documents deleted": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалённые документы"
+          }
+        }
+      }
+    },
+    "Collections and indexes made or dropped, and other commands": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Созданные и удалённые коллекции и индексы, другие команды"
+          }
+        }
+      }
+    },
+    "Entries the primary writes to keep time when nothing else happens": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записи, которые primary делает, чтобы отмечать время, когда больше ничего не происходит"
+          }
+        }
+      }
+    },
+    "A database or one collection; Return applies it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "База или одна коллекция; применяется по Return"
+          }
+        }
+      }
+    },
+    "Last %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последние %lld"
+          }
+        }
+      }
+    },
+    "Follow": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следить"
+          }
+        }
+      }
+    },
+    "Add new operations at the top as they come, every 2 seconds": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавлять новые операции сверху, раз в 2 секунды"
+          }
+        }
+      }
+    },
+    "Operation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Операция"
+          }
+        }
+      }
+    },
+    "Change": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменение"
+          }
+        }
+      }
+    },
+    "One of a transaction's operations": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одна из операций транзакции"
+          }
+        }
+      }
+    },
+    "One of a batch written as one entry": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одна из пачки, записанной одной записью"
+          }
+        }
+      }
+    },
+    "Copy the Entry": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать запись"
+          }
+        }
+      }
+    },
+    "Show Only This Collection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только эта коллекция"
+          }
+        }
+      }
+    },
+    "No operations match.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подходящих операций нет."
+          }
+        }
+      }
+    },
+    "Following, every 2 seconds": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слежу, раз в 2 секунды"
+          }
+        }
+      }
+    },
+    "Read at %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитано в %@"
+          }
+        }
+      }
+    },
+    "%lld days": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld дн."
+          }
+        }
+      }
+    },
+    "%lld h": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ч"
+          }
+        }
+      }
+    },
+    "%lld min": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld мин"
+          }
+        }
+      }
+    },
+    "Window: %@ · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Окно: %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "From %@. A member down longer than the window needs a full resync.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С %@. Участнику, который пролежит дольше окна, понадобится полная пересинхронизация."
+          }
+        }
+      }
+    },
+    "Timestamp": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timestamp"
+          }
+        }
+      }
+    },
+    "Transaction": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Транзакция"
+          }
+        }
+      }
+    },
+    "Batch": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пачка"
+          }
+        }
+      }
+    },
+    "Entry": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись"
+          }
+        }
+      }
+    },
+    "Oplog": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oplog"
+          }
+        }
+      }
+    },
+    "The replica set's journal of changes, newest first": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Журнал изменений набора реплик, новые сверху"
+          }
+        }
+      }
+    },
+    "Profiler": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профайлер"
+          }
+        }
+      }
+    },
+    "The operations a database's profiler records, slow ones first worth a look": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Операции, которые записывает профайлер базы; в первую очередь стоит смотреть медленные"
+          }
+        }
+      }
+    },
+    "The profiler runs on each shard": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профайлер работает на каждом шарде"
+          }
+        }
+      }
+    },
+    "A mongos writes slow operations only to its log; system.profile is kept by each shard's members. Connect to a shard to read it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mongos пишет медленные операции только в свой лог; system.profile хранят участники каждого шарда. Чтобы его прочитать, подключитесь к шарду."
+          }
+        }
+      }
+    },
+    "The profiler can't be read": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профайлер не удалось прочитать"
+          }
+        }
+      }
+    },
+    "Clear the profile of %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить профиль базы %@?"
+          }
+        }
+      }
+    },
+    "system.profile is dropped; the profiler is off for that moment, then set back as it was.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "system.profile удаляется; на это время профайлер выключается, потом возвращается как был."
+          }
+        }
+      }
+    },
+    "Slow": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Медленные"
+          }
+        }
+      }
+    },
+    "Off; operations slower than the threshold; every operation (heavy, for short debugging)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключен; операции медленнее порога; все операции (тяжело, для короткой отладки)"
+          }
+        }
+      }
+    },
+    "The project's MongoDB server is read-only, so the profiler isn't changed from here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MongoDB-сервер проекта только для чтения, поэтому профайлер отсюда не меняется."
+          }
+        }
+      }
+    },
+    "Slower than": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Медленнее"
+          }
+        }
+      }
+    },
+    "slowms: an operation slower than this is slow — recorded at Slow, and written to the server's log": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "slowms: операция дольше этого считается медленной — записывается в режиме «Медленные» и в лог сервера"
+          }
+        }
+      }
+    },
+    "Any time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Любое время"
+          }
+        }
+      }
+    },
+    "≥ %lld ms": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≥ %lld мс"
+          }
+        }
+      }
+    },
+    "Empty system.profile": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить system.profile"
+          }
+        }
+      }
+    },
+    "Examined": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитано"
+          }
+        }
+      }
+    },
+    "Documents and index keys the server read": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документы и ключи индекса, которые прочитал сервер"
+          }
+        }
+      }
+    },
+    "Every document read: no index fits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитаны все документы: подходящего индекса нет"
+          }
+        }
+      }
+    },
+    "Copy the Command": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать команду"
+          }
+        }
+      }
+    },
+    "The profiler is off for %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профайлер базы %@ выключен."
+          }
+        }
+      }
+    },
+    "Choose Slow to record operations slower than %lld ms, then Apply.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите «Медленные», чтобы записывать операции дольше %lld мс, и нажмите «Применить»."
+          }
+        }
+      }
+    },
+    "No operation slower than %lld ms has been recorded yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Операций дольше %lld мс пока не записано."
+          }
+        }
+      }
+    },
+    "Nothing recorded yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока ничего не записано."
+          }
+        }
+      }
+    },
+    "All operations are recorded; that slows the server. Set it back when done.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записываются все операции, это замедляет сервер. Верните, когда закончите."
+          }
+        }
+      }
+    },
+    "%lld docs · %lld keys": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld док. · %2$lld ключей"
+          }
+        }
+      }
+    },
+    "Took": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заняло"
+          }
+        }
+      }
+    },
+    "Documents read": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитано документов"
+          }
+        }
+      }
+    },
+    "Index keys read": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитано ключей индекса"
+          }
+        }
+      }
+    },
+    "Read per returned": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитано на один возвращённый"
+          }
+        }
+      }
+    },
+    "Application": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложение"
+          }
+        }
+      }
+    },
+    "It read every document of the collection. An index on the fields it filters or sorts by would spare that.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитаны все документы коллекции. Индекс по полям фильтра или сортировки избавил бы от этого."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
