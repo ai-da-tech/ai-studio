@@ -28,6 +28,8 @@ enum DatabaseItem: Hashable {
     case mongoProfiler(connection: String)
     /// A sharded cluster's sharding: balancer, sharded collections, shards, primaries.
     case mongoSharding(connection: String)
+    /// A replica set's members, elections and configuration.
+    case mongoReplicaSet(connection: String)
     /// A SQL database's console and tables, and a Redis's keys, through the helper.
     case sqlConsole(connection: String)
     case sqlTable(connection: String, schema: String, table: String)
@@ -45,7 +47,7 @@ enum DatabaseItem: Hashable {
 
     var server: String {
         switch self {
-        case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _), .mongoShell(let server), .server(let server), .mongoUsers(let server), .mongoOplog(let server), .mongoProfiler(let server), .mongoSharding(let server),
+        case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _), .mongoShell(let server), .server(let server), .mongoUsers(let server), .mongoOplog(let server), .mongoProfiler(let server), .mongoSharding(let server), .mongoReplicaSet(let server),
              .sqlConsole(let server), .sqlTable(let server, _, _), .redis(let server), .s3(let server, _), .rabbit(let server, _), .kafka(let server, _): server
         }
     }
@@ -278,6 +280,7 @@ final class ProjectDatabases {
                 if UserDefaults.standard.string(forKey: "StudioDatabase") == "users" { selection = .mongoUsers(connection: browser.name) }
                 if UserDefaults.standard.string(forKey: "StudioDatabase") == "oplog" { selection = .mongoOplog(connection: browser.name) }
                 if UserDefaults.standard.string(forKey: "StudioDatabase") == "sharding" { selection = .mongoSharding(connection: browser.name) }
+                if UserDefaults.standard.string(forKey: "StudioDatabase") == "replicaSet" { selection = .mongoReplicaSet(connection: browser.name) }
                 if UserDefaults.standard.string(forKey: "StudioDatabase") == "profiler" { selection = .mongoProfiler(connection: browser.name) }
                 if let wanted = UserDefaults.standard.string(forKey: "StudioDatabase"), let dot = wanted.firstIndex(of: ".") {
                     selection = .mongo(connection: browser.name, database: String(wanted[..<dot]), collection: String(wanted[wanted.index(after: dot)...]))
@@ -398,6 +401,9 @@ struct DatabasesPage: View {
                     } else if case .mongoSharding(let name)? = model.selection, let browser = model.browser(name), let session = browser.session {
                         MongoShardingPage(browser: browser, session: session)
                             .id(model.selection)
+                    } else if case .mongoReplicaSet(let name)? = model.selection, let browser = model.browser(name), let session = browser.session {
+                        MongoReplicaSetPage(browser: browser, session: session)
+                            .id(model.selection)
                     } else if case .mongoOplog(let name)? = model.selection, let browser = model.browser(name), let session = browser.session {
                         MongoOplogPage(browser: browser, session: session)
                             .id(model.selection)
@@ -441,7 +447,7 @@ struct DatabasesPage: View {
                         case .collection(_, let database, let name):
                             CollectionView(server: server, database: database, collection: name, target: model.target(item))
                                 .id(item)
-                        case .mongo, .mongoShell, .server, .mongoUsers, .mongoOplog, .mongoProfiler, .mongoSharding, .sqlConsole, .sqlTable, .redis, .s3, .rabbit, .kafka:
+                        case .mongo, .mongoShell, .server, .mongoUsers, .mongoOplog, .mongoProfiler, .mongoSharding, .mongoReplicaSet, .sqlConsole, .sqlTable, .redis, .s3, .rabbit, .kafka:
                             EmptyView()
                         }
                     } else {
@@ -965,6 +971,9 @@ private struct MongoSidebarSection: View {
                             .help("The balancer, the sharded collections, the shards and each database's primary")
                     }
                     if case .connected(let server) = browser.state, server.topology == "replicaSet" {
+                        Label("Replica Set", systemImage: "server.rack")
+                            .tag(DatabaseItem.mongoReplicaSet(connection: browser.name))
+                            .help("The members, elections and the set's configuration")
                         Label("Oplog", systemImage: "clock.arrow.2.circlepath")
                             .tag(DatabaseItem.mongoOplog(connection: browser.name))
                             .help("The replica set's journal of changes, newest first")

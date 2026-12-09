@@ -693,3 +693,156 @@ func mongoShardingOnALiveCluster() async throws {
     #expect(sharding.collections.first { $0.namespace == "\(database).events" }?.key == nil)
     await cleanUp()
 }
+
+@Suite struct MongoReplicaSetTests {
+    private func config(_ members: [BSON.Document]) -> BSON.Document {
+        ["_id": .string("rs1"), "version": .int32(3), "members": .array(members.map(BSON.document))]
+    }
+
+    private func member(_ id: Int32, _ port: Int, _ extra: BSON.Document = [:]) -> BSON.Document {
+        var member: BSON.Document = ["_id": .int32(id), "host": .string("h:\(port)")]
+        for (key, value) in extra.fields { member[key] = value }
+        return member
+    }
+
+    @Test func aMemberIsReachedWithTheSameSignIn() async throws {
+        let uri = try await MongoURI.member("mongodb://ann:p%40ss@db1:27017,db2:27017/shop?replicaSet=rs1&authSource=admin&tls=true", host: "db2:27018")
+        let parsed = try MongoURI(uri)
+        #expect(parsed.hosts.map { "\($0.host):\($0.port)" } == ["db2:27018"])
+        #expect(parsed.user == "ann" && parsed.password == "p@ss" && parsed.database == "shop")
+        #expect(parsed.options["replicaset"] == nil && parsed.options["directconnection"] == "true")
+        #expect(parsed.options["authsource"] == "admin" && parsed.options["tls"] == "true")
+    }
+
+    @Test func configurationsAreCheckedAsTheServerChecksThem() {
+        let healthy = (0..<3).map { MongoSession.ReplicaMember(id: $0, host: "h:\(27021 + $0)", state: $0 == 0 ? "PRIMARY" : "SECONDARY", healthy: true) }
+        let current = config((0..<3).map { member(Int32($0), 27021 + $0) })
+        #expect(MongoReplication.check(current: current, next: current, members: healthy).errors.isEmpty)
+
+        var hidden = current
+        try? MongoReplication.update("h:27022", .init(hidden: true), in: &hidden)
+        #expect(MongoReplication.members(hidden)[1]["priority"] == .int32(0))
+        var wrong = current
+        wrong["members"] = .array([member(0, 27021, ["hidden": .bool(true)]), member(1, 27022, ["arbiterOnly": .bool(true), "priority": .int32(1)])].map(BSON.document))
+        let errors = MongoReplication.validate(wrong).errors
+        #expect(errors.contains { $0.contains("hidden member has priority 0") })
+        #expect(errors.contains { $0.contains("arbiter has priority 0") })
+
+        // Two voting members at once, and a majority that would be gone.
+        var bigger = current
+        try? MongoReplication.add(.init(host: "h:27024"), to: &bigger)
+        try? MongoReplication.add(.init(host: "h:27025"), to: &bigger)
+        let plan = MongoReplication.check(current: current, next: bigger, members: healthy)
+        #expect(plan.errors.contains { $0.contains("one voting member at a time") })
+        #expect(plan.errors.contains { $0.contains("Only 3 of 5") } == false)
+        var down = healthy
+        down[1].healthy = false
+        down[2].healthy = false
+        #expect(MongoReplication.check(current: current, next: current, members: down).errors.contains { $0.contains("Only 1 of 3") })
+
+        var four = current
+        try? MongoReplication.add(.init(host: "h:27024"), to: &four)
+        #expect(MongoReplication.members(four).last?["_id"] == .int32(3))
+        #expect(MongoReplication.validate(four).warnings.contains { $0.contains("4 voting members") })
+        #expect(throws: MongoError.self) { try MongoReplication.add(.init(host: "H:27021"), to: &four) }
+        try? MongoReplication.remove("h:27024", from: &four)
+        #expect(MongoReplication.members(four).count == 3)
+
+        var hiddenMember = MongoReplication.NewMember(host: "h:27026", kind: .hidden)
+        hiddenMember.votes = 0
+        var withHidden = current
+        try? MongoReplication.add(hiddenMember, to: &withHidden)
+        #expect(MongoReplication.votingChanges(current, withHidden) == 0)
+        #expect(MongoReplication.members(withHidden).last?["hidden"] == .bool(true))
+    }
+
+    @Test func statusIsRead() {
+        let status: BSON.Document = ["set": .string("rs1"), "term": .int64(4), "members": .array([
+            .document(["_id": .int32(0), "name": .string("h:1"), "stateStr": .string("PRIMARY"), "health": .double(1), "self": .bool(true),
+                       "optimeDate": .date(10_000), "electionDate": .date(1_000)]),
+            .document(["_id": .int32(1), "name": .string("h:2"), "stateStr": .string("SECONDARY"), "health": .double(1),
+                       "optimeDate": .date(7_000), "syncSourceHost": .string("h:1"), "pingMs": .int64(2)]),
+            .document(["_id": .int32(2), "name": .string("h:3"), "stateStr": .string("(not reachable/healthy)"), "health": .double(0),
+                       "lastHeartbeatMessage": .string("Connection refused")]),
+        ])]
+        let config = config([member(0, 1), member(1, 2, ["priority": .int32(0), "hidden": .bool(true), "secondaryDelaySecs": .int32(3600)]),
+                             member(2, 3, ["tags": .document(["dc": .string("east")])])])
+        let set = MongoSession.replicaSet(status: status, config: config)
+        #expect(set.name == "rs1" && set.term == 4 && set.configVersion == 3 && set.primary == "h:1" && set.healthy == 2)
+        #expect(set.members[0].isSelf && set.members[0].lag == nil)
+        #expect(set.members[1].lag == 3 && set.members[1].syncSource == "h:1" && set.members[1].hidden && set.members[1].delay == 3600 && !set.members[1].electable)
+        #expect(set.members[2].heartbeatMessage == "Connection refused" && set.members[2].tags == ["dc": "east"])
+    }
+
+    @Test func logLinesAndVersions() {
+        let line = MongoReplication.logLine(#"{"t":{"$date":"2026-12-09T10:00:00.123+00:00"},"s":"I","c":"REPL","id":21358,"ctx":"x","msg":"Replica set state transition","attr":{"newState":"PRIMARY"}}"#, id: 0)
+        #expect(line.severity == "I" && line.component == "REPL" && line.message == "Replica set state transition" && line.details == #"{"newState":"PRIMARY"}"#)
+        #expect(line.time != nil)
+        #expect(MongoReplication.logLine("plain text", id: 1).message == "plain text")
+        let storage = MongoReplication.logLine(#"{"t":{"$date":"2026-12-09T10:00:00.000+00:00"},"s":"I","c":"WTCHKPT","msg":"WiredTiger message","attr":{"message":{"ts_sec":1,"msg":"saving checkpoint snapshot min: 4"}}}"#, id: 2)
+        #expect(storage.message == "saving checkpoint snapshot min: 4" && storage.details.isEmpty)
+        #expect(MongoReplication.featureCompatibilityChoices(serverVersion: "8.0.4") == ["8.0", "7.0"])
+        #expect(MongoReplication.featureCompatibilityChoices(serverVersion: "8.2.1") == ["8.2", "8.1"])
+    }
+}
+
+/// Elections and members on a real set: `STUDIO_MONGO_RS1_LIVE=mongodb://127.0.0.1:27021,127.0.0.1:27022,127.0.0.1:27023/?replicaSet=rs1`
+/// (scripts/test-databases' rs1, with a spare mongod on 27024). The primary goes back to 27021 at the end.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_MONGO_RS1_LIVE"] != nil), .timeLimit(.minutes(10)))
+func mongoReplicaSetOnALiveSet() async throws {
+    let control = MongoReplication(uri: ProcessInfo.processInfo.environment["STUDIO_MONGO_RS1_LIVE"]!)
+    var set = try await control.read()
+    #expect(set.name == "rs1" && set.members.count == 3 && set.healthy == 3)
+    let start = try #require(set.primary)
+    let secondaries = set.members.filter(\.isSecondary).map(\.host)
+    #expect(secondaries.count == 2)
+
+    // A member's own: frozen and let go, maintenance on and off, synced from the other secondary.
+    try await control.freeze(secondaries[0], seconds: 30)
+    try await control.freeze(secondaries[0], seconds: 0)
+    try await control.maintenance(secondaries[0], on: true)
+    // The primary hears of it with the next heartbeat.
+    var recovering = false
+    for _ in 0..<20 where !recovering {
+        recovering = try await control.read().members.first { $0.host == secondaries[0] }?.state == "RECOVERING"
+        if !recovering { try await Task.sleep(for: .milliseconds(500)) }
+    }
+    #expect(recovering)
+    try await control.maintenance(secondaries[0], on: false)
+    _ = try await control.syncFrom(secondaries[1], source: secondaries[0])
+    #expect(try await !control.status(secondaries[0]).isEmpty)
+    #expect(try await control.log(secondaries[0]).contains { $0.component == "REPL" })
+
+    // Made primary, then stepped down.
+    let target = secondaries[1]
+    _ = try await control.makePrimary(target)
+    #expect(try await control.read().primary == target)
+    try await control.stepDown(seconds: 10, catchUp: 10)
+    let after = try await control.waitForPrimary(nil, seconds: 60)
+    #expect(after != target)
+
+    // The spare joins hidden without a vote, gets a tag, and leaves.
+    var spare = MongoReplication.NewMember(host: "127.0.0.1:27024", kind: .hidden)
+    spare.votes = 0
+    var plan = try await control.plan(MongoReplication.adding(spare))
+    #expect(plan.errors.isEmpty)
+    try await control.apply(plan)
+    set = try await control.read()
+    #expect(set.members.contains { $0.host == "127.0.0.1:27024" && $0.hidden && $0.votes == 0 })
+    plan = try await control.plan(MongoReplication.updating("127.0.0.1:27024", .init(tags: ["use": "reports"])))
+    try await control.apply(plan)
+    #expect(try await control.read().members.first { $0.host == "127.0.0.1:27024" }?.tags == ["use": "reports"])
+    plan = try await control.plan(MongoReplication.removing("127.0.0.1:27024"))
+    try await control.apply(plan)
+    #expect(try await control.read().members.count == 3)
+
+    // Settings: the default write concern, the feature compatibility version set to what it is.
+    try await control.setDefaultWriteConcern(w: "majority", journal: nil, timeoutMS: nil)
+    set = try await control.read()
+    #expect(set.defaultWriteConcern?["w"] == .string("majority") && set.writeConcernSource == "global")
+    let fcv = try #require(set.featureCompatibility)
+    try await control.setFeatureCompatibility(fcv, serverVersion: "8.0")
+
+    _ = try await control.makePrimary(start)
+    #expect(try await control.read().primary == start)
+}

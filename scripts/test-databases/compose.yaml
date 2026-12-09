@@ -98,6 +98,33 @@ services:
           const have = db.adminCommand({ listShards: 1 }).shards.map(s => s._id);
           for (const s of ['shard1', 'shard2']) if (!have.includes(s)) printjson(sh.addShard(s + '/mongo-' + s + ':27017'));"
 
+  # A three-member replica set for the Replica Set page (step down, freeze, elections, members added and removed), with
+  # a fourth mongod started for it but outside the set. They share the machine's network so that each is reached at the
+  # address the set knows it by — 127.0.0.1:27021…27023, and 27024 for the spare — from here and from the Mac alike.
+  # No users. mongo-rs1-a starts the set as rs1.
+  mongo-rs1-a:
+    image: mongo:8
+    network_mode: host
+    command: ["--replSet", "rs1", "--bind_ip_all", "--port", "27021"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27021", "--quiet", "--eval",
+             "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs1', members: [0, 1, 2].map(i => ({ _id: i, host: '127.0.0.1:' + (27021 + i) })) }).ok }"]
+      interval: 3s
+      timeout: 10s
+      retries: 30
+  mongo-rs1-b:
+    image: mongo:8
+    network_mode: host
+    command: ["--replSet", "rs1", "--bind_ip_all", "--port", "27022"]
+  mongo-rs1-c:
+    image: mongo:8
+    network_mode: host
+    command: ["--replSet", "rs1", "--bind_ip_all", "--port", "27023"]
+  mongo-rs1-spare:
+    image: mongo:8
+    network_mode: host
+    command: ["--replSet", "rs1", "--bind_ip_all", "--port", "27024"]
+
   redis:
     image: redis:7
     ports: ["16379:6379"]

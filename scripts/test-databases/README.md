@@ -21,6 +21,7 @@ RabbitMQ comes from the catalog: management URL `http://localhost:15674`, user a
 | MongoDB    | localhost:27018           | studio / studio (authSource admin) |
 | MongoDB replica set | localhost:27019 (rs0, `?directConnection=true`) | no users — for the oplog and profiler |
 | MongoDB sharded   | localhost:27020 (mongos; shards shard1, shard2) | no users — for the Sharding page |
+| MongoDB three members | localhost:27021–27023 (rs1; 27024 a spare outside the set) | no users — for the Replica Set page |
 | Redis      | localhost:16379           | —                     |
 | Kafka      | localhost:19092           | —                     |
 | RabbitMQ   | amqp :15673, web :15674   | studio / studio       |

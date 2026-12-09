@@ -33711,6 +33711,1536 @@
           }
         }
       }
+    },
+    "The replica set can't be read": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Набор реплик не удалось прочитать"
+          }
+        }
+      }
+    },
+    "Step Down": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снять с primary"
+          }
+        }
+      }
+    },
+    "Make Primary": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделать primary"
+          }
+        }
+      }
+    },
+    "Writes wait while the members elect another primary, usually a few seconds. This one won't stand again for %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись ждёт, пока участники выбирают другой primary, обычно несколько секунд. Этот узел не будет выдвигаться ещё %@."
+          }
+        }
+      }
+    },
+    "The other secondaries are frozen for the moment and the primary steps down; writes wait for the election, usually a few seconds.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остальные secondary ненадолго замораживаются, primary уходит; запись ждёт выборов, обычно несколько секунд."
+          }
+        }
+      }
+    },
+    "Step down %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снять %@ с primary?"
+          }
+        }
+      }
+    },
+    "Make %@ the primary?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделать %@ primary?"
+          }
+        }
+      }
+    },
+    "Stepping down the primary…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primary уходит…"
+          }
+        }
+      }
+    },
+    "Waiting for the election…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждём выборов…"
+          }
+        }
+      }
+    },
+    "%@ is the primary now.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Теперь primary — %@."
+          }
+        }
+      }
+    },
+    "Making %@ the primary…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Делаем %@ primary…"
+          }
+        }
+      }
+    },
+    "%lld of %lld healthy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "исправны %lld из %lld"
+          }
+        }
+      }
+    },
+    "term %lld · config v%lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "срок %lld · конфигурация v%lld"
+          }
+        }
+      }
+    },
+    "The election term counts elections; the configuration's version counts reconfigs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Срок считает выборы, версия конфигурации — её изменения"
+          }
+        }
+      }
+    },
+    "Add a Member…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить участника…"
+          }
+        }
+      }
+    },
+    "Edit the Configuration…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить конфигурацию…"
+          }
+        }
+      }
+    },
+    "Feature Compatibility…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Совместимость функций…"
+          }
+        }
+      }
+    },
+    "Default Write Concern…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write concern по умолчанию…"
+          }
+        }
+      }
+    },
+    "The feature compatibility version, and the write concern writes get when they name none (set on the cluster)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия совместимости функций и write concern для записей, где он не указан (задан на кластере)"
+          }
+        }
+      }
+    },
+    "The feature compatibility version, and the write concern writes get when they name none (MongoDB's own default)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия совместимости функций и write concern для записей, где он не указан (умолчание самого MongoDB)"
+          }
+        }
+      }
+    },
+    "this connection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "это соединение"
+          }
+        }
+      }
+    },
+    "The member the page reads the set from": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Участник, через которого страница читает набор"
+          }
+        }
+      }
+    },
+    "down": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "недоступен"
+          }
+        }
+      }
+    },
+    "Priority": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приоритет"
+          }
+        }
+      }
+    },
+    "Votes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Голоса"
+          }
+        }
+      }
+    },
+    "Syncs From": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копирует с"
+          }
+        }
+      }
+    },
+    "Copy Host": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать хост"
+          }
+        }
+      }
+    },
+    "arbiter": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "арбитр"
+          }
+        }
+      }
+    },
+    "delayed %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "с задержкой %@"
+          }
+        }
+      }
+    },
+    "no indexes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "без индексов"
+          }
+        }
+      }
+    },
+    "Up": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает"
+          }
+        }
+      }
+    },
+    "Last write": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последняя запись"
+          }
+        }
+      }
+    },
+    "Behind the primary": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отстаёт от primary"
+          }
+        }
+      }
+    },
+    "Primary since": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primary с"
+          }
+        }
+      }
+    },
+    "Syncs from": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копирует с"
+          }
+        }
+      }
+    },
+    "Ping": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пинг"
+          }
+        }
+      }
+    },
+    "Priority · votes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приоритет · голоса"
+          }
+        }
+      }
+    },
+    "For a Minute": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На минуту"
+          }
+        }
+      }
+    },
+    "For 5 Minutes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На 5 минут"
+          }
+        }
+      }
+    },
+    "For 15 Minutes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На 15 минут"
+          }
+        }
+      }
+    },
+    "The primary steps down and doesn't stand again for that long; the others elect a new one": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primary уходит и столько времени не выдвигается; остальные выбирают нового"
+          }
+        }
+      }
+    },
+    "Elect this member: the others are frozen for the moment and the primary steps down": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать этого участника: остальные ненадолго замораживаются, primary уходит"
+          }
+        }
+      }
+    },
+    "It can't be elected: priority 0, hidden, delayed, without a vote or an arbiter": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его нельзя выбрать: приоритет 0, скрытый, с задержкой, без голоса или арбитр"
+          }
+        }
+      }
+    },
+    "Freeze": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заморозить"
+          }
+        }
+      }
+    },
+    "Freezing %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Замораживаем %@…"
+          }
+        }
+      }
+    },
+    "For an Hour": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На час"
+          }
+        }
+      }
+    },
+    "Let It Stand Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снова разрешить выдвигаться"
+          }
+        }
+      }
+    },
+    "Unfreezing %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размораживаем %@…"
+          }
+        }
+      }
+    },
+    "%@ may be elected again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ снова может быть выбран."
+          }
+        }
+      }
+    },
+    "Keep it from seeking election for a while, as before maintenance on the others": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не выдвигаться на выборы какое-то время — например, перед обслуживанием остальных"
+          }
+        }
+      }
+    },
+    "Sync From": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копировать с"
+          }
+        }
+      }
+    },
+    "Pointing %@ at %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Направляем %1$@ на %2$@…"
+          }
+        }
+      }
+    },
+    "%@ syncs from %@ until it restarts or the source fails.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ копирует с %2$@, пока не перезапустится или источник не откажет."
+          }
+        }
+      }
+    },
+    "Copy the oplog from another member for now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Временно копировать oplog с другого участника"
+          }
+        }
+      }
+    },
+    "Maintenance": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обслуживание"
+          }
+        }
+      }
+    },
+    "Leave Maintenance": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выйти из обслуживания"
+          }
+        }
+      }
+    },
+    "Putting %@ in maintenance…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переводим %@ в обслуживание…"
+          }
+        }
+      }
+    },
+    "Taking %@ out of maintenance…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выводим %@ из обслуживания…"
+          }
+        }
+      }
+    },
+    "%@ is in maintenance: it serves no reads and isn't elected.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ на обслуживании: не отдаёт чтение и не выбирается."
+          }
+        }
+      }
+    },
+    "RECOVERING: it serves no reads and can't be elected; replication goes on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RECOVERING: не отдаёт чтение и не выбирается; репликация продолжается"
+          }
+        }
+      }
+    },
+    "Back to SECONDARY": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обратно в SECONDARY"
+          }
+        }
+      }
+    },
+    "Priority, vote, hidden, delay, tags": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приоритет, голос, скрытость, задержка, теги"
+          }
+        }
+      }
+    },
+    "Step it down first: the primary can't remove itself": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала снимите его с primary: primary не может удалить сам себя"
+          }
+        }
+      }
+    },
+    "Take it out of the set's configuration": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать из конфигурации набора"
+          }
+        }
+      }
+    },
+    "Read again from the member": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитать снова с участника"
+          }
+        }
+      }
+    },
+    "The member doesn't answer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Участник не отвечает"
+          }
+        }
+      }
+    },
+    "The member can't be reached from here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "До участника отсюда не достучаться"
+          }
+        }
+      }
+    },
+    "since start": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "с запуска"
+          }
+        }
+      }
+    },
+    "Routine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рутина"
+          }
+        }
+      }
+    },
+    "Clients connecting, signing in and leaving — this page among them — and the storage's checkpoints": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключения, вход и отключения клиентов — и этой страницы тоже — и контрольные точки хранилища"
+          }
+        }
+      }
+    },
+    "Warnings and errors": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предупреждения и ошибки"
+          }
+        }
+      }
+    },
+    "The log is empty.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лог пуст."
+          }
+        }
+      }
+    },
+    "No lines match.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подходящих строк нет."
+          }
+        }
+      }
+    },
+    "Settings of %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки %@"
+          }
+        }
+      }
+    },
+    "Add a Member": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить участника"
+          }
+        }
+      }
+    },
+    "Edit the Configuration of %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конфигурация %@"
+          }
+        }
+      }
+    },
+    "Feature Compatibility Version": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия совместимости функций"
+          }
+        }
+      }
+    },
+    "Default Write Concern": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write concern по умолчанию"
+          }
+        }
+      }
+    },
+    "Apply with Force": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применить с force"
+          }
+        }
+      }
+    },
+    "Hidden": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрытый"
+          }
+        }
+      }
+    },
+    "Arbiter": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Арбитр"
+          }
+        }
+      }
+    },
+    "An arbiter votes but holds no data and is never elected.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Арбитр голосует, но не хранит данных и не выбирается."
+          }
+        }
+      }
+    },
+    "A hidden member copies the data but serves no reads and is never elected: for backups and reports.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрытый участник копирует данные, но не отдаёт чтение и не выбирается: для бэкапов и отчётов."
+          }
+        }
+      }
+    },
+    "The mongod must be started with the set's name (--replSet) and reach the others; it copies the data first, then serves.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mongod должен быть запущен с именем набора (--replSet) и видеть остальных; сначала он копирует данные, потом начинает работать."
+          }
+        }
+      }
+    },
+    "%@ leaves the configuration; the mongod keeps running and its data stays where it is.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ уходит из конфигурации; mongod продолжает работать, его данные остаются на месте."
+          }
+        }
+      }
+    },
+    "Force, on the member this page talks to": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Force, на участнике, с которым говорит страница"
+          }
+        }
+      }
+    },
+    "Force is for a set that has lost its majority and can't elect a primary; it may roll back writes. The version goes up by one when applied.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Force — для набора, который потерял большинство и не может выбрать primary; записи могут откатиться. При применении версия растёт на единицу."
+          }
+        }
+      }
+    },
+    "Now %@. The lower version turns off what the newer one brought, so the members can go back to the older mongod; raise it once every member runs the new one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас %@. Младшая версия выключает то, что принесла новая, чтобы участники могли вернуться на старый mongod; поднимайте её, когда все участники работают на новом."
+          }
+        }
+      }
+    },
+    "Acknowledged by": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подтверждают"
+          }
+        }
+      }
+    },
+    "Written to the journal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С записью в журнал"
+          }
+        }
+      }
+    },
+    "Give up after, ms": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сдаться через, мс"
+          }
+        }
+      }
+    },
+    "no limit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "без ограничения"
+          }
+        }
+      }
+    },
+    "What a write gets when it names no write concern: \"majority\" or a number of members. Now %@%@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что получает запись без своего write concern: \"majority\" или число участников. Сейчас %1$@%2$@."
+          }
+        }
+      }
+    },
+    ", MongoDB's own default": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", умолчание самого MongoDB"
+          }
+        }
+      }
+    },
+    "0 to 1000; the highest healthy one tends to be the primary, 0 is never elected": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "От 0 до 1000; primary обычно становится исправный участник с наибольшим приоритетом, 0 не выбирается"
+          }
+        }
+      }
+    },
+    "Votes in elections": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Голосует на выборах"
+          }
+        }
+      }
+    },
+    "Delay, seconds": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задержка, секунды"
+          }
+        }
+      }
+    },
+    "A delayed member applies the oplog that much later: a copy of the past to recover from mistakes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Участник с задержкой применяет oplog настолько позже: копия прошлого, чтобы восстановиться после ошибок"
+          }
+        }
+      }
+    },
+    "Tags": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Теги"
+          }
+        }
+      }
+    },
+    "Checked: the set keeps a majority and the server will take it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверено: большинство сохранится, сервер это примет."
+          }
+        }
+      }
+    },
+    "Type the member's host as host:port.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите хост участника как хост:порт."
+          }
+        }
+      }
+    },
+    "Waiting for the configuration…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждём конфигурацию…"
+          }
+        }
+      }
+    },
+    "Priority is a number from 0 to 1000.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приоритет — число от 0 до 1000."
+          }
+        }
+      }
+    },
+    "Delay is a whole number of seconds.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задержка — целое число секунд."
+          }
+        }
+      }
+    },
+    "Tags are written as name=value, separated by commas.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Теги пишутся как имя=значение через запятую."
+          }
+        }
+      }
+    },
+    "Choose the version.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите версию."
+          }
+        }
+      }
+    },
+    "It already is %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уже %@."
+          }
+        }
+      }
+    },
+    "Type \"majority\" or a number of members.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите \"majority\" или число участников."
+          }
+        }
+      }
+    },
+    "The time limit is a whole number of milliseconds.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ограничение времени — целое число миллисекунд."
+          }
+        }
+      }
+    },
+    "Checking the change…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяем изменение…"
+          }
+        }
+      }
+    },
+    "Waiting for the check…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждём проверки…"
+          }
+        }
+      }
+    },
+    "Fix what's marked red first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала исправьте отмеченное красным."
+          }
+        }
+      }
+    },
+    "The replica set has no primary right now.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас у набора реплик нет primary."
+          }
+        }
+      }
+    },
+    "%@ is not a member of %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ не участник %2$@."
+          }
+        }
+      }
+    },
+    "%@ already is the primary.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ уже primary."
+          }
+        }
+      }
+    },
+    "%@ is %@; only a healthy secondary can become the primary.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ в состоянии %2$@; primary может стать только исправный secondary."
+          }
+        }
+      }
+    },
+    "%@ can't become the primary: it has priority 0, is hidden, delayed, doesn't vote or is an arbiter.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не может стать primary: у него приоритет 0, он скрытый, с задержкой, без голоса или арбитр."
+          }
+        }
+      }
+    },
+    "Freezing the other secondaries…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Замораживаем остальные secondary…"
+          }
+        }
+      }
+    },
+    "Stepping down %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ уходит с primary…"
+          }
+        }
+      }
+    },
+    "Waiting for %@ to win the election…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждём, пока %@ выиграет выборы…"
+          }
+        }
+      }
+    },
+    "%@ is now the primary of %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ теперь primary набора %2$@."
+          }
+        }
+      }
+    },
+    "Raising the priority of %@ to %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поднимаем приоритет %1$@ до %2$@…"
+          }
+        }
+      }
+    },
+    "Waiting for %@ to take over…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждём, пока %@ станет primary…"
+          }
+        }
+      }
+    },
+    "%@ is now the primary of %@. Its priority stays at %@ so the previous primary doesn't take over again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ теперь primary набора %2$@. Его приоритет остаётся %3$@, чтобы прежний primary не вернулся."
+          }
+        }
+      }
+    },
+    "%@ is now the primary of %@; its priority is back to %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ теперь primary набора %2$@; его приоритет вернулся к %3$@."
+          }
+        }
+      }
+    },
+    "a primary": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "primary"
+          }
+        }
+      }
+    },
+    "Timed out waiting for %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не дождались: %@."
+          }
+        }
+      }
+    },
+    "Add, remove or change the vote of one voting member at a time.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавляйте, удаляйте или меняйте голос по одному голосующему участнику за раз."
+          }
+        }
+      }
+    },
+    "The configuration is a document: { _id: …, members: [ … ] }.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конфигурация — это документ: { _id: …, members: [ … ] }."
+          }
+        }
+      }
+    },
+    "%@ already is a member.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ уже участник."
+          }
+        }
+      }
+    },
+    "%@ is not a member.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не участник."
+          }
+        }
+      }
+    },
+    "A replica set needs at least one member.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В наборе реплик нужен хотя бы один участник."
+          }
+        }
+      }
+    },
+    "A replica set has at most 50 members; this one would have %lld.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В наборе реплик не больше 50 участников, а здесь было бы %lld."
+          }
+        }
+      }
+    },
+    "Two members have _id %lld.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У двух участников _id %lld."
+          }
+        }
+      }
+    },
+    "%@ is listed twice.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ указан дважды."
+          }
+        }
+      }
+    },
+    "%@: votes are 0 or 1.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: голосов 0 или 1."
+          }
+        }
+      }
+    },
+    "%@: priority is from 0 to 1000.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: приоритет от 0 до 1000."
+          }
+        }
+      }
+    },
+    "%@: an arbiter has priority 0.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: у арбитра приоритет 0."
+          }
+        }
+      }
+    },
+    "%@: a hidden member has priority 0.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: у скрытого участника приоритет 0."
+          }
+        }
+      }
+    },
+    "%@: a delayed member has priority 0.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: у участника с задержкой приоритет 0."
+          }
+        }
+      }
+    },
+    "%@ is delayed but not hidden: clients may read old data from it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ с задержкой, но не скрыт: клиенты могут прочитать с него старые данные."
+          }
+        }
+      }
+    },
+    "%@: a member without a vote has priority 0.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: у участника без голоса приоритет 0."
+          }
+        }
+      }
+    },
+    "%@: a member without indexes has priority 0.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: у участника без индексов приоритет 0."
+          }
+        }
+      }
+    },
+    "At most 7 members vote; %lld would.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Голосовать могут не больше 7 участников, а было бы %lld."
+          }
+        }
+      }
+    },
+    "No member could become the primary: each is an arbiter, hidden, delayed, without a vote or of priority 0.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Никто не сможет стать primary: каждый — арбитр, скрытый, с задержкой, без голоса или с приоритетом 0."
+          }
+        }
+      }
+    },
+    "%lld voting members survive no more failures than %lld: add a voting member or an arbiter, or take one member's vote.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld голосующих участников переживут не больше отказов, чем %2$lld: добавьте голосующего участника или арбитра либо заберите голос у одного."
+          }
+        }
+      }
+    },
+    "More than one arbiter isn't recommended.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Больше одного арбитра не рекомендуется."
+          }
+        }
+      }
+    },
+    "With an arbiter, majority writes stall while a member with data is down.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С арбитром запись с majority встаёт, пока участник с данными недоступен."
+          }
+        }
+      }
+    },
+    "Only %lld of %lld voting members would be healthy; electing a primary takes %lld.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправны были бы только %1$lld из %2$lld голосующих; для выборов primary нужно %3$lld."
+          }
+        }
+      }
+    },
+    "After this the set can't lose another voting member without losing its primary.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После этого набор не сможет потерять ещё одного голосующего участника, не потеряв primary."
+          }
+        }
+      }
+    },
+    "The members, elections and the set's configuration": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Участники, выборы и конфигурация набора"
+          }
+        }
+      }
+    },
+    "Configure": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настроить"
+          }
+        }
+      }
+    },
+    "Regular": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обычный"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
