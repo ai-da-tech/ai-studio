@@ -117,21 +117,24 @@ extension RedisSession {
                                                           rows: keys.map { [$0.name, OverviewFormat.count(Double($0.keys)), OverviewFormat.count(Double($0.expires)),
                                                                             $0.averageTTL > 0 ? OverviewFormat.duration(Double($0.averageTTL) / 1000) : ""] }))
         }
-        do {
-            let entries = try await call(["SLOWLOG", "GET", "30"]).elements ?? []
-            let rows = entries.compactMap { entry -> [String]? in
-                guard let parts = entry.elements, parts.count >= 4 else { return nil }
-                let started = parts[1].integer.map { Date(timeIntervalSince1970: TimeInterval($0)) }
-                let micros = Double(parts[2].integer ?? 0)
-                let command = (parts[3].elements ?? []).compactMap(\.string).joined(separator: " ")
-                return [started.map { $0.formatted(date: .abbreviated, time: .standard) } ?? "", String(format: "%.1f", micros / 1000), String(command.prefix(300)),
-                        parts.count > 4 ? parts[4].string ?? "" : ""]
+        // A sentinel keeps no slow log; its masters are on its Sentinel page.
+        if field("redis_mode") != "sentinel" {
+            do {
+                let entries = try await call(["SLOWLOG", "GET", "30"]).elements ?? []
+                let rows = entries.compactMap { entry -> [String]? in
+                    guard let parts = entry.elements, parts.count >= 4 else { return nil }
+                    let started = parts[1].integer.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+                    let micros = Double(parts[2].integer ?? 0)
+                    let command = (parts[3].elements ?? []).compactMap(\.string).joined(separator: " ")
+                    return [started.map { $0.formatted(date: .abbreviated, time: .standard) } ?? "", String(format: "%.1f", micros / 1000), String(command.prefix(300)),
+                            parts.count > 4 ? parts[4].string ?? "" : ""]
+                }
+                if !rows.isEmpty {
+                    overview.tables.append(DatabaseOverview.Table(title: String(localized: "Slow log"), columns: ["When", "Took, ms", "Command", "Client"], rows: rows))
+                }
+            } catch {
+                notes.append("SLOWLOG: \(error.localizedDescription)")
             }
-            if !rows.isEmpty {
-                overview.tables.append(DatabaseOverview.Table(title: String(localized: "Slow log"), columns: ["When", "Took, ms", "Command", "Client"], rows: rows))
-            }
-        } catch {
-            notes.append("SLOWLOG: \(error.localizedDescription)")
         }
         overview.notes = notes
         return overview

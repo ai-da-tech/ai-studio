@@ -90,6 +90,58 @@ func mongoWorksOverItsOwnProtocol() async throws {
     #expect(!RedisSession.readsOnly("DEL user:1"))
     #expect(!RedisSession.readsOnly("CONFIG SET maxmemory 1"))
     #expect(!RedisSession.readsOnly(""))
+    #expect(RedisSession.readsOnly("CLUSTER NODES"))
+    #expect(RedisSession.readsOnly("sentinel masters"))
+    #expect(!RedisSession.readsOnly("CLUSTER FAILOVER"))
+    #expect(!RedisSession.readsOnly("SENTINEL FAILOVER shop"))
+    #expect(!RedisSession.readsOnly("CLUSTER"))
+}
+
+@Test func redisClusterRedirects() {
+    #expect(RedisSession.redirect("MOVED 3999 127.0.0.1:6381")! == (false, "127.0.0.1:6381"))
+    #expect(RedisSession.redirect("ASK 3999 :7002")! == (true, ":7002"))
+    #expect(RedisSession.redirect("ERR unknown command") == nil)
+}
+
+/// `STUDIO_REDIS_CLUSTER_LIVE` is a node of a Redis Cluster as `host:port` (scripts/test-databases `up.sh redis-cluster`:
+/// 127.0.0.1:17001, keys user:1…300); scratch keys are made and deleted here.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_REDIS_CLUSTER_LIVE"] != nil))
+func redisClusterIsFollowed() async throws {
+    let parts = ProcessInfo.processInfo.environment["STUDIO_REDIS_CLUSTER_LIVE"]!.split(separator: ":").map(String.init)
+    let session = RedisSession()
+    #expect(try await session.connect(SQLConnection(engine: .redis, host: parts[0], port: Int(parts[1]))).hasSuffix("cluster"))
+    // Keys on every master: written and read through redirects.
+    let prefix = "ai-studio-test-\(UUID().uuidString.prefix(6))"
+    for i in 0..<30 { _ = try await session.command("SET \(prefix):\(i) v\(i)") }
+    #expect(try await session.command("GET \(prefix):17") == "\"v17\"")
+    var found: [RedisSession.Key] = []
+    var cursor = "0"
+    repeat {
+        let scan = try await session.scan(pattern: "\(prefix):*", cursor: cursor, count: 100)
+        found += scan.keys
+        cursor = scan.cursor
+    } while cursor != "0"
+    #expect(found.count == 30)
+    #expect(try await session.value(of: "\(prefix):3").text == "v3")
+    #expect(try await session.info().keys >= 330)
+    for i in 0..<30 { _ = try await session.command("DEL \(prefix):\(i)") }
+    await session.close()
+}
+
+/// `STUDIO_REDIS_SENTINEL_LIVE` is a sentinel as `host:port` watching a master named shop with one replica
+/// (scripts/test-databases `up.sh redis-sentinel`: 127.0.0.1:17201). Only read.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_REDIS_SENTINEL_LIVE"] != nil))
+func redisSentinelIsRead() async throws {
+    let parts = ProcessInfo.processInfo.environment["STUDIO_REDIS_SENTINEL_LIVE"]!.split(separator: ":").map(String.init)
+    let session = RedisSession()
+    #expect(try await session.connect(SQLConnection(engine: .redis, host: parts[0], port: Int(parts[1]))).hasSuffix("sentinel"))
+    let state = try await session.sentinel()
+    let shop = try #require(state.masters.first { $0.name == "shop" })
+    #expect(shop.flags.contains("master"))
+    #expect(shop.quorum == 1)
+    #expect(shop.replicas.count == 1)
+    #expect(!shop.isDown)
+    await session.close()
 }
 
 /// `STUDIO_SQL_LIVE` is a PostgreSQL server as `host:port:user:password`, or `…:tls` to go over TLS, with a scratch table made and dropped here.

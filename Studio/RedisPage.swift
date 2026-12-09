@@ -36,6 +36,13 @@ final class RedisBrowser {
     var line = ""
     private(set) var said: [Said] = []
     private var reading: Task<Void, Never>?
+    /// A sentinel's masters, read instead of keys.
+    private(set) var isSentinel = false
+    private(set) var sentinel: RedisSentinelState?
+    private(set) var sentinelError: String?
+    private(set) var isReadingSentinel = false
+    /// The master a failover was asked for, until the sentinel's answer.
+    private(set) var failingOver: String?
 
     init(_ entry: ProjectMCP.HelperConnection) {
         self.entry = entry
@@ -49,13 +56,18 @@ final class RedisBrowser {
             let session = RedisSession()
             self.session = session
             let version = try await session.connect(entry.connection)
-            info = try? await session.info()
+            isSentinel = await session.isSentinel
             state = .connected(version)
-            await scan()
-        } catch {
-            await session?.close()
-            session = nil
-            state = .failed(error.localizedDescription)
+            if isSentinel {
+                await readSentinel()
+            } else {
+                    info = try? await session.info()
+                    await scan()
+                }
+            } catch {
+                await session?.close()
+                session = nil
+                state = .failed(error.localizedDescription)
         }
     }
 
@@ -64,7 +76,40 @@ final class RedisBrowser {
         session = nil
         keys = []
         value = nil
+        sentinel = nil
         await connect()
+    }
+
+    func readSentinel() async {
+        guard let session, !isReadingSentinel else { return }
+        isReadingSentinel = true
+        defer { isReadingSentinel = false }
+        do {
+            sentinel = try await session.sentinel()
+            sentinelError = nil
+        } catch {
+            sentinelError = error.localizedDescription
+        }
+    }
+
+    /// SENTINEL FAILOVER: a replica made the master without the other sentinels agreeing; read again as it goes.
+    func failover(_ master: String) {
+        guard let session else { return }
+        failingOver = master
+        Task {
+            do {
+                try await session.sentinelFailover(master)
+                sentinelError = nil
+            } catch {
+                sentinelError = error.localizedDescription
+            }
+            for _ in 0..<10 {
+                await readSentinel()
+                if sentinel?.masters.first(where: { $0.name == master })?.isFailingOver != true { break }
+                try? await Task.sleep(for: .seconds(1))
+            }
+            failingOver = nil
+        }
     }
 
     func close() {
@@ -165,18 +210,34 @@ struct RedisSidebarSection: View {
                     Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
                         .tag(DatabaseItem.server(connection: browser.name))
                         .help("The server's numbers, its replication or cluster and the clients busy now")
-                    Label {
-                        HStack {
-                            Text("Keys")
-                            Spacer()
-                            if let info = browser.info {
-                                Text(verbatim: "\(info.keys) · \(info.memory)").font(.caption).foregroundStyle(.tertiary)
+                    if browser.isSentinel {
+                        Label {
+                            HStack {
+                                Text("Sentinel")
+                                Spacer()
+                                if let sentinel = browser.sentinel {
+                                    Text("\(sentinel.masters.count) masters").font(.caption).foregroundStyle(.tertiary)
+                                }
                             }
+                        } icon: {
+                            Image(systemName: "eye")
                         }
-                    } icon: {
-                        Image(systemName: "key")
+                        .tag(DatabaseItem.redis(connection: browser.name))
+                        .help("The masters this sentinel watches, their replicas and the other sentinels")
+                    } else {
+                        Label {
+                            HStack {
+                                Text("Keys")
+                                Spacer()
+                                if let info = browser.info {
+                                    Text(verbatim: "\(info.keys) · \(info.memory)").font(.caption).foregroundStyle(.tertiary)
+                                }
+                            }
+                        } icon: {
+                            Image(systemName: "key")
+                        }
+                        .tag(DatabaseItem.redis(connection: browser.name))
                     }
-                    .tag(DatabaseItem.redis(connection: browser.name))
                 }
             }
         } header: {
@@ -194,16 +255,17 @@ struct RedisPage: View {
     @State private var asked: String?
 
     var body: some View {
-        HSplitView {
-            keys
-                .frame(minWidth: 240, idealWidth: 320, maxWidth: 520)
-            VSplitView {
-                RedisValueView(browser: browser)
-                    .frame(minHeight: 160, maxHeight: .infinity)
-                console
-                    .frame(minHeight: 120, idealHeight: 200)
+        // Split as the other pages are: AppKit's split views gave the keys a sliver of the width, their rows off its edge.
+        Group {
+            if browser.isSentinel {
+                withConsole { RedisSentinelView(browser: browser) }
+            } else {
+                RememberedSplit(storageKey: "RedisValueShare", minLeading: 240, minTrailing: 320, defaultFraction: 0.7) {
+                    keys
+                } trailing: {
+                    withConsole { RedisValueView(browser: browser) }
+                }
             }
-            .frame(minWidth: 320, maxWidth: .infinity)
         }
         .confirmationDialog("Send a command that may change the data?", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } })) {
             Button("Send to “\(browser.name)”", role: .destructive) {
@@ -211,6 +273,15 @@ struct RedisPage: View {
             }
         } message: {
             Text("Only commands that read go without asking. This one may write or change the server, with no undo.")
+        }
+    }
+
+    /// The console under what the page shows.
+    private func withConsole<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        RememberedSplit(storageKey: "RedisConsoleShare", minLeading: 160, minTrailing: 90, defaultFraction: 0.3, vertical: true) {
+            content()
+        } trailing: {
+            console
         }
     }
 
@@ -307,7 +378,7 @@ struct RedisPage: View {
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             HStack(spacing: 6) {
                 Text(verbatim: ">").foregroundStyle(.secondary)
-                TextField("Command", text: $browser.line, prompt: Text(verbatim: "HGETALL user:1"))
+                TextField("Command", text: $browser.line, prompt: Text(verbatim: browser.isSentinel ? "SENTINEL MASTERS" : "HGETALL user:1"))
                     .textFieldStyle(.plain)
                     .onSubmit(send)
                     .accessibilityLabel("Command")

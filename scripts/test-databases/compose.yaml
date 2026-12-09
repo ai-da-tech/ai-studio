@@ -172,6 +172,57 @@ services:
     image: redis:7
     ports: ["16379:6379"]
 
+  # Redis Cluster for the Redis page: three masters and three replicas on the host's 17001–17006; `up.sh redis-cluster`
+  # starts them, joins them and fills keys across the slots.
+  redis-c1:
+    image: redis:7
+    network_mode: host
+    profiles: [redis-cluster]
+    command: ["redis-server", "--port", "17001", "--cluster-enabled", "yes", "--cluster-announce-ip", "127.0.0.1", "--appendonly", "no"]
+  redis-c2:
+    image: redis:7
+    network_mode: host
+    profiles: [redis-cluster]
+    command: ["redis-server", "--port", "17002", "--cluster-enabled", "yes", "--cluster-announce-ip", "127.0.0.1", "--appendonly", "no"]
+  redis-c3:
+    image: redis:7
+    network_mode: host
+    profiles: [redis-cluster]
+    command: ["redis-server", "--port", "17003", "--cluster-enabled", "yes", "--cluster-announce-ip", "127.0.0.1", "--appendonly", "no"]
+  redis-c4:
+    image: redis:7
+    network_mode: host
+    profiles: [redis-cluster]
+    command: ["redis-server", "--port", "17004", "--cluster-enabled", "yes", "--cluster-announce-ip", "127.0.0.1", "--appendonly", "no"]
+  redis-c5:
+    image: redis:7
+    network_mode: host
+    profiles: [redis-cluster]
+    command: ["redis-server", "--port", "17005", "--cluster-enabled", "yes", "--cluster-announce-ip", "127.0.0.1", "--appendonly", "no"]
+  redis-c6:
+    image: redis:7
+    network_mode: host
+    profiles: [redis-cluster]
+    command: ["redis-server", "--port", "17006", "--cluster-enabled", "yes", "--cluster-announce-ip", "127.0.0.1", "--appendonly", "no"]
+
+  # Redis Sentinel: master 17101, its replica 17102 and a sentinel on 17201 watching "shop"; `up.sh redis-sentinel`.
+  redis-s-master:
+    image: redis:7
+    network_mode: host
+    profiles: [redis-sentinel]
+    command: ["redis-server", "--port", "17101"]
+  redis-s-replica:
+    image: redis:7
+    network_mode: host
+    profiles: [redis-sentinel]
+    command: ["redis-server", "--port", "17102", "--replicaof", "127.0.0.1", "17101"]
+  redis-sentinel:
+    image: redis:7
+    network_mode: host
+    profiles: [redis-sentinel]
+    depends_on: [redis-s-master]
+    command: ["sh", "-c", "printf 'port 17201\\nsentinel monitor shop 127.0.0.1 17101 1\\nsentinel down-after-milliseconds shop 5000\\nsentinel failover-timeout shop 20000\\n' > /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"]
+
   clickhouse:
     image: clickhouse/clickhouse-server:25.3
     # The user may manage users and roles with SQL, for the Users & Roles page.

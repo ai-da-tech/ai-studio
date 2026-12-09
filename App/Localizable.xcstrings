@@ -40101,6 +40101,236 @@
           }
         }
       }
+    },
+    "Sentinel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sentinel"
+          }
+        }
+      }
+    },
+    "%lld masters": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мастеров: %lld"
+          }
+        }
+      }
+    },
+    "The masters this sentinel watches, their replicas and the other sentinels": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мастера, за которыми следит этот sentinel, их реплики и другие sentinel"
+          }
+        }
+      }
+    },
+    "Monitored Masters": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отслеживаемые мастера"
+          }
+        }
+      }
+    },
+    "Read the sentinel again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитать sentinel заново"
+          }
+        }
+      }
+    },
+    "This sentinel watches no masters yet: SENTINEL MONITOR gives it one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот sentinel пока не следит ни за одним мастером: его добавляет SENTINEL MONITOR."
+          }
+        }
+      }
+    },
+    "Fail over “%@”?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключить «%@» на реплику?"
+          }
+        }
+      }
+    },
+    "Fail Over…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключить…"
+          }
+        }
+      }
+    },
+    "The sentinel makes one of its replicas the master without waiting for the other sentinels to agree. Clients that ask the sentinels follow it; the old master becomes a replica when it comes back.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sentinel сделает одну из реплик мастером, не дожидаясь согласия других sentinel. Клиенты, спрашивающие sentinel, перейдут за ней; старый мастер станет репликой, когда вернётся."
+          }
+        }
+      }
+    },
+    "Failing over…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключение…"
+          }
+        }
+      }
+    },
+    "There is no replica to make the master": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет реплики, которую можно сделать мастером"
+          }
+        }
+      }
+    },
+    "Make one of the replicas the master": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделать одну из реплик мастером"
+          }
+        }
+      }
+    },
+    "Quorum": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кворум"
+          }
+        }
+      }
+    },
+    "How many sentinels must agree the master is down before a failover starts, of those watching it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сколько sentinel из следящих за мастером должны согласиться, что он недоступен, чтобы началось переключение"
+          }
+        }
+      }
+    },
+    "Down: the sentinels agree": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недоступен: sentinel согласны"
+          }
+        }
+      }
+    },
+    "Down for this sentinel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недоступен для этого sentinel"
+          }
+        }
+      }
+    },
+    "Not reached": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет связи"
+          }
+        }
+      }
+    },
+    "Failing over": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключается"
+          }
+        }
+      }
+    },
+    "Other Sentinels": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другие sentinel"
+          }
+        }
+      }
+    },
+    "None found: a failover has nothing to promote.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не найдены: при переключении некого сделать мастером."
+          }
+        }
+      }
+    },
+    "None: this sentinel votes alone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет: этот sentinel голосует один."
+          }
+        }
+      }
+    },
+    "Link": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связь"
+          }
+        }
+      }
+    },
+    "Last Answer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последний ответ"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

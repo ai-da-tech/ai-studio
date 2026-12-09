@@ -142,7 +142,12 @@
     выполняются без ошибок, групп нет) — проверить на настоящей группе. ClickHouse (сделано 2026-12-09): Replication — связь с Keeper,
     реплицируемые таблицы (лидер, только чтение, очередь, отставание, активные реплики, потерянные куски, ошибки),
     ошибки очереди, кластеры; SYNC/RESTART REPLICA, остановка и запуск загрузки кусков и очереди. Тестовая пара ch-r1/ch-r2
-    с Keeper (`up.sh clickhouse-cluster`), живой тест `STUDIO_REPLICATION_LIVE=clickhouse`. Дальше: Redis Cluster/Sentinel.
+    с Keeper (`up.sh clickhouse-cluster`), живой тест `STUDIO_REPLICATION_LIVE=clickhouse`. Redis Cluster/Sentinel (сделано 2026-12-09): клиент
+    идёт за MOVED/ASK на другие узлы, SCAN обходит мастера по очереди (курсор `мастер:курсор`), число ключей — сумма по
+    мастерам; у sentinel вместо Keys — страница Sentinel (мастера, кворум, реплики, другие sentinel, Fail Over). Тестовые
+    `up.sh redis-cluster` (17001–17006) и `up.sh redis-sentinel` (17101/17102/17201), живые тесты
+    `STUDIO_REDIS_CLUSTER_LIVE`, `STUDIO_REDIS_SENTINEL_LIVE`. Заодно починена раскладка страницы Redis (ключи были
+    сжаты в полоску без текста).
     Vault (сделано 2026-12-09): свой клиент (модуль `Vault`), вход токеном или OIDC как `vault login -method=oidc`,
     токен в Связке ключей; на Databases — KV-хранилища, папки, секрет со скрытыми значениями, версии (откат, удаление,
     восстановление, уничтожение), правка новой версией с check-and-set, кнопки по capabilities; `AIStudio mcp vault`

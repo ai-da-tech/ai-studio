@@ -304,7 +304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                       "POSTGRES_DATABASE": String(url.path.dropFirst()), "POSTGRES_USER": url.user ?? "postgres",
                       "POSTGRES_PASSWORD": url.password ?? ""])))
         }
-        // `-StudioDemoMySQL mysql://…`, `-StudioDemoClickHouse http://…` and `-StudioDemoRedis redis://host:port` do
+        // `-StudioDemoMySQL mysql://…`, `-StudioDemoClickHouse http://…` and `-StudioDemoRedis redis://host:port[,…]` do
         // the same for those, with their servers' settings.
         if let address = UserDefaults.standard.string(forKey: "StudioDemoMySQL"), let url = URLComponents(string: address) {
             configured.mcpServers.append(MCPServerConfig(name: "mysql", transport: .stdio(
@@ -325,8 +325,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 env: ["CLICKHOUSE_HOST": url.host ?? "127.0.0.1", "CLICKHOUSE_PORT": String(url.port ?? 8123), "CLICKHOUSE_DATABASE": String(url.path.dropFirst()),
                       "CLICKHOUSE_USER": url.user ?? "default", "CLICKHOUSE_PASSWORD": url.password ?? "", "CLICKHOUSE_SECURE": url.scheme == "https" ? "true" : "false"])))
         }
-        if let address = UserDefaults.standard.string(forKey: "StudioDemoRedis"), let url = URLComponents(string: address) {
-            configured.mcpServers.append(MCPServerConfig(name: "redis", transport: .stdio(
+        // Several Redis servers, comma-separated, are "redis", "redis-2" and on.
+        for (index, address) in (UserDefaults.standard.string(forKey: "StudioDemoRedis") ?? "").split(separator: ",").enumerated() {
+            guard let url = URLComponents(string: String(address)) else { continue }
+            configured.mcpServers.append(MCPServerConfig(name: index == 0 ? "redis" : "redis-\(index + 1)", transport: .stdio(
                 command: MCPServerConfig.builtinCommand, args: ["mcp", "redis"],
                 env: ["REDIS_HOST": url.host ?? "127.0.0.1", "REDIS_PORT": String(url.port ?? 6379)])))
         }

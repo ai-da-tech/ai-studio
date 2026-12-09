@@ -22,8 +22,25 @@ if [ "${1:-up}" = clickhouse-cluster ]; then
   echo "ClickHouse replicas: http://studio:studio@localhost:18124 and :18125, table shop.page_views"
   exit
 fi
+if [ "${1:-up}" = redis-cluster ]; then
+  run --profile redis-cluster up -d redis-c1 redis-c2 redis-c3 redis-c4 redis-c5 redis-c6
+  sleep 2
+  if ! run exec -T redis-c1 redis-cli -p 17001 cluster info | grep -q "cluster_state:ok"; then
+    run exec -T redis-c1 redis-cli --cluster create 127.0.0.1:17001 127.0.0.1:17002 127.0.0.1:17003 \
+      127.0.0.1:17004 127.0.0.1:17005 127.0.0.1:17006 --cluster-replicas 1 --cluster-yes >/dev/null
+    for _ in $(seq 1 30); do run exec -T redis-c1 redis-cli -p 17001 cluster info | grep -q "cluster_state:ok" && break; sleep 1; done
+  fi
+  for i in $(seq 1 300); do echo "SET user:$i:name \"User $i\""; done | run exec -T redis-c1 redis-cli -c -p 17001 >/dev/null
+  echo "Redis Cluster: redis://localhost:17001 (masters 17001–17003, replicas 17004–17006)"
+  exit
+fi
+if [ "${1:-up}" = redis-sentinel ]; then
+  run --profile redis-sentinel up -d redis-s-master redis-s-replica redis-sentinel
+  echo "Redis Sentinel: redis://localhost:17201 watching shop (master 17101, replica 17102)"
+  exit
+fi
 if [ "${1:-up}" = stop ]; then
-  run stop
+  run --profile redis-cluster --profile redis-sentinel stop
   limactl="$HOME/Library/Application Support/AI Studio/tools/lima/$(cat "$HOME/Library/Application Support/AI Studio/tools/lima/current" 2>/dev/null || true)/bin/limactl"
   if [ -S "$own" ] && [ -x "$limactl" ] && [ -z "$(docker ps -q)" ]; then
     LIMA_HOME="$HOME/.ai-studio/lima" "$limactl" stop docker
