@@ -26,6 +26,32 @@
             "options": { "cwd": "${workspaceFolder:ai-studio}" },
             "dependsOn": "Build AI Studio.app",
             "problemMatcher": []
+        },
+        {
+            "label": "Build AI Studio Code.app",
+            "detail": "The editor alone, a debug build into build/Build/Products/Debug/AIStudioCode.app (scripts/build.sh)",
+            "type": "shell",
+            "command": "bash scripts/build.sh",
+            "options": { "cwd": "${workspaceFolder:ai-studio}", "env": { "STUDIO_SCHEME": "AIStudioCode" } },
+            "group": "build",
+            "problemMatcher": {
+                "owner": "swift",
+                "fileLocation": "absolute",
+                "pattern": {
+                    "regexp": "^(/.*\\.swift):(\\d+):(\\d+): (error|warning): (.*)$",
+                    "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5
+                }
+            },
+            "presentation": { "reveal": "silent", "panel": "dedicated", "clear": true }
+        },
+        {
+            "label": "Build and Open AI Studio Code.app",
+            "detail": "Builds the editor, then opens a new copy without the debugger",
+            "type": "shell",
+            "command": "open -n build/Build/Products/Debug/AIStudioCode.app",
+            "options": { "cwd": "${workspaceFolder:ai-studio}" },
+            "dependsOn": "Build AI Studio Code.app",
+            "problemMatcher": []
         }
     ]
 }

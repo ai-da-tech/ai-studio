@@ -1,7 +1,9 @@
 import CodeEditing
+#if !EDITOR_ONLY
 import Containers
-import Foundation
 import LocalInference
+#endif
+import Foundation
 import Observation
 import StudioArt
 import SwiftUI
@@ -13,11 +15,12 @@ import Updates
 @MainActor
 @Observable
 final class ToolUpdates {
+    /// PlantUML's native build, which draws diagrams.
+    static let plantUML = ToolUpdates(tool: PlantUML.tool(), name: "PlantUML", lastCheckKey: "plantuml.lastCheck")
+    #if !EDITOR_ONLY
     /// mistral.rs, which runs models on this Mac.
     static let engine = ToolUpdates(tool: EngineInstaller.tool(), name: "mistral.rs", lastCheckKey: "localEngine.lastCheck",
                                     beforeChange: { LocalEngine.shared.stop() })
-    /// PlantUML's native build, which draws diagrams.
-    static let plantUML = ToolUpdates(tool: PlantUML.tool(), name: "PlantUML", lastCheckKey: "plantuml.lastCheck")
     /// Lima, which runs the Docker Engine's Linux machine.
     static let lima = ToolUpdates(tool: LimaDockerEngine.tool(), name: "Lima", lastCheckKey: "lima.lastCheck")
     /// Docker CLI's compose and buildx plugins.
@@ -28,6 +31,7 @@ final class ToolUpdates {
     static let axe = ToolUpdates(tool: ReleaseTool(repository: "cameroncooke/AXe", command: "axe", folder: "tools/axe", treeExecutable: "axe",
                                                    assetName: { tag in "AXe-macOS-\(tag)-universal.tar.gz" }),
                                  name: "AXe", lastCheckKey: "axe.lastCheck")
+    #endif
 
     enum State: Equatable {
         case idle

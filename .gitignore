@@ -10,3 +10,4 @@ xcuserdata/
 dist/
 /build-asan/
 /build-check/
+/build-code/

@@ -9,8 +9,8 @@ struct GitPanel: View {
     let git: ProjectGit
     /// How many files each repository has changed, by its root.
     var changes: [String: Int] = [:]
-    /// Starts a task for the agents with a title and what it is about.
-    let askAgents: (String, String) -> Void
+    /// Starts a task for the agents with a title and what it is about; nil in AI Studio Code, which has no agents.
+    let askAgents: ((String, String) -> Void)?
     @State private var search = ""
     @State private var showsStashes = false
     @State private var showsCleanUp = false
@@ -111,11 +111,11 @@ struct GitPanel: View {
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
         }
         if let operation = git.state.operation {
-            OperationBanner(git: git, operation: operation, open: { conflictPath = $0 }) {
+            OperationBanner(git: git, operation: operation, open: { conflictPath = $0 }, askAgents: askAgents.map { askAgents in {
                 let files = git.state.conflicts.map { "- `\($0)`" }.joined(separator: "\n")
                 askAgents(String(localized: "Resolve the \(operation.title) conflicts"),
                           String(localized: "Git stopped a \(operation.title) on conflicts in \(git.root ?? ""). Settle them keeping what each side meant, mark each file resolved with git add, and don't continue or abort the \(operation.title) — I do that.\n\n\(files)"))
-            }
+            } })
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
         }
     }
@@ -477,7 +477,7 @@ private struct OperationBanner: View {
     let git: ProjectGit
     let operation: GitOperation
     let open: (String) -> Void
-    let askAgents: () -> Void
+    let askAgents: (() -> Void)?
     @State private var confirmsAbort = false
 
     var body: some View {
@@ -487,7 +487,7 @@ private struct OperationBanner: View {
                     .foregroundStyle(git.state.conflicts.isEmpty ? StudioColor.accent : StudioColor.failure)
                 Text(verbatim: summary).font(.callout.weight(.medium)).lineLimit(1)
                 Spacer()
-                if !git.state.conflicts.isEmpty {
+                if !git.state.conflicts.isEmpty, let askAgents {
                     Button("Resolve with Agents", action: askAgents)
                         .help("Start a task for the agents to settle the conflicts")
                 }

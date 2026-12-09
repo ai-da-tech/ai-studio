@@ -18,6 +18,10 @@
 
 Меню File: New Chat (⌘N), Add Project… (⇧⌘N), Open Project… (⌘O). Меню View → Project Layout: раскладка страницы проекта.
 
+## AI Studio Code
+
+Отдельное приложение — только редактор, из тех же исходников (схема `AIStudioCode`, `Editor/`). Одно окно: слева список проектов (общий с AI Studio; контекстное меню — Edit Project…, Show in Finder, Remove from the List; пустой — «Open a Folder…» и «Add a Project…»), справа страница проекта как в AI Studio с раскладкой Tasks | Code | Git, но без задач: вкладки Code и Git, файлы, Changes и Project справа, Run/Debug и устройство Flutter на панели, нижняя панель Runs · Debug · Terminal. Нет агентов, чатов, звонков, баз данных, Kubernetes, контейнеров и песочниц; Edit Project и New Project — только репозитории и где проект работает (два шага); Settings — General, Editor, Languages. Без заказа ключей Keychain: секреты в памяти.
+
 ## Боковая панель главного окна
 
 ```

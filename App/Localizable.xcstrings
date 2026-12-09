@@ -38981,6 +38981,96 @@
           }
         }
       }
+    },
+    "Remove from the List": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать из списка"
+          }
+        }
+      }
+    },
+    "No projects yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проектов пока нет"
+          }
+        }
+      }
+    },
+    "Open a Folder…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть папку…"
+          }
+        }
+      }
+    },
+    "Add a Project…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить проект…"
+          }
+        }
+      }
+    },
+    "AI Studio Code": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio Code"
+          }
+        }
+      }
+    },
+    "Open a folder to edit, run and debug its code, with Git and a terminal.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте папку, чтобы править, запускать и отлаживать её код — с Git и терминалом."
+          }
+        }
+      }
+    },
+    "Run, debug and profile from the bar over a file; history and branches are in Git, the terminal under ⌃`.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск, отладка и профилирование — с панели над файлом; история и ветки — в Git, терминал — по ⌃`."
+          }
+        }
+      }
+    },
+    "Step 2 of 2 · Where it runs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаг 2 из 2 · Где работает"
+          }
+        }
+      }
+    },
+    "Its repositories and where it runs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозитории и где работает"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

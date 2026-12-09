@@ -7,6 +7,18 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AE000000000000000000020B /* BuiltinTools in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000030B /* BuiltinTools */; };
+		AE000000000000000000020A /* AgentKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000030A /* AgentKit */; };
+		AE0000000000000000000200 /* StudioArt in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000300 /* StudioArt */; };
+		AE0000000000000000000201 /* Store in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000301 /* Store */; };
+		AE0000000000000000000202 /* Secrets in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000302 /* Secrets */; };
+		AE0000000000000000000203 /* Environments in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000303 /* Environments */; };
+		AE0000000000000000000204 /* CodeEditing in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000304 /* CodeEditing */; };
+		AE0000000000000000000205 /* Terminals in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000305 /* Terminals */; };
+		AE0000000000000000000206 /* Running in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000306 /* Running */; };
+		AE0000000000000000000207 /* Debugging in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000307 /* Debugging */; };
+		AE0000000000000000000208 /* LanguageServers in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000308 /* LanguageServers */; };
+		AE0000000000000000000209 /* Updates in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000309 /* Updates */; };
 		AA0000000000000000000010 /* AgentKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000020 /* AgentKit */; };
 		AA00000000000000000000E0 /* StudioArt in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000E1 /* StudioArt */; };
 		AA00000000000000000000E2 /* Providers in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000E3 /* Providers */; };
@@ -38,6 +50,7 @@
 
 /* Begin PBXFileReference section */
 		AA0000000000000000000001 /* AIStudio.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AIStudio.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0000000000000000000201 /* AIStudioCode.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AIStudioCode.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -51,9 +64,38 @@
 			path = Config;
 			sourceTree = "<group>";
 		};
+		AA000000000000000000000C /* Studio */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Studio;
+			sourceTree = "<group>";
+		};
+		AA000000000000000000000D /* Editor */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Editor;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		AA0000000000000000000203 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AE000000000000000000020B /* BuiltinTools in Frameworks */,
+				AE000000000000000000020A /* AgentKit in Frameworks */,
+				AE0000000000000000000200 /* StudioArt in Frameworks */,
+				AE0000000000000000000201 /* Store in Frameworks */,
+				AE0000000000000000000202 /* Secrets in Frameworks */,
+				AE0000000000000000000203 /* Environments in Frameworks */,
+				AE0000000000000000000204 /* CodeEditing in Frameworks */,
+				AE0000000000000000000205 /* Terminals in Frameworks */,
+				AE0000000000000000000206 /* Running in Frameworks */,
+				AE0000000000000000000207 /* Debugging in Frameworks */,
+				AE0000000000000000000208 /* LanguageServers in Frameworks */,
+				AE0000000000000000000209 /* Updates in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AA0000000000000000000003 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -95,6 +137,8 @@
 			isa = PBXGroup;
 			children = (
 				AA0000000000000000000002 /* App */,
+				AA000000000000000000000C /* Studio */,
+				AA000000000000000000000D /* Editor */,
 				AA000000000000000000000B /* Config */,
 				AA0000000000000000000005 /* Products */,
 			);
@@ -104,6 +148,7 @@
 			isa = PBXGroup;
 			children = (
 				AA0000000000000000000001 /* AIStudio.app */,
+				AA0000000000000000000201 /* AIStudioCode.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -111,6 +156,41 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		AA0000000000000000000200 /* AIStudioCode */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0000000000000000000206 /* Build configuration list for PBXNativeTarget "AIStudioCode" */;
+			buildPhases = (
+				AA0000000000000000000202 /* Sources */,
+				AA0000000000000000000203 /* Frameworks */,
+				AA0000000000000000000204 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AA0000000000000000000002 /* App */,
+				AA000000000000000000000D /* Editor */,
+			);
+			name = AIStudioCode;
+			packageProductDependencies = (
+				AA000000000000000000030B /* BuiltinTools */,
+				AA000000000000000000030A /* AgentKit */,
+				AA0000000000000000000300 /* StudioArt */,
+				AA0000000000000000000301 /* Store */,
+				AA0000000000000000000302 /* Secrets */,
+				AA0000000000000000000303 /* Environments */,
+				AA0000000000000000000304 /* CodeEditing */,
+				AA0000000000000000000305 /* Terminals */,
+				AA0000000000000000000306 /* Running */,
+				AA0000000000000000000307 /* Debugging */,
+				AA0000000000000000000308 /* LanguageServers */,
+				AA0000000000000000000309 /* Updates */,
+			);
+			productName = AIStudioCode;
+			productReference = AA0000000000000000000201 /* AIStudioCode.app */;
+			productType = "com.apple.product-type.application";
+		};
 		AA0000000000000000000007 /* AIStudio */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = AA0000000000000000000030 /* Build configuration list for PBXNativeTarget "AIStudio" */;
@@ -125,6 +205,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				AA0000000000000000000002 /* App */,
+				AA000000000000000000000C /* Studio */,
 			);
 			name = AIStudio;
 			packageProductDependencies = (
@@ -189,11 +270,19 @@
 			projectRoot = "";
 			targets = (
 				AA0000000000000000000007 /* AIStudio */,
+				AA0000000000000000000200 /* AIStudioCode */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		AA0000000000000000000204 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AA0000000000000000000009 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -204,6 +293,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		AA0000000000000000000202 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AA0000000000000000000008 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -214,6 +310,61 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
+		AA0000000000000000000207 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/Editor.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_DEBUG_DYLIB = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/EditorInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = tech.ai-da.studio.code;
+				PRODUCT_NAME = AIStudioCode;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "EDITOR_ONLY $(inherited)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		AA0000000000000000000208 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/Editor.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/EditorInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = tech.ai-da.studio.code;
+				PRODUCT_NAME = AIStudioCode;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "EDITOR_ONLY $(inherited)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
 		AA0000000000000000000040 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -307,6 +458,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		AA0000000000000000000206 /* Build configuration list for PBXNativeTarget "AIStudioCode" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000000000000000000207 /* Debug */,
+				AA0000000000000000000208 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		AA0000000000000000000030 /* Build configuration list for PBXNativeTarget "AIStudio" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -335,6 +495,54 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		AA000000000000000000030B /* BuiltinTools */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BuiltinTools;
+		};
+		AA000000000000000000030A /* AgentKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AgentKit;
+		};
+		AA0000000000000000000300 /* StudioArt */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = StudioArt;
+		};
+		AA0000000000000000000301 /* Store */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Store;
+		};
+		AA0000000000000000000302 /* Secrets */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Secrets;
+		};
+		AA0000000000000000000303 /* Environments */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Environments;
+		};
+		AA0000000000000000000304 /* CodeEditing */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CodeEditing;
+		};
+		AA0000000000000000000305 /* Terminals */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Terminals;
+		};
+		AA0000000000000000000306 /* Running */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Running;
+		};
+		AA0000000000000000000307 /* Debugging */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Debugging;
+		};
+		AA0000000000000000000308 /* LanguageServers */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LanguageServers;
+		};
+		AA0000000000000000000309 /* Updates */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Updates;
+		};
 		AA0000000000000000000020 /* AgentKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AgentKit;

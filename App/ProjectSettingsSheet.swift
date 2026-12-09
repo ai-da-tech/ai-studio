@@ -11,12 +11,23 @@ struct ProjectSettingsSheet: View {
     @State private var progress: String?
     @State private var errorMessage: String?
     @State private var part: Part? = .general
+    #if !EDITOR_ONLY
     @State private var publishOnDone: Bool
+    #endif
 
     /// The window's parts, listed on its left.
     enum Part: Hashable, CaseIterable, Identifiable {
         case general, environment, agents, mcp, sources, hooks
         var id: Self { self }
+
+        /// The editor's projects have no agents, servers, task sources or hooks.
+        static var shown: [Part] {
+            #if EDITOR_ONLY
+            [.general, .environment]
+            #else
+            allCases
+            #endif
+        }
 
         var title: LocalizedStringKey {
             switch self {
@@ -58,15 +69,21 @@ struct ProjectSettingsSheet: View {
         self.projects = projects
         self.finish = finish
         _draft = State(initialValue: ProjectDraft(project))
+        #if !EDITOR_ONLY
         _publishOnDone = State(initialValue: PublishOnDone.isOn(for: project.id))
+        #endif
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            #if EDITOR_ONLY
+            SheetHeader(title: "Edit Project", subtitle: "Its repositories and where it runs")
+            #else
             SheetHeader(title: "Edit Project", subtitle: "Its repositories, where it runs, who works on it, which MCP servers they use and where tasks come from")
+            #endif
             Divider()
             HStack(spacing: 0) {
-                List(Part.allCases, selection: $part) { item in
+                List(Part.shown, selection: $part) { item in
                     Label { Text(item.title) } icon: { Image(systemName: item.symbol) }
                         .badge(badge(for: item))
                         .tag(item)
@@ -81,13 +98,19 @@ struct ProjectSettingsSheet: View {
                             TextField("Name", text: $draft.name)
                         }
                         RepositoriesSection(draft: draft, projects: projects)
+                        #if !EDITOR_ONLY
                         Section {
                             Toggle("Offer a commit and pull request when a task is done", isOn: $publishOnDone)
                         } footer: {
                             Text("“Done” first shows the accepted changes, the branch and the pull request; nothing is pushed until you confirm.")
                         }
+                        #endif
                     case .environment:
                         EnvironmentSection(draft: draft, projects: projects)
+                    #if EDITOR_ONLY
+                    default:
+                        EmptyView()
+                    #else
                     case .agents:
                         if draft.team.isEmpty { AgentsSection(draft: draft) }
                         TeamSection(draft: draft)
@@ -98,6 +121,7 @@ struct ProjectSettingsSheet: View {
                         TaskSourcesSection(draft: draft)
                     case .hooks:
                         HooksSection(draft: draft)
+                    #endif
                     }
                 }
                 .formStyle(.grouped)
@@ -136,8 +160,16 @@ struct ProjectSettingsSheet: View {
 
     private var canSave: Bool {
         !draft.name.trimmingCharacters(in: .whitespaces).isEmpty && !draft.repositories.isEmpty
-            && (!draft.agentIDs.isEmpty || !draft.team.isEmpty) && TeamSection.problem(draft.team) == nil
-            && draft.projectEnvironment != nil
+            && draft.projectEnvironment != nil && agentsChosen
+    }
+
+    /// AI Studio's projects need someone to work on them; the editor's have no agents.
+    private var agentsChosen: Bool {
+        #if EDITOR_ONLY
+        true
+        #else
+        (!draft.agentIDs.isEmpty || !draft.team.isEmpty) && TeamSection.problem(draft.team) == nil
+        #endif
     }
 
     private func save() async {
@@ -157,7 +189,9 @@ struct ProjectSettingsSheet: View {
             edited.team = draft.team
             edited.hooks = draft.hooks.filter { !$0.command.trimmingCharacters(in: .whitespaces).isEmpty }
             if projects.update(edited) {
+                #if !EDITOR_ONLY
                 PublishOnDone.set(publishOnDone, for: project.id)
+                #endif
                 finish()
             }
         } catch {

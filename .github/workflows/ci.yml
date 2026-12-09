@@ -36,3 +36,7 @@ jobs:
 
       - name: Build the app
         run: bash scripts/build.sh
+
+      # AI Studio Code, the editor alone, from the same sources: a studio-only reference in App/ fails here.
+      - name: Build the editor
+        run: STUDIO_SCHEME=AIStudioCode bash scripts/build.sh

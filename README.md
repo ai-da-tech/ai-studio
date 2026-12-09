@@ -48,16 +48,23 @@ Requires macOS 26 and Xcode 26 or newer.
 swift test --package-path Packages/StudioKit   # core tests
 bash scripts/build.sh                         # Debug app in build/
 open build/Build/Products/Debug/AIStudio.app
+
+STUDIO_SCHEME=AIStudioCode bash scripts/build.sh   # AI Studio Code, the editor alone
+open build/Build/Products/Debug/AIStudioCode.app
 ```
 
-Or open `AIStudio.xcodeproj` and run the **AIStudio** scheme.
+Or open `AIStudio.xcodeproj` and run the **AIStudio** or **AIStudioCode** scheme.
+
+**AI Studio Code** is AI Studio's editor on its own, built from the same sources: a project's files in the code editor with its language servers, Git, the terminal, runs and the debugger — no agents, tasks, chats, databases or clusters. It shares AI Studio's list of projects.
 
 macOS forgets microphone and screen-recording permissions when an app's signature changes, and ad-hoc signatures change with every build. Run `bash scripts/make-signing-identity.sh` once to create a stable local certificate that `scripts/build.sh` then uses.
 
 ## Layout
 
 ```
-App/                      the macOS app: windows, pages, panels, menu bar (UI and AppKit glue only)
+App/                      shared by both apps: the project page, editor, Git, runs, debugger, terminal, settings
+Studio/                   AI Studio only: agents, tasks, chats, calls, databases, Kubernetes, containers, menu bar
+Editor/                   AI Studio Code only: its app and window
 Config/                   Info.plist and entitlements
 Packages/StudioKit/       the core, built and tested without the app
   Sources/AgentKit/       agent loop, tools, permission gate, model protocol

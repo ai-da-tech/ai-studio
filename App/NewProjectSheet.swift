@@ -64,14 +64,18 @@ struct NewProjectSheet: View {
                 case .setup:
                     Form {
                         EnvironmentSection(draft: draft, projects: projects)
+                        #if !EDITOR_ONLY
                         AgentsSection(draft: draft)
+                        #endif
                     }
                 case .integrations:
+                    #if !EDITOR_ONLY
                     Form {
                         FoundIntegrationsSection(draft: draft)
                         TaskSourcesSection(draft: draft)
                         MCPSection(draft: draft, projectFolder: mainFolder)
                     }
+                    #endif
                 }
             }
             .formStyle(.grouped)
@@ -109,9 +113,16 @@ struct NewProjectSheet: View {
                 .disabled(draft.repositories.isEmpty || projectName.isEmpty)
             case .setup:
                 Button("Back") { step = .repositories }
+                #if EDITOR_ONLY
+                // The editor's projects have no agents or integrations: they're made here.
+                Button("Create Project") { Task { await create() } }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(draft.projectEnvironment == nil)
+                #else
                 Button("Next") { step = .integrations }
                     .keyboardShortcut(.defaultAction)
                     .disabled(draft.agentIDs.isEmpty || draft.projectEnvironment == nil)
+                #endif
             case .integrations:
                 Button("Back") { step = .setup }
                 Button("Create Project") { Task { await create() } }
@@ -123,11 +134,18 @@ struct NewProjectSheet: View {
     }
 
     private var subtitle: LocalizedStringKey {
+        #if EDITOR_ONLY
+        switch step {
+        case .repositories: "Step 1 of 2 · Its repositories"
+        case .setup, .integrations: "Step 2 of 2 · Where it runs"
+        }
+        #else
         switch step {
         case .repositories: "Step 1 of 3 · Its repositories"
         case .setup: "Step 2 of 3 · Where it runs and who works on it"
         case .integrations: "Step 3 of 3 · Where tasks come from and the tools agents use"
         }
+        #endif
     }
 
     private var suggestedName: String {

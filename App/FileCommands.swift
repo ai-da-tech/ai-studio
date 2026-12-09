@@ -6,7 +6,8 @@ struct FileActions {
     let addProject: () -> Void
     /// A folder on this Mac, added as a project at once.
     let openProject: () -> Void
-    let newChat: () -> Void
+    /// AI Studio's chats; the editor has none.
+    var newChat: (() -> Void)?
 }
 
 /// What the File menu asks of the project shown, such as Go to File.
@@ -33,10 +34,12 @@ struct FileCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Chat") { actions?.newChat() }
+            #if !EDITOR_ONLY
+            Button("New Chat") { actions?.newChat?() }
                 .keyboardShortcut("n", modifiers: .command)
-                .disabled(actions == nil)
+                .disabled(actions?.newChat == nil)
             Divider()
+            #endif
             Button("Add Project…") { actions?.addProject() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(actions == nil)

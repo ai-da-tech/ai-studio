@@ -1,8 +1,10 @@
+#if !EDITOR_ONLY
 import AgentKit
-import CodeEditing
 import BuiltinTools
 import Providers
 import LocalInference
+#endif
+import CodeEditing
 import StudioArt
 import SwiftUI
 
@@ -13,7 +15,7 @@ struct SettingsView: View {
     @AppStorage(SettingsPage.key) private var page = SettingsPage.general
     @State private var search = ""
 
-    private var found: [SettingsPage] { SettingsPage.allCases.filter { $0.matches(search) } }
+    private var found: [SettingsPage] { SettingsPage.shown.filter { $0.matches(search) } }
 
     var body: some View {
         NavigationSplitView {
@@ -66,15 +68,19 @@ struct SettingsView: View {
             Group {
                 switch page {
                 case .general: GeneralSettings()
+                case .editor: EditorSettingsView()
+                case .languages: LanguageSettings()
+                #if EDITOR_ONLY
+                default: EmptyView()
+                #else
                 case .projects: ProjectsSettings()
                 case .sandboxes: SandboxSettings()
                 case .docker: DockerSettings()
                 case .providers: ModelSettings()
                 case .memory: MemorySettings()
                 case .skills: SkillsSettings()
-                case .editor: EditorSettingsView()
-                case .languages: LanguageSettings()
                 case .messengers: MessengersSettings()
+                #endif
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -87,6 +93,15 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
     static let key = "SettingsPage"
     var id: String { rawValue }
+
+    /// The pages this app has: AI Studio Code keeps its appearance, the editor and the languages.
+    static var shown: [SettingsPage] {
+        #if EDITOR_ONLY
+        [.general, .editor, .languages]
+        #else
+        allCases
+        #endif
+    }
 
     enum Group: CaseIterable {
         case app, agents, code, connections
@@ -193,6 +208,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     }
 }
 
+#if !EDITOR_ONLY
 /// Providers: the default model, which agents without their own use, and each provider's key, saved in its row.
 private struct ModelSettings: View {
     @AppStorage(ProviderSettings.providerKey) private var providerID = ProviderKind.openAI.rawValue
@@ -476,6 +492,7 @@ private struct ProviderKeyRow: View {
         }
     }
 }
+#endif
 
 /// AI Studio itself: how it looks, whether it has a Dock icon, and its updates.
 private struct GeneralSettings: View {
@@ -498,6 +515,7 @@ private struct GeneralSettings: View {
             } footer: {
                 Text("The editor’s colours follow: JetBrains Light or Dark.")
             }
+            #if !EDITOR_ONLY
             Section {
                 Toggle("Hide from the Dock", isOn: $hidesFromDock)
                     .onChange(of: hidesFromDock) { DockPresence.apply() }
@@ -512,6 +530,7 @@ private struct GeneralSettings: View {
             } footer: {
                 Text("Once a day, from AI Studio’s releases on GitHub. Nothing is installed until you say so, and only a release signed like this copy.")
             }
+            #endif
         }
         .formStyle(.grouped)
     }

@@ -1,15 +1,17 @@
+#if !EDITOR_ONLY
 import AgentKit
+import MCPKit
+import TaskSources
+#endif
 import AppKit
 import CodeEditing
 import Debugging
 import Environments
 import Running
-import MCPKit
 import LanguageServers
 import Store
 import StudioArt
 import SwiftUI
-import TaskSources
 
 /// A project's page, laid out like Orca: the task chosen in the sidebar and the files opened from the tree as
 /// tabs in the middle, the project's files or setup on the right. One bar on top carries the tabs and the
@@ -35,8 +37,8 @@ struct ProjectView: View {
     @State private var closing: [URL] = []
     @State private var activeTab = Tab.tasks
     /// Agents (the task board and the chat with agents) or Editor (files, runs and the debugger); per project.
-    @State private var mode = Mode.agents
-    @State private var modeBeforeGit = Mode.agents
+    @State private var mode = Self.home
+    @State private var modeBeforeGit = Self.home
 
     enum Mode: String, CaseIterable {
         case agents, editor, git, databases, kubernetes
@@ -56,7 +58,23 @@ struct ProjectView: View {
     @AppStorage(EditorSettings.Key.filesOnRight) private var filesOnRight = true
     /// The bottom panel's share of the page's height; the Git diff's by default, so both open alike.
     @AppStorage("RunPanelShare") private var runPanelShare = RememberedVSplit<EmptyView, EmptyView>.bottomShare
-    @AppStorage(ProjectLayout.key) private var layout = ProjectLayout.unified
+    @AppStorage(ProjectLayout.key) private var storedLayout = ProjectLayout.unified
+    /// AI Studio Code has no tasks: its projects show Code and Git as tabs, as Tasks | Code | Git does.
+    private var layout: ProjectLayout {
+        #if EDITOR_ONLY
+        .modes
+        #else
+        storedLayout
+        #endif
+    }
+    /// Where a project opens: its tasks in AI Studio, its code in AI Studio Code.
+    private static var home: Mode {
+        #if EDITOR_ONLY
+        .editor
+        #else
+        .agents
+        #endif
+    }
     /// The task's chat beside the code in IDE, shown unless turned off.
     @AppStorage("ShowsProjectChat") private var showsIDEChat = true
     /// …and on Code of Tasks | Code, where tasks have a side of their own: hidden until the chat button shows it.
@@ -78,7 +96,7 @@ struct ProjectView: View {
     var body: some View {
         VStack(spacing: 0) {
             if showsTabBar {
-                TabBar(files: files, task: layout == .unified ? taskID.flatMap(workspace.task) : nil, showsTasks: showsTasksTab, diff: workspace.changes.shown, active: $activeTab, close: close) {
+                TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, diff: workspace.changes.shown, active: $activeTab, close: close) {
                     workspace.changes.closeDiff()
                     if activeTab == .diff { activeTab = .tasks }
                 }
@@ -94,6 +112,7 @@ struct ProjectView: View {
                     FindInFiles(roots: fileRoots.map { $0.path(percentEncoded: false) }, host: files.host, query: $findQuery, options: $findOptions,
                                 open: openMatch, close: { showsFindInFiles = false })
                 }
+            #if !EDITOR_ONLY
             Rectangle().fill(.clear).frame(height: 0)
                 .sheet(isPresented: $showsNetwork) {
                     if let sandbox = project.networkSandbox {
@@ -101,6 +120,7 @@ struct ProjectView: View {
                     }
                 }
             SandboxApprovalBar(watch: workspace.network) { showsNetwork = true }
+            #endif
             Rectangle().fill(.clear).frame(height: 0)
                 .sheet(isPresented: Binding(get: { workspace.git.showsCommit }, set: { workspace.git.showsCommit = $0 })) {
                     CommitSheet(git: workspace.git, done: { workspace.git.showsCommit = false }, push: { workspace.git.pushAfterCommit() })
@@ -136,7 +156,7 @@ struct ProjectView: View {
         // `-StudioOpenFile <path in the project>` opens that file's tab, for screenshots.
         .onAppear {
             // The Agents/Editor switch went (2026-12-02): a project shows its tasks, files open beside them.
-            mode = .agents
+            mode = Self.home
             #if DEBUG
             // `-StudioMode editor` opens in that mode, for screenshots.
             if let forced = UserDefaults.standard.string(forKey: "StudioMode").flatMap(Mode.init) { mode = forced }
@@ -164,7 +184,7 @@ struct ProjectView: View {
             }
             #endif
         }
-        .onChange(of: project.id) { mode = .agents }
+        .onChange(of: project.id) { mode = Self.home }
         .onChange(of: modeTabs.map(\.0)) { leaveMissingPage() }
         .onChange(of: mode) { _, mode in
             UserDefaults.standard.set(mode.rawValue, forKey: Mode.key(project.id))
@@ -176,7 +196,7 @@ struct ProjectView: View {
         .onChange(of: taskID) { _, id in if id != nil { mode = .agents } }
         // …and so is one clicked there again while Code or Git is shown.
         .onReceive(NotificationCenter.default.publisher(for: Self.showTaskNotification)) { note in
-            guard let id = note.object as? ProjectTask.ID, workspace.task(id) != nil else { return }
+            guard let id = note.object as? ProjectTask.ID, chosenTask(id) != nil else { return }
             taskID = id
             mode = .agents
             if layout != .ide { activeTab = .tasks }
@@ -188,7 +208,9 @@ struct ProjectView: View {
             try? await Task.sleep(for: .milliseconds(500))
             // The DEBUG flags below want the project's folders; a project of several repositories finds them later.
             for _ in 0..<40 where fileRoots.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
+            #if !EDITOR_ONLY
             if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.string(forKey: "StudioMode") == nil, !UserDefaults.standard.bool(forKey: "StudioGit") { taskID = workspace.tasks.first(where: { $0.assignee == "lead" })?.id }
+            #endif
             // `-StudioTerminal YES` opens the Terminal tab with a shell; `-StudioTerminals <n>` with n shells of the
             // offered kinds.
             if UserDefaults.standard.bool(forKey: "StudioTerminal") {
@@ -269,7 +291,9 @@ struct ProjectView: View {
             if path != nil { activeTab = .diff }
         }
         .task(id: project.id) {
+            #if !EDITOR_ONLY
             workspace.mcp.connectIfNeeded()
+            #endif
             workspace.debugger.reveal = { path, _ in
                 let url = URL(filePath: path)
                 files.open(url)
@@ -300,7 +324,9 @@ struct ProjectView: View {
             }
         }
         .task(id: project) {
+            #if !EDITOR_ONLY
             addSuggestedJira()
+            #endif
             await loadRoots()
         }
         .onChange(of: activeTab) { _, tab in
@@ -423,13 +449,8 @@ struct ProjectView: View {
             Group {
                 if layout == .modes, mode == .editor {
                     EditorHome(hasFiles: !files.urls.isEmpty)
-                } else if layout != .ide, let id = taskID, let task = workspace.task(id) {
-                    TaskDetail(task: task, workspace: workspace, open: { taskID = $0 })
-                        .id(task.id)
-                } else if workspace.tasks.isEmpty {
-                    NoTaskChosen(hasTasks: false, workspace: workspace, addSource: addSource, create: newTask)
                 } else {
-                    TaskBoard(workspace: workspace, addSource: addSource, open: { taskID = $0 }, newTask: newTask)
+                    tasksPage
                 }
             }
             .opacity(shownTab == .tasks ? 1 : 0)
@@ -458,14 +479,34 @@ struct ProjectView: View {
         }
     }
 
+    /// The chosen task, or the board; AI Studio Code shows its code instead.
+    @ViewBuilder private var tasksPage: some View {
+        #if EDITOR_ONLY
+        EditorHome(hasFiles: !files.urls.isEmpty)
+        #else
+        if layout != .ide, let id = taskID, let task = workspace.task(id) {
+            TaskDetail(task: task, workspace: workspace, open: { taskID = $0 })
+                .id(task.id)
+        } else if workspace.tasks.isEmpty {
+            NoTaskChosen(hasTasks: false, workspace: workspace, addSource: addSource, create: newTask)
+        } else {
+            TaskBoard(workspace: workspace, addSource: addSource, open: { taskID = $0 }, newTask: newTask)
+        }
+        #endif
+    }
+
     /// A note about a changed file for the chosen task's agent, sent as the next message in the task.
     private func sendBack(for shown: ProjectChanges.Shown) -> ((String) -> Void)? {
+        #if EDITOR_ONLY
+        return nil
+        #else
         guard let id = taskID, let task = workspace.task(id), !workspace.session(for: task).isRunning else { return nil }
         return { note in
             let path = shown.fullPath
             workspace.ask(String(localized: "About \(path): \(note.trimmingCharacters(in: .whitespacesAndNewlines))"), about: task)
             activeTab = .tasks
         }
+        #endif
     }
 
     /// The editor's marks for a file, with Run, Debug, Release and Profile for the entry points it shows.
@@ -570,7 +611,9 @@ struct ProjectView: View {
             let changes = workspace.changes
             workspace.git.changed = { [weak changes] in changes?.refresh() }
             workspace.git.configure(host: host, roots: folders)
+            #if !EDITOR_ONLY
             Task { await addGitHubServer(folders: folders, host: host) }
+            #endif
             await workspace.runs.reload(host: host, folders: folders)
             await workspace.debugger.reload(host: host, folders: folders, runs: workspace.runs.configurations)
             #if DEBUG
@@ -640,27 +683,39 @@ struct ProjectView: View {
     }
 
     @ViewBuilder private var layoutBody: some View {
-        if mode == .git {
+        switch mode {
+        case .git:
             withRuns {
-                GitPanel(git: workspace.git, changes: changeCounts) { title, details in
-                    if let task = workspace.create(title: title, details: details) {
-                        taskID = task.id
-                        mode = .agents
-                    }
-                }
+                GitPanel(git: workspace.git, changes: changeCounts, askAgents: newTaskFromGit)
             }
-        } else if mode == .databases {
+        #if !EDITOR_ONLY
+        case .databases:
             withRuns { DatabasesPage(model: workspace.databases, mcp: workspace.mcp, editProject: edit) }
-        } else if mode == .kubernetes {
+        case .kubernetes:
             withRuns { KubernetesPage(model: workspace.kubernetes, mcp: workspace.mcp, editProject: edit, contextsChanged: allowKubeContexts) }
                 // An ExternalSecret's keys open on the Vault page.
                 .environment(\.vaultLinks, VaultLinks(entries: workspace.mcp.vaultConnections()) { name, path in
                     mode = .databases
                     workspace.databases.revealVault(name, path: path)
                 })
-        } else {
+        #endif
+        default:
             projectLayout
         }
+    }
+
+    /// A task made from the Git page — a commit's or a branch's — opened on Tasks; AI Studio Code has none.
+    private var newTaskFromGit: ((String, String) -> Void)? {
+        #if EDITOR_ONLY
+        nil
+        #else
+        { title, details in
+            if let task = workspace.create(title: title, details: details) {
+                taskID = task.id
+                mode = .agents
+            }
+        }
+        #endif
     }
 
     @ViewBuilder private var projectLayout: some View {
@@ -698,6 +753,9 @@ struct ProjectView: View {
 
     /// The editor with the runs under it, and the chosen task's chat beside it.
     @ViewBuilder private var codeWithChat: some View {
+        #if EDITOR_ONLY
+        centerWithRuns
+        #else
         if showsChat, chosenTask != nil {
             RememberedSplit(storageKey: "ProjectChatFraction", minLeading: 360, minTrailing: 300, defaultFraction: 0.34) {
                 centerWithRuns
@@ -707,9 +765,20 @@ struct ProjectView: View {
         } else {
             centerWithRuns
         }
+        #endif
     }
 
-    private var chosenTask: ProjectTask? { taskID.flatMap(workspace.task) }
+    private var chosenTask: ProjectTask? { taskID.flatMap(chosenTask) }
+
+    private func chosenTask(_ id: ProjectTask.ID) -> ProjectTask? {
+        #if EDITOR_ONLY
+        nil
+        #else
+        workspace.task(id)
+        #endif
+    }
+
+    #if !EDITOR_ONLY
 
     /// Adds a task source to the project and saves it; the workspace reads it at once.
     /// An Atlassian server knows the site, the account and the token: its Jira issues come in as tasks without
@@ -740,6 +809,7 @@ struct ProjectView: View {
         edited.taskSources.append(TaskSourceConfig(kind: kind))
         _ = projects.update(edited)
     }
+    #endif
 
     /// The first Flutter app in the folders, three levels down at most (`apps/frontend`): a pubspec.yaml that
     /// depends on the Flutter SDK, beside a lib/main.dart.
@@ -768,6 +838,7 @@ struct ProjectView: View {
         Dictionary(workspace.changes.repositories.map { ($0.root, $0.files.count) }, uniquingKeysWith: { first, _ in first })
     }
 
+    #if !EDITOR_ONLY
     /// The chosen task's chat beside the code. Tasks are made and chosen in one place — Tasks — so without a
     /// task chosen the column isn't there.
     private var chatColumn: some View {
@@ -791,6 +862,7 @@ struct ProjectView: View {
         }
         .frame(maxHeight: .infinity)
     }
+    #endif
 
     /// The terminal in the bottom panel, or the panel hidden when the terminal is what it shows.
     private func toggleTerminal() {
@@ -806,11 +878,20 @@ struct ProjectView: View {
     /// The pages this project has: Git where its folders are repositories, Databases where its MCP servers reach
     /// a database, storage or a broker, Kubernetes where one reaches a cluster.
     private var hasGit: Bool { !workspace.git.summaries.isEmpty }
+    #if EDITOR_ONLY
+    private var hasDatabases: Bool { false }
+    private var hasKubernetes: Bool { false }
+    #else
     private var hasDatabases: Bool { workspace.mcp.reachesDatabases() }
     private var hasKubernetes: Bool { !workspace.mcp.kubeTargets().isEmpty }
+    #endif
 
     private var modeTabs: [(Mode, LocalizedStringKey)] {
+        #if EDITOR_ONLY
+        var tabs: [(Mode, LocalizedStringKey)] = [(.editor, "Code")]
+        #else
         var tabs: [(Mode, LocalizedStringKey)] = [(.agents, "Tasks"), (.editor, "Code")]
+        #endif
         if hasGit { tabs.append((.git, "Git")) }
         if hasDatabases { tabs.append((.databases, "Databases")) }
         if hasKubernetes { tabs.append((.kubernetes, "Kubernetes")) }
@@ -820,9 +901,10 @@ struct ProjectView: View {
     /// A page the project no longer has (its server removed) goes back to where the project was.
     private func leaveMissingPage() {
         let missing = (mode == .git && !hasGit) || (mode == .databases && !hasDatabases) || (mode == .kubernetes && !hasKubernetes)
-        if missing { mode = [.git, .databases, .kubernetes].contains(modeBeforeGit) ? .agents : modeBeforeGit }
+        if missing { mode = [.git, .databases, .kubernetes].contains(modeBeforeGit) ? Self.home : modeBeforeGit }
     }
 
+    #if !EDITOR_ONLY
     /// GitHub's MCP server for a project whose repository is on GitHub, with AI Studio's GitHub token: added
     /// once, so a server the user removes stays removed.
     private func addGitHubServer(folders: [String], host: any ProjectHost) async {
@@ -844,6 +926,7 @@ struct ProjectView: View {
         updated.mcpServers.append(server)
         if projects.update(updated) { UserDefaults.standard.set(true, forKey: key) }
     }
+    #endif
 
     /// The task board: its own side in Tasks | Code, the first tab otherwise.
     private func showBoard() {
@@ -947,7 +1030,9 @@ struct ProjectView: View {
             // Shortcuts whose buttons the bar doesn't show: the board, the terminal and Git work in every layout.
             .background {
                 Group {
+                    #if !EDITOR_ONLY
                     Button("Task board", action: showBoard).keyboardShortcut("b", modifiers: [.command, .shift])
+                    #endif
                     Button("Terminal", action: toggleTerminal).keyboardShortcut("`", modifiers: .control)
                     if layout != .modes {
                         Button("Git", action: toggleGit).keyboardShortcut("9", modifiers: .command)
@@ -1022,6 +1107,7 @@ struct ProjectView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         EnvironmentCard(project: project, projects: projects)
+                        #if !EDITOR_ONLY
                         if project.environment.kind == .sandbox {
                             SandboxPanel(project: project, waiting: workspace.network.approvals.count) { showsNetwork = true }
                         }
@@ -1032,6 +1118,7 @@ struct ProjectView: View {
                         MCPStatusList(servers: project.mcpServers, mcp: workspace.mcp)
                         TaskSourcesStatus(workspace: workspace)
                         ProjectSpendCard(workspace: workspace)
+                        #endif
                     }
                     .padding(12)
                 }
@@ -1402,6 +1489,7 @@ extension ProjectSource {
     }
 }
 
+#if !EDITOR_ONLY
 /// The project's MCP servers and how each is doing: connecting, its tool count, or why it failed.
 private struct MCPStatusList: View {
     let servers: [MCPServerConfig]
@@ -1465,6 +1553,7 @@ private struct MCPStatusList: View {
         }
     }
 }
+#endif
 
 /// A menu item that runs a closure.
 final class ActionMenuItem: NSMenuItem {
@@ -1545,12 +1634,20 @@ private struct EditorHome: View {
                 .foregroundStyle(.tertiary)
             Text(hasFiles ? "Pick a file’s tab above" : "Open a file from the tree")
                 .font(.title3.weight(.semibold))
-            Text("Run, debug and profile from the bar over a file; tasks and their agents are in Tasks, history and branches in Git.")
+            hint
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 380)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var hint: Text {
+        #if EDITOR_ONLY
+        Text("Run, debug and profile from the bar over a file; history and branches are in Git, the terminal under ⌃`.")
+        #else
+        Text("Run, debug and profile from the bar over a file; tasks and their agents are in Tasks, history and branches in Git.")
+        #endif
     }
 }
 

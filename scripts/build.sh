@@ -1,6 +1,8 @@
 #!/bin/bash
 # Builds a Debug copy of AI Studio into build/:
 #   bash scripts/build.sh
+# or of AI Studio Code, the editor alone (code, Git, terminal, runs and the debugger), from the same sources:
+#   STUDIO_SCHEME=AIStudioCode bash scripts/build.sh
 # or elsewhere, so a check build doesn't replace the copy that is running from build/ — macOS takes a rebuilt
 # app for another one and asks again for each Keychain item it opens:
 #   STUDIO_BUILD_DIR=build-check bash scripts/build.sh
@@ -11,10 +13,11 @@ set -euo pipefail
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$project_dir"
 build_dir="${STUDIO_BUILD_DIR:-build}"
+scheme="${STUDIO_SCHEME:-AIStudio}"
 
 xcodebuild \
     -project AIStudio.xcodeproj \
-    -scheme AIStudio \
+    -scheme "$scheme" \
     -configuration Debug \
     -derivedDataPath "$build_dir" \
     CODE_SIGN_IDENTITY=- \
@@ -23,6 +26,6 @@ xcodebuild \
     -skipPackagePluginValidation \
     build
 
-app="$project_dir/$build_dir/Build/Products/Debug/AIStudio.app"
+app="$project_dir/$build_dir/Build/Products/Debug/$scheme.app"
 bash "$project_dir/scripts/sign.sh" "$app" --debuggable
 printf '\nApp: %s\n' "$app"
