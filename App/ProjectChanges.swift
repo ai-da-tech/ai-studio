@@ -160,6 +160,12 @@ struct ChangesPanel: View {
     var commit: ((String) -> Void)?
     /// Each repository's branch and ahead/behind, by its root.
     var summaries: [String: GitSummary] = [:]
+    /// The project's repositories, to commit the ticked files from here.
+    var git: ProjectGit?
+    @State private var message = ""
+    @State private var amend = false
+    @State private var committing = false
+    @State private var commitError: String?
 
     private var isMultiRepository: Bool { changes.repositories.count > 1 }
     /// Files listed per repository; a folder of untracked files can hold thousands.
@@ -183,10 +189,10 @@ struct ChangesPanel: View {
                 Spacer()
                 if changes.isLoading { ProgressView().controlSize(.mini) }
                 if let commit, changes.count > 0, !isMultiRepository, let root = changes.repositories.first?.root {
-                    Button("Commit…") { commit(root) }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .help("Choose the files and hunks to commit and write the message (⌥⌘K)")
+                    Button { commit(root) } label: { Image(systemName: "rectangle.split.2x1") }
+                        .buttonStyle(.borderless)
+                        .help("The Commit window, to commit parts of files (⌥⌘K)")
+                        .accessibilityLabel("Commit Window")
                 }
                 if let error = changes.actionError {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -250,7 +256,116 @@ struct ChangesPanel: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
+            if git != nil, changes.count > 0 || amend {
+                commitBox
+            }
         }
+    }
+
+    /// Repositories with files ticked for the commit.
+    private var tickedRoots: [String] {
+        changes.repositories.filter { $0.files.contains(where: \.isStaged) }.map(\.root)
+    }
+
+    /// Amend works on one repository: the only one, or the only one with ticked files.
+    private var amendRoot: String? {
+        if changes.repositories.count == 1 { return changes.repositories.first?.root }
+        return tickedRoots.count == 1 ? tickedRoots.first : nil
+    }
+
+    private var canCommit: Bool {
+        !committing && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (!tickedRoots.isEmpty || (amend && amendRoot != nil))
+    }
+
+    /// The message and the buttons under the files, as IntelliJ's commit tool window has them: the ticked files go in.
+    private var commitBox: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Rectangle().fill(StudioColor.hairline).frame(height: 1).padding(.horizontal, -12)
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $message)
+                    .font(.callout)
+                    .scrollContentBackground(.hidden)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 4)
+                if message.isEmpty {
+                    Text("Commit message")
+                        .font(.callout)
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .allowsHitTesting(false)
+                }
+            }
+            .frame(height: 72)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.05)))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(StudioColor.hairline))
+            if let commitError {
+                Text(verbatim: commitError).font(.caption).foregroundStyle(StudioColor.failure).lineLimit(5).textSelection(.enabled)
+            }
+            HStack(spacing: 8) {
+                Toggle("Amend", isOn: $amend)
+                    .toggleStyle(.checkbox)
+                    .disabled(amendRoot == nil)
+                    .help(amendRoot == nil ? LocalizedStringKey("Amend works in one repository at a time") : LocalizedStringKey("Change the last commit instead of making a new one"))
+                    .onChange(of: amend) {
+                        guard amend, message.isEmpty, let root = amendRoot, let repository = git?.repository(at: root) else { return }
+                        Task { message = (try? await repository.lastMessage()) ?? "" }
+                    }
+                Spacer()
+                if committing { ProgressView().controlSize(.small) }
+                Button("Commit and Push") { Task { await commitTicked(thenPush: true) } }
+                    .disabled(!canCommit)
+                    .help("Commit, then push to the branch it tracks")
+                Button(amend ? LocalizedStringKey("Amend") : LocalizedStringKey("Commit")) { Task { await commitTicked(thenPush: false) } }
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canCommit)
+                    .help(tickedRoots.count > 1 ? Text("\(tickedRoots.count) commits, one per repository (⌘↩)") : Text("Commit the ticked files (⌘↩)"))
+            }
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 10)
+    }
+
+    /// Commits the ticked files of each repository that has some, with the message; then pushes, if asked, to
+    /// the branch each tracks.
+    private func commitTicked(thenPush: Bool) async {
+        guard let git else { return }
+        let targets = tickedRoots.isEmpty ? [amendRoot].compactMap { $0 } : tickedRoots
+        committing = true
+        commitError = nil
+        var failures: [String] = []
+        for root in targets {
+            guard let repository = git.repository(at: root) else { continue }
+            let name = (root as NSString).lastPathComponent
+            let ticked = changes.repositories.first { $0.root == root }?.files.filter(\.isStaged) ?? []
+            do {
+                try await repository.commit(ticked.map { CommitPart(file: $0) }, message: message, amend: amend && root == amendRoot)
+            } catch {
+                failures.append("\(name): \(error.localizedDescription)")
+                continue
+            }
+            guard thenPush else { continue }
+            do {
+                guard let target = try await repository.pushTarget(), target.tracks else {
+                    failures.append(String(localized: "\(name): committed, not pushed — its branch tracks nothing; push it from the Git page"))
+                    continue
+                }
+                try await repository.push(to: target)
+            } catch {
+                failures.append(String(localized: "\(name): committed, the push failed — \(error.localizedDescription)"))
+            }
+        }
+        committing = false
+        if failures.isEmpty {
+            message = ""
+            amend = false
+        } else {
+            commitError = failures.joined(separator: "\n")
+        }
+        await git.reload()
+        changes.refresh()
     }
 
     /// A repository with changes, over its files: its name, branch, ahead/behind, how many files, and Commit….

@@ -27251,6 +27251,66 @@
           }
         }
       }
+    },
+    "Commit Window": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Окно коммита"
+          }
+        }
+      }
+    },
+    "The Commit window, to commit parts of files (⌥⌘K)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Окно коммита — чтобы закоммитить части файлов (⌥⌘K)"
+          }
+        }
+      }
+    },
+    "Amend": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправить"
+          }
+        }
+      }
+    },
+    "Commit, then push to the branch it tracks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закоммитить и отправить в отслеживаемую ветку"
+          }
+        }
+      }
+    },
+    "%lld commits, one per repository (⌘↩)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммитов: %lld, по одному на репозиторий (⌘↩)"
+          }
+        }
+      }
+    },
+    "Commit the ticked files (⌘↩)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закоммитить отмеченные файлы (⌘↩)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

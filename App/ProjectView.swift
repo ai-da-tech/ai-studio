@@ -976,7 +976,7 @@ struct ProjectView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             case .changes:
-                ChangesPanel(changes: workspace.changes, commit: { workspace.git.showCommit(in: $0) }, summaries: workspace.git.summaries)
+                ChangesPanel(changes: workspace.changes, commit: { workspace.git.showCommit(in: $0) }, summaries: workspace.git.summaries, git: workspace.git)
                     .onAppear { workspace.changes.refresh() }
             case .project:
                 ScrollView {

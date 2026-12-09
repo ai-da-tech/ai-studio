@@ -33,7 +33,8 @@
   ~~структура SQL-таблиц~~ сделано: сводка (колонки, строки, данные, индексы с размером), колонки с ключом, индексы как
   у Mongo — тип, размер, использование и с какого момента считается (PostgreSQL idx_scan, MySQL performance_schema,
   SQL Server dm_db_index_usage_stats), UNIQUE/PRIMARY/PARTIAL, INVALID; недоступная статистика — пометкой, не ошибкой;
-  проверено на тестовых PostgreSQL, MySQL, MariaDB, SQL Server, ClickHouse; 3) коммит прямо в панели Changes (поле сообщения и Commit под списком, как в IntelliJ); затем дамп SQL Server и
+  проверено на тестовых PostgreSQL, MySQL, MariaDB, SQL Server, ClickHouse; 3) ~~коммит прямо в панели Changes~~ сделано: под списком поле сообщения, Amend, «Commit» и «Commit and Push» (⌘↩) для отмеченных
+  файлов, по коммиту на репозиторий; окно коммита по частям файлов осталось кнопкой в заголовке; затем дамп SQL Server и
   ClickHouse, живая проверка загрузки ClickHouse/mongosh/Mongo tools, паритет с Lens/kuberneties (что важнее — спросить).
 - **Запрос пользователя 2026-12-08 (в работе):** доделать Kubernetes, Mongo и остальные базы.
   - Mongo (сделано, 3abec57): индексы, схема, валидация «сделаны плохо» — довести до уровня расширения mongo-compass (тип, размер,
