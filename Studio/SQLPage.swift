@@ -253,7 +253,7 @@ struct SQLSidebarSection: View {
                             .tag(DatabaseItem.sqlUsers(connection: browser.name))
                             .help("Who signs in, the roles and what each may do")
                     }
-                    if [.postgres, .mysql, .mssql].contains(browser.entry.connection.engine) {
+                    if [.postgres, .mysql, .mssql, .clickhouse].contains(browser.entry.connection.engine) {
                         Label("Replication", systemImage: "arrow.triangle.2.circlepath")
                             .tag(DatabaseItem.sqlReplication(connection: browser.name))
                             .help("Standbys and slots, or the source followed and the binary logs")

@@ -34,6 +34,10 @@ import Testing
                 == ["ALTER AVAILABILITY GROUP [ag1] MODIFY REPLICA ON N'sql-2' WITH (FAILOVER_MODE = MANUAL)",
                     "ALTER AVAILABILITY GROUP [ag1] MODIFY REPLICA ON N'sql-2' WITH (AVAILABILITY_MODE = ASYNCHRONOUS_COMMIT)"])
         #expect(sqlserver.dataMovement("shop", suspend: true) == "ALTER DATABASE [shop] SET HADR SUSPEND")
+
+        let clickhouse = SQLReplicationStatements(.clickhouse)
+        #expect(clickhouse.replica(.sync, "shop", "page`views") == "SYSTEM SYNC REPLICA `shop`.`page``views`")
+        #expect(clickhouse.replica(.stopQueue, "shop", "t") == "SYSTEM STOP REPLICATION QUEUES `shop`.`t`")
     }
 }
 
@@ -119,4 +123,23 @@ func replicationIsReadAndSteered() async throws {
         #expect(state.setting("gtid_domain_id") != nil && state.setting("log_bin") == "OFF" && state.position.isEmpty && state.binaryLogs.isEmpty)
         await mariadb.close()
     }
+}
+
+/// ClickHouse's replicated table read and steered on the test replicas (`up.sh clickhouse-cluster`):
+/// `STUDIO_REPLICATION_LIVE=clickhouse`. Fetches are stopped and started again, then the replica synced.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_REPLICATION_LIVE"] == "clickhouse"))
+func clickHouseReplicasAreReadAndSteered() async throws {
+    let session = SQLSession()
+    try await session.connect(SQLConnection(engine: .clickhouse, host: "127.0.0.1", port: 18125, database: "shop", user: "studio", password: "studio", ssl: false))
+    let statements = try await session.replicationStatements()
+    let replication = try await session.replication()
+    #expect(replication.engine == .clickhouse)
+    #expect(replication.keeper.hasPrefix("ch-r1"), "\(replication.keeper)")
+    let table = try #require(replication.replicatedTables.first { $0.id == "shop.page_views" })
+    #expect(table.replica == "r2" && table.total == 2 && table.active == 2 && !table.isReadonly)
+    #expect(replication.clusters.filter { $0.cluster == "replicated" }.map(\.host) == ["ch-r1", "ch-r2"])
+    try await session.change([statements.replica(.stopFetches, "shop", "page_views"), statements.replica(.startFetches, "shop", "page_views"),
+                              statements.replica(.sync, "shop", "page_views")])
+    #expect(try await session.replication().replicatedTables.first { $0.id == "shop.page_views" }?.queue == 0)
+    await session.close()
 }

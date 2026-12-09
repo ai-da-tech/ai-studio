@@ -12,6 +12,16 @@ compose="$tools/$(cat "$tools/current" 2>/dev/null || true)/docker-compose"
 run() { if [ "$compose" = "docker compose" ]; then docker compose "$@"; else "$compose" "$@"; fi; }
 cd "$here"
 if [ "${1:-up}" = down ]; then run down -v; exit; fi
+if [ "${1:-up}" = clickhouse-cluster ]; then
+  run up -d ch-r1 ch-r2
+  for i in $(seq 1 60); do
+    if run exec -T ch-r2 clickhouse-client -u studio --password studio -q "SELECT count() FROM system.zookeeper WHERE path = '/'" >/dev/null 2>&1; then break; fi
+    sleep 2
+  done
+  run exec -T ch-r1 clickhouse-client -u studio --password studio --multiquery < "$here/clickhouse-cluster/seed.sql"
+  echo "ClickHouse replicas: http://studio:studio@localhost:18124 and :18125, table shop.page_views"
+  exit
+fi
 if [ "${1:-up}" = stop ]; then
   run stop
   limactl="$HOME/Library/Application Support/AI Studio/tools/lima/$(cat "$HOME/Library/Application Support/AI Studio/tools/lima/current" 2>/dev/null || true)/bin/limactl"

@@ -2,12 +2,13 @@ import Foundation
 
 // Replication of PostgreSQL and MySQL/MariaDB: a primary's standbys and slots, a standby's receiver and replay, logical
 // publications and subscriptions; a MySQL source's replicas and binary logs, a replica's channels and their threads;
-// SQL Server's Always On availability groups, their replicas and databases.
+// SQL Server's Always On availability groups, their replicas and databases; ClickHouse's replicated tables, Keeper and
+// clusters.
 // Read into one shape, changed with each engine's own statements.
 
 /// What a server says of its replication.
 public struct SQLReplication: Sendable, Equatable {
-    public enum Engine: Sendable, Equatable { case postgres, mysql, mariadb, sqlserver }
+    public enum Engine: Sendable, Equatable { case postgres, mysql, mariadb, sqlserver, clickhouse }
 
     public var engine: Engine = .postgres
     /// PostgreSQL: in recovery, so a standby.
@@ -38,7 +39,59 @@ public struct SQLReplication: Sendable, Equatable {
     public var hadrEnabled = false
     public var groups: [AvailabilityGroup] = []
 
+    // ClickHouse
+    public var replicatedTables: [ReplicatedTable] = []
+    public var clusters: [ClusterReplica] = []
+    public var queueErrors: [QueueError] = []
+    /// The Keeper (or ZooKeeper) it is connected to, host:port; empty when it isn't.
+    public var keeper = ""
+
     public init() {}
+
+    /// A Replicated*MergeTree table on this server (system.replicas).
+    public struct ReplicatedTable: Sendable, Equatable, Identifiable {
+        public var database: String
+        public var table: String
+        public var replica: String
+        public var isLeader: Bool
+        /// Read-only: lost its Keeper session or metadata, and takes no inserts.
+        public var isReadonly: Bool
+        public var sessionExpired: Bool
+        public var queue: Int
+        public var inserts: Int
+        public var merges: Int
+        /// Seconds this replica is behind.
+        public var delay: Double
+        public var total: Int
+        public var active: Int
+        public var lostParts: Int
+        public var keeperPath: String
+        public var problem: String
+        public var id: String { database + "." + table }
+    }
+
+    /// A host of a cluster in remote_servers (system.clusters).
+    public struct ClusterReplica: Sendable, Equatable, Identifiable {
+        public var cluster: String
+        public var shard: Int
+        public var replica: Int
+        public var host: String
+        public var port: String
+        public var isLocal: Bool
+        public var errors: Int
+        public var id: String { "\(cluster)/\(shard)/\(replica)/\(host)" }
+    }
+
+    /// An entry of the replication queue that keeps failing.
+    public struct QueueError: Sendable, Equatable, Identifiable {
+        public var database: String
+        public var table: String
+        public var type: String
+        public var part: String
+        public var tries: Int
+        public var error: String
+        public var id: String { database + "." + table + "/" + type + "/" + part }
+    }
 
     /// An Always On availability group this instance is a replica of.
     public struct AvailabilityGroup: Sendable, Equatable, Identifiable {
@@ -218,6 +271,7 @@ public struct SQLReplicationStatements: Sendable {
         case .mariadb: SQLAccessStatements(.mariadb)
         case .mysql: SQLAccessStatements(.mysql)
         case .sqlserver: SQLAccessStatements(.sqlserver)
+        case .clickhouse: SQLAccessStatements(.clickhouse)
         }
     }
     private func literal(_ text: String) -> String { access.literal(text) }
@@ -301,6 +355,24 @@ public struct SQLReplicationStatements: Sendable {
         return [modify + "(FAILOVER_MODE = MANUAL)", modify + "(AVAILABILITY_MODE = ASYNCHRONOUS_COMMIT)"]
     }
 
+    // MARK: ClickHouse
+
+    public enum ReplicaCommand: Sendable { case sync, restart, stopFetches, startFetches, stopQueue, startQueue }
+
+    /// SYSTEM … on one replicated table: wait until it has the others' parts, reconnect it to Keeper, stop or start what
+    /// it fetches from the others, or its whole replication queue.
+    public func replica(_ command: ReplicaCommand, _ database: String, _ table: String) -> String {
+        let name = access.identifier(database) + "." + access.identifier(table)
+        return switch command {
+        case .sync: "SYSTEM SYNC REPLICA \(name)"
+        case .restart: "SYSTEM RESTART REPLICA \(name)"
+        case .stopFetches: "SYSTEM STOP FETCHES \(name)"
+        case .startFetches: "SYSTEM START FETCHES \(name)"
+        case .stopQueue: "SYSTEM STOP REPLICATION QUEUES \(name)"
+        case .startQueue: "SYSTEM START REPLICATION QUEUES \(name)"
+        }
+    }
+
     /// Stops or starts sending a database's log to (on a secondary, receiving it from) the other replicas.
     public func dataMovement(_ database: String, suspend: Bool) -> String {
         "ALTER DATABASE \(access.identifier(database)) SET HADR \(suspend ? "SUSPEND" : "RESUME")"
@@ -314,7 +386,7 @@ extension SQLSession {
         case .mysql: return SQLReplicationStatements(.mysql)
         case .mariadb: return SQLReplicationStatements(.mariadb)
         case .sqlserver: return SQLReplicationStatements(.sqlserver)
-        case .clickhouse: throw SQLFailure("Replication is read for PostgreSQL, MySQL, MariaDB and SQL Server.")
+        case .clickhouse: return SQLReplicationStatements(.clickhouse)
         }
     }
 
@@ -324,7 +396,54 @@ extension SQLSession {
         case .mysql: try await mysqlReplication(mariadb: false)
         case .mariadb: try await mysqlReplication(mariadb: true)
         case .sqlserver: try await sqlServerReplication()
+        case .clickhouse: try await clickHouseReplication()
         }
+    }
+
+    // MARK: ClickHouse
+
+    private func clickHouseReplication() async throws -> SQLReplication {
+        var replication = SQLReplication()
+        replication.engine = .clickhouse
+        let tables = SQLRows(try await query("""
+            SELECT database, table, replica_name, is_leader, is_readonly, is_session_expired, queue_size, inserts_in_queue,
+                   merges_in_queue, absolute_delay, total_replicas, active_replicas, lost_part_count, zookeeper_path,
+                   last_queue_update_exception AS queue_error, zookeeper_exception AS keeper_error
+            FROM system.replicas ORDER BY database, table
+            """, maxRows: 10_000))
+        replication.replicatedTables = tables.rows.map { row in
+            let int = { (key: String) in Int(row[key] ?? "") ?? 0 }
+            return SQLReplication.ReplicatedTable(
+                database: row["database"] ?? "", table: row["table"] ?? "", replica: row["replica_name"] ?? "",
+                isLeader: row["is_leader"] == "1", isReadonly: row["is_readonly"] == "1", sessionExpired: row["is_session_expired"] == "1",
+                queue: int("queue_size"), inserts: int("inserts_in_queue"), merges: int("merges_in_queue"), delay: row.number("absolute_delay") ?? 0,
+                total: int("total_replicas"), active: int("active_replicas"), lostParts: int("lost_part_count"), keeperPath: row["zookeeper_path"] ?? "",
+                problem: [row["keeper_error"], row["queue_error"]].compactMap { $0 }.first { !$0.isEmpty } ?? "")
+        }
+        let clusters = SQLRows(try await query("""
+            SELECT cluster, shard_num, replica_num, host_name, toString(port) AS port, is_local, errors_count
+            FROM system.clusters ORDER BY cluster, shard_num, replica_num
+            """, maxRows: 10_000))
+        replication.clusters = clusters.rows.map { row in
+            SQLReplication.ClusterReplica(cluster: row["cluster"] ?? "", shard: Int(row["shard_num"] ?? "") ?? 0, replica: Int(row["replica_num"] ?? "") ?? 0,
+                                          host: row["host_name"] ?? "", port: row["port"] ?? "", isLocal: row["is_local"] == "1",
+                                          errors: Int(row["errors_count"] ?? "") ?? 0)
+        }
+        if let errors = try? await query("""
+            SELECT database, table, type, new_part_name, num_tries, last_exception FROM system.replication_queue
+            WHERE last_exception != '' ORDER BY num_tries DESC LIMIT 200
+            """, maxRows: 200) {
+            replication.queueErrors = SQLRows(errors).rows.map { row in
+                SQLReplication.QueueError(database: row["database"] ?? "", table: row["table"] ?? "", type: row["type"] ?? "",
+                                          part: row["new_part_name"] ?? "", tries: Int(row["num_tries"] ?? "") ?? 0, error: row["last_exception"] ?? "")
+            }
+        }
+        // system.zookeeper_connection is there from 23.x; without it a Keeper section in the config is all there is to say.
+        if let keeper = try? await query("SELECT host, toString(port) AS port FROM system.zookeeper_connection LIMIT 1", maxRows: 1),
+           let row = SQLRows(keeper).rows.first, let host = row["host"] {
+            replication.keeper = host + ":" + (row["port"] ?? "")
+        }
+        return replication
     }
 
     // MARK: SQL Server

@@ -1,0 +1,5 @@
+<!-- This replica's name in the tables' Keeper paths, and the host the other fetches parts from. -->
+<clickhouse>
+    <macros><shard>1</shard><replica>r1</replica></macros>
+    <interserver_http_host>ch-r1</interserver_http_host>
+</clickhouse>

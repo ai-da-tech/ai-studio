@@ -39851,6 +39851,256 @@
           }
         }
       }
+    },
+    "Replicated": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Реплицируется"
+          }
+        }
+      }
+    },
+    "Keeper": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeper"
+          }
+        }
+      }
+    },
+    "Not connected to ClickHouse Keeper or ZooKeeper: this server has no replicated tables to keep in step.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не подключён к ClickHouse Keeper или ZooKeeper: реплицируемых таблиц, которые нужно держать в согласии, на этом сервере нет."
+          }
+        }
+      }
+    },
+    "Not connected to Keeper: its replicated tables are read-only until it is back.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет связи с Keeper: реплицируемые таблицы только для чтения, пока она не вернётся."
+          }
+        }
+      }
+    },
+    "Replicated Tables": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Реплицируемые таблицы"
+          }
+        }
+      }
+    },
+    "No Replicated*MergeTree tables here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Таблиц Replicated*MergeTree здесь нет."
+          }
+        }
+      }
+    },
+    "Queue": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очередь"
+          }
+        }
+      }
+    },
+    "Delay": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отставание"
+          }
+        }
+      }
+    },
+    "leader": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лидер"
+          }
+        }
+      }
+    },
+    "Active replicas of all the table has": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Активные реплики из всех, что есть у таблицы"
+          }
+        }
+      }
+    },
+    "%lld: %lld inserts, %lld merges": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld: вставок %lld, слияний %lld"
+          }
+        }
+      }
+    },
+    "read-only: Keeper session expired": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "только чтение: сессия Keeper истекла"
+          }
+        }
+      }
+    },
+    "%lld parts lost": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "потеряно кусков: %lld"
+          }
+        }
+      }
+    },
+    "in step": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в согласии"
+          }
+        }
+      }
+    },
+    "Wait until this replica has every part the others have": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дождаться, пока у этой реплики будут все куски, что есть у других"
+          }
+        }
+      }
+    },
+    "Restart Replica": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перезапустить реплику"
+          }
+        }
+      }
+    },
+    "Reconnect it to Keeper and read its state there again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заново подключить её к Keeper и перечитать её состояние там"
+          }
+        }
+      }
+    },
+    "Stop Fetches": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить загрузку кусков"
+          }
+        }
+      }
+    },
+    "Start Fetches": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возобновить загрузку кусков"
+          }
+        }
+      }
+    },
+    "Stop Replication Queue": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить очередь репликации"
+          }
+        }
+      }
+    },
+    "Start Replication Queue": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить очередь репликации"
+          }
+        }
+      }
+    },
+    "Failing in the Queue": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибки в очереди"
+          }
+        }
+      }
+    },
+    "%lld tries": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "попыток: %lld"
+          }
+        }
+      }
+    },
+    "shard %lld, replica %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "шард %lld, реплика %lld"
+          }
+        }
+      }
+    },
+    "%lld errors": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ошибок: %lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -180,6 +180,26 @@ services:
     volumes: ["./seed/clickhouse.sql:/docker-entrypoint-initdb.d/seed.sql:ro"]
     ulimits: { nofile: { soft: 262144, hard: 262144 } }
 
+  # ClickHouse replication for the Replication page: two replicas of one shard, Keeper inside ch-r1, on 18124 and 18125;
+  # `up.sh clickhouse-cluster` starts them and makes the replicated table shop.page_views.
+  ch-r1:
+    image: clickhouse/clickhouse-server:25.3
+    environment: { CLICKHOUSE_USER: studio, CLICKHOUSE_PASSWORD: studio, CLICKHOUSE_DB: shop, CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1 }
+    ports: ["18124:8123"]
+    volumes: ["./clickhouse-cluster/common.xml:/etc/clickhouse-server/config.d/common.xml:ro",
+              "./clickhouse-cluster/keeper.xml:/etc/clickhouse-server/config.d/keeper.xml:ro",
+              "./clickhouse-cluster/r1.xml:/etc/clickhouse-server/config.d/replica.xml:ro"]
+    ulimits: { nofile: { soft: 262144, hard: 262144 } }
+
+  ch-r2:
+    image: clickhouse/clickhouse-server:25.3
+    environment: { CLICKHOUSE_USER: studio, CLICKHOUSE_PASSWORD: studio, CLICKHOUSE_DB: shop, CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1 }
+    depends_on: [ch-r1]
+    ports: ["18125:8123"]
+    volumes: ["./clickhouse-cluster/common.xml:/etc/clickhouse-server/config.d/common.xml:ro",
+              "./clickhouse-cluster/r2.xml:/etc/clickhouse-server/config.d/replica.xml:ro"]
+    ulimits: { nofile: { soft: 262144, hard: 262144 } }
+
   sqlserver:
     # SQL Server 2022 doesn't start under emulation on Apple silicon; Azure SQL Edge speaks the same TDS.
     image: mcr.microsoft.com/azure-sql-edge:latest

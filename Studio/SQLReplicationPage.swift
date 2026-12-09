@@ -96,10 +96,12 @@ struct SQLReplicationPage: View {
                             postgres(replication, statements)
                         } else if replication.engine == .sqlserver {
                             sqlServer(replication, statements)
+                        } else if replication.engine == .clickhouse {
+                            clickHouse(replication, statements)
                         } else {
                             mysql(replication, statements)
                         }
-                        settings(replication)
+                        if !replication.settings.isEmpty { settings(replication) }
                     }
                     .font(.callout)
                     .padding(16)
@@ -216,6 +218,8 @@ struct SQLReplicationPage: View {
         switch replication.engine {
         case .postgres:
             return replication.isStandby ? String(localized: "Standby") : String(localized: "Primary")
+        case .clickhouse:
+            return replication.replicatedTables.isEmpty ? String(localized: "Standalone") : String(localized: "Replicated")
         case .sqlserver:
             let roles = Set(replication.groups.compactMap { $0.local?.role })
             if !replication.hadrEnabled || roles.isEmpty { return String(localized: "Standalone") }
@@ -566,6 +570,118 @@ struct SQLReplicationPage: View {
                 }
                 if replication.binaryLogs.count > 12 {
                     Text("The last 12 of \(replication.binaryLogs.count).").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    // MARK: ClickHouse
+
+    @ViewBuilder private func clickHouse(_ replication: SQLReplication, _ statements: SQLReplicationStatements) -> some View {
+        section("Keeper") {
+            if replication.keeper.isEmpty {
+                Text(replication.replicatedTables.isEmpty
+                     ? "Not connected to ClickHouse Keeper or ZooKeeper: this server has no replicated tables to keep in step."
+                     : "Not connected to Keeper: its replicated tables are read-only until it is back.")
+                    .foregroundStyle(replication.replicatedTables.isEmpty ? Color.secondary : StudioColor.failure)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                HStack(spacing: 6) {
+                    Circle().fill(StudioColor.success).frame(width: 7, height: 7)
+                    mono(replication.keeper)
+                }
+            }
+        }
+        section("Replicated Tables", detail: replication.replicatedTables.isEmpty ? nil : "\(replication.replicatedTables.count)") {
+            if replication.replicatedTables.isEmpty {
+                Text("No Replicated*MergeTree tables here.").foregroundStyle(.secondary)
+            } else {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 5) {
+                    GridRow {
+                        header("Table"); header("Replica"); header("Replicas"); header("Queue"); header("Delay"); header("State"); Color.clear.frame(width: 1, height: 1)
+                    }
+                    ForEach(replication.replicatedTables) { table in
+                        GridRow {
+                            Text(verbatim: table.id)
+                            HStack(spacing: 4) {
+                                mono(table.replica)
+                                if table.isLeader { Text("leader").font(.caption2).foregroundStyle(.secondary) }
+                            }
+                            Text(verbatim: "\(table.active) / \(table.total)")
+                                .foregroundStyle(table.active < table.total ? StudioColor.waiting : .primary)
+                                .help("Active replicas of all the table has")
+                            Text(verbatim: table.queue == 0 ? "—" : String(localized: "\(table.queue): \(table.inserts) inserts, \(table.merges) merges"))
+                            mono(table.delay > 0 ? Duration.seconds(table.delay).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow)) : "—")
+                            VStack(alignment: .leading, spacing: 2) {
+                                if table.isReadonly {
+                                    Text(table.sessionExpired ? "read-only: Keeper session expired" : "read-only").foregroundStyle(StudioColor.failure)
+                                } else if table.lostParts > 0 {
+                                    Text("\(table.lostParts) parts lost").foregroundStyle(StudioColor.failure)
+                                } else {
+                                    Text("in step").foregroundStyle(.secondary)
+                                }
+                                if !table.problem.isEmpty {
+                                    Text(verbatim: table.problem).font(.caption).foregroundStyle(StudioColor.failure).lineLimit(2).help(Text(verbatim: table.problem))
+                                }
+                            }
+                            if writes {
+                                Menu {
+                                    Button("Sync Now") { state.change(session, [statements.replica(.sync, table.database, table.table)]) }
+                                        .help("Wait until this replica has every part the others have")
+                                    Button("Restart Replica") { state.change(session, [statements.replica(.restart, table.database, table.table)]) }
+                                        .help("Reconnect it to Keeper and read its state there again")
+                                    Divider()
+                                    Button("Stop Fetches") { state.change(session, [statements.replica(.stopFetches, table.database, table.table)]) }
+                                    Button("Start Fetches") { state.change(session, [statements.replica(.startFetches, table.database, table.table)]) }
+                                    Button("Stop Replication Queue") { state.change(session, [statements.replica(.stopQueue, table.database, table.table)]) }
+                                    Button("Start Replication Queue") { state.change(session, [statements.replica(.startQueue, table.database, table.table)]) }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle")
+                                }
+                                .menuStyle(.button)
+                                .menuIndicator(.hidden)
+                                .fixedSize()
+                            } else {
+                                Color.clear.frame(width: 1, height: 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !replication.queueErrors.isEmpty {
+            section("Failing in the Queue", detail: "\(replication.queueErrors.count)") {
+                ForEach(replication.queueErrors) { entry in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: "\(entry.database).\(entry.table) · \(entry.type) \(entry.part) · " + String(localized: "\(entry.tries) tries"))
+                        Text(verbatim: entry.error).font(.caption).foregroundStyle(StudioColor.failure).lineLimit(3).textSelection(.enabled)
+                    }
+                }
+            }
+        }
+        let clusters = Dictionary(grouping: replication.clusters, by: \.cluster).sorted { $0.key < $1.key }
+        if !clusters.isEmpty {
+            section("Clusters") {
+                ForEach(clusters, id: \.key) { name, hosts in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: name).fontWeight(.semibold)
+                        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 2) {
+                            ForEach(hosts) { host in
+                                GridRow {
+                                    Text("shard \(host.shard), replica \(host.replica)").foregroundStyle(.secondary)
+                                    HStack(spacing: 4) {
+                                        mono("\(host.host):\(host.port)")
+                                        if host.isLocal { Text("this one").font(.caption2).foregroundStyle(.secondary) }
+                                    }
+                                    if host.errors > 0 {
+                                        Text("\(host.errors) errors").foregroundStyle(StudioColor.failure)
+                                    } else {
+                                        Color.clear.frame(width: 1, height: 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

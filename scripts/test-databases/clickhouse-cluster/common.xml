@@ -1,0 +1,16 @@
+<!-- Both replicas: Keeper on ch-r1, the cluster `replicated` of one shard with two replicas, DDL ON CLUSTER. -->
+<clickhouse>
+    <zookeeper>
+        <node><host>ch-r1</host><port>9181</port></node>
+    </zookeeper>
+    <remote_servers>
+        <replicated>
+            <shard>
+                <internal_replication>true</internal_replication>
+                <replica><host>ch-r1</host><port>9000</port><user>studio</user><password>studio</password></replica>
+                <replica><host>ch-r2</host><port>9000</port><user>studio</user><password>studio</password></replica>
+            </shard>
+        </replicated>
+    </remote_servers>
+    <distributed_ddl><path>/clickhouse/task_queue/ddl</path></distributed_ddl>
+</clickhouse>
