@@ -109,14 +109,18 @@ final class SQLTableState {
 
     let schema: String
     let table: String
+    // `-StudioSQLSection structure` opens tables on their structure, for screenshots.
+    #if DEBUG
+    var section = UserDefaults.standard.string(forKey: "StudioSQLSection").flatMap(Section.init(rawValue:)) ?? .data
+    #else
     var section = Section.data
+    #endif
     var filter = ""
     var orderBy = ""
     var pageSize = 100
     private(set) var page = SQLSession.Page()
     private(set) var rows: SQLResult?
-    private(set) var columns: [SQLSession.ColumnInfo]?
-    private(set) var indexes: [SQLSession.IndexInfo]?
+    private(set) var structure: SQLTableStructure?
 
     init(schema: String, table: String) {
         self.schema = schema
@@ -145,10 +149,7 @@ final class SQLTableState {
     func loadStructure(_ session: SQLSession) {
         let (schema, table) = (schema, table)
         work.run {
-            async let columns = session.columns(schema, table)
-            async let indexes = session.indexes(schema, table)
-            self.columns = try await columns
-            self.indexes = try await indexes
+            self.structure = try await session.structure(schema, table)
         }
     }
 }
@@ -488,26 +489,164 @@ private struct SQLStructureView: View {
         Group {
             if let error = state.work.error {
                 SQLProblem(text: error)
-            } else if let columns = state.columns, let indexes = state.indexes {
-                VSplitView {
-                    QueryTableView(table: QueryTable(
-                        columns: [String(localized: "Column"), String(localized: "Type"), String(localized: "Null"), String(localized: "Default"), String(localized: "Key")],
-                        rows: columns.map { [$0.name, $0.type, $0.nullable ? "YES" : "NO", $0.default, $0.primaryKey ? "PRIMARY" : ""] }
-                    ), picked: .constant(nil))
-                    .frame(minHeight: 120)
-                    QueryTableView(table: QueryTable(
-                        columns: [String(localized: "Index"), String(localized: "Columns"), String(localized: "Unique"), String(localized: "Primary")],
-                        rows: indexes.map { [$0.name, $0.columns, $0.unique ? "YES" : "", $0.primary ? "YES" : ""] }
-                    ), picked: .constant(nil))
-                    .frame(minHeight: 80)
+            } else if let structure = state.structure {
+                VStack(spacing: 0) {
+                    summary(structure)
+                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                    RememberedVSplit(storageKey: "SQLStructureIndexesShare", minTop: 120, minBottom: 100, defaultFraction: 0.42) {
+                        columns(structure.columns)
+                    } bottom: {
+                        VStack(spacing: 0) {
+                            HStack {
+                                Text("Indexes").font(.headline)
+                                if let since = structure.usageSince, structure.indexes.contains(where: { $0.scans != nil }) {
+                                    Text("use counted since \(since.formatted(.dateTime.day().month(.abbreviated).year().hour().minute()))")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            if structure.indexes.isEmpty {
+                                note("No indexes on this table.").frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } else {
+                                indexes(structure.indexes)
+                            }
+                        }
+                    }
                 }
             } else {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task {
-            if state.columns == nil { state.loadStructure(session) }
+            if state.structure == nil { state.loadStructure(session) }
         }
+    }
+
+    /// Rows, data and indexes in a line, with Refresh; and why a part is missing, when it is.
+    private func summary(_ structure: SQLTableStructure) -> some View {
+        HStack(spacing: 14) {
+            fact("Columns", "\(structure.columns.count)")
+            if let rows = structure.rows { fact("Rows", "≈ " + rows.formatted()) }
+            if let data = structure.dataBytes { fact("Data", bytes(data)) }
+            fact("Indexes", [String(structure.indexes.count), structure.indexBytes.map(bytes)].compactMap { $0 }.joined(separator: " · "))
+            Spacer()
+            if let problem = structure.statsError {
+                Label("Some sizes or use can't be read", systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(StudioColor.waiting)
+                    .help(Text(verbatim: problem))
+            }
+            if state.work.isRunning { ProgressView().controlSize(.small) }
+            Button("Refresh", systemImage: "arrow.clockwise") { state.loadStructure(session) }
+                .controlSize(.small)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private func fact(_ title: LocalizedStringKey, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(verbatim: value).font(.system(size: 15, weight: .semibold)).monospacedDigit()
+        }
+    }
+
+    private func columns(_ columns: [SQLSession.ColumnInfo]) -> some View {
+        Table(columns) {
+            TableColumn("Column") { column in
+                HStack(spacing: 6) {
+                    Image(systemName: "key.fill")
+                        .font(.caption)
+                        .foregroundStyle(StudioColor.waiting)
+                        .opacity(column.primaryKey ? 1 : 0)
+                        .help("Primary key")
+                    Text(verbatim: column.name).font(.system(size: 12, weight: column.primaryKey ? .semibold : .regular, design: .monospaced))
+                }
+            }
+            .width(min: 140, ideal: 220)
+            TableColumn("Type") { column in
+                Text(verbatim: column.type).font(.system(size: 12, design: .monospaced)).foregroundStyle(StudioColor.accent)
+            }
+            .width(min: 90, ideal: 160)
+            TableColumn("Null") { column in
+                Text(verbatim: column.nullable ? "NULL" : "NOT NULL").font(.caption).foregroundStyle(column.nullable ? .secondary : .primary)
+            }
+            .width(min: 60, ideal: 80)
+            TableColumn("Default") { column in
+                Text(verbatim: column.default ?? "—").font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(column.default == nil ? .tertiary : .secondary)
+                    .lineLimit(1).truncationMode(.middle)
+                    .help(Text(verbatim: column.default ?? ""))
+            }
+            .width(min: 80, ideal: 220)
+        }
+        .alternatingRowBackgrounds(.disabled)
+    }
+
+    private func indexes(_ indexes: [SQLSession.IndexInfo]) -> some View {
+        Table(indexes) {
+            TableColumn("Name & Definition") { index in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: index.name).font(.system(size: 12, weight: .medium, design: .monospaced))
+                    Text(verbatim: definition(index)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+                .padding(.vertical, 2)
+                .help(Text(verbatim: index.columns))
+            }
+            .width(min: 200, ideal: 340)
+            TableColumn("Type") { index in
+                Text(verbatim: (index.kind ?? "—").uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .width(min: 60, ideal: 100)
+            TableColumn("Size") { index in
+                Text(verbatim: index.size.map(bytes) ?? "—").monospacedDigit()
+            }
+            .width(min: 60, ideal: 80)
+            TableColumn("Usage") { index in
+                Text(verbatim: index.scans.map { $0.formatted() } ?? "—")
+                    .monospacedDigit()
+                    .foregroundStyle(index.scans == 0 && !index.primary && !index.unique ? AnyShapeStyle(StudioColor.waiting) : AnyShapeStyle(.primary))
+                    .help(index.scans == 0 && !index.primary && !index.unique ? Text("Not used since counting began: a candidate to drop") : Text("Times queries used the index"))
+            }
+            .width(min: 70, ideal: 100)
+            TableColumn("Properties") { index in
+                HStack(spacing: 4) {
+                    ForEach(properties(index), id: \.self) { MongoBadge(text: $0) }
+                    if properties(index).isEmpty { Text(verbatim: "—").foregroundStyle(.tertiary) }
+                }
+                .help(Text(verbatim: index.partial.map { String(localized: "Partial: \($0)") } ?? ""))
+            }
+            .width(min: 90, ideal: 160)
+            TableColumn("Status") { index in
+                if index.valid == false {
+                    MongoBadge(text: String(localized: "INVALID"), tint: StudioColor.failure)
+                } else {
+                    MongoBadge(text: String(localized: "READY"), tint: StudioColor.success)
+                }
+            }
+            .width(min: 70, ideal: 90)
+        }
+        .alternatingRowBackgrounds(.disabled)
+    }
+
+    /// PostgreSQL's `btree (a, b)` without the kind, which has its own column.
+    private func definition(_ index: SQLSession.IndexInfo) -> String {
+        guard let kind = index.kind, index.columns.lowercased().hasPrefix(kind.lowercased() + " ") else { return index.columns }
+        return String(index.columns.dropFirst(kind.count + 1))
+    }
+
+    private func properties(_ index: SQLSession.IndexInfo) -> [String] {
+        var parts: [String] = []
+        if index.primary { parts.append(String(localized: "PRIMARY")) }
+        if index.unique, !index.primary { parts.append(String(localized: "UNIQUE")) }
+        if index.partial != nil { parts.append(String(localized: "PARTIAL")) }
+        return parts
+    }
+
+    private func bytes(_ count: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .memory)
     }
 }
 

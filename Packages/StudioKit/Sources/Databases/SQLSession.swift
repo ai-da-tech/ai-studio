@@ -120,7 +120,24 @@ public actor SQLSession {
         public let columns: String
         public let unique: Bool
         public let primary: Bool
+        /// The engine's kind of index: btree, gin, BTREE, FULLTEXT, NONCLUSTERED, minmax…
+        public var kind: String?
+        /// Bytes on disk; nil when the server doesn't say or won't tell this user.
+        public var size: Int?
+        /// Times queries used it since `TableStructure.usageSince` (MySQL: rows read through it).
+        public var scans: Int?
+        /// False while it can't be used: PostgreSQL's invalid index, SQL Server's disabled one.
+        public var valid: Bool?
+        /// The WHERE of a partial (filtered) index.
+        public var partial: String?
         public var id: String { name }
+
+        public init(name: String, columns: String, unique: Bool, primary: Bool) {
+            self.name = name
+            self.columns = columns
+            self.unique = unique
+            self.primary = primary
+        }
     }
 
     /// A table's rows a page at a time, with a WHERE and an ORDER BY as the user writes them.

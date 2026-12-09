@@ -78,3 +78,32 @@ func overviewsReadEveryTestServer() async throws {
     #expect(overview.tables.contains { $0.title == "Databases" })
     await redis.close()
 }
+
+/// Each test server's largest table's structure, as the Structure page reads it: `STUDIO_OVERVIEW_LIVE=1`.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_OVERVIEW_LIVE"] != nil))
+func structuresReadEveryTestServer() async throws {
+    let servers: [SQLConnection] = [
+        SQLConnection(engine: .postgres, host: "127.0.0.1", port: 15432, database: "shop", user: "studio", password: "studio"),
+        SQLConnection(engine: .mysql, host: "127.0.0.1", port: 13306, user: "studio", password: "studio"),
+        SQLConnection(engine: .mysql, host: "127.0.0.1", port: 13307, user: "studio", password: "studio"),
+        SQLConnection(engine: .mssql, host: "127.0.0.1", port: 11433, user: "sa", password: "Studio-Pass-1"),
+        SQLConnection(engine: .clickhouse, host: "127.0.0.1", port: 18123, user: "studio", password: "studio", ssl: false),
+    ]
+    for server in servers {
+        let session = SQLSession()
+        try await session.connect(server)
+        let overview = try await session.overview()
+        let tree = try await session.tree()
+        let found = try #require(tree.lazy.compactMap { schema in schema.objects.first { $0.kind == .table }.map { (schema.schema, $0.name) } }.first,
+                                 "\(overview.title) has no tables")
+        let (schema, table) = found
+        let structure = try await session.structure(schema, table)
+        print("\(overview.title) \(schema).\(table): rows \(structure.rows.map(String.init) ?? "-") data \(structure.dataBytes.map(String.init) ?? "-") indexes \(structure.indexBytes.map(String.init) ?? "-") since \(structure.usageSince.map { "\($0)" } ?? "-") problem \(structure.statsError ?? "-")")
+        for index in structure.indexes {
+            print("   \(index.name) [\(index.kind ?? "-")] \(index.columns) size \(index.size.map(String.init) ?? "-") scans \(index.scans.map(String.init) ?? "-") valid \(index.valid.map { "\($0)" } ?? "-")")
+        }
+        #expect(!structure.columns.isEmpty, "\(overview.title)")
+        #expect(structure.dataBytes != nil || structure.rows != nil, "\(overview.title)")
+        await session.close()
+    }
+}

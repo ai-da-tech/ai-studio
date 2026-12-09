@@ -27171,6 +27171,86 @@
           }
         }
       }
+    },
+    "use counted since %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "использование считается с %@"
+          }
+        }
+      }
+    },
+    "No indexes on this table.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У этой таблицы нет индексов."
+          }
+        }
+      }
+    },
+    "Some sizes or use can't be read": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть размеров или использования прочитать нельзя"
+          }
+        }
+      }
+    },
+    "Primary key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первичный ключ"
+          }
+        }
+      }
+    },
+    "Not used since counting began: a candidate to drop": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не использовался с начала подсчёта — кандидат на удаление"
+          }
+        }
+      }
+    },
+    "Times queries used the index": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сколько раз запросы использовали индекс"
+          }
+        }
+      }
+    },
+    "INVALID": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "НЕДЕЙСТВИТЕЛЕН"
+          }
+        }
+      }
+    },
+    "PRIMARY": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ПЕРВИЧНЫЙ"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
