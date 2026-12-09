@@ -646,7 +646,7 @@ struct ProjectView: View {
         } else if mode == .databases {
             withRuns { DatabasesPage(model: workspace.databases, mcp: workspace.mcp, editProject: edit) }
         } else if mode == .kubernetes {
-            withRuns { KubernetesPage(model: workspace.kubernetes, mcp: workspace.mcp, editProject: edit) }
+            withRuns { KubernetesPage(model: workspace.kubernetes, mcp: workspace.mcp, editProject: edit, contextsChanged: allowKubeContexts) }
         } else {
             projectLayout
         }
@@ -705,6 +705,23 @@ struct ProjectView: View {
     /// a second setup. A Jira source the user turned off stays off.
     private func addSuggestedJira() {
         if let jira = TaskSourceSync.suggestedJira(from: project.mcpServers, besides: project.taskSources) { addSource(jira) }
+    }
+
+    /// A cluster made or deleted on the Kubernetes page: when the project's first Kubernetes server lists the
+    /// contexts it may use, the new one joins them and the deleted one leaves. With no list it sees them all already.
+    private func allowKubeContexts(added: [String], removed: [String]) {
+        var edited = project
+        guard let index = edited.mcpServers.firstIndex(where: { server in
+            guard case .stdio(let command, _, let env) = server.transport else { return false }
+            return command.hasSuffix("k8s-mcp") || env.keys.contains { $0.hasPrefix("KUBE_") }
+        }), case .stdio(let command, let args, var env) = edited.mcpServers[index].transport else { return }
+        let allowed = (env["KUBE_CONTEXTS_ALLOWED"] ?? "").split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
+        guard !allowed.isEmpty else { return }
+        let next = allowed.filter { !removed.contains($0) } + added.filter { !allowed.contains($0) }
+        guard next != allowed else { return }
+        env["KUBE_CONTEXTS_ALLOWED"] = next.joined(separator: ", ")
+        edited.mcpServers[index].transport = .stdio(command: command, args: args, env: env)
+        _ = projects.update(edited)
     }
 
     private func addSource(_ kind: TaskSourceConfig.Kind) {

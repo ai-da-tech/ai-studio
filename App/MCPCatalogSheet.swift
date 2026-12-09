@@ -17,6 +17,7 @@ struct MCPCatalogSheet: View {
     @State private var importing = false
     @State private var imported: String?
     @State private var importProblem: String?
+    @State private var makingCluster: KubeClusterMaking?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -66,6 +67,11 @@ struct MCPCatalogSheet: View {
                                 Button("From a File…") { importKubeconfig(fromFile: true) }
                                 Button("From the Clipboard") { importKubeconfig(fromFile: false) }
                                 Spacer()
+                                Menu("New Cluster") {
+                                    Button("Create a Local Cluster…") { makingCluster = .local }
+                                    Button("Connect a Managed Cluster…") { makingCluster = .cloud }
+                                }
+                                .fixedSize()
                                 if importing { ProgressView().controlSize(.small) }
                             }
                             if let imported {
@@ -106,6 +112,9 @@ struct MCPCatalogSheet: View {
             .padding(16)
         }
         .frame(width: 720, height: 560)
+        .sheet(item: $makingCluster) { making in
+            KubeClusterMakingSheet(making: making, kubeconfig: kubeconfigTarget, added: { report($0) }, deleted: { _ in }) { makingCluster = nil }
+        }
         .onAppear {
             #if DEBUG
             // `-StudioMCPPreset atlassian` opens on that preset, for screenshots.
@@ -176,21 +185,21 @@ struct MCPCatalogSheet: View {
         Task {
             defer { importing = false }
             do {
-                let outcome = try await KubeConfigImport.merge(text, into: target)
-                let allowed = (values["KUBE_CONTEXTS_ALLOWED"] ?? "").split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
-                if !allowed.isEmpty {
-                    values["KUBE_CONTEXTS_ALLOWED"] = (allowed + outcome.added.filter { !allowed.contains($0) }).joined(separator: ", ")
-                }
-                var lines = [String(localized: "Added: \(outcome.added.joined(separator: ", ")).")]
-                for (old, new) in outcome.renamed.sorted(by: { $0.key < $1.key }) {
-                    lines.append(String(localized: "\(old) was there already; the new one is \(new)."))
-                }
-                if let backup = outcome.backup { lines.append(String(localized: "The old file is kept as \(backup.lastPathComponent).")) }
-                imported = lines.joined(separator: "\n")
+                report(try await KubeConfigImport.merge(text, into: target))
             } catch {
                 importProblem = error.localizedDescription
             }
         }
+    }
+
+    /// Says what joined the kubeconfig; the contexts join the allowed ones when the field lists some.
+    private func report(_ outcome: KubeConfigImport.Outcome) {
+        importProblem = nil
+        let allowed = (values["KUBE_CONTEXTS_ALLOWED"] ?? "").split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
+        if !allowed.isEmpty {
+            values["KUBE_CONTEXTS_ALLOWED"] = (allowed + outcome.added.filter { !allowed.contains($0) }).joined(separator: ", ")
+        }
+        imported = outcome.summary
     }
 
     private func choose(_ preset: MCPPreset) {

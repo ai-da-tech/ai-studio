@@ -68,6 +68,12 @@ final class ProjectKubernetes {
         }
     }
 
+    /// Reads the kubeconfigs again though the servers are the same: a context joined or left them.
+    func reload(_ targets: [ProjectMCP.KubeTarget]) async {
+        self.targets = nil
+        await sync(targets)
+    }
+
     func cluster(_ name: String) -> KubeCluster? { clusters.first { $0.context.name == name } }
 
     /// Goes to the object a link names: its kind's list in the same cluster, with it picked.
@@ -390,6 +396,12 @@ struct KubernetesPage: View {
     let model: ProjectKubernetes
     let mcp: ProjectMCP
     let editProject: () -> Void
+    /// Contexts that joined the kubeconfig and those that left it, for the project's allowed ones.
+    var contextsChanged: (_ added: [String], _ removed: [String]) -> Void = { _, _ in }
+    /// Create a Local Cluster or Connect a Managed Cluster, while it is open.
+    @State private var makingCluster: KubeClusterMaking?
+    /// What the last of them added, shown under the clusters until closed.
+    @State private var madeCluster: String?
     /// Clusters folded in the navigator, as a database connection folds.
     @State private var folded: Set<String> = []
     /// The cluster Go to Resource searches, while it is open.
@@ -450,20 +462,54 @@ struct KubernetesPage: View {
                     }
                     .frame(minWidth: 500, maxWidth: .infinity, maxHeight: .infinity)
                 } navigator: {
-                    NavigatorPanel(title: "Clusters (\(model.clusters.count))", symbol: "helm") { sidebar }
+                    NavigatorPanel(title: "Clusters (\(model.clusters.count))", symbol: "helm") { sidebar } accessory: { newCluster }
                 }
             }
         }
         .task(id: mcp.kubeTargets()) { await model.sync(mcp.kubeTargets()) }
         .focusedSceneValue(\.goToResource, connectedCluster.map { cluster in ProjectMenuAction { goingTo = cluster } })
+        .sheet(item: $makingCluster) { making in
+            KubeClusterMakingSheet(making: making, kubeconfig: kubeconfig, added: { outcome in
+                madeCluster = outcome.summary
+                contextsChanged(outcome.added, [])
+                Task { await model.reload(mcp.kubeTargets()) }
+            }, deleted: { context in
+                contextsChanged([], [context])
+                Task { await model.reload(mcp.kubeTargets()) }
+            }) { makingCluster = nil }
+        }
         .sheet(item: $goingTo) { cluster in
             KubeGoToResource(cluster: cluster, open: { go(to: $0, in: cluster) }, close: { goingTo = nil })
         }
         #if DEBUG
         .task(id: connectedCluster?.context.name) {
             if UserDefaults.standard.string(forKey: "StudioKubeGoTo") != nil, let cluster = connectedCluster { goingTo = cluster }
+            // `-StudioKubeNewCluster local|cloud` opens that sheet, for screenshots.
+            if let making = UserDefaults.standard.string(forKey: "StudioKubeNewCluster").flatMap(KubeClusterMaking.init(rawValue:)), connectedCluster != nil {
+                makingCluster = making
+            }
         }
         #endif
+    }
+
+    /// The kubeconfig the project's first Kubernetes server reads: the one it names, else ~/.kube/config.
+    private var kubeconfig: URL {
+        let named = mcp.kubeTargets().first?.kubeconfig?.split(separator: ":").first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+        return named.isEmpty ? KubeConfigImport.defaultTarget : URL(filePath: (named as NSString).expandingTildeInPath)
+    }
+
+    private var newCluster: some View {
+        Menu {
+            Button("Create a Local Cluster…") { makingCluster = .local }
+            Button("Connect a Managed Cluster…") { makingCluster = .cloud }
+        } label: {
+            Image(systemName: "plus")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Create a local cluster or connect a managed one")
+        .accessibilityLabel("New Cluster")
     }
 
     /// The cluster picked in the navigator, once it answers.
@@ -497,6 +543,12 @@ struct KubernetesPage: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 460)
                 Button("Add a Cluster…", action: editProject)
+                if !mcp.kubeTargets().isEmpty {
+                    HStack {
+                        Button("Create a Local Cluster…") { makingCluster = .local }
+                        Button("Connect a Managed Cluster…") { makingCluster = .cloud }
+                    }
+                }
             }
             if let error = model.error {
                 Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure)
@@ -561,6 +613,16 @@ struct KubernetesPage: View {
             }
             if let error = model.error {
                 Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure)
+            }
+            if let madeCluster {
+                HStack(alignment: .top) {
+                    Text(verbatim: madeCluster).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    Spacer()
+                    Button { self.madeCluster = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.borderless)
+                        .controlSize(.mini)
+                        .help("Close")
+                }
             }
         }
         // Rows as close as the databases' and the code tree's.

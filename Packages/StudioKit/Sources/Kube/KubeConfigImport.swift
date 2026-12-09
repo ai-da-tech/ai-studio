@@ -46,18 +46,21 @@ public enum KubeConfigImport {
         environment["KUBECONFIG"] = ((exists ? [targetPath] : []) + [prepared.path(percentEncoded: false)]).joined(separator: ":")
         let merged = try await KubeConfig.run(["kubectl", "config", "view", "--flatten"], environment: environment)
 
-        var backup: URL?
-        if exists {
-            let stamp = now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).dateTimeSeparator(.standard).timeSeparator(.omitted))
-            let copy = target.deletingLastPathComponent().appending(path: "\(target.lastPathComponent).backup-\(stamp)")
-            try? fileManager.removeItem(at: copy)
-            try fileManager.copyItem(at: target, to: copy)
-            try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: copy.path(percentEncoded: false))
-            backup = copy
-        }
+        let backup = exists ? try Self.backup(target, now: now) : nil
         try fileManager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try write(merged, to: target)
         return Outcome(added: contexts.compactMap { $0["name"] as? String }, renamed: renamed, backup: backup)
+    }
+
+    /// Copies the kubeconfig beside itself (`config.backup-2026-12-09 120000`), readable by the user alone.
+    static func backup(_ target: URL, now: Date) throws -> URL {
+        let fileManager = FileManager.default
+        let stamp = now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).dateTimeSeparator(.standard).timeSeparator(.omitted))
+        let copy = target.deletingLastPathComponent().appending(path: "\(target.lastPathComponent).backup-\(stamp)")
+        try? fileManager.removeItem(at: copy)
+        try fileManager.copyItem(at: target, to: copy)
+        try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: copy.path(percentEncoded: false))
+        return copy
     }
 
     /// A kubeconfig as kubectl reads it, secrets included, as JSON.

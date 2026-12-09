@@ -476,7 +476,7 @@ struct ContainersPage: View {
     }
 
     /// Whether the engine answers within two seconds.
-    private static func answers(_ endpoint: DockerEndpoint) async -> Bool {
+    static func answers(_ endpoint: DockerEndpoint) async -> Bool {
         // A race that doesn't wait for the loser: a socket nobody answers on may not notice being cancelled.
         let answer = AsyncStream<Bool> { continuation in
             let asking = Task {

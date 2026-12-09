@@ -29381,6 +29381,556 @@
           }
         }
       }
+    },
+    "Create a Local Cluster": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый локальный кластер"
+          }
+        }
+      }
+    },
+    "Single node": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Один узел"
+          }
+        }
+      }
+    },
+    "1 control plane + 2 workers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 управляющий + 2 рабочих"
+          }
+        }
+      }
+    },
+    "1 control plane + 3 workers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 управляющий + 3 рабочих"
+          }
+        }
+      }
+    },
+    "Kubernetes Version": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия Kubernetes"
+          }
+        }
+      }
+    },
+    "The program’s default, or v1.31.0": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию программы или v1.31.0"
+          }
+        }
+      }
+    },
+    "Map ports 80 and 443 of this Mac to the cluster": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пробросить порты 80 и 443 этого Mac в кластер"
+          }
+        }
+      }
+    },
+    "With the ports mapped, an ingress controller in the cluster answers at http://localhost.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С проброшенными портами ingress-контроллер кластера отвечает на http://localhost."
+          }
+        }
+      }
+    },
+    "Progress": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ход работы"
+          }
+        }
+      }
+    },
+    "Delete %@ cluster “%@” and everything in it?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить кластер %1$@ «%2$@» со всем содержимым?"
+          }
+        }
+      }
+    },
+    "Its context %@ leaves the kubeconfig too; a copy of the file is kept first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его контекст %@ тоже уйдёт из kubeconfig; копия файла сохраняется заранее."
+          }
+        }
+      }
+    },
+    "%@ isn’t on this Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ нет на этом Mac."
+          }
+        }
+      }
+    },
+    "Download (%lld MB)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать (%lld МБ)"
+          }
+        }
+      }
+    },
+    "From %@’s releases on GitHub, checked against its SHA-256, into AI Studio’s folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из релизов %@ на GitHub, с проверкой SHA-256, в папку AI Studio"
+          }
+        }
+      }
+    },
+    "%@ needs the docker command: brew install docker. k3d doesn’t.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ нужна команда docker: brew install docker. k3d она не нужна."
+          }
+        }
+      }
+    },
+    "Looking…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск…"
+          }
+        }
+      }
+    },
+    "%@ (not running)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (не запущен)"
+          }
+        }
+      }
+    },
+    "AI Studio’s Docker Engine isn’t running: start it on the Containers page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Engine AI Studio не запущен: запустите его на странице Containers."
+          }
+        }
+      }
+    },
+    "None yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока нет."
+          }
+        }
+      }
+    },
+    "Clusters on This Engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кластеры на этом движке"
+          }
+        }
+      }
+    },
+    "The kubeconfig has %@ already.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В kubeconfig уже есть %@."
+          }
+        }
+      }
+    },
+    "Write the version as v1.31.0.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите версию в виде v1.31.0."
+          }
+        }
+      }
+    },
+    "Download %@ first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала скачайте %@."
+          }
+        }
+      }
+    },
+    "Install the docker command first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала установите команду docker."
+          }
+        }
+      }
+    },
+    "Choose a Docker Engine that is running.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите запущенный Docker Engine."
+          }
+        }
+      }
+    },
+    "Stopped. What was made may be left: delete it below.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановлено. Созданное могло остаться — удалите его ниже."
+          }
+        }
+      }
+    },
+    "Upstream Kubernetes in Docker containers, closest to a real cluster.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kubernetes в контейнерах Docker, ближе всего к настоящему кластеру."
+          }
+        }
+      }
+    },
+    "Lightweight k3s in Docker: starts in seconds and uses little memory.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лёгкий k3s в Docker: запускается за секунды и берёт мало памяти."
+          }
+        }
+      }
+    },
+    "Kubernetes in a Docker container, with many built-in add-ons.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kubernetes в контейнере Docker, со множеством встроенных дополнений."
+          }
+        }
+      }
+    },
+    "Name the cluster.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назовите кластер."
+          }
+        }
+      }
+    },
+    "Use lowercase letters, digits and “-”, not at either end.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используйте строчные буквы, цифры и «-» (не в начале и не в конце)."
+          }
+        }
+      }
+    },
+    "Use at most 32 characters.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не больше 32 символов."
+          }
+        }
+      }
+    },
+    "%@ isn’t installed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не установлен."
+          }
+        }
+      }
+    },
+    "Folder ID": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ID каталога"
+          }
+        }
+      }
+    },
+    "Region": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Регион"
+          }
+        }
+      }
+    },
+    "If %@ isn’t signed in, run %@ in Terminal.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если вход в %1$@ не выполнен, запустите %2$@ в Терминале."
+          }
+        }
+      }
+    },
+    "Cloud": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Облако"
+          }
+        }
+      }
+    },
+    "Connect a Managed Cluster": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключить облачный кластер"
+          }
+        }
+      }
+    },
+    "The tool lists the clusters of the account it is signed in to; AI Studio doesn’t sign in. The kubeconfig it writes runs the tool for tokens.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Программа показывает кластеры аккаунта, в который она вошла; AI Studio вход не выполняет. Записанный ею kubeconfig получает токены через ту же программу."
+          }
+        }
+      }
+    },
+    "Clusters": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кластеры"
+          }
+        }
+      }
+    },
+    "None in this folder. Choose another under Folders.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этом каталоге нет. Выберите другой в «Каталоги»."
+          }
+        }
+      }
+    },
+    "None for this account here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У этого аккаунта здесь нет кластеров."
+          }
+        }
+      }
+    },
+    "API Address": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адрес API"
+          }
+        }
+      }
+    },
+    "Public": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Публичный"
+          }
+        }
+      }
+    },
+    "Internal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внутренний"
+          }
+        }
+      }
+    },
+    "The internal address is reached from inside the cloud’s network or over a VPN.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внутренний адрес доступен из сети облака или через VPN."
+          }
+        }
+      }
+    },
+    "The cluster has no public address: it is reached from inside the cloud’s network or over a VPN.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У кластера нет публичного адреса: он доступен из сети облака или через VPN."
+          }
+        }
+      }
+    },
+    "How to Install": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как установить"
+          }
+        }
+      }
+    },
+    "The tool’s default": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию программы"
+          }
+        }
+      }
+    },
+    "List Clusters": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать кластеры"
+          }
+        }
+      }
+    },
+    "Connect": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключить"
+          }
+        }
+      }
+    },
+    "New Cluster": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый кластер"
+          }
+        }
+      }
+    },
+    "Create a Local Cluster…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать локальный кластер…"
+          }
+        }
+      }
+    },
+    "Connect a Managed Cluster…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключить облачный кластер…"
+          }
+        }
+      }
+    },
+    "Create a local cluster or connect a managed one": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать локальный кластер или подключить облачный"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -18,7 +18,7 @@ public actor MCPConnection {
 
     /// Where command-line tools live; apps started from the Dock don't have Homebrew's folders on their PATH.
     /// AI Studio's own folder comes first: programs it installed, such as atlassian-mcp.
-    public static let toolPath = "\(URL.applicationSupportDirectory.appending(path: "AI Studio/bin").path(percentEncoded: false)):/opt/homebrew/bin:/usr/local/bin:\(NSHomeDirectory())/.local/bin:\(NSHomeDirectory())/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    public static let toolPath = "\(URL.applicationSupportDirectory.appending(path: "AI Studio/bin").path(percentEncoded: false)):/opt/homebrew/bin:/usr/local/bin:\(NSHomeDirectory())/.local/bin:\(NSHomeDirectory())/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin:\(NSHomeDirectory())/yandex-cloud/bin:\(NSHomeDirectory())/google-cloud-sdk/bin"
 
     /// Signs in to remote servers that ask for OAuth; without it they get only the headers they were given.
     private let oauth: MCPOAuth?
