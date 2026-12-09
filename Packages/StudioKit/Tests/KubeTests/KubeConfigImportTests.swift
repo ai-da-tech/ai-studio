@@ -43,7 +43,8 @@ private func kubeconfig(context: String, cluster: String, user: String, server: 
 
 /// kubectl merges a kubeconfig into another, both in a scratch folder; the old one is kept, the user of the added
 /// context stays its own though both files call it `admin`.
-@Test func aKubeconfigIsMergedIntoAnother() async throws {
+@Test(.enabled(if: kubectlFound, "kubectl isn't on this machine, as on CI's runner"))
+func aKubeconfigIsMergedIntoAnother() async throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: "kube-import-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: folder) }
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -60,3 +61,10 @@ private func kubeconfig(context: String, cluster: String, user: String, server: 
     #expect(added.server.host == "b.example" && added.credentials == .token("bbb"))
     #expect(merged.contexts.first { $0.name == "test-a" }?.credentials == .token("aaa"))
 }
+
+/// Whether kubectl is on the PATH, or where Homebrew and Docker put it.
+private let kubectlFound: Bool = {
+    let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
+    let folders = path.split(separator: ":").map(String.init) + ["/opt/homebrew/bin", "/usr/local/bin"]
+    return folders.contains { FileManager.default.isExecutableFile(atPath: "\($0)/kubectl") }
+}()

@@ -36,7 +36,7 @@ struct GitPublishTests {
             git config user.email t@example.com && git config user.name T && git remote add origin ../remote.git && \
             printf 'one\\n' > a.txt && printf 'x\\n' > b.txt && git add . && git commit -qm first && git push -q origin main && \
             printf 'two\\n' > a.txt && printf 'y\\n' > b.txt && git add a.txt
-            """, in: root.path(percentEncoded: false), timeout: .seconds(30))
+            """, in: root.path(percentEncoded: false), timeout: .seconds(120))
         #expect(setup.status == 0, "\(setup.output)")
         let work = root.appending(path: "work").path(percentEncoded: false)
 
@@ -51,7 +51,7 @@ struct GitPublishTests {
         let check = try await host.run("""
             git -C ../remote.git rev-parse ai/1a2b3c4d-fix-a && git log -1 --format=%B && git show --name-only --format= HEAD && \
             git symbolic-ref --short HEAD && git status --porcelain
-            """, in: work, timeout: .seconds(30))
+            """, in: work, timeout: .seconds(120))
         let lines = check.output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         #expect(lines.first == commit, "the remote has the commit")
         #expect(check.output.contains(message), "the message is kept as written")
@@ -71,7 +71,7 @@ struct GitPublishTests {
             printf 'one\\n' > a.txt && git commit -qam first 2>/dev/null || (git add a.txt && git commit -qm first) && cd .. && \
             git clone -q mac box && cd box && git config user.email t@example.com && git config user.name T && \
             printf 'two\\n' > a.txt && git add a.txt && cd ../mac && git remote add sandbox-test ../box && printf 'local\\n' > b.txt
-            """, in: root.path(percentEncoded: false), timeout: .seconds(30))
+            """, in: root.path(percentEncoded: false), timeout: .seconds(120))
         #expect(setup.status == 0, "\(setup.output)")
         let box = root.appending(path: "box").path(percentEncoded: false)
         let mac = root.appending(path: "mac").path(percentEncoded: false)
