@@ -3,7 +3,7 @@ import Foundation
 
 /// A kind of object the Kubernetes page lists, where the API keeps it and the columns it's shown with.
 public struct KubeKind: Sendable, Hashable, Identifiable {
-    public enum Group: String, Sendable, CaseIterable { case workloads, network, config, cluster }
+    public enum Group: String, Sendable, CaseIterable { case workloads, network, config, cluster, custom }
 
     public let id: String
     public let title: String
@@ -13,6 +13,11 @@ public struct KubeKind: Sendable, Hashable, Identifiable {
     public let plural: String
     public let namespaced: Bool
     public let symbol: String
+    /// A custom kind's API group, as its definition names it.
+    public var apiGroup: String? = nil
+    /// A custom kind's columns, from its definition.
+    public var printerColumns: [KubePrinterColumn] = []
+    public var isCustom: Bool { group == .custom }
 
     public func path(namespace: String?) -> String {
         if namespaced, let namespace, !namespace.isEmpty { return "\(base)/namespaces/\(namespace)/\(plural)" }

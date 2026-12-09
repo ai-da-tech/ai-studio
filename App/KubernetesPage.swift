@@ -66,7 +66,7 @@ final class ProjectKubernetes {
 
     /// Goes to the object a link names: its kind's list in the same cluster, with it picked.
     func open(_ link: KubeLink, in context: String) {
-        guard let cluster = cluster(context), let kind = KubeKind.all.first(where: { $0.id == link.kind }) else { return }
+        guard let cluster = cluster(context), let kind = cluster.kind(link.kind) else { return }
         selection = KubeSelection(context: context, kind: kind.id)
         guard !link.name.isEmpty else { return }
         let list = cluster.list(kind)
@@ -94,6 +94,8 @@ final class KubeCluster {
     private(set) var state = State.connecting
     private(set) var client: KubeClient?
     private(set) var namespaces: [String] = []
+    /// The kinds its CustomResourceDefinitions make, by API group; none when the user may not list them.
+    private(set) var customKinds: [KubeKind] = []
     /// The namespace shown; all of them (or of the filter) when empty.
     var namespace = ""
     private var lists: [String: KubeListState] = [:]
@@ -137,6 +139,7 @@ final class KubeCluster {
             } else {
                 namespaces = namespaceFilter
             }
+            customKinds = (try? await client.customKinds()) ?? []
         } catch {
             state = .failed(error.localizedDescription)
         }
@@ -158,6 +161,11 @@ final class KubeCluster {
 
     isolated deinit {
         close()
+    }
+
+    /// A built-in kind or one of the cluster's custom ones, by id.
+    func kind(_ id: String) -> KubeKind? {
+        KubeKind.all.first { $0.id == id } ?? customKinds.first { $0.id == id }
     }
 
     func list(_ kind: KubeKind) -> KubeListState {
@@ -365,7 +373,7 @@ struct KubernetesPage: View {
                 ProjectNavigatorSplit {
                     Group {
                         if let selection = model.selection, let cluster = model.cluster(selection.context),
-                           let kind = selection.kind == KubeSelection.overview ? KubeKind.pods : KubeKind.all.first(where: { $0.id == selection.kind }) {
+                           let kind = selection.kind == KubeSelection.overview ? KubeKind.pods : cluster.kind(selection.kind) {
                             switch cluster.state {
                             case .connected where selection.kind == KubeSelection.overview:
                                 KubeOverviewPage(cluster: cluster) { model.open($0, in: cluster.context.name) }
@@ -450,6 +458,9 @@ struct KubernetesPage: View {
                             ForEach(KubeKind.all) { kind in
                                 Label(LocalizedStringKey(kind.title), systemImage: kind.symbol)
                                     .tag(KubeSelection(context: cluster.context.name, kind: kind.id))
+                            }
+                            if !cluster.customKinds.isEmpty {
+                                KubeCustomKindsTree(cluster: cluster)
                             }
                         }
                     }
@@ -941,6 +952,41 @@ private struct KubeObjectView: View {
                 Color.clear.frame(height: 1).id("end")
             }
             .onAppear { if scrollsToEnd { proxy.scrollTo("end", anchor: .bottom) } }
+        }
+    }
+}
+
+/// The cluster's custom kinds in the navigator: one folder for them all, one inside it for each API group, folded
+/// until opened; the open ones are remembered.
+private struct KubeCustomKindsTree: View {
+    let cluster: KubeCluster
+    @AppStorage("KubeOpenCustomGroups") private var openGroups = ""
+
+    private func isOpen(_ group: String) -> Binding<Bool> {
+        Binding(get: { openGroups.split(separator: "\n").contains(Substring(cluster.context.name + "/" + group)) },
+                set: { open in
+                    var groups = openGroups.split(separator: "\n").map(String.init).filter { $0 != cluster.context.name + "/" + group }
+                    if open { groups.append(cluster.context.name + "/" + group) }
+                    openGroups = groups.joined(separator: "\n")
+                })
+    }
+
+    var body: some View {
+        let groups = Dictionary(grouping: cluster.customKinds) { $0.apiGroup ?? "" }
+        DisclosureGroup(isExpanded: isOpen("")) {
+            ForEach(groups.keys.sorted(), id: \.self) { group in
+                DisclosureGroup(isExpanded: isOpen(group)) {
+                    ForEach(groups[group] ?? []) { kind in
+                        Label { Text(verbatim: kind.title) } icon: { Image(systemName: kind.symbol) }
+                            .help(kind.id)
+                            .tag(KubeSelection(context: cluster.context.name, kind: kind.id))
+                    }
+                } label: {
+                    Label { Text(verbatim: group) } icon: { Image(systemName: "folder") }
+                }
+            }
+        } label: {
+            Label("Custom Resources (\(cluster.customKinds.count))", systemImage: "puzzlepiece.extension")
         }
     }
 }

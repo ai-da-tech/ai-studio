@@ -391,7 +391,42 @@ extension KubeKind {
                 },
             ]
         default:
-            return head + [age]
+            // A custom kind's own columns, as kubectl get shows them; Age where its definition puts it.
+            let shown = printerColumns.filter { $0.priority == 0 }
+            guard !shown.isEmpty else { return head + [age] }
+            var specs = head
+            for (index, column) in shown.enumerated() {
+                if column.jsonPath.trimmingCharacters(in: .whitespaces) == ".metadata.creationTimestamp" {
+                    specs.append(age)
+                    continue
+                }
+                specs.append(Spec(column: KubeColumn("custom\(index)", column.name, trailing: ["integer", "number", "date"].contains(column.type))) { object in
+                    guard let value = KubeJSONPath.value(column.jsonPath, in: object), !value.isEmpty else { return .empty }
+                    var cell: KubeCell
+                    switch column.type {
+                    case "integer", "number":
+                        cell = Double(value).map { .number($0, value) } ?? KubeCell(value)
+                    case "date":
+                        cell = KubeCell(Self.age(value, now: now), sort: .number(-((try? Date(value, strategy: .iso8601))?.timeIntervalSince1970 ?? 0)))
+                    default:
+                        cell = KubeCell(value, tone: Self.conditionTone(value))
+                    }
+                    cell.help = column.description
+                    return cell
+                })
+            }
+            if !shown.contains(where: { $0.jsonPath.trimmingCharacters(in: .whitespaces) == ".metadata.creationTimestamp" }) { specs.append(age) }
+            return specs
+        }
+    }
+
+    /// A custom column's True, False or Unknown, as a condition's status is coloured.
+    static func conditionTone(_ value: String) -> KubeTone {
+        switch value {
+        case "True": .ok
+        case "False": .failure
+        case "Unknown": .warning
+        default: .plain
         }
     }
 }

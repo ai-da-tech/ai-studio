@@ -27371,6 +27371,16 @@
           }
         }
       }
+    },
+    "Custom Resources (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользовательские ресурсы (%lld)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
