@@ -25,7 +25,7 @@ struct ConnectionHeader: View {
                     withAnimation(.snappy) { isExpanded.wrappedValue.toggle() }
                 } label: {
                     Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
+                        .font(.caption.weight(.semibold))
                         .rotationEffect(.degrees(isExpanded.wrappedValue ? 90 : 0))
                         .frame(width: 10)
                         .contentShape(Rectangle())
@@ -35,23 +35,24 @@ struct ConnectionHeader: View {
                 .help(isExpanded.wrappedValue ? "Hide" : "Show")
             }
             Image(systemName: icon)
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(problem == nil ? AnyShapeStyle(StudioColor.success) : AnyShapeStyle(.tertiary))
                 .frame(width: 14)
+            // The size of the rows under it, as the left sidebar's project names are.
             Text(verbatim: name)
-                .font(.callout.weight(.semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(problem == nil ? .primary : .secondary)
                 .lineLimit(1)
                 .layoutPriority(1)
             if let problem {
                 Text(verbatim: ConnectionProblem.short(problem))
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             } else if let place = shown.last {
                 Text(verbatim: place)
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -61,7 +62,7 @@ struct ConnectionHeader: View {
                 Circle().fill(StudioColor.failure.opacity(0.8)).frame(width: 6, height: 6)
             }
             Button(action: reload) {
-                Image(systemName: "arrow.clockwise").font(.caption)
+                Image(systemName: "arrow.clockwise").font(.callout)
             }
             .buttonStyle(.borderless)
             .foregroundStyle(.secondary)
