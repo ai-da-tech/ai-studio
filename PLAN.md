@@ -56,7 +56,9 @@
 - **Дальше (2026-12-09, «делай дальше»):** HSplitView заменён на RememberedSplit у Containers, Kafka, RabbitMQ, S3,
   файлов сервера (таблицы больше не вылезают за окно). Плагин пользователя kuberneties — чего нет: Go to Resource… (сделан: ⇧⌘O на странице Kubernetes —
   имена 13 видов и Helm-релизов одними метаданными, параллельно; Enter открывает объект в его списке; lime-k2-test),
-  Apply YAML / New Resource From Template, Cluster Doctor (сделан: «Doctor» в навигаторе — 14 проверок только чтением,
+  Apply YAML / New Resource From Template (сделано: «+» в шапке списка — Apply YAML… и 13 шаблонов плагина; лист с
+  редактором, Review Changes — server-side apply с dryRun, у каждого объекта New/Changed/Unchanged и diff; Apply — как
+  kubectl apply --server-side, field manager ai-studio; Secret точками; проверено на k3s), Cluster Doctor (сделан: «Doctor» в навигаторе — 14 проверок только чтением,
   как в плагине; на lime-k2-test нашёл отставание версии, падающий под, 226 контейнеров без requests, PDB, 87
   предупреждений), Helm install/upgrade с values, топология, локальные/облачные кластеры, k3s по SSH, помощники секретов.
 - **Запрос пользователя 2026-12-08 (в работе):** доделать Kubernetes, Mongo и остальные базы.

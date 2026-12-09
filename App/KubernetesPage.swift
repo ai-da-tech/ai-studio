@@ -569,6 +569,8 @@ private struct KubeListPage: View {
     let open: (KubeLink) -> Void
     /// The columns the user turned off, by kind: "pods" → "node,qos".
     @AppStorage("KubeHiddenColumns") private var hiddenStore = ""
+    /// Apply YAML, while its sheet is open.
+    @State private var applying: KubeApplyDraft?
 
     private var hiddenColumns: [String: String] {
         get { (try? JSONDecoder().decode([String: String].self, from: Data(hiddenStore.utf8))) ?? [:] }
@@ -620,6 +622,20 @@ private struct KubeListPage: View {
             }
         }
         .onChange(of: state.picked) { state.forgetPicked() }
+        .sheet(item: $applying, onDismiss: {
+            Task { if let client = cluster.client { await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter) } }
+        }) { draft in
+            KubeApplySheet(cluster: cluster, draft: draft, close: { applying = nil }, open: open)
+        }
+        #if DEBUG
+        // `-StudioKubeApply "Deployment + Service"` opens Apply YAML with that template, for screenshots.
+        .task {
+            if cluster.allowsChanges, let wanted = UserDefaults.standard.string(forKey: "StudioKubeApply"),
+               let template = KubeTemplate.all.first(where: { $0.title == wanted }) {
+                applying = KubeApplyDraft(text: template.text(namespace: cluster.namespace))
+            }
+        }
+        #endif
     }
 
     private var header: some View {
@@ -638,6 +654,32 @@ private struct KubeListPage: View {
             TextField("Search", text: $state.search, prompt: Text("Search"))
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 180)
+            Menu {
+                if cluster.allowsChanges {
+                    Button("Apply YAML…") { applying = KubeApplyDraft(text: "") }
+                    Section("New From Template") {
+                        ForEach(KubeTemplate.all) { template in
+                            Button {
+                                applying = KubeApplyDraft(text: template.text(namespace: cluster.namespace))
+                            } label: {
+                                Text(verbatim: template.title)
+                                Text(verbatim: template.detail)
+                            }
+                        }
+                    }
+                } else {
+                    Section("\(cluster.context.name) is read only in this project") {
+                        Button("Allow Changes in the Project’s Settings…", action: editProject)
+                    }
+                }
+            } label: {
+                Image(systemName: "plus")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Apply YAML or a new resource from a template")
+            .accessibilityLabel("New Resource")
             Menu {
                 ForEach(state.columns.filter { $0.id != "name" }) { column in
                     Toggle(LocalizedStringKey(column.title), isOn: Binding(get: { !hidden.contains(column.id) }, set: { shown in

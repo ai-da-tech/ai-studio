@@ -28451,6 +28451,166 @@
           }
         }
       }
+    },
+    "Apply YAML…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применить YAML…"
+          }
+        }
+      }
+    },
+    "New From Template": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый из шаблона"
+          }
+        }
+      }
+    },
+    "Apply YAML or a new resource from a template": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применить YAML или новый ресурс из шаблона"
+          }
+        }
+      }
+    },
+    "New Resource": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый ресурс"
+          }
+        }
+      }
+    },
+    "Apply YAML to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применить YAML к %@"
+          }
+        }
+      }
+    },
+    "Template": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаблон"
+          }
+        }
+      }
+    },
+    "Start from a template; it replaces what is written": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начать с шаблона; он заменит написанное"
+          }
+        }
+      }
+    },
+    "Objects without a namespace go to %@. Review Changes asks the cluster first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Объекты без неймспейса попадут в %@. Review Changes сначала спрашивает кластер."
+          }
+        }
+      }
+    },
+    "New": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый"
+          }
+        }
+      }
+    },
+    "Unchanged": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без изменений"
+          }
+        }
+      }
+    },
+    "Changed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменится"
+          }
+        }
+      }
+    },
+    "Open it in its list": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в его списке"
+          }
+        }
+      }
+    },
+    "There are no objects in the YAML.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В YAML нет объектов."
+          }
+        }
+      }
+    },
+    "Document %lld needs apiVersion, kind and metadata.name.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документу %lld нужны apiVersion, kind и metadata.name."
+          }
+        }
+      }
+    },
+    "Write a List's items as documents of their own, apart by ---.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запишите элементы List отдельными документами через ---."
+          }
+        }
+      }
+    },
+    "The cluster doesn't serve %@ in %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кластер не обслуживает %@ в %@."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
