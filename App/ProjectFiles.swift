@@ -35,6 +35,8 @@ struct FileTree: View {
     @State private var annotated: URL?
     /// What the filter at the bottom keeps: files and folders whose names hold it, in the folders read so far.
     @State private var filter = ""
+    /// The row to scroll to once its folders are open.
+    @State private var scrollTarget: URL?
 
     /// Folders that are tools' output rather than the project's own files.
     static let skipped: Set<String> = [".git", ".DS_Store", "node_modules", ".build", "DerivedData", ".swiftpm", "build", "dist", "target", ".gradle", ".idea", "Pods", "__pycache__", ".venv"]
@@ -180,6 +182,18 @@ struct FileTree: View {
     }
 
     private var list: some View {
+        ScrollViewReader { proxy in
+            treeList
+                .onChange(of: scrollTarget) { _, url in
+                    guard let url else { return }
+                    // No anchor: only as far as it takes to show the row, as VS Code's explorer does.
+                    withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(url) }
+                    scrollTarget = nil
+                }
+        }
+    }
+
+    private var treeList: some View {
         List(selection: $highlight) {
             ForEach(rows, id: \.entry.url) { row in
                 HStack(spacing: 4) {
@@ -276,6 +290,7 @@ struct FileTree: View {
         }
         .onChange(of: selection, initial: true) { _, url in
             if let url, url != highlight { highlight = url }
+            if let url { reveal(url) }
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
@@ -351,6 +366,30 @@ struct FileTree: View {
     /// Reads a folder through the host; its entries come back folders first, folder names ending in `/`.
     private func load(_ folder: URL) {
         Task { children[folder] = await read(folder) }
+    }
+
+    /// Opens the folders down to the file shown in the editor, reading those not read yet, and scrolls to its row.
+    private func reveal(_ url: URL) {
+        let path = url.path(percentEncoded: false)
+        guard let root = roots.first(where: { path.hasPrefix(Self.key($0) + "/") }) else { return }
+        let parts = path.dropFirst(Self.key(root).count + 1).split(separator: "/").map(String.init)
+        guard !parts.isEmpty, !parts.contains(where: Self.skipped.contains) else { return }
+        // The folders as the tree builds their URLs, so they match its rows.
+        var folders: [URL] = isMultiRoot ? [root] : []
+        var folder = root
+        for part in parts.dropLast() {
+            folder = folder.appending(path: part, directoryHint: .isDirectory)
+            folders.append(folder)
+        }
+        if let focused, focused != root { self.focused = nil }
+        Task {
+            for folder in folders {
+                if children[folder] == nil { children[folder] = await read(folder) }
+                expanded.insert(folder)
+            }
+            if !filter.isEmpty, !url.lastPathComponent.lowercased().contains(filter.trimmingCharacters(in: .whitespaces).lowercased()) { return }
+            scrollTarget = url
+        }
     }
 
     private func read(_ folder: URL) async -> [FileEntry] {

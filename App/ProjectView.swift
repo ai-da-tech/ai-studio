@@ -303,6 +303,10 @@ struct ProjectView: View {
             addSuggestedJira()
             await loadRoots()
         }
+        .onChange(of: activeTab) { _, tab in
+            // The tree follows the file in front — a tab picked, Go to File, a definition — as VS Code's does.
+            if case .file(let url) = tab, treeSelection != url { treeSelection = url }
+        }
         .onChange(of: treeSelection) { _, url in
             // Folders open in the tree, not as tabs.
             guard let url, !url.hasDirectoryPath, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true else { return }
