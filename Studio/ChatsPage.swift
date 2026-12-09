@@ -64,7 +64,6 @@ struct ChatsPage: View {
                 Text(verbatim: error).foregroundStyle(StudioColor.failure).selectionDisabled()
             }
         }
-        .environment(\.sidebarRowSize, .small)
     }
 
     private var empty: some View {

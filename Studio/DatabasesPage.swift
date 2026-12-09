@@ -717,8 +717,6 @@ struct DatabasesPage: View {
             }
             failures
         }
-        // Rows as close as a code tree's: many databases fit without scrolling.
-        .environment(\.sidebarRowSize, .small)
         .onChange(of: model.selection) { _, item in
             // A table: its first rows in the console.
             if case .table(let server, let name) = item, let database = servers.first(where: { $0.name == server }) {

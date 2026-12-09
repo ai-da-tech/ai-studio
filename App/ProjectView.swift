@@ -1298,7 +1298,8 @@ struct BottomPanelHandle: View {
 }
 #endif
 
-/// Two panes side by side with a draggable divider; the trailing pane's share of the width is remembered.
+/// Two panes side by side — or, `vertical`, one above the other, the trailing one below as the terminal is — with a
+/// draggable divider; the trailing pane's share of the width (height) is remembered.
 struct RememberedSplit<Leading: View, Trailing: View>: View {
     let minLeading: CGFloat
     let minTrailing: CGFloat
@@ -1309,61 +1310,84 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
     /// A pane folded away: it slides out at its width, as the window's sidebar does, and the other keeps its views.
     private let hidesLeading: Bool
     private let hidesTrailing: Bool
+    private let vertical: Bool
 
     /// `defaultFraction`: the trailing pane's share until the user drags the divider.
     init(storageKey: String, minLeading: CGFloat, minTrailing: CGFloat, defaultFraction: Double = 0.5, hidesLeading: Bool = false,
-         hidesTrailing: Bool = false, @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
+         hidesTrailing: Bool = false, vertical: Bool = false, @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
         _fraction = AppStorage(wrappedValue: defaultFraction, storageKey)
         self.minLeading = minLeading
         self.minTrailing = minTrailing
         self.hidesLeading = hidesLeading
         self.hidesTrailing = hidesTrailing
+        self.vertical = vertical
         self.leading = leading()
         self.trailing = trailing()
     }
 
     var body: some View {
         GeometryReader { geometry in
-            let width = geometry.size.width
-            let open = clamped(fraction, width: width) * width
-            let trailingWidth = hidesTrailing ? 0 : hidesLeading ? width : open
-            let leadingFull = max(width - open - 1, 0)
-            HStack(spacing: 0) {
-                leading
-                    .frame(width: hidesTrailing ? width : leadingFull)
-                    .frame(width: hidesLeading ? 0 : hidesTrailing ? width : leadingFull, alignment: .trailing)
-                    .clipped()
-                Rectangle()
-                    .fill(StudioColor.hairline)
-                    .frame(width: 1)
-                    .overlay {
-                        Color.clear
-                            .frame(width: 9)
-                            .contentShape(Rectangle())
-                            .onHover { inside in
-                                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
-                            }
-                            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                                .onChanged { drag in
-                                    let start = dragStart ?? clamped(fraction, width: width)
-                                    dragStart = start
-                                    fraction = clamped(start - drag.translation.width / width, width: width)
-                                }
-                                .onEnded { _ in dragStart = nil })
-                    }
-                    .frame(width: hidesLeading || hidesTrailing ? 0 : 1)
-                    .opacity(hidesLeading || hidesTrailing ? 0 : 1)
-                trailing
-                    .frame(width: hidesLeading ? width : open)
-                    .frame(width: trailingWidth, alignment: .leading)
-                    .clipped()
+            let length = vertical ? geometry.size.height : geometry.size.width
+            let open = clamped(fraction, length: length) * length
+            let trailingLength = hidesTrailing ? 0 : hidesLeading ? length : open
+            let leadingFull = max(length - open - 1, 0)
+            let leadingLength = hidesLeading ? 0 : hidesTrailing ? length : leadingFull
+            if vertical {
+                VStack(spacing: 0) {
+                    leading
+                        .frame(height: hidesTrailing ? length : leadingFull)
+                        .frame(height: leadingLength, alignment: .bottom)
+                        .clipped()
+                    divider(length: length)
+                    trailing
+                        .frame(height: hidesLeading ? length : open)
+                        .frame(height: trailingLength, alignment: .top)
+                        .clipped()
+                }
+            } else {
+                HStack(spacing: 0) {
+                    leading
+                        .frame(width: hidesTrailing ? length : leadingFull)
+                        .frame(width: leadingLength, alignment: .trailing)
+                        .clipped()
+                    divider(length: length)
+                    trailing
+                        .frame(width: hidesLeading ? length : open)
+                        .frame(width: trailingLength, alignment: .leading)
+                        .clipped()
+                }
             }
         }
     }
 
-    private func clamped(_ value: Double, width: CGFloat) -> Double {
-        guard width > minLeading + minTrailing else { return 0.5 }
-        return min(max(value, minTrailing / width), 1 - minLeading / width)
+    private func divider(length: CGFloat) -> some View {
+        let folded = hidesLeading || hidesTrailing
+        return Rectangle()
+            .fill(StudioColor.hairline)
+            .frame(width: vertical ? nil : 1, height: vertical ? 1 : nil)
+            .overlay {
+                Color.clear
+                    .frame(width: vertical ? nil : 9, height: vertical ? 9 : nil)
+                    .contentShape(Rectangle())
+                    .onHover { inside in
+                        if inside { (vertical ? NSCursor.resizeUpDown : NSCursor.resizeLeftRight).push() } else { NSCursor.pop() }
+                    }
+                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                        .onChanged { drag in
+                            let start = dragStart ?? clamped(fraction, length: length)
+                            dragStart = start
+                            let moved = vertical ? drag.translation.height : drag.translation.width
+                            fraction = clamped(start - moved / length, length: length)
+                        }
+                        .onEnded { _ in dragStart = nil })
+            }
+            .frame(width: vertical ? nil : (folded ? 0 : 1), height: vertical ? (folded ? 0 : 1) : nil)
+            .opacity(folded ? 0 : 1)
+    }
+
+    private func clamped(_ value: Double, length: CGFloat) -> Double {
+        guard length > minLeading + minTrailing else { return 0.5 }
+        return min(max(value, minTrailing / length), 1 - minLeading / length)
     }
 }
 

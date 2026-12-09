@@ -39211,6 +39211,16 @@
           }
         }
       }
+    },
+    "Close (Esc)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть (Esc)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

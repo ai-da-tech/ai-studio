@@ -305,7 +305,6 @@ struct ServersPage: View {
                                 Section("SSH config") { ForEach(fromConfig) { row($0) } }
                             }
                         }
-                        .environment(\.sidebarRowSize, .small)
                         .overlay {
                             if servers.isEmpty {
                                 note("No servers yet: hosts of ~/.ssh/config and projects on SSH hosts show here.")

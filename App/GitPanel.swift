@@ -305,7 +305,6 @@ struct GitPanel: View {
                 }
             }
         }
-        .environment(\.sidebarRowSize, .small)
         .onTreeAll { open in
             withAnimation(.snappy) {
                 repositoriesExpanded = open

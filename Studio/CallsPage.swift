@@ -178,7 +178,6 @@ private struct MeetingList: View {
                 }
             }
         }
-        .environment(\.sidebarRowSize, .small)
     }
 }
 

@@ -617,8 +617,6 @@ struct KubernetesPage: View {
                 }
             }
         }
-        // Rows as close as the databases' and the code tree's.
-        .environment(\.sidebarRowSize, .small)
     }
 }
 
@@ -649,9 +647,10 @@ private struct KubeListPage: View {
         VStack(spacing: 0) {
             header
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            // The page's own width divided: an HSplitView sized the table to all its columns and ran past the window.
-            RememberedSplit(storageKey: "KubeDetailsShare", minLeading: 320, minTrailing: 320, defaultFraction: 0.4,
-                            hidesTrailing: state.pickedRow == nil || cluster.client == nil) {
+            // The picked object below the list, as the terminal is, at the page's whole width: beside it, its details
+            // were squeezed into a narrow column.
+            RememberedSplit(storageKey: "KubeDetailsHeight", minLeading: 140, minTrailing: 220, defaultFraction: 0.55,
+                            hidesTrailing: state.pickedRow == nil || cluster.client == nil, vertical: true) {
                 table
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } trailing: {
@@ -1007,36 +1006,17 @@ private struct KubeObjectView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // One line across the page's width, as the bottom panel's header: what it is, its tabs, its actions, close.
             HStack(spacing: 8) {
                 if row.tone != .plain {
                     Circle().fill(KubeStyle.color(row.tone)).frame(width: 8, height: 8)
                 }
                 Text(verbatim: row.name).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                Spacer()
-                if state.kind == .pods || state.kind == .services {
-                    Button {
-                        forwarding = true
-                    } label: {
-                        Image(systemName: "arrow.left.arrow.right")
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Forward a Port…")
-                    .accessibilityLabel("Forward a Port…")
-                }
-                if state.kind != .events {
-                    KubeChangeMenu(row: row, kind: state.kind, client: client, allowed: cluster.allowsChanges, cluster: cluster.context.name,
-                                   editProject: editProject) {
-                        await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter)
-                    }
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
-            HStack(spacing: 8) {
+                    .layoutPriority(1)
                 Text(verbatim: [String(localized: String.LocalizationValue(state.kind.title)), row.namespace].compactMap { $0 }.joined(separator: " · "))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                Spacer()
+                Spacer(minLength: 12)
                 Picker("Show", selection: $state.tab) {
                     Text("Details").tag(KubeListState.Tab.details)
                     if state.kind == .pods {
@@ -1053,11 +1033,35 @@ private struct KubeObjectView: View {
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()
+                if state.kind == .pods || state.kind == .services {
+                    Button {
+                        forwarding = true
+                    } label: {
+                        Image(systemName: "arrow.left.arrow.right")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Forward a Port…")
+                    .accessibilityLabel("Forward a Port…")
+                }
+                if state.kind != .events {
+                    KubeChangeMenu(row: row, kind: state.kind, client: client, allowed: cluster.allowsChanges, cluster: cluster.context.name,
+                                   editProject: editProject) {
+                        await state.load(client, namespace: cluster.namespace, filter: cluster.namespaceFilter)
+                    }
+                }
+                Button {
+                    state.picked = nil
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.borderless)
+                .keyboardShortcut(.cancelAction)
+                .help("Close (Esc)")
+                .accessibilityLabel("Close")
             }
             .font(.callout)
             .padding(.horizontal, 12)
-            .padding(.top, 4)
-            .padding(.bottom, 8)
+            .padding(.vertical, 7)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             switch (state.tab == .logs || state.tab == .shell) && state.kind != .pods || state.tab == .metrics && !KubeListState.hasMetrics(state.kind) ? .details : state.tab {
             case .details:
