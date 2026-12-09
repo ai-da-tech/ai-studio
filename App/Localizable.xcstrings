@@ -39111,6 +39111,46 @@
           }
         }
       }
+    },
+    "Its model, effort and mode are here once it has started: send it a message.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель, усилие и режим появятся здесь, когда агент запустится: отправьте ему сообщение."
+          }
+        }
+      }
+    },
+    "Use Settings’ Model for All": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель из Настроек для всех"
+          }
+        }
+      }
+    },
+    "Every agent asks the provider, model and effort chosen in Settings → Providers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все агенты обращаются к провайдеру, модели и усилию, выбранным в Настройки → Провайдеры"
+          }
+        }
+      }
+    },
+    "If it is reached through a VPN, connect it first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если он доступен через VPN, сначала подключите VPN."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
