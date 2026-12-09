@@ -293,3 +293,64 @@ func mongoCollectionsAreManagedOnALiveServer() async throws {
     let db = try await session.databaseStats(database)
     #expect(db.views >= 1 && db.collections >= 3 && db.documents >= 3)
 }
+
+struct MongoQueryLibraryTests {
+    func find(_ filter: String, sort: String = "", in collection: String = "orders") -> MongoQueryRecord {
+        var query = MongoSession.Query()
+        query.filter = filter
+        query.sort = sort
+        query.skip = 40
+        return MongoQueryRecord(find: query, connection: "mongo", database: "shop", collection: collection)
+    }
+
+    @Test func recentQueriesAreKeptOnceAndNewestFirst() {
+        var library = MongoQueryLibrary()
+        library.remember(find(""))
+        #expect(library.recent.isEmpty)
+        library.remember(find("{ status: 'new' }"))
+        library.remember(find("{ status: 'paid' }", sort: "{ at: -1 }"))
+        library.remember(find("  { status:   'new' }  "))
+        #expect(library.recent("mongo", "shop", "orders", kind: .find).map(\.filter) == ["{ status:   'new' }", "{ status: 'paid' }"])
+        #expect(library.recent("mongo", "shop", "customers", kind: .find).isEmpty)
+        #expect(library.recent[1].summary == "{ status: 'paid' } · sort { at: -1 }")
+
+        let restored = library.recent[1].query(keeping: { var q = MongoSession.Query(); q.maxTimeMS = 5; q.skip = 9; return q }())
+        #expect(restored.filter == "{ status: 'paid' }" && restored.sort == "{ at: -1 }" && restored.maxTimeMS == 5 && restored.skip == 0)
+
+        for index in 0..<(MongoQueryLibrary.recentLimit + 5) { library.remember(find("{ n: \(index) }")) }
+        #expect(library.recent.count == MongoQueryLibrary.recentLimit)
+        library.clearRecent("mongo", "shop", "orders", kind: .find)
+        #expect(library.recent.isEmpty)
+    }
+
+    @Test func savedQueriesHaveNamesAndResults() throws {
+        var library = MongoQueryLibrary()
+        let open = library.save(find("{ status: 'new' }"), as: " Open orders ")
+        #expect(open.name == "Open orders")
+        library.save(find("{ status: 'new' }"), as: "New ones")
+        #expect(library.saved.count == 1 && library.saved[0].name == "New ones")
+        #expect(library.isSaved(find("{ status: 'new' }")))
+        var ran = find("{ status: 'new' }")
+        ran.count = 12
+        ran.elapsedMS = 3
+        library.remember(ran)
+        #expect(library.saved[0].count == 12 && library.recent[0].name == nil)
+
+        var pipeline = MongoQueryRecord(pipeline: "[{ $group: { _id: '$city' } }]", connection: "mongo", database: "shop", collection: "orders")
+        library.save(pipeline, as: "By city")
+        pipeline.pipeline = "[{ $group:   { _id: '$city' } }]"
+        #expect(library.isSaved(pipeline))
+        #expect(library.saved("mongo", "shop", "orders", kind: .aggregate).map(\.name) == ["By city"])
+        library.rename(open.id, to: "x")
+        library.forget(library.saved[0].id)
+        #expect(library.saved.map(\.name) == ["By city"])
+
+        let file = FileManager.default.temporaryDirectory.appending(path: "mq-\(UUID().uuidString)/queries.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        try library.write(to: file)
+        #expect(MongoQueryLibrary.load(from: file) == library)
+        let mode = try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.posixPermissions] as? Int
+        #expect(mode == 0o600)
+        #expect(MongoQueryLibrary.load(from: file.appending(path: "missing")) == MongoQueryLibrary())
+    }
+}

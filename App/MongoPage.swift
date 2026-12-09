@@ -113,6 +113,7 @@ final class MongoBrowser {
         let key = "\(database).\(collection)"
         if let state = collectionStates[key] { return state }
         let state = MongoCollectionState(database: database, collection: collection)
+        state.connection = connection.name
         #if DEBUG
         // `-StudioMongoSection validation` opens that section, for screenshots.
         if let wanted = UserDefaults.standard.string(forKey: "StudioMongoSection"), let section = MongoCollectionState.Section(rawValue: wanted) {
@@ -149,6 +150,8 @@ final class MongoCollectionState {
 
     let database: String
     let collection: String
+    /// The connection's name, for the query history.
+    var connection = ""
     var section = Section.documents
     var look = Look.list
     var query = MongoSession.Query()
@@ -219,7 +222,26 @@ final class MongoCollectionState {
 
     func find(_ session: MongoSession) {
         let (database, collection, query) = (database, collection, query)
-        run(in: .documents) { state in state.found = try await session.find(database, collection, query) }
+        run(in: .documents) { state in
+            let found = try await session.find(database, collection, query)
+            state.found = found
+            var record = MongoQueryRecord(find: query, connection: state.connection, database: database, collection: collection)
+            (record.count, record.elapsedMS) = (found.count, found.elapsedMS)
+            MongoQueries.shared.change { $0.remember(record) }
+        }
+    }
+
+    /// A query or pipeline from the history goes back where it was written; a query is found again.
+    func apply(_ record: MongoQueryRecord, _ session: MongoSession) {
+        switch record.kind {
+        case .find:
+            query = record.query(keeping: query)
+            if !query.project.isEmpty || !query.sort.isEmpty || !query.collation.isEmpty { showsOptions = true }
+            find(session)
+        case .aggregate:
+            pipeline = record.pipeline
+            if stages != nil { showStages(true) }
+        }
     }
 
     func page(_ skip: Int, _ session: MongoSession) {
@@ -229,7 +251,13 @@ final class MongoCollectionState {
 
     func aggregate(_ session: MongoSession) {
         let (database, collection, pipeline, limit, maxTime) = (database, collection, pipeline, query.limit, query.maxTimeMS)
-        run(in: .aggregations) { state in state.aggregated = try await session.aggregate(database, collection, pipeline: pipeline, limit: limit, maxTimeMS: maxTime) }
+        run(in: .aggregations) { state in
+            let found = try await session.aggregate(database, collection, pipeline: pipeline, limit: limit, maxTimeMS: maxTime)
+            state.aggregated = found
+            var record = MongoQueryRecord(pipeline: pipeline, connection: state.connection, database: database, collection: collection)
+            (record.count, record.elapsedMS) = (found.documents.count, found.elapsedMS)
+            MongoQueries.shared.change { $0.remember(record) }
+        }
     }
 
     func analyze(_ session: MongoSession) {
@@ -489,7 +517,7 @@ private struct MongoDocumentsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            MongoQueryBar(state: state) { state.query.skip = 0; state.find(session) }
+            MongoQueryBar(state: state, apply: { state.apply($0, session) }) { state.query.skip = 0; state.find(session) }
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             toolbar
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
@@ -622,6 +650,7 @@ private struct MongoDocumentsView: View {
 /// Filter on the first line; Project, Sort, Collation, Skip, Limit and Max Time under Options.
 private struct MongoQueryBar: View {
     @Bindable var state: MongoCollectionState
+    let apply: (MongoQueryRecord) -> Void
     let find: () -> Void
 
     var body: some View {
@@ -634,6 +663,9 @@ private struct MongoQueryBar: View {
                     Label("Options", systemImage: state.showsOptions ? "chevron.up" : "chevron.down")
                 }
                 .buttonStyle(.borderless)
+                MongoQueryHistoryButton(kind: .find, connection: state.connection, database: state.database, collection: state.collection,
+                                        current: { MongoQueryRecord(find: state.query, connection: state.connection, database: state.database, collection: state.collection) },
+                                        apply: apply)
                 Button("Reset") {
                     state.query = MongoSession.Query()
                     find()
@@ -1003,6 +1035,9 @@ private struct MongoAggregationView: View {
                         Text("An array of stages, as in mongosh").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    MongoQueryHistoryButton(kind: .aggregate, connection: state.connection, database: state.database, collection: state.collection,
+                                            current: { MongoQueryRecord(pipeline: state.pipeline, connection: state.connection, database: state.database, collection: state.collection) },
+                                            apply: { state.apply($0, session) })
                     MongoExportMenu(state: state, pipeline: true, session: session)
                     Button("Explain") { state.explainPipeline(session) }
                         .help("How the server runs this pipeline: each stage, the indexes, what each shard reads")

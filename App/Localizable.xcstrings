@@ -30811,6 +30811,176 @@
           }
         }
       }
+    },
+    "Saved and recent queries of this collection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранённые и недавние запросы этой коллекции"
+          }
+        }
+      }
+    },
+    "Saved and recent pipelines of this collection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранённые и недавние конвейеры этой коллекции"
+          }
+        }
+      }
+    },
+    "Queries you run here are kept, and the ones you save stay at the top.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запросы, которые вы здесь выполняете, запоминаются, а сохранённые остаются сверху."
+          }
+        }
+      }
+    },
+    "Pipelines you run here are kept, and the ones you save stay at the top.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конвейеры, которые вы здесь запускаете, запоминаются, а сохранённые остаются сверху."
+          }
+        }
+      }
+    },
+    "Saved": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранённые"
+          }
+        }
+      }
+    },
+    "Recent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недавние"
+          }
+        }
+      }
+    },
+    "Save This Query…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить этот запрос…"
+          }
+        }
+      }
+    },
+    "Save This Pipeline…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить этот конвейер…"
+          }
+        }
+      }
+    },
+    "Clear Recent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить недавние"
+          }
+        }
+      }
+    },
+    "Don’t keep it saved": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Больше не хранить"
+          }
+        }
+      }
+    },
+    "Save it under a name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить под именем"
+          }
+        }
+      }
+    },
+    "Forget it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Забыть"
+          }
+        }
+      }
+    },
+    "Put it in the query bar and find": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подставить в строку запроса и найти"
+          }
+        }
+      }
+    },
+    "Put it in the pipeline": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подставить в конвейер"
+          }
+        }
+      }
+    },
+    "Save the Query": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить запрос"
+          }
+        }
+      }
+    },
+    "A name for it in %@.%@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя для него в %1$@.%2$@."
+          }
+        }
+      }
+    },
+    "Rename the Query": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовать запрос"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
