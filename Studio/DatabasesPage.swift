@@ -631,10 +631,12 @@ struct DatabasesPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Servers that didn't start: one of them may be the database the user is looking for.
+    /// Database servers that didn't start: one of them may be the database the user is looking for. Others —
+    /// Figma, a tracker — have their own places.
     @ViewBuilder private var failures: some View {
+        let databases = Set(mcp.servers.filter(ProjectMCP.reachesDatabase).map(\.name))
         let failed = mcp.statuses.compactMap { name, status -> (String, String)? in
-            if case .failed(let message) = status { (name, message) } else { nil }
+            if case .failed(let message) = status, databases.contains(name) { (name, message) } else { nil }
         }.sorted { $0.0 < $1.0 }
         ForEach(failed, id: \.0) { name, message in
             Label {
@@ -1093,9 +1095,12 @@ private struct MongoSidebarSection: View {
                             .tag(DatabaseItem.mongoOplog(connection: browser.name))
                             .help("The replica set's journal of changes, newest first")
                     }
-                    Label("Profiler", systemImage: "gauge.with.needle")
-                        .tag(DatabaseItem.mongoProfiler(connection: browser.name))
-                        .help("The operations a database's profiler records, slow ones first worth a look")
+                    // A mongos keeps no profile: each shard's members do, so the row would only say so.
+                    if case .connected(let server) = browser.state, server.topology != "sharded" {
+                        Label("Profiler", systemImage: "gauge.with.needle")
+                            .tag(DatabaseItem.mongoProfiler(connection: browser.name))
+                            .help("Slow queries: the operations a database's profiler records, with how long each took and whether it read a whole collection")
+                    }
                     ForEach(browser.shownDatabases, id: \.name) { database in
                         databaseRow(database)
                     }

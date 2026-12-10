@@ -31892,16 +31892,6 @@
         }
       }
     },
-    "The operations a database's profiler records, slow ones first worth a look": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Операции, которые записывает профайлер базы; в первую очередь стоит смотреть медленные"
-          }
-        }
-      }
-    },
     "The profiler runs on each shard": {
       "localizations": {
         "ru": {
@@ -41912,6 +41902,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Каждый агент получает их вместе с задачей и соблюдает, какая бы модель ни отвечала; Commit & Pull Request называет ветку так же. {key} — ключ в трекере (SHN-6476), {type} — тип изменения, который агент выбирает по правилам ниже (feat, fix…), {summary} — что сделано в коммите, {slug} — название, {id} — id задачи."
+          }
+        }
+      }
+    },
+    "Slow queries: the operations a database's profiler records, with how long each took and whether it read a whole collection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Медленные запросы: операции, которые записывает профайлер базы, — сколько каждая шла и читала ли она коллекцию целиком"
           }
         }
       }

@@ -20,7 +20,7 @@ final class ProjectMCP {
     /// Every connected server's tools, as agents get them.
     private(set) var tools: [any AgentKit.Tool] = []
     private var hub: MCPHub?
-    private var servers: [MCPServerConfig]
+    private(set) var servers: [MCPServerConfig]
     private var workingDirectory: URL?
     private var connecting: Task<Void, Never>?
     /// Where the servers' secrets are; their configs hold references to them.
@@ -65,12 +65,15 @@ final class ProjectMCP {
     /// Whether any server reaches a database, storage, a broker or a stream, by its settings alone — no secrets
     /// read — for the project's tabs.
     func reachesDatabases() -> Bool {
-        servers.contains { server in
-            guard case .stdio(_, let args, let env) = server.transport else { return false }
-            return env["MDB_MCP_CONNECTION_STRING"] != nil || SQLConnection.from(environment: env) != nil || S3Connection.from(environment: env) != nil
-                || env["RABBITMQ_MANAGEMENT_ENDPOINT"] != nil || env["RABBITMQ_AMQP_ENDPOINT"] != nil
-                || env["BOOTSTRAP_SERVERS"] != nil || env["VAULT_ADDR"] != nil || (args.contains("--config") && args.contains { $0.contains("mcp-confluent") })
-        }
+        servers.contains(where: Self.reachesDatabase)
+    }
+
+    /// Whether this server is a database's, storage's, a broker's or a stream's, by its settings alone.
+    static func reachesDatabase(_ server: MCPServerConfig) -> Bool {
+        guard case .stdio(_, let args, let env) = server.transport else { return false }
+        return env["MDB_MCP_CONNECTION_STRING"] != nil || SQLConnection.from(environment: env) != nil || S3Connection.from(environment: env) != nil
+            || env["RABBITMQ_MANAGEMENT_ENDPOINT"] != nil || env["RABBITMQ_AMQP_ENDPOINT"] != nil
+            || env["BOOTSTRAP_SERVERS"] != nil || env["VAULT_ADDR"] != nil || (args.contains("--config") && args.contains { $0.contains("mcp-confluent") })
     }
 
     init(servers: [MCPServerConfig], workingDirectory: URL?, vault: any SecretVault) {

@@ -39,6 +39,9 @@ struct ProjectView: View {
     /// Agents (the task board and the chat with agents) or Editor (files, runs and the debugger); per project.
     @State private var mode = Self.home
     @State private var modeBeforeGit = Self.home
+    /// In Tasks | Code, the task whose chat stays beside the code once the page leaves Tasks: the sidebar then
+    /// chooses no task, so a click on it — the same one too — opens it on Tasks.
+    @State private var codeTask: ProjectTask.ID?
 
     enum Mode: String, CaseIterable {
         case agents, editor, git, databases, kubernetes
@@ -200,6 +203,15 @@ struct ProjectView: View {
             // The Editor has no tasks tab: show an open file if there is one.
             if mode == .editor, activeTab == .tasks, let first = files.urls.first { activeTab = .file(first) }
             if mode == .agents, case .file = activeTab {} else if mode == .agents { activeTab = .tasks }
+            if layout == .modes {
+                if mode != .agents, let id = taskID {
+                    codeTask = id
+                    taskID = nil
+                } else if mode == .agents {
+                    if taskID == nil, let id = codeTask { taskID = id }
+                    codeTask = nil
+                }
+            }
         }
         // A task picked in the sidebar is the Agents mode's.
         .onChange(of: taskID) { _, id in if id != nil { mode = .agents } }
@@ -790,7 +802,7 @@ struct ProjectView: View {
         #endif
     }
 
-    private var chosenTask: ProjectTask? { taskID.flatMap(chosenTask) }
+    private var chosenTask: ProjectTask? { (taskID ?? (mode == .editor ? codeTask : nil)).flatMap(chosenTask) }
 
     private func chosenTask(_ id: ProjectTask.ID) -> ProjectTask? {
         #if EDITOR_ONLY
@@ -870,7 +882,7 @@ struct ProjectView: View {
                     Image(systemName: "checklist").foregroundStyle(.secondary)
                     Text(verbatim: task.title).lineLimit(1).truncationMode(.tail)
                     Spacer(minLength: 4)
-                    Button { taskID = nil } label: { Image(systemName: "xmark") }
+                    Button { taskID = nil; codeTask = nil } label: { Image(systemName: "xmark") }
                         .buttonStyle(.borderless)
                         .help("Close the task’s chat")
                         .accessibilityLabel("Close the task’s chat")
