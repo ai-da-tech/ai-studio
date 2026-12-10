@@ -26,6 +26,8 @@ struct ProjectView: View {
     let edit: () -> Void
     let newTask: () -> Void
     @State private var panel = Panel.files
+    /// The repository the files show alone; nil for all. Run and Debug offer its configurations only.
+    @State private var focusedRoot: URL?
     @State private var showsNetwork = false
     @State private var files = OpenFiles()
     /// The repositories' folders on the project's host, as the file panel shows them.
@@ -326,6 +328,17 @@ struct ProjectView: View {
             // A file opened from the Git page or the Tasks side shows in the code.
             if mode == .git || mode == .databases || mode == .kubernetes, tab != .tasks { mode = layout == .modes ? .editor : modeBeforeGit }
             if layout == .modes, tab != .tasks, mode == .agents { mode = .editor }
+        }
+        // Git in the side panel brings Git's tab beside the code: the log and branches shouldn't have to be found
+        // behind a button.
+        // Run and Debug offer the repository shown alone in the files, not every repository's.
+        .onChange(of: focusedRoot, initial: true) { _, root in
+            let path = root.map(FileTree.key)
+            workspace.runs.repository = path
+            workspace.debugger.repository = path
+        }
+        .onChange(of: panel) { _, panel in
+            if panel == .changes, hasGit, !showsHistory { showHistory() }
         }
         .onChange(of: workspace.changes.shown?.file.path) { _, path in
             if path != nil { activeTab = .diff }
@@ -1106,6 +1119,7 @@ struct ProjectView: View {
             case .files:
                 if !fileRoots.isEmpty {
                     FileTree(roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: $treeSelection,
+                             focused: $focusedRoot,
                              summaries: workspace.git.summaries,
                              changes: changeCounts,
                              decorations: workspace.changes.decorations,
@@ -1225,10 +1239,10 @@ private struct TabBar: View {
     private var historyTab: some View {
         let isActive = active == .history
         return HStack(spacing: 6) {
-            Image(systemName: "clock.arrow.circlepath")
+            Image(systemName: "arrow.triangle.branch")
                 .font(.caption)
                 .foregroundStyle(isActive ? StudioColor.accent : .secondary)
-            Text("History")
+            Text("Git")
                 .font(.callout)
                 .foregroundStyle(isActive ? .primary : .secondary)
             Button(action: closeHistory) {
@@ -1238,7 +1252,7 @@ private struct TabBar: View {
                     .frame(width: 12, height: 12)
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("Close the history")
+            .accessibilityLabel("Close Git")
         }
         .padding(.horizontal, 12)
         .frame(maxHeight: .infinity)

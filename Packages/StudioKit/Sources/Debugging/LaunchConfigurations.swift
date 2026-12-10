@@ -218,6 +218,25 @@ extension DebugConfiguration {
 }
 
 extension DebugConfiguration {
+    /// The configuration telling more of what it does: a Flutter launch runs `flutter run --verbose`. Others stay as
+    /// they are; the session's own events show for them.
+    public func verbose() -> DebugConfiguration {
+        guard type == "dart", request == "launch", case .object(var fields) = arguments,
+              fields["deviceId"] != nil || fields["toolArgs"] != nil else { return self }
+        var toolArgs = fields["toolArgs"]?.arrayValue ?? []
+        guard !toolArgs.contains(.string("--verbose")), !toolArgs.contains(.string("-v")) else { return self }
+        toolArgs.append(.string("--verbose"))
+        fields["toolArgs"] = .array(toolArgs)
+        return with(arguments: .object(fields))
+    }
+
+    /// The configuration with more arguments for `flutter run`.
+    public func withToolArgs(_ more: [String]) -> DebugConfiguration {
+        guard case .object(var fields) = arguments else { return self }
+        fields["toolArgs"] = .array((fields["toolArgs"]?.arrayValue ?? []) + more.map { .string($0) })
+        return with(arguments: .object(fields))
+    }
+
     /// A Dart or Flutter launch on a chosen device: Flutter's adapter refuses to pick one itself when several are
     /// connected (this Mac and Chrome already are). Other configurations, and attaches, stay as they are.
     public func on(flutterDevice device: String?) -> DebugConfiguration {

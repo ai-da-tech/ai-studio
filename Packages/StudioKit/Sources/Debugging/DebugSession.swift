@@ -289,6 +289,9 @@ public actor DebugSession {
         }
     }
 
+    /// Whether the root adapter has said the program is over.
+    private var rootTerminated = false
+
     /// Connections whose events are still being passed on: the stream ends after the last of them, so a child's
     /// last output — debugpy's program runs in one — isn't lost when the root's connection ends first.
     private var forwarding = 0
@@ -302,6 +305,7 @@ public actor DebugSession {
         let id = ObjectIdentifier(client)
         for await event in client.events {
             if event.name == "initialized" { markInitialized(id) }
+            if event.name == "terminated", id == ObjectIdentifier(root) { rootTerminated = true }
             if event.name == "output", let text = event.body["output"]?.stringValue { remember(text) }
             // A child's end — a worker thread, one of a runner's processes — isn't the program's: the requests go
             // back to the session before it, and the root says when everything has ended.
@@ -382,7 +386,8 @@ public actor DebugSession {
             "clientID": .string("ai-studio"), "clientName": .string("AI Studio"),
             "adapterID": .string(DebugAdapters.adapterID(configuration.type)),
             "pathFormat": .string("path"), "linesStartAt1": .bool(true), "columnsStartAt1": .bool(true),
-            "supportsVariableType": .bool(true), "supportsRunInTerminalRequest": .bool(false), "locale": .string("en"),
+            "supportsVariableType": .bool(true), "supportsRunInTerminalRequest": .bool(false), "supportsProgressReporting": .bool(true),
+            "locale": .string("en"),
         ]), timeout: .seconds(120))
         if client === root { self.capabilities = capabilities }
         // Some adapters answer `launch` only after `configurationDone`, so it waits while the breakpoints go in.
@@ -547,6 +552,15 @@ public actor DebugSession {
         let terminate = configuration.request == "launch"
         _ = try? await withTimeout(.seconds(3)) { [root] in
             try await root.request("disconnect", .object(["terminateDebuggee": .bool(terminate), "restart": .bool(false)]))
+        }
+        // Flutter's adapter answers at once and then stops the app through `flutter run`, which closes the Chrome or
+        // simulator app it started: closed before that, the adapter takes `flutter run` along and the app stays.
+        // So the adapter is given a while to say the program is over, or to end.
+        if terminate {
+            let deadline = ContinuousClock.now + .seconds(15)
+            while !rootTerminated, forwarding > 0, ContinuousClock.now < deadline {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
         }
         for child in children { child.close() }
         root.close()

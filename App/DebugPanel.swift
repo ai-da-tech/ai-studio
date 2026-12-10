@@ -21,9 +21,9 @@ struct DebugControls: View {
                 .help(debugger.chosen.map { Text("Debug “\($0)” (⇧⌘D)") } ?? Text("Debug (⇧⌘D)"))
                 .accessibilityLabel("Debug")
                 Menu {
-                    if !debugger.compounds.isEmpty {
+                    if !debugger.shownCompounds.isEmpty {
                         Section("Compounds") {
-                            ForEach(debugger.compounds) { compound in
+                            ForEach(debugger.shownCompounds) { compound in
                                 Button { start(compound.name) } label: {
                                     if compound.name == debugger.chosen { Image(systemName: "checkmark") }
                                     Text(verbatim: compound.name)
@@ -32,14 +32,14 @@ struct DebugControls: View {
                             }
                         }
                     }
-                    if !debugger.launchConfigurations.isEmpty {
+                    if !debugger.shownLaunchConfigurations.isEmpty {
                         Section("launch.json") {
-                            ForEach(debugger.launchConfigurations) { configuration in
+                            ForEach(debugger.shownLaunchConfigurations) { configuration in
                                 configurationButton(configuration)
                             }
                         }
                     }
-                    let detected = debugger.configurations.filter { configuration in !debugger.launchConfigurations.contains { $0.name == configuration.name } }
+                    let detected = debugger.shownConfigurations.filter { configuration in !debugger.launchConfigurations.contains { $0.name == configuration.name } }
                     if !detected.isEmpty {
                         Section("Found in the Project") {
                             ForEach(detected) { configuration in
@@ -47,8 +47,9 @@ struct DebugControls: View {
                             }
                         }
                     }
+                    Divider()
+                    Toggle("Verbose Output", isOn: Binding(get: { debugger.verbose }, set: { debugger.verbose = $0 }))
                     if !debugger.breakpoints.isEmpty {
-                        Divider()
                         Button("Remove All Breakpoints", systemImage: "circle.slash") { debugger.clearBreakpoints() }
                     }
                 } label: {
@@ -201,8 +202,8 @@ private struct DebugToolbar: View {
 
     private var stateText: String {
         switch run.state {
-        case .starting: String(localized: "Starting…")
-        case .running: String(localized: "Running")
+        case .starting: run.progress ?? String(localized: "Starting…")
+        case .running: run.progress ?? String(localized: "Running")
         case .stopped(let reason): reason.isEmpty ? String(localized: "Paused") : String(localized: "Paused: \(reason)")
         case .ended: String(localized: "Ended")
         case .failed(let message): message.count < 60 && !message.contains("\n") ? message : String(localized: "Failed")

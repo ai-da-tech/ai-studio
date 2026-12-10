@@ -41,8 +41,17 @@ final class ProjectRuns {
         chosenID = UserDefaults.standard.string(forKey: "ChosenRun.\(projectKey)")
     }
 
+    /// The repository chosen in Git: the Run menu offers only its configurations; nil offers every one.
+    var repository: String?
+
+    /// What the Run menu offers: the chosen repository's configurations.
+    var shownConfigurations: [RunConfiguration] {
+        guard let repository else { return configurations }
+        return configurations.filter { RepositoryScope.contains(repository, $0.folder) }
+    }
+
     var chosen: RunConfiguration? {
-        configurations.first { $0.id == chosenID } ?? configurations.first
+        shownConfigurations.first { $0.id == chosenID } ?? shownConfigurations.first
     }
 
     var shownSession: RunSession? {

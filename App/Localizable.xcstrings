@@ -41916,26 +41916,6 @@
         }
       }
     },
-    "Close the history": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Закрыть историю"
-          }
-        }
-      }
-    },
-    "The log, branches, tags and stashes, in a tab (⌘9)": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Лог, ветки, теги и stash — во вкладке (⌘9)"
-          }
-        }
-      }
-    },
     "Git: the log, branches, tags and stashes (⌘9)": {
       "localizations": {
         "ru": {
@@ -41952,6 +41932,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Репозиторий, который здесь показывает Git"
+          }
+        }
+      }
+    },
+    "Close Git": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть Git"
+          }
+        }
+      }
+    },
+    "The Git tab: the log, branches, tags and stashes (⌘9)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вкладка Git: лог, ветки, теги и stash (⌘9)"
+          }
+        }
+      }
+    },
+    "Verbose Output": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подробный вывод"
+          }
+        }
+      }
+    },
+    "From the cache": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из кэша"
+          }
+        }
+      }
+    },
+    "%@ in + %@ cached · %@ out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ прочитано + %2$@ из кэша · %3$@ написано"
+          }
+        }
+      }
+    },
+    "%@ read + %@ cached · %@ written": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ прочитано + %2$@ из кэша · %3$@ написано"
+          }
+        }
+      }
+    },
+    "Tokens the turn read and wrote, its teammates’ and subagents’ included: %lld read anew, %lld read back from the prompt cache at about a tenth of the price, %lld written": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токены хода, вместе с напарниками и субагентами: прочитано заново %1$lld, прочитано из кэша промпта (примерно в десять раз дешевле) %2$lld, написано %3$lld"
+          }
+        }
+      }
+    },
+    "%@ of it read back from the prompt cache: an agent reads its conversation again at every step, and the cache serves it at about a tenth of the price.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ из них — повторное чтение из кэша промпта: агент на каждом шаге перечитывает весь разговор, а кэш отдаёт его примерно в десять раз дешевле."
           }
         }
       }

@@ -499,6 +499,55 @@ import Testing
     }
 }
 
+/// A Flutter web app under Flutter's adapter, in a Chrome without a window: it reports its progress,
+/// gives DevTools its VM service, and on Stop `flutter run` ends with it rather than being left behind. With
+/// `STUDIO_FLUTTER_APP=1`.
+@Suite struct FlutterWebDebugTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_FLUTTER_APP"] != nil), .timeLimit(.minutes(8)))
+    func aFlutterWebAppStopsWithFlutterRun() async throws {
+        let parent = FileManager.default.temporaryDirectory.appending(path: "flutter-web-\(UUID().uuidString)").path(percentEncoded: false)
+        try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: parent) }
+        let created = try await LocalHost().run("flutter create --platforms=web --empty --project-name probe app", in: parent, timeout: .seconds(300))
+        #expect(created.status == 0, "\(created.output.suffix(800))")
+        let root = parent + "/app"
+        let entry = EntryPoint(line: 1, kind: .main, name: "main", language: .dart)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: root + "/lib", file: "main.dart"))
+            .on(flutterDevice: "chrome").withToolArgs(["--web-browser-flag=--headless=new"]).verbose()
+        #expect(configuration.arguments["toolArgs"]?.arrayValue?.contains(.string("--verbose")) == true)
+
+        let session = try await DebugSession.start(configuration, on: LocalHost(), onMac: true, breakpoints: [:])
+        var names: [String] = []
+        var serviceURI: String?
+        var started = false
+        var console = ""
+        for await event in session.events {
+            names.append(event.name)
+            if event.name == "output" { console += event.body["output"]?.stringValue ?? "" }
+            if event.name == "dart.debuggerUris" { serviceURI = event.body["vmServiceUri"]?.stringValue }
+            if event.name == "flutter.appStarted" { started = true }
+            if event.name == "terminated" { break }
+            if started && serviceURI != nil { break }
+        }
+        print("events:", Set(names).sorted().joined(separator: ", "))
+        print("progress:", names.filter { $0.hasPrefix("progress") }.count, "verbose lines:", console.split(separator: "\n").count)
+        #expect(started, "\(console.suffix(3000))")
+        #expect(serviceURI != nil, "no VM service for DevTools")
+        #expect(try await Self.flutterRuns(in: root))
+        await session.stop()
+        try await Task.sleep(for: .seconds(2))
+        #expect(try await !Self.flutterRuns(in: root), "flutter run outlived Stop")
+        // Its Chrome, the one without a window, goes too.
+        let chrome = try await LocalHost().run("pgrep -f 'flutter_tools_chrome_device.*headless=new' | wc -l", in: root, timeout: .seconds(10))
+        #expect(chrome.output.trimmingCharacters(in: .whitespacesAndNewlines) == "0", "Chrome outlived Stop")
+    }
+
+    static func flutterRuns(in root: String) async throws -> Bool {
+        let found = try await LocalHost().run("pgrep -f 'flutter_tools.snapshot run' | xargs -n1 -I{} sh -c 'lsof -a -p {} -d cwd -Fn 2>/dev/null' | grep -c 'flutter-web-' || true", in: root, timeout: .seconds(20))
+        return (Int(found.output.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0) > 0
+    }
+}
+
 /// The editor's Debug for Python, C++ and Rust on this Mac's real tools: built where it must be, stopped at the
 /// breakpoint, locals with their values as people read them.
 @Suite(.serialized, .disabled(if: ProcessInfo.processInfo.environment["STUDIO_CI"] != nil, "Needs this Mac's toolchains and speech models")) struct LiveEditorDebugTests {

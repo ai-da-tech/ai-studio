@@ -31,7 +31,7 @@ struct RunControls: View {
             .help("Stop (⌘.)")
             .accessibilityLabel("Stop")
             Menu {
-                if runs.configurations.isEmpty {
+                if runs.shownConfigurations.isEmpty {
                     Text(runs.isLoading ? "Looking for configurations…" : "Nothing to run was found")
                 }
                 ForEach(groups, id: \.title) { group in
@@ -75,7 +75,7 @@ struct RunControls: View {
     private var groups: [Group] {
         var order: [String] = []
         var items: [String: [RunConfiguration]] = [:]
-        for configuration in runs.configurations {
+        for configuration in runs.shownConfigurations {
             let title = configuration.place.isEmpty || configuration.source == .vscode
                 ? configuration.source.title
                 : "\(configuration.source.title) · \(configuration.place)"

@@ -42,6 +42,11 @@ final class ProjectDebugger {
     var chosenName: String? {
         didSet { UserDefaults.standard.set(chosenName, forKey: "ChosenDebug.\(projectKey)") }
     }
+    /// Sessions say more of what happens: Flutter runs with `--verbose`, and the debugger's events show in the
+    /// console. Kept per project.
+    var verbose: Bool {
+        didSet { UserDefaults.standard.set(verbose, forKey: "VerboseDebug.\(projectKey)") }
+    }
 
     private let projectKey: String
     private var host: any ProjectHost = LocalHost()
@@ -52,6 +57,7 @@ final class ProjectDebugger {
     init(projectID: UUID) {
         projectKey = projectID.uuidString
         chosenName = UserDefaults.standard.string(forKey: "ChosenDebug.\(projectKey)")
+        verbose = UserDefaults.standard.bool(forKey: "VerboseDebug.\(projectKey)")
         if let saved = UserDefaults.standard.dictionary(forKey: "Breakpoints.\(projectKey)") as? [String: [Int]] {
             breakpoints = saved.mapValues(Set.init)
         }
@@ -65,15 +71,32 @@ final class ProjectDebugger {
         watches = UserDefaults.standard.stringArray(forKey: "Watches.\(projectKey)") ?? []
     }
 
-    var hasConfigurations: Bool { !configurations.isEmpty }
+    /// The repository chosen in Git: the Debug menu offers only its configurations; nil offers every one.
+    var repository: String?
+
+    /// What the Debug menu offers of launch.json's configurations, the detected ones and the compounds: the
+    /// chosen repository's.
+    var shownLaunchConfigurations: [DebugConfiguration] { launchConfigurations.filter(isShown) }
+    var shownConfigurations: [DebugConfiguration] { configurations.filter(isShown) }
+    var shownCompounds: [DebugCompound] {
+        let names = Set(shownConfigurations.map(\.name))
+        return compounds.filter { $0.configurations.allSatisfy(names.contains) }
+    }
+
+    private func isShown(_ configuration: DebugConfiguration) -> Bool {
+        guard let repository else { return true }
+        return RepositoryScope.contains(repository, configuration.workspace)
+    }
+
+    var hasConfigurations: Bool { !shownConfigurations.isEmpty }
 
     /// The Flutter device chosen over the project's Dart files, for a Flutter app launched without one.
     var flutterDevice: () -> String? = { nil }
 
     /// The configuration or compound the Debug button starts.
     var chosen: String? {
-        let names = compounds.map(\.name) + configurations.map(\.name)
-        return names.contains(chosenName ?? "") ? chosenName : configurations.first?.name
+        let names = shownCompounds.map(\.name) + shownConfigurations.map(\.name)
+        return names.contains(chosenName ?? "") ? chosenName : shownConfigurations.first?.name
     }
 
     var shownSession: DebugRun? {
@@ -326,7 +349,10 @@ final class ProjectDebugger {
         }
         guard !members.isEmpty else { throw HostFailure("The compound “\(name)” names no configuration in launch.json.") }
         var started: [DebugRun] = []
-        for member in members { started.append(begin(await onDevice(member))) }
+        for member in members {
+            let configuration = await onDevice(member)
+            started.append(begin(verbose ? configuration.verbose() : configuration))
+        }
         return started[0]
     }
 
@@ -403,6 +429,7 @@ final class ProjectDebugger {
             sessions.removeAll { $0.id == old.id }
         }
         let run = DebugRun(configuration: configuration, name: configuration.name)
+        run.verbose = verbose
         run.changed = { [weak self] in self?.locationChanged() }
         run.watches = watches
         run.exceptionsChanged = { [weak self] filters in self?.setExceptions(filters, for: configuration.type) }
@@ -478,6 +505,11 @@ final class DebugRun: Identifiable {
     private(set) var vmServiceURI: String?
     /// A Flutter app, started: it takes hot reload and hot restart.
     private(set) var isFlutterApp = false
+    /// What the adapter says it is busy with — building, launching, waiting for the browser — while it lasts.
+    private(set) var progress: String?
+    /// Every event of the debugger shows in the console.
+    var verbose = false
+    private var progressTitles: [String: String] = [:]
     /// Whether the program runs on this Mac, where DevTools can open in the browser.
     private(set) var isLocal = true
     private var devTools: Process?
@@ -529,7 +561,27 @@ final class DebugRun: Identifiable {
     }
 
     private func handle(_ event: DAPEvent) async {
+        if verbose, event.name != "output" {
+            append("· \(event.name)" + Self.brief(event.body) + "\n")
+        }
         switch event.name {
+        case "progressStart":
+            let id = event.body["progressId"]?.stringValue ?? ""
+            let title = event.body["title"]?.stringValue ?? ""
+            progressTitles[id] = title
+            let message = event.body["message"]?.stringValue
+            progress = [title, message].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ": ")
+            if let progress, !progress.isEmpty { append(progress + "…\n") }
+        case "progressUpdate":
+            let id = event.body["progressId"]?.stringValue ?? ""
+            if let message = event.body["message"]?.stringValue, !message.isEmpty {
+                progress = [progressTitles[id], message].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ": ")
+            }
+        case "progressEnd":
+            let id = event.body["progressId"]?.stringValue ?? ""
+            if let message = event.body["message"]?.stringValue, !message.isEmpty { append(message + "\n") }
+            progressTitles[id] = nil
+            progress = nil
         case "output":
             let category = event.body["category"]?.stringValue
             if category != "telemetry", let text = event.body["output"]?.stringValue { append(text) }
@@ -838,6 +890,13 @@ final class DebugRun: Identifiable {
         clearStop()
     }
 
+    /// An event's body in one short line, for the verbose console.
+    private static func brief(_ body: JSONValue) -> String {
+        guard body != .null, let data = try? JSONEncoder().encode(body), var text = String(data: data, encoding: .utf8), text != "{}" else { return "" }
+        if text.count > 300 { text = String(text.prefix(300)) + "…" }
+        return " " + text
+    }
+
     private func append(_ text: String) {
         // Programs colour their logs for a terminal; the console shows text, so the escape codes go.
         console += text.contains("\u{1B}") ? text.replacing(/\x1B\[[0-9;?]*[ -\/]*[@-~]|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)/, with: "") : text
@@ -931,5 +990,13 @@ struct AgentDebugController: DebugController {
 
     @MainActor func stop(_ session: String?) async {
         if let run = debugger.session(named: session) { debugger.close(run) }
+    }
+}
+
+/// Whether a folder is a repository's own: the repository itself or inside it.
+enum RepositoryScope {
+    static func contains(_ repository: String, _ folder: String) -> Bool {
+        let root = repository.hasSuffix("/") ? String(repository.dropLast()) : repository
+        return folder == root || folder.hasPrefix(root + "/")
     }
 }

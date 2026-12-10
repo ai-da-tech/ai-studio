@@ -16,6 +16,8 @@ struct FileTree: View {
     let host: any ProjectHost
     let isLocal: Bool
     @Binding var selection: URL?
+    /// The one repository shown alone; nil for all. The page keeps it: Run and Debug offer that repository's.
+    @Binding var focused: URL?
     /// Each repository's branch and ahead/behind, by its path.
     var summaries: [String: GitSummary] = [:]
     /// How many files each repository has changed, by its path.
@@ -24,8 +26,6 @@ struct FileTree: View {
     var decorations = GitDecorations()
     /// Opens the Git page on a repository.
     var showInGit: ((String) -> Void)?
-    /// The one repository shown alone; nil for all.
-    @State private var focused: URL?
     /// The row the list has selected, by click or arrow keys; a file there is opened.
     @State private var highlight: URL?
     @State private var expanded: Set<URL> = []

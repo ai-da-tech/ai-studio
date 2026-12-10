@@ -116,9 +116,9 @@ struct GitSideView: View {
             }
             Spacer(minLength: 4)
             Button(action: showHistory) {
-                Label("History", systemImage: "clock.arrow.circlepath").labelStyle(.titleAndIcon)
+                Label("Log", systemImage: "clock.arrow.circlepath").labelStyle(.titleAndIcon)
             }
-            .help("The log, branches, tags and stashes, in a tab (⌘9)")
+            .help("The Git tab: the log, branches, tags and stashes (⌘9)")
         }
         .buttonStyle(.accessoryBar)
         .disabled(git.busy != nil)
