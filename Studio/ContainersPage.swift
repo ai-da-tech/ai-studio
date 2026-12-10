@@ -259,22 +259,20 @@ struct ContainersPage: View {
     }
 
     private var stopped: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "shippingbox").font(.system(size: 40)).foregroundStyle(.tertiary)
-            Text(service.state == .notCreated || service.state == .notInstalled ? "AI Studio’s Docker Engine isn’t set up yet." : "AI Studio’s Docker Engine is stopped.")
-                .font(.title3)
+        let new = service.state == .notCreated || service.state == .notInstalled
+        return EmptyPage(symbol: "shippingbox", title: new ? "The Engine Isn’t Set Up" : "The Engine Is Stopped",
+                         message: new ? "AI Studio’s own Docker Engine runs in a small Linux machine on this Mac. Set it up once, then start it when you need it."
+                                      : "Start AI Studio’s Docker Engine to see its containers, images and volumes.") {
             if service.activity != nil {
                 ProgressView().controlSize(.small)
                 Text(verbatim: service.log.last ?? "").font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
             } else {
-                Button(service.state == .notCreated || service.state == .notInstalled ? "Set Up" : "Start") { Task { await service.start() } }
-                    .buttonStyle(.borderedProminent)
+                Button(new ? "Set Up" : "Start") { Task { await service.start() } }
             }
             if let problem = service.problem {
                 Text(verbatim: problem).foregroundStyle(StudioColor.failure).font(.callout).textSelection(.enabled)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: Content
@@ -322,7 +320,7 @@ struct ContainersPage: View {
 
     @ViewBuilder private var containerTable: some View {
         if containers.isEmpty {
-            note("No containers. Start some with docker run or docker compose up.")
+            EmptyPage(symbol: "shippingbox", title: "No Containers", message: "Containers started with docker run or docker compose up show up here.")
         } else {
             Table(of: DockerContainer.self, selection: $picked, sortOrder: $order) {
                 TableColumn("Name", value: \.name) { container in
@@ -386,7 +384,7 @@ struct ContainersPage: View {
     @ViewBuilder private var imageTable: some View {
         let shown = images.filter { matches($0.tags.joined(separator: " "), $0.id) }.sorted(using: imageOrder)
         if images.isEmpty {
-            note("No images.")
+            EmptyPage(symbol: "square.stack.3d.up", title: "No Images", message: "Images pulled or built on this engine show up here.")
         } else {
             Table(shown, sortOrder: $imageOrder) {
                 TableColumn("Image", value: \.sortName) { image in
@@ -425,7 +423,7 @@ struct ContainersPage: View {
     @ViewBuilder private var volumeTable: some View {
         let shown = volumes.filter { matches($0.name, $0.project) }.sorted(using: volumeOrder)
         if volumes.isEmpty {
-            note("No volumes.")
+            EmptyPage(symbol: "externaldrive", title: "No Volumes", message: "Volumes containers keep their data in show up here.")
         } else {
             Table(shown, sortOrder: $volumeOrder) {
                 TableColumn("Name", value: \.name) { Text(verbatim: $0.name).lineLimit(1).truncationMode(.middle) }
@@ -443,10 +441,6 @@ struct ContainersPage: View {
                 }
             }
         }
-    }
-
-    private func note(_ text: LocalizedStringKey) -> some View {
-        Text(text).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     static func color(_ state: String) -> Color {

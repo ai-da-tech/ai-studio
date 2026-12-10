@@ -32,7 +32,8 @@ struct SectionPage<Content: View, Accessory: View>: View {
                     // Without a middle item the line fills from the left: the page's controls go to its right end.
                     ToolbarSpacer(.flexible)
                     ToolbarItem(placement: .primaryAction) {
-                        accessory()
+                        // One row: a toolbar item given several views shows only the first.
+                        HStack(spacing: 8) { accessory() }
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
@@ -91,25 +92,37 @@ struct PanelToggle: View {
 
 // MARK: Inbox
 
-/// A page with nothing to show yet: the mark, what it is for and how things get here.
-struct EmptyPage: View {
+/// A page or pane with nothing to show yet, one pattern everywhere (docs/DESIGN.md): the mark, a title, a line or
+/// two on how things get here and at most one action, in the middle of what it fills. The system's own empty view,
+/// so it reads as the rest of macOS does.
+struct EmptyPage<Actions: View>: View {
     let symbol: String
     let title: LocalizedStringKey
-    let message: LocalizedStringKey
+    let message: Text
+    @ViewBuilder let actions: Actions
+
+    init(symbol: String, title: LocalizedStringKey, message: LocalizedStringKey, @ViewBuilder actions: () -> Actions) {
+        self.symbol = symbol
+        self.title = title
+        self.message = Text(message)
+        self.actions = actions()
+    }
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 34, weight: .light))
-                .foregroundStyle(.tertiary)
-            Text(title)
-                .font(.title3.weight(.semibold))
-            Text(message)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 380)
+        ContentUnavailableView {
+            Label(title, systemImage: symbol)
+        } description: {
+            message
+        } actions: {
+            actions.buttonStyle(.borderedProminent)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension EmptyPage where Actions == EmptyView {
+    init(symbol: String, title: LocalizedStringKey, message: LocalizedStringKey) {
+        self.init(symbol: symbol, title: title, message: message) { EmptyView() }
     }
 }
 

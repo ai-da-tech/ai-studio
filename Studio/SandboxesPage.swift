@@ -24,7 +24,7 @@ struct SandboxesPage: View {
     @State private var showsTerminals = true
 
     var body: some View {
-        SectionPage(title: "Sandboxes", subtitle: "Docker Sandboxes on this Mac") {
+        SectionPage(title: "Sandboxes", subtitle: subtitle) {
             switch model.daemon {
             case nil:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -45,6 +45,7 @@ struct SandboxesPage: View {
                 content
             }
         } accessory: {
+            if model.daemon == .running, !model.needsLogin { actions }
             SandboxKindPicker()
             if model.daemon == .running {
                 PanelToggle(side: .trailing, shown: $showsInspector, help: "Show or hide the details and the disk (⌥⌘0)")
@@ -114,8 +115,10 @@ struct SandboxesPage: View {
     /// The list, with the terminals under it.
     private var main: some View {
         VStack(spacing: 0) {
-            toolbar
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            if let error = model.error {
+                errorBand(error)
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            }
             if model.needsLogin {
                 ContentUnavailableView {
                     Label("sbx isn’t signed in to Docker", systemImage: "person.crop.circle.badge.exclamationmark")
@@ -155,25 +158,23 @@ struct SandboxesPage: View {
         }
     }
 
-    private var toolbar: some View {
-        HStack(spacing: 10) {
-            Text("\(model.sandboxes.count) sandboxes · \(model.sandboxes.filter(\.isRunning).count) running")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            if let error = model.error {
-                Label { Text(verbatim: error).lineLimit(1) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
-                    .font(.caption)
-                    .foregroundStyle(StudioColor.failure)
-                    .help(Text(verbatim: error))
-                    .textSelection(.enabled)
-            }
-            Spacer()
+    /// How many there are and how many run, once the daemon answers.
+    private var subtitle: LocalizedStringKey {
+        model.daemon == .running && !model.needsLogin
+            ? "\(model.sandboxes.count) sandboxes · \(model.sandboxes.filter(\.isRunning).count) running"
+            : "Docker Sandboxes on this Mac"
+    }
+
+    /// The page's actions on the window's line: what is going on, the terminals, removing the stopped ones, Refresh.
+    private var actions: some View {
+        HStack(spacing: 8) {
             if model.busy.contains(SandboxesModel.everything) { ProgressView().controlSize(.small) }
             if !model.terminals.sessions.isEmpty {
                 Button {
                     withAnimation(.snappy) { showsTerminals.toggle() }
                 } label: {
                     Label("Terminals \(model.terminals.sessions.count)", systemImage: "terminal")
+                        .labelStyle(.titleAndIcon)
                 }
                 .keyboardShortcut("j")
                 .help("Show or hide the terminals (⌘J)")
@@ -182,6 +183,7 @@ struct SandboxesPage: View {
                 Task { pruning = await model.prunable() }
             } label: {
                 Label("Remove Stopped…", systemImage: "trash")
+                    .labelStyle(.titleAndIcon)
             }
             .disabled(!model.sandboxes.contains { !$0.isRunning && !$0.isBuilder })
             .help("Remove every stopped sandbox")
@@ -193,10 +195,18 @@ struct SandboxesPage: View {
             }
             .help("Refresh")
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .padding(.horizontal, 16)
-        .frame(height: 40)
+    }
+
+    /// What sbx last refused, over the list only while it stands.
+    private func errorBand(_ error: String) -> some View {
+        Label { Text(verbatim: error).lineLimit(2) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
+            .font(.callout)
+            .foregroundStyle(StudioColor.failure)
+            .help(Text(verbatim: error))
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
     }
 
     // MARK: List

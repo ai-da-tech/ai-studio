@@ -12858,16 +12858,6 @@
         }
       }
     },
-    "No containers. Start some with docker run or docker compose up.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Контейнеров нет. Запустите их через docker run или docker compose up."
-          }
-        }
-      }
-    },
     "Remove image": {
       "localizations": {
         "ru": {
@@ -23272,26 +23262,6 @@
         }
       }
     },
-    "AI Studio’s Docker Engine isn’t set up yet.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Docker Engine AI Studio ещё не настроен."
-          }
-        }
-      }
-    },
-    "AI Studio’s Docker Engine is stopped.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Docker Engine AI Studio остановлен."
-          }
-        }
-      }
-    },
     "Working…": {
       "localizations": {
         "ru": {
@@ -23338,26 +23308,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "без тега"
-          }
-        }
-      }
-    },
-    "No images.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Образов нет."
-          }
-        }
-      }
-    },
-    "No volumes.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Томов нет."
           }
         }
       }
@@ -41502,6 +41452,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "Язык, кого слышно (собеседники — это то, что играет Мак, для этого нужно разрешение «Запись экрана и системного звука»), глоссарий, хранение звука, предложения записать и подсказки во время звонка"
+          }
+        }
+      }
+    },
+    "The Engine Isn’t Set Up": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок не настроен"
+          }
+        }
+      }
+    },
+    "The Engine Is Stopped": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок остановлен"
+          }
+        }
+      }
+    },
+    "AI Studio’s own Docker Engine runs in a small Linux machine on this Mac. Set it up once, then start it when you need it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собственный Docker Engine AI Studio работает в небольшой Linux-машине на этом Маке. Настройте его один раз, потом запускайте, когда нужен."
+          }
+        }
+      }
+    },
+    "Start AI Studio’s Docker Engine to see its containers, images and volumes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустите Docker Engine AI Studio, чтобы увидеть его контейнеры, образы и тома."
+          }
+        }
+      }
+    },
+    "No Containers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет контейнеров"
+          }
+        }
+      }
+    },
+    "No Images": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет образов"
+          }
+        }
+      }
+    },
+    "No Volumes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет томов"
+          }
+        }
+      }
+    },
+    "Containers started with docker run or docker compose up show up here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь появятся контейнеры, запущенные через docker run или docker compose up."
+          }
+        }
+      }
+    },
+    "Images pulled or built on this engine show up here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь появятся образы, скачанные или собранные на этом движке."
+          }
+        }
+      }
+    },
+    "Volumes containers keep their data in show up here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь появятся тома, в которых контейнеры хранят данные."
           }
         }
       }
