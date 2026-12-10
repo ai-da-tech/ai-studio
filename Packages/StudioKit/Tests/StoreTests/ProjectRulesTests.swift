@@ -29,7 +29,7 @@ import Secrets
         let text = try #require(rules.briefing(key: "SHN-6476", title: "", id: id))
         #expect(text.contains("Work on the branch feat/SHN-6476"))
         #expect(text.contains("git switch feat/SHN-6476"))
-        #expect(text.contains("Commit messages start with: feat : SHN-6476"))
+        #expect(text.contains("Commit subjects: feat : SHN-6476 {summary}"))
         #expect(text.hasSuffix("Run go test ./... before committing."))
     }
 
@@ -85,5 +85,17 @@ import Secrets
         project.rules = ProjectRules(branch: "feat/{key}", commit: "feat : {key}")
         _ = try database.projects.add(project)
         #expect(try database.projects.all().first?.rules == project.rules)
+    }
+
+    @Test func theCommitSaysWhatWasDone() {
+        let rules = ProjectRules(branch: "{type}/{key}", commit: "{type}: {key} {summary}")
+        #expect(rules.commitSubject(key: "SHN-6476", title: "", id: id, type: "feat", summary: "профиль сотрудника") == "feat: SHN-6476 профиль сотрудника")
+        // A template without the place gets what was done after it.
+        let short = ProjectRules(commit: "{type}: {key}")
+        #expect(short.commitSubject(key: "SHN-6476", title: "", id: id, type: "fix", summary: "пустой профиль") == "fix: SHN-6476 пустой профиль")
+        // The agent is told to write it, whichever the template.
+        for rules in [rules, short] {
+            #expect(rules.briefing(key: "SHN-6476", title: "", id: id)?.contains("Commit subjects: {type}: SHN-6476 {summary} — {summary} being what the commit does") == true)
+        }
     }
 }

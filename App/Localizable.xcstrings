@@ -41576,16 +41576,6 @@
         }
       }
     },
-    "Every agent gets these with a task and keeps to them, whatever model answers; Commit & Pull Request names the branch the same way. {key} is the tracker’s key (SHN-6476), {type} the kind of change the agent picks by the rules below (feat, fix…), {slug} the title, {id} the task’s id.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Каждый агент получает их вместе с задачей и соблюдает, какая бы модель ни отвечала; Commit & Pull Request называет ветку так же. {key} — ключ в трекере (SHN-6476), {type} — тип изменения, который агент выбирает по правилам ниже (feat, fix…), {slug} — название, {id} — id задачи."
-          }
-        }
-      }
-    },
     "Import from File…": {
       "localizations": {
         "ru": {
@@ -41912,6 +41902,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Браузер — %@"
+          }
+        }
+      }
+    },
+    "Every agent gets these with a task and keeps to them, whatever model answers; Commit & Pull Request names the branch the same way. {key} is the tracker’s key (SHN-6476), {type} the kind of change the agent picks by the rules below (feat, fix…), {summary} what the commit does, {slug} the title, {id} the task’s id.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый агент получает их вместе с задачей и соблюдает, какая бы модель ни отвечала; Commit & Pull Request называет ветку так же. {key} — ключ в трекере (SHN-6476), {type} — тип изменения, который агент выбирает по правилам ниже (feat, fix…), {summary} — что сделано в коммите, {slug} — название, {id} — id задачи."
           }
         }
       }

@@ -27,7 +27,7 @@ struct ProjectRulesSection: View {
             }
             if !isCompact {
                 LabeledContent("Commit message") {
-                    TextField("Commit message", text: $draft.rules.commit, prompt: Text(verbatim: "{type}: {key}"))
+                    TextField("Commit message", text: $draft.rules.commit, prompt: Text(verbatim: "{type}: {key} {summary}"))
                         .labelsHidden()
                         .multilineTextAlignment(.trailing)
                         .font(.body.monospaced())
@@ -37,7 +37,7 @@ struct ProjectRulesSection: View {
             Text("Rules")
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Every agent gets these with a task and keeps to them, whatever model answers; Commit & Pull Request names the branch the same way. {key} is the tracker’s key (SHN-6476), {type} the kind of change the agent picks by the rules below (feat, fix…), {slug} the title, {id} the task’s id.")
+                Text("Every agent gets these with a task and keeps to them, whatever model answers; Commit & Pull Request names the branch the same way. {key} is the tracker’s key (SHN-6476), {type} the kind of change the agent picks by the rules below (feat, fix…), {summary} what the commit does, {slug} the title, {id} the task’s id.")
                 if let example {
                     Text("A task from SHN-6476 goes on \(example).")
                         .foregroundStyle(.secondary)

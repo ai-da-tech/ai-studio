@@ -290,8 +290,8 @@ struct PublishSheet: View {
                 branch = rules.branch(key: key, title: task.title, id: task.id, type: "feat") ?? GitPublish.branchName(taskID: task.id, title: task.title)
             }
             let type = branch.split(separator: "/").first.map(String.init).flatMap { rules.branch.hasPrefix("{type}") ? $0 : nil } ?? "feat"
-            let subject = rules.commitSubject(key: key, title: task.title, id: task.id, type: type)
-            message = GitPublish.commitMessage(title: subject.map { "\($0) \(task.title)" } ?? task.title, summary: String(task.details.prefix(600)))
+            let subject = rules.commitSubject(key: key, title: task.title, id: task.id, type: type, summary: task.title)
+            message = GitPublish.commitMessage(title: subject ?? task.title, summary: String(task.details.prefix(600)))
             title = task.title
             bodyText = workspace.pullRequestBody(for: task, repository: state.gitHubRepository)
         } catch {

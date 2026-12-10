@@ -13,7 +13,7 @@ import Foundation
 public struct ProjectRules: Hashable, Sendable, Codable {
     /// The branch template, such as `feat/{key}`; empty leaves branches to the agent and Commit & Pull Request.
     public var branch: String
-    /// The commit message's subject template, such as `{type}: {key}`; empty lets the agent write one.
+    /// The commit message's subject template, such as `{type}: {key} {summary}`; empty lets the agent write one.
     public var commit: String
     /// Anything else, in Markdown.
     public var notes: String
@@ -55,9 +55,16 @@ public struct ProjectRules: Hashable, Sendable, Codable {
         Self.fill(branch, key: key, title: title, id: id, type: type).map(Self.cleanBranch)
     }
 
-    /// The task's commit subject by the template; nil lets the agent write one.
+    /// The task's commit subject by the template, `{summary}` — what the commit does — left for the agent; nil
+    /// lets the agent write one.
     public func commitSubject(key: String?, title: String, id: UUID, type: String? = nil) -> String? {
         Self.fill(commit, key: key, title: title, id: id, type: type)
+    }
+
+    /// The whole subject, `summary` in place of `{summary}` or after the template's start when it has none.
+    public func commitSubject(key: String?, title: String, id: UUID, type: String? = nil, summary: String) -> String? {
+        guard let subject = commitSubject(key: key, title: title, id: id, type: type) else { return nil }
+        return subject.contains("{summary}") ? subject.replacingOccurrences(of: "{summary}", with: summary) : subject + " " + summary
     }
 
     /// Whether `name` is the task's branch by the template, whatever kind of change the agent picked for `{type}`.
@@ -81,7 +88,8 @@ public struct ProjectRules: Hashable, Sendable, Codable {
             lines.append("- Work on the branch \(branch). In each repository you change, before your first edit there: if it is already on \(branch), stay; if the branch exists, switch to it (`git switch \(branch)`); otherwise create it from the repository's default branch brought up to date (`git switch -c \(branch) origin/<default>` after `git fetch`). Leave repositories you don't change on their branch. If a repository has uncommitted changes that aren't yours, stop and ask instead of switching.")
         }
         if let subject = commitSubject(key: key, title: title, id: id) {
-            lines.append("- Commit messages start with: \(subject)")
+            let written = subject.contains("{summary}") ? subject : subject + " {summary}"
+            lines.append("- Commit subjects: \(written) — {summary} being what the commit does, in a few words in the language the rules are written in.")
         }
         let notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         if !notes.isEmpty { lines.append("\n" + notes) }
@@ -170,7 +178,7 @@ public struct ProjectRulesTemplate: Identifiable, Hashable, Sendable {
     /// AI Studio's own: a branch by the kind of change and the tracker's key, as teams with Jira usually name them,
     /// and one by the title.
     public static let builtIn: [ProjectRulesTemplate] = [
-        ProjectRulesTemplate(name: "Branch by the change and the tracker's key", rules: ProjectRules(branch: "{type}/{key}", commit: "{type}: {key}", notes: conventionalTypes)),
+        ProjectRulesTemplate(name: "Branch by the change and the tracker's key", rules: ProjectRules(branch: "{type}/{key}", commit: "{type}: {key} {summary}", notes: conventionalTypes)),
         ProjectRulesTemplate(name: "Branch by the title", rules: ProjectRules(branch: "ai/{id}-{slug}")),
     ]
 
