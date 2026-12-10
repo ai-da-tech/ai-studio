@@ -41375,6 +41375,36 @@
           }
         }
       }
+    },
+    "%@: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@"
+          }
+        }
+      }
+    },
+    "The board and the tasks’ chats (⇧⌘B)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доска и чаты задач (⇧⌘B)"
+          }
+        }
+      }
+    },
+    "Files, the editor, running and debugging": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы, редактор, запуск и отладка"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
