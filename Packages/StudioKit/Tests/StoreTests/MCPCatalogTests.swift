@@ -11,9 +11,10 @@ private func preset(_ id: String) throws -> MCPPreset {
     #expect(Set(MCPCatalog.presets.map(\.id)).count == MCPCatalog.presets.count)
 }
 
-@Test func figmaTalksToTheDesktopAppOverHTTP() throws {
-    let server = try preset("figma").server(named: "figma", values: [:])
-    #expect(server.transport == .http(url: "http://127.0.0.1:3845/mcp", headers: [:]))
+@Test func figmaIsFigmasRemoteServerOrTheDesktopApps() throws {
+    let figma = try preset("figma")
+    #expect(try figma.server(named: "figma", values: [:]).transport == .http(url: "https://mcp.figma.com/mcp", headers: [:]))
+    #expect(try figma.server(named: "figma", values: ["url": "http://127.0.0.1:3845/mcp"]).transport == .http(url: "http://127.0.0.1:3845/mcp", headers: [:]))
 }
 
 @Test func kubernetesRunsK8sMCPReadOnlyUnlessAllowed() throws {
