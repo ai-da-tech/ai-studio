@@ -93,7 +93,7 @@ struct DatabaseOverviewPage: View {
                             Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(StudioColor.failure)
                         }
                         let figures = keyFigures(overview.metrics)
-                        if !figures.isEmpty { keyStrip(figures) }
+                        if !figures.isEmpty { OverviewStrip(figures: figures) }
                         let alerts = overview.metrics.filter { ($0.tone == .warning || $0.tone == .bad) && !figures.map(\.id).contains($0.id) }
                         if !alerts.isEmpty { alertChips(alerts) }
                         if let operations = overview.operations { self.operations(operations) }
@@ -243,21 +243,10 @@ struct DatabaseOverviewPage: View {
 
     // MARK: Key figures
 
-    /// One of the four numbers at the top, with its line over the time the page has been open.
-    struct KeyFigure: Identifiable {
-        let id: String
-        let title: String
-        let value: String
-        let detail: String
-        let tone: DatabaseOverview.Metric.Tone
-        let fill: Double?
-        let points: [Double]
-    }
-
     /// How many connections, how busy, what waits, how the cache does — whichever of these the engine reports, then
     /// its first other numbers, four at most.
-    private func keyFigures(_ metrics: [DatabaseOverview.Metric]) -> [KeyFigure] {
-        var figures: [KeyFigure] = []
+    private func keyFigures(_ metrics: [DatabaseOverview.Metric]) -> [OverviewFigure] {
+        var figures: [OverviewFigure] = []
         func add(_ metric: DatabaseOverview.Metric?) {
             guard let metric, figures.count < 4, !figures.contains(where: { $0.id == metric.id }) else { return }
             figures.append(figure(metric))
@@ -268,11 +257,11 @@ struct DatabaseOverviewPage: View {
             let rates = operations.map { ($0, state.rate($0)) }
             let total = rates.compactMap(\.1).reduce(0, +)
             let busiest = rates.max { ($0.1 ?? 0) < ($1.1 ?? 0) }
-            figures.append(KeyFigure(
+            figures.append(OverviewFigure(
                 id: DatabaseOverviewState.operationsKey, title: String(localized: "Operations per second"),
                 value: rates.contains { $0.1 != nil } ? total.formatted(.number.precision(.fractionLength(total < 10 ? 1 : 0))) : "—",
                 detail: busiest.flatMap { metric, rate in rate.map { _ in shown(metric.title) } }.map { String(localized: "most: \($0)") } ?? "",
-                tone: .normal, fill: nil, points: (state.history[DatabaseOverviewState.operationsKey] ?? []).map(\.value)))
+                points: (state.history[DatabaseOverviewState.operationsKey] ?? []).map(\.value)))
         }
         add(metrics.first { $0.id == "queue" } ?? metrics.first { $0.id == "conn.blocked" })
         add(metrics.first { $0.id == "cachehit" } ?? metrics.first { $0.group == "mem" })
@@ -280,54 +269,13 @@ struct DatabaseOverviewPage: View {
         return figures
     }
 
-    private func figure(_ metric: DatabaseOverview.Metric) -> KeyFigure {
+    private func figure(_ metric: DatabaseOverview.Metric) -> OverviewFigure {
         let rate = state.rate(metric)
         let value = metric.counter != nil ? rate.map { rateText($0, of: metric) } ?? "—" : metric.value
         let detail = metric.counter != nil ? String(localized: "\(metric.value) since start") : metric.detail ?? ""
-        return KeyFigure(id: metric.id, title: shown(metric.title), value: value, detail: detail, tone: metric.tone,
-                         fill: metric.fill, points: (state.history[metric.id] ?? []).map(\.value))
-    }
-
-    private func keyStrip(_ figures: [KeyFigure]) -> some View {
-        HStack(spacing: 0) {
-            ForEach(Array(figures.enumerated()), id: \.element.id) { index, figure in
-                if index > 0 { Rectangle().fill(StudioColor.hairline).frame(width: 1) }
-                keyTile(figure)
-            }
-        }
-        .frame(height: 104)
-        .background(StudioColor.pane, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(StudioColor.hairline))
-    }
-
-    private func keyTile(_ figure: KeyFigure) -> some View {
-        let tint = figure.tone == .warning || figure.tone == .bad ? color(figure.tone) : StudioColor.accent
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: figure.title).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
-            Text(verbatim: figure.value)
-                .font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(figure.tone == .normal || figure.tone == .good ? Color.primary : color(figure.tone))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(verbatim: figure.detail.isEmpty ? " " : figure.detail)
-                .font(.caption2).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
-            Spacer(minLength: 4)
-            if let fill = figure.fill, figure.points.count < 2 {
-                GeometryReader { geometry in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(StudioColor.track)
-                        Capsule().fill(tint).frame(width: max(3, geometry.size.width * min(1, fill)))
-                    }
-                }
-                .frame(height: 3)
-            } else {
-                Sparkline(values: figure.points, tint: tint).frame(height: 22)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .help(Text(verbatim: [figure.title, figure.value, figure.detail].filter { !$0.isEmpty }.joined(separator: " · ")))
+        return OverviewFigure(id: metric.id, title: shown(metric.title), value: value, detail: detail,
+                              alarm: metric.tone == .warning || metric.tone == .bad ? color(metric.tone) : nil,
+                              fill: metric.fill, points: (state.history[metric.id] ?? []).map(\.value))
     }
 
     /// What wants attention besides the four: one chip each, in its tone.

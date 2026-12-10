@@ -74,42 +74,41 @@ final class KubeOverviewState {
     }
 }
 
-/// The Overview page of a cluster as a grouped form: nodes and pods, CPU and memory against what the nodes give,
-/// usage over time, the health of each kind of workload, recent warnings.
+/// The Overview page of a cluster: nodes, pods, CPU and memory on one strip with their lines over time, then the
+/// health of each kind of workload, recent warnings, and requests and limits folded.
 struct KubeOverviewPage: View {
     @Bindable var cluster: KubeCluster
     let open: (KubeLink) -> Void
 
     private var state: KubeOverviewState { cluster.overview }
+    @AppStorage("KubeOverviewShowsCapacity") private var showsCapacity = false
     private var overview: KubeOverview { state.overview }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            // Nodes, pods, CPU and memory lead, as a database's Overview does; the form under them scrolls.
+            OverviewStrip(figures: figures)
+                .padding(.horizontal, 20)
+                .padding(.top, 14)
             Form {
                 if let error = state.error {
                     Section { SQLProblem(text: error) }
                 }
-                Section("Cluster") {
-                    LabeledContent("Nodes") {
-                        if let nodes = overview.nodes {
-                            Text("\(nodes.ready) of \(nodes.total) ready")
-                                .foregroundStyle(nodes.ready < nodes.total ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                        } else { waiting }
-                    }
-                    LabeledContent("Pods") {
-                        if let pods = overview.pods {
-                            meter(text: String(localized: "\(pods.running) of \(pods.allocatable)"), value: Double(pods.running), of: Double(pods.allocatable))
-                        } else { waiting }
-                    }
-                }
-                resource("CPU", overview.cpu, format: KubeUsage.cores, keyPath: \.cpu, color: StudioColor.accent)
-                resource("Memory", overview.memory, format: KubeUsage.binary, keyPath: \.memory, color: StudioColor.waiting)
                 Section("Workloads") {
                     ForEach(KubeOverview.workloadKinds) { workload($0) }
                 }
                 warnings
+                Section(isExpanded: $showsCapacity) {
+                    resource("CPU", overview.cpu, format: KubeUsage.cores)
+                    resource("Memory", overview.memory, format: KubeUsage.binary)
+                    if !cluster.namespace.isEmpty {
+                        Text("Usage, requests and limits of the pods in \(cluster.namespace).").font(.caption).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Requests and Limits")
+                }
             }
             .formStyle(.grouped)
         }
@@ -169,41 +168,52 @@ struct KubeOverviewPage: View {
         }
     }
 
-    /// CPU or memory: usage, requests and limits against what the nodes can give, then its chart since the page opened.
-    private func resource(_ title: LocalizedStringKey, _ resource: KubeOverview.Resource, format: @escaping (Double) -> String,
-                          keyPath: KeyPath<KubeOverviewState.Point, Double>, color: Color) -> some View {
-        Section {
-            if resource.allocatable > 0 {
-                LabeledContent("Usage") {
-                    if let usage = resource.usage {
-                        meter(text: format(usage), value: usage, of: resource.allocatable)
-                    } else {
-                        Text(overview.metricsAvailable == false ? "No metrics server" : "…").foregroundStyle(.secondary)
-                    }
-                }
-                LabeledContent("Requests") {
-                    if let requests = resource.requests { meter(text: format(requests), value: requests, of: resource.allocatable) } else { waiting }
-                }
-                LabeledContent("Limits") {
-                    if let limits = resource.limits { meter(text: format(limits), value: limits, of: resource.allocatable) } else { waiting }
-                }
-                LabeledContent("Allocatable") { Text(verbatim: format(resource.allocatable)).monospacedDigit() }
-                LabeledContent("Capacity") { Text(verbatim: format(resource.capacity)).monospacedDigit() }
-                if !state.history.isEmpty {
-                    TrendChart(title: "Usage over time",
-                               series: [.init(name: String(localized: "Usage"), color: color,
-                                              points: state.history.map { TrendChart.Point(time: $0.time, value: $0[keyPath: keyPath]) })],
-                               format: format, height: 130, boxed: false)
-                }
-            } else {
-                HStack { Spacer(); waiting; Spacer() }
-            }
-        } header: {
-            Text(title)
-        } footer: {
-            if !cluster.namespace.isEmpty {
-                Text("Usage, requests and limits of the pods in \(cluster.namespace).").font(.caption).foregroundStyle(.secondary)
-            }
+    /// The four numbers on top: nodes ready, pods running of what the nodes allow, CPU and memory used of what they
+    /// give — orange from 75%, red from 90%.
+    private var figures: [OverviewFigure] {
+        func alarm(_ share: Double?) -> Color? {
+            guard let share else { return nil }
+            return share >= 0.9 ? StudioColor.failure : share >= 0.75 ? .orange : nil
+        }
+        func used(_ id: String, _ title: String, _ resource: KubeOverview.Resource, _ format: (Double) -> String, _ points: [Double]) -> OverviewFigure {
+            let share = resource.usage.flatMap { resource.allocatable > 0 ? $0 / resource.allocatable : nil }
+            return OverviewFigure(
+                id: id, title: title,
+                value: resource.usage.map(format) ?? (overview.metricsAvailable == false ? String(localized: "No metrics") : "—"),
+                detail: resource.allocatable > 0 ? String(localized: "of \(format(resource.allocatable))") : "",
+                alarm: alarm(share), fill: share, points: points)
+        }
+        let nodes = overview.nodes
+        let pods = overview.pods
+        return [
+            OverviewFigure(id: "nodes", title: String(localized: "Nodes ready"),
+                           value: nodes.map { "\($0.ready)" } ?? "—",
+                           detail: nodes.map { String(localized: "of \($0.total)") } ?? "",
+                           alarm: nodes.map { $0.ready < $0.total ? .orange : nil } ?? nil),
+            OverviewFigure(id: "pods", title: String(localized: "Pods running"),
+                           value: pods.map { "\($0.running)" } ?? "—",
+                           detail: pods.map { String(localized: "of \($0.allocatable)") } ?? "",
+                           alarm: alarm(pods.flatMap { $0.allocatable > 0 ? Double($0.running) / Double($0.allocatable) : nil }),
+                           fill: pods.flatMap { $0.allocatable > 0 ? Double($0.running) / Double($0.allocatable) : nil }),
+            used("cpu", String(localized: "CPU"), overview.cpu, KubeUsage.cores, state.history.map(\.cpu)),
+            used("memory", String(localized: "Memory"), overview.memory, KubeUsage.binary, state.history.map(\.memory)),
+        ]
+    }
+
+    /// CPU or memory: requests and limits against what the nodes can give, and what they give.
+    @ViewBuilder private func resource(_ title: LocalizedStringKey, _ resource: KubeOverview.Resource, format: @escaping (Double) -> String) -> some View {
+        if resource.allocatable > 0 {
+            LabeledContent {
+                if let requests = resource.requests { meter(text: format(requests), value: requests, of: resource.allocatable) } else { waiting }
+            } label: { Text("\(Text(title)) requests") }
+            LabeledContent {
+                if let limits = resource.limits { meter(text: format(limits), value: limits, of: resource.allocatable) } else { waiting }
+            } label: { Text("\(Text(title)) limits") }
+            LabeledContent {
+                Text(verbatim: "\(format(resource.allocatable)) · \(format(resource.capacity))").monospacedDigit().foregroundStyle(.secondary)
+            } label: { Text("\(Text(title)) allocatable · capacity") }
+        } else {
+            HStack { Spacer(); waiting; Spacer() }
         }
     }
 

@@ -200,3 +200,64 @@ struct Sparkline: View {
         }
     }
 }
+
+/// One of the few numbers an Overview leads with: what it is, its value, a line under it, and its line over the time
+/// the page has been open (or a bar, where a share is all there is).
+struct OverviewFigure: Identifiable {
+    let id: String
+    let title: String
+    let value: String
+    var detail: String = ""
+    /// Orange or red when it wants attention; nil while all is well.
+    var alarm: Color?
+    var fill: Double?
+    var points: [Double] = []
+}
+
+/// An Overview's leading numbers on one card, side by side: the value large, the line in the app's tint — or in
+/// the alarm's colour when something is wrong.
+struct OverviewStrip: View {
+    let figures: [OverviewFigure]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(figures.enumerated()), id: \.element.id) { index, figure in
+                if index > 0 { Rectangle().fill(StudioColor.hairline).frame(width: 1) }
+                tile(figure)
+            }
+        }
+        .frame(height: 104)
+        .background(StudioColor.pane, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(StudioColor.hairline))
+    }
+
+    private func tile(_ figure: OverviewFigure) -> some View {
+        let tint = figure.alarm ?? StudioColor.accent
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: figure.title).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+            Text(verbatim: figure.value)
+                .font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundStyle(figure.alarm ?? .primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(verbatim: figure.detail.isEmpty ? " " : figure.detail)
+                .font(.caption2).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 4)
+            if let fill = figure.fill, figure.points.count < 2 {
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(StudioColor.track)
+                        Capsule().fill(tint).frame(width: max(3, geometry.size.width * min(1, fill)))
+                    }
+                }
+                .frame(height: 3)
+            } else {
+                Sparkline(values: figure.points, tint: tint).frame(height: 22)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .help(Text(verbatim: [figure.title, figure.value, figure.detail].filter { !$0.isEmpty }.joined(separator: " · ")))
+    }
+}

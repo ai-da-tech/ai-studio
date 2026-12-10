@@ -23082,16 +23082,6 @@
         }
       }
     },
-    "%lld of %lld ready": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "готово %lld из %lld"
-          }
-        }
-      }
-    },
     "Usage, requests and limits of the pods in %@.": {
       "localizations": {
         "ru": {
@@ -25878,16 +25868,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Операций в секунду"
-          }
-        }
-      }
-    },
-    "Usage over time": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Использование во времени"
           }
         }
       }
@@ -41402,6 +41382,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "работает %@"
+          }
+        }
+      }
+    },
+    "Nodes ready": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Узлы готовы"
+          }
+        }
+      }
+    },
+    "Pods running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поды работают"
+          }
+        }
+      }
+    },
+    "No metrics": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет метрик"
+          }
+        }
+      }
+    },
+    "of %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "из %@"
+          }
+        }
+      }
+    },
+    "Requests and Limits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запросы и лимиты"
+          }
+        }
+      }
+    },
+    "%@ requests": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: запросы"
+          }
+        }
+      }
+    },
+    "%@ limits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: лимиты"
+          }
+        }
+      }
+    },
+    "%@ allocatable · capacity": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: доступно · ёмкость"
           }
         }
       }
