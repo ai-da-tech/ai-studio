@@ -139,3 +139,16 @@ import Testing
     #expect(result.cancelled == 1 && result.closed == 1)
     #expect(try database.tasks.tasks(in: project.id).map(\.title) == ["u"])
 }
+
+@Test func presetsPutStrongModelsWhereThinkingPays() {
+    let claude = ["low", "medium", "high", "xhigh", "max"]
+    #expect(AgentPreset.economy.engine(for: "review", provider: "claudeSubscription", model: "default", efforts: claude)
+            == AgentEngine(provider: "claudeSubscription", model: "haiku", effort: "low"))
+    #expect(AgentPreset.balanced.engine(for: "dev", provider: "anthropic", model: "x", efforts: claude)
+            == AgentEngine(provider: "anthropic", model: "claude-opus-5-5", effort: "medium"))
+    // An unknown line keeps its model; the effort goes to the nearest the provider takes.
+    #expect(AgentPreset.quality.engine(for: "dev", provider: "deepSeek", model: "deepseek-chat", efforts: ["none", "low", "high", "max"])
+            == AgentEngine(provider: "deepSeek", model: "deepseek-chat", effort: "high"))
+    #expect(AgentPreset.economy.engine(for: "review", provider: "onDevice", model: "m", efforts: []).effort.isEmpty)
+    #expect(AgentPreset.economy.engine(for: "dev", provider: "grok", model: "g", efforts: ["low", "high"]).effort == "low")
+}

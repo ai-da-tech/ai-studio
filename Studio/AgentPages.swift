@@ -204,7 +204,11 @@ struct AgentsPage: View {
 
     @ViewBuilder private var builtInSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            AgentsHeading(title: "Built-in", detail: "AI Studio’s own agents, in every project and chat. One without a model of its own uses the one chosen in Settings → Providers; a cheap model is enough for @review.")
+            HStack(alignment: .top) {
+                AgentsHeading(title: "Built-in", detail: "AI Studio’s own agents, in every project and chat. One without a model of its own uses the one chosen in Settings → Providers; a cheap model is enough for @review.")
+                Spacer(minLength: 16)
+                PresetMenu(projects: projects, workspaces: workspaces)
+            }
             if builtIn.isEmpty {
                 note("No built-in agent matches.")
             }
@@ -237,6 +241,93 @@ struct AgentsPage: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Sets every built-in agent's engine in one click — Quality, Balanced, Economy — for every project or for one, with
+/// a check by the preset in use and the way back to Settings.
+private struct PresetMenu: View {
+    let projects: ProjectList
+    let workspaces: TaskWorkspaces
+
+    /// What each agent would run on under the preset, from where it runs now.
+    private func engines(_ preset: AgentPreset, in project: Project?) -> [String: AgentEngine] {
+        Dictionary(uniqueKeysWithValues: AgentProfile.builtIn.map { agent in
+            let now = project.map { workspaces.workspace(for: $0).policy(for: agent) } ?? AgentPolicy.standard(agent)
+            return (agent.id, preset.engine(for: agent.id, provider: now.provider.rawValue, model: now.model, efforts: now.provider.efforts))
+        })
+    }
+
+    private func current(in project: Project?) -> [String: AgentEngine] {
+        if let project { return project.engines }
+        return Dictionary(uniqueKeysWithValues: AgentProfile.builtIn.map { ($0.id, ProviderSettings.agentEngine($0.id)) })
+    }
+
+    private func isInUse(_ preset: AgentPreset, in project: Project?) -> Bool {
+        let wanted = engines(preset, in: project)
+        let now = current(in: project)
+        return AgentProfile.builtIn.allSatisfy { now[$0.id] == wanted[$0.id] }
+    }
+
+    private func apply(_ preset: AgentPreset?, in project: Project?) {
+        let chosen = preset.map { engines($0, in: project) } ?? [:]
+        if let project {
+            workspaces.workspace(for: project).setEngines(chosen)
+            return
+        }
+        let defaults = UserDefaults.standard
+        for agent in AgentProfile.builtIn {
+            let engine = chosen[agent.id] ?? AgentEngine()
+            defaults.set(engine.provider, forKey: ProviderSettings.agentProviderKey(agent.id))
+            defaults.set(engine.model, forKey: ProviderSettings.agentModelKey(agent.id))
+            defaults.set(engine.effort, forKey: ProviderSettings.agentEffortKey(agent.id))
+        }
+    }
+
+    @ViewBuilder private func items(in project: Project?) -> some View {
+        ForEach(AgentPreset.allCases) { preset in
+            Toggle(isOn: Binding(get: { isInUse(preset, in: project) }, set: { if $0 { apply(preset, in: project) } })) {
+                Text(preset.title)
+                Text(preset.summary)
+            }
+        }
+        Divider()
+        Button(project == nil ? "Back to Settings for All" : "Back to the Agents’ Own") { apply(nil, in: project) }
+    }
+
+    var body: some View {
+        Menu {
+            Section("Everywhere") { items(in: nil) }
+            if !projects.projects.isEmpty {
+                Section("Only in a Project") {
+                    ForEach(projects.projects) { project in
+                        Menu(project.name) { items(in: project) }
+                    }
+                }
+            }
+        } label: {
+            Label("Preset", systemImage: "slider.horizontal.below.square.and.square.filled")
+        }
+        .fixedSize()
+        .help("Set every built-in agent’s model and effort at once: strong where thinking pays, cheap for routine")
+    }
+}
+
+extension AgentPreset {
+    var title: LocalizedStringKey {
+        switch self {
+        case .quality: "Quality"
+        case .balanced: "Balanced"
+        case .economy: "Economy"
+        }
+    }
+
+    var summary: LocalizedStringKey {
+        switch self {
+        case .quality: "The strongest model and a high effort for every agent"
+        case .balanced: "Strong for code, plans and leading; cheap for reviews and small jobs"
+        case .economy: "Cheap models and low efforts; a strong model only for @architect"
         }
     }
 }

@@ -56,6 +56,13 @@ extension TaskWorkspace {
         return rules
     }
 
+    /// Sets the project's engines for several built-in agents at once, as a preset does; an empty map clears them all.
+    func setEngines(_ engines: [String: AgentEngine]) {
+        var changed = project
+        changed.engines = engines.filter { !$0.value.isEmpty }
+        if saveProject?(changed) ?? true { project = changed }
+    }
+
     /// Sets the project's engine for a built-in agent; nil goes back to the agent's own.
     func setEngine(_ engine: AgentEngine?, for agentID: String) {
         var changed = project

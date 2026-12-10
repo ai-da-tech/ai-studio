@@ -40991,6 +40991,116 @@
           }
         }
       }
+    },
+    "Quality": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Качество"
+          }
+        }
+      }
+    },
+    "Balanced": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Баланс"
+          }
+        }
+      }
+    },
+    "Economy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экономия"
+          }
+        }
+      }
+    },
+    "The strongest model and a high effort for every agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самая сильная модель и высокий effort у всех агентов"
+          }
+        }
+      }
+    },
+    "Strong for code, plans and leading; cheap for reviews and small jobs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сильная модель для кода, планов и руководства; дешёвая для ревью и мелочей"
+          }
+        }
+      }
+    },
+    "Cheap models and low efforts; a strong model only for @architect": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дешёвые модели и низкий effort; сильная — только у @architect"
+          }
+        }
+      }
+    },
+    "Back to Settings for All": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всем — как в Настройках"
+          }
+        }
+      }
+    },
+    "Back to the Agents’ Own": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть собственные настройки агентов"
+          }
+        }
+      }
+    },
+    "Only in a Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только в проекте"
+          }
+        }
+      }
+    },
+    "Preset": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Состав"
+          }
+        }
+      }
+    },
+    "Set every built-in agent’s model and effort at once: strong where thinking pays, cheap for routine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задать модель и effort всем встроенным агентам сразу: сильные там, где важно думать, дешёвые для рутины"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
