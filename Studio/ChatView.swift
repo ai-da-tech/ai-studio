@@ -915,6 +915,8 @@ private struct AgentAndModelMenu: View {
     private var shownModel: String {
         guard isExternal else {
             let policy = session.policy(session.agent)
+            // Apple's model on this Mac is the only one there and takes no effort: its name says it all.
+            if policy.provider == .onDevice { return policy.provider.title }
             // A subscription's "default" is its program's own choice: said so, with which program.
             var model = policy.model
             if model == SubscriptionBackend.defaultModel, let program = policy.provider.subscription {

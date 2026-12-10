@@ -712,8 +712,21 @@ struct EngineRows: View {
 
     private var kind: ProviderKind? { ProviderKind(rawValue: provider) }
 
+    /// Another provider starts from its own model and effort: one named for the last would be asked of the wrong
+    /// provider (OpenAI asked for `claude-opus-5-5`).
+    private var providerChoice: Binding<String> {
+        Binding {
+            provider
+        } set: { chosen in
+            guard chosen != provider else { return }
+            provider = chosen
+            model = ""
+            effort = ""
+        }
+    }
+
     var body: some View {
-        Picker("Provider", selection: $provider) {
+        Picker("Provider", selection: providerChoice) {
             if let inherited {
                 Text(verbatim: inherited).tag("")
             } else {
