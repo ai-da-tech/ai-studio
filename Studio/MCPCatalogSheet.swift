@@ -55,7 +55,9 @@ struct MCPCatalogSheet: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         }
-                        TextField("Name", text: $name, prompt: Text(verbatim: chosen.id))
+                        labeled("Name") {
+                            TextField("Name", text: $name, prompt: Text(verbatim: freeName))
+                        }
                         if chosen.id == "atlassian" {
                             MCPProgramStatus(setup: .atlassian, purpose: "agents get its Jira and Confluence tools")
                         }
@@ -145,17 +147,43 @@ struct MCPCatalogSheet: View {
         let binding = Binding(get: { values[field.id] ?? field.defaultValue }, set: { values[field.id] = $0 })
         switch field.kind {
         case .text:
-            TextField(field.label, text: binding, prompt: Text(verbatim: field.placeholder))
+            labeled(field.label) { TextField(field.label, text: binding, prompt: Text(verbatim: field.placeholder)) }
         case .secret:
-            SecureField(field.label, text: binding, prompt: Text(verbatim: field.placeholder))
+            labeled(field.label) { SecureField(field.label, text: binding, prompt: Text(verbatim: field.placeholder)) }
         case .toggle:
             Toggle(field.label, isOn: Binding(get: { binding.wrappedValue == "true" }, set: { binding.wrappedValue = $0 ? "true" : "false" }))
         }
     }
 
+    /// The label over a field as wide as the form: a hint right-aligned beside its label read as a value filled in.
+    private func labeled<Field: View>(_ label: String, @ViewBuilder field: () -> Field) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(verbatim: label)
+            field()
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+        }
+    }
+
+    private func labeled<Field: View>(_ label: LocalizedStringKey, @ViewBuilder field: () -> Field) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label)
+            field()
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+        }
+    }
+
+    /// The preset's name, or the first free one after it — mongodb-2 beside a mongodb — so a second database of
+    /// a kind is added without thinking of a name.
+    private var freeName: String {
+        guard takenNames.contains(chosen.id) else { return chosen.id }
+        return (2...).lazy.map { "\(chosen.id)-\($0)" }.first { !takenNames.contains($0) }!
+    }
+
     private var serverName: String {
         let typed = name.trimmingCharacters(in: .whitespaces)
-        return typed.isEmpty ? chosen.id : typed
+        return typed.isEmpty ? freeName : typed
     }
 
     private var problem: LocalizedStringKey? {
