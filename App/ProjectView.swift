@@ -911,13 +911,13 @@ struct ProjectView: View {
         // The other layouts show the tasks and the code together: only what stands in their place.
         if layout == .modes {
             #if !EDITOR_ONLY
-            items.append(.init(mode: .agents, symbol: "checklist", title: "Tasks", detail: "The board and the tasks’ chats (⇧⌘B)", color: .blue))
+            items.append(.init(mode: .agents, symbol: "checklist", title: "Tasks", detail: "The board and the tasks’ chats (⇧⌘B)"))
             #endif
-            items.append(.init(mode: .editor, symbol: "chevron.left.forwardslash.chevron.right", title: "Code", detail: "Files, the editor, running and debugging", color: .purple))
+            items.append(.init(mode: .editor, symbol: "chevron.left.forwardslash.chevron.right", title: "Code", detail: "Files, the editor, running and debugging"))
         }
-        if hasGit { items.append(.init(mode: .git, symbol: "arrow.triangle.branch", title: "Git", detail: "History, branches, commit and push", color: .orange)) }
-        if hasDatabases { items.append(.init(mode: .databases, symbol: "cylinder.split.1x2", title: "Databases", detail: "As the project’s MCP servers reach them", color: .green)) }
-        if hasKubernetes { items.append(.init(mode: .kubernetes, symbol: "helm", title: "Kubernetes", detail: "The project’s clusters", color: .cyan)) }
+        if hasGit { items.append(.init(mode: .git, symbol: "arrow.triangle.branch", title: "Git", detail: "History, branches, commit and push")) }
+        if hasDatabases { items.append(.init(mode: .databases, symbol: "cylinder.split.1x2", title: "Databases", detail: "As the project’s MCP servers reach them")) }
+        if hasKubernetes { items.append(.init(mode: .kubernetes, symbol: "helm", title: "Kubernetes", detail: "The project’s clusters")) }
         return items
     }
 
@@ -1694,7 +1694,6 @@ private struct ProjectDock: View {
         let symbol: String
         let title: LocalizedStringKey
         let detail: LocalizedStringKey
-        let color: Color
     }
 
     let items: [Item]
@@ -1714,7 +1713,7 @@ private struct ProjectDock: View {
     }
 }
 
-/// One view at the project's bottom: its glyph in its own colour; the shown one a pill with its name.
+/// One view at the project's bottom, in the app's colours: grey, the shown one tinted in a pill with its name.
 private struct DockButton: View {
     let item: ProjectDock.Item
     let isChosen: Bool
@@ -1727,7 +1726,7 @@ private struct DockButton: View {
                 Image(systemName: item.symbol)
                     .font(.system(size: 12, weight: .semibold))
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(item.color.opacity(isChosen || hovered ? 1 : 0.6))
+                    .foregroundStyle(isChosen ? AnyShapeStyle(.tint) : hovered ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 if isChosen {
                     Text(item.title)
                         .font(.system(size: 12, weight: .semibold))
@@ -1741,8 +1740,7 @@ private struct DockButton: View {
             .frame(height: 24)
             .background {
                 if isChosen {
-                    Capsule().fill(item.color.opacity(0.18))
-                    Capsule().strokeBorder(item.color.opacity(0.35), lineWidth: 1)
+                    Capsule().fill(.quaternary)
                 } else if hovered {
                     Capsule().fill(Color.primary.opacity(0.07))
                 }
