@@ -42495,6 +42495,16 @@
           }
         }
       }
+    },
+    "What should be done, in a line": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что сделать — одной строкой"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

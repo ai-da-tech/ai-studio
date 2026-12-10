@@ -765,7 +765,14 @@ struct NewTaskSheet: View {
             SheetHeader(title: isEditing ? "Edit Task" : "New Task", subtitle: "What should be done; agents get it with everything done on it so far")
             Divider()
             Form {
-                TextField("Title", text: $title, prompt: Text("Cancel stops the whole process group"))
+                // The label over a field as wide as the sheet: a hint right-aligned beside it read as a title typed.
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Title")
+                    TextField("Title", text: $title, prompt: Text("What should be done, in a line"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .font(.title3)
+                }
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("Details")
@@ -774,7 +781,7 @@ struct NewTaskSheet: View {
                     }
                     TextEditor(text: $details)
                         .font(.body)
-                        .frame(minHeight: 200)
+                        .frame(minHeight: 200, idealHeight: 300)
                         .scrollContentBackground(.hidden)
                         .padding(4)
                         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
