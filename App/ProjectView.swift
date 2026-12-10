@@ -817,7 +817,7 @@ struct ProjectView: View {
         switch mode {
         #if !EDITOR_ONLY
         case .databases:
-            DatabasesPage(model: workspace.databases, mcp: workspace.mcp, editProject: edit)
+            DatabasesPage(model: workspace.databases, mcp: workspace.mcp, addServer: addServer, removeServer: removeServer(named:))
         case .kubernetes:
             KubernetesPage(model: workspace.kubernetes, mcp: workspace.mcp, editProject: edit, contextsChanged: allowKubeContexts)
                 // An ExternalSecret's keys open on the Vault page.
@@ -933,12 +933,52 @@ struct ProjectView: View {
         _ = projects.update(edited)
     }
 
+    /// A server added on a resource page, as Edit Project → MCP servers adds it; the workspace connects it at once.
+    private func addServer(_ server: MCPServerConfig) {
+        var edited = project
+        edited.mcpServers.append(server)
+        _ = projects.update(edited)
+    }
+
+    /// A server taken out of the project on a resource page; what it reaches is left alone.
+    private func removeServer(named name: String) {
+        var edited = project
+        edited.mcpServers.removeAll { $0.name == name }
+        _ = projects.update(edited)
+    }
+
     private func addSource(_ kind: TaskSourceConfig.Kind) {
         var edited = project
         edited.taskSources.append(TaskSourceConfig(kind: kind))
         _ = projects.update(edited)
     }
     #endif
+
+    /// Adding a folder from the Files panel, where the project's files are on this Mac.
+    private var folderAdding: (() -> Void)? {
+        project.environment == .local ? { addFolder() } : nil
+    }
+
+    /// A folder added from the Files panel, as the project's settings add it: a folder of several repositories
+    /// adds each of them.
+    private func addFolder() {
+        guard let folder = projects.chooseFolder(prompt: String(localized: "Add")) else { return }
+        var edited = project
+        for repository in ProjectStore.repositories(in: folder)
+        where !edited.repositories.contains(where: { $0.source == repository.source }) {
+            edited.repositories.append(repository)
+        }
+        guard edited.repositories != project.repositories else { return }
+        _ = projects.update(edited)
+    }
+
+    /// A repository taken out of the project from the Files panel; its working copy stays.
+    private func removeRepository(_ root: URL) {
+        var edited = project
+        edited.repositories.removeAll { FileTree.key(URL(filePath: $0.path, directoryHint: .isDirectory)) == FileTree.key(root) }
+        guard edited.repositories != project.repositories else { return }
+        _ = projects.update(edited)
+    }
 
     /// The first Flutter app in the folders, three levels down at most (`apps/frontend`): a pubspec.yaml that
     /// depends on the Flutter SDK, beside a lib/main.dart.
@@ -1182,7 +1222,10 @@ struct ProjectView: View {
                              showInGit: { root in
                                  workspace.git.root = root
                                  showHistory()
-                             })
+                             },
+                             addFolder: folderAdding,
+                             editProject: edit,
+                             removeRoot: { removeRepository($0) })
                     // Files change outside the editor too — agents, terminals, git — so the colours are read again
                     // every 10 seconds while the tree shows and AI Studio is in front, and on coming back to it.
                     .task {
@@ -1214,6 +1257,13 @@ struct ProjectView: View {
                                 .controlSize(.small)
                         } else {
                             note("The project has no repositories yet.")
+                            HStack {
+                                if project.environment == .local {
+                                    Button("Add Folder…", action: addFolder)
+                                }
+                                Button("Add Git Repository…", action: edit)
+                            }
+                            .controlSize(.small)
                         }
                     }
                     .multilineTextAlignment(.center)

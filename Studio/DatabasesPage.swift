@@ -6,6 +6,7 @@ import MCPKit
 import Observation
 import RabbitMQ
 import S3
+import Store
 import StudioArt
 import SwiftUI
 import Terminals
@@ -476,7 +477,12 @@ final class ProjectDatabases {
 struct DatabasesPage: View {
     let model: ProjectDatabases
     let mcp: ProjectMCP
-    let editProject: () -> Void
+    /// Adds a server from the catalog to the project and saves it, as Edit Project → MCP servers does.
+    let addServer: (MCPServerConfig) -> Void
+    /// Takes the project's MCP server of that name out of it and saves it.
+    let removeServer: (String) -> Void
+    @State private var adding = false
+    @State private var removing: String?
 
     var body: some View {
         // A MongoDB the page reaches itself isn't listed again through its MCP server.
@@ -575,6 +581,11 @@ struct DatabasesPage: View {
             } navigator: {
                 NavigatorPanel(title: "Connections (\(servers.count + reached.count))", symbol: "cylinder.split.1x2") {
                     sidebar(servers)
+                } accessory: {
+                    Button { adding = true } label: { Image(systemName: "plus") }
+                        .buttonStyle(.borderless)
+                        .help("Add a Database…")
+                        .accessibilityLabel("Add a Database…")
                 }
             }
             // The Mongo jobs' sheet and messages hang on the page, so they show with the navigator hidden too.
@@ -609,6 +620,25 @@ struct DatabasesPage: View {
             model.sync(streams: mcp.streamConnections())
             model.sync(vaults: mcp.vaultConnections())
         }
+        // Adding and removing are the same here as in the project's settings: the catalog's form, the server's name.
+        .environment(\.removeConnection, ConnectionRemoval { removing = $0 })
+        .sheet(isPresented: $adding) {
+            MCPCatalogSheet(takenNames: Set(mcp.servers.map(\.name)), starting: .databases) { server in
+                adding = false
+                if let server { addServer(server) }
+            }
+        }
+        .confirmationDialog(Text("Remove \(removing ?? "") from the project?"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+            Button("Remove from Project", role: .destructive) {
+                if let name = removing {
+                    if model.selection?.server == name { model.selection = nil }
+                    removeServer(name)
+                }
+                removing = nil
+            }
+        } message: {
+            Text("Its MCP server leaves the project: agents lose its tools and the page its connection. The database itself is left as it is.")
+        }
     }
 
     private var empty: some View {
@@ -624,7 +654,7 @@ struct DatabasesPage: View {
                 note("Add each database the project uses as an MCP server — MongoDB, Postgres, MySQL, SQL Server, ClickHouse, Redis, S3, RabbitMQ, Kafka. Agents work with them through it, and you see them here.")
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 440)
-                Button("Add a Database…", action: editProject)
+                Button("Add a Database…") { adding = true }
             }
             failures
         }
@@ -715,6 +745,7 @@ struct DatabasesPage: View {
                         .help("Read again")
                         .accessibilityLabel("Read again")
                     }
+                    .contextMenu { RemoveConnectionButton(name: server.name) }
                 }
             }
             failures
@@ -1109,7 +1140,7 @@ private struct MongoSidebarSection: View {
         } header: {
             ConnectionHeader(icon: "leaf", name: browser.name, details: [mongoVersion, (try? MongoURI(browser.connection.uri))?.place],
                              problem: { if case .failed(let message) = browser.state { message } else { nil } }(),
-                             isExpanded: Binding(get: { !browser.isCollapsed }, set: { browser.isCollapsed = !$0 })) {
+                             isExpanded: Binding(get: { !browser.isCollapsed }, set: { browser.isCollapsed = !$0 }), ownMenu: false) {
                 Task { await browser.reload() }
             }
             // ⌥⌘← folds the connection and its databases; ⌥⌘→ opens the connection.
@@ -1126,6 +1157,7 @@ private struct MongoSidebarSection: View {
                 Button("Collapse All Databases") { browser.expanded = [] }
                     .disabled(browser.expanded.isEmpty)
                 Button(browser.isCollapsed ? "Show" : "Hide") { browser.isCollapsed.toggle() }
+                RemoveConnectionButton(name: browser.name)
             }
         }
     }

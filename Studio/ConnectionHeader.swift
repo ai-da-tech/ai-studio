@@ -14,6 +14,9 @@ struct ConnectionHeader: View {
     var problem: String?
     /// Whether what is under the header shows; a chevron before the icon folds it when given.
     var isExpanded: Binding<Bool>?
+    /// Whether the header brings its own menu — Connect Again, Remove from Project; a page with a menu of its own
+    /// puts `RemoveConnectionButton` into that.
+    var ownMenu = true
     let reload: () -> Void
 
     var body: some View {
@@ -73,6 +76,37 @@ struct ConnectionHeader: View {
         .help(Text(verbatim: ([name] + shown + [problem].compactMap { $0 }).joined(separator: "\n")))
         .textCase(nil)
         .padding(.vertical, 1)
+        .contextMenu {
+            if ownMenu {
+                Button("Connect Again", action: reload)
+                RemoveConnectionButton(name: name)
+            }
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Takes a connection — the project's MCP server of that name — out of the project, after asking; nil where
+    /// connections can't be removed.
+    @Entry var removeConnection: ConnectionRemoval?
+}
+
+/// What removes a connection; equal to itself always, so the environment doesn't redraw for a new closure.
+struct ConnectionRemoval: Equatable {
+    let run: (String) -> Void
+    static func == (_: Self, _: Self) -> Bool { true }
+}
+
+/// "Remove from Project…" in a connection's menu, the same on every page.
+struct RemoveConnectionButton: View {
+    let name: String
+    @Environment(\.removeConnection) private var remove
+
+    var body: some View {
+        if let remove {
+            Divider()
+            Button("Remove from Project…") { remove.run(name) }
+        }
     }
 }
 

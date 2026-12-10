@@ -26,6 +26,13 @@ struct FileTree: View {
     var decorations = GitDecorations()
     /// Opens the Git page on a repository.
     var showInGit: ((String) -> Void)?
+    /// Adds a folder to the project, as its settings do; nil where the project's files aren't on this Mac.
+    var addFolder: (() -> Void)?
+    /// Opens the project's settings, where a git repository is added.
+    var editProject: (() -> Void)?
+    /// Takes a repository out of the project, its files left where they are.
+    var removeRoot: ((URL) -> Void)?
+    @State private var removing: URL?
     /// The row the list has selected, by click or arrow keys; a file there is opened.
     @State private var highlight: URL?
     @State private var expanded: Set<URL> = []
@@ -60,6 +67,24 @@ struct FileTree: View {
     /// At the navigator's foot, as Xcode has it.
     private var filterField: some View {
         HStack(spacing: 5) {
+            if addFolder != nil || editProject != nil {
+                // Adding a repository here as in the project's settings, as the other pages add what they show.
+                Menu {
+                    if let addFolder {
+                        Button("Add Folder…", systemImage: "folder.badge.plus", action: addFolder)
+                    }
+                    if let editProject {
+                        Button("Add Git Repository…", systemImage: "plus", action: editProject)
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Add a Repository to the Project")
+                .accessibilityLabel("Add a Repository to the Project")
+            }
             Image(systemName: "line.3.horizontal.decrease.circle")
                 .foregroundStyle(filter.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.tint))
             TextField("Filter", text: $filter, prompt: Text("Filter"))
@@ -240,6 +265,9 @@ struct FileTree: View {
                     } else {
                         Button("Show Only This Repository", systemImage: "scope") { focus(url) }
                     }
+                    if removeRoot != nil {
+                        Button("Remove from Project…", systemImage: "minus.circle") { removing = url }
+                    }
                     Divider()
                 }
                 if !entry.isFolder {
@@ -294,6 +322,18 @@ struct FileTree: View {
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
+        .confirmationDialog(Text("Remove \(removing?.lastPathComponent ?? "") from the project?"),
+                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+            Button("Remove from Project", role: .destructive) {
+                if let url = removing {
+                    if focused == url { focused = nil }
+                    removeRoot?(url)
+                }
+                removing = nil
+            }
+        } message: {
+            Text("Its files stay where they are; agents and the project's pages no longer see them.")
+        }
         .sheet(isPresented: Binding(get: { history != nil }, set: { if !$0 { history = nil } })) {
             if let history {
                 FileHistorySheet(file: history.path(percentEncoded: false), host: host) { self.history = nil }

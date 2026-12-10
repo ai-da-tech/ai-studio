@@ -282,7 +282,7 @@ struct SQLSidebarSection: View {
                 }
             }
         } header: {
-            ConnectionHeader(icon: "cylinder.split.1x2", name: browser.name, details: [engineVersion, browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: $expanded) {
+            ConnectionHeader(icon: "cylinder.split.1x2", name: browser.name, details: [engineVersion, browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: $expanded, ownMenu: false) {
                 Task { await browser.reload() }
             }
             .foldsWithTree($expanded)
@@ -294,6 +294,7 @@ struct SQLSidebarSection: View {
                     .disabled(!browser.canDump)
                 Button("Restore a Dump…") { browser.restoreDump() }
                     .disabled(browser.entry.readOnly || browser.entry.connection.engine == .redis)
+                RemoveConnectionButton(name: browser.name)
             }
         }
     }

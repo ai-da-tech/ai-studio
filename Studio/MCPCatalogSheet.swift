@@ -10,6 +10,8 @@ struct MCPCatalogSheet: View {
     let takenNames: Set<String>
     /// Values a preset starts with, by preset id, such as the Jira account of the project's Jira source.
     var prefill: [String: [String: String]] = [:]
+    /// The section the list opens on, such as Databases on the Databases page.
+    var starting: MCPPreset.Category?
     let finish: (MCPServerConfig?) -> Void
     @State private var chosen = MCPCatalog.presets[0]
     @State private var values: [String: String] = [:]
@@ -132,7 +134,7 @@ struct MCPCatalogSheet: View {
                 return
             }
             #endif
-            choose(chosen)
+            choose(starting.flatMap { category in MCPCatalog.presets.first { $0.category == category } } ?? chosen)
         }
     }
 

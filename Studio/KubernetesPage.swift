@@ -629,7 +629,8 @@ struct KubernetesPage: View {
                                      help: "Connect again",
                                      problem: { if case .failed(let message) = cluster.state { message } else { nil } }(),
                                      isExpanded: Binding(get: { !folded.contains(cluster.context.name) },
-                                                         set: { if $0 { folded.remove(cluster.context.name) } else { folded.insert(cluster.context.name) } })) {
+                                                         set: { if $0 { folded.remove(cluster.context.name) } else { folded.insert(cluster.context.name) } }),
+                                     ownMenu: false) {
                         Task { await cluster.reconnect() }
                     }
                     .onTreeAll { open in

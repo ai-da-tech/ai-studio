@@ -42355,6 +42355,56 @@
           }
         }
       }
+    },
+    "Remove from Project…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать из проекта…"
+          }
+        }
+      }
+    },
+    "Remove %@ from the project?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать %@ из проекта?"
+          }
+        }
+      }
+    },
+    "Its MCP server leaves the project: agents lose its tools and the page its connection. The database itself is left as it is.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его MCP-сервер уходит из проекта: агенты теряют его инструменты, а страница — подключение. Сама база остаётся как есть."
+          }
+        }
+      }
+    },
+    "Add a Repository to the Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить репозиторий в проект"
+          }
+        }
+      }
+    },
+    "Its files stay where they are; agents and the project's pages no longer see them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его файлы остаются на месте; агенты и страницы проекта их больше не видят."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
