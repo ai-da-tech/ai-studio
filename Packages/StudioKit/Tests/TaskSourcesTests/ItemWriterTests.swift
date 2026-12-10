@@ -101,4 +101,42 @@ struct ItemWriterTests {
         try await writer.report("OPS-4", comment: "Only a note.", outcome: nil)
         #expect(calls.withLock { $0 } == ["jira_get_transitions - -", "jira_transition_issue 31 Сделано.", "jira_add_comment - Only a note."])
     }
+
+    @Test func jiraRESTFindsPeopleAndReassigns() async throws {
+        let jira = Recorder(["GET /rest/api/3/user/assignable/search": [
+            ["accountId": "a1", "displayName": "Ann", "emailAddress": "ann@acme.com", "active": true],
+            ["accountId": "a2", "displayName": "Gone", "active": false],
+        ]])
+        let writer = JiraRESTWriter(site: URL(string: "https://acme.atlassian.net")!, email: "me@acme.com", token: "t", transport: jira.transport)
+        #expect(writer.canAssign)
+        let people = try await writer.assignees(of: "OPS-4", matching: "an")
+        #expect(people == [TrackerPerson(id: "a1", name: "Ann", email: "ann@acme.com")])
+        try await writer.assign("OPS-4", to: people[0])
+        try await writer.assign("OPS-4", to: nil)
+        #expect(jira.calls.suffix(2) == ["PUT /rest/api/3/issue/OPS-4/assignee", "PUT /rest/api/3/issue/OPS-4/assignee"])
+        #expect(jira.body(1)["accountId"] as? String == "a1")
+        #expect(jira.body(2)["accountId"] is NSNull)
+    }
+
+    @Test func jiraThroughTheServerFindsPeopleAndReassigns() async throws {
+        let calls = Mutex<[String]>([])
+        let writer = JiraMCPWriter(call: { tool, arguments in
+            calls.withLock { $0.append("\(tool) \(arguments["query"]?.stringValue ?? arguments["account_id"]?.stringValue ?? "-")") }
+            if tool == "jira_find_assignable_users" {
+                return ToolResult(#"{"issue_key":"OPS-4","users":[{"account_id":"a1","display_name":"Ann","email":"ann@acme.com"}]}"#)
+            }
+            return ToolResult(#"{"issue_key":"OPS-4"}"#)
+        })
+        let people = try await writer.assignees(of: "OPS-4", matching: "an")
+        #expect(people.map(\.id) == ["a1"])
+        try await writer.assign("OPS-4", to: people[0])
+        try await writer.assign("OPS-4", to: nil)
+        #expect(calls.withLock { $0 } == ["jira_find_assignable_users an", "jira_assign_issue a1", "jira_assign_issue "])
+    }
+
+    @Test func trackersWithoutAssigningSaySo() async throws {
+        let writer = GitHubWriter(api: GitHubAPI(repository: "o/r", token: nil, transport: Recorder([:]).transport), closes: true)
+        #expect(!writer.canAssign)
+        await #expect(throws: TaskSourceError.self) { try await writer.assign("o/r#1", to: nil) }
+    }
 }

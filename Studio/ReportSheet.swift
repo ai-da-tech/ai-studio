@@ -69,12 +69,29 @@ struct ReportSheet: View {
     @State private var loading = true
     @State private var sending = false
     @State private var errorMessage: String?
+    /// Who the item goes to: unchanged unless the user picks someone, or nobody.
+    @State private var assignee = Assignee.unchanged
+    @State private var personQuery = ""
+    @State private var people: [TrackerPerson] = []
+    @State private var findingPeople = false
+
+    enum Assignee: Hashable {
+        case unchanged, nobody
+        case person(TrackerPerson)
+    }
 
     private var reference: String { workspace.origin(of: task)?.reference ?? "" }
 
+    private var hasComment: Bool { !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    private var sendTitle: LocalizedStringKey {
+        if !hasComment, outcomeID == nil, assignee != .unchanged { return "Reassign" }
+        return outcomeID == nil ? "Send Comment" : "Send and Move"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SheetHeader(title: "Report to the Tracker", subtitle: "A comment on \(reference) with how the task ended, and the item moved on if you choose")
+            SheetHeader(title: "Report to the Tracker", subtitle: "A comment on \(reference) with how the task ended, the item moved on or given to someone else if you choose")
             Divider()
             Form {
                 Section {
@@ -91,6 +108,25 @@ struct ReportSheet: View {
                             }
                         }
                     }
+                }
+                if let writer, writer.canAssign, !loading {
+                    Section("Assignee") {
+                        Picker("Give to", selection: $assignee) {
+                            Text("Keep as it is").tag(Assignee.unchanged)
+                            Text("Nobody").tag(Assignee.nobody)
+                            if case .person(let chosen) = assignee, !people.contains(chosen) {
+                                Text(verbatim: chosen.name).tag(Assignee.person(chosen))
+                            }
+                            ForEach(people) { person in
+                                Text(verbatim: person.email.map { "\(person.name) · \($0)" } ?? person.name).tag(Assignee.person(person))
+                            }
+                        }
+                        HStack {
+                            TextField("Find a person", text: $personQuery, prompt: Text("Name or email"))
+                            if findingPeople { ProgressView().controlSize(.small) }
+                        }
+                    }
+                    .task(id: personQuery) { await findPeople() }
                 }
                 Section("Comment") {
                     TextEditor(text: $comment)
@@ -118,13 +154,13 @@ struct ReportSheet: View {
                         close()
                     }
                 }
-                Button(outcomeID == nil ? "Send Comment" : "Send and Move") { Task { await send() } }
+                Button(sendTitle) { Task { await send() } }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(writer == nil || loading || (comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && outcomeID == nil))
+                    .disabled(writer == nil || loading || (!hasComment && outcomeID == nil && assignee == .unchanged))
             }
             .padding(16)
         }
-        .frame(width: 600, height: 520)
+        .frame(width: 600, height: 600)
         .disabled(sending)
         .task { await load() }
         .onChange(of: workspace.entries[task.id]?.count) {
@@ -166,6 +202,20 @@ struct ReportSheet: View {
         }
     }
 
+    /// The people the item may go to, as the query is typed: a moment after the last key.
+    private func findPeople() async {
+        guard let writer, writer.canAssign else { return }
+        if !personQuery.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
+        guard !Task.isCancelled else { return }
+        findingPeople = true
+        defer { findingPeople = false }
+        do {
+            people = try await writer.assignees(of: reference, matching: personQuery)
+        } catch {
+            if !Task.isCancelled { errorMessage = error.localizedDescription }
+        }
+    }
+
     private func send() async {
         guard let writer else { return }
         sending = true
@@ -173,8 +223,20 @@ struct ReportSheet: View {
         defer { sending = false }
         let outcome = outcomes.first { $0.id == outcomeID }
         do {
-            try await writer.report(reference, comment: comment, outcome: outcome)
-            workspace.record(TaskEntry(taskID: task.id, kind: .reported(tracker: writer.trackerName, outcome: outcome.map(name(of:)))))
+            if hasComment || outcome != nil {
+                try await writer.report(reference, comment: comment, outcome: outcome)
+            }
+            var done = outcome.map(name(of:))
+            switch assignee {
+            case .unchanged: break
+            case .nobody:
+                try await writer.assign(reference, to: nil)
+                done = [done, String(localized: "unassigned")].compactMap { $0 }.joined(separator: ", ")
+            case .person(let person):
+                try await writer.assign(reference, to: person)
+                done = [done, String(localized: "assigned to \(person.name)")].compactMap { $0 }.joined(separator: ", ")
+            }
+            workspace.record(TaskEntry(taskID: task.id, kind: .reported(tracker: writer.trackerName, outcome: done)))
             if marksDone { workspace.setStatus(.done, of: task, inTracker: false) }
             close()
         } catch {

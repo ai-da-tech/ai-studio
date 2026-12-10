@@ -193,7 +193,7 @@ public enum MCPCatalog {
             .init("JIRA_URL", "Jira URL", placeholder: "https://site.atlassian.net", required: true, section: "Jira", shownWhen: ["JIRA": true]),
             .init("JIRA_USERNAME", "Jira user", placeholder: "you@example.com", section: "Jira", shownWhen: ["JIRA": true]),
             .init("JIRA_API_TOKEN", "Jira API token", kind: .secret, required: true, section: "Jira", shownWhen: ["JIRA": true]),
-            .init("READ_ONLY_MODE", "Allow Jira comments and status changes", kind: .toggle(value: "false"), section: "Jira", shownWhen: ["JIRA": true]),
+            .init("READ_ONLY_MODE", "Allow Jira comments, status changes and reassigning", kind: .toggle(value: "false"), section: "Jira", shownWhen: ["JIRA": true]),
             .init("CONFLUENCE", "Connect Confluence", kind: .toggle(value: "true"), default: "true", section: "Confluence"),
             .init("CONFLUENCE_FROM_JIRA", "Same site, user and token as Jira (Atlassian Cloud)", kind: .toggle(value: "true"), default: "true",
                   section: "Confluence", shownWhen: ["CONFLUENCE": true, "JIRA": true]),

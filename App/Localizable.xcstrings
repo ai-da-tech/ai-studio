@@ -6335,16 +6335,6 @@
         }
       }
     },
-    "A comment on %@ with how the task ended, and the item moved on if you choose": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Комментарий в %@ о том, чем закончилась задача, и перевод задачи дальше, если выберете"
-          }
-        }
-      }
-    },
     "Comment": {
       "localizations": {
         "ru": {
@@ -42012,6 +42002,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ из них — повторное чтение из кэша промпта: агент на каждом шаге перечитывает весь разговор, а кэш отдаёт его примерно в десять раз дешевле."
+          }
+        }
+      }
+    },
+    "A comment on %@ with how the task ended, the item moved on or given to someone else if you choose": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Комментарий к %@ о том, чем закончилась задача, а если выберете — смена статуса или другой исполнитель"
+          }
+        }
+      }
+    },
+    "Give to": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назначить"
+          }
+        }
+      }
+    },
+    "Keep as it is": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оставить как есть"
+          }
+        }
+      }
+    },
+    "Nobody": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Никому"
+          }
+        }
+      }
+    },
+    "Find a person": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти человека"
+          }
+        }
+      }
+    },
+    "Name or email": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя или почта"
+          }
+        }
+      }
+    },
+    "Reassign": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переназначить"
+          }
+        }
+      }
+    },
+    "unassigned": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "исполнитель снят"
+          }
+        }
+      }
+    },
+    "assigned to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "назначено: %@"
           }
         }
       }

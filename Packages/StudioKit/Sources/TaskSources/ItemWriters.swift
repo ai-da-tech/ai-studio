@@ -18,6 +18,20 @@ public struct TrackerOutcome: Sendable, Hashable, Identifiable {
     }
 }
 
+/// Someone an item can be given to in its tracker.
+public struct TrackerPerson: Sendable, Hashable, Identifiable {
+    /// The tracker's own id, such as Jira's account id.
+    public let id: String
+    public let name: String
+    public let email: String?
+
+    public init(id: String, name: String, email: String? = nil) {
+        self.id = id
+        self.name = name
+        self.email = email
+    }
+}
+
 /// Reports back to the tracker an item came from: a comment, and the item moved on if asked.
 public protocol ItemWriter: Sendable {
     /// "GitHub", "Linear", "Jira".
@@ -25,12 +39,23 @@ public protocol ItemWriter: Sendable {
     /// The ways the item can be moved on; empty when it can only be commented on.
     func outcomes(of reference: String) async throws -> [TrackerOutcome]
     func report(_ reference: String, comment: String, outcome: TrackerOutcome?) async throws
+    /// Whether the item can be given to someone else here.
+    var canAssign: Bool { get }
+    /// The people the item may be given to, found by part of a name or email; empty finds the first ones.
+    func assignees(of reference: String, matching query: String) async throws -> [TrackerPerson]
+    /// Gives the item to a person, or to nobody.
+    func assign(_ reference: String, to person: TrackerPerson?) async throws
     /// Ends what the writer started, such as an MCP server's program.
     func close() async
 }
 
 extension ItemWriter {
     public func close() async {}
+    public var canAssign: Bool { false }
+    public func assignees(of reference: String, matching query: String) async throws -> [TrackerPerson] { [] }
+    public func assign(_ reference: String, to person: TrackerPerson?) async throws {
+        throw TaskSourceError("\(trackerName) items can’t be reassigned from AI Studio.")
+    }
 }
 
 public enum TaskSourceReport {
@@ -173,11 +198,34 @@ private func isDoneName(_ name: String) -> Bool {
     return doneWords.contains { lower.contains($0) }
 }
 
-/// Through atlassian-mcp's write tools: jira_get_transitions, jira_add_comment, jira_transition_issue.
+/// Through atlassian-mcp's write tools: jira_get_transitions, jira_add_comment, jira_transition_issue,
+/// jira_find_assignable_users and jira_assign_issue.
 struct JiraMCPWriter: ItemWriter {
     let call: MCPToolCall
     var stop: @Sendable () async -> Void = {}
     var trackerName: String { "Jira" }
+    var canAssign: Bool { true }
+
+    func assignees(of reference: String, matching query: String) async throws -> [TrackerPerson] {
+        let result = try await call("jira_find_assignable_users", .object(["issue_key": .string(reference), "query": .string(query)]))
+        try Self.check(result)
+        let found = try JSONSerialization.jsonObject(with: Data(result.content.utf8)) as? [String: Any]
+        return (found?["users"] as? [[String: Any]] ?? []).compactMap { user in
+            guard let id = user["account_id"] as? String, let name = user["display_name"] as? String else { return nil }
+            return TrackerPerson(id: id, name: name, email: user["email"] as? String)
+        }
+    }
+
+    func assign(_ reference: String, to person: TrackerPerson?) async throws {
+        try Self.check(try await call("jira_assign_issue", .object(["issue_key": .string(reference), "account_id": .string(person?.id ?? "")])))
+    }
+
+    /// A failed call as an error; an atlassian-mcp too old for the tool says so.
+    private static func check(_ result: ToolResult) throws {
+        guard result.isError else { return }
+        let unknown = result.content.localizedCaseInsensitiveContains("not found") || result.content.localizedCaseInsensitiveContains("unknown tool")
+        throw TaskSourceError(unknown ? "This atlassian-mcp can’t reassign Jira issues; install a newer one." : "atlassian-mcp: " + result.content)
+    }
 
     func outcomes(of reference: String) async throws -> [TrackerOutcome] {
         let result = try await call("jira_get_transitions", .object(["issue_key": .string(reference)]))
@@ -217,6 +265,22 @@ struct JiraMCPWriter: ItemWriter {
 struct JiraRESTWriter: ItemWriter {
     let client: JSONClient
     var trackerName: String { "Jira" }
+    var canAssign: Bool { true }
+
+    func assignees(of reference: String, matching query: String) async throws -> [TrackerPerson] {
+        let found = try await client.get("rest/api/3/user/assignable/search", query: [
+            URLQueryItem(name: "issueKey", value: reference), URLQueryItem(name: "query", value: query.trimmingCharacters(in: .whitespaces)),
+            URLQueryItem(name: "maxResults", value: "20"),
+        ]) as? [[String: Any]] ?? []
+        return found.compactMap { user in
+            guard user["active"] as? Bool != false, let id = user["accountId"] as? String, let name = user["displayName"] as? String else { return nil }
+            return TrackerPerson(id: id, name: name, email: user["emailAddress"] as? String)
+        }
+    }
+
+    func assign(_ reference: String, to person: TrackerPerson?) async throws {
+        _ = try await client.put("rest/api/3/issue/\(reference)/assignee", body: ["accountId": person.map { $0.id as Any } ?? NSNull()])
+    }
 
     init(site: URL, email: String, token: String, transport: @escaping HTTPTransport) {
         let credentials = Data("\(email):\(token)".utf8).base64EncodedString()
