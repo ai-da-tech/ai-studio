@@ -387,7 +387,10 @@ struct CommitDetailsView: View {
             let loaded = try await repository.details(of: entry)
             details = loaded
             if file == nil || !loaded.files.contains(where: { $0 == file }) { choose(loaded.files.first) }
+        } catch is CancellationError {
+            // Read again elsewhere — another repository, Git left: nothing went wrong.
         } catch {
+            guard !Task.isCancelled else { return }
             self.error = error.localizedDescription
         }
     }

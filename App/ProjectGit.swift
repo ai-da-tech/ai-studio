@@ -125,7 +125,10 @@ final class ProjectGit {
                 graph = GitGraphRow.layout(entries)
             }
             defaultBranch = try? await repository.defaultBranch()
+        } catch is CancellationError {
+            // Read again elsewhere — another repository, Git left: nothing went wrong.
         } catch {
+            guard !Task.isCancelled else { return }
             self.error = error.localizedDescription
         }
     }
