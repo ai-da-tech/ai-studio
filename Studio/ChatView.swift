@@ -51,8 +51,11 @@ struct ChatView<History: View>: View {
                     .padding(.horizontal, 24)
                     .padding(.vertical, 20)
                 }
-                // Opens at the end and stays there as the content grows, without a scroll per word.
-                .defaultScrollAnchor(.bottom)
+                // Opens at the end and stays there as the content grows, without a scroll per word; a conversation
+                // shorter than the window starts at its top instead of hanging at the bottom (docs/DESIGN.md).
+                .defaultScrollAnchor(.bottom, for: .initialOffset)
+                .defaultScrollAnchor(.bottom, for: .sizeChanges)
+                .defaultScrollAnchor(.top, for: .alignment)
                 .onScrollGeometryChange(for: Bool.self) { geometry in
                     geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - 48
                 } action: { _, isAtEnd in
