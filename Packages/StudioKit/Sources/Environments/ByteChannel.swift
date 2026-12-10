@@ -66,20 +66,26 @@ public final class ProcessChannel: ByteChannel {
     public func close() {
         try? box.input.fileHandleForWriting.close()
         let process = box.process
-        guard process.isRunning else { return }
-        let tree = ProcessTree.descendants(of: process.processIdentifier)
-        process.terminate()
-        for pid in tree { kill(pid, SIGTERM) }
-        guard !tree.isEmpty else { return }
-        Task.detached {
-            try? await Task.sleep(for: .seconds(3))
-            for pid in tree where ProcessTree.isAlive(pid) { kill(pid, SIGKILL) }
-        }
+        ProcessTree.end(process)
     }
 }
 
 /// The processes a program started, and theirs.
 public enum ProcessTree {
+    /// Ends the program and everything it started: SIGTERM to them all, then SIGKILL to what is left a few seconds
+    /// later. `dart devtools` starts a tooling daemon of its own, which a plain `terminate()` leaves running.
+    public static func end(_ process: Process) {
+        guard process.isRunning else { return }
+        let tree = descendants(of: process.processIdentifier)
+        process.terminate()
+        for pid in tree { kill(pid, SIGTERM) }
+        guard !tree.isEmpty else { return }
+        Task.detached {
+            try? await Task.sleep(for: .seconds(3))
+            for pid in tree where isAlive(pid) { kill(pid, SIGKILL) }
+        }
+    }
+
     public static func descendants(of pid: pid_t) -> [pid_t] {
         var found: [pid_t] = []
         var queue = [pid]

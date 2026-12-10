@@ -623,7 +623,7 @@ final class DebugRun: Identifiable {
                     state = .ended
                 }
                 isFlutterApp = false
-                devTools?.terminate()
+                devTools.map(ProcessTree.end)
                 devTools = nil
                 clearStop()
             }
@@ -845,7 +845,7 @@ final class DebugRun: Identifiable {
             if let url = parts.url { Self.openInChromium(url) }
         }
         if let devToolsPort, devTools?.isRunning == true { open(devToolsPort); return }
-        devTools?.terminate()
+        devTools.map(ProcessTree.end)
         let process = Process()
         process.executableURL = URL(filePath: "/bin/zsh")
         // A login shell, so Flutter's dart is on the PATH as in Terminal.
@@ -901,7 +901,7 @@ final class DebugRun: Identifiable {
     }
 
     func stop() {
-        devTools?.terminate()
+        devTools.map(ProcessTree.end)
         devTools = nil
         guard let session else {
             if isLive { state = .ended }

@@ -542,6 +542,65 @@ import Testing
         #expect(chrome.output.trimmingCharacters(in: .whitespacesAndNewlines) == "0", "Chrome outlived Stop")
     }
 
+    /// A real project (`STUDIO_FLUTTER_PROJECT=<folder>`) debugged in a Chrome without a window, DevTools started on
+    /// its VM service as the debug bar starts them, then Stop: no dart or flutter process of the session is left.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_FLUTTER_PROJECT"] != nil), .timeLimit(.minutes(10)))
+    func aProjectLeavesNoDartBehind() async throws {
+        let root = try #require(ProcessInfo.processInfo.environment["STUDIO_FLUTTER_PROJECT"])
+        let before = try await Self.dartProcesses()
+        let entry = EntryPoint(line: 1, kind: .main, name: "main", language: .dart)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: root + "/lib", file: "main.dart"))
+            .on(flutterDevice: "chrome").withToolArgs(["--web-browser-flag=--headless=new"])
+        let session = try await DebugSession.start(configuration, on: LocalHost(), onMac: true, breakpoints: [:])
+        var serviceURI: String?
+        var started = false
+        var console = ""
+        for await event in session.events {
+            if event.name == "output" { console += event.body["output"]?.stringValue ?? "" }
+            if event.name == "dart.debuggerUris" { serviceURI = event.body["vmServiceUri"]?.stringValue }
+            if event.name == "flutter.appStarted" { started = true }
+            if event.name == "terminated" || (started && serviceURI != nil) { break }
+        }
+        #expect(started, "\(console.suffix(3000))")
+        let uri = try #require(serviceURI, "no VM service")
+        let running = try await Self.dartProcesses().subtracting(before)
+        print("while running:", running.count, "new dart/flutter processes")
+
+        // DevTools as the debug bar starts them, and their page for the program.
+        let devTools = Process()
+        devTools.executableURL = URL(filePath: "/bin/zsh")
+        devTools.arguments = ["-lc", "exec dart devtools --machine --no-launch-browser --port=0"]
+        let pipe = Pipe()
+        devTools.standardOutput = pipe
+        devTools.standardError = FileHandle.nullDevice
+        try devTools.run()
+        var port: Int?
+        for try await line in pipe.fileHandleForReading.bytes.lines where line.contains("server.started") {
+            let json = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
+            port = (json?["params"] as? [String: Any])?["port"] as? Int
+            break
+        }
+        let devToolsPort = try #require(port, "DevTools didn't start")
+        var page = URLComponents(string: "http://127.0.0.1:\(devToolsPort)/inspector")!
+        page.queryItems = [URLQueryItem(name: "uri", value: uri)]
+        let (_, response) = try await URLSession.shared.data(from: page.url!)
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        print("with DevTools:", try await Self.dartProcesses().subtracting(before).count, "new dart/flutter processes")
+
+        await session.stop()
+        ProcessTree.end(devTools)
+        try await Task.sleep(for: .seconds(5))
+        let left = try await Self.dartProcesses().subtracting(before)
+        let named = try await LocalHost().run(left.isEmpty ? "true" : "ps -o pid,command -p \(left.map(String.init).joined(separator: ","))", in: root, timeout: .seconds(10))
+        #expect(left.isEmpty, "left running: \(named.output)")
+    }
+
+    /// Every dart, flutter and Chrome-for-Flutter process on this Mac, by pid.
+    static func dartProcesses() async throws -> Set<Int32> {
+        let found = try await LocalHost().run("pgrep -f 'dart|flutter' || true", in: "/", timeout: .seconds(10))
+        return Set(found.output.split(separator: "\n").compactMap { Int32($0.trimmingCharacters(in: .whitespaces)) })
+    }
+
     static func flutterRuns(in root: String) async throws -> Bool {
         let found = try await LocalHost().run("pgrep -f 'flutter_tools.snapshot run' | xargs -n1 -I{} sh -c 'lsof -a -p {} -d cwd -Fn 2>/dev/null' | grep -c 'flutter-web-' || true", in: root, timeout: .seconds(20))
         return (Int(found.output.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0) > 0
