@@ -21,12 +21,13 @@ struct InboxView: View {
         return result.sorted(by: Self.comesFirst)
     }
 
-    /// Waiting before review, newest first within each.
+    /// Waiting before review, newest first within each — by when a task was made, so a row doesn't jump as its
+    /// agent writes.
     private static func comesFirst(_ a: (project: Project, task: ProjectTask), _ b: (project: Project, task: ProjectTask)) -> Bool {
         let aWaits = a.task.status == .waiting
         let bWaits = b.task.status == .waiting
         if aWaits != bWaits { return aWaits }
-        return a.task.updatedAt > b.task.updatedAt
+        return a.task.createdAt > b.task.createdAt
     }
 
     var body: some View {

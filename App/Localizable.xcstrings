@@ -41505,6 +41505,26 @@
           }
         }
       }
+    },
+    "All tasks (%lld)…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все задачи (%lld)…"
+          }
+        }
+      }
+    },
+    "The project's board, with every task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доска проекта со всеми задачами"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -392,7 +392,7 @@ private struct Sidebar: View {
                     // Each project opens into its tasks, as worktrees do in Orca.
                     ForEach(projects.projects) { project in
                         DisclosureGroup(isExpanded: expansion(of: project.id)) {
-                            ProjectTaskRows(workspace: workspaces.workspace(for: project))
+                            ProjectTaskRows(workspace: workspaces.workspace(for: project)) { selection = .project(project.id) }
                         } label: {
                             ProjectLabel(project: project)
                                 .contextMenu {
@@ -482,17 +482,27 @@ private struct Sidebar: View {
     }
 }
 
-/// A project's tasks under it in the sidebar: what needs the user first, finished ones last and dimmed.
+/// A project's tasks under it in the sidebar: the five newest, and any waiting for the user besides; the rest on the
+/// board. They keep their places — newest first — as their status changes; the dot says the status (docs/DESIGN.md).
 private struct ProjectTaskRows: View {
     let workspace: TaskWorkspace
+    /// Opens the project's board, where every task is.
+    let showAll: () -> Void
 
-    private static let order: [TaskStatus] = [.waiting, .review, .running, .queued, .done]
+    static let shownCount = 5
 
-    /// Top tasks by tracker — Jira, GitLab, AI Studio's own — then by status, each followed by its subtasks and
-    /// theirs, indented by depth.
-    private var groups: [(tracker: String, rows: [(task: ProjectTask, depth: Int)])] {
+    /// The top tasks shown: the newest five, and any older one that waits for the user.
+    private var shownTop: (tasks: [ProjectTask], hidden: Int) {
         let ids = Set(workspace.tasks.map(\.id))
         let top = workspace.tasks.filter { ($0.parentID.map { !ids.contains($0) } ?? true) && workspace.isShown($0) }
+            .sorted { $0.createdAt > $1.createdAt }
+        let shown = top.enumerated().filter { $0.offset < Self.shownCount || $0.element.status == .waiting }.map(\.element)
+        return (shown, top.count - shown.count)
+    }
+
+    /// Top tasks by tracker — Jira, GitLab, AI Studio's own — newest first, each followed by its subtasks and theirs,
+    /// indented by depth.
+    private func groups(_ top: [ProjectTask]) -> [(tracker: String, rows: [(task: ProjectTask, depth: Int)])] {
         func rows(of tasks: [ProjectTask]) -> [(task: ProjectTask, depth: Int)] {
             var result: [(task: ProjectTask, depth: Int)] = []
             func add(_ task: ProjectTask, depth: Int) {
@@ -501,7 +511,7 @@ private struct ProjectTaskRows: View {
                 guard depth < 8 else { return }
                 for child in workspace.subtasks(of: task.id) { add(child, depth: depth + 1) }
             }
-            for task in Self.order.flatMap({ status in tasks.filter { $0.status == status } }) { add(task, depth: 0) }
+            for task in tasks { add(task, depth: 0) }
             return result
         }
         let byTracker = Dictionary(grouping: top, by: workspace.tracker(of:))
@@ -509,7 +519,8 @@ private struct ProjectTaskRows: View {
     }
 
     var body: some View {
-        let groups = groups
+        let (top, hidden) = shownTop
+        let groups = groups(top)
         ForEach(groups, id: \.tracker) { group in
             if groups.count > 1 {
                 Text(verbatim: "\(group.tracker.isEmpty ? String(localized: "AI Studio") : group.tracker) · \(group.rows.filter { $0.depth == 0 }.count)")
@@ -521,6 +532,18 @@ private struct ProjectTaskRows: View {
             ForEach(group.rows, id: \.task.id) { row in
                 taskRow(row)
             }
+        }
+        if hidden > 0 {
+            Button(action: showAll) {
+                Text("All tasks (\(top.count + hidden))…")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .selectionDisabled()
+            .help("The project's board, with every task")
         }
     }
 
@@ -635,11 +658,12 @@ private struct ActivityCard: View {
         return items.sorted(by: Self.comesFirst)
     }
 
-    /// Waiting for the user first, then the latest.
+    /// Waiting for the user first, then the newest: by when a task was made, not when it last changed, so rows keep
+    /// their places while agents work (docs/DESIGN.md).
     private static func comesFirst(_ a: (project: Project, task: ProjectTask), _ b: (project: Project, task: ProjectTask)) -> Bool {
         let aWaits = a.task.status == .waiting, bWaits = b.task.status == .waiting
         if aWaits != bWaits { return aWaits }
-        return a.task.updatedAt > b.task.updatedAt
+        return a.task.createdAt > b.task.createdAt
     }
 
     var body: some View {
