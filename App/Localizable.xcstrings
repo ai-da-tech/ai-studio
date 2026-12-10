@@ -42465,6 +42465,36 @@
           }
         }
       }
+    },
+    "The log, the branches and the uncommitted changes (⌘9)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лог, ветки и незакоммиченные изменения (⌘9)"
+          }
+        }
+      }
+    },
+    "The project: where it runs, its repositories, agents and servers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект: где он работает, его репозитории, агенты и серверы"
+          }
+        }
+      }
+    },
+    "Project Summary": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сводка проекта"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

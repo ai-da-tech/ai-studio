@@ -101,7 +101,10 @@ struct ProjectView: View {
         nonmutating set { if layout == .ide { showsIDEChat = newValue } else { showsCodeChat = newValue } }
     }
 
-    private enum Panel: Hashable { case files, changes, project }
+    /// What the side panel holds: the files, or Git's branches while Git is shown.
+    private enum Panel: Hashable { case files, changes }
+    /// The project's summary — where it runs, its repositories, agents, servers, spend — under its title.
+    @State private var showsProjectInfo = false
 
     enum Tab: Hashable {
         case tasks
@@ -180,8 +183,14 @@ struct ProjectView: View {
             // Tasks is the project's page; the code, Git, databases and clusters are icons along its bottom.
             if dockItems.count > (layout == .modes ? 1 : 0) {
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                ProjectDock(items: dockItems, chosen: mode) { page in
-                    mode = mode == page && page != Self.home ? Self.home : page
+                ProjectDock(items: dockItems, chosen: mode.isResource || !showsHistory ? mode : .git) { page in
+                    if page == .git {
+                        // Git stands in the code's place, the branches in the side panel; again, back to the tab before.
+                        if showsHistory, !mode.isResource { closeHistory() } else { showHistory() }
+                    } else {
+                        if showsHistory { closeHistory() }
+                        mode = mode == page && page != Self.home ? Self.home : page
+                    }
                 }
             }
         }
@@ -320,7 +329,7 @@ struct ProjectView: View {
             // shows that file's diff.
             switch UserDefaults.standard.string(forKey: "StudioPanel") {
             case "changes": panel = .changes
-            case "project": panel = .project
+            case "project": showsProjectInfo = true
             default: break
             }
             if let path = UserDefaults.standard.string(forKey: "StudioDiff") {
@@ -1066,6 +1075,7 @@ struct ProjectView: View {
             #endif
             items.append(.init(mode: .editor, symbol: "chevron.left.forwardslash.chevron.right", title: "Code", detail: "Files, the editor, running and debugging"))
         }
+        if hasGit { items.append(.init(mode: .git, symbol: "arrow.triangle.branch", title: "Git", detail: "The log, the branches and the uncommitted changes (⌘9)")) }
         if hasDatabases { items.append(.init(mode: .databases, symbol: "cylinder.split.1x2", title: "Databases", detail: "As the project’s MCP servers reach them")) }
         if hasKubernetes { items.append(.init(mode: .kubernetes, symbol: "helm", title: "Kubernetes", detail: "The project’s clusters")) }
         return items
@@ -1123,10 +1133,14 @@ struct ProjectView: View {
     @ToolbarContentBuilder private var projectToolbar: some ToolbarContent {
         // The project where every page has its title, its views in the middle (docs/DESIGN.md).
         ToolbarItem(placement: .navigation) {
-            Button(action: edit) { ProjectTitle(project: project) }
+            // The project's summary under its title, where the project is named, not in the files' panel.
+            Button { showsProjectInfo.toggle() } label: { ProjectTitle(project: project) }
                 .buttonStyle(.plain)
                 .padding(.leading, 4)
-                .accessibilityLabel("Edit Project…")
+                .help("The project: where it runs, its repositories, agents and servers")
+                .accessibilityLabel("Project Summary")
+                .contextMenu { Button("Edit Project…", action: edit) }
+                .popover(isPresented: $showsProjectInfo, arrowEdge: .bottom) { projectInfo }
         }
         .sharedBackgroundVisibility(.hidden)
         // With no tabs in the middle, what runs and the panels keep to the right.
@@ -1203,14 +1217,45 @@ struct ProjectView: View {
         .sharedBackgroundVisibility(.hidden)
     }
 
+    /// The project's summary, in the popover under its title: where it runs and its repositories, its agents,
+    /// servers, task sources and spend, and Edit Project….
+    private var projectInfo: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    EnvironmentCard(project: project, projects: projects)
+                    #if !EDITOR_ONLY
+                    if project.environment.kind == .sandbox {
+                        SandboxPanel(project: project, waiting: workspace.network.approvals.count) { showsNetwork = true }
+                    }
+                    if project.environment.kind == .container {
+                        ContainerPanel(project: project)
+                    }
+                    ChipGroup(title: "Agents", items: project.team.isEmpty ? project.agentIDs.map { "@\($0)" } : project.team.map { "@\($0.handle)" + ($0.isCoordinator ? " ★" : "") }, empty: "No agents")
+                    MCPStatusList(servers: project.mcpServers, mcp: workspace.mcp)
+                    TaskSourcesStatus(workspace: workspace)
+                    ProjectSpendCard(workspace: workspace)
+                    #endif
+                }
+                .padding(12)
+            }
+            .frame(maxHeight: 520)
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            HStack {
+                Spacer()
+                Button("Edit Project…") {
+                    showsProjectInfo = false
+                    edit()
+                }
+            }
+            .padding(10)
+        }
+        .frame(width: 360)
+    }
+
     private var sidePanel: some View {
         VStack(spacing: 0) {
-            NavigatorBar(selection: $panel, items: [
-                .init(pane: .files, symbol: "folder", title: "Files"),
-                .init(pane: .changes, symbol: "arrow.triangle.branch", title: "Git"),
-                .init(pane: .project, symbol: "info.circle", title: "Project"),
-            ])
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            // Files, or Git's branches while Git — picked at the project's bottom — is shown; no switch over them.
             switch panel {
             case .files:
                 if !fileRoots.isEmpty {
@@ -1273,25 +1318,6 @@ struct ProjectView: View {
             case .changes:
                 GitSideView(git: workspace.git, changeCounts: changeCounts, showHistory: showHistory)
                     .onAppear { workspace.changes.refresh() }
-            case .project:
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        EnvironmentCard(project: project, projects: projects)
-                        #if !EDITOR_ONLY
-                        if project.environment.kind == .sandbox {
-                            SandboxPanel(project: project, waiting: workspace.network.approvals.count) { showsNetwork = true }
-                        }
-                        if project.environment.kind == .container {
-                            ContainerPanel(project: project)
-                        }
-                        ChipGroup(title: "Agents", items: project.team.isEmpty ? project.agentIDs.map { "@\($0)" } : project.team.map { "@\($0.handle)" + ($0.isCoordinator ? " ★" : "") }, empty: "No agents")
-                        MCPStatusList(servers: project.mcpServers, mcp: workspace.mcp)
-                        TaskSourcesStatus(workspace: workspace)
-                        ProjectSpendCard(workspace: workspace)
-                        #endif
-                    }
-                    .padding(12)
-                }
             }
         }
         .frame(maxHeight: .infinity)
