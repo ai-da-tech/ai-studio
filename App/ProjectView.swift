@@ -944,20 +944,23 @@ struct ProjectView: View {
     /// The project's bar, on the line of the window's buttons: the project and where it runs, then what to run and
     /// debug, then the panels.
     @ToolbarContentBuilder private var projectToolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            HStack(spacing: 10) {
-                Button(action: edit) { ProjectTitle(project: project) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Edit Project…")
-                if layout == .modes {
-                    ModeTabs(selection: $mode, tabs: modeTabs)
+        // The project where every page has its title, its views in the middle (docs/DESIGN.md).
+        ToolbarItem(placement: .navigation) {
+            Button(action: edit) { ProjectTitle(project: project) }
+                .buttonStyle(.plain)
+                .padding(.leading, 4)
+                .accessibilityLabel("Edit Project…")
+        }
+        .sharedBackgroundVisibility(.hidden)
+        if layout == .modes {
+            ToolbarItem(placement: .principal) {
+                ModeTabs(selection: $mode, tabs: modeTabs)
                     .background {
                         if hasGit { Button("Git", action: toggleGit).keyboardShortcut("9", modifiers: .command).hidden() }
                     }
-                }
             }
+            .sharedBackgroundVisibility(.hidden)
         }
-        .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .primaryAction) {
             HStack(spacing: 8) {
                 // Where a Flutter app runs and debugs, beside Run and Debug as in VS Code's status bar.

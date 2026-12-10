@@ -2,8 +2,8 @@ import Store
 import StudioArt
 import SwiftUI
 
-/// A section's page: a bar with its title and what it is for — and, at its end, the page's own controls such as its
-/// panels' toggles — then its content.
+/// A section's page: its title and what it is for on the window's line — and, at its end, the page's own controls such
+/// as its panel's toggle — over its content.
 struct SectionPage<Content: View, Accessory: View>: View {
     let title: LocalizedStringKey
     let subtitle: LocalizedStringKey
@@ -19,25 +19,44 @@ struct SectionPage<Content: View, Accessory: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 10) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(title)
-                        .font(.headline)
-                    Text(subtitle)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+        // The page's title and actions sit on the window's own line, as a project's do (docs/DESIGN.md): every page
+        // starts its content at the same height, and nothing moves from one bar to another between pages.
+        content()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    PageTitle(title: title, subtitle: subtitle)
                 }
-                Spacer()
-                accessory()
+                .sharedBackgroundVisibility(.hidden)
+                if Accessory.self != EmptyView.self {
+                    // Without a middle item the line fills from the left: the page's controls go to its right end.
+                    ToolbarSpacer(.flexible)
+                    ToolbarItem(placement: .primaryAction) {
+                        accessory()
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
             }
-            .padding(.horizontal, 20)
-            .frame(height: 40)
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            content()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// A page's name on the window's line, and what it is for in grey; the grey goes first when the window narrows.
+struct PageTitle: View {
+    let title: LocalizedStringKey
+    let subtitle: LocalizedStringKey
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title)
+                .font(.headline)
+                .fixedSize()
+            Text(subtitle)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
         }
+        .padding(.leading, 4)
     }
 }
 
