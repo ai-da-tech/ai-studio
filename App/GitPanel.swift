@@ -1,10 +1,12 @@
+import CodeEditing
 import Environments
 import StudioArt
 import SwiftUI
 
-/// The project's Git page (Tasks | Code | Git), after JetBrains' Git tool window: the branches on the left (local
-/// and each remote's, in folders by their slashes, tags and stashes), the log of what is chosen there with its graph,
-/// the chosen commit on the right; Commit, Fetch, Update and Push in the bar above.
+/// The project's Git history, a tab beside the code's files, after JetBrains' Git log: the branches (local and each
+/// remote's, in folders by their slashes, tags and stashes), the log of what is chosen there with its graph, the
+/// chosen commit beside it; Commit, Fetch, Update and Push in the bar above. The code's side panel has Git's
+/// everyday part — the branch, the changes and the commit (GitSideView).
 struct GitPanel: View {
     let git: ProjectGit
     /// How many files each repository has changed, by its root.
@@ -40,37 +42,29 @@ struct GitPanel: View {
         }
     }
 
+    @AppStorage(EditorSettings.Key.filesOnRight) private var filesOnRight = true
+
     var body: some View {
         VStack(spacing: 0) {
+            // The History tab beside the code's files: its own bar — branch, search, actions — and the branches on
+            // the side away from the code's panel, as JetBrains' Git log has them (docs/DESIGN.md).
+            bar
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
             banners
-            // As Code, Databases and Kubernetes: the branches where the file tree is, the log in the middle.
-            ProjectNavigatorSplit {
-                if showsStashes {
-                    GitStashView(git: git, search: search, branch: { naming = Naming(kind: .fromStash($0)) }, stashChanges: { showsStash = true })
-                } else {
-                    GitLogView(git: git, search: search,
-                               newBranch: { naming = Naming(kind: .newBranch(from: $0)) },
-                               rebaseInteractively: { interactiveBase = $0 })
+            if filesOnRight {
+                RememberedSplit(storageKey: "GitBranchesFraction", minLeading: 200, minTrailing: 480, defaultFraction: 0.76) {
+                    branches
+                } trailing: {
+                    log
                 }
-            } navigator: {
-                NavigatorPanel(title: "Branches", symbol: "arrow.triangle.branch") {
-                    VStack(spacing: 0) {
-                        currentBranchCard
-                        branchFilterField
-                        sidebar
-                    }
+            } else {
+                RememberedSplit(storageKey: "GitBranchesFractionRight", minLeading: 480, minTrailing: 200, defaultFraction: 0.24) {
+                    log
+                } trailing: {
+                    branches
                 }
             }
         }
-        // The branch beside the project's name, the actions at the line's end, the search in it: no bar of its own
-        // between the window's line and the log (docs/DESIGN.md).
-        .toolbar {
-            ToolbarItem(placement: .navigation) { branchLabel }
-                .sharedBackgroundVisibility(.hidden)
-            ToolbarItem(placement: .primaryAction) { actions }
-                .sharedBackgroundVisibility(.hidden)
-        }
-        .searchable(text: $search, placement: .toolbar, prompt: Text(showsStashes ? "Stash message" : "Message, author, hash"))
         .task {
             await git.refresh()
             await git.refreshSummaries()
@@ -135,7 +129,52 @@ struct GitPanel: View {
         }
     }
 
+    @ViewBuilder private var log: some View {
+        if showsStashes {
+            GitStashView(git: git, search: search, branch: { naming = Naming(kind: .fromStash($0)) }, stashChanges: { showsStash = true })
+        } else {
+            GitLogView(git: git, search: search,
+                       newBranch: { naming = Naming(kind: .newBranch(from: $0)) },
+                       rebaseInteractively: { interactiveBase = $0 })
+        }
+    }
+
+    private var branches: some View {
+        NavigatorPanel(title: "Branches", symbol: "arrow.triangle.branch") {
+            // The branch the repository is on and Switch are in the code's side panel, Git (GitSideView).
+            VStack(spacing: 0) {
+                branchFilterField
+                sidebar
+            }
+        }
+    }
+
     // MARK: Bar
+
+    /// The branch, the search through the log, and the actions.
+    private var bar: some View {
+        HStack(spacing: 10) {
+            branchLabel
+            Spacer(minLength: 8)
+            HStack(spacing: 4) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
+                TextField(showsStashes ? "Stash message" : "Message, author, hash", text: $search)
+                    .textFieldStyle(.plain)
+                if !search.isEmpty {
+                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Clear")
+                }
+            }
+            .font(.callout)
+            .padding(.horizontal, 7)
+            .frame(width: 220, height: 24)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+            actions
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+    }
 
     /// The repository (when there are several), the branch and how far it is from its upstream.
     private var branchLabel: some View {
@@ -382,60 +421,6 @@ struct GitPanel: View {
 
     /// Where the repository is now, at the top of the branches: the branch, the server's branch it follows and what
     /// is between them, with every local branch a click away.
-    private var currentBranchCard: some View {
-        let current = currentBranch
-        return HStack(alignment: .top, spacing: 8) {
-            Image(systemName: current == nil && git.state.branch == nil ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(current == nil && git.state.branch == nil ? StudioColor.waiting : StudioColor.accent)
-                .padding(.top, 2)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    if git.roots.count > 1, let root = git.root {
-                        Text(verbatim: (root as NSString).lastPathComponent + " ·").foregroundStyle(.secondary)
-                    }
-                    Text(verbatim: git.state.branch ?? String(localized: "detached HEAD"))
-                        .fontWeight(.semibold)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .textSelection(.enabled)
-                }
-                Text(verbatim: currentBranchNote(current))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 4)
-            Menu {
-                ForEach(git.branches.filter { !$0.isRemote && !$0.isCurrent }.sorted { $0.date > $1.date }.prefix(15)) { branch in
-                    Button(branch.name) { git.perform(String(localized: "Checking out \(branch.name)…")) { try await $0.checkout(branch) } }
-                }
-                Divider()
-                Button("New Branch…") { naming = Naming(kind: .newBranch(from: git.state.branch ?? "HEAD")) }
-            } label: {
-                Text("Switch")
-            }
-            .menuStyle(.button)
-            .controlSize(.small)
-            .fixedSize()
-            .help("Check out another local branch, the latest first")
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.6)))
-        .padding(.horizontal, 8)
-        .padding(.top, 8)
-    }
-
-    private func currentBranchNote(_ branch: GitBranch?) -> String {
-        guard let branch else { return String(localized: "Not on a branch: commits made here belong to none") }
-        if branch.upstreamGone { return String(localized: "Its branch on the server was deleted") }
-        guard let upstream = branch.upstream else { return String(localized: "Only on this Mac: Push puts it on the server") }
-        var parts: [String] = []
-        if branch.ahead > 0 { parts.append(String(localized: "\(branch.ahead) to push")) }
-        if branch.behind > 0 { parts.append(String(localized: "\(branch.behind) to pull")) }
-        return String(localized: "Follows \(upstream)") + " · " + (parts.isEmpty ? String(localized: "up to date") : parts.joined(separator: ", "))
-    }
-
     private var branchFilterField: some View {
         HStack(spacing: 4) {
             Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)

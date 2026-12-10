@@ -96,14 +96,20 @@ struct ProjectView: View {
         case file(URL)
         /// The diff of a changed file, one tab at a time.
         case diff
+        /// Git's history: the log, branches, tags and stashes.
+        case history
     }
+    /// Whether the History tab is open.
+    @State private var showsHistory = false
 
     var body: some View {
         VStack(spacing: 0) {
             if showsTabBar {
-                TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, diff: workspace.changes.shown, active: $activeTab, close: close) {
+                TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, diff: workspace.changes.shown, history: showsHistory, active: $activeTab, close: close) {
                     workspace.changes.closeDiff()
                     if activeTab == .diff { activeTab = .tasks }
+                } closeHistory: {
+                    closeHistory()
                 }
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
             }
@@ -173,7 +179,7 @@ struct ProjectView: View {
             // `-StudioMode editor` opens in that mode, for screenshots.
             if let forced = UserDefaults.standard.string(forKey: "StudioMode").flatMap(Mode.init) { mode = forced }
             // `-StudioGit YES` opens the Git page.
-            if UserDefaults.standard.bool(forKey: "StudioGit") { mode = .git }
+            if UserDefaults.standard.bool(forKey: "StudioGit") { showHistory() }
             // `-StudioNetwork YES` opens the sandbox's network window.
             if UserDefaults.standard.bool(forKey: "StudioNetwork") { showsNetwork = true }
             // `-StudioCycle <rounds>` goes through the project's modes and its repositories' logs that many times, a
@@ -182,7 +188,7 @@ struct ProjectView: View {
             if rounds > 0 {
                 Task {
                     for _ in 0..<rounds {
-                        for next in [Mode.agents, .editor, .databases, .git] {
+                        for next in [Mode.agents, .editor, .databases] {
                             mode = next
                             try? await Task.sleep(for: .seconds(1))
                         }
@@ -199,6 +205,11 @@ struct ProjectView: View {
         .onChange(of: project.id) { mode = Self.home }
         .onChange(of: [hasGit, hasDatabases, hasKubernetes]) { leaveMissingPage() }
         .onChange(of: mode) { _, mode in
+            // Git is no page of its own now: its history is a tab beside the code.
+            if mode == .git {
+                showHistory()
+                return
+            }
             UserDefaults.standard.set(mode.rawValue, forKey: Mode.key(project.id))
             // The Editor has no tasks tab: show an open file if there is one.
             if mode == .editor, activeTab == .tasks, let first = files.urls.first { activeTab = .file(first) }
@@ -421,14 +432,28 @@ struct ProjectView: View {
         }
     }
 
-    /// ⌘9: the Git page, or back to where the project was.
+    /// ⌘9: Git's history in a tab beside the code, with Git in the side panel; again, back to the tab before.
     private func toggleGit() {
-        if mode == .git {
-            mode = modeBeforeGit
+        if activeTab == .history, mode == .editor || layout != .modes {
+            closeHistory()
         } else {
-            if ![.databases, .kubernetes].contains(mode) { modeBeforeGit = mode }
-            mode = .git
+            showHistory()
         }
+    }
+
+    /// Opens the History tab, on the code's side, with the side panel on Git.
+    private func showHistory() {
+        if layout == .modes || mode.isResource { mode = layout == .modes ? .editor : modeBeforeGit }
+        if mode.isResource { mode = Self.home }
+        showsHistory = true
+        activeTab = .history
+        panel = .changes
+        showsPanel = true
+    }
+
+    private func closeHistory() {
+        showsHistory = false
+        if activeTab == .history { activeTab = files.urls.first.map { .file($0) } ?? .tasks }
     }
 
     private func forceClose(_ url: URL) {
@@ -496,6 +521,9 @@ struct ProjectView: View {
                         activeTab = .file(file)
                     }
                 )
+            }
+            if shownTab == .history {
+                GitPanel(git: workspace.git, changes: changeCounts, askAgents: newTaskFromGit)
             }
             if shownTab == .diff, let shown = workspace.changes.shown {
                 DiffView(shown: shown, editorTarget: shown.file.kind == .deleted ? nil : EditorTarget(
@@ -705,7 +733,7 @@ struct ProjectView: View {
 
     /// The tab bar shows in every layout but the Tasks side of Tasks | Code.
     private var showsTabBar: Bool {
-        !mode.isResource && (layout != .modes || mode == .editor) && (showsTasksTab || !files.urls.isEmpty || workspace.changes.shown != nil)
+        !mode.isResource && (layout != .modes || mode == .editor) && (showsTasksTab || !files.urls.isEmpty || workspace.changes.shown != nil || showsHistory)
     }
 
     /// The first tab: the task or the board in One Bar, the board in IDE; Tasks | Code keeps tasks to its Tasks side.
@@ -720,8 +748,6 @@ struct ProjectView: View {
     /// What the middle shows: Git, Databases or Kubernetes when one is picked, otherwise the tasks or the code.
     @ViewBuilder private var middle: some View {
         switch mode {
-        case .git:
-            GitPanel(git: workspace.git, changes: changeCounts, askAgents: newTaskFromGit)
         #if !EDITOR_ONLY
         case .databases:
             DatabasesPage(model: workspace.databases, mcp: workspace.mcp, editProject: edit)
@@ -931,7 +957,6 @@ struct ProjectView: View {
             #endif
             items.append(.init(mode: .editor, symbol: "chevron.left.forwardslash.chevron.right", title: "Code", detail: "Files, the editor, running and debugging"))
         }
-        if hasGit { items.append(.init(mode: .git, symbol: "arrow.triangle.branch", title: "Git", detail: "History, branches, commit and push")) }
         if hasDatabases { items.append(.init(mode: .databases, symbol: "cylinder.split.1x2", title: "Databases", detail: "As the project’s MCP servers reach them")) }
         if hasKubernetes { items.append(.init(mode: .kubernetes, symbol: "helm", title: "Kubernetes", detail: "The project’s clusters")) }
         return items
@@ -946,7 +971,8 @@ struct ProjectView: View {
 
     /// A page the project no longer has (its server removed) goes back to where the project was.
     private func leaveMissingPage() {
-        let missing = (mode == .git && !hasGit) || (mode == .databases && !hasDatabases) || (mode == .kubernetes && !hasKubernetes)
+        if showsHistory, !hasGit { closeHistory() }
+        let missing = mode == .git || (mode == .databases && !hasDatabases) || (mode == .kubernetes && !hasKubernetes)
         if missing { mode = [.git, .databases, .kubernetes].contains(modeBeforeGit) ? Self.home : modeBeforeGit }
     }
 
@@ -1072,7 +1098,7 @@ struct ProjectView: View {
         VStack(spacing: 0) {
             NavigatorBar(selection: $panel, items: [
                 .init(pane: .files, symbol: "folder", title: "Files"),
-                .init(pane: .changes, symbol: "plusminus", title: "Changes"),
+                .init(pane: .changes, symbol: "arrow.triangle.branch", title: "Git"),
                 .init(pane: .project, symbol: "info.circle", title: "Project"),
             ])
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
@@ -1085,7 +1111,7 @@ struct ProjectView: View {
                              decorations: workspace.changes.decorations,
                              showInGit: { root in
                                  workspace.git.root = root
-                                 if mode != .git { toggleGit() }
+                                 showHistory()
                              })
                     // Files change outside the editor too — agents, terminals, git — so the colours are read again
                     // every 10 seconds while the tree shows and AI Studio is in front, and on coming back to it.
@@ -1125,7 +1151,7 @@ struct ProjectView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             case .changes:
-                ChangesPanel(changes: workspace.changes, commit: { workspace.git.showCommit(in: $0) }, summaries: workspace.git.summaries, git: workspace.git)
+                GitSideView(git: workspace.git, changes: workspace.changes, showHistory: showHistory)
                     .onAppear { workspace.changes.refresh() }
             case .project:
                 ScrollView {
@@ -1161,9 +1187,12 @@ private struct TabBar: View {
     /// The tasks tab is the Agents mode's; the Editor mode shows files only.
     var showsTasks = true
     let diff: ProjectChanges.Shown?
+    /// Whether Git's history is open as a tab.
+    var history = false
     @Binding var active: ProjectView.Tab
     let close: ([URL]) -> Void
     let closeDiff: () -> Void
+    var closeHistory: () -> Void = {}
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -1173,6 +1202,9 @@ private struct TabBar: View {
                 }
                 ForEach(files.urls, id: \.self) { url in
                     tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: "", file: url.lastPathComponent, closable: url)
+                }
+                if history {
+                    historyTab
                 }
                 if let diff {
                     diffTab(diff)
@@ -1187,6 +1219,38 @@ private struct TabBar: View {
                     .hidden()
             }
         }
+    }
+
+    /// Git's history, closable as a file's tab.
+    private var historyTab: some View {
+        let isActive = active == .history
+        return HStack(spacing: 6) {
+            Image(systemName: "clock.arrow.circlepath")
+                .font(.caption)
+                .foregroundStyle(isActive ? StudioColor.accent : .secondary)
+            Text("History")
+                .font(.callout)
+                .foregroundStyle(isActive ? .primary : .secondary)
+            Button(action: closeHistory) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 12, height: 12)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Close the history")
+        }
+        .padding(.horizontal, 12)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            if isActive { Rectangle().fill(StudioColor.accent).frame(height: 2) }
+        }
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(StudioColor.hairline).frame(width: 1)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { active = .history }
+        .help("Git: the log, branches, tags and stashes (⌘9)")
     }
 
     /// The diff's tab, in italics as a preview.

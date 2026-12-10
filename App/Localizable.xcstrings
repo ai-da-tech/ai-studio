@@ -41066,16 +41066,6 @@
         }
       }
     },
-    "History, branches, commit and push": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "История, ветки, коммит и пуш"
-          }
-        }
-      }
-    },
     "As the project’s MCP servers reach them": {
       "localizations": {
         "ru": {
@@ -41912,6 +41902,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Медленные запросы: операции, которые записывает профайлер базы, — сколько каждая шла и читала ли она коллекцию целиком"
+          }
+        }
+      }
+    },
+    "All Branches…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все ветки…"
+          }
+        }
+      }
+    },
+    "Close the history": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть историю"
+          }
+        }
+      }
+    },
+    "The log, branches, tags and stashes, in a tab (⌘9)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лог, ветки, теги и stash — во вкладке (⌘9)"
+          }
+        }
+      }
+    },
+    "Git: the log, branches, tags and stashes (⌘9)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git: лог, ветки, теги и stash (⌘9)"
+          }
+        }
+      }
+    },
+    "The repository Git shows here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозиторий, который здесь показывает Git"
           }
         }
       }
