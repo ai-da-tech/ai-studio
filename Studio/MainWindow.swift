@@ -77,7 +77,9 @@ enum SetupGroup: CaseIterable {
     /// The group's sections in their tabs' order; the first is the row's own.
     var items: [SidebarItem] {
         switch self {
-        case .agents: [.agents, .automations, .tools, .models]
+        // Automations are hidden until the section is worked out properly (the user, 2026-12-10); its page and
+        // what runs them stay.
+        case .agents: [.agents, .tools, .models]
         case .machines: [.servers, .containers, .sandboxes]
         }
     }
