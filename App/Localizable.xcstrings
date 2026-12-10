@@ -42345,6 +42345,16 @@
           }
         }
       }
+    },
+    "The tracker’s item didn’t move": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задача в трекере не сдвинулась"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

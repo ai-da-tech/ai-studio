@@ -167,7 +167,9 @@ extension TaskWorkspace {
             // An agent's turn goes running → review and back each time; only a status that holds is sent, so the
             // tracker's history and its watchers aren't flooded. A tracker already there takes no step.
             try? await Task.sleep(for: Self.trackerSettle)
-            guard statusChanges[id] == change, self.task(id)?.status == status else { return }
+            guard statusChanges[id] == change, let current = self.task(id), current.status == status else { return }
+            // The tracker's item is there already, as when it moved there itself.
+            if status != .done, TaskSourceReport.isAlready(status, state: current.trackerState, settings: settings) { return }
             do {
                 if let moved = try await TaskSourceReport.push(status, reference: origin.reference, source: origin.source, settings: settings, vault: vault, mcpServers: project.mcpServers) {
                     record(TaskEntry(taskID: task.id, kind: .movedInTracker(tracker: moved.tracker, state: moved.outcome.name)))
@@ -175,6 +177,8 @@ extension TaskWorkspace {
                 sourceErrors[origin.source.id] = nil
             } catch {
                 sourceErrors[origin.source.id] = error.localizedDescription
+                // In the task's history too, where the status changed: the source's row is out of sight.
+                record(TaskEntry(taskID: id, kind: .trackerDidNotMove(message: error.localizedDescription)))
             }
         }
     }

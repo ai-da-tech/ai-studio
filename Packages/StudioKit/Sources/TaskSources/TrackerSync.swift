@@ -90,6 +90,12 @@ extension TaskSourceReport {
         }
     }
 
+    /// Whether an item in the tracker's `state` already stands for `status`: then there is nothing to move.
+    public static func isAlready(_ status: TaskStatus, state: String?, settings: TrackerSyncSettings = TrackerSyncSettings()) -> Bool {
+        guard let state, !state.isEmpty else { return false }
+        return Self.status(of: SourceItem(reference: "", title: "", details: "", url: "", isOpen: true, state: state), settings: settings) == status
+    }
+
     /// Words a tracker's state for each status is usually named with, English and Russian.
     static let stateWords: [TaskStatus: [String]] = [
         .queued: ["to do", "todo", "open", "backlog", "reopen", "к выполнению", "открыт", "бэклог"],
@@ -120,7 +126,9 @@ extension TaskSourceReport {
             let outcomes = try await writer.outcomes(of: reference)
             guard let outcome = outcome(for: status, among: outcomes, named: settings.states[status]) else {
                 await writer.close()
-                return nil
+                // Said, not passed over: the item stays where it is, and the source's settings can name the step.
+                let offered = outcomes.map(\.name).joined(separator: ", ")
+                throw TaskSourceError("\(writer.trackerName) has no step for “\(status.rawValue)” from \(reference)’s state\(offered.isEmpty ? "" : " — it offers: \(offered)"). Name the step for this status in the source’s settings.")
             }
             try await writer.report(reference, comment: "", outcome: outcome)
             await writer.close()

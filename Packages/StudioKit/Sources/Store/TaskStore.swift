@@ -88,8 +88,23 @@ public struct TaskStore: Sendable {
     }
 
     /// Removes the task and its history.
+    /// Deletes the task. One brought in from a task source is remembered as dismissed, so syncing doesn't bring
+    /// it back while its item stays open there.
     public func remove(_ id: ProjectTask.ID) throws {
-        _ = try writer.write { db in try ProjectTask.deleteOne(db, key: id) }
+        _ = try writer.write { db in
+            if let task = try ProjectTask.fetchOne(db, key: id), case .item(let source, let reference, _) = task.source {
+                try db.execute(sql: "INSERT OR REPLACE INTO dismissedItem (sourceID, reference, at) VALUES (?, ?, ?)",
+                               arguments: [source.uuidString, reference, Date.now])
+            }
+            try ProjectTask.deleteOne(db, key: id)
+        }
+    }
+
+    /// The references of a source's items whose tasks were deleted here.
+    public func dismissed(from source: TaskSourceConfig.ID) throws -> Set<String> {
+        try writer.read { db in
+            Set(try String.fetchAll(db, sql: "SELECT reference FROM dismissedItem WHERE sourceID = ?", arguments: [source.uuidString]))
+        }
     }
 
     /// The project's tasks now and after every change, newest first.
@@ -152,7 +167,8 @@ public struct TaskStore: Sendable {
             for task in try Self.tasks(in: projectID).fetchAll(db) {
                 if case .item(let id, let reference, _) = task.source, id == source.id { known[reference] = task }
             }
-            for item in items {
+            let dismissed = Set(try String.fetchAll(db, sql: "SELECT reference FROM dismissedItem WHERE sourceID = ?", arguments: [source.id.uuidString]))
+            for item in items where !dismissed.contains(item.reference) || known[item.reference] != nil {
                 if let task = known[item.reference], item.isCancelled, !(task.assignee != nil && task.status == .running) {
                     // Cancelled in its tracker: gone from the project at once, with its history. One an agent is
                     // working on now stays until it stops, as done.

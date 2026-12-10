@@ -244,6 +244,15 @@ public final class StudioDatabase: Sendable {
                 table.add(column: "cachedTokens", .integer).notNull().defaults(to: 0)
             }
         }
+        // Items whose task was deleted in AI Studio: the next sync would bring them back while they stay open.
+        migrator.registerMigration("v20: dismissed items") { db in
+            try db.create(table: "dismissedItem") { table in
+                table.column("sourceID", .text).notNull()
+                table.column("reference", .text).notNull()
+                table.column("at", .datetime).notNull()
+                table.primaryKey(["sourceID", "reference"])
+            }
+        }
         return migrator
     }
 }

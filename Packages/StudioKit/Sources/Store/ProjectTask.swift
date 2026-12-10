@@ -124,6 +124,8 @@ public struct TaskEntry: Identifiable, Hashable, Sendable, Codable {
         case trackerComment(id: String, author: String, text: String)
         /// The task's status moved its item in the tracker to `state`.
         case movedInTracker(tracker: String, state: String)
+        /// The task's status couldn't move its item in the tracker, and why.
+        case trackerDidNotMove(message: String)
         /// The project's files as they were before the next turn, to bring back: each repository's folder with the
         /// git tree its working copy was written as.
         case checkpoint(trees: [String: String])
@@ -178,6 +180,8 @@ extension ProjectTask {
                 history.append("- \(author) commented in the tracker: «\(Self.clip(text, 1200))»")
             case .movedInTracker(let tracker, let state):
                 history.append("- The item moved to \(state) in \(tracker).")
+            case .trackerDidNotMove:
+                break
             case .checkpoint:
                 break
             case .reported(let tracker, let outcome):

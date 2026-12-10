@@ -501,6 +501,12 @@ private struct TaskTimeline: View {
                     } note: {
                         ""
                     }
+                case .trackerDidNotMove(let message):
+                    EventRow(symbol: "exclamationmark.triangle", tint: StudioColor.waiting, at: entry.at) {
+                        Text("The tracker’s item didn’t move")
+                    } note: {
+                        message
+                    }
                 case .checkpoint(let trees):
                     if let workspace {
                         CheckpointRow(trees: trees, at: entry.at, workspace: workspace)

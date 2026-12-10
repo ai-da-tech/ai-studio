@@ -140,3 +140,11 @@ private final class Routes: Sendable {
     #expect(TrackerAttachment.shown(in: text) == ["image-20261210-125712.png", "shot one.png"])
     #expect(TrackerAttachment.shown(in: "Wow! Great! Done.").isEmpty)
 }
+
+/// A status the tracker's state already stands for moves nothing; another one does.
+@Test func anItemAlreadyThereIsLeftBe() {
+    #expect(TaskSourceReport.isAlready(.running, state: "В разработке"))
+    #expect(TaskSourceReport.isAlready(.review, state: "Code Review"))
+    #expect(!TaskSourceReport.isAlready(.review, state: "В разработке"))
+    #expect(!TaskSourceReport.isAlready(.running, state: nil))
+}

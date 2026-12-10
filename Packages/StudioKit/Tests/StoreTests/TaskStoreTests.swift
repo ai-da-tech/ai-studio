@@ -175,3 +175,20 @@ private func project(in database: StudioDatabase) throws -> Project {
     try database.tasks.append(TaskEntry(taskID: task.id, kind: kept))
     #expect(try database.tasks.entries(of: task.id).map(\.kind) == [kept])
 }
+
+/// A task brought in from a tracker and deleted here stays deleted: its item, still open there, doesn't come back
+/// with the next sync; other items still do.
+@Test func aDeletedTrackerTaskStaysDeleted() throws {
+    let database = try StudioDatabase()
+    let owner = try project(in: database)
+    let source = TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: ""))
+    let items = [SourceItem(reference: "SHN-1", title: "Metrics", details: "", url: "", isOpen: true),
+                 SourceItem(reference: "SHN-2", title: "Logs", details: "", url: "", isOpen: true)]
+    try database.tasks.sync(items, from: source, in: owner.id)
+    let metrics = try #require(try database.tasks.tasks(in: owner.id).first { $0.title == "Metrics" })
+    try database.tasks.remove(metrics.id)
+    #expect(try database.tasks.dismissed(from: source.id) == ["SHN-1"])
+    let again = try database.tasks.sync(items + [SourceItem(reference: "SHN-3", title: "Alerts", details: "", url: "", isOpen: true)], from: source, in: owner.id)
+    #expect(again.created.map(\.title) == ["Alerts"])
+    #expect(try database.tasks.tasks(in: owner.id).map(\.title).sorted() == ["Alerts", "Logs"])
+}
