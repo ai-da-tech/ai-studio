@@ -221,7 +221,11 @@ struct ProjectView: View {
             if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.string(forKey: "StudioMode") == nil, !UserDefaults.standard.bool(forKey: "StudioGit") { taskID = workspace.tasks.first(where: { $0.assignee == "lead" })?.id }
             #if DEBUG
             // `-StudioOpenTask <title>` opens that task.
-            if let title = UserDefaults.standard.string(forKey: "StudioOpenTask") { taskID = workspace.tasks.first { $0.title == title }?.id }
+            // A project of many repositories reads its tasks later: looked for a while.
+            if let title = UserDefaults.standard.string(forKey: "StudioOpenTask") {
+                for _ in 0..<40 where workspace.tasks.first(where: { $0.title == title }) == nil { try? await Task.sleep(for: .milliseconds(250)) }
+                taskID = workspace.tasks.first { $0.title == title }?.id
+            }
             #endif
             #endif
             // `-StudioTerminal YES` opens the Terminal tab with a shell; `-StudioTerminals <n>` with n shells of the

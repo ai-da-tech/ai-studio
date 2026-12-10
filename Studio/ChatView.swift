@@ -35,7 +35,10 @@ struct ChatView<History: View>: View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 22) {
+                    // Not lazy: a lazy stack guesses the height of what it hasn't drawn, and a finished turn
+                    // giving way to its kept entry left the end scrolled past the content.
+                    VStack(alignment: .leading, spacing: 22) {
+                        Color.clear.frame(height: 0).id("top")
                         if History.self == EmptyView.self, session.turns.isEmpty {
                             EmptyChat(agents: agents)
                         }
@@ -64,6 +67,14 @@ struct ChatView<History: View>: View {
                 .onChange(of: session.turns.last?.transcript) {
                     if atEnd { proxy.scrollTo("end", anchor: .bottom) }
                 }
+                #if DEBUG
+                // `-StudioConversationTop YES` shows the conversation from its start, for screenshots of its history.
+                .task {
+                    guard UserDefaults.standard.bool(forKey: "StudioConversationTop") else { return }
+                    try? await Task.sleep(for: .seconds(2))
+                    proxy.scrollTo("top", anchor: .top)
+                }
+                #endif
                 // A new question goes to the end, wherever the reader was.
                 .onChange(of: session.turns.count) {
                     atEnd = true
@@ -255,14 +266,25 @@ struct ChatView<History: View>: View {
 
     /// Files copied in Finder, or a picture copied from anywhere — kept as a PNG of its own until sent; false
     /// when the clipboard holds neither, so the text field pastes its text.
+    /// Whether ⌘V brings a picture rather than text: the clipboard holds one and the app that copied it put it
+    /// before any text — a browser's or a messenger's image comes with its address or name, a text editor's
+    /// selection puts its text first and a picture of it after.
+    static func pastesPicture(_ pasteboard: NSPasteboard) -> Bool {
+        let pictures: Set<NSPasteboard.PasteboardType> = [.png, .tiff, NSPasteboard.PasteboardType("public.jpeg"), NSPasteboard.PasteboardType("public.heic")]
+        let texts: Set<NSPasteboard.PasteboardType> = [.string, .rtf, .rtfd, .html, NSPasteboard.PasteboardType("public.utf8-plain-text")]
+        let types = pasteboard.types ?? []
+        guard let picture = types.firstIndex(where: pictures.contains) else { return false }
+        guard let text = types.firstIndex(where: texts.contains) else { return true }
+        return picture < text
+    }
+
     private func pasteFiles() -> Bool {
         let pasteboard = NSPasteboard.general
         if let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty {
             attach(files)
             return true
         }
-        guard pasteboard.availableType(from: [.png, .tiff]) != nil, pasteboard.string(forType: .string) == nil,
-              let image = NSImage(pasteboard: pasteboard), let tiff = image.tiffRepresentation,
+        guard Self.pastesPicture(pasteboard), let image = NSImage(pasteboard: pasteboard), let tiff = image.tiffRepresentation,
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return false }
         let file = FileManager.default.temporaryDirectory.appending(path: "Pasted \(UUID().uuidString.prefix(8)).png")
         guard (try? png.write(to: file)) != nil else { return false }

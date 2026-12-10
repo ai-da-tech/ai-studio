@@ -98,6 +98,18 @@ public actor MCPConnection {
         return ToolResult(MCPValues.text(of: result.content), isError: result.isError ?? false)
     }
 
+    /// Calls a tool and returns the files in its answer — images and embedded resources with their bytes — such as
+    /// a tracker's attachments. Parts without bytes are left out.
+    public func files(_ name: String, arguments: JSONValue) async throws -> [MCPFile] {
+        let values = try MCPValues.mcp(from: arguments)
+        guard case .object(let fields)? = Optional(values) else {
+            throw MCPConnectionError.badArguments
+        }
+        let result = try await client.callTool(name: name, arguments: fields)
+        if result.isError == true { throw MCPConnectionError.toolFailed(MCPValues.text(of: result.content)) }
+        return MCPValues.files(of: result.content)
+    }
+
     /// Stops the server's program, if AI Studio started one.
     public func stop() {
         if let process, process.isRunning { process.terminate() }
@@ -182,6 +194,7 @@ public enum MCPConnectionError: LocalizedError, Equatable {
     case failedToStart(reason: String)
     case badURL(String)
     case badArguments
+    case toolFailed(String)
 
     public var errorDescription: String? {
         switch self {
@@ -189,6 +202,7 @@ public enum MCPConnectionError: LocalizedError, Equatable {
         case .failedToStart(let reason): reason
         case .badURL(let url): "Not a URL: \(url)"
         case .badArguments: "Tool arguments must be a JSON object."
+        case .toolFailed(let text): text.isEmpty ? "The tool failed." : text
         }
     }
 }

@@ -221,6 +221,9 @@ struct TaskDetail: View {
             .fixedSize()
             .disabled(session.isRunning)
             .help("Hand the task with its history to another agent")
+            if let key = task.source.label, key != "CI" {
+                TaskKeyChip(key: key, title: task.title, url: task.source.url)
+            }
             Spacer()
             TaskSpendChip(workspace: workspace, task: task)
             ControlGroupBox {
@@ -498,10 +501,10 @@ private struct TaskTimeline: View {
                         CheckpointRow(trees: trees, at: entry.at, workspace: workspace)
                     }
                 case .trackerComment(_, let author, let text):
-                    EventRow(symbol: "text.bubble", tint: .secondary, at: entry.at) {
+                    EventRow(symbol: "text.bubble", tint: .secondary, at: entry.at, content: AnyView(TrackerText(text: text, task: task.id))) {
                         Text("\(Text(verbatim: author.isEmpty ? String(localized: "Someone") : author).fontWeight(.semibold)) commented in the tracker")
                     } note: {
-                        text
+                        ""
                     }
                 case .published(let branch, let commit, let pullRequest):
                     EventRow(symbol: "arrow.triangle.pull", tint: StudioColor.accent, at: entry.at) {
@@ -578,7 +581,7 @@ struct KeptTurn: View {
                         .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     if !answer.isEmpty {
-                        Text(verbatim: answer)
+                        Text(AnswerText.attributed(answer))
                             .lineSpacing(3)
                             .textSelection(.enabled)
                     }
@@ -676,6 +679,8 @@ private struct EventRow<Title: View>: View {
     let symbol: String
     let tint: Color
     let at: Date
+    /// Shown under the title in place of a plain note, such as a comment with its pictures.
+    var content: AnyView?
     @ViewBuilder let title: () -> Title
     let note: () -> String
 
@@ -689,6 +694,7 @@ private struct EventRow<Title: View>: View {
                 title()
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                if let content { content }
                 let note = note()
                 if !note.isEmpty {
                     Text(verbatim: note)
@@ -857,5 +863,124 @@ private struct HandOffSheet: View {
         }
         .padding(20)
         .frame(width: 460)
+    }
+}
+
+/// A tracker's text with the pictures it shows by name — `[media: name.png]`, `!name.png!` — drawn in place from the
+/// task's files once the sync brought them; a picture not here yet keeps its name.
+struct TrackerText: View {
+    let text: String
+    let task: UUID
+
+    private enum Part: Hashable {
+        case text(String)
+        case file(String)
+    }
+
+    private var parts: [Part] {
+        var parts: [Part] = []
+        var rest = Substring(text)
+        let pattern = /\[media: ([^\]\n]+)\]|!([^!|\n\s][^!|\n]*\.[A-Za-z0-9]{2,5})(?:\|[^!\n]*)?!/
+        while let match = rest.firstMatch(of: pattern) {
+            let before = rest[..<match.range.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !before.isEmpty { parts.append(.text(before)) }
+            parts.append(.file(String(match.1 ?? match.2 ?? "").trimmingCharacters(in: .whitespaces)))
+            rest = rest[match.range.upperBound...]
+        }
+        let after = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !after.isEmpty { parts.append(.text(after)) }
+        return parts
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                switch part {
+                case .text(let text):
+                    Text(verbatim: text)
+                        .font(.callout)
+                        .foregroundStyle(.primary.opacity(0.85))
+                        .textSelection(.enabled)
+                case .file(let name):
+                    TrackerPicture(file: TaskAttachments.folder(of: task).appending(path: name), name: name)
+                }
+            }
+        }
+    }
+}
+
+/// One picture of a tracker's comment: shown at most 480 wide, opened in Preview on a click.
+private struct TrackerPicture: View {
+    let file: URL
+    let name: String
+    @State private var image: NSImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Button { NSWorkspace.shared.open(file) } label: {
+                    Image(nsImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(maxWidth: min(480, image.size.width), alignment: .leading)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(StudioColor.hairline))
+                }
+                .buttonStyle(.plain)
+                .help(Text(verbatim: name))
+            } else {
+                Label { Text(verbatim: name) } icon: { Image(systemName: "photo") }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .help("Comes with the tracker’s next sync")
+            }
+        }
+        .task(id: file) { image = NSImage(contentsOf: file) }
+    }
+}
+
+/// The tracker's key of a task — SHN-6476, #12 — in the task's line: a click copies it, its menu copies the link
+/// or the key with the title, as a commit or a message wants it.
+struct TaskKeyChip: View {
+    let key: String
+    let title: String
+    let url: URL?
+    @State private var copied = false
+
+    var body: some View {
+        Button(action: { copy(key) }) {
+            HStack(spacing: 4) {
+                Text(verbatim: key).font(.callout.monospaced())
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .font(.caption2)
+                    .foregroundStyle(copied ? StudioColor.success : .secondary)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(.quaternary, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("Copy \(key)")
+        .contextMenu {
+            Button("Copy \(key)") { copy(key) }
+            Button("Copy “\(key) \(title)”") { copy("\(key) \(title)") }
+            if let url {
+                Button("Copy Link") { copy(url.absoluteString) }
+                Divider()
+                Link("Open in the Tracker", destination: url)
+            }
+        }
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        withAnimation { copied = true }
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            withAnimation { copied = false }
+        }
     }
 }

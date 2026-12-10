@@ -30,11 +30,14 @@ protocol ItemReader: Sendable {
     func close() async
     /// The item's comments, oldest first; empty where the tracker's comments aren't read.
     func comments(of reference: String) async throws -> [TrackerComment]
+    /// The files attached to the item, such as the pictures its comments show; empty where they aren't read.
+    func attachments(of reference: String) async throws -> [TrackerAttachment]
 }
 
 extension ItemReader {
     func close() async {}
     func comments(of reference: String) async throws -> [TrackerComment] { [] }
+    func attachments(of reference: String) async throws -> [TrackerAttachment] { [] }
 }
 
 /// JSON over HTTP to one service, with its headers and what to say when it refuses.
@@ -45,6 +48,18 @@ struct JSONClient: Sendable {
     /// The service's name and advice for a refusal's status, for the error.
     let name: String
     let advice: @Sendable (Int) -> String
+
+    /// The bytes at `url`, with the client's headers: a file the service keeps, such as an attachment.
+    func download(_ url: URL) async throws -> Data {
+        var request = URLRequest(url: url)
+        request.setValue("AI-Studio", forHTTPHeaderField: "User-Agent")
+        for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
+        let (data, response) = try await transport(request)
+        guard (200..<300).contains(response.statusCode) else {
+            throw TaskSourceError("\(response.statusCode) from \(name) for \(url.lastPathComponent)\(advice(response.statusCode))", status: response.statusCode)
+        }
+        return data
+    }
 
     func get(_ path: String, query: [URLQueryItem] = []) async throws -> Any {
         try await send(path, query: query, body: nil)

@@ -5,6 +5,8 @@ import Store
 
 /// Calls one tool of an MCP server and returns its result.
 public typealias MCPToolCall = @Sendable (_ tool: String, _ arguments: JSONValue) async throws -> ToolResult
+/// Calls one tool of an MCP server and returns the files in its answer.
+public typealias MCPFilesCall = @Sendable (_ tool: String, _ arguments: JSONValue) async throws -> [MCPFile]
 
 /// A Jira source's issues through atlassian-mcp (github.com/rtmo0/mcp-atlassian): its `jira_search` and
 /// `jira_get_issue`, so its cache, retries and project filter apply.
@@ -12,6 +14,8 @@ struct JiraMCPIssues: ItemReader {
     let site: URL
     let jql: String
     let call: MCPToolCall
+    /// The issue's attachments through `jira_download_attachments`.
+    var files: MCPFilesCall?
     /// Stops the server once the sync is over.
     var stop: @Sendable () async -> Void = {}
 

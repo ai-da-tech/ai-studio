@@ -41695,6 +41695,56 @@
           }
         }
       }
+    },
+    "Comes with the tracker’s next sync": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Появится при следующей синхронизации с трекером"
+          }
+        }
+      }
+    },
+    "Copy %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать %@"
+          }
+        }
+      }
+    },
+    "Copy “%@ %@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать «%@ %@»"
+          }
+        }
+      }
+    },
+    "Copy Link": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать ссылку"
+          }
+        }
+      }
+    },
+    "Open in the Tracker": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в трекере"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

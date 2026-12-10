@@ -570,7 +570,8 @@ extension TaskWorkspace {
             for source in sources {
                 do {
                     let isFirst = try store.tasks(from: source.id, in: projectID).isEmpty
-                    let result = try await TaskSourceSync.run(source, project: projectID, tasks: store, vault: vault, mcpServers: project.mcpServers)
+                    let result = try await TaskSourceSync.run(source, project: projectID, tasks: store, vault: vault, mcpServers: project.mcpServers,
+                                                             attachmentsFolder: { TaskAttachments.folder(of: $0) })
                     sourceErrors[source.id] = nil
                     guard !isFirst, let handle = source.handTo, let agent = agents.first(where: { $0.id == handle }) else { continue }
                     for task in result.created where handedOut < Self.handOffLimit {

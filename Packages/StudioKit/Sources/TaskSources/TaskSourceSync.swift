@@ -62,7 +62,8 @@ public enum TaskSourceSync {
     public static func run(
         _ source: TaskSourceConfig, project: Project.ID, tasks: TaskStore,
         vault: any SecretVault = KeychainVault(), transport: @escaping HTTPTransport = urlSessionTransport,
-        atlassianMCP: URL? = AtlassianMCP.installed(), mcpServers: [MCPServerConfig] = []
+        atlassianMCP: URL? = AtlassianMCP.installed(), mcpServers: [MCPServerConfig] = [],
+        attachmentsFolder: (@Sendable (UUID) -> URL)? = nil
     ) async throws -> SourceSyncResult {
         let reader = try reader(for: source, vault: vault, transport: transport, atlassianMCP: atlassianMCP, mcpServers: mcpServers)
         do {
@@ -70,6 +71,9 @@ public enum TaskSourceSync {
             // Comments are only read, so they come whether or not the task's status goes back to the tracker; one
             // the tracker won't give doesn't undo the items just synced, and the next sync tries again.
             result.comments = (try? await syncComments(with: reader, source: source, project: project, tasks: tasks)) ?? 0
+            if let attachmentsFolder {
+                await syncAttachments(with: reader, source: source, project: project, tasks: tasks, folder: attachmentsFolder)
+            }
             await reader.close()
             return result
         } catch {
@@ -122,6 +126,9 @@ public enum TaskSourceSync {
                 return JiraMCPIssues(site: url, jql: jql, call: { tool, arguments in
                     try await connection.connect(timeout: .seconds(30))
                     return try await connection.call(tool, arguments: arguments)
+                }, files: { tool, arguments in
+                    try await connection.connect(timeout: .seconds(30))
+                    return try await connection.files(tool, arguments: arguments)
                 }, stop: { await connection.stop() })
             }
             return try JiraIssues(site: site, email: email, token: token, jql: jql, transport: transport)

@@ -35,7 +35,7 @@ struct RunView: View {
 extension RunView {
     /// The answer with a caret in the accent while it still streams.
     private var answer: AttributedString {
-        var answer = AttributedString(transcript.text)
+        var answer = AnswerText.attributed(transcript.text)
         if !transcript.isFinished {
             var caret = AttributedString(" ▍")
             caret.foregroundColor = StudioColor.accent
@@ -344,3 +344,39 @@ extension RunTranscript {
         .frame(width: 680)
 }
 #endif
+
+/// An agent's answer as written in Markdown: bold, italics, code and links drawn, headings in bold, the lines and
+/// lists kept as they came — a model answering in Markdown shouldn't show its asterisks.
+enum AnswerText {
+    static func attributed(_ text: String) -> AttributedString {
+        var result = AttributedString()
+        var inCode = false
+        let lines = text.components(separatedBy: "\n")
+        for (index, line) in lines.enumerated() {
+            if index > 0 { result += AttributedString("\n") }
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") {
+                inCode.toggle()
+                continue
+            }
+            if inCode {
+                var code = AttributedString(line)
+                code.font = .body.monospaced()
+                result += code
+                continue
+            }
+            if let heading = trimmed.firstMatch(of: /^#{1,6}\s+(.*)$/) {
+                var part = inline(String(heading.1))
+                part.font = .body.bold()
+                result += part
+                continue
+            }
+            result += inline(line)
+        }
+        return result
+    }
+
+    private static func inline(_ line: String) -> AttributedString {
+        (try? AttributedString(markdown: line, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(line)
+    }
+}

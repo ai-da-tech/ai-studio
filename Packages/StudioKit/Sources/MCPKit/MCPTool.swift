@@ -54,6 +54,31 @@ enum MCPValues {
         try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))
     }
 
+    /// The parts that carry bytes: an image, or a resource with a blob. Named by the `filename` or `name` in its
+    /// metadata, else by its URI's last part.
+    static func files(of content: [MCP.Tool.Content]) -> [MCPFile] {
+        content.enumerated().compactMap { index, part in
+            switch part {
+            case .image(let data, let mimeType, _, let meta):
+                guard let bytes = Data(base64Encoded: data) else { return nil }
+                return MCPFile(name: name(meta: meta, uri: nil) ?? "image-\(index + 1)", mimeType: mimeType, data: bytes)
+            case .resource(let resource, _, let meta):
+                guard let blob = resource.blob, let bytes = Data(base64Encoded: blob) else { return nil }
+                return MCPFile(name: name(meta: resource._meta ?? meta, uri: resource.uri) ?? "file-\(index + 1)", mimeType: resource.mimeType, data: bytes)
+            default:
+                return nil
+            }
+        }
+    }
+
+    private static func name(meta: Metadata?, uri: String?) -> String? {
+        for key in ["filename", "fileName", "name", "title"] {
+            if let value = meta?[key]?.stringValue, !value.isEmpty { return value }
+        }
+        guard let uri, let last = uri.split(separator: "/").last.map(String.init), !last.isEmpty else { return nil }
+        return last.removingPercentEncoding ?? last
+    }
+
     /// Text parts as they are; images, audio and links as a short note, since the model gets text here.
     static func text(of content: [MCP.Tool.Content], limit: Int = 50_000) -> String {
         let parts = content.map { part -> String in
@@ -67,5 +92,18 @@ enum MCPValues {
         }
         let text = parts.joined(separator: "\n")
         return text.count > limit ? String(text.prefix(limit)) + "\n[cut]" : text
+    }
+}
+
+/// A file a tool answered with.
+public struct MCPFile: Sendable, Equatable {
+    public let name: String
+    public let mimeType: String?
+    public let data: Data
+
+    public init(name: String, mimeType: String?, data: Data) {
+        self.name = name
+        self.mimeType = mimeType
+        self.data = data
     }
 }

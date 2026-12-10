@@ -128,3 +128,15 @@ private final class Routes: Sendable {
         #expect(JiraIssues.project(in: "assignee = currentUser()") == nil)
     }
 }
+
+@Test func picturesAreFoundByTheNamesJiraWritesThem() {
+    let text = """
+    Исправить кнопки
+
+    [media: image-20261210-125712.png]
+
+    см. !shot one.png|width=400! и снова [media: image-20261210-125712.png]
+    """
+    #expect(TrackerAttachment.shown(in: text) == ["image-20261210-125712.png", "shot one.png"])
+    #expect(TrackerAttachment.shown(in: "Wow! Great! Done.").isEmpty)
+}

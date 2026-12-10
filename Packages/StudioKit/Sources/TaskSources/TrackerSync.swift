@@ -20,6 +20,27 @@ public struct TrackerComment: Sendable, Equatable {
     var isOurs: Bool { body.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(Self.signature) }
 }
 
+/// A file attached to a tracker's item.
+public struct TrackerAttachment: Sendable, Equatable {
+    public let name: String
+    public let data: Data
+
+    public init(name: String, data: Data) {
+        self.name = name
+        self.data = data
+    }
+
+    /// The files a text shows by name, as Jira writes a picture in a comment or a description: `[media: name.png]`,
+    /// `!name.png!` or `!name.png|width=…!`.
+    public static func shown(in text: String) -> [String] {
+        var names: [String] = []
+        for match in text.matches(of: /\[media: ([^\]\n]+)\]/) { names.append(String(match.1).trimmingCharacters(in: .whitespaces)) }
+        for match in text.matches(of: /!([^!|\n\s][^!|\n]*\.[A-Za-z0-9]{2,5})(?:\|[^!\n]*)?!/) { names.append(String(match.1)) }
+        var seen = Set<String>()
+        return names.filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+}
+
 /// Two-way sync of one source, off unless turned on: a task's status moves its item along in the tracker. The
 /// item's comments come into the task's history either way, as they are only read. Kept per source in user defaults.
 public struct TrackerSyncSettings: Equatable, Sendable {
@@ -112,6 +133,29 @@ extension TaskSourceReport {
 }
 
 extension TaskSourceSync {
+    /// Puts the files an open item's description and comments show into the task's folder, once: an item is asked
+    /// for its attachments only while a picture it shows is missing there. A tracker that won't give them is left be.
+    static func syncAttachments(with reader: any ItemReader, source: TaskSourceConfig, project: Project.ID, tasks: TaskStore,
+                                folder: @Sendable (UUID) -> URL) async {
+        guard let open = try? tasks.tasks(from: source.id, in: project) else { return }
+        let manager = FileManager.default
+        for (reference, task) in open where task.status != .done {
+            var text = task.details
+            for entry in (try? tasks.entries(of: task.id)) ?? [] {
+                if case .trackerComment(_, _, let body) = entry.kind { text += "\n" + body }
+            }
+            let shown = TrackerAttachment.shown(in: text)
+            let place = folder(task.id)
+            guard shown.contains(where: { !manager.fileExists(atPath: place.appending(path: $0).path(percentEncoded: false)) }),
+                  let files = try? await reader.attachments(of: reference) else { continue }
+            try? manager.createDirectory(at: place, withIntermediateDirectories: true)
+            for file in files where shown.contains(file.name) {
+                let target = place.appending(path: file.name.replacingOccurrences(of: "/", with: "-"))
+                if !manager.fileExists(atPath: target.path(percentEncoded: false)) { try? file.data.write(to: target) }
+            }
+        }
+    }
+
     /// Brings new comments of the source's open items into their tasks' histories, each once; AI Studio's own
     /// reports are left out.
     static func syncComments(with reader: any ItemReader, source: TaskSourceConfig, project: Project.ID, tasks: TaskStore) async throws -> Int {
@@ -197,7 +241,30 @@ extension JiraIssues {
     }
 }
 
+extension JiraIssues {
+    /// The issue's attachments, each downloaded from Jira with the source's account.
+    func attachments(of reference: String) async throws -> [TrackerAttachment] {
+        let issue = try await client.get("rest/api/3/issue/\(reference)", query: [URLQueryItem(name: "fields", value: "attachment")]) as? [String: Any]
+        let listed = (issue?["fields"] as? [String: Any])?["attachment"] as? [[String: Any]] ?? []
+        var files: [TrackerAttachment] = []
+        for attachment in listed.prefix(30) {
+            guard let name = attachment["filename"] as? String, let content = attachment["content"] as? String, let url = URL(string: content),
+                  (attachment["size"] as? Int ?? 0) <= 20_000_000 else { continue }
+            files.append(TrackerAttachment(name: name, data: try await client.download(url)))
+        }
+        return files
+    }
+}
+
 extension JiraMCPIssues {
+    /// The issue's attachments through atlassian-mcp's `jira_download_attachments`.
+    func attachments(of reference: String) async throws -> [TrackerAttachment] {
+        guard let files else { return [] }
+        return try await files("jira_download_attachments", .object(["issue_key": .string(reference)])).map {
+            TrackerAttachment(name: $0.name, data: $0.data)
+        }
+    }
+
     func comments(of reference: String) async throws -> [TrackerComment] {
         let result = try await call("jira_get_issue", .object([
             "issue_key": .string(reference), "fields": .string("comment"), "comment_limit": .number(100),

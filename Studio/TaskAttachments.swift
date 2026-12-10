@@ -50,7 +50,7 @@ enum TaskAttachments {
     static func briefing(of task: UUID, onThisMac: Bool) -> String? {
         let files = files(of: task)
         guard !files.isEmpty else { return nil }
-        var text = "Files the user attached to the task\(onThisMac ? " (copies on this Mac, to open with your file tools)" : ""):\n"
+        var text = "Files attached to the task — by the user, or pictures from the tracker\(onThisMac ? " (copies on this Mac, to open with your file tools)" : ""):\n"
         var budget = 40_000
         for file in files {
             let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
