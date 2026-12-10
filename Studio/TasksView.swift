@@ -19,6 +19,37 @@ struct StatusDot: View {
     }
 }
 
+/// A task's dot with what its agent does: a ring pulsing out while it works, a check once it finished unseen.
+struct TaskActivityDot: View {
+    let status: TaskStatus
+    let isWorking: Bool
+    let finished: Bool
+
+    var body: some View {
+        if finished, !isWorking {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(StudioColor.success)
+                .frame(width: 8, height: 8)
+                .accessibilityLabel(Text("The agent finished"))
+        } else if isWorking {
+            Circle()
+                .fill(StudioColor.accent)
+                .frame(width: 8, height: 8)
+                .background {
+                    Circle()
+                        .stroke(StudioColor.accent, lineWidth: 1.5)
+                        .phaseAnimator([false, true]) { ring, out in
+                            ring.scaleEffect(out ? 2.6 : 1).opacity(out ? 0 : 0.9)
+                        } animation: { out in out ? .easeOut(duration: 1.3) : .linear(duration: 0) }
+                }
+                .accessibilityLabel(Text("An agent is working"))
+        } else {
+            StatusDot(status: status)
+        }
+    }
+}
+
 extension TaskStatus {
     var title: LocalizedStringKey {
         switch self {
@@ -87,6 +118,8 @@ struct TaskDetail: View {
                 }, subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace) { addingSubtask = true }
             }
         }
+        .onChange(of: task.id, initial: true) { _, id in workspace.shownTask = id }
+        .onDisappear { if workspace.shownTask == task.id { workspace.shownTask = nil } }
         .onAppear {
             workspace.watchEntries(of: task.id)
             #if DEBUG

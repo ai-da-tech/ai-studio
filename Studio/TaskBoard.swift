@@ -72,7 +72,8 @@ private struct BoardColumn: View {
             ScrollView {
                 LazyVStack(spacing: 8) {
                     ForEach(tasks) { task in
-                        BoardCard(task: task, subtasks: workspace.subtasks(of: task.id), sources: workspace.project.taskSources)
+                        BoardCard(task: task, subtasks: workspace.subtasks(of: task.id), sources: workspace.project.taskSources,
+                                  isWorking: workspace.isWorking(task.id), finished: workspace.finishedUnseen(task.id))
                             .onTapGesture { open(task.id) }
                             .draggable(task.id.uuidString) {
                                 BoardCard(task: task, subtasks: [], sources: workspace.project.taskSources).frame(width: 220)
@@ -114,9 +115,21 @@ private struct BoardCard: View {
     var subtasks: [ProjectTask] = []
     /// The project's task sources, which tell where the task came from.
     var sources: [TaskSourceConfig] = []
+    /// An agent works on it now: its border breathes and it says so.
+    var isWorking = false
+    /// Its agent finished while it wasn't open: green until opened.
+    var finished = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if isWorking || finished {
+                HStack(spacing: 5) {
+                    TaskActivityDot(status: task.status, isWorking: isWorking, finished: finished)
+                    Text(isWorking ? "Working…" : "Finished — open to see")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(isWorking ? StudioColor.accent : StudioColor.success)
+                }
+            }
             Text(verbatim: task.title)
                 .font(.callout.weight(.medium))
                 .lineLimit(3)
@@ -136,9 +149,24 @@ private struct BoardCard: View {
             .font(.caption)
         }
         .padding(10)
-        .background(.background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(StudioColor.hairline))
-        .opacity(task.status == .done ? 0.6 : 1)
+        .background {
+            // The card's ground, tinted while an agent works on it or has finished unseen.
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            shape.fill(.background)
+            shape.fill((finished && !isWorking ? StudioColor.success : StudioColor.accent).opacity(isWorking || finished ? 0.08 : 0))
+        }
+        .overlay {
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            if isWorking {
+                shape.strokeBorder(StudioColor.accent, lineWidth: 1.5)
+                    .phaseAnimator([false, true]) { border, bright in border.opacity(bright ? 1 : 0.3) } animation: { _ in .easeInOut(duration: 0.9) }
+            } else if finished {
+                shape.strokeBorder(StudioColor.success.opacity(0.8), lineWidth: 1.5)
+            } else {
+                shape.strokeBorder(StudioColor.hairline)
+            }
+        }
+        .opacity(task.status == .done && !finished ? 0.6 : 1)
         .contentShape(Rectangle())
     }
 
@@ -158,6 +186,7 @@ private struct BoardCard: View {
             Label("\(subtasks.filter { $0.status == .done }.count)/\(subtasks.count)", systemImage: "list.bullet.indent")
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
+                .fixedSize()
                 .help("Subtasks done")
         }
         if let origin = TaskOrigin(task, sources: sources) {

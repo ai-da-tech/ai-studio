@@ -40581,6 +40581,56 @@
           }
         }
       }
+    },
+    "Finished — open to see": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово — откройте"
+          }
+        }
+      }
+    },
+    "The agent finished": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент закончил"
+          }
+        }
+      }
+    },
+    "An agent is working": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент работает"
+          }
+        }
+      }
+    },
+    "%@ — @%@ is working": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ — работает @%2$@"
+          }
+        }
+      }
+    },
+    "%@ — the agent finished; open it to see": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — агент закончил; откройте, чтобы посмотреть"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

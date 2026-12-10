@@ -478,11 +478,14 @@ private struct ProjectTaskRows: View {
                     .frame(width: 1, height: 16)
                     .padding(.leading, 3 + CGFloat(row.depth - 1) * 12)
             }
-            StatusDot(status: task.status)
+            let working = workspace.isWorking(task.id)
+            let finished = workspace.finishedUnseen(task.id)
+            TaskActivityDot(status: task.status, isWorking: working, finished: finished)
             Text(verbatim: task.title)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .font(row.depth > 0 ? .callout : .body)
+                .fontWeight(finished && !working ? .semibold : nil)
             if let origin = TaskOrigin(task, sources: workspace.project.taskSources) {
                 Spacer(minLength: 4)
                 // The number stays whole; the title is what gets shortened.
@@ -490,7 +493,11 @@ private struct ProjectTaskRows: View {
                     .fixedSize()
             }
         }
-        .help(Text(verbatim: task.assignee.map { "\(task.title) — @\($0)" } ?? task.title))
+        .help(workspace.isWorking(task.id)
+              ? Text("\(task.title) — @\(task.assignee ?? "agent") is working")
+              : workspace.finishedUnseen(task.id)
+              ? Text("\(task.title) — the agent finished; open it to see")
+              : Text(verbatim: task.assignee.map { "\(task.title) — @\($0)" } ?? task.title))
         .opacity(task.status == .done ? 0.55 : 1)
         .tag(SidebarSelection.task(workspace.project.id, task.id))
         // Clicked even when it is already the one chosen: its project shows it on Tasks, from Code or Git too.

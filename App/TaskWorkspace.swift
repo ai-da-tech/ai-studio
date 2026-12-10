@@ -74,6 +74,12 @@ final class TaskWorkspace {
     /// The sandbox's blocked requests waiting for the user, when the project runs in one.
     let network = SandboxNetworkWatch()
     var sessions: [ProjectTask.ID: AgentSession] = [:]
+    /// Tasks whose agent finished while they weren't open: highlighted in the sidebar and on the board until opened.
+    var finishedUnseen: Set<ProjectTask.ID> = []
+    /// The task open on the Tasks page now; opening one takes its highlight off.
+    var shownTask: ProjectTask.ID? {
+        didSet { if let shownTask { finishedUnseen.remove(shownTask) } }
+    }
     var watched: Set<ProjectTask.ID> = []
     /// Reports for `@lead` that wait while it is busy, by goal.
     var pendingReports: [ProjectTask.ID: [String]] = [:]

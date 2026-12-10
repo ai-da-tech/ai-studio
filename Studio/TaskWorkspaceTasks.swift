@@ -180,6 +180,23 @@ extension TaskWorkspace {
     }
 
     /// The task's conversation with its agents, made the first time it is asked for.
+    /// Whether an agent is working on the task now: its turn is running.
+    func isWorking(_ taskID: ProjectTask.ID) -> Bool {
+        #if DEBUG
+        // `-StudioDemoActivity YES`: running tasks show as worked on, those in review as finished unseen.
+        if UserDefaults.standard.bool(forKey: "StudioDemoActivity"), task(taskID)?.status == .running { return true }
+        #endif
+        return sessions[taskID]?.isRunning == true
+    }
+
+    /// Whether its agent finished while the task wasn't open.
+    func finishedUnseen(_ taskID: ProjectTask.ID) -> Bool {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "StudioDemoActivity"), task(taskID)?.status == .review, shownTask != taskID { return true }
+        #endif
+        return finishedUnseen.contains(taskID)
+    }
+
     func session(for task: ProjectTask) -> AgentSession {
         if let session = sessions[task.id] { return session }
         // A team's tasks start with its coordinator.
@@ -233,7 +250,11 @@ extension TaskWorkspace {
             guard let files = TaskAttachments.briefing(of: taskID, onThisMac: self.project.environment.kind == .local) else { return briefing }
             return briefing + "\n\n" + files
         }
-        session.onTurnFinished = { [weak self] turn in self?.keep(turn, of: taskID) }
+        session.onTurnFinished = { [weak self] turn in
+            guard let self else { return }
+            self.keep(turn, of: taskID)
+            if self.shownTask != taskID { self.finishedUnseen.insert(taskID) }
+        }
         session.onApprovalChanged = { [weak self] waiting in
             guard let self, let task = self.task(taskID) else { return }
             self.approvalChanged(waiting, for: task)
