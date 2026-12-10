@@ -134,7 +134,16 @@ final class AgentSession {
     /// Whether the external session has had a question yet.
     private var externalAsked = false
     /// What the external agent lets the user choose for its session — model, mode, thinking — once it has started.
-    private(set) var agentOptions: [AgentConfigOption] = []
+    private(set) var agentOptions: [AgentConfigOption] = [] {
+        didSet {
+            guard modeAfterPlan, let current = agentOptions.first(where: { $0.category == "mode" || $0.id == AgentConfigOption.modesID })?.currentValue,
+                  !AgentMode.plan.agentNames.contains(current) else { return }
+            modeAfterPlan = false
+            applyModeToExternal()
+        }
+    }
+    /// An approved plan's mode waits for the agent to leave its own plan mode.
+    private var modeAfterPlan = false
 
     /// The Docker Engine's tools while AI Studio's engine runs: containers, logs, start and stop, exec.
     private var dockerTools: [any Tool] {
@@ -765,6 +774,7 @@ final class AgentSession {
         let call = ToolCall(id: UUID().uuidString, name: name, arguments: .object(["name": .string(request.title), "command": .string(request.detail)]))
         let allowOnce = request.options.first { $0.kind == "allow_once" } ?? request.options.first { $0.kind.hasPrefix("allow") }
         let allowAlways = request.options.first { $0.kind == "allow_always" }
+        if request.kind == "switch_mode" { return await approvePlan(request, handle: handle) }
         // A command is judged as the shell's is.
         let judged = request.kind == "execute" ? ToolCall(id: call.id, name: "shell", arguments: .object(["command": .string(request.detail)])) : call
         switch mode.verdict(for: judged, spec: request.kind == "execute" ? ToolSpec(name: "shell", description: request.title, risk: .external, alwaysAsks: true) : spec) {
@@ -840,6 +850,28 @@ final class AgentSession {
         return await withCheckedContinuation { continuation in
             queue(Approval(call: call, spec: spec, reply: continuation))
         }
+    }
+
+    /// The agent asks to leave its plan mode with a plan: always the user's to approve, whatever the mode. Approved,
+    /// the conversation goes on in Accept edits — or Auto, if chosen — and the agent leaves its plan mode for the
+    /// matching one; refused, it keeps planning.
+    private func approvePlan(_ request: AgentPermissionRequest, handle: String) async -> String? {
+        let detail = try? JSONValue(json: Data(request.detail.utf8))
+        let plan = detail?["plan"]?.stringValue ?? request.detail
+        let name = "\(handle).switch_mode"
+        let call = ToolCall(id: UUID().uuidString, name: name, arguments: .object(["plan": .string(plan)]))
+        let spec = ToolSpec(name: name, description: request.title, risk: .write, alwaysAsks: true)
+        let decision = await withCheckedContinuation { continuation in
+            queue(Approval(call: call, spec: spec, reply: continuation))
+        }
+        guard decision == .allow else { return request.options.first { $0.kind.hasPrefix("reject") }?.id }
+        let auto = mode == .auto
+        // Set here, and on the agent once it has left its plan mode: before, leaving would undo it.
+        if !auto { chosenMode = .acceptEdits }
+        modeAfterPlan = true
+        let allowing = request.options.filter { $0.kind.hasPrefix("allow") }
+        let wanted = auto ? allowing.first { $0.id.contains("auto") } : allowing.first { $0.kind == "allow_once" }
+        return (wanted ?? allowing.first)?.id
     }
 
     /// What the agent is told of its mode with the question: Plan's rules, or that the plan is approved once it's left.

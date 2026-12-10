@@ -75,14 +75,4 @@ extension AgentMode {
         case .auto: "bolt.fill"
         }
     }
-
-    /// The modes an ACP agent may call this one, first found first.
-    var agentNames: [String] {
-        switch self {
-        case .manual: ["default", "manual", "ask"]
-        case .acceptEdits: ["acceptEdits", "accept_edits", "edit"]
-        case .plan: ["plan", "architect"]
-        case .auto: ["auto", "acceptEdits", "accept_edits", "code"]
-        }
-    }
 }

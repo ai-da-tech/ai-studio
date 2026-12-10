@@ -23,6 +23,17 @@ public enum AgentMode: String, Sendable, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// The modes an ACP agent may call this one, first found first: Claude Code's adapter offers default, acceptEdits,
+    /// plan and bypassPermissions — Auto keeps acceptEdits there and judges the commands itself.
+    public var agentNames: [String] {
+        switch self {
+        case .manual: ["default", "manual", "ask"]
+        case .acceptEdits: ["acceptEdits", "accept_edits", "edit"]
+        case .plan: ["plan", "architect"]
+        case .auto: ["auto", "acceptEdits", "accept_edits", "code"]
+        }
+    }
+
     /// The next mode for ⇧Tab, in Claude Code's order.
     public var next: AgentMode {
         let all = Self.allCases

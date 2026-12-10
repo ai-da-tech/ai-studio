@@ -409,6 +409,42 @@ private struct ApprovalCard: View {
     let resolve: (AgentSession.Choice) -> Void
 
     var body: some View {
+        if let plan = approval.call.arguments["plan"]?.stringValue { planCard(plan) } else { toolCard }
+    }
+
+    /// The agent leaves Plan with its plan: approving it lets it go on in Accept edits, or in Auto.
+    private func planCard(_ plan: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: AgentMode.plan.symbol)
+                    .foregroundStyle(AgentMode.plan.tint)
+                Text("Approve @\(agent.id)’s plan?")
+                    .font(.callout.weight(.semibold))
+            }
+            ScrollView {
+                Text((try? AttributedString(markdown: plan, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(plan))
+                    .font(.callout)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+            .frame(maxHeight: 280)
+            HStack(spacing: 8) {
+                Button("Approve") { resolve(.once) }
+                    .buttonStyle(.borderedProminent)
+                    .help("The agent carries the plan out, editing files without asking; commands still ask")
+                Button("Approve and Switch to Auto") { resolve(.everything) }
+                    .help("The agent carries the plan out and asks only before harmful commands")
+                Spacer()
+                Button("Keep Planning", role: .cancel) { resolve(.deny) }
+            }
+            .controlSize(.small)
+        }
+        .padding(14)
+        .background(AgentMode.plan.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(AgentMode.plan.tint.opacity(0.35)))
+    }
+
+    private var toolCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "hand.raised")

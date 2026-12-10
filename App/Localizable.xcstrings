@@ -40501,6 +40501,66 @@
           }
         }
       }
+    },
+    "Approve @%@’s plan?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одобрить план @%@?"
+          }
+        }
+      }
+    },
+    "Approve": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одобрить"
+          }
+        }
+      }
+    },
+    "Approve and Switch to Auto": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одобрить и перейти в «Авто»"
+          }
+        }
+      }
+    },
+    "Keep Planning": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжить планирование"
+          }
+        }
+      }
+    },
+    "The agent carries the plan out, editing files without asking; commands still ask": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент выполняет план и правит файлы без вопросов; перед командами спрашивает"
+          }
+        }
+      }
+    },
+    "The agent carries the plan out and asks only before harmful commands": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент выполняет план и спрашивает только перед опасными командами"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
