@@ -257,7 +257,7 @@ public actor ExternalAgentSession {
                 .compactMap { input?[$0]?.stringValue }.first { !$0.isEmpty }
             let title = subject ?? update["title"]?.stringValue
             // Claude Code names its own tools — Bash, Read, Edit — better than ACP's kinds.
-            let kind = update["_meta"]?["claudeCode"]?["toolName"]?.stringValue ?? update["kind"]?.stringValue
+            let kind = (update["_meta"]?["claudeCode"]?["toolName"]?.stringValue).map(StudioToolsServer.displayName) ?? update["kind"]?.stringValue
             updates.yield(.tool(id: id, title: title, kind: kind, status: update["status"]?.stringValue))
             detail(of: id, update, subject: subject ?? "")
         case "plan":

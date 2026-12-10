@@ -183,12 +183,12 @@ final class ExternalAgents {
     /// Codex where the project runs, through its own app-server: the host's `codex` if it has one, otherwise OpenAI's
     /// build of it, installed once and checked against its SHA-256. No Node either way.
     func startCodex(
-        on host: any ProjectHost, in folder: String, progress: (String) -> Void = { _ in },
+        on host: any ProjectHost, in folder: String, tools: StudioToolsServer? = nil, progress: (String) -> Void = { _ in },
         permission: @escaping @Sendable (AgentPermissionRequest) async -> String?
     ) async throws -> CodexAppServerSession {
         let program = try await codexProgram(on: host, in: folder, progress: progress)
         progress(String(localized: "Starting Codex…"))
-        let session = try CodexAppServerSession(launch: host.launch("\(program) app-server", in: folder), folder: folder, permission: permission)
+        let session = try CodexAppServerSession(launch: host.launch("\(program) app-server" + (tools?.codexOptions ?? ""), in: folder), folder: folder, permission: permission)
         try await session.connect()
         return session
     }

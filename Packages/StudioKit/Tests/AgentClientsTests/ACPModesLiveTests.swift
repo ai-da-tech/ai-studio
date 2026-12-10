@@ -1,3 +1,4 @@
+import Synchronization
 @testable import AgentClients
 import AgentKit
 import Environments
@@ -120,7 +121,7 @@ func claudeCodeRunsCommandsAndStops() async throws {
     func run(_ text: String, stopAfter: Duration? = nil) async throws -> (said: String, reason: String) {
         var said = "", reason = ""
         let stream = try await session.prompt(text)
-        if let stopAfter { Task { try await Task.sleep(for: stopAfter); print("cancelling"); try? await session.cancel() } }
+        if let stopAfter { _ = Task { try await Task.sleep(for: stopAfter); print("cancelling"); try? await session.cancel() } }
         for await update in stream {
             switch update {
             case .message(let part): said += part
@@ -152,4 +153,48 @@ func claudeCodeRunsCommandsAndStops() async throws {
     print("fourth:", fourth.reason, fourth.said.suffix(200), ContinuousClock.now - start)
     // The files it writes and edits, as diffs.
     #expect(changes.contains { $0.path.hasSuffix("notes.md") && $0.newText.contains("c") })
+}
+
+/// Claude Code gets AI Studio's tools through `AIStudio mcp tools` and the bridge, and its call comes back here.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_ACP_MODES_LIVE"] != nil && ProcessInfo.processInfo.environment["STUDIO_APP_EXECUTABLE"] != nil))
+func claudeCodeUsesAIStudiosToolsThroughTheBridge() async throws {
+    let command = ProcessInfo.processInfo.environment["STUDIO_ACP_MODES_LIVE"]!
+    let executable = ProcessInfo.processInfo.environment["STUDIO_APP_EXECUTABLE"]!
+    let folder = FileManager.default.temporaryDirectory.appending(path: "acp-bridge-\(UUID().uuidString)").path
+    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(atPath: folder) }
+    let made = Mutex<[String]>([])
+    let token = try ToolBridge.shared.register(.init(
+        tools: { [ToolSpec(name: "create_task", description: "Adds a task to the project's board.",
+                           inputSchema: .object(["type": .string("object"), "properties": .object(["title": .object(["type": .string("string")])]), "required": .array([.string("title")])]),
+                           risk: .write)] },
+        call: { _, arguments in
+            made.withLock { $0.append(arguments["title"]?.stringValue ?? "") }
+            return ToolResult("Created task 1a2b3c4d.")
+        }
+    ))
+    defer { ToolBridge.shared.unregister(token) }
+    let tools = StudioToolsServer(executable: executable, environment: ToolBridge.shared.environment(token: token))
+    let host = LocalHost()
+    let session = try ExternalAgentSession(name: "Claude", launch: host.launch(command, in: folder), host: host, folder: folder) { request in
+        print("asked:", request.kind ?? "-", request.title)
+        return request.options.first { $0.kind == "allow_once" }?.id
+    }
+    defer { Task { await session.close() } }
+    try await session.connect()
+    try await session.startSession(mcpServers: tools.acp)
+    let options = await session.configOptions
+    if let model = options.first(where: { $0.category == "model" }), let haiku = model.choices.first(where: { $0.value.contains("haiku") }) {
+        try await session.setOption(model.id, to: haiku.value)
+    }
+    var said = ""
+    for await update in try await session.prompt("Use the create_task tool of the ai-studio MCP server to add a task titled \"Write the README\". Then say done.") {
+        switch update {
+        case .message(let text): said += text
+        case .tool(let id, let title, let kind, let status): print("tool", id.suffix(6), kind ?? "-", title ?? "", status ?? "")
+        default: break
+        }
+    }
+    print("said:", said.suffix(200))
+    #expect(made.withLock { $0 } == ["Write the README"])
 }

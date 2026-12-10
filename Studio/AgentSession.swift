@@ -673,10 +673,12 @@ final class AgentSession {
 
     /// The program an AI Studio agent (built-in or a team's) acts through when its engine is a subscription:
     /// Claude Code or Codex as an agent, with their own tools, asking before they change anything — a subscription
-    /// reached as a bare model answers in text only and couldn't read a file. @lead stays AI Studio's: its tools
-    /// are the tasks'. Nil for every other agent.
+    /// reached as a bare model answers in text only and couldn't read a file. Its AI Studio tools — @lead's tasks
+    /// among them — reach the program through `AIStudio mcp tools`, on this Mac; elsewhere @lead stays AI Studio's.
+    /// Nil for every other agent.
     var engineProgram: CLIAgent? {
-        guard ExternalAgents.shared.cliAgent(for: agent) == nil, ExternalAgents.shared.agent(for: agent) == nil, agent.id != "lead" else { return nil }
+        guard ExternalAgents.shared.cliAgent(for: agent) == nil, ExternalAgents.shared.agent(for: agent) == nil,
+              agent.id != "lead" || runsOnThisMac else { return nil }
         let rules = policy(agent)
         guard rules.tools != .none, let program = rules.provider.subscription else { return nil }
         return program == .claude ? .claude : .codex
@@ -741,7 +743,7 @@ final class AgentSession {
                 external = session
                 externalAgentID = self.agent.id
                 // Its first question carries the briefing, a session started for its options included.
-                let opening = (externalAsked ? [] : [engineRole, briefing()].compactMap { $0 }) + [modeNote()].compactMap { $0 }
+                let opening = (externalAsked ? [] : [engineRole, briefing()].compactMap { $0 }) + [modeNote(presentsPlan: bridgeToken != nil)].compactMap { $0 }
                 externalAsked = true
                 let prompt = opening.isEmpty ? question : (opening + [question]).joined(separator: "\n\n")
                 var calls: [String: ToolCall] = [:]
@@ -818,7 +820,7 @@ final class AgentSession {
         let resume = claudeResume
         claudeResume = nil
         return try agent.session(on: place.host, in: place.folder, freely: place.freely, claudeToken: token,
-                                 model: model, effort: effort, resume: resume)
+                                 model: model, effort: effort, resume: resume, tools: studioTools(on: place.host))
     }
 
     /// The `claude -p` session to continue: one closed to start again with another model or effort.
@@ -849,7 +851,7 @@ final class AgentSession {
         }
         try await session.connect()
         do {
-            try await session.startSession()
+            try await session.startSession(mcpServers: studioTools(on: place.host)?.acp ?? .array([]))
         } catch let error as ACPConnection.RemoteError where error.needsAuthentication {
             await session.close()
             throw HostFailure(agent.service == nil
@@ -870,7 +872,7 @@ final class AgentSession {
             await self?.decideExternal(request, handle: handle)
         }
         do {
-            try await session.startSession()
+            try await session.startSession(mcpServers: studioTools(on: place.host)?.acp ?? .array([]))
         } catch let error as ACPConnection.RemoteError where error.needsAuthentication {
             await session.close()
             throw HostFailure(String(localized: "\(agent.name) needs you to log in: open Agents, choose Check on its card and log in, or give it an API key."))
@@ -886,7 +888,7 @@ final class AgentSession {
     private func codexSession(_ place: (host: any ProjectHost, folder: String), turn index: Int) async throws -> any CodingAgentSession {
         if let external { return external }
         let handle = self.agent.id
-        let session = try await ExternalAgents.shared.startCodex(on: place.host, in: place.folder, progress: { [weak self] note in
+        let session = try await ExternalAgents.shared.startCodex(on: place.host, in: place.folder, tools: studioTools(on: place.host), progress: { [weak self] note in
             guard let self, self.turns.indices.contains(index) else { return }
             self.turns[index].transcript.apply(.text(note + "\n"))
         }) { [weak self] request in
@@ -1031,6 +1033,56 @@ final class AgentSession {
         let allowing = request.options.filter { $0.kind.hasPrefix("allow") }
         let wanted = auto ? allowing.first { $0.id.contains("auto") } : allowing.first { $0.kind == "allow_once" }
         return (wanted ?? allowing.first)?.id
+    }
+
+    // MARK: AI Studio's tools for agents' own programs
+
+    /// This conversation's place on the tool bridge, once an agent's program was given AI Studio's tools.
+    private var bridgeToken: String?
+
+    /// AI Studio's tools as an MCP server for the agent's program — Claude Code, Codex, any ACP agent — so each works by
+    /// the same scenario: the project's tasks and servers, `present_plan` in Plan, every call through this
+    /// conversation's mode and permission gate. On this Mac only, where AI Studio's executable is.
+    func studioTools(on host: any ProjectHost) -> StudioToolsServer? {
+        guard host is LocalHost, let executable = Bundle.main.executablePath else { return nil }
+        if bridgeToken == nil {
+            bridgeToken = try? ToolBridge.shared.register(.init(
+                tools: { [weak self] in await self?.bridgedTools().map(\.spec) ?? [] },
+                call: { [weak self] name, arguments in
+                    await self?.bridgedCall(name, arguments) ?? ToolResult("The conversation is gone.", isError: true)
+                }
+            ))
+        }
+        guard let bridgeToken else { return nil }
+        return StudioToolsServer(executable: executable, environment: ToolBridge.shared.environment(token: bridgeToken))
+    }
+
+    /// What the program gets: the agent's extra tools — @lead's tasks, the project's MCP servers — and in Plan the way
+    /// to present its plan.
+    private func bridgedTools() -> [any AgentKit.Tool] {
+        var tools = extraTools(agent)
+        if mode == .plan {
+            let handle = agent.id
+            tools.append(PresentPlanTool { [weak self] plan in await self?.approveOwnPlan(plan, handle: handle) ?? false })
+        }
+        return tools
+    }
+
+    private func bridgedCall(_ name: String, _ arguments: JSONValue) async -> ToolResult {
+        guard let tool = bridgedTools().first(where: { $0.spec.name == name }) else {
+            return ToolResult("There is no tool named \(name) here.", isError: true)
+        }
+        let call = ToolCall(id: UUID().uuidString, name: name, arguments: arguments)
+        switch await decide(call, spec: tool.spec(for: arguments)) {
+        case .allow: break
+        case .deny: return ToolResult("The user declined this action.", isError: true)
+        case .refuse(let reason): return ToolResult(reason, isError: true)
+        }
+        do {
+            return try await tool.call(arguments)
+        } catch {
+            return ToolResult("The tool failed: \(error.localizedDescription)", isError: true)
+        }
     }
 
     /// The plan of one of AI Studio's own agents, shown as an ACP agent's is; approved, the conversation goes on in

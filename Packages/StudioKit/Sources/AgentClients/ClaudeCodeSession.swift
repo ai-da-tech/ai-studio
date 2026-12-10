@@ -25,8 +25,10 @@ public actor ClaudeCodeSession: CodingAgentSession {
     /// The command line. `bypassPermissions` lets Claude act without asking, which only a sandbox allows; `model`
     /// and `effort` are values of `options`' choices (`default` or nil leaves Claude's own); `resume` continues an
     /// earlier session, so a session started again with another model remembers what was said.
-    public static func command(skipPermissions: Bool, model: String? = nil, effort: String? = nil, resume: String? = nil) -> String {
+    public static func command(skipPermissions: Bool, model: String? = nil, effort: String? = nil, resume: String? = nil,
+                               tools: StudioToolsServer? = nil) -> String {
         var command = "claude -p --input-format stream-json --output-format stream-json --verbose"
+        if let tools { command += tools.claudeOptions }
         if skipPermissions { command += " --permission-mode bypassPermissions" }
         if let model = known(model, in: models) { command += " --model " + model }
         if let effort = known(effort, in: efforts) { command += " --effort " + effort }
@@ -142,7 +144,7 @@ public actor ClaudeCodeSession: CodingAgentSession {
                     if let text = block["thinking"]?.stringValue { updates?.yield(.thought(text)) }
                 case "tool_use":
                     guard let id = block["id"]?.stringValue else { continue }
-                    let name = block["name"]?.stringValue ?? "tool"
+                    let name = StudioToolsServer.displayName(block["name"]?.stringValue ?? "tool")
                     let title = Self.title(name, block["input"] ?? .null)
                     updates?.yield(.tool(id: id, title: fromSubagent ? "↳ " + title : title, kind: name, status: "in_progress"))
                     let call = ToolCall(id: id, name: name, arguments: block["input"] ?? .null)

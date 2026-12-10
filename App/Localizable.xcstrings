@@ -41326,22 +41326,22 @@
         }
       }
     },
-    "On %@ @lead only answers in text — pick an API model to let it hand out tasks": {
+    "Outside this Mac, @lead on %@ only answers in text — pick an API model to let it hand out tasks": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "На %@ @lead только отвечает текстом — выберите модель по API, чтобы он раздавал задачи"
+            "value": "Вне этого Мака @lead на %@ только отвечает текстом — выберите модель по API, чтобы он раздавал задачи"
           }
         }
       }
     },
-    "A subscription works as an agent only through Claude Code or Codex, which don’t have AI Studio’s task tools. Pick an API model (Anthropic, OpenAI…) for @lead in the model menu.": {
+    "On a subscription @lead works through Claude Code or Codex, which get AI Studio’s task tools from AI Studio itself — on this Mac only. For a project elsewhere, pick an API model (Anthropic, OpenAI…) for @lead in the model menu.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Подписка работает как агент только через Claude Code или Codex, а у них нет инструментов задач AI Studio. Выберите для @lead модель по API (Anthropic, OpenAI…) в меню модели."
+            "value": "На подписке @lead работает через Claude Code или Codex, а инструменты задач они получают от самой AI Studio — только на этом Маке. Для проекта в другом месте выберите для @lead модель по API (Anthropic, OpenAI…) в меню модели."
           }
         }
       }

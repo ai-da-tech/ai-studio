@@ -1,3 +1,4 @@
+import AgentKit
 import Databases
 import Foundation
 import Kafka
@@ -11,8 +12,29 @@ public enum StudioServers {
             FileHandle.standardError.write(Data((message + "\n").utf8))
             return 2
         }
-        guard let kind = arguments.first else { return fail("Which server? kafka, sql, mongodb, redis, gitlab, apm or vault") }
+        guard let kind = arguments.first else { return fail("Which server? kafka, sql, mongodb, redis, gitlab, apm, vault or tools") }
         switch kind {
+        case "tools":
+            // An agent's own program asking AI Studio for the conversation's tools: one scenario for every engine.
+            guard let client = ToolBridgeClient(environment: environment) else { return fail("Started by AI Studio for an agent only.") }
+            let specs: [AgentKit.ToolSpec]
+            do { specs = try await client.tools() } catch { return fail(error.localizedDescription) }
+            let tools = specs.map { spec in
+                MCP.Tool(name: spec.name, description: spec.description,
+                     inputSchema: (try? JSONDecoder().decode(Value.self, from: JSONEncoder().encode(spec.inputSchema))) ?? .object([:]))
+            }
+            let result = await serve("tools", instructions: "AI Studio's tools for this conversation: the project's tasks and servers. Each call goes through AI Studio, which may ask the user first.",
+                                     tools: tools) { name, arguments in
+                let given = (try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(arguments))) ?? .object([:])
+                do {
+                    let result = try await client.call(name, arguments: given)
+                    return CallTool.Result(content: [.text(text: result.content, annotations: nil, _meta: nil)], isError: result.isError)
+                } catch {
+                    return CallTool.Result(content: [.text(text: error.localizedDescription, annotations: nil, _meta: nil)], isError: true)
+                }
+            }
+            await client.close()
+            return result
         case "kafka":
             guard let connection = KafkaConnection.from(environment: environment, arguments: Array(arguments.dropFirst())) else {
                 return fail("Set BOOTSTRAP_SERVERS (host:port, comma-separated).")
@@ -76,7 +98,7 @@ public enum StudioServers {
         }
     }
 
-    private static func serve(_ name: String, instructions: String, tools: [Tool],
+    private static func serve(_ name: String, instructions: String, tools: [MCP.Tool],
                               call: @escaping @Sendable (String, [String: Value]) async -> CallTool.Result) async -> Int32 {
         let server = Server(name: "ai-studio-\(name)", version: "1.0", instructions: instructions, capabilities: .init(tools: .init(listChanged: false)))
         await server.withMethodHandler(ListTools.self) { _ in ListTools.Result(tools: tools) }

@@ -86,7 +86,7 @@ let package = Package(
         .target(name: "RabbitMQ"),
         .target(name: "Kafka", dependencies: ["Secrets"]),
         .target(name: "Vault", dependencies: ["Secrets"]),
-        .target(name: "StudioServers", dependencies: ["Kafka", "Databases", "Vault", .product(name: "MCP", package: "swift-sdk")]),
+        .target(name: "StudioServers", dependencies: ["AgentKit", "Kafka", "Databases", "Vault", .product(name: "MCP", package: "swift-sdk")]),
         // tree-sitter-vue's parser, for highlighting Vue single-file components (CodeEdit's languages have no Vue).
         .target(name: "TreeSitterVue", exclude: ["LICENSE"], cSettings: [.headerSearchPath("src"), .unsafeFlags(["-w"])]),
         .target(name: "CodeEditing", dependencies: ["Updates", "TreeSitterVue", .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),

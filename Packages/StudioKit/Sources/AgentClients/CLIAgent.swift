@@ -61,15 +61,16 @@ public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
     /// `claudeToken`: the placeholder of a Claude subscription token kept by sbx, set for Claude in a sandbox.
     /// `model`, `effort` and `resume` are Claude's (see `ClaudeCodeSession.command`).
     public func session(on host: any ProjectHost, in folder: String, freely: Bool, claudeToken: String? = nil,
-                        model: String? = nil, effort: String? = nil, resume: String? = nil) throws -> any CodingAgentSession {
+                        model: String? = nil, effort: String? = nil, resume: String? = nil,
+                        tools: StudioToolsServer? = nil) throws -> any CodingAgentSession {
         switch self {
         case .claude:
             // Outside a sandbox the tools that need approval are refused, so Claude reads and answers.
             // Through `env`: hosts start a command with `exec`, which takes no assignments before it.
             let token = claudeToken.map { "env CLAUDE_CODE_OAUTH_TOKEN=\($0) " } ?? ""
-            return try ClaudeCodeSession(launch: host.launch(token + ClaudeCodeSession.command(skipPermissions: freely, model: model, effort: effort, resume: resume), in: folder))
+            return try ClaudeCodeSession(launch: host.launch(token + ClaudeCodeSession.command(skipPermissions: freely, model: model, effort: effort, resume: resume, tools: tools), in: folder))
         case .codex:
-            return CodexSession(host: host, folder: folder, skipApprovals: freely)
+            return CodexSession(host: host, folder: folder, skipApprovals: freely, tools: tools)
         case .copilot, .opencode, .kiro, .cursor:
             throw HostFailure("\(name) runs over ACP; start it with acpCommand.")
         }

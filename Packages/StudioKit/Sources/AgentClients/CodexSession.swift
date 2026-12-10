@@ -9,6 +9,8 @@ public actor CodexSession: CodingAgentSession {
     private let folder: String
     private let skipApprovals: Bool
     private let program: String
+    /// AI Studio's tools as an MCP server, given to each turn.
+    private let tools: StudioToolsServer?
     public private(set) var threadID: String?
     private var channel: (any ByteChannel)?
     private var updates: AsyncStream<AgentUpdate>.Continuation?
@@ -19,7 +21,8 @@ public actor CodexSession: CodingAgentSession {
 
     /// `skipApprovals` runs commands without asking and without Codex's own sandbox, which only a Docker
     /// Sandbox around it allows; otherwise Codex only reads.
-    public init(host: any ProjectHost, folder: String, skipApprovals: Bool, program: String = "codex") {
+    public init(host: any ProjectHost, folder: String, skipApprovals: Bool, program: String = "codex", tools: StudioToolsServer? = nil) {
+        self.tools = tools
         self.host = host
         self.folder = folder
         self.skipApprovals = skipApprovals
@@ -31,8 +34,9 @@ public actor CodexSession: CodingAgentSession {
     }
 
     /// The command line of a turn: a new thread, or the one before resumed.
-    static func command(prompt: String, thread: String?, skipApprovals: Bool, program: String = "codex") -> String {
+    static func command(prompt: String, thread: String?, skipApprovals: Bool, program: String = "codex", tools: StudioToolsServer? = nil) -> String {
         let options = "--json --skip-git-repo-check" + (skipApprovals ? " --dangerously-bypass-approvals-and-sandbox" : " --sandbox read-only")
+            + (tools?.codexOptions ?? "")
         if let thread {
             return "\(program) exec resume \(options) \(quote(thread)) \(quote(prompt)) < /dev/null"
         }
@@ -46,7 +50,7 @@ public actor CodexSession: CodingAgentSession {
         updates = continuation
         answered = false
         failure = nil
-        let channel = try ProcessChannel(host.launch(Self.command(prompt: text, thread: threadID, skipApprovals: skipApprovals, program: program), in: folder))
+        let channel = try ProcessChannel(host.launch(Self.command(prompt: text, thread: threadID, skipApprovals: skipApprovals, program: program, tools: tools), in: folder))
         self.channel = channel
         turn += 1
         let current = turn

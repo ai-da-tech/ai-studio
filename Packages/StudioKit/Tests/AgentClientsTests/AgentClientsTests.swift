@@ -414,3 +414,26 @@ struct LiveSandboxAgentTests {
         func add(_ request: AgentPermissionRequest) { requests.append(request) }
     }
 }
+
+@Test func everyProgramIsToldOfAIStudiosTools() throws {
+    let tools = StudioToolsServer(executable: "/Applications/AI Studio.app/Contents/MacOS/AIStudio",
+                                  environment: ["AI_STUDIO_TOOLS_SOCKET": "/tmp/s.sock", "AI_STUDIO_TOOLS_TOKEN": "t-1"])
+    // ACP's session/new.
+    let server = try #require(tools.acp.arrayValue?.first)
+    #expect(server["name"]?.stringValue == "ai-studio")
+    #expect(server["args"] == .array([.string("mcp"), .string("tools")]))
+    #expect(server["env"]?.arrayValue?.count == 2)
+    // Claude Code: its config, and the tools let through since AI Studio asks itself.
+    let claude = ClaudeCodeSession.command(skipPermissions: false, tools: tools)
+    #expect(claude.contains("--mcp-config '{") && claude.contains("--allowedTools mcp__ai-studio"))
+    #expect(claude.contains(#""AI_STUDIO_TOOLS_TOKEN":"t-1""#))
+    // Codex: config overrides.
+    let codex = CodexSession.command(prompt: "hi", thread: nil, skipApprovals: false, tools: tools)
+    #expect(codex.contains(#"-c 'mcp_servers.ai-studio.command="/Applications/AI Studio.app/Contents/MacOS/AIStudio"'"#))
+    #expect(codex.contains(#"-c 'mcp_servers.ai-studio.args=["mcp", "tools"]'"#))
+    #expect(codex.contains(#"mcp_servers.ai-studio.env={AI_STUDIO_TOOLS_SOCKET="/tmp/s.sock", AI_STUDIO_TOOLS_TOKEN="t-1"}"#))
+    // Steps read as the tool, not Claude Code's long name.
+    #expect(StudioToolsServer.displayName("mcp__ai-studio__create_task") == "create_task")
+    #expect(StudioToolsServer.displayName("mcp__github__list_issues") == "github.list_issues")
+    #expect(StudioToolsServer.displayName("Bash") == "Bash")
+}

@@ -763,11 +763,11 @@ private struct EngineCheckNote: View {
                 .help("Install \(program.name) and log in to it, or pick another model for @\(session.agent.id)")
         } else if provider.subscription != nil, session.agent.id == "lead", session.engineProgram == nil {
             // The lead's tools are AI Studio's tasks; a subscription reached as a bare model answers in text only.
-            Label("On \(provider.title) @lead only answers in text — pick an API model to let it hand out tasks", systemImage: "exclamationmark.triangle")
+            Label("Outside this Mac, @lead on \(provider.title) only answers in text — pick an API model to let it hand out tasks", systemImage: "exclamationmark.triangle")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(StudioColor.waiting)
                 .lineLimit(1)
-                .help("A subscription works as an agent only through Claude Code or Codex, which don’t have AI Studio’s task tools. Pick an API model (Anthropic, OpenAI…) for @lead in the model menu.")
+                .help("On a subscription @lead works through Claude Code or Codex, which get AI Studio’s task tools from AI Studio itself — on this Mac only. For a project elsewhere, pick an API model (Anthropic, OpenAI…) for @lead in the model menu.")
         } else if isUnknown(policy.model, on: provider) {
             Button {
                 // The model goes back to the provider's own from Settings, where it was chosen.
