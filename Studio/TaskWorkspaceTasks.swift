@@ -42,21 +42,25 @@ extension TaskWorkspace {
     /// How a team member runs: its own provider and model (Settings' when it names none), its tools, its price;
     /// only the coordinator consults the others. Built-in agents run as Settings say.
     func policy(for agent: AgentProfile) -> AgentPolicy {
-        guard let member = project.team.first(where: { $0.handle == agent.id }) else { return .standard(agent) }
+        guard let member = project.team.first(where: { $0.handle == agent.id }) else { return .standard(agent, project: project.engines[agent.id]) }
+        // A team's member is the project's own: its engine, else that of the agent with its handle, else Settings'.
         var rules = AgentPolicy.standard(agent)
-        if let provider = ProviderKind(rawValue: member.provider) {
-            rules.provider = provider
-            rules.model = member.model.isEmpty ? ProviderSettings.model(for: provider) : member.model
-        } else if !member.model.isEmpty {
-            rules.model = member.model
-        }
+        rules.take(AgentEngine.resolve([(.project, AgentEngine(provider: member.provider, model: member.model, effort: member.effort ?? "")),
+                                        (.agent, ProviderSettings.agentEngine(agent.id))],
+                                       common: ProviderSettings.commonEngine))
         rules.tools = member.tools
         rules.summary = member.whenToCall
         rules.canConsult = member.isCoordinator
         rules.isPaid = member.tier == .paid
         rules.dailyLimit = member.dailyLimit
-        if let effort = member.effort, !effort.isEmpty { rules.effort = effort }
         return rules
+    }
+
+    /// Sets the project's engine for a built-in agent; nil goes back to the agent's own.
+    func setEngine(_ engine: AgentEngine?, for agentID: String) {
+        var changed = project
+        changed.engines[agentID] = engine.flatMap { $0.isEmpty ? nil : $0 }
+        if saveProject?(changed) ?? true { project = changed }
     }
 
     /// A team member changed outside Edit Project — its model or effort from the chat's menu — saved with the project.
@@ -206,7 +210,11 @@ extension TaskWorkspace {
         session.baseTools = { [weak self] in self?.hostTools(for: self?.task(task.id) ?? task) ?? BuiltinTools.all() }
         session.workplace = { [weak self] in self?.workplaceText() }
         session.consultants = { [weak self] in self?.agents ?? [] }
-        session.policy = { [weak self] agent in self?.policy(for: agent) ?? .standard(agent) }
+        session.basePolicy = { [weak self] agent in self?.policy(for: agent) ?? .standard(agent) }
+        session.projectEngine = { [weak self] agentID in self?.project.engines[agentID] }
+        session.setProjectEngine = { [weak self] engine, agentID in self?.setEngine(engine, for: agentID) }
+        session.projectName = project.name
+        session.runsOnThisMac = project.environment.kind == .local
         session.teamMember = { [weak self] handle in self?.project.team.first { $0.handle == handle } }
         session.setTeamMember = { [weak self] member in self?.changeTeamMember(member) }
         session.onUsage = { [weak self] agentID, provider, model, tokens in

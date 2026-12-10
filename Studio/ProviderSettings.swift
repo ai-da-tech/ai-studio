@@ -236,6 +236,21 @@ enum ProviderSettings {
     /// An agent's own effort; empty means its provider's.
     static func agentEffortKey(_ agentID: String) -> String { "agent.\(agentID).effort" }
 
+    /// The agent's own engine, as its card and the chat's "Everywhere" set it; a model counts only with a provider.
+    static func agentEngine(_ agentID: String) -> AgentEngine {
+        let defaults = UserDefaults.standard
+        let provider = ownProvider(for: agentID)?.rawValue ?? ""
+        return AgentEngine(provider: provider,
+                           model: provider.isEmpty ? "" : (defaults.string(forKey: agentModelKey(agentID)) ?? "").trimmingCharacters(in: .whitespaces),
+                           effort: defaults.string(forKey: agentEffortKey(agentID)) ?? "")
+    }
+
+    /// Settings' provider, its model and effort.
+    static var commonEngine: AgentEngine {
+        let provider = self.provider
+        return AgentEngine(provider: provider.rawValue, model: model(for: provider), effort: effort(for: provider) ?? "")
+    }
+
     static func ownProvider(for agentID: String) -> ProviderKind? {
         UserDefaults.standard.string(forKey: agentProviderKey(agentID)).flatMap(ProviderKind.init)
     }
@@ -282,12 +297,40 @@ struct AgentPolicy {
     var dailyLimit = 0
     /// Its own effort; nil for its provider's.
     var effort: String?
+    /// Which level chose the provider and model, and which the effort: the chat, the project, the agent, Settings.
+    var source = EngineSource.common
+    var effortSource = EngineSource.common
 
-    static func standard(_ agent: AgentProfile) -> AgentPolicy {
-        let (provider, model) = ProviderSettings.choice(for: agent.id)
+    /// A built-in agent's rules, its engine from the project's setting for it, else its own, else Settings'.
+    static func standard(_ agent: AgentProfile, project: AgentEngine? = nil) -> AgentPolicy {
         // @architect only reads: every reading tool, its project's MCP servers' included, and nothing that changes.
-        var policy = AgentPolicy(provider: provider, model: model, tools: agent.id == "architect" ? .readOnly : .all, summary: AgentsSection.modelSummary(agent.id))
-        policy.effort = UserDefaults.standard.string(forKey: ProviderSettings.agentEffortKey(agent.id)).flatMap { $0.isEmpty ? nil : $0 }
+        var policy = AgentPolicy(provider: ProviderSettings.provider, model: "", tools: agent.id == "architect" ? .readOnly : .all, summary: AgentsSection.modelSummary(agent.id))
+        policy.take(AgentEngine.resolve([(.project, project), (.agent, ProviderSettings.agentEngine(agent.id))], common: ProviderSettings.commonEngine))
+        return policy
+    }
+
+    /// Runs on what `resolved` names: its provider (Settings' where it names none), its model or the provider's
+    /// from Settings, its effort or the provider's.
+    mutating func take(_ resolved: AgentEngine.Resolved) {
+        provider = ProviderKind(rawValue: resolved.provider) ?? ProviderSettings.provider
+        model = resolved.model.isEmpty ? ProviderSettings.model(for: provider) : resolved.model
+        // Settings' effort is per provider: left to `configure`, which takes the one of the provider run on.
+        effort = resolved.effort.isEmpty || resolved.effortSource == .common || provider.efforts.isEmpty ? nil : resolved.effort
+        source = resolved.source
+        effortSource = resolved.effortSource
+    }
+
+    /// The same rules with this conversation's choice for the agent over them.
+    func applying(_ chat: AgentEngine?) -> AgentPolicy {
+        guard let chat, !chat.isEmpty else { return self }
+        var policy = self
+        let below = AgentEngine(provider: provider.rawValue, model: model, effort: effort ?? "")
+        policy.take(AgentEngine.resolve([(.chat, chat), (source, below)], common: below))
+        if chat.effort.isEmpty {
+            policy.effort = effort
+            policy.effortSource = effortSource
+        }
+        if chat.provider.isEmpty, chat.model.isEmpty { policy.source = source }
         return policy
     }
 

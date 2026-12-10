@@ -92,6 +92,12 @@ public struct SubscriptionBackend: ModelBackend {
             + #"[ -n "$program" ] || { echo "\#(name): command not found" >&2; exit 127; }"#
     }
 
+    /// Whether the program is on this Mac — on the PATH or in an editor's extension — as a run would find it.
+    public static func isInstalled(_ program: Program) async -> Bool {
+        let found = try? await LocalHost().run(locate(program) + #" && echo "found""#, in: NSHomeDirectory(), timeout: .seconds(15))
+        return found?.status == 0 && found?.output.contains("found") == true
+    }
+
     static let extensionFolders = [".vscode/extensions", ".vscode-insiders/extensions", ".cursor/extensions", ".windsurf/extensions"]
 
     /// The conversation as one prompt: each turn is a new run, so the earlier turns go in as text. Codex has no

@@ -40631,6 +40631,206 @@
           }
         }
       }
+    },
+    "This chat": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот чат"
+          }
+        }
+      }
+    },
+    "Project %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект %@"
+          }
+        }
+      }
+    },
+    "This project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот проект"
+          }
+        }
+      }
+    },
+    "Everywhere for @%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Везде для @%@"
+          }
+        }
+      }
+    },
+    "Settings → Providers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки → Providers"
+          }
+        }
+      }
+    },
+    "From: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откуда: %@"
+          }
+        }
+      }
+    },
+    "Reset to What’s Below": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить к уровню ниже"
+          }
+        }
+      }
+    },
+    "Effort from: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effort откуда: %@"
+          }
+        }
+      }
+    },
+    "Reset the Effort": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить effort"
+          }
+        }
+      }
+    },
+    "Save Changes for: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранять для: %@"
+          }
+        }
+      }
+    },
+    "As Below": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как уровнем ниже"
+          }
+        }
+      }
+    },
+    "Who answers and on which model; type @name to switch agents. The model is set for: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто отвечает и на какой модели; @имя переключает агента. Модель задана для: %@"
+          }
+        }
+      }
+    },
+    "Set for this chat": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задано для этого чата"
+          }
+        }
+      }
+    },
+    "Set for this project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задано для этого проекта"
+          }
+        }
+      }
+    },
+    "%@ isn’t on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ нет на этом Маке"
+          }
+        }
+      }
+    },
+    "Install %@ and log in to it, or pick another model for @%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установите %1$@ и войдите в него или выберите другую модель для @%2$@"
+          }
+        }
+      }
+    },
+    "%@ isn’t on %@’s list — Use %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ нет в списке %2$@ — взять %3$@"
+          }
+        }
+      }
+    },
+    "The provider may refuse a model it doesn’t list; click to use its model from Settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Провайдер может отказать модели не из своего списка; щелчок возьмёт его модель из Настроек"
+          }
+        }
+      }
+    },
+    "In projects": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В проектах"
+          }
+        }
+      }
+    },
+    "The project runs @%@ on the model set here again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект снова запускает @%@ на модели, заданной здесь"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

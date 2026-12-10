@@ -210,7 +210,7 @@ struct ChatView<History: View>: View {
                 AgentAndModelMenu(session: session, agents: agents)
                     .id(session.agent.id)
                 ModeMenu(session: session)
-                MissingKeyNote(provider: session.policy(session.agent).provider)
+                EngineCheckNote(session: session)
                 Spacer()
                 if let error = voice.errorMessage {
                     Text(verbatim: error)
@@ -495,6 +495,8 @@ private struct ComposerAgentLabel: View {
     let agentID: String
     let model: String
     let canChange: Bool
+    /// Where the model is set: a mark for this chat's or the project's own choice.
+    var source = EngineSource.common
 
     var body: some View {
         HStack(spacing: 6) {
@@ -502,6 +504,12 @@ private struct ComposerAgentLabel: View {
             Text(verbatim: agentID == "default" ? "AI Studio" : "@\(agentID)")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.primary)
+            if source == .chat || source == .project {
+                Image(systemName: source == .chat ? "pin.fill" : "folder.fill")
+                    .font(.caption2)
+                    .foregroundStyle(StudioColor.accent)
+                    .accessibilityLabel(source == .chat ? Text("Set for this chat") : Text("Set for this project"))
+            }
             if !model.isEmpty {
                 Text(verbatim: model)
                     .font(.caption)
@@ -670,19 +678,20 @@ private struct EffortSlider: View {
         let _ = (effort, providerID)
         let provider = session.policy(session.agent).provider
         guard !provider.efforts.isEmpty else { return nil }
-        let own = member.map { $0.effort ?? "" } ?? effort
+        let policy = session.policy(session.agent)
+        let own = policy.effort ?? ""
         let current = own.isEmpty ? ProviderSettings.effort(for: provider) ?? "" : own
-        return (provider.efforts, provider.efforts.map { $0.capitalized }, current, !own.isEmpty)
+        return (provider.efforts, provider.efforts.map { $0.capitalized }, current, policy.effortSource != .common)
     }
 
+    /// Kept where the effort comes from now — this chat, the project, the agent — else as the agent's own.
     private func choose(_ level: String) {
         if let external { session.setAgentOption(external.id, to: level); return }
-        if var member {
-            member.effort = level.isEmpty ? nil : level
-            session.setTeamMember?(member)
-        } else {
-            effort = level
-        }
+        let from = session.policy(session.agent).effortSource
+        let at: EngineSource = from == .common ? (member != nil ? .project : .agent) : from
+        var engine = session.engine(at: at)
+        engine.effort = level
+        session.saveEngine(engine, at: at)
     }
 
     var body: some View {
@@ -719,13 +728,27 @@ private struct EffortSlider: View {
     }
 }
 
-/// The agent's provider has no key: said before the message is sent, with the way to Settings.
-private struct MissingKeyNote: View {
-    let provider: ProviderKind
+/// What would keep the agent's engine from answering, said before the message is sent, with the way to fix it: no key
+/// for its provider, its subscription's program not on this Mac, a model its provider doesn't list.
+private struct EngineCheckNote: View {
+    let session: AgentSession
     @Environment(\.openSettings) private var openSettings
+    private var programs: SubscriptionPrograms { .shared }
+    private let models = ProviderModels.shared
 
     var body: some View {
-        if !provider.isReady {
+        let provider = session.policy(session.agent).provider
+        problem
+            .task(id: provider) { if let program = provider.subscription { programs.check(program) } }
+    }
+
+    @ViewBuilder private var problem: some View {
+        let policy = session.policy(session.agent)
+        let provider = policy.provider
+        // External agents bring their own engine.
+        if ExternalAgents.shared.cliAgent(for: session.agent) != nil || ExternalAgents.shared.agent(for: session.agent) != nil {
+            EmptyView()
+        } else if !provider.isReady {
             Button { SettingsPage.providers.open(with: openSettings) } label: {
                 Label("No key for \(provider.title) — Settings…", systemImage: "key")
                     .font(.caption.weight(.semibold))
@@ -733,7 +756,49 @@ private struct MissingKeyNote: View {
             }
             .buttonStyle(.plain)
             .help("Agents on this provider can’t answer until its key is added in Settings → Providers")
+        } else if let program = provider.subscription, session.runsOnThisMac, programs.installed[program] == false {
+            Label("\(program.name) isn’t on this Mac", systemImage: "exclamationmark.triangle")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(StudioColor.failure)
+                .help("Install \(program.name) and log in to it, or pick another model for @\(session.agent.id)")
+        } else if isUnknown(policy.model, on: provider) {
+            Button {
+                // The model goes back to the provider's own from Settings, where it was chosen.
+                var engine = session.engine(at: policy.source)
+                engine.model = ""
+                session.saveEngine(engine, at: policy.source)
+            } label: {
+                Label("\(policy.model) isn’t on \(provider.title)’s list — Use \(ProviderSettings.model(for: provider))", systemImage: "questionmark.diamond")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(StudioColor.waiting)
+                    .lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .help("The provider may refuse a model it doesn’t list; click to use its model from Settings")
         }
+    }
+
+    /// A model the provider's list, once read, doesn't have; the subscriptions' own default and models on this Mac
+    /// aren't judged.
+    private func isUnknown(_ model: String, on provider: ProviderKind) -> Bool {
+        guard source(provider), model != SubscriptionBackend.defaultModel, !model.isEmpty else { return false }
+        let list = models.models(of: provider)
+        return !list.isEmpty && !list.contains { $0.id == model || $0.id == model.replacingOccurrences(of: "[1m]", with: "") }
+    }
+
+    private func source(_ provider: ProviderKind) -> Bool { ![.onDevice, .localEngine].contains(provider) }
+}
+
+/// Whether each subscription's program is on this Mac, looked up once per run.
+@MainActor @Observable
+final class SubscriptionPrograms {
+    static let shared = SubscriptionPrograms()
+    private(set) var installed: [SubscriptionBackend.Program: Bool] = [:]
+    private var asked: Set<SubscriptionBackend.Program> = []
+
+    func check(_ program: SubscriptionBackend.Program) {
+        guard asked.insert(program).inserted else { return }
+        Task { installed[program] = await SubscriptionBackend.isInstalled(program) }
     }
 }
 
@@ -757,32 +822,80 @@ private struct AgentAndModelMenu: View {
         _effort = AppStorage(wrappedValue: "", ProviderSettings.agentEffortKey(session.agent.id))
     }
 
-    private var effectiveProvider: ProviderKind { ProviderKind(rawValue: chosenProvider) ?? ProviderSettings.provider }
+    /// Where a choice made here is kept; nil follows where the agent's engine comes from now.
+    @State private var savesTo: EngineSource?
+
+    private var effectiveProvider: ProviderKind { ProviderKind(rawValue: chosenProvider) ?? inherited.provider }
 
     /// A project team's member: its model and effort are the team's, changed here as in Edit Project → Team.
     private var member: ProjectAgent? { session.teamMember?(session.agent.id) }
-    private var chosenProvider: String { member?.provider ?? providerID }
-    private var chosenModel: String { member?.model ?? modelID }
-    private var chosenEffort: String { member.map { $0.effort ?? "" } ?? effort }
+    private var policy: AgentPolicy { session.policy(session.agent) }
+    private var inProject: Bool { member != nil || session.setProjectEngine != nil }
 
-    private func choose(_ provider: String, _ model: String) {
-        if var member {
-            member.provider = provider
-            member.model = model
-            session.setTeamMember?(member)
-        } else {
-            providerID = provider
-            modelID = model
+    /// The levels a choice can be kept at: this chat, the project, everywhere (not for a team's member, the project's).
+    private var levels: [EngineSource] {
+        [.chat] + (inProject ? [.project] : []) + (member == nil ? [.agent] : [])
+    }
+
+    /// Where choices go: the one picked, else the level the engine comes from, else the nearest everlasting one.
+    private var target: EngineSource {
+        if let savesTo, levels.contains(savesTo) { return savesTo }
+        let source = policy.source
+        if levels.contains(source) { return source }
+        return member != nil ? .project : .agent
+    }
+
+    private func engine(at level: EngineSource) -> AgentEngine { session.engine(at: level) }
+    private func save(_ engine: AgentEngine, at level: EngineSource) { session.saveEngine(engine, at: level) }
+
+    /// What the agent would run on without the target level: the levels below it.
+    private var inherited: AgentPolicy {
+        switch target {
+        case .chat: session.basePolicy(session.agent)
+        case .project: member == nil ? AgentPolicy.standard(session.agent) : {
+            var rules = AgentPolicy.standard(session.agent)
+            rules.take(AgentEngine.resolve([(.agent, ProviderSettings.agentEngine(session.agent.id))], common: ProviderSettings.commonEngine))
+            return rules
+        }()
+        case .agent, .common: {
+            var rules = AgentPolicy.standard(session.agent)
+            rules.take(AgentEngine.resolve([], common: ProviderSettings.commonEngine))
+            return rules
+        }()
         }
     }
 
+    private var chosenProvider: String { engine(at: target).provider }
+    private var chosenModel: String { engine(at: target).model }
+    private var chosenEffort: String { engine(at: target).effort }
+
+    private func choose(_ provider: String, _ model: String) {
+        var engine = engine(at: target)
+        engine.provider = provider
+        engine.model = model
+        save(engine, at: target)
+    }
+
     private func chooseEffort(_ level: String) {
-        if var member {
-            member.effort = level.isEmpty ? nil : level
-            session.setTeamMember?(member)
-        } else {
-            effort = level
+        var engine = engine(at: target)
+        engine.effort = level
+        save(engine, at: target)
+    }
+
+    /// Where a level is, in words.
+    private func place(_ level: EngineSource) -> String {
+        switch level {
+        case .chat: String(localized: "This chat")
+        case .project: session.projectName.map { String(localized: "Project \($0)") } ?? String(localized: "This project")
+        case .agent: String(localized: "Everywhere for @\(session.agent.id)")
+        case .common: String(localized: "Settings → Providers")
         }
+    }
+
+    /// Takes the level's choice away, so the agent runs on what is below it.
+    private func reset(_ level: EngineSource) {
+        save(AgentEngine(), at: level)
+        if savesTo == level { savesTo = nil }
     }
 
     /// Built-in agents and a team's take a model from here; an external agent offers its own.
@@ -829,10 +942,33 @@ private struct AgentAndModelMenu: View {
                 }
             }
             if choosesModel {
+                let policy = policy
+                Section {
+                    // Where the engine comes from now, and the way back to what is below it.
+                    Text("From: \(place(policy.source))")
+                    if policy.source != .common {
+                        Button("Reset to What’s Below", systemImage: "arrow.uturn.backward") { reset(policy.source) }
+                    }
+                    if policy.effortSource != policy.source, policy.effortSource != .common {
+                        Text("Effort from: \(place(policy.effortSource))")
+                        Button("Reset the Effort", systemImage: "arrow.uturn.backward") {
+                            var engine = engine(at: policy.effortSource)
+                            engine.effort = ""
+                            save(engine, at: policy.effortSource)
+                        }
+                    }
+                    Menu {
+                        ForEach(levels, id: \.self) { level in
+                            Toggle(place(level), isOn: Binding(get: { target == level }, set: { if $0 { savesTo = level } }))
+                        }
+                    } label: {
+                        Label("Save Changes for: \(place(target))", systemImage: "tray.and.arrow.down")
+                    }
+                }
                 Section("Model") {
-                    Toggle(isOn: Binding(get: { chosenProvider.isEmpty }, set: { if $0 { choose("", "") } })) {
-                        Text("As in Settings")
-                        Text(verbatim: "\(ProviderSettings.provider.title) · \(ProviderSettings.model(for: ProviderSettings.provider))")
+                    Toggle(isOn: Binding(get: { chosenProvider.isEmpty && chosenModel.isEmpty }, set: { if $0 { choose("", "") } })) {
+                        Text(target == .agent ? "As in Settings" : "As Below")
+                        Text(verbatim: "\(inherited.provider.title) · \(inherited.model)")
                     }
                     ForEach(ProviderKind.allCases.filter(\.isReady)) { kind in
                         let list = models.models(of: kind)
@@ -870,8 +1006,8 @@ private struct AgentAndModelMenu: View {
                 if !effectiveProvider.efforts.isEmpty {
                     Section("Effort") {
                         Toggle(isOn: Binding(get: { chosenEffort.isEmpty }, set: { if $0 { chooseEffort("") } })) {
-                            Text("As in Settings")
-                            if let common = ProviderSettings.effort(for: effectiveProvider) { Text(verbatim: common) }
+                            Text(target == .agent ? "As in Settings" : "As Below")
+                            if let below = inherited.effort ?? ProviderSettings.effort(for: effectiveProvider) { Text(verbatim: below) }
                         }
                         ForEach(effectiveProvider.efforts, id: \.self) { level in
                             Toggle(level, isOn: Binding(get: { chosenEffort == level }, set: { if $0 { chooseEffort(level) } }))
@@ -905,14 +1041,17 @@ private struct AgentAndModelMenu: View {
                 }
             }
         } label: {
-            ComposerAgentLabel(agentID: session.agent.id, model: shownModel, canChange: agents.count > 1 || choosesModel || isExternal)
+            ComposerAgentLabel(agentID: session.agent.id, model: shownModel, canChange: agents.count > 1 || choosesModel || isExternal,
+                               source: choosesModel ? policy.source : .common)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .fixedSize()
         .disabled(session.isRunning)
         .task { if choosesModel { models.load(ProviderKind.allCases.filter(\.isReady)) } }
-        .help("Who answers and on which model; type @name to switch agents")
+        .help(choosesModel && policy.source != .common
+              ? Text("Who answers and on which model; type @name to switch agents. The model is set for: \(place(policy.source))")
+              : Text("Who answers and on which model; type @name to switch agents"))
     }
 }
 

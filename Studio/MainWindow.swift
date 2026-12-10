@@ -248,7 +248,7 @@ struct MainWindow: View {
         case .section(.inbox):
             InboxView(projects: projects, workspaces: workspaces) { project, task in selection = .task(project.id, task.id) }
         case .section(.agents):
-            AgentsPage()
+            AgentsPage(projects: projects, workspaces: workspaces)
         case .section(.tools):
             ToolsPage(projects: projects, workspaces: workspaces)
         case .section(.servers):

@@ -104,3 +104,23 @@ import Testing
     let old = try JSONDecoder().decode(ProjectAgent.self, from: Data(#"{"id":"\#(UUID().uuidString)","handle":"a","role":"","provider":"","model":"","tools":"all","whenToCall":"","tier":"standard","isCoordinator":false,"maxSteps":30,"dailyLimit":20}"#.utf8))
     #expect(old.mode == nil)
 }
+
+@Test func anEngineComesFromItsNearestLevel() {
+    let common = AgentEngine(provider: "openAI", model: "", effort: "medium")
+    // Nothing set: Settings'.
+    var resolved = AgentEngine.resolve([(.chat, nil), (.project, nil), (.agent, nil)], common: common)
+    #expect(resolved.provider == "openAI" && resolved.source == .common && resolved.effort == "medium" && resolved.effortSource == .common)
+    // The project's provider wins over the agent's; the chat's effort over both.
+    resolved = AgentEngine.resolve([
+        (.chat, AgentEngine(effort: "max")),
+        (.project, AgentEngine(provider: "claudeSubscription", model: "claude-opus-5-5")),
+        (.agent, AgentEngine(provider: "anthropic", model: "claude-haiku-5-5", effort: "low")),
+    ], common: common)
+    #expect(resolved.provider == "claudeSubscription" && resolved.model == "claude-opus-5-5" && resolved.source == .project)
+    #expect(resolved.effort == "max" && resolved.effortSource == .chat)
+    // A model alone is taken on the provider below.
+    resolved = AgentEngine.resolve([(.project, AgentEngine(model: "gpt-6")), (.agent, AgentEngine(provider: "openRouter"))], common: common)
+    #expect(resolved.provider == "openRouter" && resolved.model == "gpt-6" && resolved.source == .project)
+    resolved = AgentEngine.resolve([(.project, AgentEngine(model: "gpt-6"))], common: common)
+    #expect(resolved.provider == "openAI" && resolved.model == "gpt-6" && resolved.source == .project)
+}

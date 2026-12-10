@@ -49,8 +49,66 @@ final class AgentSession {
     var consultants: () -> [AgentProfile] = { [] }
     /// Each model turn's tokens, for spend: who, on which provider and model.
     var onUsage: (_ agentID: String, _ provider: ProviderKind, _ model: String, _ usage: TokenUsage) -> Void = { _, _, _, _ in }
-    /// How each agent runs here: model, tools, whether it consults and pays.
-    var policy: (AgentProfile) -> AgentPolicy = { AgentPolicy.standard($0) }
+    /// How each agent runs here before this conversation's own choice: model, tools, whether it consults and pays.
+    var basePolicy: (AgentProfile) -> AgentPolicy = { AgentPolicy.standard($0) }
+    /// The engine this conversation chose for an agent, over the project's and the agent's own, by agent.
+    private(set) var chatEngines: [String: AgentEngine] = [:]
+    /// The project's engine for a built-in agent, and setting it; nil outside projects.
+    var projectEngine: ((String) -> AgentEngine?)?
+    var setProjectEngine: ((AgentEngine?, String) -> Void)?
+    /// The project's name, for where a setting comes from; nil outside projects.
+    var projectName: String?
+    /// Whether the agents' programs run on this Mac, so what is installed here tells whether they can.
+    var runsOnThisMac = true
+
+    /// How the agent runs here: its engine from this conversation, the project, its own or Settings; its tools,
+    /// whether it consults and pays.
+    func policy(_ agent: AgentProfile) -> AgentPolicy { basePolicy(agent).applying(chatEngines[agent.id]) }
+
+    /// What a level holds for the current agent: this chat's, the project's (a team member's own), the agent's own.
+    func engine(at level: EngineSource) -> AgentEngine {
+        let id = agent.id
+        switch level {
+        case .chat: return chatEngines[id] ?? AgentEngine()
+        case .project:
+            if let member = teamMember?(id) { return AgentEngine(provider: member.provider, model: member.model, effort: member.effort ?? "") }
+            return projectEngine?(id) ?? AgentEngine()
+        case .agent, .common:
+            let defaults = UserDefaults.standard
+            return AgentEngine(provider: defaults.string(forKey: ProviderSettings.agentProviderKey(id)) ?? "",
+                               model: defaults.string(forKey: ProviderSettings.agentModelKey(id)) ?? "",
+                               effort: defaults.string(forKey: ProviderSettings.agentEffortKey(id)) ?? "")
+        }
+    }
+
+    /// Keeps an engine at a level for the current agent; an empty one takes the level's choice away.
+    func saveEngine(_ engine: AgentEngine, at level: EngineSource) {
+        let id = agent.id
+        switch level {
+        case .chat: setChatEngine(engine, for: id)
+        case .project:
+            if var member = teamMember?(id) {
+                member.provider = engine.provider
+                member.model = engine.model
+                member.effort = engine.effort.isEmpty ? nil : engine.effort
+                setTeamMember?(member)
+            } else {
+                setProjectEngine?(engine, id)
+            }
+        case .agent, .common:
+            let defaults = UserDefaults.standard
+            defaults.set(engine.provider, forKey: ProviderSettings.agentProviderKey(id))
+            defaults.set(engine.model, forKey: ProviderSettings.agentModelKey(id))
+            defaults.set(engine.effort, forKey: ProviderSettings.agentEffortKey(id))
+        }
+    }
+
+    /// Sets this conversation's engine for an agent; nil, or an empty one, leaves it to the levels below.
+    func setChatEngine(_ engine: AgentEngine?, for agentID: String) {
+        chatEngines[agentID] = engine.flatMap { $0.isEmpty ? nil : $0 }
+        // A running command-line agent took its model when it started: the next turn starts it with the new one.
+        if agentID == agent.id, !isRunning, engineProgram != nil, external != nil { closeExternal() }
+    }
     /// A project team's member by handle, and saving one changed in the chat's menu; nil outside a project's team.
     var teamMember: ((String) -> ProjectAgent?)?
     var setTeamMember: ((ProjectAgent) -> Void)?

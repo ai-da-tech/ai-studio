@@ -17,5 +17,61 @@ public struct AgentEngine: Codable, Hashable, Sendable {
         self.effort = effort
     }
 
-    public var isEmpty: Bool { provider.isEmpty && effort.isEmpty }
+    public var isEmpty: Bool { provider.isEmpty && model.isEmpty && effort.isEmpty }
+}
+
+/// Where an agent's engine is set, the nearest first.
+public enum EngineSource: String, Codable, Hashable, Sendable, CaseIterable {
+    /// This conversation only.
+    case chat
+    /// The project: its setting for a built-in agent, or its team's member.
+    case project
+    /// The agent's own, for every project.
+    case agent
+    /// Settings → Providers, for every agent.
+    case common
+}
+
+extension AgentEngine {
+    /// What an agent runs on, put together from its levels, and which level gave each part.
+    public struct Resolved: Hashable, Sendable {
+        /// The provider's id; empty where even Settings chose none.
+        public var provider: String
+        /// Empty for the provider's model from Settings.
+        public var model: String
+        /// Empty for the provider's effort from Settings.
+        public var effort: String
+        /// The level that chose the provider and model.
+        public var source: EngineSource
+        /// The level that chose the effort.
+        public var effortSource: EngineSource
+    }
+
+    /// The provider and model come together from the nearest level that names a provider — a model alone is taken
+    /// on the provider below it; the effort from the nearest that names one. Nothing named: Settings'.
+    public static func resolve(_ levels: [(EngineSource, AgentEngine?)], common: AgentEngine) -> Resolved {
+        var resolved = Resolved(provider: common.provider, model: common.model, effort: common.effort, source: .common, effortSource: .common)
+        var looseModel: (String, EngineSource)?
+        for (source, engine) in levels {
+            guard let engine else { continue }
+            if !engine.provider.isEmpty {
+                resolved.provider = engine.provider
+                resolved.model = engine.model.isEmpty ? (looseModel?.0 ?? "") : engine.model
+                resolved.source = engine.model.isEmpty ? (looseModel?.1 ?? source) : source
+                // Nearer levels were looked at first: the first provider found wins.
+                looseModel = nil
+                break
+            }
+            if !engine.model.isEmpty, looseModel == nil { looseModel = (engine.model, source) }
+        }
+        if let (model, source) = looseModel {
+            resolved.model = model
+            resolved.source = source
+        }
+        if let (source, engine) = levels.first(where: { !($0.1?.effort.isEmpty ?? true) }), let engine {
+            resolved.effort = engine.effort
+            resolved.effortSource = source
+        }
+        return resolved
+    }
 }

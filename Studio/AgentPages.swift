@@ -118,12 +118,15 @@ private struct InboxRow: View {
 
 /// The agents AI Studio comes with: what each does, its model, tools and limits.
 struct AgentsPage: View {
+    let projects: ProjectList
+    let workspaces: TaskWorkspaces
+
     var body: some View {
         SectionPage(title: "Agents", subtitle: "Model, instructions, tools and limits of each agent") {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 12, alignment: .top)], alignment: .center, spacing: 12) {
                     ForEach(AgentProfile.builtIn) { agent in
-                        AgentCard(agent: agent)
+                        AgentCard(agent: agent, projects: projects, workspaces: workspaces)
                     }
                 }
                 .frame(maxWidth: 980)
@@ -142,6 +145,13 @@ struct AgentsPage: View {
 
 private struct AgentCard: View {
     let agent: AgentProfile
+    let projects: ProjectList
+    let workspaces: TaskWorkspaces
+
+    /// Projects that run the agent on an engine of their own, over the one set here.
+    private var overrides: [(project: Project, engine: AgentEngine)] {
+        projects.projects.compactMap { project in project.engines[agent.id].map { (project, $0) } }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -161,6 +171,24 @@ private struct AgentCard: View {
                 GridRow(alignment: .firstTextBaseline) {
                     Text("Model").foregroundStyle(.secondary)
                     AgentModelPicker(agentID: agent.id)
+                }
+                if !overrides.isEmpty {
+                    GridRow(alignment: .firstTextBaseline) {
+                        Text("In projects").foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(overrides, id: \.project.id) { item in
+                                HStack(spacing: 6) {
+                                    Image(systemName: "folder.fill").foregroundStyle(StudioColor.accent).font(.caption)
+                                    Text(verbatim: "\(item.project.name): " + Self.describe(item.engine))
+                                        .lineLimit(1)
+                                    Button("Reset") { workspaces.workspace(for: item.project).setEngine(nil, for: agent.id) }
+                                        .buttonStyle(.link)
+                                        .font(.caption)
+                                        .help("The project runs @\(agent.id) on the model set here again")
+                                }
+                            }
+                        }
+                    }
                 }
                 GridRow(alignment: .firstTextBaseline) {
                     Text("Mode").foregroundStyle(.secondary)
@@ -189,6 +217,15 @@ private struct AgentCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+extension AgentCard {
+    /// An engine in a few words: its provider and model, its effort.
+    static func describe(_ engine: AgentEngine) -> String {
+        let provider = ProviderKind(rawValue: engine.provider)?.title
+        return [provider, engine.model.isEmpty ? nil : engine.model, engine.effort.isEmpty ? nil : engine.effort]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 }
 
