@@ -233,9 +233,7 @@ struct LocalModelsSettings: View {
         Section {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search", text: $query, prompt: Text("Qwen3, Mistral, Gemma, Phi…"))
-                    .textFieldStyle(.plain)
-                    .labelsHidden()
+                HubSearchField(query: $query)
                 if searching { ProgressView().controlSize(.small) }
                 Picker("Sort", selection: $sort) {
                     Text("Most Downloaded").tag(HubSort.downloads)
@@ -250,6 +248,7 @@ struct LocalModelsSettings: View {
             if let searchProblem {
                 Text(verbatim: searchProblem).font(.caption).foregroundStyle(StudioColor.failure)
             }
+            let shown = shown
             ForEach(shown.prefix(resultLimit)) { model in
                 // The row and its details are one, so they open together.
                 VStack(alignment: .leading, spacing: 10) {
@@ -431,7 +430,8 @@ struct LocalModelsSettings: View {
 
     private func search() async {
         // A moment after the last key.
-        if !query.isEmpty { try? await Task.sleep(for: .milliseconds(350)) }
+        // The field hands the text over once typing pauses; a short wait still folds a sort changed right after.
+        if !query.isEmpty { try? await Task.sleep(for: .milliseconds(50)) }
         guard !Task.isCancelled else { return }
         searching = true
         defer { searching = false }
@@ -555,5 +555,34 @@ private struct LocalSpec: Sendable {
         let number = Double(value)
         return number >= 1e9 ? (number / 1e9).formatted(.number.precision(.significantDigits(3))) + "B"
             : (number / 1e6).formatted(.number.precision(.significantDigits(3))) + "M"
+    }
+}
+
+/// The Hugging Face search's field, with its own text: typing redraws the field alone, and the page — its results,
+/// their fit to this Mac — takes the text once typing pauses. Bound to the page's query, each key redrew them all.
+private struct HubSearchField: View {
+    @Binding var query: String
+    @State private var text = ""
+    @State private var handing: Task<Void, Never>?
+
+    var body: some View {
+        TextField("Search", text: $text, prompt: Text("Qwen3, Mistral, Gemma, Phi…"))
+            .textFieldStyle(.plain)
+            .labelsHidden()
+            .onAppear { text = query }
+            .onChange(of: text) { _, typed in
+                handing?.cancel()
+                handing = Task {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    guard !Task.isCancelled else { return }
+                    if query != typed { query = typed }
+                }
+            }
+            // A query set from elsewhere — a model's base named in its details — shows in the field.
+            .onChange(of: query) { _, given in if given != text { text = given } }
+            .onSubmit {
+                handing?.cancel()
+                if query != text { query = text }
+            }
     }
 }
