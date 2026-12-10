@@ -8855,16 +8855,6 @@
         }
       }
     },
-    "The others are what this Mac plays — the call app or a browser tab. It needs Screen & System Audio Recording permission.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Собеседники — это то, что воспроизводит Mac: приложение звонка или вкладка браузера. Нужно разрешение «Запись экрана и системного звука»."
-          }
-        }
-      }
-    },
     "Transcribed on this Mac; only the summary asks a model": {
       "localizations": {
         "ru": {
@@ -17038,16 +17028,6 @@
         }
       }
     },
-    "Names and words recognition should know, and how they come out wrong": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Имена и слова, которые распознавание должно знать, и как они слышатся неверно"
-          }
-        }
-      }
-    },
     "Names, products and words of your calls that speech recognition doesn’t know, one a line; it hears them more readily. After a colon, how one comes out wrong, separated by commas: that is put right in the transcript. Lines starting with # are notes.": {
       "localizations": {
         "ru": {
@@ -17164,16 +17144,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Подсказки во время звонка"
-          }
-        }
-      }
-    },
-    "Keep each side's sound; offer to record when a call app takes the microphone; hints from the default agent during the call, which sends it the recent lines": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сохранять звук каждой стороны; предлагать запись, когда приложение для звонков берёт микрофон; подсказки агента по умолчанию во время звонка — ему уходят последние реплики"
           }
         }
       }
@@ -41522,6 +41492,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Доска проекта со всеми задачами"
+          }
+        }
+      }
+    },
+    "The language, who is heard — the others are what this Mac plays, which needs Screen & System Audio Recording permission — the glossary, keeping the sound, offers to record and hints during the call": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Язык, кого слышно (собеседники — это то, что играет Мак, для этого нужно разрешение «Запись экрана и системного звука»), глоссарий, хранение звука, предложения записать и подсказки во время звонка"
           }
         }
       }

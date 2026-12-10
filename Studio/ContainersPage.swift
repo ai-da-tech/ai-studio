@@ -78,8 +78,6 @@ struct ContainersPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
             if studioEngineDown {
                 stopped
             } else if let problem, !loaded {
@@ -91,6 +89,15 @@ struct ContainersPage: View {
             }
         }
         .navigationTitle("Containers")
+        // The page's title, what it shows and its engine on the window's line, as every page's are (docs/DESIGN.md).
+        .toolbar {
+            ToolbarItem(placement: .navigation) { title }
+                .sharedBackgroundVisibility(.hidden)
+            ToolbarSpacer(.flexible)
+            ToolbarItem(placement: .primaryAction) { controls }
+                .sharedBackgroundVisibility(.hidden)
+        }
+        .searchable(text: $search, placement: .toolbar, prompt: Text("Search"))
         .task {
             await findEngines()
             await service.refresh()
@@ -132,42 +139,41 @@ struct ContainersPage: View {
 
     // MARK: Header
 
-    private var header: some View {
-        // As every section page's bar: its title first, the same height and margins.
-        HStack(spacing: 10) {
+    /// "Containers" and, in grey, the engine's state: its version and what runs, or why it doesn't.
+    private var title: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("Containers").font(.headline)
+            HStack(spacing: 5) {
+                Circle().fill(engineColor).frame(width: 7, height: 7)
+                Text(verbatim: engineLine).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .padding(.leading, 4)
+    }
+
+    /// What to show, on which engine, and AI Studio's engine's settings.
+    private var controls: some View {
+        HStack(spacing: 8) {
             Picker("Show", selection: $kind) {
                 ForEach(Kind.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
-            Spacer()
             Picker("Engine", selection: Binding(get: { engine?.id ?? "" }, set: { chosenEngine = $0; picked = nil })) {
                 ForEach(endpoints) { endpoint in
                     Text(verbatim: endpoint.isCurrent ? String(localized: "\(endpoint.name) — Terminal’s") : endpoint.name).tag(endpoint.id)
                 }
             }
             .labelsHidden()
-            .frame(maxWidth: 240)
+            .fixedSize()
             .help("The Docker Engine shown; Terminal’s is the one the docker command uses")
-            HStack(spacing: 5) {
-                Circle().fill(engineColor).frame(width: 7, height: 7)
-                Text(verbatim: engineLine).foregroundStyle(.secondary).lineLimit(1)
-            }
-            TextField("Search", text: $search, prompt: Text("Search"))
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 180)
             if engine?.isStudio == true {
                 Button { SettingsPage.docker.open(with: openSettings) } label: { Image(systemName: "gearshape") }
-                    .buttonStyle(.borderless)
                     .help("AI Studio’s Docker Engine: resources, start and stop")
                     .accessibilityLabel("Docker settings")
             }
         }
-        .controlSize(.small)
-        .padding(.horizontal, 20)
-        .frame(height: 40)
     }
 
     private var engineColor: Color {

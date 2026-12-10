@@ -40,8 +40,6 @@ struct GitPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            bar
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
             banners
             // As Code, Databases and Kubernetes: the branches where the file tree is, the log in the middle.
             ProjectNavigatorSplit {
@@ -56,6 +54,15 @@ struct GitPanel: View {
                 NavigatorPanel(title: "Branches", symbol: "arrow.triangle.branch") { sidebar }
             }
         }
+        // The branch beside the project's name, the actions at the line's end, the search in it: no bar of its own
+        // between the window's line and the log (docs/DESIGN.md).
+        .toolbar {
+            ToolbarItem(placement: .navigation) { branchLabel }
+                .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .primaryAction) { actions }
+                .sharedBackgroundVisibility(.hidden)
+        }
+        .searchable(text: $search, placement: .toolbar, prompt: Text(showsStashes ? "Stash message" : "Message, author, hash"))
         .task {
             await git.refresh()
             await git.refreshSummaries()
@@ -122,37 +129,27 @@ struct GitPanel: View {
 
     // MARK: Bar
 
-    private var bar: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 5) {
-                if git.roots.count > 1, let root = git.root {
-                    Image(systemName: "shippingbox").foregroundStyle(StudioColor.accent)
-                    Text(verbatim: (root as NSString).lastPathComponent).fontWeight(.semibold)
-                    Text(verbatim: "·").foregroundStyle(.tertiary)
-                }
-                Image(systemName: "arrow.triangle.branch").foregroundStyle(StudioColor.accent)
-                Text(verbatim: git.state.branch ?? (git.branches.isEmpty ? "" : String(localized: "detached HEAD"))).fontWeight(.semibold)
-                if let current = currentBranch {
-                    if current.ahead > 0 { Text(verbatim: "↑\(current.ahead)").foregroundStyle(StudioColor.success) }
-                    if current.behind > 0 { Text(verbatim: "↓\(current.behind)").foregroundStyle(StudioColor.accent) }
-                }
+    /// The repository (when there are several), the branch and how far it is from its upstream.
+    private var branchLabel: some View {
+        HStack(spacing: 5) {
+            if git.roots.count > 1, let root = git.root {
+                Image(systemName: "shippingbox").foregroundStyle(StudioColor.accent)
+                Text(verbatim: (root as NSString).lastPathComponent).fontWeight(.semibold)
+                Text(verbatim: "·").foregroundStyle(.tertiary)
             }
-            .font(.callout.monospacedDigit())
-            HStack(spacing: 4) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
-                TextField(showsStashes ? "Stash message" : "Message, author, hash", text: $search)
-                    .textFieldStyle(.plain)
-                if !search.isEmpty {
-                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Clear")
-                }
+            Image(systemName: "arrow.triangle.branch").foregroundStyle(StudioColor.accent)
+            Text(verbatim: git.state.branch ?? (git.branches.isEmpty ? "" : String(localized: "detached HEAD"))).fontWeight(.semibold)
+            if let current = currentBranch {
+                if current.ahead > 0 { Text(verbatim: "↑\(current.ahead)").foregroundStyle(StudioColor.success) }
+                if current.behind > 0 { Text(verbatim: "↓\(current.behind)").foregroundStyle(StudioColor.accent) }
             }
-            .font(.callout)
-            .padding(.horizontal, 7)
-            .frame(width: 240, height: 24)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
-            Spacer()
+        }
+        .font(.callout.monospacedDigit())
+    }
+
+    /// What is going on, then Fetch, Update, Push, the rest in a menu, and Commit.
+    private var actions: some View {
+        HStack(spacing: 8) {
             if let busy = git.busy {
                 ProgressView().controlSize(.small)
                 Text(verbatim: busy).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -210,9 +207,6 @@ struct GitPanel: View {
                 .disabled(git.state.operation != nil && git.state.operation != .merge)
         }
         .buttonStyle(.borderless)
-        .controlSize(.small)
-        .padding(.horizontal, 12)
-        .frame(height: 40)
         .disabled(git.busy != nil)
     }
 

@@ -13,8 +13,13 @@ struct CallsPage: View {
     var body: some View {
         SectionPage(title: "Calls", subtitle: "Transcribed on this Mac; only the summary asks a model") {
             VStack(spacing: 0) {
-                RecordBar(calls: calls)
-                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                if let error = calls.errorMessage {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(StudioColor.failure).lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16).padding(.vertical, 8)
+                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                }
                 // As Code's file tree: the calls on its side, the chosen one in the middle.
                 ProjectNavigatorSplit(shown: $showsList) {
                     detail
@@ -25,7 +30,11 @@ struct CallsPage: View {
                 }
             }
         } accessory: {
-            PanelToggle(side: .navigator, shown: $showsList, help: "Show or hide the calls (⌥⌘0)")
+            // Recording and its settings on the window's line, as every page's actions are (docs/DESIGN.md).
+            HStack(spacing: 8) {
+                RecordBar(calls: calls)
+                PanelToggle(side: .navigator, shown: $showsList, help: "Show or hide the calls (⌥⌘0)")
+            }
         }
     }
 
@@ -40,14 +49,14 @@ struct CallsPage: View {
     }
 }
 
-/// Start and stop, the language and whether the others are heard.
+/// Start and stop on the window's line; the language, who is heard, the glossary and the options in one menu beside it.
 private struct RecordBar: View {
     @Bindable var calls: CallRecorder
     @State private var editsGlossary = false
     @AppStorage(CallWatcher.enabledKey) private var offers = true
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             if calls.isRecording {
                 RecordingDot()
                 if let current = calls.current {
@@ -56,28 +65,25 @@ private struct RecordBar: View {
                 } else {
                     Text("Starting…").foregroundStyle(.secondary)
                 }
-                Spacer()
                 Button("Stop", systemImage: "stop.fill", action: calls.stop)
+                    .labelStyle(.titleAndIcon)
                     .buttonStyle(.borderedProminent)
                     .tint(StudioColor.failure)
                     .disabled(calls.state != .recording)
                     .keyboardShortcut(".", modifiers: [.command, .shift])
             } else {
-                Picker("Language", selection: $calls.language) {
-                    ForEach(CallRecorder.languages, id: \.self) { code in
-                        Text(verbatim: Locale.current.localizedString(forIdentifier: code) ?? code).tag(code)
-                    }
-                }
-                .fixedSize()
-                Picker("Hear", selection: $calls.withSystemAudio) {
-                    Text("Me and the others").tag(true)
-                    Text("The microphone only").tag(false)
-                }
-                .fixedSize()
-                .help("The others are what this Mac plays — the call app or a browser tab. It needs Screen & System Audio Recording permission.")
-                Button("Glossary…") { editsGlossary = true }
-                    .help("Names and words recognition should know, and how they come out wrong")
                 Menu {
+                    Picker("Language", selection: $calls.language) {
+                        ForEach(CallRecorder.languages, id: \.self) { code in
+                            Text(verbatim: Locale.current.localizedString(forIdentifier: code) ?? code).tag(code)
+                        }
+                    }
+                    Picker("Hear", selection: $calls.withSystemAudio) {
+                        Text("Me and the others").tag(true)
+                        Text("The microphone only").tag(false)
+                    }
+                    Button("Glossary…") { editsGlossary = true }
+                    Divider()
                     Toggle("Keep the Audio", isOn: $calls.keepsAudio)
                     Toggle("Offer to Record Calls", isOn: $offers)
                     Toggle("Hints During the Call", isOn: $calls.hintsOn)
@@ -85,20 +91,15 @@ private struct RecordBar: View {
                     Label("Options", systemImage: "slider.horizontal.3")
                 }
                 .fixedSize()
-                .help("Keep each side's sound; offer to record when a call app takes the microphone; hints from the default agent during the call, which sends it the recent lines")
-                if let error = calls.errorMessage {
-                    Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure).lineLimit(2)
-                }
-                Spacer()
+                .help("The language, who is heard — the others are what this Mac plays, which needs Screen & System Audio Recording permission — the glossary, keeping the sound, offers to record and hints during the call")
                 Button("Record Call", systemImage: "record.circle", action: calls.start)
+                    .labelStyle(.titleAndIcon)
                     .buttonStyle(.borderedProminent)
                     .tint(StudioColor.failure)
                     .disabled(calls.state != .idle)
                     .keyboardShortcut("r", modifiers: [.command, .shift])
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
         .sheet(isPresented: $editsGlossary) { GlossaryEditor(calls: calls) }
         .onChange(of: offers) {
             if offers { AppDelegate.current?.callWatcher?.start() } else { AppDelegate.current?.callWatcher?.stopWatching() }

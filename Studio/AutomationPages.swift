@@ -104,31 +104,16 @@ struct AutomationsPage: View {
     var body: some View {
         SectionPage(title: "Automations", subtitle: "Work agents do on their own: on a schedule, when commits land, before an event or from Shortcuts") {
             VStack(spacing: 0) {
-                HStack {
-                    if let error = automations.errorMessage ?? automations.calendarError {
-                        Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure)
-                    } else if pausedByFocus {
-                        Label("Paused while the Focus is on; Run Now still works.", systemImage: "moon.fill")
-                            .font(.caption)
-                            .foregroundStyle(StudioColor.waiting)
-                    }
-                    Spacer()
-                    Menu {
-                        ForEach(projects.projects) { project in
-                            Button("Review New Commits in \(project.name)") { editing = .commitReview(projectID: project.id) }
-                        }
-                        Divider()
-                        Button("New Automation…") {
-                            editing = Automation(name: "", trigger: .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]),
-                                                 projectID: projects.projects.first?.id, agentID: "default", prompt: "")
-                        }
-                    } label: {
-                        Label("Add Automation", systemImage: "plus")
-                    }
-                    .fixedSize()
+                // Only when there is something to say: an error, or the Focus pausing them.
+                if let error = automations.errorMessage ?? automations.calendarError {
+                    Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(StudioColor.failure)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 8)
+                } else if pausedByFocus {
+                    Label("Paused while the Focus is on; Run Now still works.", systemImage: "moon.fill")
+                        .font(.caption)
+                        .foregroundStyle(StudioColor.waiting)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 8)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
                 if automations.automations.isEmpty {
                     EmptyPage(symbol: "clock.arrow.2.circlepath", title: "No automations", message: "An automation gives an agent work on a schedule or when new commits land, such as reviewing every push to main.")
                 } else {
@@ -141,11 +126,24 @@ struct AutomationsPage: View {
                             }
                         }
                         .pageWidth(.reading)
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 20)
+                        .padding(20)
                     }
                 }
             }
+        } accessory: {
+            Menu {
+                ForEach(projects.projects) { project in
+                    Button("Review New Commits in \(project.name)") { editing = .commitReview(projectID: project.id) }
+                }
+                Divider()
+                Button("New Automation…") {
+                    editing = Automation(name: "", trigger: .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]),
+                                         projectID: projects.projects.first?.id, agentID: "default", prompt: "")
+                }
+            } label: {
+                Label("Add Automation", systemImage: "plus").labelStyle(.titleAndIcon)
+            }
+            .fixedSize()
         }
         .sheet(item: $editing) { automation in
             AutomationSheet(automation: automation, projects: projects) { saved in
