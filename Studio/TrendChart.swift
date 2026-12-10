@@ -151,3 +151,52 @@ struct TrendChart: View {
         }
     }
 }
+
+/// A value's line over the time a page has been open, small enough to sit under the number: a smooth line over a
+/// fading area, its last point marked; flat on the floor until a second read gives it a shape.
+struct Sparkline: View {
+    let values: [Double]
+    var tint: Color = StudioColor.accent
+
+    var body: some View {
+        GeometryReader { geometry in
+            let points = Self.points(values, in: geometry.size)
+            ZStack(alignment: .topLeading) {
+                if points.count > 1 {
+                    Path { path in
+                        path.move(to: CGPoint(x: points[0].x, y: geometry.size.height))
+                        points.forEach { path.addLine(to: $0) }
+                        path.addLine(to: CGPoint(x: points[points.count - 1].x, y: geometry.size.height))
+                        path.closeSubpath()
+                    }
+                    .fill(LinearGradient(colors: [tint.opacity(0.25), tint.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    Path { path in
+                        path.move(to: points[0])
+                        points.dropFirst().forEach { path.addLine(to: $0) }
+                    }
+                    .stroke(tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                    if let last = points.last {
+                        Circle().fill(tint).frame(width: 4, height: 4).position(last)
+                    }
+                } else {
+                    Rectangle().fill(StudioColor.track).frame(height: 1).offset(y: geometry.size.height - 1)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// The values spread over the width, the lowest on the floor only when it is zero: a steady value stays a
+    /// line in the middle rather than jumping between floor and ceiling.
+    private static func points(_ values: [Double], in size: CGSize) -> [CGPoint] {
+        guard values.count > 1, size.width > 0 else { return [] }
+        let top = values.max() ?? 0
+        let bottom = min(0, values.min() ?? 0)
+        let span = top - bottom
+        let step = size.width / CGFloat(values.count - 1)
+        return values.enumerated().map { index, value in
+            let share = span > 0 ? (value - bottom) / span : 0.5
+            return CGPoint(x: CGFloat(index) * step, y: size.height - 2 - CGFloat(share) * (size.height - 4))
+        }
+    }
+}

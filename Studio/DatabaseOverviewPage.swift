@@ -5,7 +5,7 @@ import StudioArt
 import SwiftUI
 
 /// A database server's Overview page, whatever the engine: what it reads is kept while the user goes elsewhere,
-/// read again every few seconds while the page is open, and charted over the last ten minutes.
+/// read again every few seconds while the page is open; four numbers lead with their lines over the last ten minutes.
 @MainActor
 @Observable
 final class DatabaseOverviewState {
@@ -20,6 +20,7 @@ final class DatabaseOverviewState {
     /// Each metric's points: per second for a counter, the value itself otherwise.
     private(set) var history: [String: [TrendChart.Point]] = [:]
     static let historyLength = 120
+    static let operationsKey = "op.*"
 
     func load(_ read: @escaping @MainActor () async throws -> DatabaseOverview) async {
         guard !isLoading else { return }
@@ -34,6 +35,12 @@ final class DatabaseOverviewState {
                 guard let value = metric.counter != nil ? rate(metric) : metric.amount else { continue }
                 history[metric.id, default: []].append(TrendChart.Point(time: read.readAt, value: value))
                 if history[metric.id]!.count > Self.historyLength { history[metric.id]!.removeFirst() }
+            }
+            // Every operation per second together, for the page's one figure of how busy the server is.
+            let operations = read.metrics.filter { $0.group == "op" }.compactMap(rate)
+            if !operations.isEmpty {
+                history[Self.operationsKey, default: []].append(TrendChart.Point(time: read.readAt, value: operations.reduce(0, +)))
+                if history[Self.operationsKey]!.count > Self.historyLength { history[Self.operationsKey]!.removeFirst() }
             }
         } catch is CancellationError {
         } catch {
@@ -73,6 +80,7 @@ struct DatabaseOverviewPage: View {
     var kill: (@MainActor (String) async throws -> Void)?
     /// Loads a dump into the server (mongorestore, psql, …); nil where the connection is read-only.
     var restore: (@MainActor () -> Void)?
+    @AppStorage("OverviewShowsAllMetrics") private var showsAllMetrics = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -84,11 +92,24 @@ struct DatabaseOverviewPage: View {
                         if let error = state.error {
                             Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(StudioColor.failure)
                         }
-                        if !overview.metrics.isEmpty { metrics(overview.metrics) }
-                        charts(overview.metrics)
-                        if !overview.nodes.isEmpty { cluster(overview.nodes) }
+                        let figures = keyFigures(overview.metrics)
+                        if !figures.isEmpty { keyStrip(figures) }
+                        let alerts = overview.metrics.filter { ($0.tone == .warning || $0.tone == .bad) && !figures.map(\.id).contains($0.id) }
+                        if !alerts.isEmpty { alertChips(alerts) }
                         if let operations = overview.operations { self.operations(operations) }
+                        if !overview.nodes.isEmpty { cluster(overview.nodes) }
                         ForEach(overview.tables) { table in self.table(table) }
+                        let rest = overview.metrics.filter { $0.id != "uptime" }
+                        if rest.count > figures.count {
+                            DisclosureGroup(isExpanded: $showsAllMetrics) {
+                                metrics(rest).padding(.top, 8)
+                            } label: {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text("All metrics").font(.headline)
+                                    Text(verbatim: "\(rest.count)").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                         // Notes last: one that changes as the page reads again moves nothing above it.
                         if !overview.notes.isEmpty {
                             VStack(alignment: .leading, spacing: 4) {
@@ -132,6 +153,9 @@ struct DatabaseOverviewPage: View {
             Text("Overview").font(.headline)
             if let title = state.overview?.title { Text(verbatim: title).foregroundStyle(.secondary).lineLimit(1) }
             if readOnly { ReadOnlyBadge() }
+            if let uptime = state.overview?.metrics.first(where: { $0.id == "uptime" }) {
+                Text("up \(uptime.value)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
             Spacer()
             if let read = state.overview?.readAt {
                 Text("Read \(read.formatted(date: .omitted, time: .standard))").font(.caption).foregroundStyle(.secondary).monospacedDigit()
@@ -159,8 +183,8 @@ struct DatabaseOverviewPage: View {
         }
     }
 
-    /// A number's card, the same height whatever it holds: the title, the value (a rate for a counter — a dash until
-    /// the second read gives one), a line under it, and a bar where there is a share to show.
+    /// A number's card under All metrics, the same height whatever it holds: the title, the value (a rate for a counter —
+    /// a dash until the second read gives one), a line under it, and a bar where there is a share, its line otherwise.
     private func card(_ metric: DatabaseOverview.Metric) -> some View {
         let rate = state.rate(metric)
         let value = metric.counter != nil ? rate.map { rateText($0, of: metric) } ?? "—" : metric.value
@@ -182,20 +206,25 @@ struct DatabaseOverviewPage: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .padding(.top, 1)
-            Spacer(minLength: 6)
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(StudioColor.track)
-                    Capsule().fill(color(metric.tone == .normal ? .good : metric.tone))
-                        .frame(width: max(3, geometry.size.width * min(1, metric.fill ?? 0)))
+            Spacer(minLength: 4)
+            if let fill = metric.fill {
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(StudioColor.track)
+                        Capsule().fill(metric.tone == .warning || metric.tone == .bad ? color(metric.tone) : StudioColor.accent)
+                            .frame(width: max(3, geometry.size.width * min(1, fill)))
+                    }
                 }
+                .frame(height: 3)
+            } else {
+                Sparkline(values: (state.history[metric.id] ?? []).map(\.value),
+                          tint: metric.tone == .warning || metric.tone == .bad ? color(metric.tone) : StudioColor.accent)
+                    .frame(height: 14)
             }
-            .frame(height: 3)
-            .opacity(metric.fill == nil ? 0 : 1)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, minHeight: 88, maxHeight: 88, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 92, maxHeight: 92, alignment: .topLeading)
         .background(StudioColor.pane, in: RoundedRectangle(cornerRadius: 10))
         .overlay(alignment: .leading) {
             // A thin edge in the card's tone when it wants attention.
@@ -212,51 +241,112 @@ struct DatabaseOverviewPage: View {
         Bundle.main.localizedString(forKey: title, value: title, table: nil)
     }
 
-    // MARK: Charts
+    // MARK: Key figures
 
-    /// The metrics with a history, a chart for each group: operations per second, network, connections, memory.
-    @ViewBuilder private func charts(_ metrics: [DatabaseOverview.Metric]) -> some View {
-        let palette: [Color] = [StudioColor.accent, StudioColor.success, .orange, StudioColor.waiting, StudioColor.spark, .pink, .teal]
-        let groups = metrics.reduce(into: [(String, [DatabaseOverview.Metric])]()) { groups, metric in
-            // Every metric that will have points gets its chart from the first read, so none appears later.
-            guard metric.counter != nil || metric.amount != nil else { return }
-            if let index = groups.firstIndex(where: { $0.0 == metric.group }) { groups[index].1.append(metric) } else { groups.append((metric.group, [metric])) }
+    /// One of the four numbers at the top, with its line over the time the page has been open.
+    struct KeyFigure: Identifiable {
+        let id: String
+        let title: String
+        let value: String
+        let detail: String
+        let tone: DatabaseOverview.Metric.Tone
+        let fill: Double?
+        let points: [Double]
+    }
+
+    /// How many connections, how busy, what waits, how the cache does — whichever of these the engine reports, then
+    /// its first other numbers, four at most.
+    private func keyFigures(_ metrics: [DatabaseOverview.Metric]) -> [KeyFigure] {
+        var figures: [KeyFigure] = []
+        func add(_ metric: DatabaseOverview.Metric?) {
+            guard let metric, figures.count < 4, !figures.contains(where: { $0.id == metric.id }) else { return }
+            figures.append(figure(metric))
         }
-        if !groups.isEmpty {
-            sectionTitle("Activity", detail: String(localized: "since this page opened"))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 360), spacing: 12)], alignment: .leading, spacing: 12) {
-                ForEach(groups, id: \.0) { group, members in
-                    TrendChart(title: chartTitle(group, members),
-                               series: members.enumerated().map { index, metric in
-                                   TrendChart.Series(name: shown(metric.title), color: palette[index % palette.count], points: state.history[metric.id] ?? [])
-                               },
-                               format: chartFormat(group, members),
-                               height: 130)
-                }
+        add(metrics.first { $0.id == "conn.current" })
+        let operations = metrics.filter { $0.group == "op" }
+        if !operations.isEmpty {
+            let rates = operations.map { ($0, state.rate($0)) }
+            let total = rates.compactMap(\.1).reduce(0, +)
+            let busiest = rates.max { ($0.1 ?? 0) < ($1.1 ?? 0) }
+            figures.append(KeyFigure(
+                id: DatabaseOverviewState.operationsKey, title: String(localized: "Operations per second"),
+                value: rates.contains { $0.1 != nil } ? total.formatted(.number.precision(.fractionLength(total < 10 ? 1 : 0))) : "—",
+                detail: busiest.flatMap { metric, rate in rate.map { _ in shown(metric.title) } }.map { String(localized: "most: \($0)") } ?? "",
+                tone: .normal, fill: nil, points: (state.history[DatabaseOverviewState.operationsKey] ?? []).map(\.value)))
+        }
+        add(metrics.first { $0.id == "queue" } ?? metrics.first { $0.id == "conn.blocked" })
+        add(metrics.first { $0.id == "cachehit" } ?? metrics.first { $0.group == "mem" })
+        for metric in metrics where metric.id != "uptime" && metric.group != "op" { add(metric) }
+        return figures
+    }
+
+    private func figure(_ metric: DatabaseOverview.Metric) -> KeyFigure {
+        let rate = state.rate(metric)
+        let value = metric.counter != nil ? rate.map { rateText($0, of: metric) } ?? "—" : metric.value
+        let detail = metric.counter != nil ? String(localized: "\(metric.value) since start") : metric.detail ?? ""
+        return KeyFigure(id: metric.id, title: shown(metric.title), value: value, detail: detail, tone: metric.tone,
+                         fill: metric.fill, points: (state.history[metric.id] ?? []).map(\.value))
+    }
+
+    private func keyStrip(_ figures: [KeyFigure]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(figures.enumerated()), id: \.element.id) { index, figure in
+                if index > 0 { Rectangle().fill(StudioColor.hairline).frame(width: 1) }
+                keyTile(figure)
             }
         }
+        .frame(height: 104)
+        .background(StudioColor.pane, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(StudioColor.hairline))
     }
 
-    private func chartTitle(_ group: String, _ members: [DatabaseOverview.Metric]) -> LocalizedStringKey {
-        switch group {
-        case "op": "Operations per second"
-        case "net": "Network per second"
-        case "mem": "Memory"
-        case "conn": "Connections"
-        case "rows": "Rows per second"
-        case "keys": "Keys per second"
-        default: LocalizedStringKey(shown(members.first?.title ?? group))
+    private func keyTile(_ figure: KeyFigure) -> some View {
+        let tint = figure.tone == .warning || figure.tone == .bad ? color(figure.tone) : StudioColor.accent
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: figure.title).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+            Text(verbatim: figure.value)
+                .font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundStyle(figure.tone == .normal || figure.tone == .good ? Color.primary : color(figure.tone))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(verbatim: figure.detail.isEmpty ? " " : figure.detail)
+                .font(.caption2).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 4)
+            if let fill = figure.fill, figure.points.count < 2 {
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(StudioColor.track)
+                        Capsule().fill(tint).frame(width: max(3, geometry.size.width * min(1, fill)))
+                    }
+                }
+                .frame(height: 3)
+            } else {
+                Sparkline(values: figure.points, tint: tint).frame(height: 22)
+            }
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .help(Text(verbatim: [figure.title, figure.value, figure.detail].filter { !$0.isEmpty }.joined(separator: " · ")))
     }
 
-    private func chartFormat(_ group: String, _ members: [DatabaseOverview.Metric]) -> (Double) -> String {
-        switch group {
-        case "net": { OverviewFormat.bytes($0) + "/s" }
-        case "mem": { OverviewFormat.bytes($0) }
-        default:
-            members.contains { $0.counter != nil }
-                ? { $0.formatted(.number.precision(.fractionLength($0 < 10 ? 1 : 0))) }
-                : { $0.formatted(.number.notation(.compactName)) }
+    /// What wants attention besides the four: one chip each, in its tone.
+    private func alertChips(_ alerts: [DatabaseOverview.Metric]) -> some View {
+        FlowLayout(spacing: 6) {
+            ForEach(alerts) { metric in
+                let tone = color(metric.tone)
+                HStack(spacing: 5) {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.caption2)
+                    Text(verbatim: shown(metric.title)).foregroundStyle(.secondary)
+                    Text(verbatim: metric.counter != nil ? state.rate(metric).map { rateText($0, of: metric) } ?? metric.value : metric.value)
+                        .monospacedDigit()
+                }
+                .font(.caption)
+                .foregroundStyle(tone)
+                .padding(.horizontal, 8)
+                .frame(height: 22)
+                .background(tone.opacity(0.12), in: Capsule())
+            }
         }
     }
 

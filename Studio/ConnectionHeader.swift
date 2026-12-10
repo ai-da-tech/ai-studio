@@ -34,10 +34,11 @@ struct ConnectionHeader: View {
                 .foregroundStyle(.secondary)
                 .help(isExpanded.wrappedValue ? "Hide" : "Show")
             }
+            // No smaller than the icons of the rows under it: the connection holds them.
             Image(systemName: icon)
-                .font(.callout)
+                .font(.system(size: 15))
                 .foregroundStyle(problem == nil ? AnyShapeStyle(StudioColor.success) : AnyShapeStyle(.tertiary))
-                .frame(width: 14)
+                .frame(width: 20)
             // The size of the rows under it, as the left sidebar's project names are.
             Text(verbatim: name)
                 .font(.body.weight(.semibold))

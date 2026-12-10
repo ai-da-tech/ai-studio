@@ -25882,16 +25882,6 @@
         }
       }
     },
-    "Network per second": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сеть в секунду"
-          }
-        }
-      }
-    },
     "Usage over time": {
       "localizations": {
         "ru": {
@@ -26408,26 +26398,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "этот сервер"
-          }
-        }
-      }
-    },
-    "Rows per second": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Строк в секунду"
-          }
-        }
-      }
-    },
-    "Keys per second": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ключей в секунду"
           }
         }
       }
@@ -41402,6 +41372,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Файлы, редактор, запуск и отладка"
+          }
+        }
+      }
+    },
+    "most: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "больше всего: %@"
+          }
+        }
+      }
+    },
+    "All metrics": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все показатели"
+          }
+        }
+      }
+    },
+    "up %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "работает %@"
           }
         }
       }
