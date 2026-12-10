@@ -8,7 +8,7 @@
   локально лежит в `~/Sources/ai-da/ai-studio` (монорепо `ai-da` эту папку игнорирует).
 - Переименовано всё: продукт **AI Studio**, bundle ID `tech.ai-da.studio`, проект `AIStudio.xcodeproj` (схема `AIStudio`),
   пакет `Packages/StudioKit`, модуль иконок `StudioArt`, URL-схема `ai-studio`, сертификат «AI Studio Local Signing».
-- CI: `.github/workflows/ci.yml`.
+- CI: `.github/workflows/ci.yml`, run by hand only (Actions → CI → Run workflow); builds and releases are made on the Mac (`scripts/publish-release.sh`).
 - Тесты ядра проходят, `bash scripts/build.sh` собирает `build/Build/Products/Debug/AIStudio.app`.
 - В `~/Sources/nimb` осталась ветка `move-to-ai-da`.
 

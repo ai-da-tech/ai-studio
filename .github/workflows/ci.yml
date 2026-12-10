@@ -1,9 +1,8 @@
 name: CI
 
+# Run by hand only (Actions → CI → Run workflow): AI Studio is built, tested and released on the Mac
+# (scripts/publish-release.sh), and pushes to main don't start a macOS runner each time.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 jobs:
