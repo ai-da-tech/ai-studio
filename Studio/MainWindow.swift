@@ -14,8 +14,8 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     /// section, its menu bar item and its place in ⌘K.
     static var showsCalls: Bool { UserDefaults.standard.object(forKey: "StudioCalls") as? Bool ?? true }
 
-    /// Sections the user works in, then sections that set AI Studio up.
-    static let setup: [Self] = [.automations, .agents, .tools, .models, .servers, .containers, .sandboxes]
+    /// The sidebar's row this section is a tab of: setting up agents, or the machines they work on (docs/DESIGN.md).
+    var setupGroup: SetupGroup? { SetupGroup.allCases.first { $0.items.contains(self) } }
 
     /// Posted with a section's raw value to open it in the main window, from Settings for one.
     static let openNotification = Notification.Name("StudioOpenSidebarSection")
@@ -70,6 +70,33 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     }
 }
 
+/// Setup in two rows instead of seven: each a page whose sections are tabs in the window's line.
+enum SetupGroup: CaseIterable {
+    case agents, machines
+
+    /// The group's sections in their tabs' order; the first is the row's own.
+    var items: [SidebarItem] {
+        switch self {
+        case .agents: [.agents, .automations, .tools, .models]
+        case .machines: [.servers, .containers, .sandboxes]
+        }
+    }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .agents: "Agents"
+        case .machines: "Machines"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .agents: "person.2"
+        case .machines: "server.rack"
+        }
+    }
+}
+
 /// What the sidebar has selected: a section, a project, or one of its tasks.
 enum SidebarSelection: Hashable {
     case section(SidebarItem)
@@ -118,6 +145,16 @@ struct MainWindow: View {
             .navigationSplitViewColumnWidth(min: 220, ideal: 280, max: 520)
         } detail: {
             detail
+                .toolbar {
+                    // Agents · Automations · Tools · Models, or Servers · Containers · Sandboxes, in the middle.
+                    if case .section(let item) = selection, let group = item.setupGroup {
+                        ToolbarItem(placement: .principal) {
+                            ModeTabs(selection: Binding(get: { item }, set: { selection = .section($0) }),
+                                     tabs: group.items.map { ($0, $0.title) })
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                    }
+                }
         }
         .navigationTitle(title)
         // Each page names itself, a project in the middle of the toolbar.
@@ -339,6 +376,8 @@ private struct Sidebar: View {
     let editProject: (Project) -> Void
     let newTask: (Project) -> Void
     @State private var collapsed: Set<Project.ID> = []
+    /// The tab each Setup row showed last, so coming back to the row opens it again.
+    @State private var lastTab: [SetupGroup: SidebarItem] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -387,7 +426,10 @@ private struct Sidebar: View {
                     GroupLabel("Projects")
                 }
                 Section {
-                    ForEach(SidebarItem.setup) { row($0) }
+                    ForEach(SetupGroup.allCases, id: \.self) { group in
+                        Label(group.title, systemImage: group.symbol)
+                            .tag(SidebarSelection.section(group.items[0]))
+                    }
                 } header: {
                     GroupLabel("Setup")
                 }
@@ -397,18 +439,31 @@ private struct Sidebar: View {
             // ⌥⌘← folds every project, ⌥⌘→ opens them all; ⌘⇧E comes here from a page without a navigator.
             .treeKeys(all: { open in withAnimation(.snappy) { collapsed = open ? [] : Set(projects.projects.map(\.id)) } })
             .navigatorFocusTarget(sidebar: true)
+            .onChange(of: selection) { _, new in
+                if case .section(let item) = new, let group = item.setupGroup { lastTab[group] = item }
+            }
             ActivityCard(projects: projects, workspaces: workspaces, openInbox: { selection = .section(.inbox) }, openTask: { project, task in selection = .task(project.id, task.id) })
                 .padding(10)
         }
     }
 
-    /// The list's selection: an open chat shows as the Chats row, and choosing that row keeps the chat open.
+    /// The list's selection: an open chat shows as the Chats row, and choosing that row keeps the chat open; a
+    /// Setup tab shows as its row, which opens the tab it showed last.
     private var listSelection: Binding<SidebarSelection?> {
         Binding(
-            get: { if case .chat = selection { .section(.chats) } else { selection } },
+            get: {
+                if case .chat = selection { return .section(.chats) }
+                if case .section(let item) = selection, let group = item.setupGroup { return .section(group.items[0]) }
+                return selection
+            },
             set: { new in
                 guard let new else { return }
                 if new == .section(.chats), case .chat = selection { return }
+                if case .section(let item) = new, let group = item.setupGroup {
+                    if case .section(let shown) = selection, shown.setupGroup == group { return }
+                    selection = .section(lastTab[group] ?? item)
+                    return
+                }
                 selection = new
             }
         )

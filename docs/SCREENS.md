@@ -31,12 +31,12 @@ Chats            — чаты вне проектов
 Projects
   └ проект       — страница проекта (раскрывается в задачи)
 Setup
-  Automations    — работа по расписанию и событиям
-  Agents         — агенты и их модели, CLI- и ACP-агенты
-  Tools          — инструменты агентов и разрешения
-  Sandboxes      — Docker Sandboxes этого Мака
+  Agents         — вкладки в строке окна: Agents · Automations · Tools · Models
+  Machines       — вкладки в строке окна: Servers · Containers · Sandboxes
 внизу: сколько агентов работает
 ```
+
+Пункт Setup открывает ту вкладку, что была у него последней; ⌘K и ссылки из Settings открывают нужную вкладку сразу.
 
 Calls (звонки) снова показаны (решение от 2026-12-06; `-StudioCalls NO` скрывает): шапка «Calls — Transcribed on this Mac…», под ней язык, кого слышно, Glossary…, Options и Record Call; звонки — справа, как дерево файлов в Code, в панели «Calls (N)» (кнопка в шапке и ⌥⌘0 скрывают), выбранный — посередине: краткое содержание (In short, Decisions, Action items, Open questions) и расшифровка.
 

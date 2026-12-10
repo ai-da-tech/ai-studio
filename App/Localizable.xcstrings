@@ -41365,6 +41365,16 @@
           }
         }
       }
+    },
+    "Machines": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Машины"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

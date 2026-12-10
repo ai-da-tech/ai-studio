@@ -1735,7 +1735,8 @@ private struct ResourceList: View {
     }
 }
 
-private struct ModeTabs<Value: Hashable>: View {
+/// Tabs in the middle of the window's line: a project's Tasks | Code, Setup's sections.
+struct ModeTabs<Value: Hashable>: View {
     @Binding var selection: Value
     let tabs: [(Value, LocalizedStringKey)]
 
