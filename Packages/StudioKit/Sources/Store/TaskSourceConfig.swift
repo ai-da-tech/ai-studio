@@ -109,8 +109,11 @@ public struct SourceItem: Hashable, Sendable {
     /// The state as the tracker names it — "В разработке", "In Review" — where it has states beyond open and closed.
     public let state: String?
     public let phase: TrackerPhase?
+    /// Closed without being done: cancelled, won't do, not planned, a pull request closed unmerged.
+    public let isCancelled: Bool
 
-    public init(reference: String, title: String, details: String, url: String, isOpen: Bool, state: String? = nil, phase: TrackerPhase? = nil) {
+    public init(reference: String, title: String, details: String, url: String, isOpen: Bool, state: String? = nil, phase: TrackerPhase? = nil,
+                isCancelled: Bool = false) {
         self.reference = reference
         self.title = title
         self.details = details
@@ -118,6 +121,13 @@ public struct SourceItem: Hashable, Sendable {
         self.isOpen = isOpen
         self.state = state
         self.phase = phase
+        self.isCancelled = !isOpen && (isCancelled || Self.namesCancelling(state))
+    }
+
+    /// Words trackers' cancelling states are called by, in English and Russian.
+    public static func namesCancelling(_ state: String?) -> Bool {
+        guard let state = state?.lowercased(), !state.isEmpty else { return false }
+        return ["cancel", "won't", "wont do", "not planned", "rejected", "declined", "отмен", "отклон", "не будет", "не делаем"].contains { state.contains($0) }
     }
 }
 
@@ -127,6 +137,8 @@ public struct SourceSyncResult: Sendable, Equatable {
     public var updated = 0
     public var closed = 0
     public var reopened = 0
+    /// Tasks whose items were cancelled in their tracker, taken away.
+    public var cancelled = 0
     /// Tracker comments brought into tasks' histories.
     public var comments = 0
 

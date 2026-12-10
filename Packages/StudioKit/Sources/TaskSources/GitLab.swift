@@ -110,7 +110,8 @@ struct GitLabMergeRequests: ItemReader {
         let draft = (request["draft"] as? Bool ?? false) || (request["work_in_progress"] as? Bool ?? false)
         return SourceItem(reference: reference, title: "Review: \(title)",
                           details: "Review the merge request \(reference) (\(source) → \(target)): \(url)" + (description.isEmpty ? "" : "\n\n" + description),
-                          url: url, isOpen: request["state"] as? String == "opened" && !draft)
+                          url: url, isOpen: request["state"] as? String == "opened" && !draft,
+                          isCancelled: request["state"] as? String == "closed")
     }
 }
 

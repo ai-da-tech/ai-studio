@@ -43,8 +43,11 @@ struct GitHubPullRequests: ItemReader {
             case .changes: state.changesAsked
             }
         }
-        return try await item(number: number, title: pull["title"] as? String ?? "", body: pull["body"] as? String ?? "",
-                              url: pull["html_url"] as? String ?? "", isOpen: isOpen, withReviews: isOpen)
+        let item = try await item(number: number, title: pull["title"] as? String ?? "", body: pull["body"] as? String ?? "",
+                                  url: pull["html_url"] as? String ?? "", isOpen: isOpen, withReviews: isOpen)
+        // Closed without merging: the pull request was dropped.
+        guard pull["state"] as? String == "closed", pull["merged_at"] == nil || pull["merged_at"] is NSNull else { return item }
+        return SourceItem(reference: item.reference, title: item.title, details: item.details, url: item.url, isOpen: false, isCancelled: true)
     }
 
     private func item(number: Int, title: String, body: String, url: String, isOpen: Bool, withReviews: Bool = true) async throws -> SourceItem {

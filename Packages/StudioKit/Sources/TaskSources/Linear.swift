@@ -70,7 +70,7 @@ struct LinearIssues: ItemReader {
         return SourceItem(reference: identifier, title: title,
                           details: (description.isEmpty ? "" : description + "\n\n") + "Linear issue \(identifier): \(url)",
                           url: url, isOpen: !Self.closed.contains(state),
-                          state: (issue["state"] as? [String: Any])?["name"] as? String, phase: phase)
+                          state: (issue["state"] as? [String: Any])?["name"] as? String, phase: phase, isCancelled: state == "canceled")
     }
 }
 

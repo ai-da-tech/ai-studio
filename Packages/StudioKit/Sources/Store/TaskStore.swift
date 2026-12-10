@@ -153,7 +153,13 @@ public struct TaskStore: Sendable {
                 if case .item(let id, let reference, _) = task.source, id == source.id { known[reference] = task }
             }
             for item in items {
-                if var task = known[item.reference] {
+                if let task = known[item.reference], item.isCancelled, !(task.assignee != nil && task.status == .running) {
+                    // Cancelled in its tracker: gone from the project at once, with its history. One an agent is
+                    // working on now stays until it stops, as done.
+                    try TaskEntry.filter(Column("taskID") == task.id).deleteAll(db)
+                    _ = try task.delete(db)
+                    result.cancelled += 1
+                } else if var task = known[item.reference] {
                     var changed = false
                     if task.title != item.title || task.details != item.details {
                         task.title = item.title

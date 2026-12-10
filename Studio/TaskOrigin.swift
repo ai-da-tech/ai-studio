@@ -96,6 +96,10 @@ extension TaskWorkspace {
     /// Whether the board and the sidebar show the task: not from a source that is turned off, and of the chosen
     /// tracker.
     func isShown(_ task: ProjectTask) -> Bool {
+        // Done a day ago or more: out of the way, unless it's the one open.
+        if task.status == .done, task.updatedAt < Date.now.addingTimeInterval(-Self.doneStaysFor), shownTask != task.id { return false }
+        // Cancelled in its tracker before such tasks were taken away: hidden at once.
+        if task.status == .done, SourceItem.namesCancelling(task.trackerState), shownTask != task.id { return false }
         var root = task
         for _ in 0..<8 { guard let parent = root.parentID.flatMap(self.task) else { break }; root = parent }
         if case .item(let sourceID, _, _) = root.source, project.taskSources.first(where: { $0.id == sourceID })?.isEnabled == false {
@@ -103,6 +107,9 @@ extension TaskWorkspace {
         }
         return trackerFilter.map { tracker(of: task) == $0 } ?? true
     }
+
+    /// How long a done task stays in the sidebar and on the board: a day.
+    static let doneStaysFor: TimeInterval = 24 * 60 * 60
 
     /// The trackers the tasks came from, with how many each, AI Studio's own last.
     var trackerCounts: [(tracker: String, count: Int)] {

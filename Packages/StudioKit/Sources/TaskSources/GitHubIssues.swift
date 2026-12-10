@@ -78,7 +78,8 @@ public struct GitHubIssues: Sendable {
         return SourceItem(
             reference: "\(api.repository)#\(number)", title: title,
             details: (body.isEmpty ? "" : body + "\n\n") + "GitHub issue: \(url)",
-            url: url, isOpen: (issue["state"] as? String) != "closed"
+            url: url, isOpen: (issue["state"] as? String) != "closed",
+            isCancelled: issue["state_reason"] as? String == "not_planned"
         )
     }
 }

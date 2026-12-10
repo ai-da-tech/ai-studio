@@ -124,3 +124,18 @@ import Testing
     resolved = AgentEngine.resolve([(.project, AgentEngine(model: "gpt-6"))], common: common)
     #expect(resolved.provider == "openAI" && resolved.model == "gpt-6" && resolved.source == .project)
 }
+
+@Test func aTaskCancelledInItsTrackerGoesAway() throws {
+    let database = try StudioDatabase()
+    let project = try database.projects.add(Project(name: "p", repositories: [], environment: .local))
+    let source = TaskSourceConfig(kind: .linear(team: "ENG"))
+    let open = SourceItem(reference: "A-1", title: "t", details: "", url: "", isOpen: true)
+    _ = try database.tasks.sync([open, SourceItem(reference: "A-2", title: "u", details: "", url: "", isOpen: true)], from: source, in: project.id)
+    #expect(try database.tasks.tasks(in: project.id).count == 2)
+    let result = try database.tasks.sync([
+        SourceItem(reference: "A-1", title: "t", details: "", url: "", isOpen: false, state: "Отменена"),
+        SourceItem(reference: "A-2", title: "u", details: "", url: "", isOpen: false, state: "Done"),
+    ], from: source, in: project.id)
+    #expect(result.cancelled == 1 && result.closed == 1)
+    #expect(try database.tasks.tasks(in: project.id).map(\.title) == ["u"])
+}
