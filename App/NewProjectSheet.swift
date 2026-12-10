@@ -66,6 +66,7 @@ struct NewProjectSheet: View {
                         EnvironmentSection(draft: draft, projects: projects)
                         #if !EDITOR_ONLY
                         AgentsSection(draft: draft)
+                        ProjectRulesSection(draft: draft, isCompact: true)
                         #endif
                     }
                 case .integrations:
@@ -172,6 +173,7 @@ struct NewProjectSheet: View {
             let repositories = try await draft.checkedOutRepositories { progress = $0 }
             var project = Project(name: projectName, repositories: repositories, environment: environment, agentIDs: draft.chosenAgentIDs, mcpServers: draft.mcpServers)
             project.taskSources = draft.taskSources
+            project.rules = draft.rules
             if let added = projects.add(project) {
                 finish(added)
             } else {

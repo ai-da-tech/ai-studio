@@ -22,6 +22,8 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
     /// What the built-in agents run on in this project, by handle, where it isn't what they run on everywhere; a
     /// team's agents keep theirs in `team`.
     public var engines: [String: AgentEngine]
+    /// How its work is done: the branch a task goes on, commit messages, notes for every agent.
+    public var rules: ProjectRules
     public var createdAt: Date
 
     public init(
@@ -35,6 +37,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         team: [ProjectAgent] = [],
         hooks: [ToolHook] = [],
         engines: [String: AgentEngine] = [:],
+        rules: ProjectRules = ProjectRules(),
         createdAt: Date = .now
     ) {
         self.id = id
@@ -47,6 +50,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         self.team = team
         self.hooks = hooks
         self.engines = engines
+        self.rules = rules
         self.createdAt = createdAt
     }
 

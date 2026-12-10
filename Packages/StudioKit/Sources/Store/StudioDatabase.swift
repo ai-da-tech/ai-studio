@@ -234,6 +234,11 @@ public final class StudioDatabase: Sendable {
                 table.add(column: "engines", .jsonText).notNull().defaults(to: "{}")
             }
         }
+        migrator.registerMigration("v18: project rules") { db in
+            try db.alter(table: Project.databaseTableName) { table in
+                table.add(column: "rules", .jsonText).notNull().defaults(to: "{}")
+            }
+        }
         return migrator
     }
 }

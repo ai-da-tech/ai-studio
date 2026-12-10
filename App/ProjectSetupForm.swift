@@ -35,6 +35,8 @@ final class ProjectDraft {
     /// The project's own agents; empty keeps the built-in ones above.
     var team: [ProjectAgent] = []
     var hooks: [ToolHook] = []
+    /// The branch a task goes on, commit subjects, notes for agents.
+    var rules = ProjectRules()
 
     init() {}
 
@@ -62,6 +64,7 @@ final class ProjectDraft {
         taskSources = project.taskSources
         team = project.team
         hooks = project.hooks
+        rules = project.rules
     }
 
     /// The environment as chosen; nil while SSH has no host.

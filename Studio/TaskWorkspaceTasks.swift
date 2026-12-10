@@ -272,7 +272,10 @@ extension TaskWorkspace {
         session.checkpoint = { [weak self] in await self?.checkpoint(taskID) }
         session.briefing = { [weak self] in
             guard let self, let task = self.task(taskID) else { return nil }
-            let briefing = task.briefing(projectName: self.project.name, entries: self.entries[taskID] ?? [])
+            var briefing = task.briefing(projectName: self.project.name, entries: self.entries[taskID] ?? [])
+            if let rules = self.project.rules.briefing(key: task.source.label, title: task.title, id: task.id) {
+                briefing += "\n\n" + rules
+            }
             guard let files = TaskAttachments.briefing(of: taskID, onThisMac: self.project.environment.kind == .local) else { return briefing }
             return briefing + "\n\n" + files
         }

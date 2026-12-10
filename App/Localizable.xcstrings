@@ -41555,6 +41555,146 @@
           }
         }
       }
+    },
+    "A task from SHN-6476 goes on %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задача из SHN-6476 пойдёт в ветку %@."
+          }
+        }
+      }
+    },
+    "Branch by the change and the tracker's key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ветка по типу изменения и ключу трекера"
+          }
+        }
+      }
+    },
+    "Branch by the title": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ветка по названию"
+          }
+        }
+      }
+    },
+    "Every agent gets these with a task and keeps to them, whatever model answers; Commit & Pull Request names the branch the same way. {key} is the tracker’s key (SHN-6476), {type} the kind of change the agent picks by the rules below (feat, fix…), {slug} the title, {id} the task’s id.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый агент получает их вместе с задачей и соблюдает, какая бы модель ни отвечала; Commit & Pull Request называет ветку так же. {key} — ключ в трекере (SHN-6476), {type} — тип изменения, который агент выбирает по правилам ниже (feat, fix…), {slug} — название, {id} — id задачи."
+          }
+        }
+      }
+    },
+    "Import from File…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить из файла…"
+          }
+        }
+      }
+    },
+    "It is kept as a Markdown file in ~/.ai-studio/rules, for new projects to take from the Template menu.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Он сохранится Markdown-файлом в ~/.ai-studio/rules, и новые проекты смогут взять его из меню «Шаблон»."
+          }
+        }
+      }
+    },
+    "Markdown, as written for people: commit types, reviews, tests, what never to do. Agents read it as it is.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown, как пишут для людей: типы коммитов, ревью, тесты, чего делать нельзя. Агенты читают его как есть."
+          }
+        }
+      }
+    },
+    "No Rules": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без правил"
+          }
+        }
+      }
+    },
+    "Own": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свои"
+          }
+        }
+      }
+    },
+    "Save as Template": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить как шаблон"
+          }
+        }
+      }
+    },
+    "Save as Template…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить как шаблон…"
+          }
+        }
+      }
+    },
+    "Show Templates in Finder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать шаблоны в Finder"
+          }
+        }
+      }
+    },
+    "The Team’s Rules": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила команды"
+          }
+        }
+      }
+    },
+    "Choose a Markdown file with the rules": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите Markdown-файл с правилами"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

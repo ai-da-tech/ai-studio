@@ -280,9 +280,18 @@ struct PublishSheet: View {
             } else {
                 hasToken = !((try? workspace.vault.read(TaskSourceSync.gitHubTokenAccount)) ?? "").isEmpty
             }
-            // A task already on its branch keeps it.
-            branch = state.branch?.hasPrefix("ai/") == true ? state.branch! : GitPublish.branchName(taskID: task.id, title: task.title)
-            message = GitPublish.commitMessage(title: task.title, summary: String(task.details.prefix(600)))
+            // A task already on its branch keeps it; else the project's rules name it, else its title does.
+            // A `{type}` the agent didn't fill by its branch is a feature until it is changed here.
+            let rules = workspace.project.rules
+            let key = task.source.label
+            if let current = state.branch, current.hasPrefix("ai/") || rules.isBranch(current, key: key, title: task.title, id: task.id) {
+                branch = current
+            } else {
+                branch = rules.branch(key: key, title: task.title, id: task.id, type: "feat") ?? GitPublish.branchName(taskID: task.id, title: task.title)
+            }
+            let type = branch.split(separator: "/").first.map(String.init).flatMap { rules.branch.hasPrefix("{type}") ? $0 : nil } ?? "feat"
+            let subject = rules.commitSubject(key: key, title: task.title, id: task.id, type: type)
+            message = GitPublish.commitMessage(title: subject.map { "\($0) \(task.title)" } ?? task.title, summary: String(task.details.prefix(600)))
             title = task.title
             bodyText = workspace.pullRequestBody(for: task, repository: state.gitHubRepository)
         } catch {

@@ -99,9 +99,9 @@ Calls (звонки) снова показаны (решение от 2026-12-06
 | Лист | Откуда | Что в нём |
 |---|---|---|
 | New Project, шаг 1 | File → Add Project… | Репозитории: папки Мака и git-репозитории, название |
-| New Project, шаг 2 | Далее | Где работает и кто работает (как в Edit Project) |
+| New Project, шаг 2 | Далее | Где работает, кто работает и правила — шаблон и ветка (как в Edit Project) |
 | New Project, шаг 3 | Далее | Интеграции: «Найдено в репозиториях» — GitHub/GitLab из удалённых репозиториев с переключателями issues, ревью и упавшего CI; остальные источники задач (Jira, Linear…) с токенами; MCP-серверы |
-| Edit Project | Значок на странице проекта | General, Where It Runs, Agents, MCP Servers, Task Sources (ниже) |
+| Edit Project | Значок на странице проекта | General, Where It Runs, Agents, Rules, MCP Servers, Task Sources, Hooks (ниже) |
 | Add an Agent | Agents → Add Agent… | Каталог ACP Registry с поиском |
 | MCP-каталог | Edit Project → MCP Servers → Add from Catalog… | Готовые MCP-серверы с полями настройки |
 | Publish | «Done» у задачи | Принятые изменения, ветка, коммит и pull request — до подтверждения ничего не отправляется |
@@ -113,6 +113,7 @@ Calls (звонки) снова показаны (решение от 2026-12-06
 - **Where It Runs** — This Mac, SSH (хост, вход ключом или паролем), Docker Sandbox (кит, вход CLI-агентов), Apple Container (образ, состояние служб).
 - **Agents** — без команды: галочки встроенных агентов, @claude/@codex и добавленных ACP-агентов. С командой (Use a Team): руководитель (Lead — один на проект, начинает в Plan, раздаёт части больших задач) и участники, у каждого провайдер, модель, effort, режим (Manual, Accept edits, Plan, Auto или как у роли), «когда звать», инструменты, цена, лимит платных вызовов, инструкции.
 - **MCP Servers** — серверы проекта: из каталога, вручную или импортом из VS Code / `.mcp.json`.
+- **Rules** — правила работы проекта для любого агента: ветка задачи (`{type}/{key}` → feat/SHN-6476; `{key}` — ключ трекера, `{type}` — тип изменения, который агент выбирает по правилам, `{slug}`, `{id}`), начало сообщения коммита и «Правила команды» — Markdown как для людей (типы коммитов, ревью, тесты). Агент получает их с задачей: переходит на ветку в каждом репозитории, который меняет (создаёт от свежего default, если её нет; чужие незакоммиченные изменения — стоп и вопрос). Commit & Pull Request называет ветку так же. Template — шаблоны: AI Studio-шные и Markdown-файлы в `~/.ai-studio/rules` (front matter `branch:` / `commit:`, ниже правила), Import from File…, Save as Template…, Show Templates in Finder.
 - **Task Sources** — GitHub issues / PR / упавший CI, Linear, Jira, GitLab. Новые задачи ждут вас или сразу идут агенту. Ключи трекеров вводятся тут же: токен GitHub и ключ Linear (общие для всех проектов), токены Jira и GitLab (свои для каждого сайта или сервера).
 
 ## Settings
