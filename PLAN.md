@@ -97,10 +97,13 @@
    же настраиваем MCP на уровне проекта, оттуда и должно цепляться в любого агента»): серверы проекта доходят до
    всех движков — своего рантайма напрямую, Claude Code/Codex/ACP через мост (`AIStudio mcp tools`). В «Import»
    у MCP проекта теперь и серверы Claude Code (`~/.claude.json`: для папок проекта и общие) — так Figma из lime
-   берётся в проект одним нажатием. Пресет Figma — удалённый сервер Figma (`https://mcp.figma.com/mcp`, вход в
-   браузере через OAuth AI Studio; десктопный — `http://127.0.0.1:3845/mcp`). **Не проверено:** вход AI Studio в
-   Figma (регистрация клиента `api.figma.com/v1/oauth/mcp/register` есть, примет ли Figma AI Studio — покажет
-   вход пользователя).
+   берётся в проект одним нажатием. Удалённый сервер Figma (`mcp.figma.com/mcp`) AI Studio не пускает: регистрация клиента
+   (`api.figma.com/v1/oauth/mcp/register`) отвечает 403 любому неодобренному клиенту (проверено 2026-12-10). Поэтому
+   пресет Figma теперь — свой сервер `AIStudio mcp figma` (`FigmaTools`, REST API с личным токеном `FIGMA_TOKEN`):
+   figma_file, figma_node (слои: размеры, auto layout, цвета, тексты и шрифты, компоненты), figma_image (PNG в
+   `~/Library/Application Support/AI Studio/Figma`), figma_comments, figma_find. Проверено на подставном API и с
+   настоящим api.figma.com (неверный токен). **Не проверено:** с токеном пользователя на макете lime; в lime надо
+   удалить старый http-сервер figma и добавить пресет заново.
    **Мост и вне этого Мака — сделано** (`HostSocketRelay`): на SSH-хосте, в Docker Sandbox и Apple container
    AI Studio запускает через `host.launch` ретранслятор на python3 — Unix-сокет 0600 со случайным именем в /tmp,
    соединения идут через его stdio (без портов и проброса TCP, сетевую политику песочницы не обходит); программе

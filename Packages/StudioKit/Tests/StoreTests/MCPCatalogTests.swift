@@ -11,10 +11,11 @@ private func preset(_ id: String) throws -> MCPPreset {
     #expect(Set(MCPCatalog.presets.map(\.id)).count == MCPCatalog.presets.count)
 }
 
-@Test func figmaIsFigmasRemoteServerOrTheDesktopApps() throws {
+@Test func figmaIsAIStudiosOwnServerOnAToken() throws {
     let figma = try preset("figma")
-    #expect(try figma.server(named: "figma", values: [:]).transport == .http(url: "https://mcp.figma.com/mcp", headers: [:]))
-    #expect(try figma.server(named: "figma", values: ["url": "http://127.0.0.1:3845/mcp"]).transport == .http(url: "http://127.0.0.1:3845/mcp", headers: [:]))
+    // Figma's own remote server lets in only clients Figma approved: AI Studio's runs on a token.
+    #expect(try figma.server(named: "figma", values: ["FIGMA_TOKEN": "figd_x"]).transport
+        == .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "figma"], env: ["FIGMA_TOKEN": "figd_x"]))
 }
 
 @Test func kubernetesRunsK8sMCPReadOnlyUnlessAllowed() throws {

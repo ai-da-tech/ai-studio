@@ -5,14 +5,14 @@ import Kafka
 import MCP
 import Vault
 
-/// The MCP servers built into AI Studio, served on stdin and stdout: `AIStudio mcp kafka`, `mcp sql`, `mcp mongodb`, `mcp redis`, `mcp gitlab`, `mcp apm`, `mcp vault`.
+/// The MCP servers built into AI Studio, served on stdin and stdout: `AIStudio mcp kafka`, `mcp sql`, `mcp mongodb`, `mcp redis`, `mcp gitlab`, `mcp figma`, `mcp apm`, `mcp vault`.
 public enum StudioServers {
     public static func run(_ arguments: [String], environment: [String: String] = ProcessInfo.processInfo.environment) async -> Int32 {
         func fail(_ message: String) -> Int32 {
             FileHandle.standardError.write(Data((message + "\n").utf8))
             return 2
         }
-        guard let kind = arguments.first else { return fail("Which server? kafka, sql, mongodb, redis, gitlab, apm, vault or tools") }
+        guard let kind = arguments.first else { return fail("Which server? kafka, sql, mongodb, redis, gitlab, figma, apm, vault or tools") }
         switch kind {
         case "tools":
             // An agent's own program asking AI Studio for the conversation's tools: one scenario for every engine.
@@ -72,6 +72,11 @@ public enum StudioServers {
             guard let token = environment["GITLAB_TOKEN"], !token.isEmpty else { return fail("Set GITLAB_TOKEN, an access token with the read_api scope (api for writes).") }
             let tools = GitLabTools(host: environment["GITLAB_HOST"] ?? "gitlab.com", token: token, allowsWrites: environment["GITLAB_ALLOW_WRITES"]?.lowercased() == "true")
             return await serve("gitlab", instructions: "GitLab through AI Studio: projects, issues, merge requests with diffs and comments, pipelines, jobs and their logs, files and search. Projects are named by their path, such as group/name.",
+                               tools: tools.tools) { await tools.call($0, $1) }
+        case "figma":
+            guard let token = environment["FIGMA_TOKEN"], !token.isEmpty else { return fail("Set FIGMA_TOKEN, a personal access token with File content read.") }
+            let tools = FigmaTools(token: token)
+            return await serve("figma", instructions: "Figma through AI Studio, read-only: give a link to a file or a frame as Figma copies it. figma_node outlines a frame's layers — sizes, auto layout, colours, texts and fonts, components; figma_image saves a picture of it to look at; figma_find finds a screen or an element by its words; figma_comments reads the discussion.",
                                tools: tools.tools) { await tools.call($0, $1) }
         case "apm":
             guard let url = environment["APM_URL"], !url.isEmpty else { return fail("Set APM_URL, Elasticsearch's address for Elastic APM or Jaeger's query service.") }
