@@ -1171,26 +1171,6 @@
         }
       }
     },
-    "No other servers in VS Code’s mcp.json or the project’s .mcp.json and .vscode/mcp.json": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Других серверов нет ни в mcp.json VS Code, ни в .mcp.json и .vscode/mcp.json проекта"
-          }
-        }
-      }
-    },
-    "Servers from VS Code’s mcp.json and the project’s .mcp.json and .vscode/mcp.json": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Серверы из mcp.json VS Code и из .mcp.json и .vscode/mcp.json проекта"
-          }
-        }
-      }
-    },
     "Agents use these servers once MCP support arrives (stage 2).": {
       "localizations": {
         "ru": {
@@ -41362,6 +41342,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Проверяет изменения и дизайн; только читает"
+          }
+        }
+      }
+    },
+    "From Claude Code": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из Claude Code"
+          }
+        }
+      }
+    },
+    "No other servers in the project’s .mcp.json and .vscode/mcp.json, Claude Code’s settings or VS Code’s mcp.json": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Других серверов нет ни в .mcp.json и .vscode/mcp.json проекта, ни в настройках Claude Code, ни в mcp.json VS Code"
+          }
+        }
+      }
+    },
+    "Servers from the project’s .mcp.json and .vscode/mcp.json, Claude Code’s settings and VS Code’s mcp.json — taken into the project, they reach every agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Серверы из .mcp.json и .vscode/mcp.json проекта, настроек Claude Code и mcp.json VS Code — добавленные в проект, они доступны любому агенту"
           }
         }
       }

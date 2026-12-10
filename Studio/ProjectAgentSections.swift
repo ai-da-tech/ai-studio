@@ -61,10 +61,10 @@ struct AgentsSection: View {
 }
 
 /// The project's MCP servers, as VS Code lists them: each over stdio, HTTP or SSE, added by hand or
-/// imported from VS Code's and the project's configs.
+/// imported from the project's, Claude Code's and VS Code's configs.
 struct MCPSection: View {
     @Bindable var draft: ProjectDraft
-    let projectFolder: URL?
+    let projectFolders: [URL]
     @State private var editing: EditedServer?
     @State private var browsingCatalog = false
 
@@ -124,7 +124,7 @@ struct MCPSection: View {
                 } label: {
                     Label("Add Server…", systemImage: "plus")
                 }
-                let found = ProjectSetupCatalog.mcpServers(projectFolder: projectFolder)
+                let found = ProjectSetupCatalog.mcpServers(projectFolders: projectFolders)
                     .filter { entry in !draft.mcpServers.contains { $0.name == entry.config.name } }
                 Menu("Import") {
                     ForEach(found) { entry in
@@ -132,13 +132,17 @@ struct MCPSection: View {
                             draft.mcpServers.append(entry.config)
                         } label: {
                             Text(verbatim: entry.config.name)
-                            Text(entry.origin == .project ? "From the project’s config" : "From VS Code")
+                            switch entry.origin {
+                            case .project: Text("From the project’s config")
+                            case .claudeCode: Text("From Claude Code")
+                            case .vsCode: Text("From VS Code")
+                            }
                         }
                     }
                 }
                 .fixedSize()
                 .disabled(found.isEmpty)
-                .help(found.isEmpty ? "No other servers in VS Code’s mcp.json or the project’s .mcp.json and .vscode/mcp.json" : "Servers from VS Code’s mcp.json and the project’s .mcp.json and .vscode/mcp.json")
+                .help(found.isEmpty ? "No other servers in the project’s .mcp.json and .vscode/mcp.json, Claude Code’s settings or VS Code’s mcp.json" : "Servers from the project’s .mcp.json and .vscode/mcp.json, Claude Code’s settings and VS Code’s mcp.json — taken into the project, they reach every agent")
             }
         } header: {
             Text("MCP servers")

@@ -115,7 +115,7 @@ struct ProjectSettingsSheet: View {
                         if draft.team.isEmpty { AgentsSection(draft: draft) }
                         TeamSection(draft: draft)
                     case .mcp:
-                        MCPSection(draft: draft, projectFolder: project.localFolders.first)
+                        MCPSection(draft: draft, projectFolders: project.localFolders)
                     case .sources:
                         FoundIntegrationsSection(draft: draft)
                         TaskSourcesSection(draft: draft)

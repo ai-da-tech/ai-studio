@@ -59,21 +59,27 @@ public enum ProjectSetupCatalog {
         return (try? String(contentsOf: url, encoding: .utf8)).map(sshHosts(config:)) ?? []
     }
 
-    /// MCP servers configured on this Mac — in the project folder's `.mcp.json` and `.vscode/mcp.json` and in
-    /// VS Code's user `mcp.json` — the first config naming a server wins.
-    public static func mcpServers(projectFolder: URL? = nil) -> [MCPServerEntry] {
-        var sources: [(URL, MCPServerEntry.Origin)] = []
-        if let projectFolder {
-            sources.append((projectFolder.appending(path: ".mcp.json"), .project))
-            sources.append((projectFolder.appending(path: ".vscode/mcp.json"), .project))
-        }
-        sources.append((URL.applicationSupportDirectory.appending(path: "Code/User/mcp.json"), .vsCode))
-        var entries: [MCPServerEntry] = []
-        for (url, origin) in sources {
-            guard let data = try? Data(contentsOf: url) else { continue }
-            for config in MCPServerConfig.servers(inConfig: data) where !entries.contains(where: { $0.config.name == config.name }) {
-                entries.append(MCPServerEntry(config: config, origin: origin))
+    /// MCP servers configured on this Mac — in the project folders' `.mcp.json` and `.vscode/mcp.json`, in Claude
+    /// Code's `~/.claude.json` for those folders and for every project, and in VS Code's user `mcp.json` — the first
+    /// config naming a server wins. Taken into the project, a server reaches every agent of it, whatever its engine.
+    public static func mcpServers(projectFolders: [URL] = [], claudeConfig: URL = URL.homeDirectory.appending(path: ".claude.json"),
+                                  vsCodeConfig: URL = URL.applicationSupportDirectory.appending(path: "Code/User/mcp.json")) -> [MCPServerEntry] {
+        var found: [(MCPServerConfig, MCPServerEntry.Origin)] = []
+        for folder in projectFolders {
+            for file in [".mcp.json", ".vscode/mcp.json"] {
+                guard let data = try? Data(contentsOf: folder.appending(path: file)) else { continue }
+                found += MCPServerConfig.servers(inConfig: data).map { ($0, .project) }
             }
+        }
+        if let data = try? Data(contentsOf: claudeConfig) {
+            found += MCPServerConfig.servers(inClaudeConfig: data, folders: projectFolders.map { $0.path(percentEncoded: false) }).map { ($0, .claudeCode) }
+        }
+        if let data = try? Data(contentsOf: vsCodeConfig) {
+            found += MCPServerConfig.servers(inConfig: data).map { ($0, .vsCode) }
+        }
+        var entries: [MCPServerEntry] = []
+        for (config, origin) in found where !entries.contains(where: { $0.config.name == config.name }) {
+            entries.append(MCPServerEntry(config: config, origin: origin))
         }
         return entries
     }
@@ -83,6 +89,7 @@ public enum ProjectSetupCatalog {
 public struct MCPServerEntry: Hashable, Sendable, Identifiable {
     public enum Origin: Sendable {
         case project
+        case claudeCode
         case vsCode
     }
 

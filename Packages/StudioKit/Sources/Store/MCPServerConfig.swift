@@ -75,6 +75,23 @@ extension MCPServerConfig {
         }
     }
 
+    /// Claude Code's servers in `~/.claude.json`: those it keeps for `folders` (its project scope, under `projects`),
+    /// then its own for every project (`mcpServers` at the top).
+    public static func servers(inClaudeConfig data: Data, folders: [String]) -> [MCPServerConfig] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
+        let projects = root["projects"] as? [String: Any] ?? [:]
+        var configs: [[String: Any]] = folders.compactMap { folder in
+            let path = folder.hasSuffix("/") ? String(folder.dropLast()) : folder
+            return (projects[path] ?? projects[path + "/"]) as? [String: Any]
+        }
+        configs.append(root)
+        return configs.flatMap { config -> [MCPServerConfig] in
+            guard let servers = config["mcpServers"] as? [String: Any], !servers.isEmpty,
+                  let data = try? JSONSerialization.data(withJSONObject: ["mcpServers": servers]) else { return [] }
+            return Self.servers(inConfig: data)
+        }
+    }
+
     private static func strings(_ value: Any?) -> [String: String] {
         guard let object = value as? [String: Any] else { return [:] }
         return object.mapValues { "\($0)" }

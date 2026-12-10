@@ -237,3 +237,30 @@ func notRepositoryAddresses(text: String) {
     #expect(details["db"]?.address == "db.example.com" && details["db"]?.port == 2222 && details["db"]?.user == nil)
     #expect(details["*.internal"] == nil)
 }
+
+/// Claude Code's servers for the project's folders come in, as do its servers for every project; the project's own
+/// config wins over them, and they over VS Code's.
+@Test func claudeCodesServersCanBeTakenIntoTheProject() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "mcp-import-\(UUID().uuidString.prefix(8))")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let web = root.appending(path: "web"), api = root.appending(path: "api")
+    for folder in [web, api] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+    try Data(#"{"mcpServers": {"db": {"command": "db-mcp"}}}"#.utf8).write(to: api.appending(path: ".mcp.json"))
+    let claude = root.appending(path: "claude.json")
+    try Data("""
+    {"mcpServers": {"notes": {"command": "notes-mcp"}},
+     "projects": {
+       "\(web.path(percentEncoded: false))": {"mcpServers": {"figma": {"type": "http", "url": "https://mcp.figma.com/mcp"}, "db": {"command": "other"}}},
+       "/elsewhere": {"mcpServers": {"secret": {"command": "x"}}}
+     }}
+    """.utf8).write(to: claude)
+    let vsCode = root.appending(path: "vscode.json")
+    try Data(#"{"servers": {"figma": {"command": "old-figma"}, "files": {"command": "files-mcp"}}}"#.utf8).write(to: vsCode)
+
+    let found = ProjectSetupCatalog.mcpServers(projectFolders: [web, api], claudeConfig: claude, vsCodeConfig: vsCode)
+    #expect(found.map(\.config.name) == ["db", "figma", "notes", "files"])
+    #expect(found.first { $0.config.name == "db" }?.origin == .project)
+    #expect(found.first { $0.config.name == "figma" }?.config.transport == .http(url: "https://mcp.figma.com/mcp", headers: [:]))
+    #expect(found.first { $0.config.name == "figma" }?.origin == .claudeCode)
+    #expect(found.first { $0.config.name == "notes" }?.origin == .claudeCode)
+}

@@ -111,11 +111,11 @@ public enum MCPCatalog {
 
     static let figma = MCPPreset(
         id: "figma", name: "Figma",
-        summary: "Frames, components, variables and code for them, from the Figma desktop app's own MCP server over HTTP. Turn it on in Figma: the MCP server section of the right sidebar → Enable desktop MCP server; it needs a Dev or Full seat, and Figma open while agents use it.",
-        category: .design, needs: "Figma desktop app", docs: URL(string: "https://developers.figma.com/docs/figma-mcp-server/local-server-installation/")!,
-        fields: [.init("url", "Server address", placeholder: "http://127.0.0.1:3845/mcp", default: "http://127.0.0.1:3845/mcp", required: true)]
+        summary: "Frames, components, variables, screenshots and code for them, from Figma's own MCP server: you sign in to Figma in the browser the first time, and every agent of the project gets it — AI Studio's and Claude Code, Codex or any ACP agent alike. For the Figma desktop app's server instead, give http://127.0.0.1:3845/mcp (Enable desktop MCP server in Figma's right sidebar; Figma open while agents use it).",
+        category: .design, needs: "a Figma account with a Dev or Full seat", docs: URL(string: "https://developers.figma.com/docs/figma-mcp-server/")!,
+        fields: [.init("url", "Server address", placeholder: "https://mcp.figma.com/mcp", default: "https://mcp.figma.com/mcp", required: true)]
     ) { values in
-        .http(url: (values["url"] ?? "").isEmpty ? "http://127.0.0.1:3845/mcp" : values["url"]!, headers: [:])
+        .http(url: (values["url"] ?? "").isEmpty ? "https://mcp.figma.com/mcp" : values["url"]!, headers: [:])
     }
 
     static let gitlab = MCPPreset(

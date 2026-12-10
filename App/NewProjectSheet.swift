@@ -73,7 +73,7 @@ struct NewProjectSheet: View {
                     Form {
                         FoundIntegrationsSection(draft: draft)
                         TaskSourcesSection(draft: draft)
-                        MCPSection(draft: draft, projectFolder: mainFolder)
+                        MCPSection(draft: draft, projectFolders: mainFolder.map { [$0] } ?? [])
                     }
                     #endif
                 }
