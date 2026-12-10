@@ -25162,16 +25162,6 @@
         }
       }
     },
-    "Remotes": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Удалённые"
-          }
-        }
-      }
-    },
     "This Mac can’t run Apple’s on-device model.": {
       "localizations": {
         "ru": {
@@ -41742,6 +41732,176 @@
           "stringUnit": {
             "state": "translated",
             "value": "Открыть в трекере"
+          }
+        }
+      }
+    },
+    "Found (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найдено (%lld)"
+          }
+        }
+      }
+    },
+    "On This Mac (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом Маке (%lld)"
+          }
+        }
+      }
+    },
+    "On the Server (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На сервере (%lld)"
+          }
+        }
+      }
+    },
+    "On this Mac as %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом Маке — %@"
+          }
+        }
+      }
+    },
+    "On the server as %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На сервере — %@"
+          }
+        }
+      }
+    },
+    "local only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "только локально"
+          }
+        }
+      }
+    },
+    "Not on the server yet: Push sends it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё не на сервере: Push отправит её"
+          }
+        }
+      }
+    },
+    "Switch": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить"
+          }
+        }
+      }
+    },
+    "Check out another local branch, the latest first": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти на другую локальную ветку, свежие сверху"
+          }
+        }
+      }
+    },
+    "Not on a branch: commits made here belong to none": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не на ветке: коммиты здесь не попадут ни в одну"
+          }
+        }
+      }
+    },
+    "Its branch on the server was deleted": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Её ветку на сервере удалили"
+          }
+        }
+      }
+    },
+    "Only on this Mac: Push puts it on the server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только на этом Маке: Push отправит её на сервер"
+          }
+        }
+      }
+    },
+    "%lld to push": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld отправить"
+          }
+        }
+      }
+    },
+    "%lld to pull": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld забрать"
+          }
+        }
+      }
+    },
+    "Follows %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следит за %@"
+          }
+        }
+      }
+    },
+    "up to date": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "всё совпадает"
+          }
+        }
+      }
+    },
+    "Find a branch": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти ветку"
           }
         }
       }

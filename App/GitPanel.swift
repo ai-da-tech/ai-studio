@@ -21,6 +21,8 @@ struct GitPanel: View {
     @State private var showsBranchAcross = false
     @AppStorage("GitTagsExpanded") private var tagsExpanded = false
     @AppStorage("GitRemotesExpanded") private var remotesExpanded = true
+    /// Keeps the branches whose name has it, in a flat list.
+    @State private var branchFilter = ""
     @AppStorage("GitRepositoriesExpanded") private var repositoriesExpanded = true
 
     /// What the sidebar has chosen.
@@ -51,7 +53,13 @@ struct GitPanel: View {
                                rebaseInteractively: { interactiveBase = $0 })
                 }
             } navigator: {
-                NavigatorPanel(title: "Branches", symbol: "arrow.triangle.branch") { sidebar }
+                NavigatorPanel(title: "Branches", symbol: "arrow.triangle.branch") {
+                    VStack(spacing: 0) {
+                        currentBranchCard
+                        branchFilterField
+                        sidebar
+                    }
+                }
             }
         }
         // The branch beside the project's name, the actions at the line's end, the search in it: no bar of its own
@@ -275,16 +283,33 @@ struct GitPanel: View {
                 }
                 .tag(Place.stashes)
             }
-            Section("Local") {
-                OutlineGroup(GitBranchNode.local(git.branches), children: \.children) { node in
-                    branchRow(node)
+            let local = git.branches.filter { !$0.isRemote }
+            let remote = git.branches.filter(\.isRemote)
+            let filter = branchFilter.trimmingCharacters(in: .whitespaces)
+            if !filter.isEmpty {
+                // Searching: every branch with the words, flat, local ones first.
+                let found = (local + remote).filter { $0.name.localizedCaseInsensitiveContains(filter) }
+                Section("Found (\(found.count))") {
+                    ForEach(found) { branch in
+                        branchRow(GitBranchNode(id: branch.id, title: branch.name, branch: branch))
+                    }
                 }
-            }
-            let remotes = GitBranchNode.remotes(git.branches)
-            if !remotes.isEmpty {
-                Section("Remotes", isExpanded: $remotesExpanded) {
-                    OutlineGroup(remotes, children: \.children) { node in
+            } else {
+                Section {
+                    OutlineGroup(GitBranchNode.local(git.branches), children: \.children) { node in
                         branchRow(node)
+                    }
+                } header: {
+                    Text("On This Mac (\(local.count))")
+                }
+                let remotes = GitBranchNode.remotes(git.branches)
+                if !remotes.isEmpty {
+                    Section(isExpanded: $remotesExpanded) {
+                        OutlineGroup(remotes, children: \.children) { node in
+                            branchRow(node)
+                        }
+                    } header: {
+                        Text("On the Server (\(remote.count))")
                     }
                 }
             }
@@ -350,6 +375,86 @@ struct GitPanel: View {
         .help(Text(verbatim: root))
     }
 
+    /// The local branch that follows a server's branch.
+    private func localTracking(_ remote: GitBranch) -> GitBranch? {
+        git.branches.first { !$0.isRemote && $0.upstream == remote.name }
+    }
+
+    /// Where the repository is now, at the top of the branches: the branch, the server's branch it follows and what
+    /// is between them, with every local branch a click away.
+    private var currentBranchCard: some View {
+        let current = currentBranch
+        return HStack(alignment: .top, spacing: 8) {
+            Image(systemName: current == nil && git.state.branch == nil ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .foregroundStyle(current == nil && git.state.branch == nil ? StudioColor.waiting : StudioColor.accent)
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    if git.roots.count > 1, let root = git.root {
+                        Text(verbatim: (root as NSString).lastPathComponent + " ·").foregroundStyle(.secondary)
+                    }
+                    Text(verbatim: git.state.branch ?? String(localized: "detached HEAD"))
+                        .fontWeight(.semibold)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                }
+                Text(verbatim: currentBranchNote(current))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 4)
+            Menu {
+                ForEach(git.branches.filter { !$0.isRemote && !$0.isCurrent }.sorted { $0.date > $1.date }.prefix(15)) { branch in
+                    Button(branch.name) { git.perform(String(localized: "Checking out \(branch.name)…")) { try await $0.checkout(branch) } }
+                }
+                Divider()
+                Button("New Branch…") { naming = Naming(kind: .newBranch(from: git.state.branch ?? "HEAD")) }
+            } label: {
+                Text("Switch")
+            }
+            .menuStyle(.button)
+            .controlSize(.small)
+            .fixedSize()
+            .help("Check out another local branch, the latest first")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.6)))
+        .padding(.horizontal, 8)
+        .padding(.top, 8)
+    }
+
+    private func currentBranchNote(_ branch: GitBranch?) -> String {
+        guard let branch else { return String(localized: "Not on a branch: commits made here belong to none") }
+        if branch.upstreamGone { return String(localized: "Its branch on the server was deleted") }
+        guard let upstream = branch.upstream else { return String(localized: "Only on this Mac: Push puts it on the server") }
+        var parts: [String] = []
+        if branch.ahead > 0 { parts.append(String(localized: "\(branch.ahead) to push")) }
+        if branch.behind > 0 { parts.append(String(localized: "\(branch.behind) to pull")) }
+        return String(localized: "Follows \(upstream)") + " · " + (parts.isEmpty ? String(localized: "up to date") : parts.joined(separator: ", "))
+    }
+
+    private var branchFilterField: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
+            TextField("Find a branch", text: $branchFilter)
+                .textFieldStyle(.plain)
+            if !branchFilter.isEmpty {
+                Button { branchFilter = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Clear")
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, 7)
+        .frame(height: 24)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+        .padding(.horizontal, 8)
+        .padding(.top, 8)
+    }
+
     private func branch(named name: String) -> GitBranch? {
         git.branches.first { $0.name == name && !$0.isRemote } ?? git.branches.first { $0.name == name }
     }
@@ -365,8 +470,29 @@ struct GitPanel: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 4)
-                if branch.upstreamGone {
+                if branch.isRemote {
+                    // Already taken to this Mac: a local branch follows it.
+                    if let local = localTracking(branch) {
+                        Image(systemName: "laptopcomputer")
+                            .font(.caption)
+                            .foregroundStyle(local.isCurrent ? StudioColor.accent : .secondary)
+                            .help(Text("On this Mac as \(local.name)"))
+                    }
+                } else if branch.upstreamGone {
                     Image(systemName: "cloud.slash").foregroundStyle(StudioColor.failure).help("Its remote branch was deleted")
+                } else if let upstream = branch.upstream {
+                    Image(systemName: "cloud")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .help(Text("On the server as \(upstream)"))
+                } else {
+                    Text("local only")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(.quaternary))
+                        .help("Not on the server yet: Push sends it")
                 }
                 if branch.ahead > 0 { Text(verbatim: "↑\(branch.ahead)").foregroundStyle(StudioColor.success) }
                 if branch.behind > 0 { Text(verbatim: "↓\(branch.behind)").foregroundStyle(StudioColor.accent) }
