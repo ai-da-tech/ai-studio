@@ -79,8 +79,9 @@ enum SetupGroup: CaseIterable {
         switch self {
         // Automations are hidden until the section is worked out properly (the user, 2026-12-10); its page and
         // what runs them stay.
-        case .agents: [.agents, .tools, .models]
-        case .machines: [.servers, .containers, .sandboxes]
+        case .agents: [.agents, .tools]
+        // Open models run on this Mac, beside the servers, containers and sandboxes things run on (2026-12-10).
+        case .machines: [.servers, .containers, .sandboxes, .models]
         }
     }
 
@@ -147,10 +148,12 @@ struct MainWindow: View {
             .navigationSplitViewColumnWidth(min: 220, ideal: 280, max: 520)
         } detail: {
             detail
+                // Agents · Tools, or Servers · Containers · Sandboxes · Models: first on the window's line, before the
+                // page's title. In the middle it was centred in what the page's title and buttons leave, and moved
+                // with every tab as they changed.
                 .toolbar {
-                    // Agents · Automations · Tools · Models, or Servers · Containers · Sandboxes, in the middle.
                     if case .section(let item) = selection, let group = item.setupGroup {
-                        ToolbarItem(placement: .principal) {
+                        ToolbarItem(placement: .navigation) {
                             ModeTabs(selection: Binding(get: { item }, set: { selection = .section($0) }),
                                      tabs: group.items.map { ($0, $0.title) })
                         }

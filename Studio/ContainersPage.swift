@@ -78,6 +78,12 @@ struct ContainersPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // What the page shows and from which engine, in a strip under the window's line: there they took the
+            // middle of the toolbar, over Servers · Containers · Sandboxes, and moved it.
+            controls
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
             if studioEngineDown {
                 stopped
             } else if let problem, !loaded {
@@ -93,11 +99,7 @@ struct ContainersPage: View {
         .toolbar {
             ToolbarItem(placement: .navigation) { title }
                 .sharedBackgroundVisibility(.hidden)
-            ToolbarSpacer(.flexible)
-            ToolbarItem(placement: .primaryAction) { controls }
-                .sharedBackgroundVisibility(.hidden)
         }
-        .searchable(text: $search, placement: .toolbar, prompt: Text("Search"))
         .task {
             await findEngines()
             await service.refresh()
@@ -160,6 +162,10 @@ struct ContainersPage: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
+            Spacer()
+            TextField("Search", text: $search, prompt: Text("Search"))
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 220)
             Picker("Engine", selection: Binding(get: { engine?.id ?? "" }, set: { chosenEngine = $0; picked = nil })) {
                 ForEach(endpoints) { endpoint in
                     Text(verbatim: endpoint.isCurrent ? String(localized: "\(endpoint.name) — Terminal’s") : endpoint.name).tag(endpoint.id)
@@ -170,6 +176,7 @@ struct ContainersPage: View {
             .help("The Docker Engine shown; Terminal’s is the one the docker command uses")
             if engine?.isStudio == true {
                 Button { SettingsPage.docker.open(with: openSettings) } label: { Image(systemName: "gearshape") }
+                    .buttonStyle(.borderless)
                     .help("AI Studio’s Docker Engine: resources, start and stop")
                     .accessibilityLabel("Docker settings")
             }
