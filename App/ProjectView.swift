@@ -923,8 +923,10 @@ struct ProjectView: View {
             return command.hasSuffix("k8s-mcp") || env.keys.contains { $0.hasPrefix("KUBE_") }
         }), case .stdio(let command, let args, var env) = edited.mcpServers[index].transport else { return }
         let allowed = (env["KUBE_CONTEXTS_ALLOWED"] ?? "").split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
-        guard !allowed.isEmpty else { return }
-        let next = allowed.filter { !removed.contains($0) } + added.filter { !allowed.contains($0) }
+        // None listed allows every context but production ones: new ones join by themselves, and taking one out
+        // lists the rest — `added` then carries them.
+        guard !allowed.isEmpty || !removed.isEmpty else { return }
+        let next = allowed.filter { !removed.contains($0) } + added.filter { !allowed.contains($0) && !removed.contains($0) }
         guard next != allowed else { return }
         env["KUBE_CONTEXTS_ALLOWED"] = next.joined(separator: ", ")
         edited.mcpServers[index].transport = .stdio(command: command, args: args, env: env)

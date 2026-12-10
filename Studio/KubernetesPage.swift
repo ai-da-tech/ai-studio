@@ -490,6 +490,9 @@ struct KubernetesPage: View {
 
     private var newCluster: some View {
         Menu {
+            Button("Add from a kubeconfig File…") { importKubeconfig(fromFile: true) }
+            Button("Paste a kubeconfig") { importKubeconfig(fromFile: false) }
+            Divider()
             Button("Create a Local Cluster…") { makingCluster = .local }
             Button("Connect a Managed Cluster…") { makingCluster = .cloud }
             Button("Install k3s on Your Servers…") { makingCluster = .k3s }
@@ -499,8 +502,47 @@ struct KubernetesPage: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Create a local cluster, connect a managed one or install k3s on your servers")
+        .help("Add a cluster from a kubeconfig file or the clipboard, create a local one, connect a managed one or install k3s")
         .accessibilityLabel("New Cluster")
+    }
+
+    /// Adds a kubeconfig's contexts — from a file, or copied — to the project's kubeconfig (copied aside first) and
+    /// to the clusters the project allows.
+    private func importKubeconfig(fromFile: Bool) {
+        let text: String
+        if fromFile {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = false
+            panel.showsHiddenFiles = true
+            panel.message = String(localized: "Choose a kubeconfig: its clusters join the project")
+            guard panel.runModal() == .OK, let url = panel.url, let read = try? String(contentsOf: url, encoding: .utf8) else { return }
+            text = read
+        } else {
+            guard let copied = NSPasteboard.general.string(forType: .string), !copied.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                madeCluster = String(localized: "The clipboard holds no text.")
+                return
+            }
+            text = copied
+        }
+        let target = kubeconfig
+        Task {
+            do {
+                let outcome = try await KubeConfigImport.merge(text, into: target)
+                madeCluster = outcome.added.isEmpty ? String(localized: "No new contexts in it.")
+                    : String(localized: "Added: \(outcome.added.joined(separator: ", "))")
+                contextsChanged(outcome.added, [])
+                await model.reload(mcp.kubeTargets())
+            } catch {
+                madeCluster = error.localizedDescription
+            }
+        }
+    }
+
+    /// Takes the cluster out of the project's allowed ones; the kubeconfig keeps it.
+    private func remove(_ cluster: KubeCluster) {
+        let name = cluster.context.name
+        contextsChanged(model.clusters.map(\.context.name).filter { $0 != name }, [name])
+        Task { await model.reload(mcp.kubeTargets()) }
     }
 
     /// The cluster picked in the navigator, once it answers.
@@ -592,6 +634,17 @@ struct KubernetesPage: View {
                     }
                     .onTreeAll { open in
                         withAnimation(.snappy) { if open { folded.remove(cluster.context.name) } else { folded.insert(cluster.context.name) } }
+                    }
+                    .contextMenu {
+                        Button("Connect Again") { Task { await cluster.reconnect() } }
+                        Divider()
+                        // The last one goes with the Kubernetes server, in the project's settings: no contexts listed
+                        // would allow them all.
+                        Button("Remove from Project") { remove(cluster) }
+                            .disabled(model.clusters.count < 2)
+                        if model.clusters.count < 2 {
+                            Button("Remove Kubernetes in the Project’s Settings…", action: editProject)
+                        }
                     }
                 }
             }

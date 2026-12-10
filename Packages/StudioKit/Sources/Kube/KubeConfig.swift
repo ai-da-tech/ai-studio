@@ -1,5 +1,6 @@
 import Databases
 import Foundation
+import Synchronization
 import MCPKit
 
 /// One context of a kubeconfig, with what reaching its API server takes.
@@ -152,7 +153,9 @@ public enum KubeConfig {
         return found
     }
 
-    static func run(_ arguments: [String], environment: [String: String]) async throws -> Data {
+    /// Runs a credential command for its answer, given `limit` to give it: one waiting for a sign-in or a network
+    /// that isn't there would otherwise keep the cluster "Connecting…" for good.
+    static func run(_ arguments: [String], environment: [String: String], limit: Duration = .seconds(30)) async throws -> Data {
         try await Task.detached {
             let process = Process()
             process.executableURL = URL(filePath: "/usr/bin/env")
@@ -169,11 +172,23 @@ public enum KubeConfig {
             } catch {
                 throw Failure(message: "\(arguments[0]) couldn't start: \(error.localizedDescription)")
             }
+            let timedOut = Mutex(false)
+            let watchdog = Task.detached {
+                try await Task.sleep(for: limit)
+                if process.isRunning {
+                    timedOut.withLock { $0 = true }
+                    process.terminate()
+                }
+            }
+            defer { watchdog.cancel() }
             // Read while it writes, so a big answer doesn't fill the pipe and stall it.
             async let said = Task.detached { errors.fileHandleForReading.readDataToEndOfFile() }.value
             let data = output.fileHandleForReading.readDataToEndOfFile()
             let complaint = await said
             let status = await ended()
+            if timedOut.withLock({ $0 }) {
+                throw Failure(message: "\(arguments[0]) didn't answer in \(limit.components.seconds) s: it may be waiting for a sign-in, a VPN or the network.")
+            }
             guard status == 0 else {
                 let message = String(decoding: complaint, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
                 throw Failure(message: message.isEmpty ? "\(arguments[0]) failed (\(status))." : message)

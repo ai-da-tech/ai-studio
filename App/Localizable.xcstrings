@@ -42265,6 +42265,86 @@
           }
         }
       }
+    },
+    "Add from a kubeconfig File…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить из файла kubeconfig…"
+          }
+        }
+      }
+    },
+    "Paste a kubeconfig": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставить kubeconfig из буфера"
+          }
+        }
+      }
+    },
+    "Add a cluster from a kubeconfig file or the clipboard, create a local one, connect a managed one or install k3s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить кластер из файла kubeconfig или буфера обмена, создать локальный, подключить управляемый или установить k3s"
+          }
+        }
+      }
+    },
+    "Choose a kubeconfig: its clusters join the project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите kubeconfig: его кластеры добавятся в проект"
+          }
+        }
+      }
+    },
+    "No new contexts in it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новых контекстов в нём нет."
+          }
+        }
+      }
+    },
+    "Added: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавлены: %@"
+          }
+        }
+      }
+    },
+    "Remove from Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать из проекта"
+          }
+        }
+      }
+    },
+    "Remove Kubernetes in the Project’s Settings…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать Kubernetes в настройках проекта…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
