@@ -12,7 +12,13 @@ struct GitLogView: View {
     let newBranch: (String) -> Void
     /// Opens the interactive rebase with this base.
     let rebaseInteractively: (String) -> Void
+    /// The working copy's changes, shown as the log's first row.
+    let changes: ProjectChanges
+    /// The diff of the changed file picked there, as the code's diff page shows it.
+    let localDiff: () -> AnyView?
     @State private var chosen: GitLogEntry.ID?
+    /// The uncommitted changes are chosen, as a commit would be.
+    @State private var showsLocal = false
     @State private var resetting: GitLogEntry?
     /// A commit opened across the whole page, at this file.
     @State private var reviewing: (entry: GitLogEntry, file: GitCommitFile?)?
@@ -41,17 +47,24 @@ struct GitLogView: View {
 
     private var log: some View {
         let entry = git.log.first { $0.id == chosen }
+        let local = showsLocal && localCount > 0
         // The diff's share of the height and the details' of the width stay as the user left them.
         return RememberedVSplit(storageKey: "GitLogDiffShare", minTop: 180, minBottom: 120) {
             // The log's share stays as the user left it: an HSplitView divided the width anew whenever the log
             // reloaded, so picking another repository narrowed the log and cut its hashes.
             // The commit's details only once a commit is picked: until then the log has the whole width. Hidden
             // rather than left out, so the table — its scroll, its selection — stays the same view.
-            RememberedSplit(storageKey: "GitLogDetailsShare", minLeading: 420, minTrailing: 280, defaultFraction: 0.3, hidesTrailing: entry == nil) {
-                table
+            RememberedSplit(storageKey: "GitLogDetailsShare", minLeading: 420, minTrailing: 280, defaultFraction: 0.3, hidesTrailing: entry == nil && !local) {
+                VStack(spacing: 0) {
+                    if localCount > 0, query.isEmpty { localRow }
+                    table
+                }
             } trailing: {
                 Group {
-                    if let entry {
+                    if local {
+                        ChangesPanel(changes: changes, commit: { git.showCommit(in: $0) }, summaries: git.summaries, git: git, root: git.root)
+                            .padding(.top, 8)
+                    } else if let entry {
                         CommitDetailsView(git: git, entry: entry, chosenFile: $chosenFile) { reviewing = (entry, $0) }
                     } else {
                         Text("Pick a commit to see what it changed.")
@@ -62,11 +75,26 @@ struct GitLogView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         } bottom: {
-            if let entry {
+            if local, changes.shown?.root == git.root, let diff = localDiff() {
+                diff
+            } else if !local, let entry {
                 CommitDiffPane(git: git, entry: entry, file: chosenFile) { reviewing = (entry, $0) }
             }
         }
-        .onChange(of: chosen) { chosenFile = nil }
+        .onChange(of: chosen) {
+            chosenFile = nil
+            if chosen != nil { showsLocal = false }
+        }
+        // A changed file picked anywhere shows here, with the uncommitted changes chosen.
+        .onChange(of: changes.shown?.file.path) {
+            if changes.shown?.root == git.root, changes.shown != nil { choseLocal() }
+        }
+        // What is changed comes first: the uncommitted changes are chosen while nothing else is.
+        .onAppear { if chosen == nil, localCount > 0 { showsLocal = true } }
+        .onChange(of: localCount) { if chosen == nil { showsLocal = localCount > 0 } }
+        .onChange(of: git.root) {
+            showsLocal = chosen == nil && localCount > 0
+        }
         #if DEBUG
         // `-StudioGitCommit YES` chooses the newest commit, for screenshots of the details.
         .onChange(of: git.log.first?.id) {
@@ -83,6 +111,43 @@ struct GitLogView: View {
         } message: { _ in
             Text("The commits after it leave the branch. Hard also throws away uncommitted changes.")
         }
+    }
+
+    /// The changed files of the repository shown.
+    private var localCount: Int {
+        changes.repositories.first { $0.root == git.root }?.files.count ?? 0
+    }
+
+    private func choseLocal() {
+        chosen = nil
+        showsLocal = true
+    }
+
+    /// The uncommitted changes as the log's first row, after Git clients: a hollow dot on the graph's line, picked
+    /// as a commit is.
+    private var localRow: some View {
+        let isChosen = showsLocal
+        let ticked = changes.repositories.first { $0.root == git.root }?.files.count(where: \.isStaged) ?? 0
+        return HStack(spacing: 8) {
+            Circle()
+                .strokeBorder(isChosen ? Color.white : StudioColor.waiting, style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
+                .frame(width: 11, height: 11)
+                .padding(.leading, 13)
+            Text("Uncommitted changes").italic().fontWeight(.medium)
+            Text("\(localCount) changed").foregroundStyle(isChosen ? Color.white.opacity(0.8) : .secondary)
+            if ticked > 0 {
+                Text("\(ticked) ticked").font(.caption).foregroundStyle(isChosen ? Color.white.opacity(0.8) : StudioColor.success)
+            }
+            Spacer()
+        }
+        .font(.callout)
+        .foregroundStyle(isChosen ? Color.white : .primary)
+        .frame(height: GitLogTable.rowHeight)
+        .background(isChosen ? StudioColor.accent : Color.clear)
+        .contentShape(Rectangle())
+        .onTapGesture { choseLocal() }
+        .help("What is changed and not committed yet: the files, what to commit, and each file’s diff")
+        .overlay(alignment: .bottom) { Rectangle().fill(StudioColor.hairline).frame(height: 1) }
     }
 
     private var table: some View {

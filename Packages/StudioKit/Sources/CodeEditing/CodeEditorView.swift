@@ -1,6 +1,7 @@
 import AppKit
 import CodeEditLanguages
 import CodeEditSourceEditor
+import CodeEditTextView
 import SwiftUI
 
 /// A file in CodeEdit's source editor: tree-sitter highlighting for the file's language, line numbers, code
@@ -11,7 +12,7 @@ public struct CodeEditorView: View {
     let isEditable: Bool
     let marks: DebugMarks?
     let language: EditorLanguage?
-    @State private var state = SourceEditorState()
+    @State private var state: SourceEditorState
     @State private var coordinators = Coordinators()
     @Environment(\.colorScheme) private var colorScheme
     // Settings → Editor.
@@ -37,6 +38,7 @@ public struct CodeEditorView: View {
         self.marks = marks
         self.language = language
         language?.marks = marks
+        _state = State(initialValue: EditorMemory.shared.state(of: url, text: text.wrappedValue))
     }
 
     public var body: some View {
@@ -68,6 +70,7 @@ public struct CodeEditorView: View {
             ),
             state: $state,
             highlightProviders: coordinators.highlighters(for: url),
+            undoManager: EditorMemory.shared.undoManager(of: url),
             coordinators: coordinators.for(marks: marks, language: language),
             completionDelegate: language,
             jumpToDefinitionDelegate: language
@@ -75,8 +78,19 @@ public struct CodeEditorView: View {
         // Views stopped clipping their contents by default in macOS 14; the editor's gutter and overscroll
         // would otherwise draw over the views above it. A layer mask keeps everything, minimap included, inside.
         .clipShape(Rectangle())
-        // Each file starts at its top with its own cursor.
+        // Each file has its own editor, which finds the file as it was left: the cursor, the scroll and what ⌘Z
+        // takes back survive switching tabs, Git and the Tasks side, which make the editor anew.
         .id(url)
+        .onChange(of: state) { EditorMemory.shared.keep(state, text: text, of: url) }
+        .onChange(of: text) { EditorMemory.shared.keep(state, text: text, of: url) }
+        .task(id: url) {
+            // The scroll comes back once the text is laid out: set before, it stops at the top.
+            guard let scroll = state.scrollPosition, scroll.y > 0 else { return }
+            try? await Task.sleep(for: .milliseconds(150))
+            state.scrollPosition = nil
+            await Task.yield()
+            state.scrollPosition = scroll
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) { statusBar }
     }
 
@@ -179,5 +193,40 @@ public enum JetBrainsTheme {
 
     private static func rgb(_ value: UInt32) -> NSColor {
         NSColor(srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255, blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
+}
+
+/// What each file's editor leaves behind for the next one made for it: its cursor and scroll, and its undo
+/// history — kept while AI Studio runs, dropped when the file's text changed in between (from disk or elsewhere),
+/// as the history's ranges would no longer fit.
+@MainActor
+final class EditorMemory {
+    static let shared = EditorMemory()
+    private var states: [URL: SourceEditorState] = [:]
+    private var texts: [URL: Int] = [:]
+    private var undoManagers: [URL: CEUndoManager] = [:]
+
+    func state(of url: URL, text: String) -> SourceEditorState {
+        guard let kept = texts[url], kept == text.hashValue else {
+            undoManagers[url]?.clearStack()
+            states[url]?.cursorPositions = nil
+            return states[url].map { SourceEditorState(scrollPosition: $0.scrollPosition) } ?? SourceEditorState()
+        }
+        // The find panel opens anew only when asked.
+        var state = states[url] ?? SourceEditorState()
+        state.findPanelVisible = nil
+        return state
+    }
+
+    func undoManager(of url: URL) -> CEUndoManager {
+        if let manager = undoManagers[url] { return manager }
+        let manager = CEUndoManager()
+        undoManagers[url] = manager
+        return manager
+    }
+
+    func keep(_ state: SourceEditorState, text: String, of url: URL) {
+        states[url] = state
+        texts[url] = text.hashValue
     }
 }

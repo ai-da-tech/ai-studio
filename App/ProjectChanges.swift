@@ -195,12 +195,21 @@ struct ChangesPanel: View {
     var summaries: [String: GitSummary] = [:]
     /// The project's repositories, to commit the ticked files from here.
     var git: ProjectGit?
+    /// Only this repository's changes, as the Git log's uncommitted row shows them; nil for all of them.
+    var root: String?
+
+    private var repositories: [ProjectChanges.Repository] {
+        guard let root else { return changes.repositories }
+        return changes.repositories.filter { $0.root == root }
+    }
+
+    private var count: Int { repositories.reduce(0) { $0 + $1.files.count } }
     @State private var message = ""
     @State private var amend = false
     @State private var committing = false
     @State private var commitError: String?
 
-    private var isMultiRepository: Bool { changes.repositories.count > 1 }
+    private var isMultiRepository: Bool { repositories.count > 1 }
     /// Files listed per repository; a folder of untracked files can hold thousands.
     static let shownLimit = 300
     @State private var filter = ""
@@ -216,12 +225,12 @@ struct ChangesPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(changes.count == 0 ? "No changes" : "Changed files: \(changes.count)")
+                Text(count == 0 ? "No changes" : "Changed files: \(count)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
                 if changes.isLoading { ProgressView().controlSize(.mini) }
-                if let commit, changes.count > 0, !isMultiRepository, let root = changes.repositories.first?.root {
+                if let commit, count > 0, !isMultiRepository, let root = repositories.first?.root {
                     Button { commit(root) } label: { Image(systemName: "rectangle.split.2x1") }
                         .buttonStyle(.borderless)
                         .help("The Commit window, to commit parts of files (⌥⌘K)")
@@ -243,7 +252,7 @@ struct ChangesPanel: View {
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 6)
-            if changes.count > 0 {
+            if count > 0 {
                 TextField("Filter", text: $filter, prompt: Text("Filter files"))
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
@@ -251,7 +260,7 @@ struct ChangesPanel: View {
                     .padding(.bottom, 6)
             }
             List {
-                ForEach(changes.repositories) { repository in
+                ForEach(repositories) { repository in
                     if let error = repository.error {
                         Text(verbatim: error)
                             .font(.caption.monospaced())
@@ -289,7 +298,7 @@ struct ChangesPanel: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
-            if git != nil, changes.count > 0 || amend {
+            if git != nil, count > 0 || amend {
                 commitBox
             }
         }
@@ -297,12 +306,12 @@ struct ChangesPanel: View {
 
     /// Repositories with files ticked for the commit.
     private var tickedRoots: [String] {
-        changes.repositories.filter { $0.files.contains(where: \.isStaged) }.map(\.root)
+        repositories.filter { $0.files.contains(where: \.isStaged) }.map(\.root)
     }
 
     /// Amend works on one repository: the only one, or the only one with ticked files.
     private var amendRoot: String? {
-        if changes.repositories.count == 1 { return changes.repositories.first?.root }
+        if repositories.count == 1 { return repositories.first?.root }
         return tickedRoots.count == 1 ? tickedRoots.first : nil
     }
 
@@ -372,7 +381,7 @@ struct ChangesPanel: View {
         for root in targets {
             guard let repository = git.repository(at: root) else { continue }
             let name = (root as NSString).lastPathComponent
-            let ticked = changes.repositories.first { $0.root == root }?.files.filter(\.isStaged) ?? []
+            let ticked = repositories.first { $0.root == root }?.files.filter(\.isStaged) ?? []
             do {
                 try await repository.commit(ticked.map { CommitPart(file: $0) }, message: message, amend: amend && root == amendRoot)
             } catch {

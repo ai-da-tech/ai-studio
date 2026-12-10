@@ -121,7 +121,7 @@ struct ProjectView: View {
     var body: some View {
         VStack(spacing: 0) {
             if showsTabBar {
-                TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, diff: workspace.changes.shown, active: $activeTab, close: close) {
+                TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, diff: showsHistory ? nil : workspace.changes.shown, active: $activeTab, close: close) {
                     workspace.changes.closeDiff()
                     if activeTab == .diff { activeTab = .tasks }
                 } closeHistory: {
@@ -366,8 +366,9 @@ struct ProjectView: View {
             showsHistory = false
             if panel == .changes { panel = .files }
         }
+        // A changed file's diff is a tab of its own, but under the log while Git is shown.
         .onChange(of: workspace.changes.shown?.file.path) { _, path in
-            if path != nil { activeTab = .diff }
+            if path != nil, !showsHistory { activeTab = .diff }
         }
         .task(id: project.id) {
             #if !EDITOR_ONLY
@@ -493,6 +494,8 @@ struct ProjectView: View {
 
     private func closeHistory() {
         showsHistory = false
+        // The diff picked under the log goes with it.
+        if tabBeforeGit != .diff { workspace.changes.closeDiff() }
         guard activeTab == .history || activeTab == .diff else { return }
         if case .file(let url)? = tabBeforeGit, files.urls.contains(url) {
             activeTab = .file(url)
@@ -576,25 +579,30 @@ struct ProjectView: View {
                 .disabled(shownTab != activeTab)
             }
             if activeTab == .history {
-                GitPanel(git: workspace.git, askAgents: newTaskFromGit)
+                GitPanel(git: workspace.git, changes: workspace.changes, localDiff: { workspace.changes.shown.map { AnyView(diffPage($0)) } }, askAgents: newTaskFromGit)
                     .opacity(shownTab == activeTab ? 1 : 0)
                     .allowsHitTesting(shownTab == activeTab)
                     .disabled(shownTab != activeTab)
             }
             if activeTab == .diff, let shown = workspace.changes.shown {
-                DiffView(shown: shown, editorTarget: shown.file.kind == .deleted ? nil : EditorTarget(
-                    path: (shown.root as NSString).appendingPathComponent(shown.file.path),
-                    line: shown.diff?.lines.first { $0.kind == .added }?.newNumber, environment: project.environment
-                ), open: shown.file.kind == .deleted ? nil : {
-                    let url = URL(filePath: (shown.root as NSString).appendingPathComponent(shown.file.path))
-                    files.open(url)
-                    activeTab = .file(url)
-                }, changes: workspace.changes, sendBack: sendBack(for: shown))
+                diffPage(shown)
                 .opacity(shownTab == activeTab ? 1 : 0)
                 .allowsHitTesting(shownTab == activeTab)
                 .disabled(shownTab != activeTab)
             }
         }
+    }
+
+    /// A changed file's diff: on its own tab, or under the Git log's uncommitted changes.
+    private func diffPage(_ shown: ProjectChanges.Shown) -> some View {
+        DiffView(shown: shown, editorTarget: shown.file.kind == .deleted ? nil : EditorTarget(
+            path: (shown.root as NSString).appendingPathComponent(shown.file.path),
+            line: shown.diff?.lines.first { $0.kind == .added }?.newNumber, environment: project.environment
+        ), open: shown.file.kind == .deleted ? nil : {
+            let url = URL(filePath: (shown.root as NSString).appendingPathComponent(shown.file.path))
+            files.open(url)
+            activeTab = .file(url)
+        }, changes: workspace.changes, sendBack: sendBack(for: shown))
     }
 
     /// The chosen task, or the board; AI Studio Code shows its code instead.
@@ -1211,7 +1219,7 @@ struct ProjectView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             case .changes:
-                GitSideView(git: workspace.git, changes: workspace.changes, changeCounts: changeCounts, showHistory: showHistory)
+                GitSideView(git: workspace.git, changeCounts: changeCounts, showHistory: showHistory)
                     .onAppear { workspace.changes.refresh() }
             case .project:
                 ScrollView {

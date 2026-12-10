@@ -42235,6 +42235,36 @@
           }
         }
       }
+    },
+    "Uncommitted changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Незакоммиченные изменения"
+          }
+        }
+      }
+    },
+    "%lld ticked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "отмечено: %lld"
+          }
+        }
+      }
+    },
+    "What is changed and not committed yet: the files, what to commit, and each file’s diff": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что изменено и ещё не закоммичено: файлы, что войдёт в коммит, и дифф каждого файла"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
