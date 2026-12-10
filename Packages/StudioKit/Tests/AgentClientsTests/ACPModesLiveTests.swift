@@ -3,6 +3,7 @@ import Synchronization
 import AgentKit
 import Environments
 import Foundation
+import Store
 import Testing
 
 /// The real Claude Code ACP adapter on this Mac, logged in, in a throwaway folder: each of AI Studio's modes finds
@@ -208,7 +209,21 @@ func claudeCodeUsesAIStudiosToolsThroughTheBridge() async throws {
 /// AI Studio's own sandboxes; `STUDIO_APP_EXECUTABLE` a built AI Studio.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_RELAY_SANDBOX"] != nil && ProcessInfo.processInfo.environment["STUDIO_APP_EXECUTABLE"] != nil))
 func aProgramInASandboxUsesAIStudiosTools() async throws {
-    let host = SandboxHost(name: ProcessInfo.processInfo.environment["STUDIO_RELAY_SANDBOX"]!)
+    try await aProgramUsesAIStudiosTools(on: SandboxHost(name: ProcessInfo.processInfo.environment["STUDIO_RELAY_SANDBOX"]!))
+}
+
+/// The same on an SSH host: `STUDIO_RELAY_SSH` is `user@host:port`, `STUDIO_RELAY_SSH_KEY` its key — a test server of
+/// AI Studio's own, not one of the user's.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_RELAY_SSH"] != nil && ProcessInfo.processInfo.environment["STUDIO_APP_EXECUTABLE"] != nil))
+func aProgramOnAnSSHHostUsesAIStudiosTools() async throws {
+    let address = ProcessInfo.processInfo.environment["STUDIO_RELAY_SSH"]!
+    let (user, rest) = (String(address.split(separator: "@")[0]), address.split(separator: "@")[1])
+    let parts = rest.split(separator: ":")
+    let login = SSHLogin(user: user, port: Int(parts[1]), method: .key, keyFile: ProcessInfo.processInfo.environment["STUDIO_RELAY_SSH_KEY"])
+    try await aProgramUsesAIStudiosTools(on: SSHHost(host: String(parts[0]), login: login))
+}
+
+private func aProgramUsesAIStudiosTools(on host: any ProjectHost) async throws {
     let executable = ProcessInfo.processInfo.environment["STUDIO_APP_EXECUTABLE"]!
     let made = Mutex<[String]>([])
     let token = try ToolBridge.shared.register(.init(
@@ -240,4 +255,7 @@ func aProgramInASandboxUsesAIStudiosTools() async throws {
     #expect(output.contains("create_task"))
     #expect(output.contains("Created task 1a2b3c4d."))
     #expect(made.withLock { $0 } == ["From the sandbox"])
+    relay.stop()
+    try await Task.sleep(for: .seconds(2))
+    #expect(try await host.run("ls \(relay.socketPath) 2>/dev/null | wc -l", in: "/tmp", timeout: .seconds(60)).output.trimmingCharacters(in: .whitespacesAndNewlines) == "0")
 }
