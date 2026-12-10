@@ -42,6 +42,8 @@ struct ProjectView: View {
 
     enum Mode: String, CaseIterable {
         case agents, editor, git, databases, kubernetes
+        /// Git, Databases, Kubernetes: shown in Code's place, picked in its side panel, not tabs of their own.
+        var isResource: Bool { [.git, .databases, .kubernetes].contains(self) }
         static func key(_ project: Project.ID) -> String { "ProjectMode.\(project.uuidString)" }
     }
     @State private var treeSelection: URL?
@@ -84,7 +86,7 @@ struct ProjectView: View {
         nonmutating set { if layout == .ide { showsIDEChat = newValue } else { showsCodeChat = newValue } }
     }
 
-    private enum Panel: Hashable { case files, changes, project }
+    private enum Panel: Hashable { case files, changes, resources, project }
 
     enum Tab: Hashable {
         case tasks
@@ -185,7 +187,7 @@ struct ProjectView: View {
             #endif
         }
         .onChange(of: project.id) { mode = Self.home }
-        .onChange(of: modeTabs.map(\.0)) { leaveMissingPage() }
+        .onChange(of: [hasGit, hasDatabases, hasKubernetes]) { leaveMissingPage() }
         .onChange(of: mode) { _, mode in
             UserDefaults.standard.set(mode.rawValue, forKey: Mode.key(project.id))
             // The Editor has no tasks tab: show an open file if there is one.
@@ -265,6 +267,7 @@ struct ProjectView: View {
             // shows that file's diff.
             switch UserDefaults.standard.string(forKey: "StudioPanel") {
             case "changes": panel = .changes
+            case "resources": panel = .resources
             case "project": panel = .project
             default: break
             }
@@ -342,6 +345,8 @@ struct ProjectView: View {
             guard let url, !url.hasDirectoryPath, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true else { return }
             files.open(url)
             activeTab = .file(url)
+            // A file opened while Git, a database or a cluster is shown goes back to the code.
+            if mode.isResource { mode = .editor }
         }
     }
 
@@ -417,7 +422,7 @@ struct ProjectView: View {
 
     /// The center with the run panel under it when it is shown.
     private var centerWithRuns: some View {
-        withRuns { center }
+        withRuns { middle }
     }
 
     /// A page with the run panel (runs, debugger, terminal) under it when it is shown: tasks and code, and Git,
@@ -678,7 +683,7 @@ struct ProjectView: View {
 
     /// The tab bar shows in every layout but the Tasks side of Tasks | Code.
     private var showsTabBar: Bool {
-        mode != .git && (layout != .modes || mode == .editor) && (showsTasksTab || !files.urls.isEmpty || workspace.changes.shown != nil)
+        !mode.isResource && (layout != .modes || mode == .editor) && (showsTasksTab || !files.urls.isEmpty || workspace.changes.shown != nil)
     }
 
     /// The first tab: the task or the board in One Bar, the board in IDE; Tasks | Code keeps tasks to its Tasks side.
@@ -686,17 +691,20 @@ struct ProjectView: View {
         layout != .modes
     }
 
-    @ViewBuilder private var layoutBody: some View {
+    /// The project: its tasks, or its code with the side panel; Git, a database or a cluster, picked in the side
+    /// panel's Resources, stands in the code's place with its own panel (docs/DESIGN.md).
+    private var layoutBody: some View { projectLayout }
+
+    /// What the middle shows: Git, Databases or Kubernetes when one is picked, otherwise the tasks or the code.
+    @ViewBuilder private var middle: some View {
         switch mode {
         case .git:
-            withRuns {
-                GitPanel(git: workspace.git, changes: changeCounts, askAgents: newTaskFromGit)
-            }
+            GitPanel(git: workspace.git, changes: changeCounts, askAgents: newTaskFromGit)
         #if !EDITOR_ONLY
         case .databases:
-            withRuns { DatabasesPage(model: workspace.databases, mcp: workspace.mcp, editProject: edit) }
+            DatabasesPage(model: workspace.databases, mcp: workspace.mcp, editProject: edit)
         case .kubernetes:
-            withRuns { KubernetesPage(model: workspace.kubernetes, mcp: workspace.mcp, editProject: edit, contextsChanged: allowKubeContexts) }
+            KubernetesPage(model: workspace.kubernetes, mcp: workspace.mcp, editProject: edit, contextsChanged: allowKubeContexts)
                 // An ExternalSecret's keys open on the Vault page.
                 .environment(\.vaultLinks, VaultLinks(entries: workspace.mcp.vaultConnections()) { name, path in
                     mode = .databases
@@ -704,7 +712,7 @@ struct ProjectView: View {
                 })
         #endif
         default:
-            projectLayout
+            center
         }
     }
 
@@ -725,7 +733,7 @@ struct ProjectView: View {
     @ViewBuilder private var projectLayout: some View {
         switch layout {
         case .unified:
-            if showsPanel {
+            if showsSidePanel {
                 RememberedSplit(storageKey: "ProjectPanelFraction", minLeading: 420, minTrailing: 240) {
                     centerWithRuns
                 } trailing: {
@@ -737,13 +745,13 @@ struct ProjectView: View {
         case .modes where mode == .agents:
             centerWithRuns
         case .modes, .ide:
-            if showsPanel, filesOnRight {
+            if showsSidePanel, filesOnRight {
                 RememberedSplit(storageKey: "ProjectTreeFractionRight", minLeading: 560, minTrailing: 200, defaultFraction: 0.22) {
                     codeWithChat
                 } trailing: {
                     sidePanel
                 }
-            } else if showsPanel {
+            } else if showsSidePanel {
                 RememberedSplit(storageKey: "ProjectTreeFraction", minLeading: 200, minTrailing: 560, defaultFraction: 0.8) {
                     sidePanel
                 } trailing: {
@@ -890,22 +898,35 @@ struct ProjectView: View {
     private var hasKubernetes: Bool { !workspace.mcp.kubeTargets().isEmpty }
     #endif
 
+    /// What the project reaches besides its files, each shown in Code's place: Git where its folders are
+    /// repositories, Databases where its MCP servers reach a database, storage or a broker, Kubernetes a cluster.
+    private var resources: [ResourceList.Item] {
+        var items: [ResourceList.Item] = []
+        if hasGit { items.append(.init(mode: .git, symbol: "arrow.triangle.branch", title: "Git", detail: "History, branches, commit and push")) }
+        if hasDatabases { items.append(.init(mode: .databases, symbol: "cylinder.split.1x2", title: "Databases", detail: "As the project’s MCP servers reach them")) }
+        if hasKubernetes { items.append(.init(mode: .kubernetes, symbol: "helm", title: "Kubernetes", detail: "The project’s clusters")) }
+        return items
+    }
+
+    /// Git, Databases and Kubernetes have their own panel where the side panel stands; it comes back with the code.
+    private var showsSidePanel: Bool { showsPanel && !mode.isResource }
+
+    private var showsRunning: Bool { layout != .modes || mode != .agents }
+
+    /// Tasks | Code, and nothing more: Git, Databases and Kubernetes are picked in Code's side panel.
     private var modeTabs: [(Mode, LocalizedStringKey)] {
         #if EDITOR_ONLY
-        var tabs: [(Mode, LocalizedStringKey)] = [(.editor, "Code")]
+        [(.editor, "Code")]
         #else
-        var tabs: [(Mode, LocalizedStringKey)] = [(.agents, "Tasks"), (.editor, "Code")]
+        [(.agents, "Tasks"), (.editor, "Code")]
         #endif
-        if hasGit { tabs.append((.git, "Git")) }
-        if hasDatabases { tabs.append((.databases, "Databases")) }
-        if hasKubernetes { tabs.append((.kubernetes, "Kubernetes")) }
-        return tabs
     }
 
     /// A page the project no longer has (its server removed) goes back to where the project was.
     private func leaveMissingPage() {
         let missing = (mode == .git && !hasGit) || (mode == .databases && !hasDatabases) || (mode == .kubernetes && !hasKubernetes)
         if missing { mode = [.git, .databases, .kubernetes].contains(modeBeforeGit) ? Self.home : modeBeforeGit }
+        if panel == .resources, resources.isEmpty { panel = .files }
     }
 
     #if !EDITOR_ONLY
@@ -952,25 +973,27 @@ struct ProjectView: View {
                 .accessibilityLabel("Edit Project…")
         }
         .sharedBackgroundVisibility(.hidden)
-        if layout == .modes {
+        if layout == .modes, modeTabs.count > 1 {
             ToolbarItem(placement: .principal) {
-                ModeTabs(selection: $mode, tabs: modeTabs)
-                    .background {
-                        if hasGit { Button("Git", action: toggleGit).keyboardShortcut("9", modifiers: .command).hidden() }
-                    }
+                // Git, a database or a cluster stands in Code's place, so Code stays lit.
+                ModeTabs(selection: Binding(get: { mode.isResource ? .editor : mode }, set: { mode = $0 }), tabs: modeTabs)
             }
             .sharedBackgroundVisibility(.hidden)
         }
         ToolbarItem(placement: .primaryAction) {
             HStack(spacing: 8) {
                 // Where a Flutter app runs and debugs, beside Run and Debug as in VS Code's status bar.
-                if let flutterRoot {
+                // Running and debugging belong to the code: the Tasks side has none of it (docs/DESIGN.md).
+                if showsRunning, let flutterRoot {
                     FlutterDeviceMenu(targets: workspace.flutter, folder: flutterRoot.path(percentEncoded: false), host: files.host, localRoot: flutterRoot)
                 }
-                RunControls(runs: workspace.runs)
-                DebugControls(debugger: workspace.debugger, runs: workspace.runs)
+                if showsRunning {
+                    RunControls(runs: workspace.runs)
+                    DebugControls(debugger: workspace.debugger, runs: workspace.runs)
+                }
                 ControlGroupBox {
-                    // Tasks | Code | Git has the board, Git, Databases and Kubernetes in its tabs; the other layouts here.
+                    // Tasks | Code has the board in its tabs; the other layouts here. Git, Databases and Kubernetes
+                    // are in the side panel's Resources in every layout.
                     if layout != .modes {
                         Button(action: showBoard) {
                             Image(systemName: "rectangle.split.3x1")
@@ -978,31 +1001,8 @@ struct ProjectView: View {
                         }
                         .help("Task board (⇧⌘B)")
                         .accessibilityLabel("Task board")
-                        if hasGit {
-                        Button(action: toggleGit) {
-                            Image(systemName: "arrow.triangle.branch")
-                                .foregroundStyle(mode == .git ? StudioColor.accent : .secondary)
-                        }
-                        .help("Git: the log, branches, commit and push (⌘9)")
-                        .accessibilityLabel("Git")
-                        }
-                        if hasDatabases {
-                        Button(action: toggleDatabases) {
-                            Image(systemName: "cylinder.split.1x2")
-                                .foregroundStyle(mode == .databases ? StudioColor.accent : .secondary)
-                        }
-                        .help("Databases: the project's databases, as its MCP servers reach them")
-                        .accessibilityLabel("Databases")
-                        }
-                        if hasKubernetes {
-                        Button(action: toggleKubernetes) {
-                            Image(systemName: "helm")
-                                .foregroundStyle(mode == .kubernetes ? StudioColor.accent : .secondary)
-                        }
-                        .help("Kubernetes: the project's clusters, read only")
-                        .accessibilityLabel("Kubernetes")
-                        }
                     }
+                    if showsRunning {
                     Button {
                         withAnimation(.snappy) { showsPanel.toggle() }
                     } label: {
@@ -1012,6 +1012,7 @@ struct ProjectView: View {
                     .keyboardShortcut("0", modifiers: [.command, .option])
                     .help("Show or hide the files panel (⌥⌘0)")
                     .accessibilityLabel("Files panel")
+                    }
                     Button {
                         withAnimation(.snappy) { workspace.runs.showsPanel.toggle() }
                     } label: {
@@ -1041,7 +1042,7 @@ struct ProjectView: View {
                     Button("Task board", action: showBoard).keyboardShortcut("b", modifiers: [.command, .shift])
                     #endif
                     Button("Terminal", action: toggleTerminal).keyboardShortcut("`", modifiers: .control)
-                    if layout != .modes {
+                    if hasGit {
                         Button("Git", action: toggleGit).keyboardShortcut("9", modifiers: .command)
                     }
                 }
@@ -1056,6 +1057,7 @@ struct ProjectView: View {
             NavigatorBar(selection: $panel, items: [
                 .init(pane: .files, symbol: "folder", title: "Files"),
                 .init(pane: .changes, symbol: "plusminus", title: "Changes"),
+            ] + (resources.isEmpty ? [] : [.init(pane: .resources, symbol: "square.stack.3d.up", title: "Resources")]) + [
                 .init(pane: .project, symbol: "info.circle", title: "Project"),
             ])
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
@@ -1110,6 +1112,10 @@ struct ProjectView: View {
             case .changes:
                 ChangesPanel(changes: workspace.changes, commit: { workspace.git.showCommit(in: $0) }, summaries: workspace.git.summaries, git: workspace.git)
                     .onAppear { workspace.changes.refresh() }
+            case .resources:
+                ResourceList(items: resources, chosen: mode.isResource ? mode : nil) { page in
+                    if mode == page { mode = .editor } else { toggle(page) }
+                }
             case .project:
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
@@ -1685,6 +1691,50 @@ private struct EditorHome: View {
 /// The project's name and where it runs, as a coloured badge: this Mac, an SSH host or a sandbox.
 /// The project's pages as tabs in the title bar: each as wide as its name, the chosen one in a soft pill — not a
 /// segmented control, whose segments all take the widest name's width.
+/// Git, Databases and Kubernetes in the side panel: one row each, the shown one lit; picked again, back to the code.
+private struct ResourceList: View {
+    struct Item {
+        let mode: ProjectView.Mode
+        let symbol: String
+        let title: LocalizedStringKey
+        let detail: LocalizedStringKey
+    }
+
+    let items: [Item]
+    let chosen: ProjectView.Mode?
+    let pick: (ProjectView.Mode) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(items, id: \.mode) { item in
+                let isChosen = item.mode == chosen
+                Button { pick(item.mode) } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: item.symbol)
+                            .font(.system(size: 14))
+                            .foregroundStyle(isChosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                            .frame(width: 22)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.title).font(.callout.weight(.medium))
+                            Text(item.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8)
+                    .frame(height: 40)
+                    .background(isChosen ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
 private struct ModeTabs<Value: Hashable>: View {
     @Binding var selection: Value
     let tabs: [(Value, LocalizedStringKey)]

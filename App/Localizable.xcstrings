@@ -15278,16 +15278,6 @@
         }
       }
     },
-    "Git: the log, branches, commit and push (⌘9)": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git: лог, ветки, коммит и push (⌘9)"
-          }
-        }
-      }
-    },
     "All Repositories (%lld)": {
       "localizations": {
         "ru": {
@@ -17478,16 +17468,6 @@
         }
       }
     },
-    "Databases: the project's databases, as its MCP servers reach them": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Базы данных: базы проекта через его MCP-серверы"
-          }
-        }
-      }
-    },
     "Choose a database on the left.": {
       "localizations": {
         "ru": {
@@ -19300,16 +19280,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kubernetes"
-          }
-        }
-      }
-    },
-    "Kubernetes: the project's clusters, read only": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kubernetes: кластеры проекта, только чтение"
           }
         }
       }
@@ -41362,6 +41332,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Без инструментов AI Studio здесь: %@"
+          }
+        }
+      }
+    },
+    "History, branches, commit and push": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "История, ветки, коммит и пуш"
+          }
+        }
+      }
+    },
+    "As the project’s MCP servers reach them": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как до них доходят MCP-серверы проекта"
+          }
+        }
+      }
+    },
+    "The project’s clusters": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кластеры проекта"
           }
         }
       }
