@@ -287,8 +287,9 @@ extension TaskWorkspace {
         }
         session.extraTools = { [weak self] agent in
             guard let self else { return [] }
-            // The lead runs a goal with its task tools as well; everyone gets the project's MCP servers.
-            return self.isLead(agent.id) ? self.leadTools(for: taskID) + self.mcp.tools : self.mcp.tools
+            // The lead runs a goal with its task tools as well; everyone gets the task's diff and the project's MCP servers.
+            let diff = TaskDiffTool { [weak self] in await self?.taskDiff(taskID) }
+            return (self.isLead(agent.id) ? self.leadTools(for: taskID) : []) + [diff] + self.mcp.tools
         }
         sessions[task.id] = session
         #if DEBUG
@@ -346,6 +347,19 @@ extension TaskWorkspace {
         let last = (entries[taskID] ?? perform({ try $0.entries(of: taskID) }) ?? []).last { if case .checkpoint = $0.kind { true } else { false } }
         if case .checkpoint(let kept)? = last?.kind, kept == trees { return }
         perform { try $0.append(TaskEntry(taskID: taskID, kind: .checkpoint(trees: trees))) }
+    }
+
+    /// What the task has changed since its first checkpoint, per repository, as a patch; nil when it has none.
+    func taskDiff(_ taskID: ProjectTask.ID) async -> String? {
+        let first = (entries[taskID] ?? perform({ try $0.entries(of: taskID) }) ?? []).first { if case .checkpoint = $0.kind { true } else { false } }
+        guard case .checkpoint(let trees)? = first?.kind else { return nil }
+        let host = ProjectHosts.host(for: project)
+        var parts: [String] = []
+        for (folder, tree) in trees.sorted(by: { $0.key < $1.key }) {
+            guard let patch = await Checkpoints.diff(since: tree, in: folder, on: host) else { continue }
+            parts.append(trees.count > 1 ? "# " + (folder as NSString).lastPathComponent + "\n" + patch : patch)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
     }
 
     /// What bringing back a checkpoint would change, per repository: `git diff --name-status` lines.

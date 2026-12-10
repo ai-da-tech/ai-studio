@@ -31,4 +31,27 @@ import Testing
         #expect(await Checkpoints.changes(since: tree, in: folder, on: host) == [])
         #expect(await Checkpoints.snapshot("/", on: host) == nil)
     }
+
+    @Test func aTasksDiffShowsEveryChangeNewFilesAndCommitsIncluded() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "checkpoint-\(UUID().uuidString.prefix(8))")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let folder = root.path(percentEncoded: false)
+        let host = LocalHost()
+        func sh(_ command: String) async throws {
+            _ = try await host.run(command, in: folder, timeout: .seconds(120))
+        }
+        try await sh("git init -q && git config user.email t@t && git config user.name t && printf 'one\\n' > a.txt && git add -A && git commit -qm init")
+        let tree = try #require(await Checkpoints.snapshot(folder, on: host))
+        // @dev changes a file and commits it, then adds one it doesn't commit.
+        try await sh("printf 'two\\n' > a.txt && git commit -qam change && printf 'new\\n' > b.txt")
+
+        let diff = try #require(await Checkpoints.diff(since: tree, in: folder, on: host))
+        #expect(diff.contains("2 files changed"))
+        #expect(diff.contains("-one") && diff.contains("+two"))
+        #expect(diff.contains("+++ b/b.txt") && diff.contains("+new"))
+        let cut = try #require(await Checkpoints.diff(since: tree, in: folder, on: host, limit: 40))
+        #expect(cut.hasSuffix("[the diff goes on; read the files themselves for the rest]"))
+        #expect(await Checkpoints.diff(since: tree, in: "/", on: host) == nil)
+    }
 }

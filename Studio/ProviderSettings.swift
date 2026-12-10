@@ -303,8 +303,8 @@ struct AgentPolicy {
 
     /// A built-in agent's rules, its engine from the project's setting for it, else its own, else Settings'.
     static func standard(_ agent: AgentProfile, project: AgentEngine? = nil) -> AgentPolicy {
-        // @architect only reads: every reading tool, its project's MCP servers' included, and nothing that changes.
-        var policy = AgentPolicy(provider: ProviderSettings.provider, model: "", tools: agent.id == "architect" ? .readOnly : .all, summary: AgentsSection.modelSummary(agent.id))
+        // @architect and @review only read: every reading tool, its project's MCP servers' included, and nothing that changes.
+        var policy = AgentPolicy(provider: ProviderSettings.provider, model: "", tools: ["architect", "review"].contains(agent.id) ? .readOnly : .all, summary: AgentsSection.modelSummary(agent.id))
         policy.take(AgentEngine.resolve([(.project, project), (.agent, ProviderSettings.agentEngine(agent.id))], common: ProviderSettings.commonEngine))
         return policy
     }

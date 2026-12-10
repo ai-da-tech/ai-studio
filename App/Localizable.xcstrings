@@ -841,16 +841,6 @@
         }
       }
     },
-    "Reviews diffs; cheap, no tools": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Проверяет diff; дёшево, без инструментов"
-          }
-        }
-      }
-    },
     "%@ already exists. Choose another folder or name.": {
       "localizations": {
         "ru": {
@@ -41362,6 +41352,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Токены хода, вместе с напарниками и субагентами: прочитано %1$lld, написано %2$lld"
+          }
+        }
+      }
+    },
+    "Checks the change and the design; reads only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяет изменения и дизайн; только читает"
           }
         }
       }

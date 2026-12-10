@@ -123,7 +123,7 @@ final class AgentSession {
     private var pendingHandOff: (agent: String, note: String)?
     /// Hand-offs in a row since the user last wrote, to stop agents passing it round for ever.
     private var handOffsInARow = 0
-    static let handOffLimit = 3
+    static let handOffLimit = 6
     /// The agent's tools before any of its own: the built-in ones, or those of the project's host.
     var baseTools: () -> [any Tool] = { BuiltinTools.all() }
     /// Who answers the next question; another agent starts in its own mode.
@@ -288,21 +288,7 @@ final class AgentSession {
         }
         let plans = mode == .plan && !rules.allowed(baseTools()).isEmpty
         if let note = modeNote(presentsPlan: plans) { lead.append(note) }
-        // `@lead` runs goals with task tools, so it isn't one to ask; nor are external agents.
-        // Command-line agents answer a question too, reading the project; ACP ones keep to their own sessions.
-        let others = consultants().filter { $0.id != agent.id && $0.id != "lead" && !$0.model.hasPrefix("acp:") }
-        var consulting: [any Tool] = []
-        if !others.isEmpty, rules.canConsult, handOffsInARow < Self.handOffLimit {
-            consulting.append(HandOffTool(agents: others.map(\.id)) { [weak self] handle, note in
-                await MainActor.run { self?.pendingHandOff = (handle, note) }
-            })
-        }
-        if !others.isEmpty, rules.canConsult {
-            consulting.append(AskAgentTool(agents: others.map { ($0.id, policy($0).summary) }) { [weak self] handle, question in
-                guard let self else { throw CancellationError() }
-                return try await self.consult(handle, question)
-            })
-        }
+        let consulting = consultingTools(rules)
         let backend = provider.backend(apiKey: apiKey)
         let memory = memory(for: agent)
         if let notes = memory?.prompt() { profile.systemPrompt += "\n\n" + notes }
@@ -394,14 +380,37 @@ final class AgentSession {
             }
             isRunning = false
             onTurnFinished(turns[index])
-            if let handOff = pendingHandOff, finished, let next = consultants().first(where: { $0.id == handOff.agent }) {
-                pendingHandOff = nil
-                handOffsInARow += 1
-                let note = handOff.note.isEmpty ? String(localized: "Take over from here.") : handOff.note
-                if let onHandOff { onHandOff(next, note) } else { agent = next; ask(note, byAgent: true) }
-            }
-            pendingHandOff = nil
+            passOn(finished: finished)
         }
+    }
+
+    /// `hand_off` and `ask_agent` for whichever engine answers — AI Studio's own runtime or an agent's program over the
+    /// tool bridge. `@lead` runs goals with task tools, so it isn't one to ask; nor are ACP agents, which keep to their
+    /// own sessions. Command-line agents answer a question too, reading the project.
+    private func consultingTools(_ rules: AgentPolicy) -> [any AgentKit.Tool] {
+        let others = consultants().filter { $0.id != agent.id && $0.id != "lead" && !$0.model.hasPrefix("acp:") }
+        guard !others.isEmpty, rules.canConsult else { return [] }
+        var tools: [any AgentKit.Tool] = []
+        if handOffsInARow < Self.handOffLimit {
+            tools.append(HandOffTool(agents: others.map(\.id)) { [weak self] handle, note in
+                await MainActor.run { self?.pendingHandOff = (handle, note) }
+            })
+        }
+        tools.append(AskAgentTool(agents: others.map { ($0.id, policy($0).summary) }) { [weak self] handle, question in
+            guard let self else { throw CancellationError() }
+            return try await self.consult(handle, question)
+        })
+        return tools
+    }
+
+    /// Once a turn has ended, passes the conversation to the agent it was handed to — if it ended well.
+    private func passOn(finished: Bool) {
+        defer { pendingHandOff = nil }
+        guard let handOff = pendingHandOff, finished, let next = consultants().first(where: { $0.id == handOff.agent }) else { return }
+        pendingHandOff = nil
+        handOffsInARow += 1
+        let note = handOff.note.isEmpty ? String(localized: "Take over from here.") : handOff.note
+        if let onHandOff { onHandOff(next, note) } else { agent = next; ask(note, byAgent: true) }
     }
 
     /// Forgets the conversation as the model sees it, so the next question starts over from the briefing —
@@ -782,6 +791,7 @@ final class AgentSession {
                 var calls: [String: ToolCall] = [:]
                 externalTurnOpen = true
                 defer { externalTurnOpen = false }
+                pendingHandOff = nil
                 for await update in try await session.prompt(prompt) {
                     switch update {
                     case .message(let text):
@@ -818,12 +828,16 @@ final class AgentSession {
                     }
                 }
             } catch is CancellationError {
+                pendingHandOff = nil
             } catch {
                 turns[index].errorMessage = error.localizedDescription
+                pendingHandOff = nil
                 closeExternal()
             }
             isRunning = false
             onTurnFinished(turns[index])
+            // A program handed the task on through the bridge: the next agent takes it, as after AI Studio's own turn.
+            passOn(finished: !Task.isCancelled)
         }
     }
 
@@ -1098,10 +1112,11 @@ final class AgentSession {
         return StudioToolsServer(executable: executable, environment: ToolBridge.shared.environment(token: bridgeToken))
     }
 
-    /// What the program gets: the agent's extra tools — @lead's tasks, the project's MCP servers — and in Plan the way
-    /// to present its plan.
+    /// What the program gets: the agent's extra tools its rules allow — @lead's tasks, the task's diff, the project's MCP
+    /// servers — passing the task on and asking another agent, and in Plan the way to present its plan.
     private func bridgedTools() -> [any AgentKit.Tool] {
-        var tools = extraTools(agent)
+        let rules = policy(agent)
+        var tools = rules.allowed(extraTools(agent)) + consultingTools(rules)
         if mode == .plan {
             let handle = agent.id
             tools.append(PresentPlanTool { [weak self] plan in await self?.approveOwnPlan(plan, handle: handle) ?? false })

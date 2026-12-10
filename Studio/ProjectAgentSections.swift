@@ -40,7 +40,7 @@ struct AgentsSection: View {
         switch id {
         case "default": "answers questions and handles small jobs"
         case "dev": "writes code and runs the tests"
-        case "review": "reviews diffs and code"
+        case "review": "checks a change — its diff, the code and the design; only reads"
         case "architect": "works out designs and tangled bugs; only reads"
         case "devops": "CI, containers and Kubernetes clusters"
         default: ""
@@ -52,7 +52,7 @@ struct AgentsSection: View {
         case "default": "Answers questions and handles small jobs"
         case "lead": "Leads the project: plans first, turns a goal into tasks and hands them out"
         case "dev": "Writes code and runs the tests"
-        case "review": "Reviews diffs; cheap, no tools"
+        case "review": "Checks the change and the design; reads only"
         case "architect": "Works out designs and tangled bugs; only reads"
         case "devops": "CI, containers and Kubernetes clusters"
         default: ""

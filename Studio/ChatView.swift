@@ -757,7 +757,9 @@ private struct EngineCheckNote: View {
             }
             .buttonStyle(.plain)
             .help("Agents on this provider can’t answer until its key is added in Settings → Providers")
-        } else if let program = provider.subscription, session.runsOnThisMac, programs.installed[program] == false {
+        } else if let program = provider.subscription, program == .codex, session.runsOnThisMac, programs.installed[program] == false {
+            // On this Mac Claude's subscription works through Claude Code's ACP adapter, which AI Studio fetches itself;
+            // Codex needs its own program.
             Label("\(program.name) isn’t on this Mac", systemImage: "exclamationmark.triangle")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(StudioColor.failure)
