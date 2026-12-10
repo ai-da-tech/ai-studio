@@ -127,6 +127,29 @@ struct AgentsPage: View {
     var editProject: (Project) -> Void = { _ in }
     @State private var shown = Shown.all
     @State private var search = ""
+    /// The agent whose settings the panel on the right shows; the first built-in one until another is picked.
+    @State private var picked: AgentPick?
+
+    /// A built-in agent by its handle, or a member of a project's team.
+    enum AgentPick: Hashable {
+        case builtIn(String)
+        case member(project: Project.ID, member: UUID)
+    }
+
+    private var shownPick: AgentPick? {
+        if let picked {
+            switch picked {
+            case .builtIn(let id) where AgentProfile.builtIn.contains(where: { $0.id == id }): return picked
+            case .member(let project, let member) where projects.project(project)?.team.contains(where: { $0.id == member }) == true: return picked
+            default: break
+            }
+        }
+        #if DEBUG
+        // `-StudioAgent lead` opens with that built-in agent picked, for screenshots.
+        if let id = UserDefaults.standard.string(forKey: "StudioAgent"), AgentProfile.builtIn.contains(where: { $0.id == id }) { return .builtIn(id) }
+        #endif
+        return AgentProfile.builtIn.first.map { .builtIn($0.id) }
+    }
 
     enum Shown: Hashable, CaseIterable {
         case all, builtIn, teams, external
@@ -186,21 +209,41 @@ struct AgentsPage: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 24) {
-                        if shows(.builtIn) { builtInSection }
-                        if shows(.teams) { teamsSection }
-                        if shows(.external), search.isEmpty { ExternalAgentsSection() }
+                HStack(spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 24) {
+                            if shows(.builtIn) { builtInSection }
+                            if shows(.teams) { teamsSection }
+                            if shows(.external), search.isEmpty { ExternalAgentsSection() }
+                        }
+                        .frame(maxWidth: 760)
+                        .frame(maxWidth: .infinity)
+                        .padding(20)
                     }
-                    .frame(maxWidth: 980)
-                    .frame(maxWidth: .infinity)
-                    .padding(20)
+                    // The chosen agent's settings, beside the list as every page's panel is.
+                    if shown != .external, let pick = shownPick {
+                        Rectangle().fill(StudioColor.hairline).frame(width: 1)
+                        inspector(pick)
+                            .frame(width: 320)
+                    }
                 }
             }
         }
     }
 
-    private var grid: [GridItem] { [GridItem(.adaptive(minimum: 320), spacing: 12, alignment: .top)] }
+    @ViewBuilder private func inspector(_ pick: AgentPick) -> some View {
+        switch pick {
+        case .builtIn(let id):
+            if let agent = AgentProfile.builtIn.first(where: { $0.id == id }) {
+                BuiltInAgentInspector(agent: agent, projects: projects, workspaces: workspaces).id(id)
+            }
+        case .member(let projectID, let memberID):
+            if let project = projects.project(projectID), let member = project.team.first(where: { $0.id == memberID }) {
+                TeamMemberInspector(member: member, project: project, workspace: workspaces.workspace(for: project)) { editProject(project) }
+                    .id(memberID)
+            }
+        }
+    }
 
     @ViewBuilder private var builtInSection: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -212,9 +255,11 @@ struct AgentsPage: View {
             if builtIn.isEmpty {
                 note("No built-in agent matches.")
             }
-            LazyVGrid(columns: grid, alignment: .leading, spacing: 12) {
-                ForEach(builtIn) { agent in
-                    AgentCard(agent: agent, projects: projects, workspaces: workspaces)
+            if !builtIn.isEmpty {
+                AgentList {
+                    ForEach(builtIn) { agent in
+                        BuiltInAgentRow(agent: agent, isPicked: shownPick == .builtIn(agent.id)) { picked = .builtIn(agent.id) }
+                    }
                 }
             }
         }
@@ -235,9 +280,10 @@ struct AgentsPage: View {
                         .controlSize(.small)
                 }
                 .padding(.top, 4)
-                LazyVGrid(columns: grid, alignment: .leading, spacing: 12) {
+                AgentList {
                     ForEach(team.members) { member in
-                        TeamMemberCard(member: member, workspace: workspaces.workspace(for: team.project))
+                        let pick = AgentPick.member(project: team.project.id, member: member.id)
+                        TeamMemberRow(member: member, isPicked: shownPick == pick) { picked = pick }
                     }
                 }
             }
@@ -345,46 +391,229 @@ private struct AgentsHeading: View {
     }
 }
 
-/// An agent's card: its avatar, handle and what it does, a badge, then its settings in rows.
-struct AgentCardShell<Badge: View, Rows: View>: View {
-    let handle: String
-    let summary: Text
-    @ViewBuilder var badge: Badge
+/// Agents as one grouped list: a row each, hairlines between them.
+struct AgentList<Rows: View>: View {
     @ViewBuilder var rows: Rows
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                AgentAvatar(agentID: handle, size: 32)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text(verbatim: "@\(handle)")
-                            .font(.headline)
-                            .foregroundStyle(AgentLook.color(handle))
-                        badge
-                    }
-                    summary
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+        VStack(spacing: 0) {
+            Group(subviews: rows) { subviews in
+                ForEach(Array(subviews.enumerated()), id: \.offset) { index, row in
+                    if index > 0 { Rectangle().fill(StudioColor.hairline).frame(height: 1).padding(.leading, 52) }
+                    row
                 }
             }
-            Divider()
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
-                rows
-            }
-            .font(.callout)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(StudioColor.pane, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(StudioColor.hairline))
     }
 }
 
-/// A member of a project's team on the Agents page: changed here as in Edit Project → Agents, saved with the project.
-struct TeamMemberCard: View {
+/// An agent in the list: its avatar, handle and what it does, then what it runs on and the mode it starts in. The
+/// picked one is lit; its settings are in the panel on the right.
+struct AgentRow<Badge: View>: View {
+    let handle: String
+    let summary: Text
+    let engine: String
+    let mode: AgentMode
+    let isPicked: Bool
+    let pick: () -> Void
+    @ViewBuilder var badge: Badge
+
+    var body: some View {
+        Button(action: pick) {
+            HStack(spacing: 10) {
+                AgentAvatar(agentID: handle, size: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(verbatim: "@\(handle)").font(.body.weight(.semibold))
+                        badge
+                    }
+                    summary.font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .layoutPriority(1)
+                Spacer(minLength: 12)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(verbatim: engine).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Label { Text(mode.title) } icon: { Image(systemName: mode.symbol) }
+                        .font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                }
+                .frame(maxWidth: 320, alignment: .trailing)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(isPicked ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(Text(verbatim: engine))
+        .accessibilityAddTraits(isPicked ? .isSelected : [])
+    }
+}
+
+/// What an agent runs on, in a few words: its own provider, model and effort, or the ones it takes over.
+enum AgentEngineText {
+    static func summary(provider: String, model: String, effort: String, inherited: String? = nil) -> String {
+        if let kind = ProviderKind(rawValue: provider) { return words(kind, model: model, effort: effort) }
+        if let inherited { return inherited }
+        return words(ProviderSettings.provider, model: "", effort: effort)
+    }
+
+    /// The provider, its model unless it is the provider's own default, and the effort where it takes one; Apple's
+    /// model on this Mac is the only one there and takes none.
+    private static func words(_ kind: ProviderKind, model: String, effort: String) -> String {
+        guard kind != .onDevice else { return kind.title }
+        let model = model.isEmpty ? ProviderSettings.model(for: kind) : model
+        let effort = kind.efforts.isEmpty ? "" : effort.isEmpty ? ProviderSettings.effort(for: kind) ?? "" : effort
+        return [kind.title, model == "default" ? "" : model, effort].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// "As @dev: Claude · opus" where the built-in agent of the member's handle has an engine of its own.
+    static func inherited(_ handle: String) -> String? {
+        let own = ProviderSettings.agentEngine(handle)
+        guard let provider = ProviderKind(rawValue: own.provider) else { return nil }
+        return String(localized: "As @\(handle): \(provider.title) · \(own.model.isEmpty ? ProviderSettings.model(for: provider) : own.model)")
+    }
+}
+
+/// A built-in agent's row, following its engine and mode as they change.
+private struct BuiltInAgentRow: View {
+    let agent: AgentProfile
+    let isPicked: Bool
+    let pick: () -> Void
+    @AppStorage private var providerID: String
+    @AppStorage private var model: String
+    @AppStorage private var effort: String
+    @AppStorage(ProviderSettings.providerKey) private var commonProviderID = ProviderKind.openAI.rawValue
+
+    init(agent: AgentProfile, isPicked: Bool, pick: @escaping () -> Void) {
+        self.agent = agent
+        self.isPicked = isPicked
+        self.pick = pick
+        _providerID = AppStorage(wrappedValue: "", ProviderSettings.agentProviderKey(agent.id))
+        _model = AppStorage(wrappedValue: "", ProviderSettings.agentModelKey(agent.id))
+        _effort = AppStorage(wrappedValue: "", ProviderSettings.agentEffortKey(agent.id))
+    }
+
+    var body: some View {
+        AgentRow(handle: agent.id, summary: Text(AgentsSection.summary(agent.id)),
+                 engine: AgentEngineText.summary(provider: providerID, model: model, effort: effort),
+                 mode: AgentModes.shared.mode(for: agent.id), isPicked: isPicked, pick: pick) { EmptyView() }
+            .id(commonProviderID)
+    }
+}
+
+/// A project team's member in the list.
+private struct TeamMemberRow: View {
     let member: ProjectAgent
+    let isPicked: Bool
+    let pick: () -> Void
+
+    var body: some View {
+        AgentRow(handle: member.handle,
+                 summary: member.isCoordinator ? Text("Leads the project: plans first, calls the others and hands out parts of big tasks") : Text(verbatim: member.whenToCall),
+                 engine: AgentEngineText.summary(provider: member.provider, model: member.model, effort: member.effort ?? "",
+                                                 inherited: AgentEngineText.inherited(member.handle)),
+                 mode: member.mode.flatMap(AgentMode.init(rawValue:)) ?? AgentModes.shared.mode(for: member.handle),
+                 isPicked: isPicked, pick: pick) {
+            if member.isCoordinator {
+                Label("Lead", systemImage: "star.fill").labelStyle(.iconOnly).font(.caption).foregroundStyle(StudioColor.accent)
+                    .help("The project's lead")
+            }
+        }
+    }
+}
+
+/// The head of the settings panel: who the agent is.
+private struct InspectorHead: View {
+    let handle: String
+    let summary: Text
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            AgentAvatar(agentID: handle, size: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: "@\(handle)").font(.headline)
+                summary.font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+    }
+}
+
+/// A built-in agent's settings: what it runs on, the mode it starts in, its tools and limits.
+private struct BuiltInAgentInspector: View {
+    let agent: AgentProfile
+    let projects: ProjectList
+    let workspaces: TaskWorkspaces
+    @AppStorage private var providerID: String
+    @AppStorage private var model: String
+    @AppStorage private var effort: String
+    @AppStorage(ProviderSettings.providerKey) private var commonProviderID = ProviderKind.openAI.rawValue
+
+    init(agent: AgentProfile, projects: ProjectList, workspaces: TaskWorkspaces) {
+        self.agent = agent
+        self.projects = projects
+        self.workspaces = workspaces
+        _providerID = AppStorage(wrappedValue: "", ProviderSettings.agentProviderKey(agent.id))
+        _model = AppStorage(wrappedValue: "", ProviderSettings.agentModelKey(agent.id))
+        _effort = AppStorage(wrappedValue: "", ProviderSettings.agentEffortKey(agent.id))
+    }
+
+    /// Projects that run the agent on an engine of their own, over the one set here.
+    private var overrides: [(project: Project, engine: AgentEngine)] {
+        projects.projects.compactMap { project in project.engines[agent.id].map { (project, $0) } }
+    }
+
+    private var tools: Text {
+        if let names = agent.toolNames { return Text(verbatim: names.isEmpty ? "—" : names.joined(separator: ", ")) }
+        switch agent.id {
+        case "architect": return Text("Every reading tool, MCP servers’ included; nothing that changes")
+        case "devops": return Text("All tools, the project’s MCP servers (such as Kubernetes) included")
+        default: return Text("All built-in tools")
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            InspectorHead(handle: agent.id, summary: Text(AgentsSection.summary(agent.id)))
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            Form {
+                Section("Runs on") {
+                    EngineRows(provider: $providerID, model: $model, effort: $effort)
+                        .id(commonProviderID)
+                    ForEach(overrides, id: \.project.id) { item in
+                        LabeledContent {
+                            HStack(spacing: 6) {
+                                Text(verbatim: AgentCard.describe(item.engine)).lineLimit(1).foregroundStyle(.secondary)
+                                Button("Reset") { workspaces.workspace(for: item.project).setEngine(nil, for: agent.id) }
+                                    .buttonStyle(.link)
+                                    .help("The project runs @\(agent.id) on the model set here again")
+                            }
+                        } label: {
+                            Label(item.project.name, systemImage: "folder")
+                        }
+                    }
+                }
+                Section("Works") {
+                    AgentModePicker(agentID: agent.id, labeled: true)
+                    LabeledContent("Tools") { tools.foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
+                    LabeledContent("Steps") { Text(verbatim: "\(agent.maxSteps)").monospacedDigit().foregroundStyle(.secondary) }
+                    LabeledContent("Tokens per answer") { Text(verbatim: agent.maxTokens.formatted()).monospacedDigit().foregroundStyle(.secondary) }
+                }
+            }
+            .formStyle(.grouped)
+        }
+    }
+}
+
+/// A team member's settings, changed here as in Edit Project → Agents, saved with the project.
+private struct TeamMemberInspector: View {
+    let member: ProjectAgent
+    let project: Project
     let workspace: TaskWorkspace
+    let editTeam: () -> Void
 
     private func bind<Value>(_ path: WritableKeyPath<ProjectAgent, Value>) -> Binding<Value> {
         Binding(get: { member[keyPath: path] }, set: { value in
@@ -395,54 +624,37 @@ struct TeamMemberCard: View {
     }
 
     var body: some View {
-        AgentCardShell(handle: member.handle,
-                       summary: member.isCoordinator ? Text("Leads the project: plans first, calls the others and hands out parts of big tasks") : Text(verbatim: member.whenToCall)) {
-            if member.isCoordinator {
-                Label("Lead", systemImage: "star.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(StudioColor.accent)
-            }
-        } rows: {
-            GridRow(alignment: .firstTextBaseline) {
-                Text("Model").foregroundStyle(.secondary)
-                EnginePicker(provider: bind(\.provider), model: bind(\.model),
-                             effort: Binding(get: { member.effort ?? "" }, set: { bind(\.effort).wrappedValue = $0.isEmpty ? nil : $0 }),
-                             inherited: Self.inherited(member.handle))
-            }
-            GridRow(alignment: .firstTextBaseline) {
-                Text("Mode").foregroundStyle(.secondary)
-                MemberModePicker(handle: member.handle, mode: bind(\.mode)).labelsHidden().fixedSize()
-            }
-            GridRow(alignment: .firstTextBaseline) {
-                Text("Tools").foregroundStyle(.secondary)
-                Picker("Tools", selection: bind(\.tools)) {
-                    ForEach(ProjectAgent.Tools.allCases, id: \.self) { Text($0.title).tag($0) }
+        VStack(spacing: 0) {
+            InspectorHead(handle: member.handle,
+                          summary: member.isCoordinator ? Text("Leads the project: plans first, calls the others and hands out parts of big tasks") : Text(verbatim: member.whenToCall))
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            Form {
+                Section("Runs on") {
+                    EngineRows(provider: bind(\.provider), model: bind(\.model),
+                               effort: Binding(get: { member.effort ?? "" }, set: { bind(\.effort).wrappedValue = $0.isEmpty ? nil : $0 }),
+                               inherited: AgentEngineText.inherited(member.handle))
                 }
-                .labelsHidden()
-                .fixedSize()
-            }
-            GridRow(alignment: .firstTextBaseline) {
-                Text("Price").foregroundStyle(.secondary)
-                Picker("Price", selection: bind(\.tier)) {
-                    ForEach(ProjectAgent.Tier.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                Section("Works") {
+                    MemberModePicker(handle: member.handle, mode: bind(\.mode))
+                    Picker("Tools", selection: bind(\.tools)) {
+                        ForEach(ProjectAgent.Tools.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    Picker("Price", selection: bind(\.tier)) {
+                        ForEach(ProjectAgent.Tier.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                    }
+                    LabeledContent("Steps") { Text(verbatim: "\(member.maxSteps)").monospacedDigit().foregroundStyle(.secondary) }
+                    if member.tier == .paid {
+                        LabeledContent("Calls a day") { Text(verbatim: "\(member.dailyLimit)").monospacedDigit().foregroundStyle(.secondary) }
+                    }
                 }
-                .labelsHidden()
-                .fixedSize()
+                Section {
+                    Button("Edit Team…", action: editTeam)
+                } footer: {
+                    Text("A member of \(project.name)'s team.").font(.caption).foregroundStyle(.secondary)
+                }
             }
-            GridRow {
-                Text("Limits").foregroundStyle(.secondary)
-                Text(member.tier == .paid ? "Steps: \(member.maxSteps) · At most \(member.dailyLimit) calls a day" : "Steps: \(member.maxSteps)")
-            }
+            .formStyle(.grouped)
         }
-    }
-}
-
-extension TeamMemberCard {
-    /// "As @dev: Claude · opus" where the built-in agent of the member's handle has an engine of its own.
-    static func inherited(_ handle: String) -> String? {
-        let own = ProviderSettings.agentEngine(handle)
-        guard let provider = ProviderKind(rawValue: own.provider) else { return nil }
-        return String(localized: "As @\(handle): \(provider.title) · \(own.model.isEmpty ? ProviderSettings.model(for: provider) : own.model)")
     }
 }
 
@@ -463,68 +675,7 @@ struct MemberModePicker: View {
     }
 }
 
-private struct AgentCard: View {
-    let agent: AgentProfile
-    let projects: ProjectList
-    let workspaces: TaskWorkspaces
-
-    /// Projects that run the agent on an engine of their own, over the one set here.
-    private var overrides: [(project: Project, engine: AgentEngine)] {
-        projects.projects.compactMap { project in project.engines[agent.id].map { (project, $0) } }
-    }
-
-    var body: some View {
-        AgentCardShell(handle: agent.id, summary: Text(AgentsSection.summary(agent.id))) {
-            EmptyView()
-        } rows: {
-                GridRow(alignment: .firstTextBaseline) {
-                    Text("Model").foregroundStyle(.secondary)
-                    AgentModelPicker(agentID: agent.id)
-                }
-                if !overrides.isEmpty {
-                    GridRow(alignment: .firstTextBaseline) {
-                        Text("In projects").foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(overrides, id: \.project.id) { item in
-                                HStack(spacing: 6) {
-                                    Image(systemName: "folder.fill").foregroundStyle(StudioColor.accent).font(.caption)
-                                    Text(verbatim: "\(item.project.name): " + Self.describe(item.engine))
-                                        .lineLimit(1)
-                                    Button("Reset") { workspaces.workspace(for: item.project).setEngine(nil, for: agent.id) }
-                                        .buttonStyle(.link)
-                                        .font(.caption)
-                                        .help("The project runs @\(agent.id) on the model set here again")
-                                }
-                            }
-                        }
-                    }
-                }
-                GridRow(alignment: .firstTextBaseline) {
-                    Text("Mode").foregroundStyle(.secondary)
-                    AgentModePicker(agentID: agent.id)
-                }
-                GridRow {
-                    Text("Tools").foregroundStyle(.secondary)
-                    if let names = agent.toolNames {
-                        Text(verbatim: names.isEmpty ? "—" : names.joined(separator: ", "))
-                            .lineLimit(3)
-                    } else if agent.id == "architect" {
-                        Text("Every reading tool, MCP servers’ included; nothing that changes")
-                    } else if agent.id == "devops" {
-                        Text("All tools, the project’s MCP servers (such as Kubernetes) included")
-                    } else {
-                        Text("All built-in tools")
-                    }
-                }
-                GridRow {
-                    Text("Limits").foregroundStyle(.secondary)
-                    Text("Steps: \(agent.maxSteps) · Tokens per answer: \(agent.maxTokens)")
-                }
-        }
-    }
-}
-
-extension AgentCard {
+enum AgentCard {
     /// An engine in a few words: its provider and model, its effort.
     static func describe(_ engine: AgentEngine) -> String {
         let provider = ProviderKind(rawValue: engine.provider)?.title
@@ -536,6 +687,8 @@ extension AgentCard {
 /// The mode a role's conversations start in, as in Claude Code; ⇧Tab under the message field changes it for one.
 struct AgentModePicker: View {
     let agentID: String
+    /// With its label, as a form's row.
+    var labeled = false
     private var modes: AgentModes { .shared }
 
     var body: some View {
@@ -544,36 +697,14 @@ struct AgentModePicker: View {
                 Label { Text(mode.title) } icon: { Image(systemName: mode.symbol) }.tag(mode)
             }
         }
-        .labelsHidden()
-        .fixedSize()
+        .labelsHidden(!labeled)
+        .fixedSize(horizontal: !labeled, vertical: false)
         .help(Text(modes.mode(for: agentID).summary))
     }
 }
 
-/// An agent's provider and model, here on its card: the common ones from Settings → Providers, or its own.
-struct AgentModelPicker: View {
-    let agentID: String
-    @AppStorage private var providerID: String
-    @AppStorage private var model: String
-    @AppStorage private var effort: String
-    // Follows the common choice while the agent has none of its own.
-    @AppStorage(ProviderSettings.providerKey) private var commonProviderID = ProviderKind.openAI.rawValue
-
-    init(agentID: String) {
-        self.agentID = agentID
-        _providerID = AppStorage(wrappedValue: "", ProviderSettings.agentProviderKey(agentID))
-        _model = AppStorage(wrappedValue: "", ProviderSettings.agentModelKey(agentID))
-        _effort = AppStorage(wrappedValue: "", ProviderSettings.agentEffortKey(agentID))
-    }
-
-    var body: some View {
-        EnginePicker(provider: $providerID, model: $model, effort: $effort)
-            .id(commonProviderID)
-    }
-}
-
-/// A provider, its model and effort, as on an agent's card: Settings' where nothing is chosen.
-struct EnginePicker: View {
+/// What an agent runs on as a form's rows: the provider, then its model and effort, each "As in Settings" until chosen.
+struct EngineRows: View {
     @Binding var provider: String
     @Binding var model: String
     @Binding var effort: String
@@ -583,30 +714,23 @@ struct EnginePicker: View {
     private var kind: ProviderKind? { ProviderKind(rawValue: provider) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Picker("Provider", selection: $provider) {
-                if let inherited {
-                    Text(verbatim: inherited).tag("")
-                } else {
-                    Text("As in Settings: \(ProviderSettings.provider.title) · \(ProviderSettings.model(for: ProviderSettings.provider))").tag("")
-                }
-                Divider()
-                ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
+        Picker("Provider", selection: $provider) {
+            if let inherited {
+                Text(verbatim: inherited).tag("")
+            } else {
+                Text("As in Settings: \(ProviderSettings.provider.title)").tag("")
             }
-            .labelsHidden()
-            .fixedSize()
-            // With a provider of its own, the model it asks there comes next, laid out as the effort under it.
-            if let provider = kind, provider != .onDevice {
-                ModelField(provider: provider, model: $model)
-            }
-            EffortPicker(provider: kind ?? ProviderSettings.provider, effort: $effort)
-            if let provider = kind {
-                if provider.needsKey, provider.keychain.isSavedForView == false {
-                    Text("Add an API key for \(provider.title) in Settings → Providers.")
-                        .font(.caption)
-                        .foregroundStyle(StudioColor.waiting)
-                }
-            }
+            Divider()
+            ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
+        }
+        if let kind, kind != .onDevice {
+            ModelField(provider: kind, model: $model, labeled: true)
+        }
+        EffortPicker(provider: kind ?? ProviderSettings.provider, effort: $effort, labeled: true)
+        if let kind, kind.needsKey, kind.keychain.isSavedForView == false {
+            Text("Add an API key for \(kind.title) in Settings → Providers.")
+                .font(.caption)
+                .foregroundStyle(StudioColor.waiting)
         }
     }
 }
@@ -631,6 +755,8 @@ struct ModelField: View {
     }
 
     private var settingsChoice: String { settingsModel.isEmpty ? provider.defaultModel : settingsModel }
+    /// The menu's item that turns the picker into a field.
+    private static let typeOwn = "\u{1}type"
 
     var body: some View {
         if labeled {
@@ -654,21 +780,22 @@ struct ModelField: View {
                     .labelsHidden()
                     .frame(maxWidth: 240)
             } else {
-                Picker("Model", selection: $model) {
+                // A model not on the list is typed: its menu's last item, not a button beside it.
+                Picker("Model", selection: Binding(get: { model }, set: { if $0 == Self.typeOwn { typing = true } else { model = $0 } })) {
                     Text("As in Settings: \(settingsChoice)").tag("")
                     Divider()
                     ForEach(list) { choice in Text(verbatim: choice.name ?? choice.id).tag(choice.id) }
                     if !model.isEmpty, !list.contains(where: { $0.id == model }) { Text(verbatim: model).tag(model) }
+                    Divider()
+                    Text("Other Model ID…").tag(Self.typeOwn)
                 }
                 .labelsHidden()
                 .fixedSize()
             }
-            if !list.isEmpty {
-                Button(typing ? "Choose from the List" : "Type a Model ID", systemImage: typing ? "list.bullet" : "character.cursor.ibeam") {
-                    typing.toggle()
-                }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
+            if typing, !list.isEmpty {
+                Button("Choose from the List", systemImage: "list.bullet") { typing = false }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
             }
         }
         .help("The model it asks at this provider; As in Settings takes the provider's model from Settings → Providers")

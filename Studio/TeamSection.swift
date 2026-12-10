@@ -151,7 +151,7 @@ private struct TeamAgentSection: View {
         Section {
             TextField("Handle", text: Binding(get: { agent.handle }, set: { agent.handle = ProjectAgent.handle(from: $0) }), prompt: Text(verbatim: "planner"))
             Picker("Provider", selection: $agent.provider) {
-                if let inherited = TeamMemberCard.inherited(agent.handle) {
+                if let inherited = AgentEngineText.inherited(agent.handle) {
                     Text(verbatim: inherited).tag("")
                 } else {
                     Text("As in Settings: \(ProviderSettings.provider.title)").tag("")

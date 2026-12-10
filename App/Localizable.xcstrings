@@ -2421,16 +2421,6 @@
         }
       }
     },
-    "Steps: %lld · Tokens per answer: %lld": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Шагов: %1$lld · Токенов на ответ: %2$lld"
-          }
-        }
-      }
-    },
     "Built-in": {
       "localizations": {
         "ru": {
@@ -5185,16 +5175,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Цвета редактора следуют за ней: JetBrains Light или Dark."
-          }
-        }
-      }
-    },
-    "As in Settings: %@ · %@": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Как в Настройках: %1$@ · %2$@"
           }
         }
       }
@@ -39032,16 +39012,6 @@
         }
       }
     },
-    "Type a Model ID": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ввести ID модели"
-          }
-        }
-      }
-    },
     "The model it asks at this provider; As in Settings takes the provider's model from Settings → Providers": {
       "localizations": {
         "ru": {
@@ -40702,16 +40672,6 @@
         }
       }
     },
-    "In projects": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "В проектах"
-          }
-        }
-      }
-    },
     "The project runs @%@ on the model set here again": {
       "localizations": {
         "ru": {
@@ -41462,6 +41422,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@: доступно · ёмкость"
+          }
+        }
+      }
+    },
+    "Runs on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает на"
+          }
+        }
+      }
+    },
+    "Works": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как работает"
+          }
+        }
+      }
+    },
+    "Steps": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шагов"
+          }
+        }
+      }
+    },
+    "Tokens per answer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токенов на ответ"
+          }
+        }
+      }
+    },
+    "Calls a day": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вызовов в день"
+          }
+        }
+      }
+    },
+    "The project's lead": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ведущий проекта"
+          }
+        }
+      }
+    },
+    "A member of %@'s team.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Участник команды проекта %@."
+          }
+        }
+      }
+    },
+    "Other Model ID…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другой ID модели…"
           }
         }
       }
