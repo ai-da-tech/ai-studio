@@ -111,3 +111,24 @@ private func preset(_ id: String) throws -> MCPPreset {
     let gitlab = MCPServerConfig(name: "gl", transport: .stdio(command: "npx", args: ["-y", "mcp-remote", "https://gitlab.example.com/api/v4/mcp"], env: [:]))
     #expect(gitlab.builtinReplacement?.transport == .http(url: "https://gitlab.example.com/api/v4/mcp", headers: [:]))
 }
+
+@Test func atlassianCloudConfluenceFollowsJira() {
+    let jiraOnly = MCPServerConfig(name: "atlassian", transport: .stdio(command: "atlassian-mcp", args: ["stdio"], env: [
+        "JIRA_URL": "https://team.atlassian.net/", "JIRA_USERNAME": "me@example.com", "JIRA_API_TOKEN": "t0k",
+        "CONFLUENCE_URL": " ",
+    ]))
+    guard case .stdio(_, _, let env) = MCPCatalog.completingAtlassian(jiraOnly).transport else { Issue.record("not stdio"); return }
+    #expect(env["CONFLUENCE_URL"] == "https://team.atlassian.net/wiki")
+    #expect(env["CONFLUENCE_USERNAME"] == "me@example.com")
+    #expect(env["CONFLUENCE_API_TOKEN"] == "t0k")
+
+    // Confluence given, a Jira not on Atlassian Cloud, or no Jira token: left as it is.
+    let both = MCPServerConfig(name: "a", transport: .stdio(command: "atlassian-mcp", args: ["stdio"], env: [
+        "JIRA_URL": "https://team.atlassian.net", "JIRA_API_TOKEN": "t0k", "CONFLUENCE_URL": "https://other.atlassian.net/wiki", "CONFLUENCE_API_TOKEN": "c",
+    ]))
+    #expect(MCPCatalog.completingAtlassian(both) == both)
+    let server = MCPServerConfig(name: "a", transport: .stdio(command: "atlassian-mcp", args: ["stdio"], env: ["JIRA_URL": "https://jira.example.com", "JIRA_API_TOKEN": "t0k"]))
+    #expect(MCPCatalog.completingAtlassian(server) == server)
+    let noToken = MCPServerConfig(name: "a", transport: .stdio(command: "atlassian-mcp", args: ["stdio"], env: ["JIRA_URL": "https://team.atlassian.net"]))
+    #expect(MCPCatalog.completingAtlassian(noToken) == noToken)
+}

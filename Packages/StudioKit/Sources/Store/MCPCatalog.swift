@@ -73,6 +73,30 @@ public enum MCPCatalog {
         names.reduce(into: [:]) { env, name in if let value = values[name] { env[name] = value } }
     }
 
+    /// The server as it starts, with Confluence filled in from Jira when only Jira was given on Atlassian Cloud:
+    /// there Confluence is the same site under `/wiki` and takes the same account and API token, and
+    /// atlassian-mcp would otherwise answer every Confluence call with "Confluence is not configured".
+    public static func completingAtlassian(_ server: MCPServerConfig) -> MCPServerConfig {
+        guard case .stdio(let command, let args, var env) = server.transport else { return server }
+        func value(_ name: String) -> String? {
+            env[name].map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        guard value("CONFLUENCE_URL") == nil, value("CONFLUENCE_API_TOKEN") == nil,
+              let jira = value("JIRA_URL"), let token = value("JIRA_API_TOKEN"),
+              var site = URLComponents(string: jira), let host = site.host?.lowercased(), host.hasSuffix(".atlassian.net")
+        else { return server }
+        site.path = "/wiki"
+        site.query = nil
+        site.fragment = nil
+        guard let wiki = site.string else { return server }
+        env["CONFLUENCE_URL"] = wiki
+        env["CONFLUENCE_API_TOKEN"] = token
+        if value("CONFLUENCE_USERNAME") == nil, let user = value("JIRA_USERNAME") { env["CONFLUENCE_USERNAME"] = user }
+        var server = server
+        server.transport = .stdio(command: command, args: args, env: env)
+        return server
+    }
+
     static let xcode = MCPPreset(
         id: "xcode", name: "Xcode",
         summary: "The open Xcode's own tools through Apple's bridge: build and test its project, read the build log and issues, render SwiftUI previews, search Apple's documentation. Xcode must be open with the project; the first time, Xcode asks you to let AI Studio in.",
@@ -132,7 +156,7 @@ public enum MCPCatalog {
     }
 
     static let atlassian = MCPPreset(
-        id: "atlassian", name: "Atlassian", summary: "Jira and Confluence Cloud with atlassian-mcp: 43 read-only tools, plus Jira comments and status changes when allowed. Fill in one product or both.",
+        id: "atlassian", name: "Atlassian", summary: "Jira and Confluence Cloud with atlassian-mcp: 43 read-only tools, plus Jira comments and status changes when allowed. Fill in one product or both; on Atlassian Cloud, Confluence left empty uses Jira’s site and token.",
         category: .work, needs: "atlassian-mcp", docs: URL(string: "https://github.com/rtmo0/mcp-atlassian")!,
         fields: [
             .init("command", "atlassian-mcp binary", placeholder: "~/.cargo/bin/atlassian-mcp", default: "atlassian-mcp", required: true),

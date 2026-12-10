@@ -58,7 +58,7 @@ final class ProjectMCP {
 
     nonisolated private static func resolve(_ servers: [MCPServerConfig], from vault: any SecretVault) async -> [Result<MCPServerConfig, any Error>] {
         await Task.detached(priority: .userInitiated) {
-            servers.map { server in Result { try MCPSecrets.resolve(server, from: vault) } }
+            servers.map { server in Result { MCPCatalog.completingAtlassian(try MCPSecrets.resolve(server, from: vault)) } }
         }.value
     }
 
