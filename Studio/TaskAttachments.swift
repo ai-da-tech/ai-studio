@@ -36,8 +36,14 @@ enum TaskAttachments {
             defer { if scoped { source.stopAccessingSecurityScopedResource() } }
             let target = free(name: source.lastPathComponent, in: folder)
             guard (try? manager.copyItem(at: source, to: target)) != nil else { continue }
-            if isImage(target), let text = recognizedText(in: target), !text.isEmpty {
-                try? text.write(to: sidecar(of: target), atomically: true, encoding: .utf8)
+            // Reading a large screenshot's text takes seconds: away from the window, which would stop for them.
+            if isImage(target) {
+                let sidecar = sidecar(of: target)
+                Task.detached(priority: .utility) {
+                    if let text = recognizedText(in: target), !text.isEmpty {
+                        try? text.write(to: sidecar, atomically: true, encoding: .utf8)
+                    }
+                }
             }
         }
     }
@@ -106,7 +112,7 @@ enum TaskAttachments {
     }
 
     /// The text on an image, top to bottom, read with Vision on this Mac.
-    private static func recognizedText(in file: URL) -> String? {
+    nonisolated private static func recognizedText(in file: URL) -> String? {
         guard let image = NSImage(contentsOf: file)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate

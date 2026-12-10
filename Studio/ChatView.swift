@@ -1,4 +1,5 @@
 import AgentClients
+import ImageIO
 import AgentKit
 import Orchestration
 import Store
@@ -1195,18 +1196,49 @@ private struct AttachmentChip: View {
     }
 }
 
-/// A picture's thumbnail, or the file's icon.
+/// A picture's thumbnail, or the file's icon. The picture is shrunk once, off the main thread, and kept: a
+/// screenshot decoded whole on every redraw of a streaming answer stopped the window.
 struct FileThumbnail: View {
     let file: URL
     var side: CGFloat = 22
+    @State private var image: NSImage?
 
     var body: some View {
-        let image = MessageAttachments.isImage(file) ? NSImage(contentsOf: file) : nil
         Image(nsImage: image ?? NSWorkspace.shared.icon(forFile: file.path(percentEncoded: false)))
             .resizable()
             .aspectRatio(contentMode: image == nil ? .fit : .fill)
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .task(id: file) {
+                guard MessageAttachments.isImage(file) else { return }
+                let pixels = Int(side * 3)
+                if let cached = Thumbnails.cache.object(forKey: "\(pixels) \(file.path)" as NSString) {
+                    image = cached
+                    return
+                }
+                let file = file
+                let made = await Task.detached(priority: .userInitiated) { Thumbnails.make(file, pixels: pixels) }.value
+                if let made {
+                    Thumbnails.cache.setObject(made, forKey: "\(pixels) \(file.path)" as NSString)
+                    image = made
+                }
+            }
+    }
+}
+
+/// Small pictures of attached images, made with ImageIO without decoding the whole picture.
+enum Thumbnails {
+    nonisolated(unsafe) static let cache = NSCache<NSString, NSImage>()
+
+    nonisolated static func make(_ file: URL, pixels: Int) -> NSImage? {
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: pixels,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
 }
 
