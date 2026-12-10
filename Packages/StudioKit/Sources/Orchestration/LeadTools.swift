@@ -17,9 +17,10 @@ public struct LeadTools: Sendable {
     /// - Parameters:
     ///   - goal: The task `@lead` was given; the tasks it creates belong to it.
     ///   - agents: Handles `@lead` may give work to.
-    public init(goal: ProjectTask, agents: [String], store: TaskStore, dispatch: @escaping Dispatch) {
+    ///   - lead: The lead's own handle — `lead`, or a team's lead — which isn't one of them.
+    public init(goal: ProjectTask, agents: [String], lead: String = "lead", store: TaskStore, dispatch: @escaping Dispatch) {
         self.goal = goal
-        self.agents = agents.filter { $0 != "lead" }
+        self.agents = agents.filter { $0 != lead }
         self.store = store
         self.dispatch = dispatch
     }
@@ -119,7 +120,7 @@ private struct HandOff: Tool {
     let lead: LeadTools
     var spec: ToolSpec {
         ToolSpec(
-            name: "hand_off",
+            name: "hand_off_task",
             description: "Give a task of this goal, with everything done on it, to an agent (\(lead.agents.map { "@" + $0 }.joined(separator: ", "))) with a note on what to do next — such as to @review after @dev, or back to @dev with what to fix.",
             inputSchema: object([
                 ("task", "string", "The task's id from list_tasks."),

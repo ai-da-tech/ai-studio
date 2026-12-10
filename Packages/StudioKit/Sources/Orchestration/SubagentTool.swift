@@ -30,7 +30,7 @@ public struct SubagentTool: Tool {
     /// At most this many jobs in one call.
     public static let limit = 4
     /// Tools a subagent never gets: no subagents of its own, no talking to the team.
-    static let held: Set<String> = ["run_subagents", "ask_agent", "hand_off"]
+    static let held: Set<String> = ["run_subagents", "ask_agent", "hand_off", "hand_off_task", "create_task", "set_status", "present_plan"]
 
     let setup: Setup
     /// A subagent's steps, for the parent's transcript: each tool call named after its job.

@@ -11,11 +11,11 @@ struct TeamSection: View {
     var body: some View {
         Section {
             if draft.team.isEmpty {
-                Text("The project works with the built-in agents above. A team gives it a coordinator that holds every task’s conversation and calls the others — each on its own model — when their work comes up.")
+                Text("The project works with the built-in agents above. A team gives it a lead that holds every task’s conversation, plans first, and calls the others — each on its own model — when their work comes up.")
                     .foregroundStyle(.secondary)
                 templates(title: "Use a Team")
             } else {
-                Text("The coordinator calls teammates by what “When to call” says; paid ones only when stuck, and you approve each paid call.")
+                Text("The lead calls teammates by what “When to call” says; paid ones only when stuck, and you approve each paid call.")
                     .foregroundStyle(.secondary)
                 HStack(spacing: 12) {
                     Button {
@@ -79,7 +79,7 @@ struct TeamSection: View {
     /// Why the team can't be saved as it is.
     static func problem(_ team: [ProjectAgent]) -> LocalizedStringKey? {
         guard !team.isEmpty else { return nil }
-        if team.filter(\.isCoordinator).count != 1 { return "Pick exactly one coordinator." }
+        if team.filter(\.isCoordinator).count != 1 { return "Pick exactly one lead." }
         let handles = team.map(\.handle)
         if handles.contains(where: \.isEmpty) { return "Every agent needs a handle." }
         if Set(handles).count != handles.count { return "Two agents have the same handle." }
@@ -91,14 +91,14 @@ extension TeamTemplate {
     var title: LocalizedStringKey {
         switch self {
         case .single: "One Agent"
-        case .trio: "Coordinator, Planner, Reviewer"
+        case .trio: "Lead, Planner, Reviewer"
         case .ladder: "Ladder of Subagents"
         }
     }
 
     var summary: LocalizedStringKey {
         switch self {
-        case .single: "A coordinator that does everything itself"
+        case .single: "A lead that does everything itself"
         case .trio: "A plan at the start of hard tasks, a review after changes"
         case .ladder: "Planner, architect, a paid specialist for dead ends, free workers for routine"
         }
@@ -164,7 +164,7 @@ private struct TeamAgentSection: View {
                          effort: Binding(get: { agent.effort ?? "" }, set: { agent.effort = $0.isEmpty ? nil : $0 }), labeled: true)
             MemberModePicker(handle: agent.handle, mode: $agent.mode)
             if !agent.isCoordinator {
-                TextField("When to call", text: $agent.whenToCall, prompt: Text("When the coordinator should call it"))
+                TextField("When to call", text: $agent.whenToCall, prompt: Text("When the lead should call it"))
             }
             Picker("Tools", selection: $agent.tools) {
                 ForEach(ProjectAgent.Tools.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -186,7 +186,7 @@ private struct TeamAgentSection: View {
             if let program = ProviderKind(rawValue: agent.provider)?.subscription, !agent.isCoordinator {
                 Text(agent.tools == .none
                      ? "Answers from what it is told, through \(program.name)."
-                     : "When the coordinator asks it, \(program.name) answers, reading the project itself; it changes nothing.")
+                     : "When the lead asks it, \(program.name) answers, reading the project itself; it changes nothing.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -201,11 +201,11 @@ private struct TeamAgentSection: View {
                 Text(verbatim: "@" + (agent.handle.isEmpty ? "…" : agent.handle))
                     .font(.body.monospaced().weight(.semibold))
                 if agent.isCoordinator {
-                    Label("Coordinator", systemImage: "star.fill")
+                    Label("Lead", systemImage: "star.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(StudioColor.accent)
                 } else {
-                    Button("Make Coordinator", action: makeCoordinator)
+                    Button("Make Lead", action: makeCoordinator)
                         .buttonStyle(.link)
                         .font(.caption)
                 }

@@ -36,3 +36,19 @@ private let screenshot = ToolSpec(name: "screenshot", description: "", risk: .re
         #expect(!ShellRisk.isHarmless(line), "\(line)")
     }
 }
+
+@Test func theLeadPlansFirst() {
+    #expect(AgentMode.suggested(for: "lead") == .plan)
+    #expect(AgentMode.suggested(for: "dev") == .acceptEdits)
+}
+
+@Test func aPlanIsShownAndGoesOnOnlyWhenApproved() async throws {
+    let approved = PresentPlanTool { plan in plan.contains("step") }
+    let yes = try await approved.call(.object(["plan": .string("1. a step")]))
+    #expect(!yes.isError && yes.content.contains("carry it out now"))
+    let no = try await approved.call(.object(["plan": .string("nothing")]))
+    #expect(no.isError && no.content.contains("keep planning"))
+    #expect(try await approved.call(.object([:])).isError)
+    // Showing a plan only reads, so the plan mode lets it through.
+    #expect(AgentMode.plan.verdict(for: ToolCall(id: "1", name: "present_plan", arguments: .object([:])), spec: approved.spec) == .allow)
+}

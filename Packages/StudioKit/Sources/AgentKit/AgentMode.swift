@@ -14,11 +14,12 @@ public enum AgentMode: String, Sendable, Codable, CaseIterable, Identifiable {
 
     public var id: String { rawValue }
 
-    /// A role's mode until the user picks one: @dev edits on its own, @architect plans, the rest ask.
+    /// A role's mode until the user picks one: @dev edits on its own, @architect and the project's lead plan first,
+    /// the rest ask.
     public static func suggested(for agentID: String) -> AgentMode {
         switch agentID {
         case "dev": .acceptEdits
-        case "architect": .plan
+        case "architect", "lead": .plan
         default: .manual
         }
     }
@@ -66,7 +67,10 @@ public enum AgentMode: String, Sendable, Codable, CaseIterable, Identifiable {
     }
 
     /// What the model is told in the plan mode about a call that would change something.
-    public static let planRefusal = "Plan mode: nothing may be changed yet. Keep exploring with tools that only read, then present your plan to the user and stop; they switch the mode when they approve it."
+    public static let planRefusal = "Plan mode: nothing may be changed yet. Keep exploring with tools that only read, then present your plan to the user — with present_plan, if you have it — and stop until they approve it."
+
+    /// Added to the instructions of an agent that has `present_plan` in the plan mode: it asks for approval itself.
+    public static let planToolInstructions = "You are in plan mode. Explore with tools that only read — no edits, no commands that change anything, no tasks created or handed out. Then call present_plan with a concise, step-by-step plan: what you will change and in which files, or which tasks you will give to whom. If the user approves it, carry it out at once; if not, stop and ask what to change. For a plain question that needs no changes, just answer."
 
     /// Added to the agent's instructions in the plan mode.
     public static let planInstructions = "You are in plan mode. Explore with tools that only read — no edits, no commands that change anything. Then present a concise, step-by-step plan of the changes you would make, with the files involved, and stop. The user switches the mode when they approve it."
@@ -127,5 +131,38 @@ public enum ShellRisk {
             }
         }
         return true
+    }
+}
+
+/// Claude Code's ExitPlanMode for AI Studio's own agents: in the plan mode, the agent shows its plan and the user
+/// approves it — after which the same turn carries it out — or keeps it planning.
+public struct PresentPlanTool: Tool {
+    public static let name = "present_plan"
+    /// Shows the plan to the user; true once approved.
+    let approve: @Sendable (String) async -> Bool
+
+    public init(approve: @escaping @Sendable (String) async -> Bool) {
+        self.approve = approve
+    }
+
+    public var spec: ToolSpec {
+        ToolSpec(
+            name: Self.name,
+            description: "In plan mode, show the user your plan for approval once you have explored enough. Approved, you leave plan mode and carry it out in the same turn.",
+            inputSchema: .object([
+                "type": .string("object"),
+                "properties": .object(["plan": .object(["type": .string("string"), "description": .string("The plan, in Markdown: the steps, the files, who does what.")])]),
+                "required": .array([.string("plan")]),
+            ]),
+            risk: .read
+        )
+    }
+
+    public func call(_ arguments: JSONValue) async throws -> ToolResult {
+        guard let plan = arguments["plan"]?.stringValue, !plan.isEmpty else { return ToolResult("Give the plan in `plan`.", isError: true) }
+        if await approve(plan) {
+            return ToolResult("The user approved the plan and you are out of plan mode: carry it out now, step by step.")
+        }
+        return ToolResult("The user wants to keep planning. Stop here and ask what to change in the plan.", isError: true)
     }
 }

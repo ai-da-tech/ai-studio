@@ -394,7 +394,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try database.tasks.handOff(task.id, to: "review", note: "Check the diff, especially the output clipping.")
         try database.tasks.append(TaskEntry(taskID: task.id, kind: .turn(agentID: "review", prompt: "Check the diff, especially the output clipping.", answer: "Clipping by bytes in Support.swift:74 can cut a UTF-8 character in half; cut at a character boundary instead.", steps: [], error: nil)))
         try database.tasks.setStatus(.review, of: task.id)
-        let lead = UserDefaults.standard.bool(forKey: "StudioDemoTeam") ? "coordinator" : "dev"
+        let lead = UserDefaults.standard.bool(forKey: "StudioDemoTeam") ? "lead" : "dev"
         for (agent, model, input, output) in [(lead, "gpt-5", 182_000, 9_400), ("scout", "gemini-flash-latest", 64_000, 1_200), ("review", "gpt-5-mini", 21_000, 2_100)] {
             try database.usage.record(UsageRecord(projectID: project.id, taskID: task.id, agentID: agent, provider: "openAI", model: model, inputTokens: input, outputTokens: output))
         }

@@ -41195,6 +41195,156 @@
           }
         }
       }
+    },
+    "A project's own agents. Its lead holds every task's conversation, plans first, and calls the others by what “When to call” says or gives them parts of a big task; paid ones only when stuck, each call approved.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты конкретного проекта. Руководитель ведёт разговор в каждой задаче, сначала составляет план и зовёт остальных по их «Когда звать» или раздаёт им части большой задачи; платных — только в тупике и с одобрением каждого вызова."
+          }
+        }
+      }
+    },
+    "Leads the project: plans first, calls the others and hands out parts of big tasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Руководит проектом: сначала план, зовёт остальных и раздаёт части больших задач"
+          }
+        }
+      }
+    },
+    "Lead": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Руководитель"
+          }
+        }
+      }
+    },
+    "The project works with the built-in agents above. A team gives it a lead that holds every task’s conversation, plans first, and calls the others — each on its own model — when their work comes up.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект работает со встроенными агентами выше. Команда даёт ему руководителя: он ведёт разговор в каждой задаче, сначала составляет план и зовёт остальных — каждого на своей модели, — когда нужна их работа."
+          }
+        }
+      }
+    },
+    "The lead calls teammates by what “When to call” says; paid ones only when stuck, and you approve each paid call.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Руководитель зовёт агентов по полю «Когда звать»; платных — только из тупика, и каждый платный вызов вы подтверждаете."
+          }
+        }
+      }
+    },
+    "Pick exactly one lead.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите ровно одного руководителя."
+          }
+        }
+      }
+    },
+    "Lead, Planner, Reviewer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Руководитель, планировщик, ревьюер"
+          }
+        }
+      }
+    },
+    "A lead that does everything itself": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Руководитель, который делает всё сам"
+          }
+        }
+      }
+    },
+    "When the lead should call it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда руководителю его звать"
+          }
+        }
+      }
+    },
+    "When the lead asks it, %@ answers, reading the project itself; it changes nothing.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда руководитель спрашивает его, отвечает %@: сам читает проект и ничего не меняет."
+          }
+        }
+      }
+    },
+    "Make Lead": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделать руководителем"
+          }
+        }
+      }
+    },
+    "Leads the project: plans first, turns a goal into tasks and hands them out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Руководит проектом: сначала план, потом разбивает цель на задачи и раздаёт их"
+          }
+        }
+      }
+    },
+    "@%@ stopped after %lld reports; look at the goal and give it back to it to go on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@%1$@ остановился после %2$lld отчётов: посмотрите на цель и отдайте её ему снова, чтобы продолжить."
+          }
+        }
+      }
+    },
+    "On %@ @lead only answers in text — pick an API model to let it hand out tasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На %@ @lead только отвечает текстом — выберите модель по API, чтобы он раздавал задачи"
+          }
+        }
+      }
+    },
+    "A subscription works as an agent only through Claude Code or Codex, which don’t have AI Studio’s task tools. Pick an API model (Anthropic, OpenAI…) for @lead in the model menu.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписка работает как агент только через Claude Code или Codex, а у них нет инструментов задач AI Studio. Выберите для @lead модель по API (Anthropic, OpenAI…) в меню модели."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

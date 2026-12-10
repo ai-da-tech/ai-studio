@@ -44,7 +44,7 @@ private func setUp() throws -> (TaskStore, ProjectTask, Dispatches, [String: any
     _ = try await tools["create_task"]!.call(.object(["title": .string("GitHub source")]))
     let task = try #require(try store.subtasks(of: goal.id).first)
     let id = LeadTools.shortID(task.id)
-    _ = try await tools["hand_off"]!.call(.object(["task": .string(id), "agent": .string("review"), "note": .string("Check it")]))
+    _ = try await tools["hand_off_task"]!.call(.object(["task": .string(id), "agent": .string("review"), "note": .string("Check it")]))
     #expect(await dispatches.calls.last?.1 == "review")
     _ = try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done")]))
     #expect(try store.task(task.id)?.status == .done)
@@ -52,7 +52,7 @@ private func setUp() throws -> (TaskStore, ProjectTask, Dispatches, [String: any
 
 @Test func leadIsToldWhatItCannotDo() async throws {
     let (_, _, _, tools) = try setUp()
-    await #expect(throws: (any Error).self) { try await tools["hand_off"]!.call(.object(["task": .string("nope"), "agent": .string("dev"), "note": .string("")])) }
+    await #expect(throws: (any Error).self) { try await tools["hand_off_task"]!.call(.object(["task": .string("nope"), "agent": .string("dev"), "note": .string("")])) }
     await #expect(throws: (any Error).self) { try await tools["create_task"]!.call(.object(["title": .string("X"), "agent": .string("lead")])) }
     await #expect(throws: (any Error).self) { try await tools["create_task"]!.call(.object(["title": .string("X"), "agent": .string("ghost")])) }
 }
@@ -62,4 +62,14 @@ private func setUp() throws -> (TaskStore, ProjectTask, Dispatches, [String: any
     let report = task.report(agent: "dev", answer: "Done, tests pass.", error: nil)
     #expect(report.contains("@dev finished task \(LeadTools.shortID(task.id))"))
     #expect(report.contains("Done, tests pass."))
+}
+
+@Test func aTeamsLeadGivesWorkToItsTeamNotToItself() async throws {
+    let database = try StudioDatabase()
+    let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/lead-\(UUID().uuidString)"))
+    let goal = try database.tasks.add(ProjectTask(projectID: project.id, title: "Ship it", assignee: "boss"))
+    let tools = LeadTools(goal: goal, agents: ["boss", "planner", "reviewer"], lead: "boss", store: database.tasks) { _, _, _ in nil }
+    let create = try #require(tools.all.first { $0.spec.name == "create_task" })
+    _ = try await create.call(.object(["title": .string("Plan"), "agent": .string("planner")]))
+    await #expect(throws: (any Error).self) { try await create.call(.object(["title": .string("X"), "agent": .string("boss")])) }
 }

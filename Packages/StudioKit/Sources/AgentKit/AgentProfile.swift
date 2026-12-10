@@ -130,7 +130,7 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         done and what was left out. Answer in the language the user writes in.
         """,
         model: "",
-        toolNames: ["list_tasks", "create_task", "hand_off", "set_status", "read_file", "list_files", "spotlight_search"],
+        toolNames: ["list_tasks", "create_task", "hand_off_task", "set_status", "present_plan", "read_file", "list_files", "spotlight_search"],
         maxSteps: 20,
         maxTokens: 16000
     )

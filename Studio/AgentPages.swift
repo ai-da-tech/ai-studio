@@ -222,7 +222,7 @@ struct AgentsPage: View {
 
     @ViewBuilder private var teamsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            AgentsHeading(title: "Project Teams", detail: "A project's own agents. Its coordinator holds the task's conversation and calls the others by what “When to call” says; paid ones only when stuck, each call approved.")
+            AgentsHeading(title: "Project Teams", detail: "A project's own agents. Its lead holds every task's conversation, plans first, and calls the others by what “When to call” says or gives them parts of a big task; paid ones only when stuck, each call approved.")
             if teams.isEmpty {
                 note(search.isEmpty ? "No project has a team yet: Edit Project → Agents → Use a Team." : "No team member matches.")
             }
@@ -396,9 +396,9 @@ struct TeamMemberCard: View {
 
     var body: some View {
         AgentCardShell(handle: member.handle,
-                       summary: member.isCoordinator ? Text("Holds the task’s conversation and calls the others") : Text(verbatim: member.whenToCall)) {
+                       summary: member.isCoordinator ? Text("Leads the project: plans first, calls the others and hands out parts of big tasks") : Text(verbatim: member.whenToCall)) {
             if member.isCoordinator {
-                Label("Coordinator", systemImage: "star.fill")
+                Label("Lead", systemImage: "star.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(StudioColor.accent)
             }

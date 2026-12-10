@@ -4,11 +4,13 @@ import Orchestration
 import Store
 import Testing
 
-@Test func theLadderPutsTheCoordinatorFirstAndTellsItWhomToCall() throws {
+@Test func theLadderPutsItsLeadFirstAndTellsItWhomToCall() throws {
     let team = TeamTemplate.ladder.agents
     #expect(team.filter(\.isCoordinator).count == 1)
     let profiles = ProjectTeam.profiles(team)
-    #expect(profiles.first?.id == "coordinator")
+    // One lead: the team's lead is `@lead`, as the built-in one, and runs big tasks with the task tools.
+    #expect(profiles.first?.id == "lead")
+    #expect(profiles.first?.systemPrompt.contains("create_task for each part, hand_off_task") == true)
     #expect(profiles.map(\.id).contains("paid-specialist"))
     let prompt = try #require(profiles.first?.systemPrompt)
     #expect(prompt.contains("- @planner: At the start of a complex task"))

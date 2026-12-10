@@ -146,7 +146,12 @@ final class AgentSession {
     }
     /// The mode the agent starts in here: a project team member's own, else its role's.
     var defaultMode: AgentMode {
-        teamMember?(agent.id)?.mode.flatMap(AgentMode.init(rawValue:)) ?? AgentModes.shared.mode(for: agent.id, in: scope)
+        if let member = teamMember?(agent.id) {
+            // A team's lead plans first, as @lead does; the others act as their roles do.
+            if let mode = member.mode.flatMap(AgentMode.init(rawValue:)) { return mode }
+            if member.isCoordinator, !AgentModes.shared.isChosen(agent.id) { return .plan }
+        }
+        return AgentModes.shared.mode(for: agent.id, in: scope)
     }
 
     /// Makes the conversation's mode the one the agent starts in: in the team's settings for a team member.
@@ -277,7 +282,8 @@ final class AgentSession {
         if !messages.isEmpty, let lastAnswering, lastAnswering != agent.id {
             lead.append("You are @\(agent.id). The earlier answers in this conversation came from @\(lastAnswering); you take it over from here.")
         }
-        if let note = modeNote() { lead.append(note) }
+        let plans = mode == .plan && !rules.allowed(baseTools()).isEmpty
+        if let note = modeNote(presentsPlan: plans) { lead.append(note) }
         // `@lead` runs goals with task tools, so it isn't one to ask; nor are external agents.
         // Command-line agents answer a question too, reading the project; ACP ones keep to their own sessions.
         let others = consultants().filter { $0.id != agent.id && $0.id != "lead" && !$0.model.hasPrefix("acp:") }
@@ -296,7 +302,15 @@ final class AgentSession {
         let backend = provider.backend(apiKey: apiKey)
         let memory = memory(for: agent)
         if let notes = memory?.prompt() { profile.systemPrompt += "\n\n" + notes }
-        let tools = rules.allowed(baseTools() + extraTools(agent) + (memory?.tools ?? []) + dockerTools)
+        var tools = rules.allowed(baseTools() + extraTools(agent) + (memory?.tools ?? []) + dockerTools)
+        if plans {
+            // In Plan, the agent shows its plan for approval itself, and carries it out in the same turn once approved.
+            let handle = agent.id
+            tools.append(PresentPlanTool { [weak self] plan in
+                await self?.approveOwnPlan(plan, handle: handle) ?? false
+            })
+            profile.toolNames?.append(PresentPlanTool.name)
+        }
         let gate = RiskPolicy { [weak self] call, spec in
             await self?.decide(call, spec: spec) ?? .deny
         }
@@ -1019,10 +1033,26 @@ final class AgentSession {
         return (wanted ?? allowing.first)?.id
     }
 
-    /// What the agent is told of its mode with the question: Plan's rules, or that the plan is approved once it's left.
-    private func modeNote() -> String? {
+    /// The plan of one of AI Studio's own agents, shown as an ACP agent's is; approved, the conversation goes on in
+    /// Accept edits — or Auto, if chosen — so what the plan does next runs.
+    private func approveOwnPlan(_ plan: String, handle: String) async -> Bool {
+        let name = "\(handle).present_plan"
+        let call = ToolCall(id: UUID().uuidString, name: name, arguments: .object(["plan": .string(plan)]))
+        let spec = ToolSpec(name: name, description: "Approve the plan", risk: .write, alwaysAsks: true)
+        let decision = await withCheckedContinuation { continuation in
+            queue(Approval(call: call, spec: spec, reply: continuation))
+        }
+        guard decision == .allow else { return false }
+        if mode == .plan { chosenMode = .acceptEdits }
+        lastMode = mode
+        return true
+    }
+
+    /// What the agent is told of its mode with the question: Plan's rules — with `present_plan` when it has it — or
+    /// that the plan is approved once it's left.
+    private func modeNote(presentsPlan: Bool = false) -> String? {
         defer { lastMode = mode }
-        if mode == .plan { return AgentMode.planInstructions }
+        if mode == .plan { return presentsPlan ? AgentMode.planToolInstructions : AgentMode.planInstructions }
         if lastMode == .plan { return "Plan mode is over: the user approved going ahead. Carry out the plan." }
         return nil
     }

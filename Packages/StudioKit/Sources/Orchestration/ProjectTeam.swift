@@ -23,7 +23,7 @@ public enum ProjectTeam {
         var text = coordinator.role.trimmingCharacters(in: .whitespacesAndNewlines)
         let others = team.filter { !$0.isCoordinator }
         guard !others.isEmpty else { return text }
-        text += "\n\nYou are @\(coordinator.handle) and lead this project's team. Call a teammate with ask_agent when its kind of work comes up — it doesn't see this conversation, so give it what it needs — and use its answer; pass the task on with hand_off only when the teammate should carry it from here. The team:"
+        text += "\n\nYou are @\(coordinator.handle) and lead this project's team. Call a teammate with ask_agent when its kind of work comes up — it doesn't see this conversation, so give it what it needs — and use its answer; pass the task on with hand_off only when the teammate should carry it from here. A task too big for one conversation you split: create_task for each part, hand_off_task to give it to a teammate with what to do; their results come back to you as reports, and you hand on, mark parts done with set_status, or bring the user what needs their decision. The team:"
         for agent in others {
             let price = switch agent.tier {
             case .free: " (free)"

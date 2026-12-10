@@ -1,7 +1,7 @@
 import Foundation
 
-/// One of a project's own agents: who it is, what it runs on and when the coordinator should call it.
-/// A project with a team works through its coordinator; one without keeps the built-in agents it picked.
+/// One of a project's own agents: who it is, what it runs on and when the lead should call it.
+/// A project with a team works through its lead (`isCoordinator`); one without keeps the built-in agents it picked.
 public struct ProjectAgent: Identifiable, Hashable, Sendable, Codable {
     public enum Tools: String, Hashable, Sendable, Codable, CaseIterable {
         /// Every tool the project offers.
@@ -75,9 +75,9 @@ public enum TeamTemplate: String, CaseIterable, Sendable, Identifiable {
 
     public var agents: [ProjectAgent] {
         let coordinator = ProjectAgent(
-            handle: "coordinator",
-            role: "You are the coordinator: you hold the conversation with the user, gather context, put the team's results together and make hard code changes yourself.",
-            whenToCall: "Holds the task's conversation.", isCoordinator: true, maxSteps: 40
+            handle: "lead",
+            role: "You are the project's lead: you hold the conversation with the user, gather context, plan the work, give parts of it to the team, put their results together and make hard code changes yourself.",
+            whenToCall: "Leads the project: holds every task's conversation.", isCoordinator: true, maxSteps: 40
         )
         let planner = ProjectAgent(
             handle: "planner", role: "You are @planner. Write a step-by-step plan for the task you are given: what to change, in which order, how to check it. Don't change anything.",

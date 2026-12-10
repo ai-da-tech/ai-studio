@@ -22,6 +22,17 @@ extension TaskWorkspace {
         return chosen.isEmpty ? [.general] : chosen
     }
 
+    /// The project's one lead: its team's, or the built-in `@lead` when the project has it. It plans first, splits
+    /// big tasks among the others and gets their reports.
+    var leadID: String? {
+        if let lead = project.team.first(where: \.isCoordinator) { return lead.handle }
+        return agents.contains { $0.id == "lead" } ? "lead" : nil
+    }
+
+    func isLead(_ agentID: String?) -> Bool {
+        agentID != nil && agentID == leadID
+    }
+
     func task(_ id: ProjectTask.ID) -> ProjectTask? {
         tasks.first { $0.id == id }
     }
@@ -276,8 +287,8 @@ extension TaskWorkspace {
         }
         session.extraTools = { [weak self] agent in
             guard let self else { return [] }
-            // @lead runs the goal with its task tools; the others get the project's MCP servers.
-            return agent.id == "lead" ? self.leadTools(for: taskID) : self.mcp.tools
+            // The lead runs a goal with its task tools as well; everyone gets the project's MCP servers.
+            return self.isLead(agent.id) ? self.leadTools(for: taskID) + self.mcp.tools : self.mcp.tools
         }
         sessions[task.id] = session
         #if DEBUG
@@ -301,7 +312,7 @@ extension TaskWorkspace {
 
     /// Hands the task with its history to `agent` and sets it to work, with the note as its first instruction.
     func handOff(_ task: ProjectTask, to agent: AgentProfile, note: String, byAgent: Bool = false) {
-        if agent.id == "lead" { resetReports(of: task) }
+        if isLead(agent.id) { resetReports(of: task) }
         let session = session(for: task)
         perform { try $0.handOff(task.id, to: agent.id, note: note) }
         session.agent = agent
@@ -370,13 +381,13 @@ extension TaskWorkspace {
         if task.status == .running || task.status == .waiting {
             setStatus(turn.errorMessage == nil ? .review : .waiting, of: task)
         }
-        if turn.agentID == "lead" {
-            // A goal stays at work while the tasks @lead gave out are.
+        if isLead(turn.agentID) {
+            // A goal stays at work while the tasks the lead gave out are.
             if turn.errorMessage == nil, (perform({ try $0.subtasks(of: taskID) }) ?? []).contains(where: { $0.status == .running || $0.status == .waiting }) {
                 setStatus(.running, of: task)
             }
             deliverReports(to: taskID)
-        } else if let parentID = task.parentID, let goal = perform({ try $0.task(parentID) }) ?? nil, goal.assignee == "lead" {
+        } else if let parentID = task.parentID, let goal = perform({ try $0.task(parentID) }) ?? nil, isLead(goal.assignee) {
             report(task.report(agent: turn.agentID, answer: turn.transcript.text, error: turn.errorMessage), to: goal)
         }
     }
@@ -474,7 +485,7 @@ extension TaskWorkspace {
     /// `@lead`'s task tools for a goal; giving work starts that agent's session on the task.
     func leadTools(for goalID: ProjectTask.ID) -> [any Tool] {
         guard let store, let goal = perform({ try $0.task(goalID) }) ?? nil else { return [] }
-        return LeadTools(goal: goal, agents: agents.map(\.id), store: store) { [weak self] taskID, agent, note in
+        return LeadTools(goal: goal, agents: agents.map(\.id), lead: leadID ?? "lead", store: store) { [weak self] taskID, agent, note in
             await self?.dispatch(taskID, to: agent, note: note)
         }.all
     }
@@ -494,7 +505,7 @@ extension TaskWorkspace {
         reportCounts[goal.id] = count
         guard count <= Self.reportLimit else {
             if count == Self.reportLimit + 1 {
-                perform { try $0.append(TaskEntry(taskID: goal.id, kind: .handOff(from: "lead", to: "you", note: String(localized: "@lead stopped after \(Self.reportLimit) reports; look at the goal and give it back to @lead to go on.")))) }
+                perform { try $0.append(TaskEntry(taskID: goal.id, kind: .handOff(from: leadID ?? "lead", to: "you", note: String(localized: "@\(leadID ?? "lead") stopped after \(Self.reportLimit) reports; look at the goal and give it back to it to go on.")))) }
                 setStatus(.waiting, of: goal)
             }
             return
@@ -509,7 +520,7 @@ extension TaskWorkspace {
         guard !session.isRunning, session.approval == nil else { return }
         let next = queue.removeFirst()
         pendingReports[goalID] = queue
-        if let lead = agents.first(where: { $0.id == "lead" }) { session.agent = lead }
+        if let lead = agents.first(where: { isLead($0.id) }) { session.agent = lead }
         ask(next, about: goal)
     }
 
