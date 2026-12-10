@@ -7685,16 +7685,6 @@
         }
       }
     },
-    "A task’s status moves its item in the tracker, and the item’s comments come into the task’s history. Agents’ answers go to the tracker only through Report to the Tracker.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Статус задачи переводит её элемент в трекере, а комментарии из трекера попадают в историю задачи. Ответы агентов уходят в трекер только через «Ответить в трекер»."
-          }
-        }
-      }
-    },
     "Couldn’t create it in the tracker": {
       "localizations": {
         "ru": {
@@ -7761,16 +7751,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Состояния в трекере"
-          }
-        }
-      }
-    },
-    "Sync status and comments": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Синхронизировать статус и комментарии"
           }
         }
       }
@@ -41552,6 +41532,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Здесь появятся тома, в которых контейнеры хранят данные."
+          }
+        }
+      }
+    },
+    "Move the item with the task’s status": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Двигать задачу в трекере вместе со статусом"
+          }
+        }
+      }
+    },
+    "A task’s status moves its item in the tracker. The item’s comments come into the task’s history either way; agents’ answers go to the tracker only through Report to the Tracker.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Статус задачи двигает её в трекере. Комментарии из трекера попадают в историю задачи в любом случае; ответы агентов уходят в трекер только через «Ответить в трекер…»."
           }
         }
       }

@@ -20,8 +20,8 @@ public struct TrackerComment: Sendable, Equatable {
     var isOurs: Bool { body.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(Self.signature) }
 }
 
-/// Two-way sync of one source, off unless turned on: a task's status moves its item along in the tracker, and
-/// the item's comments come into the task's history. Kept per source in user defaults.
+/// Two-way sync of one source, off unless turned on: a task's status moves its item along in the tracker. The
+/// item's comments come into the task's history either way, as they are only read. Kept per source in user defaults.
 public struct TrackerSyncSettings: Equatable, Sendable {
     public var isOn: Bool
     /// The tracker's state or transition a status moves the item to, by name; empty picks one by its name.

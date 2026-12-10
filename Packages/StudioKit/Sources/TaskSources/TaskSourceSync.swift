@@ -67,9 +67,9 @@ public enum TaskSourceSync {
         let reader = try reader(for: source, vault: vault, transport: transport, atlassianMCP: atlassianMCP, mcpServers: mcpServers)
         do {
             var result = try await sync(with: reader, source: source, project: project, tasks: tasks)
-            if TrackerSyncSettings.load(for: source.id).isOn {
-                result.comments = try await syncComments(with: reader, source: source, project: project, tasks: tasks)
-            }
+            // Comments are only read, so they come whether or not the task's status goes back to the tracker; one
+            // the tracker won't give doesn't undo the items just synced, and the next sync tries again.
+            result.comments = (try? await syncComments(with: reader, source: source, project: project, tasks: tasks)) ?? 0
             await reader.close()
             return result
         } catch {

@@ -454,8 +454,8 @@ private struct ReportsBackToggle: View {
     }
 }
 
-/// Two-way sync for one source, kept in user defaults: a task's status moves its item along, and the item's
-/// comments come into the task's history. Linear and Jira name their states; GitHub and GitLab only close and reopen.
+/// Two-way sync for one source, kept in user defaults: a task's status moves its item along (its comments come
+/// into the task's history whether or not this is on). Linear and Jira name their states; GitHub and GitLab only close and reopen.
 private struct TrackerSyncControls: View {
     let source: TaskSourceConfig
     @State private var settings: TrackerSyncSettings
@@ -474,8 +474,8 @@ private struct TrackerSyncControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Toggle("Sync status and comments", isOn: $settings.isOn)
-                .help("A task’s status moves its item in the tracker, and the item’s comments come into the task’s history. Agents’ answers go to the tracker only through Report to the Tracker.")
+            Toggle("Move the item with the task’s status", isOn: $settings.isOn)
+                .help("A task’s status moves its item in the tracker. The item’s comments come into the task’s history either way; agents’ answers go to the tracker only through Report to the Tracker.")
             if settings.isOn, namesStates {
                 DisclosureGroup("States in the tracker") {
                     ForEach(TrackerSyncSettings.statuses, id: \.self) { status in

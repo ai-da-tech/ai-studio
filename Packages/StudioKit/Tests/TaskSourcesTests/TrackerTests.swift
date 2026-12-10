@@ -26,8 +26,9 @@ private final class FakeServer: Sendable {
         }
     }
 
+    /// The body of the request that listed the items: the sync's first, before it reads their comments.
     func lastBody() -> [String: Any] {
-        let body = asked.withLock { $0.last?.httpBody } ?? Data()
+        let body = asked.withLock { $0.first?.httpBody } ?? Data()
         return (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]
     }
 }
