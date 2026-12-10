@@ -924,7 +924,9 @@ struct ProjectView: View {
     /// Git, Databases and Kubernetes have their own panel where the side panel stands; it comes back with the code.
     private var showsSidePanel: Bool { showsPanel && !mode.isResource }
 
-    private var showsRunning: Bool { layout != .modes || mode != .agents }
+    /// Running and debugging belong to the code; Git, a database or a cluster has its own panel, which ⌥⌘0 shows.
+    private var showsRunning: Bool { layout != .modes || mode == .editor }
+    private var showsPanelToggle: Bool { layout != .modes || mode != .agents }
 
     /// A page the project no longer has (its server removed) goes back to where the project was.
     private func leaveMissingPage() {
@@ -1000,7 +1002,7 @@ struct ProjectView: View {
                         .help("Task board (⇧⌘B)")
                         .accessibilityLabel("Task board")
                     }
-                    if showsRunning {
+                    if showsPanelToggle {
                     Button {
                         withAnimation(.snappy) { showsPanel.toggle() }
                     } label: {
