@@ -7135,16 +7135,6 @@
         }
       }
     },
-    "Add a Key…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Добавить ключ…"
-          }
-        }
-      }
-    },
     "Who answers and on which model; type @name to switch agents": {
       "localizations": {
         "ru": {
@@ -40542,56 +40532,6 @@
         }
       }
     },
-    "From: %@": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Откуда: %@"
-          }
-        }
-      }
-    },
-    "Reset to What’s Below": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сбросить к уровню ниже"
-          }
-        }
-      }
-    },
-    "Effort from: %@": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Effort откуда: %@"
-          }
-        }
-      }
-    },
-    "Reset the Effort": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сбросить effort"
-          }
-        }
-      }
-    },
-    "Save Changes for: %@": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сохранять для: %@"
-          }
-        }
-      }
-    },
     "As Below": {
       "localizations": {
         "ru": {
@@ -41502,6 +41442,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "Другой ID модели…"
+          }
+        }
+      }
+    },
+    "This Chat": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот чат"
+          }
+        }
+      }
+    },
+    "Now set in: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас задано: %@"
+          }
+        }
+      }
+    },
+    "Effort set in: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effort задан: %@"
+          }
+        }
+      }
+    },
+    "Add a key for another provider": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить ключ другого провайдера"
+          }
+        }
+      }
+    },
+    "%@: %@ · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ · %3$@"
+          }
+        }
+      }
+    },
+    "This Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот проект"
           }
         }
       }

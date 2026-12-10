@@ -526,7 +526,7 @@ private struct ComposerAgentLabel: View {
         .padding(.leading, 3)
         .padding(.trailing, 9)
         .padding(.vertical, 3)
-        .background(AgentLook.color(agentID).opacity(0.14), in: Capsule())
+        .background(.quaternary, in: Capsule())
     }
 }
 
@@ -929,132 +929,216 @@ private struct AgentAndModelMenu: View {
         return [model, thinking].compactMap { $0 }.joined(separator: " · ")
     }
 
+    @State private var showsPanel = false
+
     var body: some View {
         // Read so the label follows a change made here or in Settings.
         let _ = (providerID, modelID, effort, commonProviderID)
-        Menu {
-            if agents.count > 1 {
-                Section("Who answers") {
-                    ForEach(agents) { agent in
-                        Toggle(isOn: Binding(get: { session.agent.id == agent.id }, set: { if $0 { session.agent = agent } })) {
-                            Text(verbatim: "@\(agent.id)")
-                            // An external agent runs on what it chooses itself: its name says which it is.
-                            Text(verbatim: agent.model.hasPrefix("cli:") || agent.model.hasPrefix("acp:") ? agent.displayName : session.policy(agent).model)
-                        }
-                    }
-                }
-            }
-            if choosesModel {
-                let policy = policy
-                Section {
-                    // Where the engine comes from now, and the way back to what is below it.
-                    Text("From: \(place(policy.source))")
-                    if policy.source != .common {
-                        Button("Reset to What’s Below", systemImage: "arrow.uturn.backward") { reset(policy.source) }
-                    }
-                    if policy.effortSource != policy.source, policy.effortSource != .common {
-                        Text("Effort from: \(place(policy.effortSource))")
-                        Button("Reset the Effort", systemImage: "arrow.uturn.backward") {
-                            var engine = engine(at: policy.effortSource)
-                            engine.effort = ""
-                            save(engine, at: policy.effortSource)
-                        }
-                    }
-                    Menu {
-                        ForEach(levels, id: \.self) { level in
-                            Toggle(place(level), isOn: Binding(get: { target == level }, set: { if $0 { savesTo = level } }))
-                        }
-                    } label: {
-                        Label("Save Changes for: \(place(target))", systemImage: "tray.and.arrow.down")
-                    }
-                }
-                Section("Model") {
-                    Toggle(isOn: Binding(get: { chosenProvider.isEmpty && chosenModel.isEmpty }, set: { if $0 { choose("", "") } })) {
-                        Text(target == .agent ? "As in Settings" : "As Below")
-                        Text(verbatim: "\(inherited.provider.title) · \(inherited.model)")
-                    }
-                    ForEach(ProviderKind.allCases.filter(\.isReady)) { kind in
-                        let list = models.models(of: kind)
-                        let current = chosenProvider == kind.rawValue
-                        if list.isEmpty {
-                            Toggle(isOn: Binding(get: { current }, set: { if $0 { choose(kind.rawValue, "") } })) {
-                                Text(verbatim: kind.title)
-                                Text(verbatim: ProviderSettings.model(for: kind))
-                            }
-                        } else {
-                            // The provider's own models, as its list gives them; its model from Settings first.
-                            Menu {
-                                Toggle(isOn: Binding(get: { current && chosenModel.isEmpty }, set: { if $0 { choose(kind.rawValue, "") } })) {
-                                    Text("As in Settings")
-                                    Text(verbatim: ProviderSettings.model(for: kind))
-                                }
-                                Divider()
-                                ForEach(list) { model in
-                                    Toggle(isOn: Binding(get: { current && chosenModel == model.id }, set: { if $0 { choose(kind.rawValue, model.id) } })) {
-                                        Text(verbatim: model.name ?? model.id)
-                                        if model.name != nil, model.name != model.id { Text(verbatim: model.id) }
-                                    }
-                                }
-                            } label: {
-                                if current {
-                                    Label(kind.title + " · " + (chosenModel.isEmpty ? ProviderSettings.model(for: kind) : chosenModel), systemImage: "checkmark")
-                                } else {
-                                    Text(verbatim: kind.title)
-                                }
-                            }
-                        }
-                    }
-                    Button("Add a Key…", systemImage: "key") { SettingsPage.providers.open(with: openSettings) }
-                }
-                if !effectiveProvider.efforts.isEmpty {
-                    Section("Effort") {
-                        Toggle(isOn: Binding(get: { chosenEffort.isEmpty }, set: { if $0 { chooseEffort("") } })) {
-                            Text(target == .agent ? "As in Settings" : "As Below")
-                            if let below = inherited.effort ?? ProviderSettings.effort(for: effectiveProvider) { Text(verbatim: below) }
-                        }
-                        ForEach(effectiveProvider.efforts, id: \.self) { level in
-                            Toggle(level, isOn: Binding(get: { chosenEffort == level }, set: { if $0 { chooseEffort(level) } }))
-                        }
-                    }
-                }
-            }
-            if isExternal {
-                // What the agent itself offers for its session, in its order: model, mode, thinking…
-                if let problem = session.optionError {
-                    Text(verbatim: problem)
-                }
-                if session.agentOptions.isEmpty {
-                    if session.isPreparing {
-                        Text("Starting @\(session.agent.id)…")
-                    } else {
-                        // The agent lists its models, modes and efforts itself, once started: here without a question.
-                        Button("Show Its Models and Modes", systemImage: "slider.horizontal.3") { session.prepareExternal() }
-                    }
-                }
-                ForEach(session.agentOptions) { option in
-                    Section(option.id == AgentConfigOption.modesID ? String(localized: "Mode") : option.name) {
-                        ForEach(option.choices) { choice in
-                            Toggle(isOn: Binding(get: { option.currentValue == choice.value },
-                                                 set: { if $0 { session.setAgentOption(option.id, to: choice.value) } })) {
-                                Text(verbatim: choice.name)
-                                if let description = choice.description { Text(verbatim: description) }
-                            }
-                        }
-                    }
-                }
-            }
-        } label: {
+        Button { showsPanel.toggle() } label: {
             ComposerAgentLabel(agentID: session.agent.id, model: shownModel, canChange: agents.count > 1 || choosesModel || isExternal,
                                source: choosesModel ? policy.source : .common)
         }
-        .menuStyle(.button)
         .buttonStyle(.plain)
         .fixedSize()
         .disabled(session.isRunning)
-        .task { if choosesModel { models.load(ProviderKind.allCases.filter(\.isReady)) } }
+        .popover(isPresented: $showsPanel, arrowEdge: .top) {
+            panel
+                .frame(width: 400)
+                .task { if choosesModel { models.load(ProviderKind.allCases.filter(\.isReady)) } }
+        }
+        #if DEBUG
+        // `-StudioAgentPanel YES` opens the panel, for screenshots.
+        .task { if UserDefaults.standard.bool(forKey: "StudioAgentPanel") { try? await Task.sleep(for: .seconds(2)); showsPanel = true } }
+        #endif
         .help(choosesModel && policy.source != .common
               ? Text("Who answers and on which model; type @name to switch agents. The model is set for: \(place(policy.source))")
               : Text("Who answers and on which model; type @name to switch agents"))
+    }
+
+    // MARK: The panel
+
+    /// Who answers, then on what: the model, its effort and where the choice is kept, each one control.
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if agents.count > 1 {
+                VStack(alignment: .leading, spacing: 2) {
+                    panelTitle("Who answers")
+                    ForEach(agents) { agent in agentRow(agent) }
+                }
+            }
+            if choosesModel {
+                if agents.count > 1 { Divider() }
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+                    GridRow {
+                        Text("Model").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+                        modelPicker
+                    }
+                    if !effectiveProvider.efforts.isEmpty {
+                        GridRow {
+                            Text("Effort").foregroundStyle(.secondary)
+                            effortPicker
+                        }
+                    }
+                    if levels.count > 1 {
+                        GridRow {
+                            Text("Applies to").foregroundStyle(.secondary)
+                            Picker("Applies to", selection: Binding(get: { target }, set: { savesTo = $0 })) {
+                                ForEach(levels, id: \.self) { Text(shortPlace($0)).tag($0) }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                .font(.callout)
+                sourceNote
+            }
+            if isExternal {
+                if choosesModel || agents.count > 1 { Divider() }
+                externalOptions
+            }
+        }
+        .padding(14)
+    }
+
+    private func panelTitle(_ title: LocalizedStringKey) -> some View {
+        Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.bottom, 2)
+    }
+
+    /// An agent to answer: its avatar and handle, what it runs on, a check by the one answering now.
+    private func agentRow(_ agent: AgentProfile) -> some View {
+        let isCurrent = session.agent.id == agent.id
+        let policy = session.policy(agent)
+        // An external agent runs on what it chooses itself: its name says which it is.
+        let runsOn = agent.model.hasPrefix("cli:") || agent.model.hasPrefix("acp:") ? agent.displayName
+            : policy.provider == .onDevice ? policy.provider.title
+            : [policy.provider.title, policy.model == SubscriptionBackend.defaultModel ? "" : policy.model].filter { !$0.isEmpty }.joined(separator: " · ")
+        return Button { session.agent = agent } label: {
+            HStack(spacing: 8) {
+                AgentAvatar(agentID: agent.id, size: 20)
+                Text(verbatim: "@\(agent.id)").font(.callout.weight(.medium))
+                Text(verbatim: runsOn).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 6)
+                if isCurrent { Image(systemName: "checkmark").font(.caption.weight(.semibold)).foregroundStyle(.tint) }
+            }
+            .padding(.horizontal, 6)
+            .frame(height: 26)
+            .background(isCurrent ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Every ready provider's models in one menu, by provider; what is below first.
+    private var modelPicker: some View {
+        let current = chosenProvider.isEmpty && chosenModel.isEmpty ? "" : "\(chosenProvider)|\(chosenModel)"
+        let ready = ProviderKind.allCases.filter(\.isReady)
+        let listed = Set([""] + ready.flatMap { kind in ["\(kind.rawValue)|"] + models.models(of: kind).map { "\(kind.rawValue)|\($0.id)" } })
+        return HStack(spacing: 6) {
+            Picker("Model", selection: Binding(get: { current }, set: { value in
+                let parts = value.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+                choose(parts.first ?? "", parts.count > 1 ? parts[1] : "")
+            })) {
+                Text("\(Text(target == .agent ? "As in Settings" : "As Below")): \(inherited.provider.title) · \(inherited.model)").tag("")
+                ForEach(ready) { kind in
+                    Section(kind.title) {
+                        Text("\(kind.title) · \(ProviderSettings.model(for: kind))").tag("\(kind.rawValue)|")
+                        ForEach(models.models(of: kind)) { model in
+                            Text(verbatim: "\(kind.title) · \(model.name ?? model.id)").tag("\(kind.rawValue)|\(model.id)")
+                        }
+                    }
+                }
+                if !listed.contains(current) { Text(verbatim: current.replacingOccurrences(of: "|", with: " · ")).tag(current) }
+            }
+            .labelsHidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button { SettingsPage.providers.open(with: openSettings) } label: { Image(systemName: "key") }
+                .buttonStyle(.borderless)
+                .help("Add a key for another provider")
+        }
+    }
+
+    private var effortPicker: some View {
+        Picker("Effort", selection: Binding(get: { chosenEffort }, set: { chooseEffort($0) })) {
+            if let below = inherited.effort ?? ProviderSettings.effort(for: effectiveProvider) {
+                Text("\(Text(target == .agent ? "As in Settings" : "As Below")): \(below)").tag("")
+            } else {
+                Text(target == .agent ? "As in Settings" : "As Below").tag("")
+            }
+            Divider()
+            ForEach(effectiveProvider.efforts, id: \.self) { Text(verbatim: $0).tag($0) }
+            if !chosenEffort.isEmpty, !effectiveProvider.efforts.contains(chosenEffort) { Text(verbatim: chosenEffort).tag(chosenEffort) }
+        }
+        .labelsHidden()
+        .fixedSize()
+    }
+
+    /// Where the engine comes from now, with the way back to what is below it.
+    @ViewBuilder private var sourceNote: some View {
+        let policy = policy
+        HStack(spacing: 6) {
+            Text("Now set in: \(place(policy.source))").foregroundStyle(.secondary)
+            if policy.source != .common {
+                Button("Reset") { reset(policy.source) }.buttonStyle(.link)
+            }
+        }
+        .font(.caption)
+        if policy.effortSource != policy.source, policy.effortSource != .common {
+            HStack(spacing: 6) {
+                Text("Effort set in: \(place(policy.effortSource))").foregroundStyle(.secondary)
+                Button("Reset") {
+                    var engine = engine(at: policy.effortSource)
+                    engine.effort = ""
+                    save(engine, at: policy.effortSource)
+                }
+                .buttonStyle(.link)
+            }
+            .font(.caption)
+        }
+    }
+
+    /// A level in a word, for the segmented control.
+    private func shortPlace(_ level: EngineSource) -> LocalizedStringKey {
+        switch level {
+        case .chat: "This Chat"
+        case .project: "This Project"
+        case .agent: "Everywhere"
+        case .common: "Settings"
+        }
+    }
+
+    /// What an external agent offers for its session — model, mode, thinking — each a menu, once it has started.
+    @ViewBuilder private var externalOptions: some View {
+        if let problem = session.optionError {
+            Text(verbatim: problem).font(.caption).foregroundStyle(StudioColor.failure)
+        }
+        if session.agentOptions.isEmpty {
+            if session.isPreparing {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Starting @\(session.agent.id)…").foregroundStyle(.secondary)
+                }
+                .font(.callout)
+            } else {
+                // The agent lists its models, modes and efforts itself, once started: here without a question.
+                Button("Show Its Models and Modes", systemImage: "slider.horizontal.3") { session.prepareExternal() }
+            }
+        } else {
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+                ForEach(session.agentOptions) { option in
+                    GridRow {
+                        Text(verbatim: option.id == AgentConfigOption.modesID ? String(localized: "Mode") : option.name)
+                            .foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+                        Picker(option.name, selection: Binding(get: { option.currentValue }, set: { session.setAgentOption(option.id, to: $0) })) {
+                            ForEach(option.choices) { choice in Text(verbatim: choice.name).tag(choice.value) }
+                        }
+                        .labelsHidden()
+                    }
+                }
+            }
+            .font(.callout)
+        }
     }
 }
 
