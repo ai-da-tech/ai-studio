@@ -120,6 +120,8 @@ struct ProjectView: View {
     @State private var showsHistory = false
     /// The tab open before Git was shown, which leaving Git brings back.
     @State private var tabBeforeGit: Tab?
+    /// The file shown last: the code comes back to it from the tasks and from Git, not to the first tab.
+    @State private var lastFile: URL?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -188,8 +190,13 @@ struct ProjectView: View {
                         // Git stands in the code's place, the branches in the side panel; again, back to the tab before.
                         if showsHistory, !mode.isResource { closeHistory() } else { showHistory() }
                     } else {
-                        if showsHistory { closeHistory() }
-                        mode = mode == page && page != Self.home ? Self.home : page
+                        // Leaving Git for a page goes to that page; picked again without Git, it goes back home.
+                        if showsHistory {
+                            closeHistory()
+                            mode = page
+                        } else {
+                            mode = mode == page && page != Self.home ? Self.home : page
+                        }
                     }
                 }
             }
@@ -237,7 +244,7 @@ struct ProjectView: View {
             }
             UserDefaults.standard.set(mode.rawValue, forKey: Mode.key(project.id))
             // The Editor has no tasks tab: show an open file if there is one.
-            if mode == .editor, activeTab == .tasks, let first = files.urls.first { activeTab = .file(first) }
+            if mode == .editor, activeTab == .tasks, let file = fileToShow { activeTab = .file(file) }
             // Tasks | Code keeps the Code side's tab for coming back; the other layouts show the tasks' tab.
             if mode == .agents, layout != .modes, activeTab != .tasks, !(activeTab.isFile) { activeTab = .tasks }
             // The hidden editor keeps no keyboard: typing on the Tasks side mustn't reach the file.
@@ -368,6 +375,9 @@ struct ProjectView: View {
         .onChange(of: panel) { _, panel in
             if panel == .changes, hasGit, !showsHistory { showHistory() }
             if panel != .changes, showsHistory { closeHistory() }
+        }
+        .onChange(of: activeTab) { _, tab in
+            if case .file(let url) = tab { lastFile = url }
         }
         // A file's or the tasks' tab picked while Git is shown leaves Git for the files.
         .onChange(of: activeTab) { _, tab in
@@ -501,6 +511,12 @@ struct ProjectView: View {
         showsPanel = true
     }
 
+    /// The file the code shows when it comes back: the one shown last while it is open, else the first.
+    private var fileToShow: URL? {
+        if let lastFile, files.urls.contains(lastFile) { return lastFile }
+        return files.urls.first
+    }
+
     private func closeHistory() {
         showsHistory = false
         // The diff picked under the log goes with it.
@@ -511,7 +527,7 @@ struct ProjectView: View {
         } else if tabBeforeGit == .tasks, showsTasksTab {
             activeTab = .tasks
         } else {
-            activeTab = files.urls.first.map { .file($0) } ?? .tasks
+            activeTab = fileToShow.map { .file($0) } ?? .tasks
         }
         if panel == .changes { panel = .files }
     }
