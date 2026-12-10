@@ -2,21 +2,25 @@ import AgentKit
 import StudioArt
 import SwiftUI
 
-/// A run as the chat shows it: the tool steps as a dense table, then the answer as it streams.
+/// A run as the chat shows it, as Claude Code does: each step with the command it ran in full, what it printed and
+/// the files it changed, a live clock while it runs, a line saying what the agent is at between steps, then the answer.
 struct RunView: View {
     let transcript: RunTranscript
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !transcript.steps.isEmpty || transcript.isThinking {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
                     ForEach(transcript.steps) { step in
                         StepRow(step: step)
                             .transition(.opacity.combined(with: .move(edge: .leading)))
                     }
-                    if transcript.isThinking { ThinkingRow() }
+                    if transcript.isThinking {
+                        ThinkingRow(thought: transcript.currentThought, since: transcript.lastActivity)
+                    }
                 }
-                .animation(.snappy, value: transcript.steps)
+                .animation(.snappy, value: transcript.steps.map(\.state))
+                .animation(.snappy, value: transcript.steps.count)
             }
             if !transcript.text.isEmpty {
                 Text(answer)
@@ -41,29 +45,119 @@ extension RunView {
     }
 }
 
+/// One tool call: its line, and under it the input in full, the files it changed and its output —
+/// the output live while it runs, the last lines of a failure, the rest a click away.
 private struct StepRow: View {
     let step: RunTranscript.Step
+    @State private var isOpen = false
+
+    /// The subject already is the input, as a command is: said once, in the input block.
+    private var subjectIsInput: Bool { step.input == step.subject }
+
+    private var outputLines: [Substring] {
+        step.output.split(separator: "\n", omittingEmptySubsequences: false).reversed().drop { $0.isEmpty }.reversed()
+    }
+
+    /// Output worth showing: an edit's is only the tool telling the model it went well.
+    private var hasOutput: Bool {
+        !step.output.isEmpty && (step.changes.isEmpty || step.state == .failed)
+    }
+
+    private var canOpen: Bool {
+        hasOutput || step.changes.contains { $0.lines.count > DiffBlock.shortLines }
+    }
 
     var body: some View {
-        HStack(spacing: 8) {
-            mark
-                .frame(width: 16)
-            Text(verbatim: step.tool)
-                .foregroundStyle(StudioColor.identifier)
-                .frame(width: 104, alignment: .leading)
-            Text(verbatim: step.subject)
-                .foregroundStyle(.secondary)
-                .truncationMode(.middle)
-            Spacer(minLength: 8)
-            if let duration = step.duration {
-                Text(Duration.seconds(duration), format: .units(allowed: [.seconds], width: .narrow, fractionalPart: .show(length: 1)))
+        VStack(alignment: .leading, spacing: 4) {
+            header
+            VStack(alignment: .leading, spacing: 4) {
+                if let input = step.input, !input.isEmpty {
+                    CodeBlock(label: "IN", text: input, lineLimit: isOpen ? nil : 8)
+                }
+                ForEach(Array(step.changes.enumerated()), id: \.offset) { _, change in
+                    // One file that the step's line already names needs no heading of its own.
+                    DiffBlock(change: change, isOpen: isOpen, titled: step.changes.count > 1 || step.subject.isEmpty || !change.path.hasSuffix(step.subject))
+                }
+                if let shown = shownOutput {
+                    CodeBlock(label: "OUT", text: shown, lineLimit: nil, tint: step.state == .failed ? StudioColor.failure : nil)
+                }
+            }
+            .padding(.leading, 24)
+        }
+        .padding(.vertical, 3)
+    }
+
+    private var header: some View {
+        Button {
+            if canOpen { withAnimation(.snappy) { isOpen.toggle() } }
+        } label: {
+            HStack(spacing: 8) {
+                mark
+                    .frame(width: 16)
+                Text(verbatim: step.tool)
+                    .foregroundStyle(StudioColor.identifier)
+                    .fontWeight(.medium)
+                if !subjectIsInput, !step.subject.isEmpty {
+                    Text(verbatim: step.subject)
+                        .foregroundStyle(.secondary)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 8)
+                summary
                     .foregroundStyle(.tertiary)
+                clock
+                    .foregroundStyle(.tertiary)
+                if canOpen {
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 10)
+                }
+            }
+            .font(.caption.monospaced())
+            .lineLimit(1)
+            .frame(height: 20)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// What the output shows: in full when open; while it runs, or when it failed, its last lines.
+    private var shownOutput: String? {
+        guard hasOutput else { return nil }
+        if isOpen { return outputLines.joined(separator: "\n") }
+        guard step.state == .running || step.state == .failed else { return nil }
+        let tail = outputLines.suffix(6)
+        return (outputLines.count > tail.count ? "…\n" : "") + tail.joined(separator: "\n")
+    }
+
+    @ViewBuilder private var summary: some View {
+        if !step.changes.isEmpty {
+            let counts = step.changes.reduce(into: (0, 0)) { total, change in
+                let lines = change.lineCounts
+                total.0 += lines.added
+                total.1 += lines.removed
+            }
+            HStack(spacing: 4) {
+                Text(verbatim: "+\(counts.0)").foregroundStyle(StudioColor.success)
+                Text(verbatim: "−\(counts.1)").foregroundStyle(StudioColor.failure)
+            }
+        } else if hasOutput, !isOpen, step.state != .running {
+            Text("\(outputLines.count) lines")
+        }
+    }
+
+    /// The time it took, or, while it runs, how long it has run so far.
+    @ViewBuilder private var clock: some View {
+        if let duration = step.duration {
+            Text(Duration.seconds(duration), format: .units(allowed: [.seconds], width: .narrow, fractionalPart: .show(length: 1)))
+        } else if step.state == .running {
+            TimelineView(.periodic(from: step.startedAt, by: 1)) { context in
+                Text(Duration.seconds(max(context.date.timeIntervalSince(step.startedAt), 0).rounded(.down)),
+                     format: .units(allowed: [.minutes, .seconds], width: .narrow))
             }
         }
-        .font(.caption.monospaced())
-        .lineLimit(1)
-        .frame(height: 24)
-        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var mark: some View {
@@ -77,21 +171,138 @@ private struct StepRow: View {
     }
 }
 
-private struct ThinkingRow: View {
+/// Monospaced text in a quiet box with its label in the gutter, as a terminal's IN and OUT.
+private struct CodeBlock: View {
+    let label: LocalizedStringKey
+    let text: String
+    let lineLimit: Int?
+    var tint: Color?
+
     var body: some View {
-        HStack(spacing: 8) {
-            HaloMark(isThinking: true)
-                .frame(width: 14, height: 14)
-                .frame(width: 16)
-            Text("thinking")
-                .foregroundStyle(StudioColor.identifier)
-                .frame(width: 104, alignment: .leading)
-            Text("writing the answer…")
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label)
+                .font(.caption2.monospaced().weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .frame(width: 26, alignment: .leading)
+            Text(verbatim: text)
+                .font(.caption.monospaced())
+                .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.primary))
+                .lineLimit(lineLimit)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(StudioColor.track.opacity(0.35), in: .rect(cornerRadius: 6))
+    }
+}
+
+/// A file's change as removed and added lines, its first lines only until the step is opened.
+private struct DiffBlock: View {
+    static let shortLines = 12
+    let change: FileChange
+    let isOpen: Bool
+    var titled = true
+
+    var body: some View {
+        let lines = change.lines
+        let counts = change.lineCounts
+        let shown = isOpen ? Array(lines.prefix(600)) : Array(lines.prefix(Self.shortLines))
+        VStack(alignment: .leading, spacing: 0) {
+            if titled { heading(counts) } else { Color.clear.frame(height: 4) }
+            ForEach(Array(shown.enumerated()), id: \.offset) { _, line in
+                Text(verbatim: Self.sign(line.kind) + " " + line.text)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(line.kind == .same ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+                    .background(Self.fill(line.kind))
+            }
+            if lines.count > shown.count {
+                Text("\(lines.count - shown.count) more lines")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+            }
+            Color.clear.frame(height: 4)
+        }
+        .textSelection(.enabled)
+        .background(StudioColor.track.opacity(0.35), in: .rect(cornerRadius: 6))
+        .clipShape(.rect(cornerRadius: 6))
+    }
+
+    private func heading(_ counts: (added: Int, removed: Int)) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: change.oldText == nil ? "doc.badge.plus" : "pencil")
                 .foregroundStyle(.secondary)
-            Spacer()
+            Text(verbatim: change.path)
+                .foregroundStyle(.secondary)
+                .truncationMode(.head)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            Text(verbatim: "+\(counts.added)").foregroundStyle(StudioColor.success)
+            Text(verbatim: "−\(counts.removed)").foregroundStyle(StudioColor.failure)
         }
         .font(.caption.monospaced())
-        .frame(height: 24)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+    }
+
+    private static func sign(_ kind: FileChange.Line.Kind) -> String {
+        switch kind {
+        case .same: " "
+        case .added: "+"
+        case .removed: "−"
+        }
+    }
+
+    private static func fill(_ kind: FileChange.Line.Kind) -> Color {
+        switch kind {
+        case .same: .clear
+        case .added: StudioColor.success.opacity(0.14)
+        case .removed: StudioColor.failure.opacity(0.14)
+        }
+    }
+}
+
+/// Between steps: what the agent is thinking, or that it works out the next step, with how long since it last did
+/// anything — so a long think never looks like a hang, and a real silence says so.
+private struct ThinkingRow: View {
+    let thought: String?
+    let since: Date?
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let quiet = since.map { max(context.date.timeIntervalSince($0), 0) } ?? 0
+            HStack(spacing: 8) {
+                HaloMark(isThinking: true)
+                    .frame(width: 14, height: 14)
+                    .frame(width: 16)
+                Text("thinking")
+                    .foregroundStyle(StudioColor.identifier)
+                    .fontWeight(.medium)
+                if let thought {
+                    Text(verbatim: thought)
+                        .foregroundStyle(.secondary)
+                        .truncationMode(.head)
+                } else {
+                    Text("working out the next step…")
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                if quiet >= 3 {
+                    Text(Duration.seconds(quiet.rounded(.down)), format: .units(allowed: [.minutes, .seconds], width: .narrow))
+                        .foregroundStyle(quiet >= 60 ? AnyShapeStyle(StudioColor.waiting) : AnyShapeStyle(.tertiary))
+                        .help(quiet >= 60 ? Text("Nothing has come from the agent for a while. Stop ends the turn.") : Text("Since the agent last did something."))
+                }
+            }
+            .font(.caption.monospaced())
+            .lineLimit(1)
+            .frame(height: 20)
+        }
     }
 }
 
@@ -112,6 +323,16 @@ extension RunTranscript {
             clock += seconds
             transcript.apply(.toolFinished(call, ToolResult("", isError: failed)), at: clock)
         }
+        let edit = ToolCall(id: "4", name: "edit_file", arguments: .object([
+            "path": .string("Sources/AgentKit/AgentRuntime.swift"),
+            "old_text": .string("func run() {\n    let x = 1\n}"),
+            "new_text": .string("func run() async {\n    let x = 2\n}"),
+        ]))
+        transcript.apply(.toolStarted(edit), at: clock)
+        transcript.apply(.toolFinished(edit, ToolResult("Edited.")), at: clock + 0.1)
+        let shell = ToolCall(id: "5", name: "shell", arguments: .object(["command": .string("swift test --filter AgentRuntimeTests 2>&1 | tail -20")]))
+        transcript.apply(.toolStarted(shell), at: .now - 7)
+        transcript.detail("5", output: "Building for debugging...\n[1/12] Compiling AgentKit\n[2/12] Compiling AgentRuntime.swift")
         transcript.apply(.text("The build fails at AgentRuntime.swift:57: the closure captures self from another actor"))
         return transcript
     }

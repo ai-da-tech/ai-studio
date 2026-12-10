@@ -51,11 +51,18 @@ for line in sys.stdin:
         ran = ""
         if chosen == "yes":
             terminal, _ = call("terminal/create", {"sessionId": session, "command": "echo", "args": ["from terminal"], "cwd": cwd})
+            update(session, sessionUpdate="tool_call", toolCallId="t2", title="Terminal", kind="execute", status="in_progress",
+                   rawInput={"command": "echo 'from terminal'", "description": "Say it"},
+                   content=[{"type": "terminal", "terminalId": terminal["terminalId"]}])
             exit_status, _ = call("terminal/wait_for_exit", {"sessionId": session, "terminalId": terminal["terminalId"]})
+            update(session, sessionUpdate="tool_call_update", toolCallId="t2", status="completed")
             output, _ = call("terminal/output", {"sessionId": session, "terminalId": terminal["terminalId"]})
             call("terminal/release", {"sessionId": session, "terminalId": terminal["terminalId"]})
             ran = output["output"].strip() + " / " + str(exit_status["exitCode"])
         call("fs/write_text_file", {"sessionId": session, "path": cwd + "/answer.txt", "content": "answered: " + text})
+        update(session, sessionUpdate="tool_call", toolCallId="t3", title="Write answer.txt", kind="edit", status="completed",
+               rawInput={"file_path": cwd + "/answer.txt", "content": "answered: " + text},
+               content=[{"type": "diff", "path": cwd + "/answer.txt", "oldText": None, "newText": "answered: " + text}])
         update(session, sessionUpdate="agent_message_chunk", content={"type": "text", "text": "line2=" + read["content"] + "; "})
         update(session, sessionUpdate="agent_message_chunk", content={"type": "text", "text": "permission=" + str(chosen) + "; ran=" + ran})
         send({"jsonrpc": "2.0", "id": ident, "result": {"stopReason": "end_turn"}})

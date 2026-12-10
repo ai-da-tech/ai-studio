@@ -8,6 +8,8 @@ public enum AgentUpdate: Sendable, Equatable {
     case thought(String)
     /// A tool call started or changed: its id, title, kind (`read`, `edit`, `execute`…) and status.
     case tool(id: String, title: String?, kind: String?, status: String?)
+    /// More on a tool call: its full input, its output so far, the files it changes.
+    case toolDetail(id: String, input: String?, output: String?, changes: [FileChange])
     /// The agent's plan, as a whole: each entry with its status.
     case plan([String])
     /// The turn ended: `end_turn`, `max_tokens`, `refusal`, `cancelled`…
@@ -62,6 +64,8 @@ public actor ExternalAgentSession {
     /// Notifications taken off the connection's stream and handled.
     private var handled = 0
     private var terminals: [String: Terminal] = [:]
+    /// Which tool call shows each terminal, as the agent said in the call's content.
+    private var terminalTools: [String: String] = [:]
     /// What the agent lets the user choose for the session — model, mode, thinking — as it said last.
     public private(set) var configOptions: [AgentConfigOption] = []
     private var optionsChanged: (@Sendable ([AgentConfigOption]) -> Void)?
@@ -75,6 +79,9 @@ public actor ExternalAgentSession {
         var truncated = false
         var exit: Int32?
         var waiters: [CheckedContinuation<Int32, Never>] = []
+        /// When its output last went to the transcript, and whether more came since.
+        var shownAt: ContinuousClock.Instant?
+        var unshown = false
     }
 
     /// Starts the agent with `launch` and connects; `folder` is where it works, on `host`. `permission` answers
@@ -202,6 +209,7 @@ public actor ExternalAgentSession {
     public func close() {
         for terminal in terminals.values { terminal.command.stop() }
         terminals = [:]
+        terminalTools = [:]
         connection.close()
     }
 
@@ -243,12 +251,15 @@ public actor ExternalAgentSession {
             if let text = update["content"]?["text"]?.stringValue { updates.yield(.thought(text)) }
         case "tool_call", "tool_call_update":
             guard let id = update["toolCallId"]?.stringValue else { return }
-            // What it is about, once the agent says: the command or the file, from its input, else its title.
+            // What it is about, once the agent says: what a command is for, or the file, from its input, else its title.
             let input = update["rawInput"]
-            let subject = ["command", "file_path", "path", "pattern", "url", "query", "description"].lazy
+            let subject = ["description", "file_path", "path", "pattern", "url", "query", "command"].lazy
                 .compactMap { input?[$0]?.stringValue }.first { !$0.isEmpty }
             let title = subject ?? update["title"]?.stringValue
-            updates.yield(.tool(id: id, title: title, kind: update["kind"]?.stringValue, status: update["status"]?.stringValue))
+            // Claude Code names its own tools — Bash, Read, Edit — better than ACP's kinds.
+            let kind = update["_meta"]?["claudeCode"]?["toolName"]?.stringValue ?? update["kind"]?.stringValue
+            updates.yield(.tool(id: id, title: title, kind: kind, status: update["status"]?.stringValue))
+            detail(of: id, update, subject: subject ?? "")
         case "plan":
             let entries = (update["entries"]?.arrayValue ?? []).map { entry in
                 "[\(entry["status"]?.stringValue ?? "pending")] \(entry["content"]?.stringValue ?? "")"
@@ -257,6 +268,61 @@ public actor ExternalAgentSession {
         default:
             break
         }
+    }
+
+    /// The call's input in full, its output and its diffs, from an update's `rawInput` and `content`.
+    private func detail(of id: String, _ update: JSONValue, subject: String) {
+        var input: String?
+        var fields: [String: JSONValue] = [:]
+        if case .object(let raw)? = update["rawInput"] {
+            fields = raw
+            fields["description"] = nil
+            input = RunTranscript.input(of: .object(fields), subject: subject)
+        }
+        let description = update["rawInput"]?["description"]?.stringValue
+        var output: [String] = []
+        var changes: [FileChange] = []
+        for item in update["content"]?.arrayValue ?? [] {
+            switch item["type"]?.stringValue {
+            case "diff":
+                guard let path = item["path"]?.stringValue else { continue }
+                changes.append(FileChange(path: path, oldText: item["oldText"]?.stringValue, newText: item["newText"]?.stringValue ?? ""))
+            case "content":
+                // The command's description comes as content too; it is the step's subject, not its output.
+                if let text = item["content"]?["text"]?.stringValue, text != description { output.append(RunTranscript.unfenced(text)) }
+            case "terminal":
+                guard let terminal = item["terminalId"]?.stringValue else { continue }
+                terminalTools[terminal] = id
+                if let printed = terminals[terminal]?.output { output.append(printed) }
+            default:
+                continue
+            }
+        }
+        // The output as it was, not as the agent dressed it for the model.
+        if case .string(let raw)? = update["rawOutput"] { output = [raw] }
+        guard input != nil || !output.isEmpty || !changes.isEmpty else { return }
+        updates?.yield(.toolDetail(id: id, input: input, output: output.isEmpty ? nil : output.joined(separator: "\n"), changes: changes))
+    }
+
+    /// A terminal's output so far to its tool call, at most a few times a second; the rest a moment later.
+    private func showTerminal(_ id: String, final: Bool = false) {
+        guard let tool = terminalTools[id], var terminal = terminals[id] else { return }
+        let now = ContinuousClock.now
+        if !final, let shown = terminal.shownAt, now - shown < .milliseconds(250) {
+            if !terminal.unshown {
+                terminal.unshown = true
+                terminals[id] = terminal
+                Task {
+                    try? await Task.sleep(for: .milliseconds(260))
+                    self.showTerminal(id)
+                }
+            }
+            return
+        }
+        terminal.shownAt = now
+        terminal.unshown = false
+        terminals[id] = terminal
+        updates?.yield(.toolDetail(id: tool, input: nil, output: terminal.output, changes: []))
     }
 
     // MARK: What the agent asks of the client
@@ -302,6 +368,7 @@ public actor ExternalAgentSession {
         case "terminal/release":
             let id = params["terminalId"]?.stringValue ?? ""
             terminals.removeValue(forKey: id)?.command.stop()
+            terminalTools[id] = nil
             return .object([:])
         default:
             throw ACPConnection.RemoteError(code: -32601, message: "Method not found: \(method)")
@@ -374,6 +441,7 @@ public actor ExternalAgentSession {
             terminal.truncated = true
         }
         terminals[id] = terminal
+        showTerminal(id)
     }
 
     private func terminalExited(_ id: String, _ code: Int32) {
@@ -382,6 +450,7 @@ public actor ExternalAgentSession {
         let waiters = terminal.waiters
         terminal.waiters = []
         terminals[id] = terminal
+        showTerminal(id, final: true)
         waiters.forEach { $0.resume(returning: code) }
     }
 

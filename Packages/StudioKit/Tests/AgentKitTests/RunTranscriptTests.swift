@@ -56,3 +56,42 @@ import Testing
     transcript.apply(.finished([]))
     #expect(transcript.steps.first?.state == .stopped)
 }
+
+@Test func aStepShowsItsCommandOutputAndChanges() {
+    var transcript = RunTranscript()
+    let shell = ToolCall(id: "s", name: "shell", arguments: .object(["command": .string("swift test\n  --filter X"), "timeout": .number(60)]))
+    transcript.apply(.toolStarted(shell))
+    #expect(transcript.steps[0].input == "swift test\n  --filter X")
+    transcript.detail("s", output: "Building…")
+    #expect(transcript.steps[0].output == "Building…")
+    transcript.apply(.toolFinished(shell, ToolResult(String(repeating: "x", count: RunTranscript.outputLimit + 10) + "END")))
+    #expect(transcript.steps[0].output.hasSuffix("END") && transcript.steps[0].output.count <= RunTranscript.outputLimit + 2)
+
+    let edit = ToolCall(id: "e", name: "edit_file", arguments: .object([
+        "path": .string("a.swift"), "old_text": .string("one\ntwo\nthree"), "new_text": .string("one\n2\nthree"),
+    ]))
+    transcript.apply(.toolStarted(edit))
+    let change = transcript.steps[1].changes.first
+    #expect(transcript.steps[1].input == nil)
+    #expect(change?.lines.map(\.kind) == [.same, .removed, .added, .same])
+    #expect(change.map { $0.lineCounts.added == 1 && $0.lineCounts.removed == 1 } == true)
+
+    let grep = ToolCall(id: "g", name: "Grep", arguments: .object(["pattern": .string("TODO"), "path": .string("Sources")]))
+    transcript.apply(.toolStarted(grep))
+    #expect(transcript.steps[2].subject == "Sources")
+    #expect(transcript.steps[2].input == "pattern: TODO")
+}
+
+@Test func thinkingSaysItsLatestLine() {
+    var transcript = RunTranscript()
+    transcript.think("Looking at the tests.\nThe build ")
+    transcript.think("fails at line 3.")
+    #expect(transcript.currentThought == "The build fails at line 3.")
+    transcript.apply(.toolStarted(ToolCall(id: "1", name: "read_file", arguments: .object(["path": .string("a")]))))
+    #expect(transcript.currentThought == nil)
+}
+
+@Test func outputLosesTheFenceAroundIt() {
+    #expect(RunTranscript.unfenced("```console\n1\n2\n```") == "1\n2")
+    #expect(RunTranscript.unfenced("plain") == "plain")
+}

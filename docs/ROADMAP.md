@@ -68,6 +68,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 - [x] Built-in tools: files (read, Spotlight search), shell (always asks), clipboard, screenshot with text recognition, open app or link.
 - [x] `Store` module: sessions in SQLite (GRDB) — chats outside projects (`chat`, `chatTurn`), picked up after a relaunch.
 - [x] The agent runs in the chat: streamed text, tool steps, approvals. Provider, model and key in Settings (key in the keychain).
+- [x] A turn reads as Claude Code's does (2026-12-10): each step names its tool and what it is for, shows the command in full (IN), its output (live while it runs, the last lines of a failure, all of it on a click) and the files it writes or edits as diffs, with a live clock; between steps the agent's latest thought and how long it has been quiet. The same for AI Studio's own runtime, ACP agents and `claude -p`. Checked live with Claude Code over ACP.
 
 **Done when** the agent reads a file, runs `git log` after approval and answers a question about the code.
 

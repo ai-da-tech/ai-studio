@@ -21,7 +21,17 @@ public struct RunTranscript: Sendable, Equatable {
         public var state: StepState
         public let startedAt: Date
         public var duration: TimeInterval?
+        /// What the call was given, in full: the command line, or the arguments that aren't the subject.
+        public var input: String?
+        /// What it printed or returned, its tail at most `outputLimit` characters; filled as it runs.
+        public var output = ""
+        /// Files it wrote or edited, with their text before and after.
+        public var changes: [FileChange] = []
     }
+
+    /// The most of a step's output kept: its end, where the outcome is.
+    public static let outputLimit = 20_000
+
 
     public private(set) var steps: [Step] = []
     public private(set) var text = ""
@@ -32,6 +42,10 @@ public struct RunTranscript: Sendable, Equatable {
     public private(set) var isCompacted = false
     /// The run paused after this many steps, its work kept.
     public private(set) var pausedAfter: Int?
+    /// What the agent last thought aloud, for the line that says what it's doing between steps.
+    public private(set) var thought = ""
+    /// When anything last came — text, a step, its output: the clock of "working for…".
+    public private(set) var lastActivity: Date?
 
     public init() {}
 
@@ -41,14 +55,22 @@ public struct RunTranscript: Sendable, Equatable {
     }
 
     public mutating func apply(_ event: AgentEvent, at now: Date = .now) {
+        lastActivity = now
         switch event {
         case .text(let fragment):
             text += fragment
         case .toolStarted(let call):
             // Text before a tool call was the model thinking aloud; the answer comes after.
             text = ""
-            steps.append(Step(id: call.id, tool: call.name, subject: Self.subject(of: call.arguments), state: .running, startedAt: now))
+            thought = ""
+            var step = Step(id: call.id, tool: call.name, subject: Self.subject(of: call.arguments), state: .running, startedAt: now)
+            step.input = Self.input(of: call.arguments, subject: step.subject)
+            step.changes = Self.changes(of: call)
+            steps.append(step)
         case .toolFinished(let call, let result):
+            if !result.content.isEmpty, let index = steps.lastIndex(where: { $0.id == call.id }) {
+                steps[index].output = Self.tail(result.content)
+            }
             finish(call.id, as: result.isError ? .failed : .done, at: now)
         case .toolDenied(let call):
             if !steps.contains(where: { $0.id == call.id }) {
@@ -78,14 +100,89 @@ public struct RunTranscript: Sendable, Equatable {
         steps[index].subject = subject
     }
 
+    /// What an external agent says about a step as it goes: its full input, its output so far, the files it changes.
+    public mutating func detail(_ id: String, input: String? = nil, output: String? = nil, changes: [FileChange] = [], at now: Date = .now) {
+        guard let index = steps.lastIndex(where: { $0.id == id }) else { return }
+        lastActivity = now
+        if let input, !input.isEmpty { steps[index].input = input }
+        if let output { steps[index].output = Self.tail(output) }
+        if !changes.isEmpty { steps[index].changes = changes }
+    }
+
+    /// The agent thinking aloud between steps; only the latest thought is kept.
+    public mutating func think(_ fragment: String, at now: Date = .now) {
+        lastActivity = now
+        thought += fragment
+        if thought.count > 2_000 { thought = String(thought.suffix(1_000)) }
+    }
+
+    /// The thought's last sentence or line, short enough for one line.
+    public var currentThought: String? {
+        let lines = thought.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let last = lines.last(where: { !$0.isEmpty }) else { return nil }
+        return last.count > 160 ? "…" + last.suffix(159) : last
+    }
+
     private mutating func finish(_ id: String, as state: StepState, at now: Date) {
         guard let index = steps.lastIndex(where: { $0.id == id }) else { return }
         steps[index].state = state
         steps[index].duration = now.timeIntervalSince(steps[index].startedAt)
     }
 
+    static func tail(_ text: String) -> String {
+        text.count > outputLimit ? "…\n" + text.suffix(outputLimit) : text
+    }
+
+    /// Text without the Markdown fence an agent puts around a command's output for the model.
+    public static func unfenced(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("```"), trimmed.hasSuffix("```"), trimmed.count >= 6,
+              let open = trimmed.firstIndex(of: "\n") else { return text }
+        let body = trimmed[trimmed.index(after: open)...].dropLast(3)
+        return String(body.hasSuffix("\n") ? body.dropLast() : body)
+    }
+
+    /// Arguments whose text is a file's content: shown as changes, not input.
+    private static let contentKeys: Set<String> = ["content", "old_text", "new_text", "old_string", "new_string", "edits"]
+
+    /// The full input: a command as it is; otherwise each argument but the subject and file contents, one per line.
+    public static func input(of arguments: JSONValue, subject: String) -> String? {
+        guard case .object(let fields) = arguments else { return nil }
+        if case .string(let command)? = fields["command"] { return command }
+        let lines = fields.keys.sorted().compactMap { key -> String? in
+            guard !contentKeys.contains(key), let value = fields[key] else { return nil }
+            let text: String
+            switch value {
+            case .string(let string): text = string
+            case .null, .bool(false): return nil
+            default: text = (try? String(decoding: JSONEncoder().encode(value), as: UTF8.self)) ?? ""
+            }
+            guard !text.isEmpty, text != subject else { return nil }
+            return "\(key): \(text.count > 400 ? text.prefix(400) + "…" : text)"
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    /// The files a call writes or edits, from its arguments, as AI Studio's own tools and Claude Code's name them.
+    public static func changes(of call: ToolCall) -> [FileChange] {
+        let path = call.arguments["path"]?.stringValue ?? call.arguments["file_path"]?.stringValue
+        guard let path else { return [] }
+        if let new = call.arguments["new_text"]?.stringValue ?? call.arguments["new_string"]?.stringValue {
+            return [FileChange(path: path, oldText: call.arguments["old_text"]?.stringValue ?? call.arguments["old_string"]?.stringValue, newText: new)]
+        }
+        if let content = call.arguments["content"]?.stringValue {
+            return [FileChange(path: path, oldText: nil, newText: content)]
+        }
+        if let edits = call.arguments["edits"]?.arrayValue {
+            return edits.compactMap { edit in
+                edit["new_string"]?.stringValue.map { FileChange(path: path, oldText: edit["old_string"]?.stringValue, newText: $0) }
+            }
+        }
+        return []
+    }
+
     /// Keys that usually name what a tool works on, most telling first.
-    private static let subjectKeys = ["path", "command", "query", "url", "name"]
+    private static let subjectKeys = ["path", "file_path", "command", "pattern", "query", "url", "name"]
 
     static func subject(of arguments: JSONValue) -> String {
         guard case .object(let fields) = arguments else { return "" }
@@ -96,5 +193,64 @@ public struct RunTranscript: Sendable, Equatable {
             if case .string(let value)? = fields[key] { return value }
         }
         return ""
+    }
+}
+
+/// A file a step writes or edits: its text before (none for a whole new file) and after.
+public struct FileChange: Sendable, Equatable, Hashable {
+    public let path: String
+    public let oldText: String?
+    public let newText: String
+
+    public init(path: String, oldText: String?, newText: String) {
+        self.path = path
+        self.oldText = oldText
+        self.newText = newText
+    }
+
+    /// Lines added and removed, as the diff counts them.
+    public var lineCounts: (added: Int, removed: Int) {
+        let diff = lines.reduce(into: (0, 0)) { counts, line in
+            switch line.kind {
+            case .added: counts.0 += 1
+            case .removed: counts.1 += 1
+            case .same: break
+            }
+        }
+        return (diff.0, diff.1)
+    }
+
+    public struct Line: Sendable, Equatable, Hashable {
+        public enum Kind: Sendable, Equatable, Hashable { case same, added, removed }
+        public let kind: Kind
+        public let text: String
+    }
+
+    /// A line diff of the change: common lines kept, removed then added in between.
+    public var lines: [Line] {
+        let old = (oldText ?? "").isEmpty ? [] : (oldText ?? "").components(separatedBy: "\n")
+        let new = newText.isEmpty ? [] : newText.components(separatedBy: "\n")
+        // Too big for the table: everything old goes, everything new comes.
+        guard old.count * new.count <= 250_000 else {
+            return old.map { Line(kind: .removed, text: $0) } + new.map { Line(kind: .added, text: $0) }
+        }
+        var lengths = Array(repeating: Array(repeating: 0, count: new.count + 1), count: old.count + 1)
+        for i in stride(from: old.count - 1, through: 0, by: -1) {
+            for j in stride(from: new.count - 1, through: 0, by: -1) {
+                lengths[i][j] = old[i] == new[j] ? lengths[i + 1][j + 1] + 1 : max(lengths[i + 1][j], lengths[i][j + 1])
+            }
+        }
+        var result: [Line] = []
+        var i = 0, j = 0
+        while i < old.count || j < new.count {
+            if i < old.count, j < new.count, old[i] == new[j] {
+                result.append(Line(kind: .same, text: old[i])); i += 1; j += 1
+            } else if i < old.count, j == new.count || lengths[i + 1][j] >= lengths[i][j + 1] {
+                result.append(Line(kind: .removed, text: old[i])); i += 1
+            } else {
+                result.append(Line(kind: .added, text: new[j])); j += 1
+            }
+        }
+        return result
     }
 }

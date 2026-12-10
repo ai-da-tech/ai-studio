@@ -116,6 +116,7 @@ func claudeCodeRunsCommandsAndStops() async throws {
         try await session.setOption(model.id, to: haiku.value)
     }
     if let mode = options.first(where: { $0.category == "mode" }) { try await session.setOption(mode.id, to: "default") }
+    var inputs: [String] = [], outputs: [String] = [], changes: [FileChange] = []
     func run(_ text: String, stopAfter: Duration? = nil) async throws -> (said: String, reason: String) {
         var said = "", reason = ""
         let stream = try await session.prompt(text)
@@ -124,6 +125,11 @@ func claudeCodeRunsCommandsAndStops() async throws {
             switch update {
             case .message(let part): said += part
             case .tool(let id, let title, let kind, let status): print("tool", id.suffix(6), kind ?? "-", title ?? "", status ?? "")
+            case .toolDetail(let id, let input, let output, let changed):
+                print("detail", id.suffix(6), input ?? "-", "|", output?.suffix(60).replacingOccurrences(of: "\n", with: "⏎") ?? "-", "|", changed.map(\.path))
+                if let input { inputs.append(input) }
+                if let output { outputs.append(output) }
+                changes += changed
             case .finished(let why): reason = why
             default: break
             }
@@ -133,10 +139,17 @@ func claudeCodeRunsCommandsAndStops() async throws {
     let start = ContinuousClock.now
     let first = try await run("Run these three shell commands one by one with your Bash tool: `echo one`, `ls -la`, `git status`. Then say done.")
     print("first:", first.reason, first.said.suffix(200), ContinuousClock.now - start)
+    // Each command in full, and what it printed through AI Studio's terminal.
+    #expect(inputs.contains { $0.contains("echo one") })
+    #expect(outputs.contains { $0.hasPrefix("one") })
     let second = try await run("Run this shell command with your Bash tool in the foreground, exactly as written: `for i in $(seq 1 60); do echo $i; sleep 1; done`. Then say finished.", stopAfter: .seconds(15))
     print("second:", second.reason, second.said.suffix(200), ContinuousClock.now - start)
     #expect(second.reason == "cancelled")
     let third = try await run("Say just the word hello.")
     print("third:", third.reason, third.said.suffix(200), ContinuousClock.now - start)
     #expect(third.said.lowercased().contains("hello"))
+    let fourth = try await run("With your Write tool create notes.md containing two lines: a and b. Then with your Edit tool change the line b to c. Then say done.")
+    print("fourth:", fourth.reason, fourth.said.suffix(200), ContinuousClock.now - start)
+    // The files it writes and edits, as diffs.
+    #expect(changes.contains { $0.path.hasSuffix("notes.md") && $0.newText.contains("c") })
 }

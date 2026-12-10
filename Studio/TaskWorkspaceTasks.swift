@@ -280,6 +280,10 @@ extension TaskWorkspace {
             return agent.id == "lead" ? self.leadTools(for: taskID) : self.mcp.tools
         }
         sessions[task.id] = session
+        #if DEBUG
+        // `-StudioDemoRun YES`: a task's chat opens on a run caught mid-work, to see how steps look.
+        if UserDefaults.standard.bool(forKey: "StudioDemoRun") { session.showDemoRun() }
+        #endif
         watchEntries(of: task.id)
         return session
     }

@@ -41101,6 +41101,100 @@
           }
         }
       }
+    },
+    "IN": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IN"
+          }
+        }
+      }
+    },
+    "OUT": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OUT"
+          }
+        }
+      }
+    },
+    "%lld lines": {
+      "localizations": {
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld строка"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld строки"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld строк"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld строки"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld more lines": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё строк: %lld"
+          }
+        }
+      }
+    },
+    "working out the next step…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "обдумывает следующий шаг…"
+          }
+        }
+      }
+    },
+    "Nothing has come from the agent for a while. Stop ends the turn.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "От агента давно ничего не приходило. «Стоп» завершит ход."
+          }
+        }
+      }
+    },
+    "Since the agent last did something.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С тех пор как агент что-то делал в последний раз."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

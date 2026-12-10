@@ -45,6 +45,14 @@ import Testing
         #expect(updates.contains(.plan(["[in_progress] read"])))
         #expect(updates.contains(.tool(id: "t1", title: "Read notes.txt", kind: "read", status: "in_progress")))
         #expect(updates.last == .finished("end_turn"))
+        // The command in full, what it printed through our terminal, and the file written as a diff.
+        let details = updates.compactMap { update -> (String, String?, String?, [FileChange])? in
+            if case .toolDetail(let id, let input, let output, let changes) = update { return (id, input, output, changes) }
+            return nil
+        }
+        #expect(details.contains { $0.0 == "t2" && $0.1 == "echo 'from terminal'" })
+        #expect(details.contains { $0.0 == "t2" && $0.2?.contains("from terminal") == true })
+        #expect(details.contains { $0.0 == "t3" && $0.3 == [FileChange(path: folder + "/answer.txt", oldText: nil, newText: "answered: hello")] })
         #expect(try String(contentsOfFile: folder + "/answer.txt", encoding: .utf8) == "answered: hello")
         await agent.close()
     }
@@ -141,7 +149,7 @@ import Testing
             print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "done", "stop_reason": "end_turn"}), flush=True)
             continue
         print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "git status"}}]}}), flush=True)
-        print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "is_error": False}]}}), flush=True)
+        print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "is_error": False, "content": "On branch main"}]}}), flush=True)
         print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "echo: " + text}]}}), flush=True)
         print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "echo: " + text, "stop_reason": "end_turn"}), flush=True)
     """
@@ -155,6 +163,8 @@ import Testing
         for await update in try await session.prompt("one") { first.append(update) }
         #expect(first == [
             .tool(id: "t1", title: "Bash git status", kind: "Bash", status: "in_progress"),
+            .toolDetail(id: "t1", input: "git status", output: nil, changes: []),
+            .toolDetail(id: "t1", input: nil, output: "On branch main", changes: []),
             .tool(id: "t1", title: nil, kind: nil, status: "completed"),
             .message("echo: one"),
             .finished("end_turn"),
@@ -167,7 +177,9 @@ import Testing
         for await update in try await session.prompt("team") { team.append(update) }
         #expect(team == [
             .tool(id: "t2", title: "Agent Look at the tests", kind: "Agent", status: "in_progress"),
+            .toolDetail(id: "t2", input: "description: Look at the tests", output: nil, changes: []),
             .tool(id: "t3", title: "↳ Read test.go", kind: "Read", status: "in_progress"),
+            .toolDetail(id: "t3", input: "file_path: /a/test.go", output: nil, changes: []),
             .tool(id: "t3", title: nil, kind: nil, status: "completed"),
             .thought("Two tests fail."),
             .tool(id: "t2", title: nil, kind: nil, status: "completed"),
@@ -351,6 +363,7 @@ struct LiveSandboxAgentTests {
                 titles[id] = title
             case .plan(let steps): plan = steps
             case .finished(let reason): finished = reason
+            case .toolDetail: break
             }
         }
         #expect(finished == "end_turn")

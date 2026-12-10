@@ -495,6 +495,12 @@ final class AgentSession {
         messages = kept
     }
 
+    #if DEBUG
+    func showDemoRun() {
+        turns.append(Turn(agentID: agent.id, question: "Why does the build fail?", transcript: .preview))
+    }
+    #endif
+
     func startFresh() {
         stop()
         messages = []
@@ -690,8 +696,10 @@ final class AgentSession {
                     switch update {
                     case .message(let text):
                         turns[index].transcript.apply(.text(text))
-                    case .thought:
-                        break
+                    case .thought(let text):
+                        turns[index].transcript.think(text)
+                    case .toolDetail(let id, let input, let output, let changes):
+                        turns[index].transcript.detail(id, input: input, output: output, changes: changes)
                     case .tool(let id, let title, let kind, let status):
                         if calls[id] == nil {
                             let call = ToolCall(id: id, name: kind ?? "tool", arguments: .object(["name": .string(title ?? "")]))

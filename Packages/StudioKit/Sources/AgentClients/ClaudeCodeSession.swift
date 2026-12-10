@@ -145,6 +145,12 @@ public actor ClaudeCodeSession: CodingAgentSession {
                     let name = block["name"]?.stringValue ?? "tool"
                     let title = Self.title(name, block["input"] ?? .null)
                     updates?.yield(.tool(id: id, title: fromSubagent ? "↳ " + title : title, kind: name, status: "in_progress"))
+                    let call = ToolCall(id: id, name: name, arguments: block["input"] ?? .null)
+                    let input = RunTranscript.input(of: call.arguments, subject: title)
+                    let changes = RunTranscript.changes(of: call)
+                    if input != nil || !changes.isEmpty {
+                        updates?.yield(.toolDetail(id: id, input: input, output: nil, changes: changes))
+                    }
                 default:
                     break
                 }
@@ -152,6 +158,9 @@ public actor ClaudeCodeSession: CodingAgentSession {
         case "user":
             for block in event["message"]?["content"]?.arrayValue ?? [] where block["type"]?.stringValue == "tool_result" {
                 guard let id = block["tool_use_id"]?.stringValue else { continue }
+                let output = block["content"]?.stringValue
+                    ?? (block["content"]?.arrayValue ?? []).compactMap { $0["text"]?.stringValue }.joined(separator: "\n")
+                if !output.isEmpty { updates?.yield(.toolDetail(id: id, input: nil, output: output, changes: [])) }
                 updates?.yield(.tool(id: id, title: nil, kind: nil, status: block["is_error"] == .bool(true) ? "failed" : "completed"))
             }
         case "result":
