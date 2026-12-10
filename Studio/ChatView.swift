@@ -1095,7 +1095,8 @@ struct FileThumbnail: View {
 }
 
 /// What answered a turn and what it took: the engine, then the tokens read and written — tokens, never money.
-private struct TurnEngineLabel: View {
+/// What answered a turn and the tokens it took, in its header — a kept turn's too.
+struct TurnEngineLabel: View {
     let engine: String?
     let usage: TokenUsage
 

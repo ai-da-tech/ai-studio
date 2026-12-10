@@ -158,3 +158,20 @@ private func project(in database: StudioDatabase) throws -> Project {
     #expect(try database.tasks.interruptRunning(in: owner.id) == 0)
     #expect(try database.tasks.task(task.id)?.status == .running)
 }
+
+/// A kept turn says what answered it and its tokens; turns kept before it did still read.
+@Test func aKeptTurnKeepsWhatAnsweredItAndOldOnesStillRead() throws {
+    let legacy = Data(#"{"turn":{"agentID":"dev","prompt":"Fix it","answer":"Done","steps":["edit_file a.swift"],"error":null}}"#.utf8)
+    let old = try JSONDecoder().decode(TaskEntry.Kind.self, from: legacy)
+    #expect(old == .turn(agentID: "dev", prompt: "Fix it", answer: "Done", steps: ["edit_file a.swift"], error: nil))
+    let kept = TaskEntry.Kind.turn(agentID: "dev", prompt: "Fix it", answer: "Done", steps: [], error: nil,
+                                   cost: TurnCost(engine: "Claude · opus · high", inputTokens: 120_000, outputTokens: 1_500))
+    let read = try JSONDecoder().decode(TaskEntry.Kind.self, from: JSONEncoder().encode(kept))
+    #expect(read == kept)
+
+    let database = try StudioDatabase()
+    let project = try database.projects.addLocal(folder: URL(filePath: "/tmp"))
+    let task = try database.tasks.add(ProjectTask(projectID: project.id, title: "T"))
+    try database.tasks.append(TaskEntry(taskID: task.id, kind: kept))
+    #expect(try database.tasks.entries(of: task.id).map(\.kind) == [kept])
+}

@@ -83,10 +83,25 @@ public enum TaskSource: Hashable, Sendable, Codable {
 }
 
 /// Something that happened on a task, in order: an agent's turn, a hand-off, a change of status.
+/// What answered a turn — provider · model · effort, or the agent's program and its model — and the tokens it read
+/// and wrote, its teammates' and subagents' included.
+public struct TurnCost: Hashable, Sendable, Codable {
+    public var engine: String
+    public var inputTokens: Int
+    public var outputTokens: Int
+
+    public init(engine: String, inputTokens: Int, outputTokens: Int) {
+        self.engine = engine
+        self.inputTokens = inputTokens
+        self.outputTokens = outputTokens
+    }
+}
+
 public struct TaskEntry: Identifiable, Hashable, Sendable, Codable {
     public enum Kind: Hashable, Sendable, Codable {
-        /// An agent was asked `prompt` and answered; `steps` are its tool calls, such as `edit_file App/Main.swift`.
-        case turn(agentID: String, prompt: String, answer: String, steps: [String], error: String?)
+        /// An agent was asked `prompt` and answered; `steps` are its tool calls, such as `edit_file App/Main.swift`;
+        /// `cost` what answered and the tokens it took (none in turns kept before it was).
+        case turn(agentID: String, prompt: String, answer: String, steps: [String], error: String?, cost: TurnCost? = nil)
         /// The task passed from one agent to another, with a note for the next.
         case handOff(from: String?, to: String, note: String)
         case status(TaskStatus)
@@ -137,7 +152,7 @@ extension ProjectTask {
         var history: [String] = []
         for entry in entries {
             switch entry.kind {
-            case .turn(let agent, let prompt, let answer, let steps, let error):
+            case .turn(let agent, let prompt, let answer, let steps, let error, _):
                 var line = "- @\(agent) was asked: \(Self.clip(prompt, 600))"
                 if !steps.isEmpty { line += "\n  It used: \(steps.joined(separator: "; "))" }
                 if !answer.isEmpty { line += "\n  It answered: \(Self.clip(answer, 2000))" }

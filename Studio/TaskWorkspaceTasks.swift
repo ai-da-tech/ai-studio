@@ -112,7 +112,7 @@ extension TaskWorkspace {
     func latestAnswer(of id: ProjectTask.ID) -> String? {
         let entries = (perform { try $0.entries(of: id) }) ?? []
         for entry in entries.reversed() {
-            if case .turn(_, _, let answer, _, let error) = entry.kind { return error.map { "⚠︎ " + $0 } ?? answer }
+            if case .turn(_, _, let answer, _, let error, _) = entry.kind { return error.map { "⚠︎ " + $0 } ?? answer }
         }
         return nil
     }
@@ -390,7 +390,8 @@ extension TaskWorkspace {
             Notifier.post(title: task.title, body: turn.errorMessage ?? turn.transcript.text, needsYou: turn.errorMessage != nil)
         }
         let steps = turn.transcript.steps.map { $0.subject.isEmpty ? $0.tool : "\($0.tool) \($0.subject)" }
-        perform { try $0.append(TaskEntry(taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.question, answer: turn.transcript.text, steps: steps, error: turn.errorMessage))) }
+        perform { try $0.append(TaskEntry(taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.question, answer: turn.transcript.text, steps: steps, error: turn.errorMessage,
+                                                                         cost: TurnCost(engine: turn.engine ?? "", inputTokens: turn.usage.input, outputTokens: turn.usage.output)))) }
         guard let task = perform({ try $0.task(taskID) }) ?? nil else { return }
         if task.status == .running || task.status == .waiting {
             setStatus(turn.errorMessage == nil ? .review : .waiting, of: task)

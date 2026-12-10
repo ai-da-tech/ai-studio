@@ -113,7 +113,7 @@ struct TaskDetail: View {
                 // A turn answered in this session stays where it was drawn, not swapped for its kept entry.
                 let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.keptKey(prompt: $0.question, answer: $0.transcript.text) })
                 TaskTimeline(task: task, entries: (workspace.entries[task.id] ?? []).filter { entry in
-                    guard case .turn(_, let prompt, let answer, _, _) = entry.kind else { return true }
+                    guard case .turn(_, let prompt, let answer, _, _, _) = entry.kind else { return true }
                     return !live.contains(ChatList.keptKey(prompt: prompt, answer: answer))
                 }, subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace) { addingSubtask = true }
             }
@@ -459,8 +459,8 @@ private struct TaskTimeline: View {
             .padding(.bottom, 4)
             ForEach(entries) { entry in
                 switch entry.kind {
-                case .turn(let agent, let prompt, let answer, let steps, let error):
-                    KeptTurn(agent: agent, prompt: prompt, answer: answer, steps: steps, error: error)
+                case .turn(let agent, let prompt, let answer, let steps, let error, let cost):
+                    KeptTurn(agent: agent, prompt: prompt, answer: answer, steps: steps, error: error, cost: cost)
                 case .handOff(let from, let to, let note):
                     EventRow(symbol: "arrow.turn.down.right", tint: AgentLook.color(to), at: entry.at) {
                         if let from {
@@ -526,6 +526,7 @@ struct KeptTurn: View {
     let answer: String
     let steps: [String]
     let error: String?
+    var cost: TurnCost?
     @State private var showsSteps = false
 
     var body: some View {
@@ -544,6 +545,9 @@ struct KeptTurn: View {
                         Text(verbatim: "@\(agent)")
                             .font(.callout.weight(.semibold))
                             .foregroundStyle(AgentLook.color(agent))
+                        if let cost {
+                            TurnEngineLabel(engine: cost.engine, usage: TokenUsage(input: cost.inputTokens, output: cost.outputTokens))
+                        }
                         if !steps.isEmpty {
                             Button {
                                 withAnimation(.snappy) { showsSteps.toggle() }

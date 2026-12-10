@@ -36,7 +36,7 @@ extension TaskWorkspace {
         var pullRequest: URL?
         for entry in entries[task.id] ?? [] {
             switch entry.kind {
-            case .turn(_, _, let text, _, let error) where error == nil && !text.isEmpty: answer = text
+            case .turn(_, _, let text, _, let error, _) where error == nil && !text.isEmpty: answer = text
             case .published(_, _, let url?): pullRequest = url
             default: break
             }

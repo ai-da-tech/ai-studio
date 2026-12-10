@@ -42,7 +42,7 @@ extension TaskWorkspace {
         var agents: [String] = []
         var answer = ""
         for entry in entries {
-            if case .turn(let agent, _, let text, _, let error) = entry.kind {
+            if case .turn(let agent, _, let text, _, let error, _) = entry.kind {
                 if !agents.contains(agent) { agents.append(agent) }
                 if error == nil, !text.isEmpty { answer = text }
             }
