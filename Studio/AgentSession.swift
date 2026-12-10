@@ -1076,6 +1076,10 @@ final class AgentSession {
         }
         task?.cancel()
         task = nil
+        // The turn ends here, not when the agent says so: its running steps show as stopped, not spinning on.
+        if let index = turns.indices.last, !turns[index].transcript.isFinished {
+            turns[index].transcript.apply(.finished([]))
+        }
         // Not running first, so the denied request doesn't read as the agent going on.
         isRunning = false
         while approval != nil { resolve(.deny) }

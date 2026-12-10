@@ -85,3 +85,73 @@ extension NavigatorPanel where Accessory == EmptyView {
 extension PanelToggle.Side {
     static var navigator: Self { UserDefaults.standard.object(forKey: EditorSettings.Key.filesOnRight) as? Bool ?? true ? .trailing : .leading }
 }
+
+/// A list's foot, as a Mac list has it and the same on every page — Servers, Databases, Kubernetes, Files: add and
+/// remove at the left, then what the page has of its own (a filter, a file to edit).
+struct ListFoot<Add: View, Trailing: View>: View {
+    @ViewBuilder let add: () -> Add
+    /// Removes what is chosen; nil while nothing that can go is.
+    var remove: (() -> Void)?
+    var removeHelp: LocalizedStringKey = "Remove the chosen one"
+    @ViewBuilder let trailing: () -> Trailing
+
+    init(remove: (() -> Void)? = nil, removeHelp: LocalizedStringKey = "Remove the chosen one",
+         @ViewBuilder add: @escaping () -> Add, @ViewBuilder trailing: @escaping () -> Trailing) {
+        self.add = add
+        self.remove = remove
+        self.removeHelp = removeHelp
+        self.trailing = trailing
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            HStack(spacing: 2) {
+                add()
+                Button { remove?() } label: { Image(systemName: "minus").frame(width: 22, height: 20) }
+                    .disabled(remove == nil)
+                    .help(removeHelp)
+                    .accessibilityLabel("Remove")
+                trailing()
+            }
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(.quaternary.opacity(0.15))
+        }
+    }
+}
+
+extension ListFoot where Trailing == Spacer {
+    init(remove: (() -> Void)? = nil, removeHelp: LocalizedStringKey = "Remove the chosen one", @ViewBuilder add: @escaping () -> Add) {
+        self.init(remove: remove, removeHelp: removeHelp, add: add) { Spacer() }
+    }
+}
+
+/// The foot's add: a plus, or a menu of the ways to add.
+struct ListFootAdd<Items: View>: View {
+    let help: LocalizedStringKey
+    @ViewBuilder let items: () -> Items
+
+    var body: some View {
+        Menu {
+            items()
+        } label: {
+            Image(systemName: "plus").frame(width: 22, height: 20)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(help)
+        .accessibilityLabel(help)
+    }
+}
+
+extension ListFootAdd where Items == EmptyView {
+    /// A plain plus.
+    static func button(_ help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: "plus").frame(width: 22, height: 20) }
+            .help(help)
+            .accessibilityLabel(help)
+    }
+}

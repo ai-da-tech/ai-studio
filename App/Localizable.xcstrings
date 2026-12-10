@@ -42555,6 +42555,66 @@
           }
         }
       }
+    },
+    "Remove the chosen one": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать выбранное"
+          }
+        }
+      }
+    },
+    "Remove the chosen connection from the project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать выбранное соединение из проекта"
+          }
+        }
+      }
+    },
+    "Remove the chosen cluster from the project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать выбранный кластер из проекта"
+          }
+        }
+      }
+    },
+    "The last cluster goes with the Kubernetes server, in the project's settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последний кластер убирается вместе с сервером Kubernetes в настройках проекта"
+          }
+        }
+      }
+    },
+    "Remove the chosen repository from the project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать выбранный репозиторий из проекта"
+          }
+        }
+      }
+    },
+    "The project's only repository is removed in its settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Единственный репозиторий проекта убирается в его настройках"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

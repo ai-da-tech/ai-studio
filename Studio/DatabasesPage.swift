@@ -579,13 +579,15 @@ struct DatabasesPage: View {
                 .overlay(alignment: .bottomTrailing) { DatabaseToolDownloadBanner() }
                 .animation(.snappy, value: DatabaseToolDownloads.shared.running.count)
             } navigator: {
-                NavigatorPanel(title: "Connections (\(servers.count + reached.count))", symbol: "cylinder.split.1x2") {
-                    sidebar(servers)
-                } accessory: {
-                    Button { adding = true } label: { Image(systemName: "plus") }
-                        .buttonStyle(.borderless)
-                        .help("Add a Database…")
-                        .accessibilityLabel("Add a Database…")
+                VStack(spacing: 0) {
+                    NavigatorPanel(title: "Connections (\(servers.count + reached.count))", symbol: "cylinder.split.1x2") {
+                        sidebar(servers)
+                    }
+                    // Adding and removing at the list's foot, as on every page.
+                    ListFoot(remove: removeChosen,
+                             removeHelp: "Remove the chosen connection from the project") {
+                        ListFootAdd.button("Add a Database…") { adding = true }
+                    }
                 }
             }
             // The Mongo jobs' sheet and messages hang on the page, so they show with the navigator hidden too.
@@ -639,6 +641,12 @@ struct DatabasesPage: View {
         } message: {
             Text("Its MCP server leaves the project: agents lose its tools and the page its connection. The database itself is left as it is.")
         }
+    }
+
+    /// Removes the chosen connection after asking; nil while none is chosen.
+    private var removeChosen: (() -> Void)? {
+        guard let name = model.selection?.server else { return nil }
+        return { removing = name }
     }
 
     private var empty: some View {

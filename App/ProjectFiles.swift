@@ -59,32 +59,40 @@ struct FileTree: View {
         VStack(spacing: 0) {
             if isMultiRoot { repositoryBar }
             list
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            filterField
+            if removeRoot != nil || addFolder != nil || editProject != nil {
+                // The list's foot as on every page — add and remove a repository — with the filter beside them.
+                ListFoot(remove: removeRoot != nil && isMultiRoot ? chosenRoot.map { root in { removing = root } } : nil,
+                         removeHelp: isMultiRoot ? "Remove the chosen repository from the project" : "The project's only repository is removed in its settings") {
+                    ListFootAdd(help: "Add a Repository to the Project") {
+                        if let addFolder {
+                            Button("Add Folder…", systemImage: "folder.badge.plus", action: addFolder)
+                        }
+                        if let editProject {
+                            Button("Add Git Repository…", systemImage: "plus", action: editProject)
+                        }
+                    }
+                } trailing: {
+                    filterRow.padding(.leading, 6)
+                }
+            } else {
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                filterRow
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+            }
         }
     }
 
     /// At the navigator's foot, as Xcode has it.
-    private var filterField: some View {
+    /// The repository of the row picked in the tree.
+    private var chosenRoot: URL? {
+        guard let highlight else { return focused }
+        let path = Self.key(highlight)
+        return roots.first { path == Self.key($0) || path.hasPrefix(Self.key($0) + "/") } ?? focused
+    }
+
+    private var filterRow: some View {
         HStack(spacing: 5) {
-            if addFolder != nil || editProject != nil {
-                // Adding a repository here as in the project's settings, as the other pages add what they show.
-                Menu {
-                    if let addFolder {
-                        Button("Add Folder…", systemImage: "folder.badge.plus", action: addFolder)
-                    }
-                    if let editProject {
-                        Button("Add Git Repository…", systemImage: "plus", action: editProject)
-                    }
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("Add a Repository to the Project")
-                .accessibilityLabel("Add a Repository to the Project")
-            }
             Image(systemName: "line.3.horizontal.decrease.circle")
                 .foregroundStyle(filter.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.tint))
             TextField("Filter", text: $filter, prompt: Text("Filter"))
@@ -97,8 +105,6 @@ struct FileTree: View {
             }
         }
         .font(.callout)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
         .help("Filters the folders opened so far; ⇧⌘O finds any file")
     }
 

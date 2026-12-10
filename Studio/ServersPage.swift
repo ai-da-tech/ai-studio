@@ -313,16 +313,11 @@ struct ServersPage: View {
                             }
                         }
                     }
-                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
                     // As a Mac list's foot: add and remove, then the file itself.
-                    HStack(spacing: 2) {
-                        Button { adding = true } label: { Image(systemName: "plus").frame(width: 22, height: 20) }
-                            .help("Add a server to ~/.ssh/config")
-                            .accessibilityLabel("Add Server")
-                        Button { removing = chosen } label: { Image(systemName: "minus").frame(width: 22, height: 20) }
-                            .disabled(chosen == nil || chosen?.project != nil || chosen?.name == ServerBrowser.thisMac)
-                            .help(chosen?.project != nil ? "A project's server goes with its project" : "Remove the server from ~/.ssh/config")
-                            .accessibilityLabel("Remove Server")
+                    ListFoot(remove: chosen == nil || chosen?.project != nil || chosen?.name == ServerBrowser.thisMac ? nil : { removing = chosen },
+                             removeHelp: chosen?.project != nil ? "A project's server goes with its project" : "Remove the server from ~/.ssh/config") {
+                        ListFootAdd.button("Add a server to ~/.ssh/config") { adding = true }
+                    } trailing: {
                         Spacer()
                         Button {
                             NSWorkspace.shared.open(SSHConfigFile.url)
@@ -332,10 +327,6 @@ struct ServersPage: View {
                         .help("Open ~/.ssh/config")
                         .accessibilityLabel("Edit SSH Config")
                     }
-                    .buttonStyle(.borderless)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(.quaternary.opacity(0.15))
                 }
             }
         }

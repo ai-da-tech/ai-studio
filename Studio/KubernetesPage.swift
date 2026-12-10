@@ -452,7 +452,15 @@ struct KubernetesPage: View {
                     }
                     .frame(minWidth: 500, maxWidth: .infinity, maxHeight: .infinity)
                 } navigator: {
-                    NavigatorPanel(title: "Clusters (\(model.clusters.count))", symbol: "helm") { sidebar } accessory: { newCluster }
+                    VStack(spacing: 0) {
+                        NavigatorPanel(title: "Clusters (\(model.clusters.count))", symbol: "helm") { sidebar }
+                        // Adding and removing at the list's foot, as on every page; the last cluster goes with the
+                        // Kubernetes server, in the project's settings.
+                        ListFoot(remove: model.clusters.count < 2 ? nil : model.selection.flatMap { model.cluster($0.context) }.map { cluster in { remove(cluster) } },
+                                 removeHelp: model.clusters.count < 2 ? "The last cluster goes with the Kubernetes server, in the project's settings" : "Remove the chosen cluster from the project") {
+                            newCluster
+                        }
+                    }
                 }
             }
         }
@@ -497,7 +505,7 @@ struct KubernetesPage: View {
             Button("Connect a Managed Cluster…") { makingCluster = .cloud }
             Button("Install k3s on Your Servers…") { makingCluster = .k3s }
         } label: {
-            Image(systemName: "plus")
+            Image(systemName: "plus").frame(width: 22, height: 20)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
