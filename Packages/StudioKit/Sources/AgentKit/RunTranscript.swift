@@ -72,6 +72,10 @@ public struct RunTranscript: Sendable, Equatable {
                 steps[index].output = Self.tail(result.content)
             }
             finish(call.id, as: result.isError ? .failed : .done, at: now)
+        case .toolOutput(let id, let output):
+            if let index = steps.lastIndex(where: { $0.id == id }), steps[index].state == .running {
+                steps[index].output = Self.tail(output)
+            }
         case .toolDenied(let call):
             if !steps.contains(where: { $0.id == call.id }) {
                 steps.append(Step(id: call.id, tool: call.name, subject: Self.subject(of: call.arguments), state: .denied, startedAt: now))
@@ -201,11 +205,21 @@ public struct FileChange: Sendable, Equatable, Hashable {
     public let path: String
     public let oldText: String?
     public let newText: String
+    /// The change as a unified diff, when the agent gives it so rather than as texts (Codex does).
+    public let patch: String?
 
     public init(path: String, oldText: String?, newText: String) {
         self.path = path
         self.oldText = oldText
         self.newText = newText
+        patch = nil
+    }
+
+    public init(path: String, patch: String) {
+        self.path = path
+        oldText = ""
+        newText = ""
+        self.patch = patch
     }
 
     /// Lines added and removed, as the diff counts them.
@@ -228,6 +242,7 @@ public struct FileChange: Sendable, Equatable, Hashable {
 
     /// A line diff of the change: common lines kept, removed then added in between.
     public var lines: [Line] {
+        if let patch { return Self.lines(ofPatch: patch) }
         let old = (oldText ?? "").isEmpty ? [] : (oldText ?? "").components(separatedBy: "\n")
         let new = newText.isEmpty ? [] : newText.components(separatedBy: "\n")
         // Too big for the table: everything old goes, everything new comes.
@@ -252,5 +267,18 @@ public struct FileChange: Sendable, Equatable, Hashable {
             }
         }
         return result
+    }
+
+    /// A unified diff's lines, without its headers and hunk marks.
+    static func lines(ofPatch patch: String) -> [Line] {
+        patch.components(separatedBy: "\n").compactMap { line in
+            if line.hasPrefix("+++") || line.hasPrefix("---") || line.hasPrefix("@@") || line.hasPrefix("diff ") || line.hasPrefix("index ") || line.hasPrefix("\\") {
+                return nil
+            }
+            if line.hasPrefix("+") { return Line(kind: .added, text: String(line.dropFirst())) }
+            if line.hasPrefix("-") { return Line(kind: .removed, text: String(line.dropFirst())) }
+            if line.hasPrefix(" ") { return Line(kind: .same, text: String(line.dropFirst())) }
+            return line.isEmpty ? nil : Line(kind: .same, text: line)
+        }
     }
 }

@@ -230,7 +230,10 @@ private struct RunShell: AgentKit.Tool {
         let command = try string(arguments, "command")
         let folder = tools.resolve(arguments["folder"]?.stringValue ?? ".")
         let seconds = min(max(arguments["timeout_seconds"]?.intValue ?? 120, 1), 1800)
-        let result = try await tools.host.run(command, in: folder, timeout: .seconds(seconds))
+        // What it prints shows in the step as it comes.
+        let result = try await ProcessRunner.$liveOutput.withValue(ToolProgress.report) {
+            try await tools.host.run(command, in: folder, timeout: .seconds(seconds))
+        }
         var text = clippedOutput(result.output)
         if result.timedOut { text += "\n[stopped after \(seconds) s]" }
         if result.status != 0 { text += "\n[exit status \(result.status)]" }

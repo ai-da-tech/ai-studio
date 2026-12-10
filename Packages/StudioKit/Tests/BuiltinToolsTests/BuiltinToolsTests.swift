@@ -1,3 +1,4 @@
+import Synchronization
 import AgentKit
 import Foundation
 import Testing
@@ -214,4 +215,16 @@ final class FakeCalendarStore: CalendarStore, @unchecked Sendable {
     #expect(risk("~/Documents/notes.txt") == .read)
     #expect(risk("/etc/hosts") == .read)
     #expect(ListFilesTool().spec(for: .object(["path": .string("~/.config")])).risk == .external)
+}
+
+@Test func theShellPrintsAsItRuns() async throws {
+    let chunks = Mutex<[String]>([])
+    let result = try await ToolProgress.$report.withValue({ chunk in chunks.withLock { $0.append(chunk) } }) {
+        try await ShellTool().call(.object(["command": .string("echo first; sleep 0.5; echo second"), "directory": .string("/tmp")]))
+    }
+    let seen = chunks.withLock { $0 }
+    // The first line came on its own, before the second was printed.
+    #expect(seen.first == "first\n")
+    #expect(seen.joined() == "first\nsecond\n")
+    #expect(result.content.hasSuffix("first\nsecond\n"))
 }

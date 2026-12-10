@@ -95,3 +95,20 @@ import Testing
     #expect(RunTranscript.unfenced("```console\n1\n2\n```") == "1\n2")
     #expect(RunTranscript.unfenced("plain") == "plain")
 }
+
+@Test func aRunningCommandShowsWhatItPrints() {
+    var transcript = RunTranscript()
+    let call = ToolCall(id: "s", name: "shell", arguments: .object(["command": .string("make")]))
+    transcript.apply(.toolStarted(call))
+    transcript.apply(.toolOutput(id: "s", text: "[1/3] cc a.c"))
+    #expect(transcript.steps[0].output == "[1/3] cc a.c")
+    transcript.apply(.toolFinished(call, ToolResult("done")))
+    transcript.apply(.toolOutput(id: "s", text: "late"))
+    #expect(transcript.steps[0].output == "done")
+}
+
+@Test func aPatchReadsAsItsLines() {
+    let change = FileChange(path: "a", patch: "--- a\n+++ b\n@@ -1,2 +1,2 @@\n keep\n-old\n+new")
+    #expect(change.lines.map(\.kind) == [.same, .removed, .added])
+    #expect(change.lineCounts.added == 1 && change.lineCounts.removed == 1)
+}

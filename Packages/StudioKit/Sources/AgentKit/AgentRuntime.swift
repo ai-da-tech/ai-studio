@@ -1,9 +1,12 @@
+import Synchronization
 import Foundation
 
 public enum AgentEvent: Sendable, Equatable {
     case text(String)
     case toolStarted(ToolCall)
     case toolFinished(ToolCall, ToolResult)
+    /// What a running tool has printed so far — a command's output as it comes.
+    case toolOutput(id: String, text: String)
     /// The permission gate refused the call; the model is told the user declined.
     case toolDenied(ToolCall)
     /// The model declined to go on. The run ends without running that turn's tools.
@@ -59,7 +62,7 @@ public struct AgentRuntime: Sendable {
     private func loop(
         _ profile: AgentProfile,
         messages: [ModelMessage],
-        emit: (AgentEvent) -> Void
+        emit: @escaping @Sendable (AgentEvent) -> Void
     ) async throws -> [ModelMessage] {
         let available = tools.filter { profile.toolNames?.contains($0.spec.name) ?? true }
         var transcript = try await compacted(messages, profile: profile, tools: available.map(\.spec), emit: emit)
@@ -164,7 +167,7 @@ public struct AgentRuntime: Sendable {
         return [.user(ContextBudget.summaryHeading + "\n\n" + summary)] + ContextBudget.withoutOwnBlocks(Array(messages[cut...]))
     }
 
-    private func execute(_ call: ToolCall, among available: [any Tool], emit: (AgentEvent) -> Void) async -> ToolResult {
+    private func execute(_ call: ToolCall, among available: [any Tool], emit: @escaping @Sendable (AgentEvent) -> Void) async -> ToolResult {
         guard let tool = available.first(where: { $0.spec.name == call.name }) else {
             return ToolResult("There is no tool named \(call.name).", isError: true)
         }
@@ -185,12 +188,50 @@ public struct AgentRuntime: Sendable {
         }
         var result: ToolResult
         do {
-            result = try await tool.call(call.arguments)
+            // A tool that prints as it goes, as the shell does, shows it in the step a few times a second.
+            let printed = ToolProgress.Printed(id: call.id, emit: emit)
+            result = try await ToolProgress.$report.withValue({ printed.add($0) }) {
+                try await tool.call(call.arguments)
+            }
         } catch {
             result = ToolResult("The tool failed: \(error.localizedDescription)", isError: true)
         }
         if let hooks { result = await hooks.after(call, result: result) }
         emit(.toolFinished(call, result))
         return result
+    }
+}
+
+/// How a tool reports what it prints while it runs: the runtime sets `report` around each call.
+public enum ToolProgress {
+    @TaskLocal public static var report: (@Sendable (String) -> Void)?
+
+    /// A call's output so far, sent on at most four times a second.
+    final class Printed: Sendable {
+        private struct State {
+            var text = ""
+            var sentAt: ContinuousClock.Instant?
+        }
+
+        let id: String
+        let emit: @Sendable (AgentEvent) -> Void
+        private let state = Mutex(State())
+
+        init(id: String, emit: @escaping @Sendable (AgentEvent) -> Void) {
+            self.id = id
+            self.emit = emit
+        }
+
+        func add(_ chunk: String) {
+            let now = ContinuousClock.now
+            let send: String? = state.withLock { state in
+                state.text += chunk
+                if state.text.count > RunTranscript.outputLimit * 2 { state.text = String(state.text.suffix(RunTranscript.outputLimit)) }
+                guard state.sentAt.map({ now - $0 >= .milliseconds(250) }) ?? true else { return nil }
+                state.sentAt = now
+                return state.text
+            }
+            if let send { emit(.toolOutput(id: id, text: send)) }
+        }
     }
 }

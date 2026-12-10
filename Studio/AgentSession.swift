@@ -415,6 +415,7 @@ final class AgentSession {
         for try await event in runtime.run(profile, messages: [.user(question)]) {
             if case .finished(let all) = event, let last = all.last(where: { $0.role == .assistant }) { answer = last.text }
             if case .usage(let usage) = event { onUsage(other.id, provider, model, usage) }
+            showTeammate(other.id, event)
         }
         return answer
     }
@@ -457,9 +458,28 @@ final class AgentSession {
         if let briefing = briefing() { prompt += "\n\nThe task, in short:\n" + String(briefing.prefix(4_000)) }
         prompt += "\n\n@\(agent.id) asks you this as a colleague; answer it fully, since your answer is all it gets:\n\n" + question
         var said: [String] = []
+        var calls: [String: ToolCall] = [:]
         do {
             for await update in try await session.prompt(prompt) {
-                if case .message(let text) = update { said.append(text) }
+                switch update {
+                case .message(let text):
+                    said.append(text)
+                case .tool(let id, let title, let kind, let status):
+                    if calls[id] == nil {
+                        let call = ToolCall(id: id, name: kind ?? "tool", arguments: .object(["name": .string(title ?? "")]))
+                        calls[id] = call
+                        showTeammate(other.id, .toolStarted(call))
+                    } else if let title, !title.isEmpty, !Self.genericTitles.contains(title) {
+                        runningTranscript { $0.describe("@\(other.id)·" + id, as: title) }
+                    }
+                    if let call = calls[id], status == "completed" || status == "failed" {
+                        showTeammate(other.id, .toolFinished(call, ToolResult("", isError: status == "failed")))
+                    }
+                case .toolDetail(let id, let input, let output, let changes):
+                    runningTranscript { $0.detail("@\(other.id)·" + id, input: input, output: output, changes: changes) }
+                default:
+                    break
+                }
             }
         } catch {
             await session.close()
@@ -468,6 +488,27 @@ final class AgentSession {
         await session.close()
         let answer = said.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
         return answer.isEmpty ? "@\(other.id) gave no answer." : answer
+    }
+
+    /// A teammate's steps, as it works on what it was asked, in the turn that asked it: under its name, so the
+    /// user sees what it does rather than one long `ask_agent`.
+    private func showTeammate(_ handle: String, _ event: AgentEvent) {
+        func marked(_ call: ToolCall) -> ToolCall {
+            ToolCall(id: "@\(handle)·" + call.id, name: "@\(handle) ↳ \(call.name)", arguments: call.arguments)
+        }
+        switch event {
+        case .toolStarted(let call): runningTranscript { $0.apply(.toolStarted(marked(call))) }
+        case .toolFinished(let call, let result): runningTranscript { $0.apply(.toolFinished(marked(call), result)) }
+        case .toolDenied(let call): runningTranscript { $0.apply(.toolDenied(marked(call))) }
+        case .toolOutput(let id, let text): runningTranscript { $0.apply(.toolOutput(id: "@\(handle)·" + id, text: text)) }
+        default: break
+        }
+    }
+
+    /// Changes the transcript of the turn under way, if one is.
+    private func runningTranscript(_ change: (inout RunTranscript) -> Void) {
+        guard isRunning, !turns.isEmpty else { return }
+        change(&turns[turns.count - 1].transcript)
     }
 
     /// A paid teammate is called only with the user's yes, and not past its daily limit.

@@ -242,7 +242,7 @@ func claudeCodeInASandbox() async throws {
         out({"type": "turn.failed", "error": {"message": "401 Unauthorized"}})
         sys.exit(1)
     out({"type": "item.started", "item": {"id": "i1", "type": "command_execution", "command": "go test ./...", "status": "in_progress"}})
-    out({"type": "item.completed", "item": {"id": "i1", "type": "command_execution", "command": "go test ./...", "exit_code": 0, "status": "completed"}})
+    out({"type": "item.completed", "item": {"id": "i1", "type": "command_execution", "command": "go test ./...", "aggregated_output": "ok  example 0.1s", "exit_code": 0, "status": "completed"}})
     out({"type": "item.completed", "item": {"id": "i2", "type": "file_change", "changes": [{"path": "/w/main.go", "kind": "update"}]}})
     out({"type": "item.completed", "item": {"id": "i3", "type": "agent_message", "text": ("resumed: " if "resume" in args else "") + prompt}})
     out({"type": "turn.completed", "usage": {}})
@@ -258,7 +258,9 @@ func claudeCodeInASandbox() async throws {
         for await update in try await session.prompt("one") { first.append(update) }
         #expect(first == [
             .tool(id: "i1", title: "shell go test ./...", kind: "shell", status: "in_progress"),
+            .toolDetail(id: "i1", input: "go test ./...", output: nil, changes: []),
             .tool(id: "i1", title: "shell go test ./...", kind: "shell", status: "completed"),
+            .toolDetail(id: "i1", input: "go test ./...", output: "ok  example 0.1s", changes: []),
             .tool(id: "i2", title: "edit main.go", kind: "edit", status: "completed"),
             .message("one"),
             .finished("end_turn"),
@@ -354,6 +356,8 @@ struct LiveSandboxAgentTests {
         var titles: [String: String] = [:]
         var plan: [String] = []
         var finished: String?
+        var outputs: [String: String] = [:]
+        var changes: [FileChange] = []
         for await update in try await session.prompt("fix it") {
             switch update {
             case .message(let text): message += text
@@ -363,10 +367,15 @@ struct LiveSandboxAgentTests {
                 titles[id] = title
             case .plan(let steps): plan = steps
             case .finished(let reason): finished = reason
-            case .toolDetail: break
+            case .toolDetail(let id, _, let output, let changed):
+                if let output { outputs[id] = output }
+                changes += changed
             }
         }
         #expect(finished == "end_turn")
+        // The command's output as it prints, and the file's change as its diff.
+        #expect(outputs["c1"] == "PASS\n")
+        #expect(changes.first?.lines.map(\.kind) == [.removed, .added])
         #expect(message.hasPrefix("command accept, file decline, "))
         #expect(message.contains(#""approvalPolicy": "untrusted""#) && message.contains(#""sandbox": "workspace-write""#) && message.contains(#""cwd": "/w""#))
         #expect(thoughts == "thinking")

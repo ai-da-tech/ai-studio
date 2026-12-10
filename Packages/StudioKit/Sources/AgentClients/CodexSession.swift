@@ -118,11 +118,16 @@ public actor CodexSession: CodingAgentSession {
                 id: id, title: "shell \(String((item["command"]?.stringValue ?? "").prefix(80)))", kind: "shell",
                 status: done ? (failed || item["status"]?.stringValue == "failed" ? "failed" : "completed") : "in_progress"
             ))
+            let output = item["aggregated_output"]?.stringValue
+            updates?.yield(.toolDetail(id: id, input: item["command"]?.stringValue, output: output?.isEmpty == false ? output : nil, changes: []))
         case "file_change":
             let paths = (item["changes"]?.arrayValue ?? []).compactMap { $0["path"]?.stringValue }.map { ($0 as NSString).lastPathComponent }
             updates?.yield(.tool(id: id, title: "edit \(paths.joined(separator: ", "))", kind: "edit", status: done ? "completed" : "in_progress"))
         case "mcp_tool_call":
             updates?.yield(.tool(id: id, title: "\(item["server"]?.stringValue ?? "mcp") \(item["tool"]?.stringValue ?? "")", kind: "mcp", status: done ? "completed" : "in_progress"))
+            if let input = item["arguments"].flatMap({ RunTranscript.input(of: $0, subject: "") }) {
+                updates?.yield(.toolDetail(id: id, input: input, output: nil, changes: []))
+            }
         case "web_search":
             updates?.yield(.tool(id: id, title: "search \(item["query"]?.stringValue ?? "")", kind: "search", status: done ? "completed" : "in_progress"))
         case "todo_list":

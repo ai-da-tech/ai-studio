@@ -242,3 +242,26 @@ private struct StopWrites: ToolHooks {
         .toolResult(callID: "b", result: ToolResult("hi (checked)")),
     ])
 }
+
+/// Prints twice with a pause, through `ToolProgress`, as the shell does.
+struct PrintingTool: Tool {
+    var spec = ToolSpec(name: "printing", description: "Prints as it goes.", risk: .read)
+
+    func call(_ arguments: JSONValue) async throws -> ToolResult {
+        ToolProgress.report?("one\n")
+        try await Task.sleep(for: .milliseconds(300))
+        ToolProgress.report?("two\n")
+        return ToolResult("one\ntwo\n")
+    }
+}
+
+@Test func aToolsOutputComesWhileItRuns() async throws {
+    let call = ToolCall(id: "1", name: "printing", arguments: .object([:]))
+    let runtime = AgentRuntime(backend: ScriptedBackend([use(call), reply("ok")]), tools: [PrintingTool()])
+    let events = try await collect(runtime.run(profile, messages: [.user("go")]))
+    let printed = events.compactMap { event -> String? in
+        if case .toolOutput(let id, let text) = event, id == "1" { return text }
+        return nil
+    }
+    #expect(printed == ["one\n", "one\ntwo\n"])
+}

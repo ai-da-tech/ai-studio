@@ -152,6 +152,9 @@ package enum ProcessRunner {
     /// Runs `executable` to its end. At `timeout` it and what it started are stopped and `timedOut` is set;
     /// when the calling task is cancelled they are stopped too, and the call throws `CancellationError`.
     /// Output beyond `limit` bytes keeps its start and its end.
+    /// Where a run's output goes as it comes, besides the result: set around a call that shows it live.
+    @TaskLocal package static var liveOutput: (@Sendable (String) -> Void)?
+
     package static func run(
         _ executable: String,
         _ arguments: [String],
@@ -176,10 +179,17 @@ package enum ProcessRunner {
         let inputPipe = input.map { _ in Pipe() }
         process.standardInput = inputPipe ?? FileHandle.nullDevice
         let buffer = Mutex(OutputBuffer(limit: limit))
+        // What it prints goes to the step as it comes, when the caller asked for it (the shell tool does).
+        let live = liveOutput
         // Reading and keeping happen under the lock, so the end below can't take the text while a chunk already
         // read is still on its way into the buffer.
         pipe.fileHandleForReading.readabilityHandler = { handle in
-            buffer.withLock { $0.append(handle.availableData) }
+            let data = buffer.withLock { buffer in
+                let data = handle.availableData
+                buffer.append(data)
+                return data
+            }
+            if let live, !data.isEmpty { live(String(decoding: data, as: UTF8.self)) }
         }
         let result: ProcessOutput = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in

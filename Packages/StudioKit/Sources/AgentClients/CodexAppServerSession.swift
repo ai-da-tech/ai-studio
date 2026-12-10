@@ -18,6 +18,8 @@ public actor CodexAppServerSession: CodingAgentSession {
     private var changes: [String: [(path: String, diff: String)]] = [:]
     /// Text of the current turn's messages, kept to tell whether it ended without a word.
     private var said = false
+    /// What each running command printed so far, and when it last went out.
+    private var outputs: [String: (text: String, shownAt: ContinuousClock.Instant?)] = [:]
     public private(set) var version: String?
 
     /// Starts `launch` (a `codex app-server`) in `folder`. `permission` answers each request to act with an option
@@ -129,6 +131,18 @@ public actor CodexAppServerSession: CodingAgentSession {
             if let delta = params["delta"]?.stringValue { updates?.yield(.thought(delta)) }
         case "item/started", "item/completed":
             item(params["item"] ?? .null)
+        case "item/commandExecution/outputDelta":
+            guard let id = params["itemId"]?.stringValue, let delta = params["delta"]?.stringValue else { return }
+            var output = outputs[id] ?? ("", nil)
+            output.text += delta
+            if output.text.count > RunTranscript.outputLimit * 2 { output.text = String(output.text.suffix(RunTranscript.outputLimit)) }
+            // A few times a second is enough to watch it; the whole comes with the item's end.
+            let now = ContinuousClock.now
+            if output.shownAt.map({ now - $0 >= .milliseconds(250) }) ?? true {
+                output.shownAt = now
+                updates?.yield(.toolDetail(id: id, input: nil, output: output.text, changes: []))
+            }
+            outputs[id] = output
         case "turn/plan/updated":
             let steps = (params["plan"]?.arrayValue ?? []).map { step in
                 let status = switch step["status"]?.stringValue {
@@ -168,6 +182,34 @@ public actor CodexAppServerSession: CodingAgentSession {
             changes[id] = (item["changes"]?.arrayValue ?? []).map { ($0["path"]?.stringValue ?? "", $0["diff"]?.stringValue ?? "") }
         }
         updates?.yield(.tool(id: id, title: Self.title(of: item), kind: kind, status: Self.status(item["status"]?.stringValue)))
+        let detail = Self.detail(of: item)
+        if detail.input != nil || detail.output != nil || !detail.changes.isEmpty {
+            updates?.yield(.toolDetail(id: id, input: detail.input, output: detail.output, changes: detail.changes))
+        }
+        if item["status"]?.stringValue != "inProgress" { outputs[id] = nil }
+    }
+
+    /// An item's command and output, its files' changes, a tool's arguments.
+    static func detail(of item: JSONValue) -> (input: String?, output: String?, changes: [FileChange]) {
+        switch item["type"]?.stringValue {
+        case "commandExecution":
+            let output = item["aggregatedOutput"]?.stringValue
+            return (item["command"]?.stringValue, output?.isEmpty == false ? output : nil, [])
+        case "fileChange":
+            let changes = (item["changes"]?.arrayValue ?? []).compactMap { change -> FileChange? in
+                guard let path = change["path"]?.stringValue, let diff = change["diff"]?.stringValue else { return nil }
+                switch change["kind"]?["type"]?.stringValue ?? change["kind"]?.stringValue {
+                case "add": return FileChange(path: path, oldText: nil, newText: diff)
+                case "delete": return FileChange(path: path, oldText: diff, newText: "")
+                default: return FileChange(path: path, patch: diff)
+                }
+            }
+            return (nil, nil, changes)
+        case "mcpToolCall", "dynamicToolCall":
+            return (item["arguments"].flatMap { RunTranscript.input(of: $0, subject: "") }, nil, [])
+        default:
+            return (nil, nil, [])
+        }
     }
 
     static func toolKind(_ type: String?) -> String? {

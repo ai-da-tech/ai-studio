@@ -49,6 +49,7 @@ def run_turn(thread_id, turn_id, text):
     answer = ask("approve-1", "item/commandExecution/requestApproval",
                  dict(base, itemId="c1", startedAtMs=1, command="make test", cwd="/w", reason="runs the tests"))
     command_decision = answer["result"]["decision"]
+    notify("item/commandExecution/outputDelta", dict(base, itemId="c1", delta="PASS\n"))
     notify("item/completed", dict(base, item=dict(command, status="completed" if command_decision == "accept" else "declined"), completedAtMs=2))
     change = {"type": "fileChange", "id": "f1", "status": "inProgress",
               "changes": [{"path": "/w/a.txt", "kind": {"type": "update"}, "diff": "-old\n+new"}]}

@@ -117,6 +117,7 @@ public struct SubagentTool: Tool {
                 case .toolStarted(let call): report(.toolStarted(Self.named(call, job, number)))
                 case .toolFinished(let call, let result): report(.toolFinished(Self.named(call, job, number), result))
                 case .toolDenied(let call): report(.toolDenied(Self.named(call, job, number)))
+                case .toolOutput(let id, let text): report(.toolOutput(id: "sub\(number)-\(id)", text: text))
                 case .usage(let usage): onUsage(usage)
                 case .finished(let all):
                     // Paused at its step limit, the last message is AI Studio's note: the report is what came before.
