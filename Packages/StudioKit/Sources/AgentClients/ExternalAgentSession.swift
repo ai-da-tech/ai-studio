@@ -154,8 +154,11 @@ public actor ExternalAgentSession {
     }
 
     /// `session/new` in the working folder, with MCP servers for the agent (stdio ones: absolute command).
-    public func startSession(mcpServers: JSONValue = .array([])) async throws {
-        let result = try await connection.request("session/new", .object(["cwd": .string(folder), "mcpServers": mcpServers]))
+    /// `meta` goes as the request's `_meta`, for what one agent takes beyond the protocol.
+    public func startSession(mcpServers: JSONValue = .array([]), meta: JSONValue? = nil) async throws {
+        var params: [String: JSONValue] = ["cwd": .string(folder), "mcpServers": mcpServers]
+        if let meta { params["_meta"] = meta }
+        let result = try await connection.request("session/new", .object(params))
         guard let id = result["sessionId"]?.stringValue else { throw ACPConnection.RemoteError(code: -32603, message: "The agent gave no session.") }
         sessionID = id
         // Config options supersede modes; an agent that offers only modes still gets its mode chosen.

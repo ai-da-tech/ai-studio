@@ -433,7 +433,8 @@ struct LiveSandboxAgentTests {
     #expect(server["env"]?.arrayValue?.count == 2)
     // Claude Code: its config, and the tools let through since AI Studio asks itself.
     let claude = ClaudeCodeSession.command(skipPermissions: false, tools: tools)
-    #expect(claude.contains("--mcp-config '{") && claude.contains("--allowedTools mcp__ai-studio"))
+    #expect(claude.contains("--mcp-config '{") && claude.contains("--strict-mcp-config --allowedTools mcp__ai-studio"))
+    #expect(tools.acpMeta == .object(["claudeCode": .object(["options": .object(["strictMcpConfig": .bool(true)])])]))
     #expect(claude.contains(#""AI_STUDIO_TOOLS_TOKEN":"t-1""#))
     // Codex: config overrides.
     let codex = CodexSession.command(prompt: "hi", thread: nil, skipApprovals: false, tools: tools)

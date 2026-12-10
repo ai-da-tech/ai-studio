@@ -609,6 +609,8 @@ final class AgentSession {
 
     private func closeExternal() {
         if let external { Task { await external.close() } }
+        toolsRelay?.stop()
+        toolsRelay = nil
         external = nil
         externalAgentID = nil
         // A `claude -p` session started again with another model goes on with the conversation it resumes.
@@ -715,11 +717,10 @@ final class AgentSession {
     /// The program an AI Studio agent (built-in or a team's) acts through when its engine is a subscription:
     /// Claude Code or Codex as an agent, with their own tools, asking before they change anything — a subscription
     /// reached as a bare model answers in text only and couldn't read a file. Its AI Studio tools — @lead's tasks
-    /// among them — reach the program through `AIStudio mcp tools`, on this Mac; elsewhere @lead stays AI Studio's.
+    /// and the project's MCP servers among them — reach the program through `AIStudio mcp tools`, wherever it runs.
     /// Nil for every other agent.
     var engineProgram: CLIAgent? {
-        guard ExternalAgents.shared.cliAgent(for: agent) == nil, ExternalAgents.shared.agent(for: agent) == nil,
-              agent.id != "lead" || runsOnThisMac else { return nil }
+        guard ExternalAgents.shared.cliAgent(for: agent) == nil, ExternalAgents.shared.agent(for: agent) == nil else { return nil }
         let rules = policy(agent)
         guard rules.tools != .none, let program = rules.provider.subscription else { return nil }
         return program == .claude ? .claude : .codex
@@ -781,6 +782,10 @@ final class AgentSession {
                 if externalAgentID != self.agent.id { closeExternal() }
                 await checkpoint()
                 let session = try await start()
+                if let problem = toolsProblem {
+                    toolsProblem = nil
+                    turns[index].transcript.apply(.text(String(localized: "Without AI Studio’s tools here: \(problem)") + "\n\n"))
+                }
                 external = session
                 externalAgentID = self.agent.id
                 // Its first question carries the briefing, a session started for its options included.
@@ -875,7 +880,7 @@ final class AgentSession {
         let resume = claudeResume
         claudeResume = nil
         return try agent.session(on: place.host, in: place.folder, freely: place.freely, claudeToken: token,
-                                 model: model, effort: effort, resume: resume, tools: studioTools(on: place.host))
+                                 model: model, effort: effort, resume: resume, tools: await studioTools(on: place.host))
     }
 
     /// The `claude -p` session to continue: one closed to start again with another model or effort.
@@ -906,7 +911,8 @@ final class AgentSession {
         }
         try await session.connect()
         do {
-            try await session.startSession(mcpServers: studioTools(on: place.host)?.acp ?? .array([]))
+            let tools = await studioTools(on: place.host)
+            try await session.startSession(mcpServers: tools?.acp ?? .array([]), meta: tools?.acpMeta)
         } catch let error as ACPConnection.RemoteError where error.needsAuthentication {
             await session.close()
             throw HostFailure(agent.service == nil
@@ -927,7 +933,8 @@ final class AgentSession {
             await self?.decideExternal(request, handle: handle)
         }
         do {
-            try await session.startSession(mcpServers: studioTools(on: place.host)?.acp ?? .array([]))
+            let tools = await studioTools(on: place.host)
+            try await session.startSession(mcpServers: tools?.acp ?? .array([]), meta: tools?.acpMeta)
         } catch let error as ACPConnection.RemoteError where error.needsAuthentication {
             await session.close()
             throw HostFailure(String(localized: "\(agent.name) needs you to log in: open Agents, choose Check on its card and log in, or give it an API key."))
@@ -943,7 +950,7 @@ final class AgentSession {
     private func codexSession(_ place: (host: any ProjectHost, folder: String), turn index: Int) async throws -> any CodingAgentSession {
         if let external { return external }
         let handle = self.agent.id
-        let session = try await ExternalAgents.shared.startCodex(on: place.host, in: place.folder, tools: studioTools(on: place.host), progress: { [weak self] note in
+        let session = try await ExternalAgents.shared.startCodex(on: place.host, in: place.folder, tools: await studioTools(on: place.host), progress: { [weak self] note in
             guard let self, self.turns.indices.contains(index) else { return }
             self.turns[index].transcript.apply(.text(note + "\n"))
         }) { [weak self] request in
@@ -1097,11 +1104,17 @@ final class AgentSession {
     /// This conversation's place on the tool bridge, once an agent's program was given AI Studio's tools.
     private var bridgeToken: String?
 
+    /// The relay carrying AI Studio's tools to a project's host elsewhere, kept while the agent's program runs there.
+    private var toolsRelay: HostSocketRelay?
+    /// Why the program on the project's host was started without AI Studio's tools, to say in its turn.
+    private var toolsProblem: String?
+
     /// AI Studio's tools as an MCP server for the agent's program — Claude Code, Codex, any ACP agent — so each works by
-    /// the same scenario: the project's tasks and servers, `present_plan` in Plan, every call through this
-    /// conversation's mode and permission gate. On this Mac only, where AI Studio's executable is.
-    func studioTools(on host: any ProjectHost) -> StudioToolsServer? {
-        guard host is LocalHost, let executable = Bundle.main.executablePath else { return nil }
+    /// the same scenario: the project's tasks and MCP servers, `present_plan` in Plan, every call through this
+    /// conversation's mode and permission gate. On this Mac the program starts `AIStudio mcp tools` itself; on an SSH
+    /// host, in a Docker Sandbox or an Apple container it reaches one here through `HostSocketRelay`.
+    func studioTools(on host: any ProjectHost) async -> StudioToolsServer? {
+        guard let executable = Bundle.main.executablePath else { return nil }
         if bridgeToken == nil {
             bridgeToken = try? ToolBridge.shared.register(.init(
                 tools: { [weak self] in await self?.bridgedTools().map(\.spec) ?? [] },
@@ -1111,7 +1124,18 @@ final class AgentSession {
             ))
         }
         guard let bridgeToken else { return nil }
-        return StudioToolsServer(executable: executable, environment: ToolBridge.shared.environment(token: bridgeToken))
+        let local = StudioToolsServer(executable: executable, environment: ToolBridge.shared.environment(token: bridgeToken))
+        if host is LocalHost { return local }
+        toolsRelay?.stop()
+        let relay = HostSocketRelay(host: host, serve: ProcessLaunch(executable: executable, arguments: local.arguments, environment: local.environment))
+        do {
+            let connect = try await relay.start()
+            toolsRelay = relay
+            return StudioToolsServer(executable: connect.executable, arguments: connect.arguments, environment: [:])
+        } catch {
+            toolsProblem = error.localizedDescription
+            return nil
+        }
     }
 
     /// What the program gets: the agent's extra tools its rules allow — @lead's tasks, the task's diff, the project's MCP

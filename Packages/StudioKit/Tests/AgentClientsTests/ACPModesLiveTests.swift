@@ -182,7 +182,7 @@ func claudeCodeUsesAIStudiosToolsThroughTheBridge() async throws {
     }
     defer { Task { await session.close() } }
     try await session.connect()
-    try await session.startSession(mcpServers: tools.acp)
+    try await session.startSession(mcpServers: tools.acp, meta: tools.acpMeta)
     let options = await session.configOptions
     if let model = options.first(where: { $0.category == "model" }), let haiku = model.choices.first(where: { $0.value.contains("haiku") }) {
         try await session.setOption(model.id, to: haiku.value)
@@ -201,4 +201,43 @@ func claudeCodeUsesAIStudiosToolsThroughTheBridge() async throws {
     #expect(made.withLock { $0 } == ["Write the README"])
     // The turn says what it took.
     #expect((usage?.output ?? 0) > 0)
+}
+
+/// AI Studio's tools reach a program in a Docker Sandbox: an MCP client inside calls `create_task` through the host
+/// relay and `AIStudio mcp tools` here, and the call comes back to the bridge. `STUDIO_RELAY_SANDBOX` names one of
+/// AI Studio's own sandboxes; `STUDIO_APP_EXECUTABLE` a built AI Studio.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_RELAY_SANDBOX"] != nil && ProcessInfo.processInfo.environment["STUDIO_APP_EXECUTABLE"] != nil))
+func aProgramInASandboxUsesAIStudiosTools() async throws {
+    let host = SandboxHost(name: ProcessInfo.processInfo.environment["STUDIO_RELAY_SANDBOX"]!)
+    let executable = ProcessInfo.processInfo.environment["STUDIO_APP_EXECUTABLE"]!
+    let made = Mutex<[String]>([])
+    let token = try ToolBridge.shared.register(.init(
+        tools: { [ToolSpec(name: "create_task", description: "Adds a task to the project's board.",
+                           inputSchema: .object(["type": .string("object"), "properties": .object(["title": .object(["type": .string("string")])])]),
+                           risk: .write)] },
+        call: { _, arguments in
+            made.withLock { $0.append(arguments["title"]?.stringValue ?? "") }
+            return ToolResult("Created task 1a2b3c4d.")
+        }
+    ))
+    defer { ToolBridge.shared.unregister(token) }
+    let local = StudioToolsServer(executable: executable, environment: ToolBridge.shared.environment(token: token))
+    let relay = HostSocketRelay(host: host, serve: ProcessLaunch(executable: executable, arguments: local.arguments, environment: local.environment))
+    let connect = try await relay.start(timeout: .seconds(120))
+    defer { relay.stop() }
+    let remote = StudioToolsServer(executable: connect.executable, arguments: connect.arguments, environment: [:])
+    // An MCP client in the sandbox, as a program there would start the server ACP or Codex was given.
+    let messages = [
+        #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}"#,
+        #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+        #"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+        #"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"From the sandbox"}}}"#,
+    ].joined(separator: "\n") + "\n"
+    let server = ([remote.executable] + remote.arguments).map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }.joined(separator: " ")
+    let script = "(printf '%s' '\(messages)'; sleep 8) | timeout 30 \(server)"
+    let output = try await host.run(script, in: "/tmp", timeout: .seconds(90)).output
+    print(output.suffix(800))
+    #expect(output.contains("create_task"))
+    #expect(output.contains("Created task 1a2b3c4d."))
+    #expect(made.withLock { $0 } == ["From the sandbox"])
 }

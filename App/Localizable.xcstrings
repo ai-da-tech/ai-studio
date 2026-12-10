@@ -41296,26 +41296,6 @@
         }
       }
     },
-    "Outside this Mac, @lead on %@ only answers in text — pick an API model to let it hand out tasks": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вне этого Мака @lead на %@ только отвечает текстом — выберите модель по API, чтобы он раздавал задачи"
-          }
-        }
-      }
-    },
-    "On a subscription @lead works through Claude Code or Codex, which get AI Studio’s task tools from AI Studio itself — on this Mac only. For a project elsewhere, pick an API model (Anthropic, OpenAI…) for @lead in the model menu.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "На подписке @lead работает через Claude Code или Codex, а инструменты задач они получают от самой AI Studio — только на этом Маке. Для проекта в другом месте выберите для @lead модель по API (Anthropic, OpenAI…) в меню модели."
-          }
-        }
-      }
-    },
     "%@ in · %@ out": {
       "localizations": {
         "ru": {
@@ -41372,6 +41352,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Серверы из .mcp.json и .vscode/mcp.json проекта, настроек Claude Code и mcp.json VS Code — добавленные в проект, они доступны любому агенту"
+          }
+        }
+      }
+    },
+    "Without AI Studio’s tools here: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без инструментов AI Studio здесь: %@"
           }
         }
       }
