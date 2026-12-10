@@ -42505,6 +42505,56 @@
           }
         }
       }
+    },
+    "Put %lld Files in the Commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить в коммит %lld файлов"
+          }
+        }
+      }
+    },
+    "Leave %lld Files Out of the Commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать из коммита %lld файлов"
+          }
+        }
+      }
+    },
+    "Roll Back %lld Files…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откатить %lld файлов…"
+          }
+        }
+      }
+    },
+    "Roll back %lld files?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откатить %lld файлов?"
+          }
+        }
+      }
+    },
+    "Their changes are thrown away and they go back to the last commit; new files that aren't in git yet are deleted.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Их изменения отбрасываются, файлы возвращаются к последнему коммиту; новые файлы, которых ещё нет в git, удаляются."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

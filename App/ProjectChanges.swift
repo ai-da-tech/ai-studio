@@ -121,6 +121,25 @@ final class ProjectChanges {
         }
     }
 
+    /// Puts these files in the commit, or takes them out, one git call after another.
+    func setStaged(_ staged: Bool, _ files: [ChangedFile], in root: String) {
+        let changing = files.filter { $0.isStaged != staged }
+        guard !changing.isEmpty else { return }
+        perform(root) { host in
+            for file in changing {
+                if staged { try await GitChanges.stage(file, in: root, on: host) } else { try await GitChanges.unstage(file, in: root, on: host) }
+            }
+        }
+    }
+
+    /// Throws these changes away, one after another: git's index takes one writer at a time.
+    func revert(_ files: [ChangedFile], in root: String) {
+        if let shown, shown.root == root, files.contains(where: { $0.path == shown.file.path }) { self.shown = nil }
+        perform(root) { host in
+            for file in files { try await GitChanges.revert(file, in: root, on: host) }
+        }
+    }
+
     /// Throws the change away, and the diff with it.
     func revert(_ file: ChangedFile, in root: String) {
         if shown?.file.path == file.path { shown = nil }
@@ -215,6 +234,19 @@ struct ChangesPanel: View {
     @State private var filter = ""
     /// Repositories whose files are folded away, by root.
     @State private var folded = Set<String>()
+    /// The files picked in the list — click, ⇧/⌘-click, ⌘A — for what their menu does to all of them.
+    @State private var selected = Set<ChangeKey>()
+    /// The picked files waiting for Roll Back to be confirmed.
+    @State private var rollingBack: [ChangeKey] = []
+
+    /// The picked files as they are now, by repository.
+    private func files(_ keys: some Collection<ChangeKey>) -> [(root: String, files: [ChangedFile])] {
+        repositories.compactMap { repository in
+            let paths = Set(keys.filter { $0.root == repository.root }.map(\.path))
+            let files = repository.files.filter { paths.contains($0.path) }
+            return files.isEmpty ? nil : (repository.root, files)
+        }
+    }
 
     private func matching(_ files: [ChangedFile]) -> [ChangedFile] {
         let words = filter.lowercased().split(separator: " ")
@@ -259,7 +291,7 @@ struct ChangesPanel: View {
                     .padding(.horizontal, 12)
                     .padding(.bottom, 6)
             }
-            List {
+            List(selection: $selected) {
                 ForEach(repositories) { repository in
                     if let error = repository.error {
                         Text(verbatim: error)
@@ -298,6 +330,40 @@ struct ChangesPanel: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
+            .contextMenu(forSelectionType: ChangeKey.self) { keys in
+                let picked = files(keys).flatMap(\.files)
+                if !picked.isEmpty {
+                    if picked.count == 1, let key = keys.first, let file = picked.first {
+                        Button("Show the Diff") { changes.show(file, in: key.root) }
+                    }
+                    Button(picked.count == 1 ? "Put in the Commit" : "Put \(picked.count) Files in the Commit") {
+                        for group in files(keys) { changes.setStaged(true, group.files, in: group.root) }
+                    }
+                    .disabled(picked.allSatisfy(\.isStaged))
+                    Button(picked.count == 1 ? "Leave Out of the Commit" : "Leave \(picked.count) Files Out of the Commit") {
+                        for group in files(keys) { changes.setStaged(false, group.files, in: group.root) }
+                    }
+                    .disabled(!picked.contains(where: \.isStaged))
+                    Divider()
+                    Button(picked.count == 1 ? "Roll Back…" : "Roll Back \(picked.count) Files…", role: .destructive) { rollingBack = Array(keys) }
+                }
+            } primaryAction: { keys in
+                if keys.count == 1, let key = keys.first, let file = files(keys).first?.files.first { changes.show(file, in: key.root) }
+            }
+            // One file picked shows its diff, as a click did; several are picked for their menu.
+            .onChange(of: selected) { _, keys in
+                if keys.count == 1, let key = keys.first, let file = files(keys).first?.files.first { changes.show(file, in: key.root) }
+            }
+            .confirmationDialog(rollingBack.count == 1 ? Text("Roll back \((rollingBack[0].path as NSString).lastPathComponent)?") : Text("Roll back \(rollingBack.count) files?"),
+                                isPresented: Binding(get: { !rollingBack.isEmpty }, set: { if !$0 { rollingBack = [] } })) {
+                Button("Roll Back", role: .destructive) {
+                    for group in files(rollingBack) { changes.revert(group.files, in: group.root) }
+                    selected = []
+                    rollingBack = []
+                }
+            } message: {
+                Text("Their changes are thrown away and they go back to the last commit; new files that aren't in git yet are deleted.")
+            }
             if git != nil, count > 0 || amend {
                 commitBox
             }
@@ -462,6 +528,7 @@ struct ChangesPanel: View {
         ChangeRow(file: file, isShown: changes.shown?.root == root && changes.shown?.file.path == file.path,
                   toggle: { changes.toggleStaged(file, in: root) }, show: { changes.show(file, in: root) },
                   rollback: { changes.revert(file, in: root) })
+            .tag(ChangeKey(root: root, path: file.path))
     }
 }
 
@@ -507,16 +574,9 @@ private struct ChangeRow: View {
         }
         .padding(.vertical, 1)
         .contentShape(Rectangle())
-        .listRowBackground(isShown ? StudioColor.accent.opacity(0.15) : Color.clear)
-        .onTapGesture(perform: show)
+        // The list picks rows — one shows its diff, several go to their menu — so the row takes no click of its own.
         .onHover { hovering = $0 }
         .help(Text(verbatim: file.oldPath.map { "\($0) → \(file.path)" } ?? file.path))
-        .contextMenu {
-            Button("Show the Diff", action: show)
-            Button(file.isStaged ? "Leave Out of the Commit" : "Put in the Commit", action: toggle)
-            Divider()
-            Button("Roll Back…", role: .destructive) { confirms = true }
-        }
         .confirmationDialog(file.kind == .untracked ? "Delete \((file.path as NSString).lastPathComponent)?" : "Roll back \((file.path as NSString).lastPathComponent)?",
                             isPresented: $confirms) {
             Button(file.kind == .untracked ? "Delete" : "Roll Back", role: .destructive, action: rollback)
@@ -814,4 +874,10 @@ extension DiffLine.Kind {
         default: .clear
         }
     }
+}
+
+/// A changed file in the list, by its repository and path.
+struct ChangeKey: Hashable {
+    let root: String
+    let path: String
 }
