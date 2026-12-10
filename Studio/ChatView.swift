@@ -60,13 +60,26 @@ struct ChatView<History: View>: View {
                 .defaultScrollAnchor(.bottom, for: .initialOffset)
                 .defaultScrollAnchor(.bottom, for: .sizeChanges)
                 .defaultScrollAnchor(.top, for: .alignment)
-                .onScrollGeometryChange(for: Bool.self) { geometry in
-                    geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - 48
-                } action: { _, isAtEnd in
-                    atEnd = isAtEnd
+                // Only the reader leaves the end: content growing under a still offset — a step, its output — left
+                // the end behind by itself before, and the answer stopped being followed until scrolled by hand.
+                .onScrollGeometryChange(for: ChatScroll.self) { geometry in
+                    ChatScroll(offset: geometry.contentOffset.y,
+                               atBottom: geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - 48)
+                } action: { old, new in
+                    if new.atBottom {
+                        atEnd = true
+                    } else if new.offset < old.offset - 1 {
+                        atEnd = false
+                    }
                 }
                 .onChange(of: session.turns.last?.transcript) {
-                    if atEnd { proxy.scrollTo("end", anchor: .bottom) }
+                    guard atEnd else { return }
+                    proxy.scrollTo("end", anchor: .bottom)
+                    // Once more after the new lines are laid out: the first scroll goes to the end as it was.
+                    Task { @MainActor in
+                        await Task.yield()
+                        if atEnd { proxy.scrollTo("end", anchor: .bottom) }
+                    }
                 }
                 #if DEBUG
                 // `-StudioConversationTop YES` shows the conversation from its start, for screenshots of its history.
@@ -1273,4 +1286,11 @@ struct TurnEngineLabel: View {
         .foregroundStyle(.tertiary)
         .lineLimit(1)
     }
+}
+
+/// Where the conversation is scrolled: the offset, to tell the reader's scroll up from content growing, and
+/// whether its end shows.
+private struct ChatScroll: Equatable {
+    let offset: CGFloat
+    let atBottom: Bool
 }
