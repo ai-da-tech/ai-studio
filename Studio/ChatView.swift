@@ -120,8 +120,7 @@ struct ChatView<History: View>: View {
             }
             #endif
             pasteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                guard composerFocused, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-                      event.charactersIgnoringModifiers == "v", pasteFiles() else { return event }
+                guard composerFocused, Self.isPaste(event), pasteFiles() else { return event }
                 return nil
             }
         }
@@ -276,6 +275,13 @@ struct ChatView<History: View>: View {
         guard let picture = types.firstIndex(where: pictures.contains) else { return false }
         guard let text = types.firstIndex(where: texts.contains) else { return true }
         return picture < text
+    }
+
+    /// ⌘V whatever the keyboard layout: on a Russian one the key gives "м", and Caps Lock adds a flag of its own.
+    /// macOS takes ⌘ shortcuts by the key's place on a Latin layout, so its code counts as well as its letter.
+    static func isPaste(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command else { return false }
+        return event.keyCode == 9 || event.charactersIgnoringModifiers?.lowercased() == "v"
     }
 
     private func pasteFiles() -> Bool {
