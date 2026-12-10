@@ -42,6 +42,8 @@ let package = Package(
         .library(name: "Running", targets: ["Running"]),
         // Debugging over the Debug Adapter Protocol: launch.json, adapters on the project's host, sessions.
         .library(name: "Debugging", targets: ["Debugging"]),
+        // A browser agents drive — open, read, click, type, look — on this Mac or through a project's host.
+        .library(name: "Browsing", targets: ["Browsing"]),
         // External coding agents over the Agent Client Protocol: the registry's catalog, installing, sessions.
         .library(name: "AgentClients", targets: ["AgentClients"]),
         // Task sources: trackers whose items become a project's tasks — GitHub issues first.
@@ -92,6 +94,7 @@ let package = Package(
         .target(name: "CodeEditing", dependencies: ["Updates", "TreeSitterVue", .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),
         .target(name: "Running", dependencies: ["AgentKit", "Environments"]),
         .target(name: "Debugging", dependencies: ["AgentKit", "Environments", "Running", "LanguageServers"]),
+        .target(name: "Browsing", dependencies: ["AgentKit", "Environments"]),
         .target(name: "AgentClients", dependencies: ["AgentKit", "Environments", "BuiltinTools"]),
         .target(name: "TaskSources", dependencies: ["Store", "Secrets", "AgentKit", "MCPKit"]),
         .target(name: "Updates"),
@@ -118,6 +121,7 @@ let package = Package(
         .testTarget(name: "OrchestrationTests", dependencies: ["Orchestration", "AgentKit", "Store", "Providers"]),
         .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store", "AgentKit", "Secrets"]),
         .testTarget(name: "AgentClientsTests", dependencies: ["AgentClients", "Environments", "AgentKit", "BuiltinTools", "Orchestration", "Store"], exclude: ["fake_acp_agent.py", "fake_codex_app_server.py"]),
+        .testTarget(name: "BrowsingTests", dependencies: ["Browsing", "Environments", "AgentKit"]),
         .testTarget(name: "DebuggingTests", dependencies: ["Debugging", "Environments", "AgentKit", "Running"], exclude: ["fake_js_debug.py"]),
         .testTarget(name: "TaskSourcesTests", dependencies: ["TaskSources", "Store", "Secrets", "AgentKit"]),
         .testTarget(name: "RunningTests", dependencies: ["Running", "Environments", "AgentKit"]),

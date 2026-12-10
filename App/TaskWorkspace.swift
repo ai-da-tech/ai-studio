@@ -1,5 +1,6 @@
 #if !EDITOR_ONLY
 import AgentClients
+import Browsing
 import AgentKit
 import BuiltinTools
 import Orchestration
@@ -73,6 +74,8 @@ final class TaskWorkspace {
     var syncLoop: Task<Void, Never>?
     /// The sandbox's blocked requests waiting for the user, when the project runs in one.
     let network = SandboxNetworkWatch()
+    /// The browser the project's agents check their work in, made when one first opens a page.
+    @ObservationIgnored var browserPage: BrowserPage?
     var sessions: [ProjectTask.ID: AgentSession] = [:]
     /// Tasks whose agent finished while they weren't open: highlighted in the sidebar and on the board until opened.
     var finishedUnseen: Set<ProjectTask.ID> = []

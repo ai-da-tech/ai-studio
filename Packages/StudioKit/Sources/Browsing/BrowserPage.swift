@@ -1,0 +1,380 @@
+import AppKit
+import Environments
+import Foundation
+import Network
+import Synchronization
+import WebKit
+
+/// The address of the page a browser shows now, readable off the main actor: the permission gate asks it whether an
+/// action on the page reaches this Mac's own servers or someone else's.
+public final class BrowserLocation: Sendable {
+    private let url = Mutex<URL?>(nil)
+
+    public init() {}
+
+    public var current: URL? { url.withLock { $0 } }
+
+    func set(_ value: URL?) { url.withLock { $0 = value } }
+
+    /// Whether `url` is a server on the project's own machine — this Mac, or the host or sandbox the project lives
+    /// on, which the browser reaches through its tunnel.
+    public static func isLocal(_ url: URL?) -> Bool {
+        guard let url else { return true }
+        if ["about", "file", "data"].contains(url.scheme?.lowercased() ?? "") { return true }
+        guard let host = url.host()?.lowercased() else { return true }
+        return host == "localhost" || host.hasSuffix(".localhost") || host.hasPrefix("127.") || host == "::1"
+            || host == "[::1]" || host == "0.0.0.0" || host.hasSuffix(".local") || host == "host.docker.internal"
+    }
+}
+
+/// One browser window an agent drives for a project: a WebKit page of its own, without the user's cookies, that
+/// reaches the web the way the project's commands do — from this Mac for a local project, through the host's
+/// tunnel for one on a server, in a sandbox or in a container — shown so the user watches what the agent does.
+@MainActor
+public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
+    public let name: String
+    public let location = BrowserLocation()
+    private let host: (any ProjectHost)?
+    private var proxy: BrowserProxy?
+    private var webView: WKWebView?
+    private var window: NSWindow?
+    private var failure: String?
+    /// The certificate authority of the host's proxy, which reads HTTPS to apply a sandbox's rules: trusted in this
+    /// window alone.
+    private var proxyAuthority: SecCertificate?
+    private var dialogs: [String] = []
+    /// The status of the page's own response when it was an error, such as a sandbox's 403 for a blocked site.
+    private var errorStatus: Int?
+
+    /// A browser for the project called `name` on `host`; nil `host` is this Mac.
+    public init(name: String, host: (any ProjectHost)?) {
+        self.name = name
+        self.host = host
+    }
+
+    /// The folder screenshots go to.
+    public static var screenshots: URL {
+        URL.applicationSupportDirectory.appending(path: "AI Studio/Browser", directoryHint: .isDirectory)
+    }
+
+    /// The page's web view, made on first use with the proxy its host needs, its window shown without taking focus.
+    private func view() async throws -> WKWebView {
+        if let webView {
+            if window?.isVisible == false { window?.orderFront(nil) }
+            return webView
+        }
+        let configuration = WKWebViewConfiguration()
+        let store = WKWebsiteDataStore.nonPersistent()
+        if let host, let proxy = BrowserProxy(host: host) {
+            let exit = try? await host.run(Self.exitCommand, in: "/", timeout: .seconds(20))
+            let lines = (exit?.output ?? "").components(separatedBy: "\n")
+            proxy.upstream = lines.first.flatMap(BrowserProxy.proxyAddress)
+            if lines.count > 1 { proxyAuthority = Self.certificate(base64PEM: lines[1]) }
+            let port = try await proxy.start()
+            self.proxy = proxy
+            guard let endpointPort = NWEndpoint.Port(rawValue: port) else { throw BrowserFailure("The browser's proxy has no port.") }
+            store.proxyConfigurations = [ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: endpointPort))]
+        }
+        configuration.websiteDataStore = store
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: PageScripts.consoleRecorder, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        )
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), configuration: configuration)
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.isInspectable = true
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.title = String(localized: "Browser — \(name)")
+        window.contentView = webView
+        window.center()
+        window.orderFront(nil)
+        self.webView = webView
+        self.window = window
+        return webView
+    }
+
+    /// Closes the window and the proxy.
+    public func close() {
+        window?.close()
+        window = nil
+        webView = nil
+        proxy?.stop()
+        proxy = nil
+        location.set(nil)
+    }
+
+    // MARK: - What the agent does
+
+    /// Opens `url` and waits for it to load; `localhost:3000` without a scheme is taken as http. On a project
+    /// elsewhere `localhost` becomes `project.localhost`, which goes to the host's own servers through the tunnel.
+    public func open(_ address: String) async throws -> String {
+        let webView = try await view()
+        guard var url = Self.url(address) else { throw BrowserFailure("Not an address: \(address).") }
+        if proxy != nil { url = Self.throughTunnel(url) }
+        failure = nil
+        webView.load(URLRequest(url: url))
+        do {
+            try await settle(webView)
+        } catch let error as BrowserFailure where proxy?.upstream != nil && !BrowserLocation.isLocal(url) {
+            throw BrowserFailure(error.message + " The project's sandbox lets the page out only where its network rules allow; the user can allow \(url.host() ?? "the site") in the sandbox's network settings.")
+        }
+        var text = try await summary(webView)
+        if errorStatus == 403, proxy?.upstream != nil, !BrowserLocation.isLocal(url) {
+            text += "\nThe project's sandbox may block \(url.host() ?? "the site") by its network rules; the user can allow it in the sandbox's network settings."
+        }
+        if url.host() == Self.tunnelHost {
+            text += "\n(project.localhost is localhost on the project's host; a page asking for localhost by its full address reaches this Mac instead.)"
+        }
+        return text
+    }
+
+    nonisolated static let tunnelHost = "project.localhost"
+
+    /// A loopback address made one that goes through the proxy.
+    nonisolated static func throughTunnel(_ url: URL) -> URL {
+        guard let host = url.host(), BrowserProxy.isLoopback(host), !host.hasSuffix(".localhost"),
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        parts.host = tunnelHost
+        return parts.url ?? url
+    }
+
+    /// Prints the host's HTTPS proxy and its certificate authority, a line each.
+    nonisolated static let exitCommand = #"printf '%s\n%s\n' "${HTTPS_PROXY:-${https_proxy:-}}" "${PROXY_CA_CERT_B64:-}""#
+
+    nonisolated static func certificate(base64PEM: String) -> SecCertificate? {
+        guard let pem = Data(base64Encoded: base64PEM.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
+        let text = String(decoding: pem, as: UTF8.self)
+        let body = text.components(separatedBy: "\n").filter { !$0.hasPrefix("-----") }.joined()
+        guard let der = Data(base64Encoded: body) else { return nil }
+        return SecCertificateCreateWithData(nil, der as CFData)
+    }
+
+    public func back() async throws -> String {
+        let webView = try await view()
+        guard webView.canGoBack else { throw BrowserFailure("There is no page to go back to.") }
+        failure = nil
+        webView.goBack()
+        try await settle(webView)
+        return try await summary(webView)
+    }
+
+    public func reload() async throws -> String {
+        let webView = try await view()
+        failure = nil
+        webView.reload()
+        try await settle(webView)
+        return try await summary(webView)
+    }
+
+    /// The page's outline with numbered controls.
+    public func snapshot(limit: Int = 20_000) async throws -> String {
+        let webView = try await view()
+        let outline = try await run(PageScripts.snapshot(limit: limit), in: webView)
+        return try await summary(webView) + "\n\n" + outline
+    }
+
+    /// Runs one of the actions on a numbered control, then waits for what it started and tells what the page is now.
+    public func act(_ script: String) async throws -> String {
+        let webView = try await view()
+        let before = webView.url
+        failure = nil
+        let result = try await run(script, in: webView)
+        if result.hasPrefix("error: ") { throw BrowserFailure(String(result.dropFirst(7))) }
+        try await Task.sleep(for: .milliseconds(300))
+        try await settle(webView)
+        var text = result
+        if webView.url != before { text += "; the page is now \(webView.url?.absoluteString ?? "blank")" }
+        if !dialogs.isEmpty {
+            text += "\nThe page said: " + dialogs.joined(separator: "\n")
+            dialogs = []
+        }
+        return text
+    }
+
+    /// Waits up to `seconds` for `text` to show on the page.
+    public func wait(for text: String, seconds: Double) async throws -> String {
+        let webView = try await view()
+        let deadline = ContinuousClock.now + .seconds(seconds)
+        while ContinuousClock.now < deadline {
+            if try await webView.evaluateJavaScript(PageScripts.has(text)) as? Bool == true { return "“\(text)” is on the page" }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        throw BrowserFailure("“\(text)” did not show in \(Int(seconds)) seconds.")
+    }
+
+    public func find(_ text: String) async throws -> String {
+        try await run(PageScripts.find(text), in: try await view())
+    }
+
+    /// The console's messages since the last time it was read.
+    public func console() async throws -> String {
+        let log = try await run(PageScripts.takeConsole, in: try await view())
+        return log.isEmpty ? "The console is empty." : log
+    }
+
+    /// Runs the agent's own JavaScript, which may `return` a value.
+    public func evaluate(_ code: String) async throws -> String {
+        let webView = try await view()
+        let value = try await webView.callAsyncJavaScript(code, arguments: [:], contentWorld: .page)
+        return Self.text(of: value)
+    }
+
+    /// Sets the window's page area to `width`×`height` points, for checking a layout at a phone's or a desktop's size.
+    public func resize(width: Int, height: Int) async throws -> String {
+        _ = try await view()
+        guard let window, (200...4000).contains(width), (200...4000).contains(height) else {
+            throw BrowserFailure("Width and height go from 200 to 4000.")
+        }
+        window.setContentSize(NSSize(width: width, height: height))
+        return "The page is \(width)×\(height) now."
+    }
+
+    /// A PNG of what the page shows, saved under `screenshots`; its path.
+    public func screenshot(fullPage: Bool) async throws -> URL {
+        let webView = try await view()
+        let configuration = WKSnapshotConfiguration()
+        if fullPage, let height = try await webView.evaluateJavaScript("document.documentElement.scrollHeight") as? Double {
+            configuration.rect = NSRect(x: 0, y: 0, width: webView.bounds.width, height: min(height, 16_000))
+        }
+        let image = try await webView.takeSnapshot(configuration: configuration)
+        guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+              let png = bitmap.representation(using: .png, properties: [:]) else {
+            throw BrowserFailure("The page could not be drawn.")
+        }
+        let folder = Self.screenshots
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stamp = Date().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted))
+        let file = folder.appending(path: "\(stamp)-\(UUID().uuidString.prefix(4)).png")
+        try png.write(to: file)
+        return file
+    }
+
+    // MARK: - Loading
+
+    /// Waits up to 30 seconds for the page to stop loading; a failed load is an error.
+    private func settle(_ webView: WKWebView) async throws {
+        let deadline = ContinuousClock.now + .seconds(30)
+        try await Task.sleep(for: .milliseconds(50))
+        while webView.isLoading, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        location.set(webView.url)
+        if let failure {
+            self.failure = nil
+            throw BrowserFailure(failure)
+        }
+        if webView.isLoading { throw BrowserFailure("The page is still loading after 30 seconds.") }
+    }
+
+    private func summary(_ webView: WKWebView) async throws -> String {
+        let title = webView.title ?? ""
+        let status = errorStatus.map { " (HTTP \($0) \(HTTPURLResponse.localizedString(forStatusCode: $0)))" } ?? ""
+        return "\(title.isEmpty ? "Untitled" : title) — \(webView.url?.absoluteString ?? "blank")\(status)"
+    }
+
+    private func run(_ script: String, in webView: WKWebView) async throws -> String {
+        Self.text(of: try await webView.evaluateJavaScript(script))
+    }
+
+    nonisolated static func text(of value: Any?) -> String {
+        switch value {
+        case nil, is NSNull: return "undefined"
+        case let text as String: return text
+        case let number as NSNumber: return number.stringValue
+        default:
+            if let value, JSONSerialization.isValidJSONObject(value),
+               let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]) {
+                return String(decoding: data, as: UTF8.self)
+            }
+            return String(describing: value!)
+        }
+    }
+
+    /// An address as typed: a scheme is added when missing — http for this machine's servers, https otherwise.
+    nonisolated static func url(_ address: String) -> URL? {
+        let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty else { return nil }
+        if address.contains("://") || address.hasPrefix("about:") || address.hasPrefix("data:") { return URL(string: address) }
+        let local = URL(string: "http://\(address)")
+        return BrowserLocation.isLocal(local) ? local : URL(string: "https://\(address)")
+    }
+
+    // MARK: - WebKit
+
+    /// Pages through a sandbox's proxy come signed by its authority; it is trusted for them, nothing else is changed.
+    public func webView(
+        _ webView: WKWebView,
+        respondTo challenge: URLAuthenticationChallenge
+    ) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        guard let authority = proxyAuthority,
+              challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust else { return (.performDefaultHandling, nil) }
+        SecTrustSetAnchorCertificates(trust, [authority] as CFArray)
+        SecTrustSetAnchorCertificatesOnly(trust, false)
+        guard SecTrustEvaluateWithError(trust, nil) else { return (.performDefaultHandling, nil) }
+        return (.useCredential, URLCredential(trust: trust))
+    }
+
+    public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+        record(error)
+    }
+
+    public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+        record(error)
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse
+    ) async -> WKNavigationResponsePolicy {
+        if navigationResponse.isForMainFrame {
+            let status = (navigationResponse.response as? HTTPURLResponse)?.statusCode ?? 200
+            errorStatus = status >= 400 ? status : nil
+        }
+        return .allow
+    }
+
+    private func record(_ error: any Error) {
+        let error = error as NSError
+        // A load replaced by another one is not a failure.
+        if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled { return }
+        failure = error.localizedDescription
+    }
+
+    /// Links that open a new window open here instead: the agent has one page.
+    public func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if navigationAction.targetFrame == nil { webView.load(navigationAction.request) }
+        return nil
+    }
+
+    // Alerts and confirms don't stop the page: they are answered yes and told to the agent with the action's result.
+    public func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+        dialogs.append("alert: \(message)")
+    }
+
+    public func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        dialogs.append("confirm (answered OK): \(message)")
+        return true
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        runJavaScriptTextInputPanelWithPrompt prompt: String,
+        defaultText: String?,
+        initiatedByFrame frame: WKFrameInfo
+    ) async -> String? {
+        dialogs.append("prompt (answered with its default): \(prompt)")
+        return defaultText
+    }
+}

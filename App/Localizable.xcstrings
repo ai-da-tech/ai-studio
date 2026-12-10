@@ -41905,6 +41905,16 @@
           }
         }
       }
+    },
+    "Browser — %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Браузер — %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

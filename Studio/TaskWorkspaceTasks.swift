@@ -1,5 +1,6 @@
 import AgentClients
 import AgentKit
+import Browsing
 import BuiltinTools
 import Debugging
 import Environments
@@ -13,6 +14,14 @@ import TaskSources
 
 // A project's tasks and agents: AI Studio's, not the editor's (AI Studio Code has none).
 extension TaskWorkspace {
+    /// The project's browser, made on first use; it reaches the web from where the project lives.
+    var browser: BrowserPage {
+        if let browserPage { return browserPage }
+        let page = BrowserPage(name: project.name, host: ProjectHosts.host(for: project))
+        browserPage = page
+        return page
+    }
+
     /// The project's agents: its team, coordinator first; or the built-in ones it picked, in the order AI Studio
     /// lists them; `@default` when it has none.
     var agents: [AgentProfile] {
@@ -292,7 +301,7 @@ extension TaskWorkspace {
             guard let self else { return [] }
             // The lead runs a goal with its task tools as well; everyone gets the task's diff and the project's MCP servers.
             let diff = TaskDiffTool { [weak self] in await self?.taskDiff(taskID) }
-            return (self.isLead(agent.id) ? self.leadTools(for: taskID) : []) + [diff] + self.mcp.tools
+            return (self.isLead(agent.id) ? self.leadTools(for: taskID) : []) + [diff] + BrowserTools.tools(self.browser) + self.mcp.tools
         }
         sessions[task.id] = session
         #if DEBUG
