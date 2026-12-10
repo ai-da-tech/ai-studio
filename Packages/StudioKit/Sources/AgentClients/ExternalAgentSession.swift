@@ -241,7 +241,7 @@ public actor ExternalAgentSession {
     static func usage(_ value: JSONValue?) -> TokenUsage? {
         guard let value, let output = value["outputTokens"]?.intValue else { return nil }
         let input = (value["inputTokens"]?.intValue ?? 0) + (value["cachedReadTokens"]?.intValue ?? 0) + (value["cachedWriteTokens"]?.intValue ?? 0)
-        return TokenUsage(input: input, output: output)
+        return TokenUsage(input: input, output: output, cached: value["cachedReadTokens"]?.intValue ?? 0)
     }
 
     /// Waits until `count` notifications have been handled, two seconds at most.

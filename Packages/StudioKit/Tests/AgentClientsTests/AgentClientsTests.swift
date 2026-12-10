@@ -449,7 +449,7 @@ struct LiveSandboxAgentTests {
 
 @Test func aTurnsTokensAsACPGivesThem() {
     let usage = ExternalAgentSession.usage(.object(["inputTokens": .number(100), "cachedReadTokens": .number(900), "outputTokens": .number(42)]))
-    #expect(usage == TokenUsage(input: 1000, output: 42))
+    #expect(usage == TokenUsage(input: 1000, output: 42, cached: 900))
     #expect(ExternalAgentSession.usage(.object(["inputTokens": .number(1)])) == nil)
     #expect(ExternalAgentSession.usage(nil) == nil)
 }

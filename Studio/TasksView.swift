@@ -549,7 +549,7 @@ struct KeptTurn: View {
                             .font(.callout.weight(.semibold))
                             .foregroundStyle(AgentLook.color(agent))
                         if let cost {
-                            TurnEngineLabel(engine: cost.engine, usage: TokenUsage(input: cost.inputTokens, output: cost.outputTokens))
+                            TurnEngineLabel(engine: cost.engine, usage: TokenUsage(input: cost.inputTokens, output: cost.outputTokens, cached: cost.cachedTokens))
                         }
                         if !steps.isEmpty {
                             Button {

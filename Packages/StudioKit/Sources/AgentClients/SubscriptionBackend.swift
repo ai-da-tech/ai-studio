@@ -242,7 +242,8 @@ struct SubscriptionReader {
             }
             if let used = event["usage"] {
                 let input = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"].compactMap { used[$0]?.numberValue }.reduce(0, +)
-                usage = TokenUsage(input: Int(input), output: Int(used["output_tokens"]?.numberValue ?? 0))
+                usage = TokenUsage(input: Int(input), output: Int(used["output_tokens"]?.numberValue ?? 0),
+                                   cached: Int(used["cache_read_input_tokens"]?.numberValue ?? 0))
             }
             return [.finished]
         default:

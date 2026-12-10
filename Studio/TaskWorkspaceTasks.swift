@@ -247,7 +247,7 @@ extension TaskWorkspace {
         session.onUsage = { [weak self] agentID, provider, model, tokens in
             guard let self else { return }
             try? self.usage?.record(UsageRecord(projectID: self.project.id, taskID: task.id, agentID: agentID, provider: provider.rawValue,
-                                                model: model, inputTokens: tokens.input, outputTokens: tokens.output))
+                                                model: model, inputTokens: tokens.input, outputTokens: tokens.output, cachedTokens: tokens.cached))
             self.spendVersion += 1
         }
         session.onHandOff = { [weak self] agent, note in
@@ -403,7 +403,7 @@ extension TaskWorkspace {
         }
         let steps = turn.transcript.steps.map { $0.subject.isEmpty ? $0.tool : "\($0.tool) \($0.subject)" }
         perform { try $0.append(TaskEntry(taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.question, answer: turn.transcript.text, steps: steps, error: turn.errorMessage,
-                                                                         cost: TurnCost(engine: turn.engine ?? "", inputTokens: turn.usage.input, outputTokens: turn.usage.output)))) }
+                                                                         cost: TurnCost(engine: turn.engine ?? "", inputTokens: turn.usage.input, outputTokens: turn.usage.output, cachedTokens: turn.usage.cached)))) }
         guard let task = perform({ try $0.task(taskID) }) ?? nil else { return }
         if task.status == .running || task.status == .waiting {
             setStatus(turn.errorMessage == nil ? .review : .waiting, of: task)

@@ -65,7 +65,8 @@ struct TaskSpendDetail: View {
         let spend = workspace.spend(of: task.id)
         let records = workspace.usage(of: task.id)
         let models = Dictionary(grouping: spend, by: \.model).map { model, items in
-            (model: model, input: items.reduce(0) { $0 + $1.inputTokens }, output: items.reduce(0) { $0 + $1.outputTokens })
+            (model: model, input: items.reduce(0) { $0 + $1.inputTokens }, output: items.reduce(0) { $0 + $1.outputTokens },
+             cached: items.reduce(0) { $0 + $1.cachedTokens })
         }.sorted { $0.input + $0.output > $1.input + $1.output }
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
@@ -78,9 +79,17 @@ struct TaskSpendDetail: View {
             Text("\(records.count) model turns")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            let cached = spend.reduce(0) { $0 + $1.cachedTokens }
+            if cached > 0 {
+                Text("\(shortTokens(cached)) of it read back from the prompt cache: an agent reads its conversation again at every step, and the cache serves it at about a tenth of the price.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Text("By model").font(.subheadline.weight(.semibold))
-            Chart(models.flatMap { [Part(model: $0.model, kind: String(localized: "Read"), tokens: $0.input),
+            Chart(models.flatMap { [Part(model: $0.model, kind: String(localized: "Read"), tokens: $0.input - $0.cached),
+                                    Part(model: $0.model, kind: String(localized: "From the cache"), tokens: $0.cached),
                                     Part(model: $0.model, kind: String(localized: "Written"), tokens: $0.output)] }) { part in
                 BarMark(x: .value("Tokens", part.tokens), y: .value("Model", part.model))
                     .foregroundStyle(by: .value("Kind", part.kind))
@@ -114,8 +123,14 @@ struct TaskSpendDetail: View {
                         Text(verbatim: item.model).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
-                    Text("\(shortTokens(item.inputTokens)) read · \(shortTokens(item.outputTokens)) written")
-                        .font(.caption.monospacedDigit())
+                    Group {
+                        if item.cachedTokens > 0 {
+                            Text("\(shortTokens(item.inputTokens - item.cachedTokens)) read + \(shortTokens(item.cachedTokens)) cached · \(shortTokens(item.outputTokens)) written")
+                        } else {
+                            Text("\(shortTokens(item.inputTokens)) read · \(shortTokens(item.outputTokens)) written")
+                        }
+                    }
+                    .font(.caption.monospacedDigit())
                 }
             }
         }

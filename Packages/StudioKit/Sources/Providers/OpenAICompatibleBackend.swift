@@ -151,7 +151,9 @@ struct OpenAIStreamDecoder {
         }
         // With include_usage the counts come in a last chunk of their own.
         if let counts = json["usage"], let input = counts["prompt_tokens"]?.intValue {
-            usage = TokenUsage(input: input, output: counts["completion_tokens"]?.intValue ?? 0)
+            // What the prompt cache served: OpenAI's prompt_tokens_details, DeepSeek's prompt_cache_hit_tokens.
+            let cached = counts["prompt_tokens_details"]?["cached_tokens"]?.intValue ?? counts["prompt_cache_hit_tokens"]?.intValue ?? 0
+            usage = TokenUsage(input: input, output: counts["completion_tokens"]?.intValue ?? 0, cached: cached)
         }
         guard let choice = json["choices"]?.arrayValue?.first else { return [] }
         var events: [ModelEvent] = []

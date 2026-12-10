@@ -239,6 +239,11 @@ public final class StudioDatabase: Sendable {
                 table.add(column: "rules", .jsonText).notNull().defaults(to: "{}")
             }
         }
+        migrator.registerMigration("v19: cached tokens") { db in
+            try db.alter(table: UsageRecord.databaseTableName) { table in
+                table.add(column: "cachedTokens", .integer).notNull().defaults(to: 0)
+            }
+        }
         return migrator
     }
 }

@@ -224,7 +224,7 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         _ = try decoder.consume(ServerSentEvent(name: "content_block_start", data: #"{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"Ok"}}"#))
         _ = try decoder.consume(ServerSentEvent(name: "message_delta", data: #"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":42}}"#))
         let events = try decoder.consume(ServerSentEvent(name: "message_stop", data: #"{"type":"message_stop"}"#))
-        #expect(turn(events)?.usage == TokenUsage(input: 1050, output: 42))
+        #expect(turn(events)?.usage == TokenUsage(input: 1050, output: 42, cached: 1000))
     }
 }
 

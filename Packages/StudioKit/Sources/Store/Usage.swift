@@ -12,10 +12,12 @@ public struct UsageRecord: Identifiable, Hashable, Sendable, Codable {
     public var model: String
     public var inputTokens: Int
     public var outputTokens: Int
+    /// The part of `inputTokens` read from the prompt cache.
+    public var cachedTokens: Int
     public var at: Date
 
     public init(id: UUID = UUID(), projectID: UUID? = nil, taskID: UUID? = nil, chatID: UUID? = nil, agentID: String,
-                provider: String, model: String, inputTokens: Int, outputTokens: Int, at: Date = .now) {
+                provider: String, model: String, inputTokens: Int, outputTokens: Int, cachedTokens: Int = 0, at: Date = .now) {
         self.id = id
         self.projectID = projectID
         self.taskID = taskID
@@ -25,6 +27,7 @@ public struct UsageRecord: Identifiable, Hashable, Sendable, Codable {
         self.model = model
         self.inputTokens = inputTokens
         self.outputTokens = outputTokens
+        self.cachedTokens = cachedTokens
         self.at = at
     }
 }
@@ -39,6 +42,8 @@ public struct AgentSpend: Hashable, Sendable, Identifiable {
     public let model: String
     public let inputTokens: Int
     public let outputTokens: Int
+    /// The part of `inputTokens` read from the prompt cache.
+    public var cachedTokens: Int = 0
     public var id: String { agentID + "·" + model }
     public var tokens: Int { inputTokens + outputTokens }
 }
@@ -72,9 +77,11 @@ public struct UsageStore: Sendable {
     private func totals(_ filter: SQLExpression) throws -> [AgentSpend] {
         try writer.read { db in
             let rows = try Row.fetchAll(db, UsageRecord.filter(filter)
-                .select(Column("agentID"), Column("model"), sum(Column("inputTokens")).forKey("input"), sum(Column("outputTokens")).forKey("output"))
+                .select(Column("agentID"), Column("model"), sum(Column("inputTokens")).forKey("input"), sum(Column("outputTokens")).forKey("output"),
+                        sum(Column("cachedTokens")).forKey("cached"))
                 .group(Column("agentID"), Column("model")))
-            return rows.map { AgentSpend(agentID: $0["agentID"], model: $0["model"], inputTokens: $0["input"] ?? 0, outputTokens: $0["output"] ?? 0) }
+            return rows.map { AgentSpend(agentID: $0["agentID"], model: $0["model"], inputTokens: $0["input"] ?? 0, outputTokens: $0["output"] ?? 0,
+                                    cachedTokens: $0["cached"] ?? 0) }
                 .sorted { $0.tokens > $1.tokens }
         }
     }

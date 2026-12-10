@@ -71,7 +71,7 @@ import Testing
         #expect(reader.handle(try event(#"{"type":"assistant","message":{"content":[{"type":"text","text":"Hello"}]}}"#)) == [])
         #expect(reader.handle(try event(#"{"type":"result","subtype":"success","is_error":false,"result":"Hello","usage":{"input_tokens":3,"cache_read_input_tokens":10,"output_tokens":2}}"#)) == [.finished])
         #expect(reader.answer == "Hello" && reader.failure == nil)
-        #expect(reader.usage == TokenUsage(input: 13, output: 2))
+        #expect(reader.usage == TokenUsage(input: 13, output: 2, cached: 10))
     }
 
     @Test func claudeNotSignedInIsTheFailure() throws {

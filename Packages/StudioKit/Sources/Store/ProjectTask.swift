@@ -89,11 +89,22 @@ public struct TurnCost: Hashable, Sendable, Codable {
     public var engine: String
     public var inputTokens: Int
     public var outputTokens: Int
+    /// The part of `inputTokens` read from the prompt cache.
+    public var cachedTokens: Int
 
-    public init(engine: String, inputTokens: Int, outputTokens: Int) {
+    public init(engine: String, inputTokens: Int, outputTokens: Int, cachedTokens: Int = 0) {
         self.engine = engine
         self.inputTokens = inputTokens
         self.outputTokens = outputTokens
+        self.cachedTokens = cachedTokens
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        engine = try container.decode(String.self, forKey: .engine)
+        inputTokens = try container.decode(Int.self, forKey: .inputTokens)
+        outputTokens = try container.decode(Int.self, forKey: .outputTokens)
+        cachedTokens = try container.decodeIfPresent(Int.self, forKey: .cachedTokens) ?? 0
     }
 }
 

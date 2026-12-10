@@ -107,16 +107,28 @@ public enum StopReason: Sendable, Equatable {
 /// A finished model turn: everything it produced, in the order the provider needs it back.
 /// Tokens a model turn took: what was read and what was written.
 public struct TokenUsage: Sendable, Equatable, Codable {
+    /// Every token read, the prompt cache's included.
     public var input: Int
     public var output: Int
+    /// The part of `input` read back from the prompt cache: an agent reads its whole conversation again at each step,
+    /// mostly from there, at about a tenth of the price — so a long run's `input` looks far bigger than it costs.
+    public var cached: Int
 
-    public init(input: Int, output: Int) {
+    public init(input: Int, output: Int, cached: Int = 0) {
         self.input = input
         self.output = output
+        self.cached = cached
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        input = try container.decode(Int.self, forKey: .input)
+        output = try container.decode(Int.self, forKey: .output)
+        cached = try container.decodeIfPresent(Int.self, forKey: .cached) ?? 0
     }
 
     public static func + (a: TokenUsage, b: TokenUsage) -> TokenUsage {
-        TokenUsage(input: a.input + b.input, output: a.output + b.output)
+        TokenUsage(input: a.input + b.input, output: a.output + b.output, cached: a.cached + b.cached)
     }
 }
 
