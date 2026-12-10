@@ -184,6 +184,18 @@ struct MCPServerEditor: View {
     /// How a secret kept in the keychain shows in the editor.
     static let maskedSecret = "•••• (in Keychain)"
 
+    /// The Figma server's own OAuth app, as the variables say now: the secret from the Keychain when it is kept there.
+    private var figmaApp: (() throws -> (id: String, secret: String))? {
+        let values = unmasked(KeyValueLines.parse(environment, separator: "="))
+        guard let id = values["FIGMA_CLIENT_ID"], !id.isEmpty else { return nil }
+        let secret = values["FIGMA_CLIENT_SECRET"] ?? ""
+        return {
+            let server = MCPServerConfig(name: name, transport: .stdio(command: "", args: [], env: ["FIGMA_CLIENT_SECRET": secret]))
+            guard case .stdio(_, _, let env) = try MCPSecrets.resolve(server, from: KeychainVault()).transport else { return (id, secret) }
+            return (id, env["FIGMA_CLIENT_SECRET"] ?? "")
+        }
+    }
+
     static func masked(_ value: String) -> String {
         MCPSecrets.isReference(value) ? maskedSecret : value
     }
@@ -237,6 +249,9 @@ struct MCPServerEditor: View {
                         TextField("Command", text: $commandLine, prompt: Text(verbatim: "npx -y @modelcontextprotocol/server-filesystem ~/Sources"))
                             .font(.body.monospaced())
                         keyValueEditor("Environment variables", text: $environment, placeholder: "GITHUB_TOKEN=…")
+                        if let figma = figmaApp {
+                            FigmaSignIn(credentials: figma)
+                        }
                     } footer: {
                         Text("AI Studio starts the program and talks to it over standard input and output.")
                     }

@@ -96,18 +96,25 @@ final class KeychainTokens: TokenStorage, @unchecked Sendable {
     }
 }
 
-/// Opens the authorization page and waits for the browser to come back to the loopback redirect.
-struct LoopbackSignIn: OAuthAuthorizationDelegate {
+/// Opens the authorization page and waits for the browser to come back to the loopback redirect — for MCP servers'
+/// sign-ins and for others that sign in the same way, such as Figma's.
+public struct LoopbackSignIn: OAuthAuthorizationDelegate {
     let redirect: URL
     let open: @Sendable (URL) async -> Void
     /// How long the user has to sign in.
     var timeout: Duration = .seconds(300)
 
+    public init(redirect: URL, timeout: Duration = .seconds(300), open: @escaping @Sendable (URL) async -> Void) {
+        self.redirect = redirect
+        self.timeout = timeout
+        self.open = open
+    }
+
     struct Failed: LocalizedError {
         let errorDescription: String?
     }
 
-    func presentAuthorizationURL(_ url: URL) async throws -> URL {
+    public func presentAuthorizationURL(_ url: URL) async throws -> URL {
         guard let port = redirect.port.flatMap({ NWEndpoint.Port(rawValue: UInt16($0)) }) else {
             throw Failed(errorDescription: "The sign-in redirect \(redirect) has no port.")
         }

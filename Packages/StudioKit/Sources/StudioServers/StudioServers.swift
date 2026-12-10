@@ -74,8 +74,15 @@ public enum StudioServers {
             return await serve("gitlab", instructions: "GitLab through AI Studio: projects, issues, merge requests with diffs and comments, pipelines, jobs and their logs, files and search. Projects are named by their path, such as group/name.",
                                tools: tools.tools) { await tools.call($0, $1) }
         case "figma":
-            guard let token = environment["FIGMA_TOKEN"], !token.isEmpty else { return fail("Set FIGMA_TOKEN, a personal access token with File content read.") }
-            let tools = FigmaTools(token: token)
+            let tools: FigmaTools
+            if let token = environment["FIGMA_TOKEN"], !token.isEmpty {
+                tools = FigmaTools(token: token)
+            } else if let id = environment["FIGMA_CLIENT_ID"], !id.isEmpty, let secret = environment["FIGMA_CLIENT_SECRET"], !secret.isEmpty {
+                // The user's own OAuth app; its tokens are in the Keychain once signed in from AI Studio.
+                tools = FigmaTools(oauth: FigmaOAuth(clientID: id, clientSecret: secret))
+            } else {
+                return fail("Set FIGMA_TOKEN, a personal access token with File content read, or FIGMA_CLIENT_ID and FIGMA_CLIENT_SECRET of your Figma OAuth app.")
+            }
             return await serve("figma", instructions: "Figma through AI Studio, read-only: give a link to a file or a frame as Figma copies it. figma_node outlines a frame's layers — sizes, auto layout, colours, texts and fonts, components; figma_image saves a picture of it to look at; figma_find finds a screen or an element by its words; figma_comments reads the discussion.",
                                tools: tools.tools) { await tools.call($0, $1) }
         case "apm":

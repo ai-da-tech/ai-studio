@@ -59,6 +59,9 @@ struct MCPCatalogSheet: View {
                         if chosen.id == "atlassian" {
                             MCPProgramStatus(setup: .atlassian, purpose: "agents get its Jira and Confluence tools")
                         }
+                        if chosen.id == "figma", !(values["FIGMA_CLIENT_ID"] ?? "").isEmpty {
+                            FigmaSignIn { (values["FIGMA_CLIENT_ID"] ?? "", values["FIGMA_CLIENT_SECRET"] ?? "") }
+                        }
                         if chosen.id == "kubernetes" {
                             MCPProgramStatus(setup: .kubernetes, purpose: "agents get its cluster tools")
                         }

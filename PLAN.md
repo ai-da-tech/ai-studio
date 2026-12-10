@@ -29,7 +29,13 @@
   форму, что настройки проекта, «Remove from Project…» — в меню строки. Сделано: Databases (каталог MCP на разделе
   Databases; убрать — у Mongo, SQL, Redis, S3, RabbitMQ, Kafka, Vault), Files (Add Folder…, Add Git Repository… →
   настройки; убрать репозиторий из меню его строки), Kubernetes (раньше). Вживую не нажималось — только сборка и снимок «+».
-  Дальше: **Figma через OAuth** своего приложения пользователя во встроенном `AIStudio mcp figma`.
+- **Figma через OAuth** (пользователь, 2026-12-10) — сделано: в пресете Figma, кроме личного токена, Client ID и
+  Client secret своего OAuth-приложения (figma.com/developers/apps); «Войти через Figma…» в каталоге и в правке сервера
+  открывает www.figma.com/oauth (PKCE S256) в браузере, ответ приходит на `http://127.0.0.1:47823/figma/callback`
+  (его надо добавить в callback URL приложения), токены — в Связке ключей (`figma-oauth <client id>`), сервер
+  `AIStudio mcp figma` шлёт `Authorization: Bearer` и обновляет токен сам (`FigmaOAuth`). Проверено тестом против
+  заглушки; **вживую не проверено** — нужно приложение пользователя; примет ли Figma loopback-адрес http, в документации
+  не сказано.
 1. **Режимы, как в Claude Code** — сделано 2026-12-10 (`AgentMode`/`ShellRisk` в AgentKit, `AgentModes`, `ModeMenu`
    в ChatView, режим на карточке роли; режимы ACP-агентов и одобрение плана проверены вживую с Claude Code 2026-12-10).
    Осталось **проверить ⇧Tab вживую** в активном окне (в фоновую тестовую копию клавиши не доходят).

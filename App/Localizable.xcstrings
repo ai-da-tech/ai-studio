@@ -42405,6 +42405,66 @@
           }
         }
       }
+    },
+    "Callback URL": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Callback URL"
+          }
+        }
+      }
+    },
+    "Add it to the app's callback URLs at figma.com/developers/apps, with the scopes current_user:read, file_content:read and file_comments:read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте его в callback URL приложения на figma.com/developers/apps, со scope current_user:read, file_content:read и file_comments:read."
+          }
+        }
+      }
+    },
+    "Finish signing in in the browser": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершите вход в браузере"
+          }
+        }
+      }
+    },
+    "Signed in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход выполнен"
+          }
+        }
+      }
+    },
+    "Sign In Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти снова"
+          }
+        }
+      }
+    },
+    "Sign In with Figma…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти через Figma…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

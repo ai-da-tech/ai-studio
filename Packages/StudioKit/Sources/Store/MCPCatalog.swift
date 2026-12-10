@@ -165,9 +165,14 @@ public enum MCPCatalog {
         id: "figma", name: "Figma",
         summary: "Frames as outlines of their layers — sizes, auto layout, colours, texts and fonts, components — pictures of them to look at, comments, and layers found by their words, with AI Studio’s own Figma server over Figma’s API: nothing to install, any seat. Give agents a link to a frame. Read only.",
         category: .design, needs: "", docs: URL(string: "https://developers.figma.com/docs/rest-api/authentication/")!,
-        fields: [.init("FIGMA_TOKEN", "Personal access token", kind: .secret, placeholder: "figd_… — Figma → Settings → Security, with File content and Comments read", required: true)]
+        fields: [
+            .init("FIGMA_TOKEN", "Personal access token", kind: .secret, placeholder: "figd_… — Figma → Settings → Security, with File content and Comments read"),
+            // Or the user's own OAuth app (figma.com/developers/apps), signed in through the browser.
+            .init("FIGMA_CLIENT_ID", "Client ID", placeholder: "of your app at figma.com/developers/apps", section: "Or sign in with your own OAuth app"),
+            .init("FIGMA_CLIENT_SECRET", "Client secret", kind: .secret, placeholder: "shown once when the app is made", section: "Or sign in with your own OAuth app"),
+        ]
     ) { values in
-        .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "figma"], env: environment(values, ["FIGMA_TOKEN"]))
+        .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "figma"], env: environment(values, ["FIGMA_TOKEN", "FIGMA_CLIENT_ID", "FIGMA_CLIENT_SECRET"]))
     }
 
     static let gitlab = MCPPreset(

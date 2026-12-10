@@ -12,9 +12,8 @@ struct ProcessChannelTests {
         ))
         for await data in channel.incoming where String(decoding: data, as: UTF8.self).contains("started") { break }
         try await Task.sleep(for: .milliseconds(300))
-        let shell = try #require(ProcessTree.children(of: getpid()).first { ProcessTree.descendants(of: $0).count >= 2 })
-        let tree = ProcessTree.descendants(of: shell)
-        #expect(tree.count >= 2)
+        // Read once: other tests running beside this one start and end children of this process too.
+        let tree = try #require(ProcessTree.children(of: getpid()).lazy.map { ProcessTree.descendants(of: $0) }.first { $0.count >= 2 })
         channel.close()
         try await Task.sleep(for: .seconds(4))
         #expect(tree.allSatisfy { !ProcessTree.isAlive($0) })

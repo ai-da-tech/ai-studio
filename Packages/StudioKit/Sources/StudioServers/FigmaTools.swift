@@ -4,9 +4,12 @@ import MCP
 /// AI Studio's own Figma MCP server's tools, over Figma's REST API with a personal access token: a file's pages and
 /// frames, a frame as an outline of its layers — sizes, auto layout, colours, texts and their fonts, components —
 /// the frame drawn as a PNG for an agent to look at, the file's comments, and layers found by their text. Read only.
-/// Figma's own remote MCP server lets in only the clients Figma has approved; this one needs only the token.
+/// Figma's own remote MCP server lets in only the clients Figma has approved; this one needs only the token, or the
+/// user's own OAuth app signed in through the browser.
 public struct FigmaTools: Sendable {
+    /// A personal access token, empty when `oauth` signs the requests.
     let token: String
+    let oauth: FigmaOAuth?
     let base: URL
     /// Where pictures of frames are saved.
     let pictures: URL
@@ -14,11 +17,26 @@ public struct FigmaTools: Sendable {
 
     public init(token: String, base: URL = URL(string: "https://api.figma.com/v1/")!, pictures: URL? = nil) {
         self.token = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        oauth = nil
         self.base = base
         self.pictures = pictures ?? URL.applicationSupportDirectory.appending(path: "AI Studio/Figma", directoryHint: .isDirectory)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 90
         session = URLSession(configuration: configuration)
+    }
+
+    /// Requests signed with the OAuth app's tokens, refreshed as they run out.
+    public init(oauth: FigmaOAuth, base: URL = URL(string: "https://api.figma.com/v1/")!, pictures: URL? = nil) {
+        self.init(token: "", base: base, pictures: pictures)
+        self = FigmaTools(copying: self, oauth: oauth)
+    }
+
+    private init(copying tools: FigmaTools, oauth: FigmaOAuth) {
+        token = tools.token
+        self.oauth = oauth
+        base = tools.base
+        pictures = tools.pictures
+        session = tools.session
     }
 
     private static func string(_ description: String) -> Value { .object(["type": "string", "description": .string(description)]) }
@@ -181,13 +199,25 @@ public struct FigmaTools: Sendable {
         if !query.isEmpty { components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
         guard let url = components.url else { throw KafkaTools.Problem("Bad path \(path).") }
         var request = URLRequest(url: url)
-        request.setValue(token, forHTTPHeaderField: "X-Figma-Token")
-        let (data, response) = try await session.data(for: request)
+        if let oauth {
+            request.setValue("Bearer " + (try await oauth.accessToken()), forHTTPHeaderField: "Authorization")
+        } else {
+            request.setValue(token, forHTTPHeaderField: "X-Figma-Token")
+        }
+        var (data, response) = try await session.data(for: request)
+        // An OAuth token Figma no longer takes — refreshed elsewhere, revoked — gets one refresh before giving up.
+        if let oauth, (response as? HTTPURLResponse)?.statusCode == 401, let access = try? await oauth.refreshed() {
+            request.setValue("Bearer " + access, forHTTPHeaderField: "Authorization")
+            (data, response) = try await session.data(for: request)
+        }
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             let object = try? JSONSerialization.jsonObject(with: data) as? JSON
             let message = (object?["err"] ?? object?["message"]).map { "\($0)" }
+            if oauth != nil, status == 401 {
+                throw KafkaTools.Problem("Figma didn't accept the sign-in: \(message ?? ""). Sign in again in AI Studio — Edit Project → MCP servers → the Figma server.")
+            }
             if status == 401 || (status == 403 && message?.lowercased().contains("token") == true) {
                 throw KafkaTools.Problem("Figma didn't accept the token: \(message ?? ""). Make one in Figma → Settings → Security → Personal access tokens with File content read.")
             }
