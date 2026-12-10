@@ -258,7 +258,13 @@ public actor CodexAppServerSession: CodingAgentSession {
             let request = AgentPermissionRequest(title: command, kind: "execute", detail: detail.isEmpty ? command : "\(command)\n\(detail)", options: Self.options)
             return .object(["decision": .string(await permission(request) ?? "decline")])
         case "item/fileChange/requestApproval":
-            let found = changes[params["itemId"]?.stringValue ?? ""] ?? []
+            // The item's `item/started`, with the diff, comes before its request but is handled on its own: a moment
+            // is given for it, so the request shows what it changes.
+            let item = params["itemId"]?.stringValue ?? ""
+            for _ in 0..<50 where changes[item] == nil {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            let found = changes[item] ?? []
             let paths = found.map(\.path).joined(separator: ", ")
             let diff = found.map { "\($0.path)\n\($0.diff)" }.joined(separator: "\n")
             let reason = params["reason"]?.stringValue

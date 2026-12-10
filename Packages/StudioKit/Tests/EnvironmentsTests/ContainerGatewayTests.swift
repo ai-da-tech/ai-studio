@@ -62,8 +62,14 @@ import Testing
         let gateway = ContainerGateway()
         let port = try await gateway.start()
         defer { gateway.stop() }
-        // Not a container's network, and not let in for tests: closed without an answer.
-        let answer = try await Raw.exchange(port: port, "GET /anthropic/v1 HTTP/1.1\r\n\r\n")
+        // Not a container's network, and not let in for tests: closed without an answer — at times as a reset,
+        // when the request is still unread as the gateway closes.
+        let answer: String
+        do {
+            answer = try await Raw.exchange(port: port, "GET /anthropic/v1 HTTP/1.1\r\n\r\n")
+        } catch NWError.posix(.ECONNRESET) {
+            answer = ""
+        }
         #expect(answer.isEmpty)
     }
 }
