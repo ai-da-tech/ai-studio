@@ -1,6 +1,8 @@
-public enum PermissionDecision: Sendable {
+public enum PermissionDecision: Sendable, Equatable {
     case allow
     case deny
+    /// Not run, for a reason the model is told — such as the plan mode, which only looks.
+    case refuse(String)
 }
 
 /// Decides, before every tool call, whether it may run.

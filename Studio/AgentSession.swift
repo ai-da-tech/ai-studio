@@ -25,7 +25,7 @@ final class AgentSession {
         case once
         /// Every later call of this tool by this agent runs without asking, until revoked in Settings.
         case forAgent
-        /// This and everything after it in the same project, or in the chats, runs without asking.
+        /// This one runs, and the conversation switches to Auto, which asks only before what could do harm.
         case everything
         case deny
     }
@@ -64,8 +64,30 @@ final class AgentSession {
     static let handOffLimit = 3
     /// The agent's tools before any of its own: the built-in ones, or those of the project's host.
     var baseTools: () -> [any Tool] = { BuiltinTools.all() }
-    /// Who answers the next question.
-    var agent: AgentProfile
+    /// Who answers the next question; another agent starts in its own mode.
+    var agent: AgentProfile {
+        didSet { if oldValue.id != agent.id { chosenMode = nil } }
+    }
+    /// The mode picked for this conversation; nil while it is the agent's own.
+    private var chosenMode: AgentMode?
+    /// How freely the agent acts here: Manual, Accept edits, Plan or Auto. Switched with ⇧Tab under the message field.
+    var mode: AgentMode {
+        get { chosenMode ?? AgentModes.shared.mode(for: agent.id, in: scope) }
+        set {
+            chosenMode = newValue
+            applyModeToExternal()
+            // What waits and the new mode allows goes on; what it refuses is refused.
+            while let waiting = approval {
+                switch newValue.verdict(for: waiting.call, spec: waiting.spec) {
+                case .allow where !waiting.spec.name.hasPrefix("ask_agent.@"): resolve(.once)
+                case .refuse: resolve(.deny)
+                default: return
+                }
+            }
+        }
+    }
+    /// The mode the last question was asked in, so leaving Plan tells the agent to go ahead.
+    private var lastMode: AgentMode?
     /// What the agent should know before its first question in this conversation, such as a task's history;
     /// added to its instructions.
     var briefing: () -> String? = { nil }
@@ -86,7 +108,7 @@ final class AgentSession {
         didSet { if (oldValue == nil) != (approval == nil) { onApprovalChanged(approval != nil) } }
     }
     /// Where this conversation's permissions are set: its project, or the chats.
-    var scope = AllowAll.Scope.chats
+    var scope = AgentModes.Scope.chats
     /// Called when the agent starts or stops waiting for the user's answer, whether or not anyone looks.
     var onApprovalChanged: (Bool) -> Void = { _ in }
     /// The conversation so far as the model sees it, so a follow-up continues it.
@@ -171,6 +193,7 @@ final class AgentSession {
         if !messages.isEmpty, let lastAnswering, lastAnswering != agent.id {
             lead.append("You are @\(agent.id). The earlier answers in this conversation came from @\(lastAnswering); you take it over from here.")
         }
+        if let note = modeNote() { lead.append(note) }
         // `@lead` runs goals with task tools, so it isn't one to ask; nor are external agents.
         // Command-line agents answer a question too, reading the project; ACP ones keep to their own sessions.
         let others = consultants().filter { $0.id != agent.id && $0.id != "lead" && !$0.model.hasPrefix("acp:") }
@@ -428,6 +451,8 @@ final class AgentSession {
             await session.onConfigOptions { [weak self] options in
                 Task { @MainActor [weak self] in self?.agentOptions = options }
             }
+            agentOptions = await session.configOptions
+            applyModeToExternal()
             return
         }
         for option in await session.configOptions {
@@ -438,6 +463,8 @@ final class AgentSession {
         await session.onConfigOptions { [weak self] options in
             Task { @MainActor [weak self] in self?.agentOptions = options }
         }
+        agentOptions = await session.configOptions
+        applyModeToExternal(session)
     }
 
     /// The agent's choice for a model id: the same value, else the one whose value or name has its family and
@@ -569,7 +596,7 @@ final class AgentSession {
                 external = session
                 externalAgentID = self.agent.id
                 // Its first question carries the briefing, a session started for its options included.
-                let opening = externalAsked ? [] : [engineRole, briefing()].compactMap { $0 }
+                let opening = (externalAsked ? [] : [engineRole, briefing()].compactMap { $0 }) + [modeNote()].compactMap { $0 }
                 externalAsked = true
                 let prompt = opening.isEmpty ? question : (opening + [question]).joined(separator: "\n\n")
                 var calls: [String: ToolCall] = [:]
@@ -734,11 +761,17 @@ final class AgentSession {
     /// The approval bar for an external agent's request; "for this agent" picks its always-allow option.
     private func decideExternal(_ request: AgentPermissionRequest, handle: String) async -> String? {
         let name = "\(handle).\(request.kind ?? "act")"
-        let spec = ToolSpec(name: name, description: request.title, risk: .external)
+        let spec = ToolSpec(name: name, description: request.title, risk: Self.risk(ofACPKind: request.kind))
         let call = ToolCall(id: UUID().uuidString, name: name, arguments: .object(["name": .string(request.title), "command": .string(request.detail)]))
         let allowOnce = request.options.first { $0.kind == "allow_once" } ?? request.options.first { $0.kind.hasPrefix("allow") }
         let allowAlways = request.options.first { $0.kind == "allow_always" }
-        if AllowAll.shared.isOn(scope) { return allowOnce?.id }
+        // A command is judged as the shell's is.
+        let judged = request.kind == "execute" ? ToolCall(id: call.id, name: "shell", arguments: .object(["command": .string(request.detail)])) : call
+        switch mode.verdict(for: judged, spec: request.kind == "execute" ? ToolSpec(name: "shell", description: request.title, risk: .external, alwaysAsks: true) : spec) {
+        case .allow: return allowOnce?.id
+        case .refuse: return nil
+        case .ask: break
+        }
         if AgentGrants.tools(for: handle).contains(name) { return (allowAlways ?? allowOnce)?.id }
         let decision = await withCheckedContinuation { continuation in
             queue(Approval(call: call, spec: spec, reply: continuation))
@@ -774,15 +807,16 @@ final class AgentSession {
             AgentGrants.allow(approval.spec.name, for: agent.id)
             approval.reply.resume(returning: .allow)
         case .everything:
-            // Not for a paid call: allowing everything doesn't spend money unasked.
-            if !approval.spec.name.hasPrefix("ask_agent.@") { AllowAll.shared.set(true, for: scope) }
             approval.reply.resume(returning: .allow)
+            // Not for a paid call: switching to Auto doesn't spend money unasked.
+            if !approval.spec.name.hasPrefix("ask_agent.@") { mode = .auto }
+            return
         case .deny:
             approval.reply.resume(returning: .deny)
         }
         // What waits and is now allowed — the same tool for this agent, or everything — goes on without asking.
         guard choice != .deny, let next = self.approval, !next.spec.alwaysAsks, !next.spec.name.hasPrefix("ask_agent.@") else { return }
-        if AllowAll.shared.isOn(scope) || AgentGrants.tools(for: agent.id).contains(next.spec.name) { resolve(.once) }
+        if mode.verdict(for: next.call, spec: next.spec) == .allow || AgentGrants.tools(for: agent.id).contains(next.spec.name) { resolve(.once) }
     }
 
     /// Stops the run and forgets the conversation.
@@ -793,12 +827,47 @@ final class AgentSession {
         closeExternal()
     }
 
-    /// `evenIfAllowed` asks even where everything is allowed: a paid call costs money.
+    /// `evenIfAllowed` asks whatever the mode: a paid call costs money.
     private func decide(_ call: ToolCall, spec: ToolSpec, evenIfAllowed: Bool = false) async -> PermissionDecision {
-        if !evenIfAllowed, AllowAll.shared.isOn(scope) { return .allow }
+        if !evenIfAllowed {
+            switch mode.verdict(for: call, spec: spec) {
+            case .allow: return .allow
+            case .refuse(let reason): return .refuse(reason)
+            case .ask: break
+            }
+        }
         if !spec.alwaysAsks, AgentGrants.tools(for: agent.id).contains(spec.name) { return .allow }
         return await withCheckedContinuation { continuation in
             queue(Approval(call: call, spec: spec, reply: continuation))
         }
+    }
+
+    /// What the agent is told of its mode with the question: Plan's rules, or that the plan is approved once it's left.
+    private func modeNote() -> String? {
+        defer { lastMode = mode }
+        if mode == .plan { return AgentMode.planInstructions }
+        if lastMode == .plan { return "Plan mode is over: the user approved going ahead. Carry out the plan." }
+        return nil
+    }
+
+    /// How much harm an ACP agent's kind of request can do: looking reads, editing writes, the rest reaches out.
+    static func risk(ofACPKind kind: String?) -> ToolRisk {
+        switch kind {
+        case "read", "search", "think": .read
+        case "edit", "move", "delete": .write
+        default: .external
+        }
+    }
+
+    /// Sets the external agent's own mode to the nearest of this one's, where it offers modes.
+    /// Not remembered as the agent's option: the mode is the conversation's.
+    private func applyModeToExternal(_ starting: ExternalAgentSession? = nil) {
+        guard let session = starting ?? external as? ExternalAgentSession,
+              let index = agentOptions.firstIndex(where: { $0.category == "mode" || $0.id == AgentConfigOption.modesID }),
+              let wanted = mode.agentNames.first(where: { name in agentOptions[index].choices.contains { $0.value == name } }),
+              wanted != agentOptions[index].currentValue else { return }
+        let id = agentOptions[index].id
+        agentOptions[index].currentValue = wanted
+        Task { try? await session.setOption(id, to: wanted) }
     }
 }

@@ -6075,56 +6075,6 @@
         }
       }
     },
-    "Agents here stop asking and run every tool, the shell included; turn it off below the message field": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Агенты здесь перестанут спрашивать и будут запускать любые инструменты, включая терминал; выключается под полем ввода"
-          }
-        }
-      }
-    },
-    "Everything allowed": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Всё разрешено"
-          }
-        }
-      }
-    },
-    "Asks before acting": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Спрашивает перед действием"
-          }
-        }
-      }
-    },
-    "Agents run every tool without asking, the shell included. Click to make them ask again.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Агенты запускают любые инструменты без вопросов, включая терминал. Нажмите, чтобы они снова спрашивали."
-          }
-        }
-      }
-    },
-    "Agents ask before changing files or running commands. Click to allow everything here.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Агенты спрашивают, прежде чем менять файлы или запускать команды. Нажмите, чтобы разрешить здесь всё."
-          }
-        }
-      }
-    },
     "A sandbox’s changes are published from the host: bring them back first.": {
       "localizations": {
         "ru": {
@@ -40408,6 +40358,146 @@
           "stringUnit": {
             "state": "translated",
             "value": "по умолчанию Codex"
+          }
+        }
+      }
+    },
+    "Manual": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вручную"
+          }
+        }
+      }
+    },
+    "Accept edits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правки без вопросов"
+          }
+        }
+      }
+    },
+    "Auto": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Авто"
+          }
+        }
+      }
+    },
+    "Asks before edits and most commands": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашивает перед правками и большинством команд"
+          }
+        }
+      }
+    },
+    "Edits files without asking; asks before commands": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правит файлы без вопросов; перед командами спрашивает"
+          }
+        }
+      }
+    },
+    "Explores, then presents a plan before editing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изучает и предлагает план, прежде чем править"
+          }
+        }
+      }
+    },
+    "Runs what it judges lower-risk; rarely asks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Делает то, что считает безопасным; спрашивает редко"
+          }
+        }
+      }
+    },
+    "⇧Tab to switch": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⇧Tab — переключить"
+          }
+        }
+      }
+    },
+    "Make %@ @%@’s Default": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделать «%1$@» режимом @%2$@ по умолчанию"
+          }
+        }
+      }
+    },
+    "@%@ starts in this mode": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@%@ начинает в этом режиме"
+          }
+        }
+      }
+    },
+    "Mode: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим: %@"
+          }
+        }
+      }
+    },
+    "%@: %@. ⇧Tab switches the mode.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@. ⇧Tab переключает режим."
+          }
+        }
+      }
+    },
+    "Allow and Switch to Auto": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить и перейти в «Авто»"
+          }
+        }
+      }
+    },
+    "Runs this, and from now on edits and ordinary commands here without asking; harmful commands still ask. The mode is under the message field (⇧Tab).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнит это, а дальше будет править файлы и запускать обычные команды без вопросов; об опасных командах всё равно спросит. Режим — под полем сообщения (⇧Tab)."
           }
         }
       }

@@ -162,6 +162,10 @@ private struct AgentCard: View {
                     Text("Model").foregroundStyle(.secondary)
                     AgentModelPicker(agentID: agent.id)
                 }
+                GridRow(alignment: .firstTextBaseline) {
+                    Text("Mode").foregroundStyle(.secondary)
+                    AgentModePicker(agentID: agent.id)
+                }
                 GridRow {
                     Text("Tools").foregroundStyle(.secondary)
                     if let names = agent.toolNames {
@@ -185,6 +189,23 @@ private struct AgentCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// The mode a role's conversations start in, as in Claude Code; ⇧Tab under the message field changes it for one.
+struct AgentModePicker: View {
+    let agentID: String
+    private var modes: AgentModes { .shared }
+
+    var body: some View {
+        Picker("Mode", selection: Binding(get: { modes.mode(for: agentID) }, set: { modes.set($0 == AgentMode.suggested(for: agentID) ? nil : $0, for: agentID) })) {
+            ForEach(AgentMode.allCases) { mode in
+                Label { Text(mode.title) } icon: { Image(systemName: mode.symbol) }.tag(mode)
+            }
+        }
+        .labelsHidden()
+        .fixedSize()
+        .help(Text(modes.mode(for: agentID).summary))
     }
 }
 

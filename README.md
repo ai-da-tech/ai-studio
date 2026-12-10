@@ -33,7 +33,7 @@ Done and checked live, details in the roadmap:
 
 - Projects of one or more repositories, working on this Mac, over SSH, in a Docker Sandbox (`sbx`) or in an Apple container.
 - Tasks passed from agent to agent with their context; a project team with a coordinator and per-agent models, tools and price limits; cost accounting.
-- Built-in tools for files, shell, git, runs and debugging; MCP servers per project, with a catalog; the permission gate with per-agent "always allow".
+- Built-in tools for files, shell, git, runs and debugging; MCP servers per project, with a catalog; the permission gate with modes as in Claude Code (Manual, Accept edits, Plan, Auto; ⇧Tab), a starting mode per role and per-agent "always allow".
 - Claude Code, Codex and ACP agents as project agents, in their own sandbox or through their ACP adapters.
 - Task sources: GitHub issues, pull requests and failing CI, Linear, Jira, GitLab; publishing accepted changes as a branch and pull request.
 - Run configurations, a debugger (DAP) for Go, Python, JS/TS, C#, C/C++, Rust, Dart/Flutter, Java, Kotlin and Swift, language servers, and terminals — on the Mac and in sandboxes; published sandbox kits on Docker Hub.

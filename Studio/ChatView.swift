@@ -160,6 +160,8 @@ struct ChatView<History: View>: View {
                         .lineLimit(1...8)
                         .focused($composerFocused)
                         .onSubmit(submit)
+                        // ⇧Tab goes to the next mode, as in Claude Code, before the field moves the focus back.
+                        .background(ShiftTabCatcher(isActive: composerFocused) { session.mode = session.mode.next })
                         .padding(.vertical, 6)
                     Button {
                         voice.toggle()
@@ -207,7 +209,7 @@ struct ChatView<History: View>: View {
             HStack(spacing: 12) {
                 AgentAndModelMenu(session: session, agents: agents)
                     .id(session.agent.id)
-                AllowAllToggle(session: session)
+                ModeMenu(session: session)
                 MissingKeyNote(provider: session.policy(session.agent).provider)
                 Spacer()
                 if let error = voice.errorMessage {
@@ -428,8 +430,8 @@ private struct ApprovalCard: View {
                     Button("Allow for @\(agent.id)") { resolve(.forAgent) }
                 }
                 if !approval.spec.name.hasPrefix("ask_agent.@") {
-                    Button("Allow Everything") { resolve(.everything) }
-                        .help("Agents here stop asking and run every tool, the shell included; turn it off below the message field")
+                    Button("Allow and Switch to Auto") { resolve(.everything) }
+                        .help("Runs this, and from now on edits and ordinary commands here without asking; harmful commands still ask. The mode is under the message field (⇧Tab).")
                 }
                 Spacer()
                 Button("Deny", role: .cancel) { resolve(.deny) }
@@ -483,35 +485,200 @@ private struct ComposerAgentLabel: View {
     }
 }
 
-/// Whether agents here ask before acting, or everything is allowed; a click switches it.
-private struct AllowAllToggle: View {
+/// The conversation's mode, as in Claude Code — Manual, Accept edits, Plan, Auto — with the agent's effort under it.
+/// ⇧Tab in the message field goes to the next mode; the menu can make the mode the role's.
+struct ModeMenu: View {
     let session: AgentSession
-    private var allowAll: AllowAll { .shared }
+    @State private var isOpen = false
 
     var body: some View {
-        let isOn = allowAll.isOn(session.scope)
-        Button {
-            allowAll.set(!isOn, for: session.scope)
-            // Turned on while the agent waits: what it asked for is allowed too, unless it costs money.
-            if !isOn, let approval = session.approval, !approval.spec.name.hasPrefix("ask_agent.@") { session.resolve(.once) }
-        } label: {
-            // The words where they fit on one line, the shield alone where they don't.
+        let mode = session.mode
+        Button { isOpen.toggle() } label: {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 4) {
-                    Image(systemName: isOn ? "exclamationmark.shield.fill" : "checkmark.shield")
-                    Text(isOn ? "Everything allowed" : "Asks before acting").lineLimit(1).fixedSize()
+                    Image(systemName: mode.symbol)
+                    Text(mode.title).lineLimit(1).fixedSize()
                 }
-                Image(systemName: isOn ? "exclamationmark.shield.fill" : "checkmark.shield")
+                Image(systemName: mode.symbol)
             }
-            .font(.caption.weight(isOn ? .semibold : .regular))
-            .foregroundStyle(isOn ? StudioColor.waiting : .secondary)
+            .font(.caption.weight(mode == .manual ? .regular : .semibold))
+            .foregroundStyle(mode.tint)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(isOn ? StudioColor.waiting.opacity(0.14) : .clear, in: Capsule())
+            .background(mode == .manual ? Color.clear : mode.tint.opacity(0.14), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help(isOn ? "Agents run every tool without asking, the shell included. Click to make them ask again." : "Agents ask before changing files or running commands. Click to allow everything here.")
+        .help(Text("\(Text(mode.title)): \(Text(mode.summary)). ⇧Tab switches the mode."))
+        .accessibilityLabel(Text("Mode: \(Text(mode.title))"))
+        .popover(isPresented: $isOpen, arrowEdge: .top) {
+            ModePanel(session: session)
+        }
+    }
+}
+
+extension AgentMode {
+    var tint: Color {
+        switch self {
+        case .manual: .secondary
+        case .acceptEdits: StudioColor.accent
+        case .plan: StudioColor.success
+        case .auto: StudioColor.waiting
+        }
+    }
+}
+
+/// Catches ⇧Tab in its window while `isActive`, ahead of AppKit's text field, which would move the focus with it.
+private struct ShiftTabCatcher: NSViewRepresentable {
+    let isActive: Bool
+    let action: @MainActor () -> Void
+
+    final class Catcher: NSView {
+        var isActive = false
+        var action: @MainActor () -> Void = {}
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, self.isActive, event.window === self.window, event.keyCode == 48,
+                      event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .shift else { return event }
+                MainActor.assumeIsolated { self.action() }
+                return nil
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Catcher { Catcher() }
+
+    func updateNSView(_ view: Catcher, context: Context) {
+        view.isActive = isActive
+        view.action = action
+    }
+}
+
+/// The mode menu's panel: the four modes, the effort as a slider, and the role's default.
+private struct ModePanel: View {
+    let session: AgentSession
+    private var modes: AgentModes { .shared }
+
+    var body: some View {
+        let current = session.mode
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Mode").font(.headline)
+                Spacer()
+                Text("⇧Tab to switch").font(.caption).foregroundStyle(.secondary)
+            }
+            VStack(spacing: 2) {
+                ForEach(AgentMode.allCases) { mode in
+                    Button { session.mode = mode } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: mode.symbol)
+                                .foregroundStyle(mode == .manual ? Color.primary : mode.tint)
+                                .frame(width: 20)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(mode.title).fontWeight(.medium)
+                                Text(mode.summary).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 12)
+                            if mode == current { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(StudioColor.accent) }
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(mode == current ? Color.secondary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            let role = session.agent.id
+            if current != modes.mode(for: role, in: session.scope) {
+                Button("Make \(Text(current.title)) @\(role)’s Default") { modes.set(current, for: role) }
+                    .buttonStyle(.link)
+                    .font(.caption)
+            } else {
+                Text("@\(role) starts in this mode").font(.caption).foregroundStyle(.secondary)
+            }
+            EffortSlider(session: session)
+        }
+        .padding(14)
+        .frame(width: 350)
+    }
+}
+
+/// How hard the agent thinks, as a slider over its levels: the provider's for AI Studio's agents and a team's, the
+/// agent's own thinking levels for an external one. Its common setting until moved.
+private struct EffortSlider: View {
+    let session: AgentSession
+    @AppStorage private var effort: String
+    @AppStorage private var providerID: String
+
+    init(session: AgentSession) {
+        self.session = session
+        _effort = AppStorage(wrappedValue: "", ProviderSettings.agentEffortKey(session.agent.id))
+        _providerID = AppStorage(wrappedValue: "", ProviderSettings.agentProviderKey(session.agent.id))
+    }
+
+    private var member: ProjectAgent? { session.teamMember?(session.agent.id) }
+    private var external: AgentConfigOption? { session.agentOptions.first { $0.category == "thought_level" } }
+
+    /// The levels, their names, the one in use and whether it is the agent's own choice.
+    private var scale: (values: [String], names: [String], current: String, own: Bool)? {
+        if let external {
+            return (external.choices.map(\.value), external.choices.map(\.name), external.currentValue, true)
+        }
+        let _ = (effort, providerID)
+        let provider = session.policy(session.agent).provider
+        guard !provider.efforts.isEmpty else { return nil }
+        let own = member.map { $0.effort ?? "" } ?? effort
+        let current = own.isEmpty ? ProviderSettings.effort(for: provider) ?? "" : own
+        return (provider.efforts, provider.efforts.map { $0.capitalized }, current, !own.isEmpty)
+    }
+
+    private func choose(_ level: String) {
+        if let external { session.setAgentOption(external.id, to: level); return }
+        if var member {
+            member.effort = level.isEmpty ? nil : level
+            session.setTeamMember?(member)
+        } else {
+            effort = level
+        }
+    }
+
+    var body: some View {
+        if let scale {
+            Divider()
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Effort").font(.headline)
+                    let name = scale.values.firstIndex(of: scale.current).map { scale.names[$0] }
+                    Text(verbatim: name.map { "(\($0))" } ?? "").foregroundStyle(.secondary)
+                    Spacer()
+                    if scale.own, external == nil {
+                        Button("As in Settings") { choose("") }.buttonStyle(.link).font(.caption)
+                    }
+                }
+                let index = Binding<Double>(
+                    get: { Double(scale.values.firstIndex(of: scale.current) ?? scale.values.count / 2) },
+                    set: { value in
+                        let level = scale.values[min(max(Int(value.rounded()), 0), scale.values.count - 1)]
+                        if level != scale.current { choose(level) }
+                    })
+                Slider(value: index, in: 0...Double(max(scale.values.count - 1, 1)), step: 1) {
+                    Text("Effort")
+                } minimumValueLabel: {
+                    Text(verbatim: scale.names.first ?? "").font(.caption2).foregroundStyle(.secondary)
+                } maximumValueLabel: {
+                    Text(verbatim: scale.names.last ?? "").font(.caption2).foregroundStyle(.secondary)
+                }
+                .labelsHidden()
+                .disabled(session.isRunning || scale.values.count < 2)
+                .help("How hard the agent's model thinks before it answers")
+            }
+        }
     }
 }
 
