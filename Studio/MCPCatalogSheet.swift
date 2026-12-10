@@ -87,12 +87,20 @@ struct MCPCatalogSheet: View {
                             Text("Another kubeconfig’s clusters join \(kubeconfigTarget.path(percentEncoded: false)); a copy of it is kept first, and names it has already get a number.")
                         }
                     }
-                    Section {
-                        ForEach(chosen.fields) { field in
-                            fieldView(field)
+                    // Products of one server, such as Jira and Confluence, each in a section of its own that can
+                    // be turned on alone.
+                    ForEach(Array(chosen.sections.enumerated()), id: \.offset) { index, section in
+                        Section {
+                            ForEach(section.fields.filter { chosen.shows($0, values) }) { field in
+                                fieldView(field)
+                            }
+                        } header: {
+                            if let title = section.title { Text(verbatim: title) }
+                        } footer: {
+                            if index == chosen.sections.count - 1 {
+                                Text("Passwords and tokens go to the keychain; the project keeps only a reference to them.")
+                            }
                         }
-                    } footer: {
-                        Text("Passwords and tokens go to the keychain; the project keeps only a reference to them.")
                     }
                 }
                 .formStyle(.grouped)

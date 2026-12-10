@@ -23,14 +23,21 @@ public struct MCPPreset: Identifiable, Sendable {
         public let placeholder: String
         public let defaultValue: String
         public let isRequired: Bool
+        /// The group of the form it shows in, such as one product of several; nil for the server's own settings.
+        public let section: String?
+        /// The toggles that must be on (true) or off (false) for it to show.
+        public let shownWhen: [String: Bool]
 
-        public init(_ id: String, _ label: String, kind: Kind = .text, placeholder: String = "", default defaultValue: String = "", required: Bool = false) {
+        public init(_ id: String, _ label: String, kind: Kind = .text, placeholder: String = "", default defaultValue: String = "", required: Bool = false,
+                    section: String? = nil, shownWhen: [String: Bool] = [:]) {
             self.id = id
             self.label = label
             self.kind = kind
             self.placeholder = placeholder
             self.defaultValue = defaultValue
             self.isRequired = required
+            self.section = section
+            self.shownWhen = shownWhen
         }
     }
 
@@ -60,8 +67,26 @@ public struct MCPPreset: Identifiable, Sendable {
     /// The required fields still empty.
     public func missing(_ values: [String: String]) -> [Field] {
         fields.filter { field in
-            field.isRequired && (values[field.id] ?? field.defaultValue).trimmingCharacters(in: .whitespaces).isEmpty
+            field.isRequired && shows(field, values) && (values[field.id] ?? field.defaultValue).trimmingCharacters(in: .whitespaces).isEmpty
         }
+    }
+
+    /// Whether the field shows with these values: the toggles it depends on are as it needs them. A toggle that
+    /// doesn't show itself counts as off.
+    public func shows(_ field: Field, _ values: [String: String]) -> Bool {
+        field.shownWhen.allSatisfy { id, on in isOn(id, values) == on }
+    }
+
+    private func isOn(_ id: String, _ values: [String: String]) -> Bool {
+        guard let toggle = fields.first(where: { $0.id == id }) else { return values[id] == "true" }
+        return shows(toggle, values) && (values[id] ?? toggle.defaultValue) == "true"
+    }
+
+    /// The fields in their groups, in order: the server's own first, then each section as it first comes.
+    public var sections: [(title: String?, fields: [Field])] {
+        var order: [String?] = []
+        for field in fields where !order.contains(field.section) { order.append(field.section) }
+        return order.map { title in (title, fields.filter { $0.section == title }) }
     }
 }
 
@@ -73,7 +98,8 @@ public enum MCPCatalog {
         names.reduce(into: [:]) { env, name in if let value = values[name] { env[name] = value } }
     }
 
-    /// The server as it starts, with Confluence filled in from Jira when only Jira was given on Atlassian Cloud:
+    /// The server as it starts, with Confluence filled in from Jira when only Jira was given on Atlassian Cloud and
+    /// `CONFLUENCE_FROM_JIRA` isn't `false`:
     /// there Confluence is the same site under `/wiki` and takes the same account and API token, and
     /// atlassian-mcp would otherwise answer every Confluence call with "Confluence is not configured".
     public static func completingAtlassian(_ server: MCPServerConfig) -> MCPServerConfig {
@@ -81,6 +107,8 @@ public enum MCPCatalog {
         func value(_ name: String) -> String? {
             env[name].map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
         }
+        // Turned off in the catalog — Confluence not wanted, or its own site and token.
+        guard value("CONFLUENCE_FROM_JIRA")?.lowercased() != "false" else { return server }
         guard value("CONFLUENCE_URL") == nil, value("CONFLUENCE_API_TOKEN") == nil,
               let jira = value("JIRA_URL"), let token = value("JIRA_API_TOKEN"),
               var site = URLComponents(string: jira), let host = site.host?.lowercased(), host.hasSuffix(".atlassian.net")
@@ -156,23 +184,35 @@ public enum MCPCatalog {
     }
 
     static let atlassian = MCPPreset(
-        id: "atlassian", name: "Atlassian", summary: "Jira and Confluence Cloud with atlassian-mcp: 43 read-only tools, plus Jira comments and status changes when allowed. Fill in one product or both; on Atlassian Cloud, Confluence left empty uses Jira’s site and token.",
+        id: "atlassian", name: "Atlassian",
+        summary: "Jira and Confluence with atlassian-mcp: 43 read-only tools, plus Jira comments and status changes when allowed. Turn on Jira, Confluence or both; on Atlassian Cloud, Confluence can use Jira’s site and token.",
         category: .work, needs: "atlassian-mcp", docs: URL(string: "https://github.com/rtmo0/mcp-atlassian")!,
         fields: [
             .init("command", "atlassian-mcp binary", placeholder: "~/.cargo/bin/atlassian-mcp", default: "atlassian-mcp", required: true),
-            .init("JIRA_URL", "Jira URL", placeholder: "https://site.atlassian.net"),
-            .init("JIRA_USERNAME", "Jira user", placeholder: "you@example.com"),
-            .init("JIRA_API_TOKEN", "Jira API token", kind: .secret),
-            .init("CONFLUENCE_URL", "Confluence URL", placeholder: "https://site.atlassian.net/wiki"),
-            .init("CONFLUENCE_USERNAME", "Confluence user", placeholder: "you@example.com"),
-            .init("CONFLUENCE_API_TOKEN", "Confluence API token", kind: .secret),
-            .init("READ_ONLY_MODE", "Allow Jira comments and status changes", kind: .toggle(value: "false")),
+            .init("JIRA", "Connect Jira", kind: .toggle(value: "true"), default: "true", section: "Jira"),
+            .init("JIRA_URL", "Jira URL", placeholder: "https://site.atlassian.net", required: true, section: "Jira", shownWhen: ["JIRA": true]),
+            .init("JIRA_USERNAME", "Jira user", placeholder: "you@example.com", section: "Jira", shownWhen: ["JIRA": true]),
+            .init("JIRA_API_TOKEN", "Jira API token", kind: .secret, required: true, section: "Jira", shownWhen: ["JIRA": true]),
+            .init("READ_ONLY_MODE", "Allow Jira comments and status changes", kind: .toggle(value: "false"), section: "Jira", shownWhen: ["JIRA": true]),
+            .init("CONFLUENCE", "Connect Confluence", kind: .toggle(value: "true"), default: "true", section: "Confluence"),
+            .init("CONFLUENCE_FROM_JIRA", "Same site, user and token as Jira (Atlassian Cloud)", kind: .toggle(value: "true"), default: "true",
+                  section: "Confluence", shownWhen: ["CONFLUENCE": true, "JIRA": true]),
+            .init("CONFLUENCE_URL", "Confluence URL", placeholder: "https://site.atlassian.net/wiki", required: true,
+                  section: "Confluence", shownWhen: ["CONFLUENCE": true, "CONFLUENCE_FROM_JIRA": false]),
+            .init("CONFLUENCE_USERNAME", "Confluence user", placeholder: "you@example.com",
+                  section: "Confluence", shownWhen: ["CONFLUENCE": true, "CONFLUENCE_FROM_JIRA": false]),
+            .init("CONFLUENCE_API_TOKEN", "Confluence API token", kind: .secret, required: true,
+                  section: "Confluence", shownWhen: ["CONFLUENCE": true, "CONFLUENCE_FROM_JIRA": false]),
         ]
     ) { values in
-        .stdio(
-            command: values["command"] ?? "atlassian-mcp", args: ["stdio"],
-            env: environment(values, ["JIRA_URL", "JIRA_USERNAME", "JIRA_API_TOKEN", "CONFLUENCE_URL", "CONFLUENCE_USERNAME", "CONFLUENCE_API_TOKEN", "READ_ONLY_MODE"])
-        )
+        let jira = values["JIRA"] != nil
+        let confluence = values["CONFLUENCE"] != nil
+        // Confluence on Jira's account: only when Jira is on too, else Confluence's own fields.
+        let fromJira = confluence && jira && values["CONFLUENCE_FROM_JIRA"] != nil
+        var env = jira ? environment(values, ["JIRA_URL", "JIRA_USERNAME", "JIRA_API_TOKEN", "READ_ONLY_MODE"]) : [:]
+        if confluence, !fromJira { env.merge(environment(values, ["CONFLUENCE_URL", "CONFLUENCE_USERNAME", "CONFLUENCE_API_TOKEN"])) { $1 } }
+        env["CONFLUENCE_FROM_JIRA"] = fromJira ? "true" : "false"
+        return .stdio(command: values["command"] ?? "atlassian-mcp", args: ["stdio"], env: env)
     }
 
     static let kubernetes = MCPPreset(

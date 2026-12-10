@@ -53,9 +53,33 @@ private func preset(_ id: String) throws -> MCPPreset {
     #expect(writable["MDB_MCP_READ_ONLY"] == nil)
 }
 
-@Test func atlassianTakesOnlyTheFilledProduct() throws {
-    let server = try preset("atlassian").server(named: "atlassian", values: ["JIRA_URL": "https://x.atlassian.net", "JIRA_USERNAME": "me", "JIRA_API_TOKEN": "t"])
-    #expect(server.transport == .stdio(command: "atlassian-mcp", args: ["stdio"], env: ["JIRA_URL": "https://x.atlassian.net", "JIRA_USERNAME": "me", "JIRA_API_TOKEN": "t"]))
+@Test func atlassianConnectsJiraAndConfluenceApart() throws {
+    let atlassian = try preset("atlassian")
+    let jira = ["JIRA_URL": "https://x.atlassian.net", "JIRA_USERNAME": "me", "JIRA_API_TOKEN": "t"]
+    let confluence = ["CONFLUENCE_URL": "https://wiki.example.com", "CONFLUENCE_USERNAME": "you", "CONFLUENCE_API_TOKEN": "c"]
+    func env(_ values: [String: String]) -> [String: String] {
+        guard case .stdio(_, _, let env) = atlassian.server(named: "atlassian", values: values).transport else { return [:] }
+        return env
+    }
+    // Both, Confluence on Jira's account: its own fields left out, filled in from Jira as the server starts.
+    #expect(env(jira.merging(confluence) { $1 }) == jira.merging(["CONFLUENCE_FROM_JIRA": "true"]) { $1 })
+    // Both, Confluence on its own account.
+    #expect(env(jira.merging(confluence) { $1 }.merging(["CONFLUENCE_FROM_JIRA": "false"]) { $1 }) == jira.merging(confluence) { $1 }.merging(["CONFLUENCE_FROM_JIRA": "false"]) { $1 })
+    // Jira only.
+    #expect(env(jira.merging(["CONFLUENCE": "false"]) { $1 }) == jira.merging(["CONFLUENCE_FROM_JIRA": "false"]) { $1 })
+    // Confluence only: its own fields, whatever "same as Jira" says.
+    #expect(env(jira.merging(confluence) { $1 }.merging(["JIRA": "false"]) { $1 }) == confluence.merging(["CONFLUENCE_FROM_JIRA": "false"]) { $1 })
+
+    // What shows and what's asked for follows the toggles.
+    let ownURL = try #require(atlassian.fields.first { $0.id == "CONFLUENCE_URL" })
+    #expect(!atlassian.shows(ownURL, [:]))
+    #expect(atlassian.shows(ownURL, ["CONFLUENCE_FROM_JIRA": "false"]))
+    #expect(atlassian.shows(ownURL, ["JIRA": "false"]))
+    #expect(!atlassian.shows(ownURL, ["JIRA": "false", "CONFLUENCE": "false"]))
+    #expect(atlassian.missing(jira).isEmpty)
+    #expect(atlassian.missing(["JIRA": "false"]).map(\.id) == ["CONFLUENCE_URL", "CONFLUENCE_API_TOKEN"])
+    #expect(atlassian.missing(["CONFLUENCE": "false"]).map(\.id) == ["JIRA_URL", "JIRA_API_TOKEN"])
+    #expect(atlassian.sections.map(\.title) == [nil, "Jira", "Confluence"])
 }
 
 @Test func clickhouseStaysReadOnlyAndSecureByDefault() throws {
@@ -131,4 +155,8 @@ private func preset(_ id: String) throws -> MCPPreset {
     #expect(MCPCatalog.completingAtlassian(server) == server)
     let noToken = MCPServerConfig(name: "a", transport: .stdio(command: "atlassian-mcp", args: ["stdio"], env: ["JIRA_URL": "https://team.atlassian.net"]))
     #expect(MCPCatalog.completingAtlassian(noToken) == noToken)
+    let turnedOff = MCPServerConfig(name: "a", transport: .stdio(command: "atlassian-mcp", args: ["stdio"], env: [
+        "JIRA_URL": "https://team.atlassian.net", "JIRA_API_TOKEN": "t0k", "CONFLUENCE_FROM_JIRA": "false",
+    ]))
+    #expect(MCPCatalog.completingAtlassian(turnedOff) == turnedOff)
 }
