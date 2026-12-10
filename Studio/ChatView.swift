@@ -47,8 +47,7 @@ struct ChatView<History: View>: View {
                         }
                         Color.clear.frame(height: 1).id("end")
                     }
-                    .frame(maxWidth: 780, alignment: .leading)
-                    .frame(maxWidth: .infinity)
+                    .pageWidth(.reading, alignment: .leading)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 20)
                 }
@@ -70,13 +69,13 @@ struct ChatView<History: View>: View {
             }
             if let approval = session.approval {
                 ApprovalCard(approval: approval, agent: session.agent) { session.resolve($0) }
-                    .frame(maxWidth: 780)
+                    .frame(maxWidth: PageWidth.reading.rawValue)
                     .padding(.horizontal, 24)
                     .padding(.bottom, 8)
             }
             composer
                 .onDrop(of: [.fileURL], isTargeted: $isDropTarget, perform: drop)
-                .frame(maxWidth: 780)
+                .frame(maxWidth: PageWidth.reading.rawValue)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 16)
         }

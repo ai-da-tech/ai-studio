@@ -268,8 +268,7 @@ struct MeetingDetail: View {
                     .textSelection(.enabled)
                 }
                 .padding(20)
-                .frame(maxWidth: 820, alignment: .leading)
-                .frame(maxWidth: .infinity)
+                .pageWidth(.reading, alignment: .leading)
             }
             .onChange(of: lines.count) { if isCurrent { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
         }

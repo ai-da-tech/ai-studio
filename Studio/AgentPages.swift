@@ -40,8 +40,7 @@ struct InboxView: View {
                         group("Waiting for your answer", symbol: "hand.raised", items.filter { $0.task.status == .waiting })
                         group("To review", symbol: "eye", items.filter { $0.task.status == .review })
                     }
-                    .frame(maxWidth: 820)
-                    .frame(maxWidth: .infinity)
+                    .pageWidth(.reading)
                     .padding(20)
                 }
             }
@@ -217,8 +216,7 @@ struct AgentsPage: View {
                             if shows(.teams) { teamsSection }
                             if shows(.external), search.isEmpty { ExternalAgentsSection() }
                         }
-                        .frame(maxWidth: 760)
-                        .frame(maxWidth: .infinity)
+                        .pageWidth(.reading)
                         .padding(20)
                     }
                     // The chosen agent's settings, beside the list as every page's panel is.

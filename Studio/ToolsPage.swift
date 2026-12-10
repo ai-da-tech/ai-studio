@@ -113,8 +113,7 @@ struct ToolsPage: View {
                     .id(grantsVersion)
                     note
                 }
-                .frame(maxWidth: 900, alignment: .leading)
-                .frame(maxWidth: .infinity)
+                .pageWidth(.form, alignment: .leading)
                 .padding(20)
             }
         }

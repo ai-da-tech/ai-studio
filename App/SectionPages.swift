@@ -112,3 +112,17 @@ struct EmptyPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
+
+/// The page widths a column takes in the middle of the window (docs/DESIGN.md): reading — lists, conversations,
+/// transcripts — and forms; anything wider fills the page.
+enum PageWidth: CGFloat {
+    case reading = 760
+    case form = 880
+}
+
+extension View {
+    /// The column at its page width, in the middle of what is left.
+    func pageWidth(_ width: PageWidth, alignment: Alignment = .center) -> some View {
+        frame(maxWidth: width.rawValue, alignment: alignment).frame(maxWidth: .infinity)
+    }
+}

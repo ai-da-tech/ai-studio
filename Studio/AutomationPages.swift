@@ -25,8 +25,7 @@ struct FeedView: View {
                             }
                         }
                     }
-                    .frame(maxWidth: 820)
-                    .frame(maxWidth: .infinity)
+                    .pageWidth(.reading)
                     .padding(20)
                 }
             }
@@ -141,8 +140,7 @@ struct AutomationsPage: View {
                                 }
                             }
                         }
-                        .frame(maxWidth: 820)
-                        .frame(maxWidth: .infinity)
+                        .pageWidth(.reading)
                         .padding(.horizontal, 20)
                         .padding(.bottom, 20)
                     }
