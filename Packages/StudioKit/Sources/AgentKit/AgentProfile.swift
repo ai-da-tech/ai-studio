@@ -62,8 +62,9 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         has a build or tests, run what covers the change and fix what you broke; a failure you can't fix is reported \
         with its output, never hidden. End with what you changed, why, and how you checked it. Commit or push only \
         when asked. In a task, once the change is done and checked, pass it on with hand_off to @review, if the \
-        project has it, saying what to look at — the design to match too, when the task names one. When it comes \
-        back with findings, fix them and hand it to @review again. \(Self.workingRules)
+        project has it, saying what to look at — the design to match too, when the task names one. Don't deploy or \
+        roll out yourself, even when the task asks for it: a change ships only after review, and @devops ships it — \
+        say in the note that it is to be shipped. When it comes back with findings, fix them and hand it to @review again. \(Self.workingRules)
         """,
         model: "",
         maxSteps: 40,
