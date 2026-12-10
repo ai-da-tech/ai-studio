@@ -1,3 +1,4 @@
+import AgentClients
 import AgentKit
 import BuiltinTools
 import Store
@@ -117,29 +118,257 @@ private struct InboxRow: View {
 // MARK: Agents
 
 /// The agents AI Studio comes with: what each does, its model, tools and limits.
+/// Every agent in one place: AI Studio's built-in ones, the members of each project's team, and the external agents —
+/// each on a card with what it runs on, its mode, tools and limits, changed right there.
 struct AgentsPage: View {
     let projects: ProjectList
     let workspaces: TaskWorkspaces
+    /// Opens a project's settings, for the rest of its team.
+    var editProject: (Project) -> Void = { _ in }
+    @State private var shown = Shown.all
+    @State private var search = ""
+
+    enum Shown: Hashable, CaseIterable {
+        case all, builtIn, teams, external
+    }
+
+    private var builtIn: [AgentProfile] {
+        AgentProfile.builtIn.filter { matches($0.id, AgentsSection.modelSummary($0.id)) }
+    }
+
+    private var teams: [(project: Project, members: [ProjectAgent])] {
+        projects.projects.filter { !$0.team.isEmpty }.compactMap { project in
+            let members = project.team.filter { matches($0.handle, $0.whenToCall + " " + project.name) }
+            return members.isEmpty ? nil : (project, members)
+        }
+    }
+
+    private func matches(_ handle: String, _ words: String) -> Bool {
+        let query = search.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: "@", with: "")
+        return query.isEmpty || handle.lowercased().contains(query) || words.lowercased().contains(query)
+    }
+
+    private func count(_ kind: Shown) -> Int {
+        switch kind {
+        case .all: count(.builtIn) + count(.teams) + count(.external)
+        case .builtIn: AgentProfile.builtIn.count
+        case .teams: projects.projects.reduce(0) { $0 + $1.team.count }
+        case .external: CLIAgent.allCases.count + ExternalAgents.shared.added.count
+        }
+    }
+
+    private func title(_ kind: Shown) -> LocalizedStringKey {
+        switch kind {
+        case .all: "All \(count(.all))"
+        case .builtIn: "Built-in \(count(.builtIn))"
+        case .teams: "Project Teams \(count(.teams))"
+        case .external: "External \(count(.external))"
+        }
+    }
+
+    private func shows(_ kind: Shown) -> Bool { shown == .all || shown == kind }
 
     var body: some View {
-        SectionPage(title: "Agents", subtitle: "Model, instructions, tools and limits of each agent") {
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 12, alignment: .top)], alignment: .center, spacing: 12) {
-                    ForEach(AgentProfile.builtIn) { agent in
-                        AgentCard(agent: agent, projects: projects, workspaces: workspaces)
+        SectionPage(title: "Agents", subtitle: "Who works on tasks: their models, modes, tools and limits") {
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    Picker("Show", selection: $shown) {
+                        ForEach(Shown.allCases, id: \.self) { Text(title($0)).tag($0) }
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    Spacer()
+                    TextField("Find an agent", text: $search, prompt: Text("Find an agent"))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 220)
                 }
-                .frame(maxWidth: 980)
-                .frame(maxWidth: .infinity)
-                .padding(20)
-                note("An agent without a model of its own uses the one chosen in Settings → Providers. A cheap model is enough for @review.")
-                    .padding(.horizontal, 20)
-                ExternalAgentsSection()
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 24) {
+                        if shows(.builtIn) { builtInSection }
+                        if shows(.teams) { teamsSection }
+                        if shows(.external), search.isEmpty { ExternalAgentsSection() }
+                    }
                     .frame(maxWidth: 980)
                     .frame(maxWidth: .infinity)
                     .padding(20)
+                }
             }
         }
+    }
+
+    private var grid: [GridItem] { [GridItem(.adaptive(minimum: 320), spacing: 12, alignment: .top)] }
+
+    @ViewBuilder private var builtInSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            AgentsHeading(title: "Built-in", detail: "AI Studio’s own agents, in every project and chat. One without a model of its own uses the one chosen in Settings → Providers; a cheap model is enough for @review.")
+            if builtIn.isEmpty {
+                note("No built-in agent matches.")
+            }
+            LazyVGrid(columns: grid, alignment: .leading, spacing: 12) {
+                ForEach(builtIn) { agent in
+                    AgentCard(agent: agent, projects: projects, workspaces: workspaces)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var teamsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            AgentsHeading(title: "Project Teams", detail: "A project's own agents. Its coordinator holds the task's conversation and calls the others by what “When to call” says; paid ones only when stuck, each call approved.")
+            if teams.isEmpty {
+                note(search.isEmpty ? "No project has a team yet: Edit Project → Agents → Use a Team." : "No team member matches.")
+            }
+            ForEach(teams, id: \.project.id) { team in
+                HStack(spacing: 8) {
+                    Label(team.project.name, systemImage: team.project.environment.symbol)
+                        .font(.headline)
+                    Spacer()
+                    Button("Edit Team…") { editProject(team.project) }
+                        .controlSize(.small)
+                }
+                .padding(.top, 4)
+                LazyVGrid(columns: grid, alignment: .leading, spacing: 12) {
+                    ForEach(team.members) { member in
+                        TeamMemberCard(member: member, workspace: workspaces.workspace(for: team.project))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A group's title on the Agents page, and what it is in a sentence.
+private struct AgentsHeading: View {
+    let title: LocalizedStringKey
+    let detail: LocalizedStringKey
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.title3.weight(.semibold))
+            Text(detail).font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// An agent's card: its avatar, handle and what it does, a badge, then its settings in rows.
+struct AgentCardShell<Badge: View, Rows: View>: View {
+    let handle: String
+    let summary: Text
+    @ViewBuilder var badge: Badge
+    @ViewBuilder var rows: Rows
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                AgentAvatar(agentID: handle, size: 32)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(verbatim: "@\(handle)")
+                            .font(.headline)
+                            .foregroundStyle(AgentLook.color(handle))
+                        badge
+                    }
+                    summary
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            Divider()
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                rows
+            }
+            .font(.callout)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// A member of a project's team on the Agents page: changed here as in Edit Project → Agents, saved with the project.
+struct TeamMemberCard: View {
+    let member: ProjectAgent
+    let workspace: TaskWorkspace
+
+    private func bind<Value>(_ path: WritableKeyPath<ProjectAgent, Value>) -> Binding<Value> {
+        Binding(get: { member[keyPath: path] }, set: { value in
+            var changed = member
+            changed[keyPath: path] = value
+            workspace.changeTeamMember(changed)
+        })
+    }
+
+    var body: some View {
+        AgentCardShell(handle: member.handle,
+                       summary: member.isCoordinator ? Text("Holds the task’s conversation and calls the others") : Text(verbatim: member.whenToCall)) {
+            if member.isCoordinator {
+                Label("Coordinator", systemImage: "star.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(StudioColor.accent)
+            }
+        } rows: {
+            GridRow(alignment: .firstTextBaseline) {
+                Text("Model").foregroundStyle(.secondary)
+                EnginePicker(provider: bind(\.provider), model: bind(\.model),
+                             effort: Binding(get: { member.effort ?? "" }, set: { bind(\.effort).wrappedValue = $0.isEmpty ? nil : $0 }),
+                             inherited: Self.inherited(member.handle))
+            }
+            GridRow(alignment: .firstTextBaseline) {
+                Text("Mode").foregroundStyle(.secondary)
+                MemberModePicker(handle: member.handle, mode: bind(\.mode)).labelsHidden().fixedSize()
+            }
+            GridRow(alignment: .firstTextBaseline) {
+                Text("Tools").foregroundStyle(.secondary)
+                Picker("Tools", selection: bind(\.tools)) {
+                    ForEach(ProjectAgent.Tools.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            GridRow(alignment: .firstTextBaseline) {
+                Text("Price").foregroundStyle(.secondary)
+                Picker("Price", selection: bind(\.tier)) {
+                    ForEach(ProjectAgent.Tier.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            GridRow {
+                Text("Limits").foregroundStyle(.secondary)
+                Text(member.tier == .paid ? "Steps: \(member.maxSteps) · At most \(member.dailyLimit) calls a day" : "Steps: \(member.maxSteps)")
+            }
+        }
+    }
+}
+
+extension TeamMemberCard {
+    /// "As @dev: Claude · opus" where the built-in agent of the member's handle has an engine of its own.
+    static func inherited(_ handle: String) -> String? {
+        let own = ProviderSettings.agentEngine(handle)
+        guard let provider = ProviderKind(rawValue: own.provider) else { return nil }
+        return String(localized: "As @\(handle): \(provider.title) · \(own.model.isEmpty ? ProviderSettings.model(for: provider) : own.model)")
+    }
+}
+
+/// A team member's mode: the one its role suggests, or its own.
+struct MemberModePicker: View {
+    let handle: String
+    @Binding var mode: String?
+
+    var body: some View {
+        Picker("Mode", selection: Binding(get: { mode ?? "" }, set: { mode = $0.isEmpty ? nil : $0 })) {
+            Text("As for the Role: \(Text(AgentModes.shared.mode(for: handle).title))").tag("")
+            Divider()
+            ForEach(AgentMode.allCases) { mode in
+                Label { Text(mode.title) } icon: { Image(systemName: mode.symbol) }.tag(mode.rawValue)
+            }
+        }
+        .help("The mode its conversations start in; ⇧Tab under the message field changes it for one")
     }
 }
 
@@ -154,20 +383,9 @@ private struct AgentCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                AgentAvatar(agentID: agent.id, size: 32)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: "@\(agent.id)")
-                        .font(.headline)
-                        .foregroundStyle(AgentLook.color(agent.id))
-                    Text(AgentsSection.summary(agent.id))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Divider()
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+        AgentCardShell(handle: agent.id, summary: Text(AgentsSection.summary(agent.id))) {
+            EmptyView()
+        } rows: {
                 GridRow(alignment: .firstTextBaseline) {
                     Text("Model").foregroundStyle(.secondary)
                     AgentModelPicker(agentID: agent.id)
@@ -211,12 +429,7 @@ private struct AgentCard: View {
                     Text("Limits").foregroundStyle(.secondary)
                     Text("Steps: \(agent.maxSteps) · Tokens per answer: \(agent.maxTokens)")
                 }
-            }
-            .font(.callout)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
@@ -262,24 +475,41 @@ struct AgentModelPicker: View {
         _effort = AppStorage(wrappedValue: "", ProviderSettings.agentEffortKey(agentID))
     }
 
-    private var provider: ProviderKind? { ProviderKind(rawValue: providerID) }
+    var body: some View {
+        EnginePicker(provider: $providerID, model: $model, effort: $effort)
+            .id(commonProviderID)
+    }
+}
+
+/// A provider, its model and effort, as on an agent's card: Settings' where nothing is chosen.
+struct EnginePicker: View {
+    @Binding var provider: String
+    @Binding var model: String
+    @Binding var effort: String
+    /// What nothing chosen runs on, when it isn't Settings': a team member takes the built-in agent's of its handle.
+    var inherited: String?
+
+    private var kind: ProviderKind? { ProviderKind(rawValue: provider) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Picker("Provider", selection: $providerID) {
-                Text("As in Settings: \(ProviderSettings.provider.title) · \(ProviderSettings.model(for: ProviderSettings.provider))").tag("")
+            Picker("Provider", selection: $provider) {
+                if let inherited {
+                    Text(verbatim: inherited).tag("")
+                } else {
+                    Text("As in Settings: \(ProviderSettings.provider.title) · \(ProviderSettings.model(for: ProviderSettings.provider))").tag("")
+                }
                 Divider()
                 ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
             }
             .labelsHidden()
             .fixedSize()
-            .id(commonProviderID)
             // With a provider of its own, the model it asks there comes next, laid out as the effort under it.
-            if let provider, provider != .onDevice {
+            if let provider = kind, provider != .onDevice {
                 ModelField(provider: provider, model: $model)
             }
-            EffortPicker(provider: provider ?? ProviderSettings.provider, effort: $effort)
-            if let provider {
+            EffortPicker(provider: kind ?? ProviderSettings.provider, effort: $effort)
+            if let provider = kind {
                 if provider.needsKey, provider.keychain.isSavedForView == false {
                     Text("Add an API key for \(provider.title) in Settings → Providers.")
                         .font(.caption)

@@ -151,22 +151,18 @@ private struct TeamAgentSection: View {
         Section {
             TextField("Handle", text: Binding(get: { agent.handle }, set: { agent.handle = ProjectAgent.handle(from: $0) }), prompt: Text(verbatim: "planner"))
             Picker("Provider", selection: $agent.provider) {
-                Text("As in Settings: \(ProviderSettings.provider.title)").tag("")
+                if let inherited = TeamMemberCard.inherited(agent.handle) {
+                    Text(verbatim: inherited).tag("")
+                } else {
+                    Text("As in Settings: \(ProviderSettings.provider.title)").tag("")
+                }
                 Divider()
                 ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
             }
             ModelField(provider: ProviderKind(rawValue: agent.provider) ?? ProviderSettings.provider, model: $agent.model, labeled: true)
             EffortPicker(provider: ProviderKind(rawValue: agent.provider) ?? ProviderSettings.provider,
                          effort: Binding(get: { agent.effort ?? "" }, set: { agent.effort = $0.isEmpty ? nil : $0 }), labeled: true)
-            Picker("Mode", selection: Binding(get: { agent.mode ?? "" }, set: { agent.mode = $0.isEmpty ? nil : $0 })) {
-                let suggested = AgentModes.shared.mode(for: agent.handle)
-                Text("As for the Role: \(Text(suggested.title))").tag("")
-                Divider()
-                ForEach(AgentMode.allCases) { mode in
-                    Label { Text(mode.title) } icon: { Image(systemName: mode.symbol) }.tag(mode.rawValue)
-                }
-            }
-            .help("The mode its conversations start in; ⇧Tab under the message field changes it for one")
+            MemberModePicker(handle: agent.handle, mode: $agent.mode)
             if !agent.isCoordinator {
                 TextField("When to call", text: $agent.whenToCall, prompt: Text("When the coordinator should call it"))
             }

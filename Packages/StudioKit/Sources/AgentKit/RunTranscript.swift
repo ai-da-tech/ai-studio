@@ -8,6 +8,8 @@ public struct RunTranscript: Sendable, Equatable {
         case done
         case failed
         case denied
+        /// Still going when the turn ended — stopped, or the agent never said how it went.
+        case stopped
     }
 
     public struct Step: Sendable, Equatable, Identifiable {
@@ -15,7 +17,7 @@ public struct RunTranscript: Sendable, Equatable {
         public let id: String
         public let tool: String
         /// The argument that best says what the call is about, such as a path or a command.
-        public let subject: String
+        public var subject: String
         public var state: StepState
         public let startedAt: Date
         public var duration: TimeInterval?
@@ -57,6 +59,10 @@ public struct RunTranscript: Sendable, Equatable {
             isRefused = true
         case .finished:
             isFinished = true
+            for index in steps.indices where steps[index].state == .running {
+                steps[index].state = .stopped
+                steps[index].duration = now.timeIntervalSince(steps[index].startedAt)
+            }
         case .usage:
             break
         case .compacted:
@@ -64,6 +70,12 @@ public struct RunTranscript: Sendable, Equatable {
         case .stepLimitReached(let steps):
             pausedAfter = steps
         }
+    }
+
+    /// Says better what a step is about, as an external agent does once it knows: the command, the file.
+    public mutating func describe(_ id: String, as subject: String) {
+        guard !subject.isEmpty, let index = steps.lastIndex(where: { $0.id == id }) else { return }
+        steps[index].subject = subject
     }
 
     private mutating func finish(_ id: String, as state: StepState, at now: Date) {

@@ -46,3 +46,13 @@ import Testing
         #expect(RunTranscript.subject(of: .object(["count": .number(3)])) == "")
     }
 }
+
+@Test func aStepSaysWhatItDoesAndStopsWithTheTurn() {
+    var transcript = RunTranscript()
+    let call = ToolCall(id: "t1", name: "execute", arguments: .object(["name": .string("Terminal")]))
+    transcript.apply(.toolStarted(call))
+    transcript.describe("t1", as: "git status")
+    #expect(transcript.steps.first?.subject == "git status")
+    transcript.apply(.finished([]))
+    #expect(transcript.steps.first?.state == .stopped)
+}

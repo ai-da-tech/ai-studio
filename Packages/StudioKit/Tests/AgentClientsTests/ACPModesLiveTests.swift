@@ -94,3 +94,49 @@ private actor Asked {
     func approve() { approvesPlans = true }
     func add(_ kind: String) { kinds.append(kind) }
 }
+
+/// Commands go through AI Studio's terminals: each one approved ends, a stopped turn stops its command, and the next
+/// question is answered. `STUDIO_ACP_MODES_LIVE` as above.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_ACP_MODES_LIVE"] != nil), .timeLimit(.minutes(6)))
+func claudeCodeRunsCommandsAndStops() async throws {
+    let command = ProcessInfo.processInfo.environment["STUDIO_ACP_MODES_LIVE"]!
+    let folder = FileManager.default.temporaryDirectory.appending(path: "acp-run-\(UUID().uuidString)").path
+    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(atPath: folder) }
+    let host = LocalHost()
+    let session = try ExternalAgentSession(name: "Claude", launch: host.launch(command, in: folder), host: host, folder: folder) { request in
+        print("asked:", request.kind ?? "-", request.title, "|", request.detail.prefix(160))
+        return request.options.first { $0.kind == "allow_once" }?.id
+    }
+    defer { Task { await session.close() } }
+    try await session.connect()
+    try await session.startSession()
+    let options = await session.configOptions
+    if let model = options.first(where: { $0.category == "model" }), let haiku = model.choices.first(where: { $0.value.contains("haiku") }) {
+        try await session.setOption(model.id, to: haiku.value)
+    }
+    if let mode = options.first(where: { $0.category == "mode" }) { try await session.setOption(mode.id, to: "default") }
+    func run(_ text: String, stopAfter: Duration? = nil) async throws -> (said: String, reason: String) {
+        var said = "", reason = ""
+        let stream = try await session.prompt(text)
+        if let stopAfter { Task { try await Task.sleep(for: stopAfter); print("cancelling"); try? await session.cancel() } }
+        for await update in stream {
+            switch update {
+            case .message(let part): said += part
+            case .tool(let id, let title, let kind, let status): print("tool", id.suffix(6), kind ?? "-", title ?? "", status ?? "")
+            case .finished(let why): reason = why
+            default: break
+            }
+        }
+        return (said, reason)
+    }
+    let start = ContinuousClock.now
+    let first = try await run("Run these three shell commands one by one with your Bash tool: `echo one`, `ls -la`, `git status`. Then say done.")
+    print("first:", first.reason, first.said.suffix(200), ContinuousClock.now - start)
+    let second = try await run("Run this shell command with your Bash tool in the foreground, exactly as written: `for i in $(seq 1 60); do echo $i; sleep 1; done`. Then say finished.", stopAfter: .seconds(15))
+    print("second:", second.reason, second.said.suffix(200), ContinuousClock.now - start)
+    #expect(second.reason == "cancelled")
+    let third = try await run("Say just the word hello.")
+    print("third:", third.reason, third.said.suffix(200), ContinuousClock.now - start)
+    #expect(third.said.lowercased().contains("hello"))
+}

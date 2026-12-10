@@ -40831,6 +40831,166 @@
           }
         }
       }
+    },
+    "All %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все %lld"
+          }
+        }
+      }
+    },
+    "Built-in %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенные %lld"
+          }
+        }
+      }
+    },
+    "Project Teams %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команды проектов %lld"
+          }
+        }
+      }
+    },
+    "External %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние %lld"
+          }
+        }
+      }
+    },
+    "Find an agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти агента"
+          }
+        }
+      }
+    },
+    "Who works on tasks: their models, modes, tools and limits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто работает над задачами: модели, режимы, инструменты и лимиты"
+          }
+        }
+      }
+    },
+    "AI Studio’s own agents, in every project and chat. One without a model of its own uses the one chosen in Settings → Providers; a cheap model is enough for @review.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собственные агенты AI Studio — в каждом проекте и чате. Агент без своей модели берёт выбранную в Настройках → Providers; для @review хватит дешёвой."
+          }
+        }
+      }
+    },
+    "No built-in agent matches.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенных агентов с таким именем нет."
+          }
+        }
+      }
+    },
+    "Project Teams": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команды проектов"
+          }
+        }
+      }
+    },
+    "A project's own agents. Its coordinator holds the task's conversation and calls the others by what “When to call” says; paid ones only when stuck, each call approved.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты конкретного проекта. Координатор ведёт разговор по задаче и зовёт остальных по их «Когда звать»; платных — только в тупике и с одобрением каждого вызова."
+          }
+        }
+      }
+    },
+    "No project has a team yet: Edit Project → Agents → Use a Team.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни у одного проекта пока нет команды: Edit Project → Agents → Use a Team."
+          }
+        }
+      }
+    },
+    "No team member matches.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Участников команды с таким именем нет."
+          }
+        }
+      }
+    },
+    "Edit Team…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить команду…"
+          }
+        }
+      }
+    },
+    "Holds the task’s conversation and calls the others": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ведёт разговор по задаче и зовёт остальных"
+          }
+        }
+      }
+    },
+    "Steps: %lld · At most %lld calls a day": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шагов: %1$lld · не больше %2$lld вызовов в день"
+          }
+        }
+      }
+    },
+    "As @%@: %@ · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как у @%1$@: %2$@ · %3$@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

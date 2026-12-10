@@ -72,6 +72,7 @@ private struct StepRow: View {
         case .done: Image(systemName: "checkmark").foregroundStyle(StudioColor.success)
         case .failed: Image(systemName: "xmark").foregroundStyle(StudioColor.failure)
         case .denied: Image(systemName: "hand.raised").foregroundStyle(StudioColor.waiting)
+        case .stopped: Image(systemName: "stop.circle").foregroundStyle(.secondary)
         }
     }
 }

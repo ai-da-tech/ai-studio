@@ -206,6 +206,8 @@ final class AgentSession {
     private var externalAgentID: String?
     /// Whether the external session has had a question yet.
     private var externalAsked = false
+    /// Whether the external agent's turn is still going: the stream of its updates hasn't ended.
+    private var externalTurnOpen = false
     /// What the external agent lets the user choose for its session — model, mode, thinking — once it has started.
     private(set) var agentOptions: [AgentConfigOption] = [] {
         didSet {
@@ -682,6 +684,8 @@ final class AgentSession {
                 externalAsked = true
                 let prompt = opening.isEmpty ? question : (opening + [question]).joined(separator: "\n\n")
                 var calls: [String: ToolCall] = [:]
+                externalTurnOpen = true
+                defer { externalTurnOpen = false }
                 for await update in try await session.prompt(prompt) {
                     switch update {
                     case .message(let text):
@@ -693,6 +697,9 @@ final class AgentSession {
                             let call = ToolCall(id: id, name: kind ?? "tool", arguments: .object(["name": .string(title ?? "")]))
                             calls[id] = call
                             turns[index].transcript.apply(.toolStarted(call))
+                        } else if let title, !title.isEmpty, !Self.genericTitles.contains(title) {
+                            // The first word is often only "Terminal" or "Read": the command or file comes after.
+                            turns[index].transcript.describe(id, as: title)
                         }
                         if let call = calls[id], status == "completed" || status == "failed" {
                             turns[index].transcript.apply(.toolFinished(call, ToolResult("", isError: status == "failed")))
@@ -844,12 +851,17 @@ final class AgentSession {
     private func decideExternal(_ request: AgentPermissionRequest, handle: String) async -> String? {
         let name = "\(handle).\(request.kind ?? "act")"
         let spec = ToolSpec(name: name, description: request.title, risk: Self.risk(ofACPKind: request.kind))
-        let call = ToolCall(id: UUID().uuidString, name: name, arguments: .object(["name": .string(request.title), "command": .string(request.detail)]))
+        // The agent's input is JSON: its command, file or what it says it does, shown and judged as such.
+        let input = try? JSONValue(json: Data(request.detail.utf8))
+        let command = input?["command"]?.stringValue ?? input?["file_path"]?.stringValue ?? request.detail
+        var arguments: [String: JSONValue] = ["name": .string(request.title), "command": .string(command)]
+        if let description = input?["description"]?.stringValue { arguments["text"] = .string(description) }
+        let call = ToolCall(id: UUID().uuidString, name: name, arguments: .object(arguments))
         let allowOnce = request.options.first { $0.kind == "allow_once" } ?? request.options.first { $0.kind.hasPrefix("allow") }
         let allowAlways = request.options.first { $0.kind == "allow_always" }
         if request.kind == "switch_mode" { return await approvePlan(request, handle: handle) }
         // A command is judged as the shell's is.
-        let judged = request.kind == "execute" ? ToolCall(id: call.id, name: "shell", arguments: .object(["command": .string(request.detail)])) : call
+        let judged = request.kind == "execute" ? ToolCall(id: call.id, name: "shell", arguments: .object(["command": .string(command)])) : call
         switch mode.verdict(for: judged, spec: request.kind == "execute" ? ToolSpec(name: "shell", description: request.title, risk: .external, alwaysAsks: true) : spec) {
         case .allow: return allowOnce?.id
         case .refuse: return nil
@@ -863,9 +875,20 @@ final class AgentSession {
         return (AgentGrants.tools(for: handle).contains(name) ? (allowAlways ?? allowOnce) : allowOnce)?.id
     }
 
-    /// Stops the agent's run; what it said so far stays.
+    /// Titles an agent gives a tool call before it says what the call does.
+    static let genericTitles: Set<String> = ["Terminal", "Read", "Write", "Edit", "Preparing file…", "Search", "Fetch"]
+
+    /// Stops the agent's run; what it said so far stays. An external agent that hasn't ended its turn a few seconds
+    /// after being asked to is closed, so the next question starts it again instead of waiting behind it.
     func stop() {
-        if let external { Task { try? await external.cancel() } }
+        if let external {
+            let stopping = external
+            Task {
+                try? await stopping.cancel()
+                try? await Task.sleep(for: .seconds(5))
+                if self.external === stopping, self.externalTurnOpen, !self.isRunning { self.closeExternal() }
+            }
+        }
         task?.cancel()
         task = nil
         // Not running first, so the denied request doesn't read as the agent going on.

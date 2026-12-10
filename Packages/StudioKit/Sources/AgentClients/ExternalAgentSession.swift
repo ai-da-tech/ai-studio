@@ -243,7 +243,12 @@ public actor ExternalAgentSession {
             if let text = update["content"]?["text"]?.stringValue { updates.yield(.thought(text)) }
         case "tool_call", "tool_call_update":
             guard let id = update["toolCallId"]?.stringValue else { return }
-            updates.yield(.tool(id: id, title: update["title"]?.stringValue, kind: update["kind"]?.stringValue, status: update["status"]?.stringValue))
+            // What it is about, once the agent says: the command or the file, from its input, else its title.
+            let input = update["rawInput"]
+            let subject = ["command", "file_path", "path", "pattern", "url", "query", "description"].lazy
+                .compactMap { input?[$0]?.stringValue }.first { !$0.isEmpty }
+            let title = subject ?? update["title"]?.stringValue
+            updates.yield(.tool(id: id, title: title, kind: update["kind"]?.stringValue, status: update["status"]?.stringValue))
         case "plan":
             let entries = (update["entries"]?.arrayValue ?? []).map { entry in
                 "[\(entry["status"]?.stringValue ?? "pending")] \(entry["content"]?.stringValue ?? "")"
