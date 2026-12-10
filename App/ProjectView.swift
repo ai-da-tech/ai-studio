@@ -28,6 +28,16 @@ struct ProjectView: View {
     @State private var panel = Panel.files
     /// The repository the files show alone; nil for all. Run and Debug offer its configurations only.
     @State private var focusedRoot: URL?
+
+    /// The repository Run and Debug offer: the one shown alone, else the selected row's or the open file's.
+    private var runScope: String? {
+        if let focusedRoot { return FileTree.key(focusedRoot) }
+        var open: URL?
+        if case .file(let url) = activeTab { open = url }
+        let selected = (treeSelection ?? open).map(FileTree.key)
+        guard let selected else { return nil }
+        return fileRoots.map(FileTree.key).filter { selected == $0 || selected.hasPrefix($0 + "/") }.max { $0.count < $1.count }
+    }
     @State private var showsNetwork = false
     @State private var files = OpenFiles()
     /// The repositories' folders on the project's host, as the file panel shows them.
@@ -331,9 +341,9 @@ struct ProjectView: View {
         }
         // Git in the side panel brings Git's tab beside the code: the log and branches shouldn't have to be found
         // behind a button.
-        // Run and Debug offer the repository shown alone in the files, not every repository's.
-        .onChange(of: focusedRoot, initial: true) { _, root in
-            let path = root.map(FileTree.key)
+        // Run and Debug offer one repository's configurations: the one the files show alone, else the one whose
+        // row or file is selected in the tree; nothing chosen, every repository's.
+        .onChange(of: runScope, initial: true) { _, path in
             workspace.runs.repository = path
             workspace.debugger.repository = path
         }
@@ -1497,6 +1507,8 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
 private struct EnvironmentCard: View {
     let project: Project
     let projects: ProjectList
+    @State private var showsAll = false
+    static let fewRepositories = 6
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -1513,16 +1525,28 @@ private struct EnvironmentCard: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
-                ForEach(project.repositories) { repository in
-                    VStack(alignment: .leading, spacing: 1) {
+                // One line a repository, its path on hover: fifteen with their paths filled the panel. Past a few,
+                // the rest behind "All N".
+                let shown = showsAll || project.repositories.count <= Self.fewRepositories
+                    ? project.repositories : Array(project.repositories.prefix(Self.fewRepositories - 1))
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(shown) { repository in
+                        let place = repository.path.isEmpty ? repository.source.summary : (repository.path as NSString).abbreviatingWithTildeInPath
                         Label(repository.name, systemImage: repository.source.symbol)
-                            .font(.callout.weight(.medium))
-                        Text(verbatim: repository.path.isEmpty ? repository.source.summary : (repository.path as NSString).abbreviatingWithTildeInPath)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                            .truncationMode(.middle)
+                            .font(.callout)
                             .lineLimit(1)
+                            .help(Text(verbatim: place))
+                            .contextMenu {
+                                Button("Copy Path") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(repository.path.isEmpty ? place : repository.path, forType: .string)
+                                }
+                            }
+                    }
+                    if project.repositories.count > Self.fewRepositories {
+                        Button { withAnimation(.snappy) { showsAll.toggle() } } label: { showsAll ? Text("Fewer") : Text("All \(project.repositories.count)") }
+                            .buttonStyle(.link)
+                            .font(.caption)
                     }
                 }
             }

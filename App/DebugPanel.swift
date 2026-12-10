@@ -16,6 +16,14 @@ struct DebugControls: View {
                 } label: {
                     Image(systemName: "ladybug.fill")
                         .foregroundStyle(debugger.isActive ? StudioColor.waiting : StudioColor.success)
+                        .overlay(alignment: .topTrailing) {
+                            // Something is being debugged: a pulsing dot, seen with the panel closed too.
+                            if debugger.isActive {
+                                SessionDot(color: StudioColor.success, pulses: true)
+                                    .scaleEffect(0.8)
+                                    .offset(x: 4, y: -3)
+                            }
+                        }
                 }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .help(debugger.chosen.map { Text("Debug “\($0)” (⇧⌘D)") } ?? Text("Debug (⇧⌘D)"))
@@ -111,6 +119,27 @@ struct DebugPanel: View {
     }
 }
 
+/// A session's dot, with a ring pulsing out while it starts, runs or stops — as a working task's.
+private struct SessionDot: View {
+    let color: Color
+    let pulses: Bool
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .frame(width: 7, height: 7)
+            .background {
+                if pulses {
+                    Circle()
+                        .stroke(color, lineWidth: 1.5)
+                        .phaseAnimator([false, true]) { ring, out in
+                            ring.scaleEffect(out ? 2.6 : 1).opacity(out ? 0 : 0.9)
+                        } animation: { out in out ? .easeOut(duration: 1.3) : .linear(duration: 0) }
+                }
+            }
+    }
+}
+
 private struct DebugToolbar: View {
     let debugger: ProjectDebugger
     let run: DebugRun
@@ -119,7 +148,7 @@ private struct DebugToolbar: View {
         HStack(spacing: 14) {
             ForEach(debugger.sessions) { session in
                 HStack(spacing: 6) {
-                    Circle().fill(color(session.state)).frame(width: 7, height: 7)
+                    SessionDot(color: color(session.state), pulses: session.state == .starting || session.state == .running || session.isStopping)
                     Text(verbatim: session.name).font(.caption).lineLimit(1)
                     Button { debugger.close(session) } label: { Image(systemName: "xmark").font(.caption2) }
                         .help("Stop and close")
@@ -132,8 +161,18 @@ private struct DebugToolbar: View {
                 .onTapGesture { debugger.show(session) }
             }
             Spacer(minLength: 8)
-            if run.state == .starting { ProgressView().controlSize(.mini) }
+            if run.state == .starting || run.isStopping { ProgressView().controlSize(.mini) }
             Text(verbatim: stateText).font(.caption).foregroundStyle(stateStyle).lineLimit(1)
+                .help(Text(verbatim: stateText))
+            Toggle(isOn: Binding(get: { debugger.verbose }, set: { debugger.verbose = $0 })) {
+                Image(systemName: "text.magnifyingglass")
+            }
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .help(debugger.verbose
+                  ? "Verbose output is on: Flutter runs with --verbose and every debugger event shows in the console. Applies from the next start"
+                  : "Verbose output: Flutter runs with --verbose and every debugger event shows in the console. Applies from the next start")
+            .accessibilityLabel("Verbose Output")
             if !run.exceptionFilters.isEmpty {
                 Menu {
                     ForEach(run.exceptionFilters) { filter in
@@ -191,8 +230,8 @@ private struct DebugToolbar: View {
                 control("arrow.clockwise", "Restart (⇧⌘F5)", key: KeyEquivalent(Character(UnicodeScalar(NSF5FunctionKey)!)), modifiers: [.command, .shift]) { debugger.restart(run) }
                     .disabled(run.configuration == nil)
                 control("stop.fill", "Stop (⌘F2)", key: KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!)), modifiers: [.command]) { run.stop() }
-                    .disabled(!run.isLive)
-                    .foregroundStyle(run.isLive ? StudioColor.failure : Color.secondary)
+                    .disabled(!run.isLive || run.isStopping)
+                    .foregroundStyle(run.isLive && !run.isStopping ? StudioColor.failure : Color.secondary)
             }
         }
         .buttonStyle(.borderless)
@@ -201,7 +240,8 @@ private struct DebugToolbar: View {
     }
 
     private var stateText: String {
-        switch run.state {
+        if run.isStopping { return String(localized: "Stopping…") }
+        return switch run.state {
         case .starting: run.progress ?? String(localized: "Starting…")
         case .running: run.progress ?? String(localized: "Running")
         case .stopped(let reason): reason.isEmpty ? String(localized: "Paused") : String(localized: "Paused: \(reason)")

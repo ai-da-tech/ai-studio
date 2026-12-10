@@ -597,6 +597,62 @@ final class AgentSession {
     }
     #endif
 
+    /// Whether Compact has something to sum up: AI Studio's own conversation past its first turn, or a Claude Code
+    /// session that has been asked something.
+    var canCompact: Bool {
+        guard !isRunning else { return false }
+        if external != nil { return compactsExternally }
+        return messages.filter { $0.role == .user }.count > 1
+    }
+
+    /// Claude Code takes `/compact` as a message, by `claude -p` and through its ACP adapter alike.
+    private var compactsExternally: Bool {
+        external is ClaudeCodeSession || externalEngine.localizedCaseInsensitiveContains("claude")
+    }
+
+    /// Sums the conversation up so the next turns read less: the agent's program compacts its own session; AI
+    /// Studio's own conversation becomes a summary and its latest turn. Shown as a turn of its own.
+    func compact() {
+        guard canCompact else { return }
+        if external != nil {
+            ask("/compact")
+            return
+        }
+        let rules = policy(agent)
+        let (provider, model) = (rules.provider, rules.model)
+        let apiKey = [.onDevice, .localEngine].contains(provider) ? nil : try? provider.keychain.read()
+        var profile = agent
+        ProviderSettings.configure(&profile, provider: provider, model: model, effort: rules.effort)
+        var turn = Turn(agentID: agent.id, question: String(localized: "Compact the conversation"), files: [])
+        turn.engine = [provider.title, model].filter { !$0.isEmpty }.joined(separator: " · ")
+        turns.append(turn)
+        let index = turns.count - 1
+        isRunning = true
+        let generation = conversationGeneration
+        let earlier = messages
+        task = Task {
+            profile.window = await ProviderSettings.window(for: provider, model: model)
+            let runtime = AgentRuntime(backend: provider.backend(apiKey: apiKey), tools: [])
+            do {
+                let (compacted, events) = try await runtime.compact(earlier, profile: profile)
+                for event in events {
+                    turns[index].transcript.apply(event)
+                    // The summary the conversation goes on from, to read.
+                    if case .compacted(let summary) = event { turns[index].transcript.apply(.text(summary)) }
+                    if case .usage(let usage) = event {
+                        onUsage(profile.id, provider, model, usage)
+                        turns[index].usage = turns[index].usage + usage
+                    }
+                }
+                if generation == conversationGeneration { messages = compacted }
+            } catch is CancellationError {
+            } catch {
+                turns[index].errorMessage = error.localizedDescription
+            }
+            isRunning = false
+        }
+    }
+
     func startFresh() {
         stop()
         messages = []
@@ -769,7 +825,7 @@ final class AgentSession {
     /// session; its messages and tool calls fill the transcript, its requests to act come to the approval bar.
     private func askExternal(_ question: String, files: [URL] = [], start: @escaping @MainActor () async throws -> any CodingAgentSession) {
         let turn = Turn(agentID: self.agent.id, question: question, files: files)
-        let question = MessageAttachments.prompt(question, files: files)
+        let question = MessageAttachments.prompt(question, files: files.map(TaskAttachments.forAgent))
         turns.append(turn)
         let index = turns.count - 1
         isRunning = true

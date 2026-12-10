@@ -46,18 +46,11 @@ struct GitSideView: View {
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
+                    // The repository is chosen in the Git tab's Repositories list, on the other side.
                     if git.roots.count > 1 {
-                        Menu {
-                            ForEach(git.roots, id: \.self) { root in
-                                Button((root as NSString).lastPathComponent) { git.root = root }
-                            }
-                        } label: {
-                            Text(verbatim: ((git.root ?? "") as NSString).lastPathComponent + " ·")
-                        }
-                        .menuStyle(.borderlessButton)
-                        .fixedSize()
-                        .foregroundStyle(.secondary)
-                        .help("The repository Git shows here")
+                        Text(verbatim: ((git.root ?? "") as NSString).lastPathComponent + " ·")
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                     Text(verbatim: git.state.branch ?? String(localized: "detached HEAD"))
                         .fontWeight(.semibold)

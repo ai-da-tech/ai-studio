@@ -227,6 +227,11 @@ struct TaskDetail: View {
             Spacer()
             TaskSpendChip(workspace: workspace, task: task)
             ControlGroupBox {
+                if session.canCompact {
+                    Button { session.compact() } label: { Image(systemName: "arrow.down.right.and.arrow.up.left") }
+                        .help("Compact the conversation: sum up the earlier turns so the next ones read less")
+                        .accessibilityLabel("Compact the conversation")
+                }
                 if workspace.canReport(task) {
                     Button { reporting = .asked } label: { Image(systemName: "arrowshape.turn.up.left") }
                         .help("Report to the Tracker…")

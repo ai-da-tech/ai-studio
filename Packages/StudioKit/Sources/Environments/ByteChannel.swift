@@ -60,9 +60,49 @@ public final class ProcessChannel: ByteChannel {
         try box.input.fileHandleForWriting.write(contentsOf: data)
     }
 
+    /// Closes the program's input and ends it with everything it started: an adapter's `flutter run`, the dart
+    /// servers and the browser under it would otherwise outlive it, running and holding memory. They are asked to
+    /// end first, as Flutter cleans up on SIGTERM, and killed if they are still there a few seconds later.
     public func close() {
         try? box.input.fileHandleForWriting.close()
         let process = box.process
-        if process.isRunning { process.terminate() }
+        guard process.isRunning else { return }
+        let tree = ProcessTree.descendants(of: process.processIdentifier)
+        process.terminate()
+        for pid in tree { kill(pid, SIGTERM) }
+        guard !tree.isEmpty else { return }
+        Task.detached {
+            try? await Task.sleep(for: .seconds(3))
+            for pid in tree where ProcessTree.isAlive(pid) { kill(pid, SIGKILL) }
+        }
+    }
+}
+
+/// The processes a program started, and theirs.
+public enum ProcessTree {
+    public static func descendants(of pid: pid_t) -> [pid_t] {
+        var found: [pid_t] = []
+        var queue = [pid]
+        while let parent = queue.popLast() {
+            for child in children(of: parent) where !found.contains(child) {
+                found.append(child)
+                queue.append(child)
+            }
+        }
+        return found
+    }
+
+    static func children(of pid: pid_t) -> [pid_t] {
+        var buffer = [pid_t](repeating: 0, count: 256)
+        let count = buffer.withUnsafeMutableBytes { proc_listchildpids(pid, $0.baseAddress, Int32($0.count)) }
+        guard count > 0 else { return [] }
+        return Array(buffer.prefix(Int(count))).filter { $0 > 0 }
+    }
+
+    /// Whether the process is still there and not a zombie waiting for its parent.
+    public static func isAlive(_ pid: pid_t) -> Bool {
+        var info = proc_bsdinfo()
+        let size = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size))
+        return size == Int32(MemoryLayout<proc_bsdinfo>.size) && info.pbi_status != UInt32(SZOMB)
     }
 }

@@ -1,3 +1,4 @@
+import AgentKit
 import AppKit
 import Foundation
 import UniformTypeIdentifiers
@@ -27,6 +28,7 @@ enum TaskAttachments {
         for file in files(of: task) where !kept.contains(file.lastPathComponent) {
             try? manager.removeItem(at: file)
             try? manager.removeItem(at: sidecar(of: file))
+            for copy in agentCopies(of: file) { try? manager.removeItem(at: copy) }
         }
         let incoming = wanted.filter { $0.deletingLastPathComponent().standardizedFileURL != folder.standardizedFileURL }
         guard !incoming.isEmpty else { return }
@@ -39,7 +41,9 @@ enum TaskAttachments {
             // Reading a large screenshot's text takes seconds: away from the window, which would stop for them.
             if isImage(target) {
                 let sidecar = sidecar(of: target)
+                let copies = agentCopies(of: target)
                 Task.detached(priority: .utility) {
+                    writeScaled(target, to: copies)
                     if let text = recognizedText(in: target), !text.isEmpty {
                         try? text.write(to: sidecar, atomically: true, encoding: .utf8)
                     }
@@ -61,7 +65,7 @@ enum TaskAttachments {
         for file in files {
             let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             text += "\n- \(file.lastPathComponent) (\(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)))"
-            if onThisMac { text += " — \(file.path(percentEncoded: false))" }
+            if onThisMac { text += " — \(forAgent(file).path(percentEncoded: false))" }
             text += "\n"
             if isImage(file) {
                 if let read = try? String(contentsOf: sidecar(of: file), encoding: .utf8), budget > 0 {
@@ -89,6 +93,26 @@ enum TaskAttachments {
 
     private static func indented(_ text: String) -> String {
         text.split(separator: "\n", omittingEmptySubsequences: false).map { "  | " + $0 }.joined(separator: "\n")
+    }
+
+    /// The file as agents that open files get it: a large picture's copy scaled to what Claude reads, so it isn't
+    /// sent at full size and scaled down there; the file itself otherwise.
+    static func forAgent(_ file: URL) -> URL {
+        agentCopies(of: file).first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) } ?? file
+    }
+
+    /// Where the scaled copy goes: PNG, or JPEG for a picture too large as PNG — its name says which, as readers
+    /// take the type from it.
+    private static func agentCopies(of file: URL) -> [URL] {
+        ["png", "jpg"].map { file.deletingLastPathComponent().appending(path: ".\(file.lastPathComponent).agent.\($0)") }
+    }
+
+    /// A copy of the picture at most `MessageAttachments.longestSide` on its longer side, when it is larger.
+    nonisolated private static func writeScaled(_ file: URL, to copies: [URL]) {
+        guard let size = NSImageRep(contentsOf: file).map({ max($0.pixelsWide, $0.pixelsHigh) }),
+              size > MessageAttachments.longestSide,
+              let image = MessageAttachments.image(file) else { return }
+        try? image.data.write(to: image.mediaType == "image/png" ? copies[0] : copies[1], options: .atomic)
     }
 
     private static func sidecar(of file: URL) -> URL {

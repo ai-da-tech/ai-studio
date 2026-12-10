@@ -42095,6 +42095,86 @@
           }
         }
       }
+    },
+    "Compact the conversation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сжать разговор"
+          }
+        }
+      }
+    },
+    "Compact the conversation: sum up the earlier turns so the next ones read less": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сжать разговор: свести прежние ходы в краткое изложение, чтобы следующие читали меньше"
+          }
+        }
+      }
+    },
+    "Fewer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Меньше"
+          }
+        }
+      }
+    },
+    "Hide the branches": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть ветки"
+          }
+        }
+      }
+    },
+    "Show the branches": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ветки"
+          }
+        }
+      }
+    },
+    "The repository Git shows: %lld in the project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозиторий, который показывает Git: в проекте их %lld"
+          }
+        }
+      }
+    },
+    "Verbose output is on: Flutter runs with --verbose and every debugger event shows in the console. Applies from the next start": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подробный вывод включён: Flutter запускается с --verbose, а каждое событие отладчика видно в консоли. Действует со следующего запуска"
+          }
+        }
+      }
+    },
+    "Verbose output: Flutter runs with --verbose and every debugger event shows in the console. Applies from the next start": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подробный вывод: Flutter запускается с --verbose, а каждое событие отладчика видно в консоли. Действует со следующего запуска"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

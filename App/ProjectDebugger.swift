@@ -424,8 +424,10 @@ final class ProjectDebugger {
     @discardableResult
     private func begin(_ configuration: DebugConfiguration) -> DebugRun {
         // A configuration already being debugged starts over.
+        var previous: Task<Void, Never>?
         if let old = sessions.first(where: { $0.configuration?.name == configuration.name }) {
             old.stop()
+            previous = old.stopping
             sessions.removeAll { $0.id == old.id }
         }
         let run = DebugRun(configuration: configuration, name: configuration.name)
@@ -435,7 +437,7 @@ final class ProjectDebugger {
         run.exceptionsChanged = { [weak self] filters in self?.setExceptions(filters, for: configuration.type) }
         sessions.append(run)
         shownSessionID = run.id
-        run.start(on: host, breakpoints: breakpointsForDebugger, exceptions: exceptions(for: configuration.type))
+        run.start(on: host, breakpoints: breakpointsForDebugger, exceptions: exceptions(for: configuration.type), after: previous)
         return run
     }
 
@@ -539,10 +541,11 @@ final class DebugRun: Identifiable {
         append("\(message)\n")
     }
 
-    func start(on host: any ProjectHost, breakpoints: [String: [SourceBreakpoint]], exceptions: [String]?) {
+    func start(on host: any ProjectHost, breakpoints: [String: [SourceBreakpoint]], exceptions: [String]?, after previous: Task<Void, Never>? = nil) {
         guard let configuration else { return }
         append(String(localized: "Starting “\(configuration.name)”…") + "\n")
         Task {
+            await previous?.value
             do {
                 isLocal = host is LocalHost
                 let session = try await DebugSession.start(configuration, on: host, onMac: host is LocalHost, sourceBreakpoints: breakpoints, exceptions: exceptions)
@@ -571,7 +574,10 @@ final class DebugRun: Identifiable {
             progressTitles[id] = title
             let message = event.body["message"]?.stringValue
             progress = [title, message].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ": ")
-            if let progress, !progress.isEmpty { append(progress + "…\n") }
+            if let progress, !progress.isEmpty {
+                // Flutter's titles end with their own dots ("Launching…").
+                append(progress + (progress.hasSuffix("…") || progress.hasSuffix("...") ? "" : "…") + "\n")
+            }
         case "progressUpdate":
             let id = event.body["progressId"]?.stringValue ?? ""
             if let message = event.body["message"]?.stringValue, !message.isEmpty {
@@ -836,7 +842,7 @@ final class DebugRun: Identifiable {
             parts.port = port
             parts.path = "/" + page.rawValue
             parts.queryItems = [URLQueryItem(name: "uri", value: vmServiceURI)]
-            if let url = parts.url { NSWorkspace.shared.open(url) }
+            if let url = parts.url { Self.openInChromium(url) }
         }
         if let devToolsPort, devTools?.isRunning == true { open(devToolsPort); return }
         devTools?.terminate()
@@ -867,6 +873,22 @@ final class DebugRun: Identifiable {
         }
     }
 
+    /// Chromium browsers DevTools works in, Chrome first: it is built for them, and Safari opens it broken.
+    private static let chromiumBrowsers = [
+        "com.google.Chrome", "com.microsoft.edgemac", "com.brave.Browser", "company.thebrowser.Browser",
+        "org.chromium.Chromium", "ru.yandex.desktop.yandex-browser", "com.vivaldi.Vivaldi", "com.operasoftware.Opera",
+    ]
+
+    /// The address in the first Chromium browser on this Mac, or in the default browser when there is none.
+    private static func openInChromium(_ url: URL) {
+        let workspace = NSWorkspace.shared
+        guard let app = chromiumBrowsers.lazy.compactMap({ workspace.urlForApplication(withBundleIdentifier: $0) }).first else {
+            workspace.open(url)
+            return
+        }
+        workspace.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
     nonisolated private static func devToolsPort(from handle: FileHandle) async -> Int? {
         do {
             for try await line in handle.bytes.lines where line.contains("server.started") {
@@ -885,10 +907,23 @@ final class DebugRun: Identifiable {
             if isLive { state = .ended }
             return
         }
-        Task { await session.stop() }
-        state = .ended
-        clearStop()
+        // It shows as stopping until the program has really gone: the adapter is given a while to end it, and
+        // then it goes with everything it started.
+        guard !isStopping else { return }
+        isStopping = true
+        append(String(localized: "Stopping…") + "\n")
+        stopping = Task {
+            await session.stop()
+            isStopping = false
+            if isLive { state = .ended }
+            clearStop()
+        }
     }
+
+    /// Stop was pressed and the program hasn't ended yet.
+    private(set) var isStopping = false
+    /// The stop under way, which a restart waits for: the old program holds its port until it has gone.
+    private(set) var stopping: Task<Void, Never>?
 
     /// An event's body in one short line, for the verbose console.
     private static func brief(_ body: JSONValue) -> String {

@@ -136,9 +136,12 @@ public struct AgentRuntime: Sendable {
 
     /// The conversation, its earlier turns summed up by the model when it has grown past three quarters of the
     /// context: the summary leads, then the latest turns that fit in a quarter of it, whole.
-    func compacted(_ messages: [ModelMessage], profile: AgentProfile, tools: [ToolSpec], emit: (AgentEvent) -> Void) async throws -> [ModelMessage] {
-        guard let budget = profile.budget, ContextBudget.size(messages, system: profile.systemPrompt, tools: tools) > budget * 3 / 4,
-              let cut = ContextBudget.compactionCut(messages, keep: budget / 4) else { return messages }
+    /// `force`: summed up now, whatever its size, all but the latest turn — the user's Compact.
+    func compacted(_ messages: [ModelMessage], profile: AgentProfile, tools: [ToolSpec], force: Bool = false,
+                   emit: (AgentEvent) -> Void) async throws -> [ModelMessage] {
+        let budget = profile.budget ?? (force ? 200_000 : 0)
+        guard budget > 0, force || ContextBudget.size(messages, system: profile.systemPrompt, tools: tools) > budget * 3 / 4,
+              let cut = ContextBudget.compactionCut(messages, keep: force ? 0 : budget / 4) else { return messages }
         let request = ModelRequest(
             model: profile.model,
             system: """
@@ -165,6 +168,14 @@ public struct AgentRuntime: Sendable {
         guard !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return messages }
         emit(.compacted(summary))
         return [.user(ContextBudget.summaryHeading + "\n\n" + summary)] + ContextBudget.withoutOwnBlocks(Array(messages[cut...]))
+    }
+
+    /// The conversation summed up now, its latest turn kept whole: what Compact does. Unchanged when it has only one
+    /// turn; the summary and the tokens it took come as events.
+    public func compact(_ messages: [ModelMessage], profile: AgentProfile) async throws -> (messages: [ModelMessage], events: [AgentEvent]) {
+        var events: [AgentEvent] = []
+        let compacted = try await compacted(messages, profile: profile, tools: [], force: true) { events.append($0) }
+        return (compacted, events)
     }
 
     private func execute(_ call: ToolCall, among available: [any Tool], emit: @escaping @Sendable (AgentEvent) -> Void) async -> ToolResult {

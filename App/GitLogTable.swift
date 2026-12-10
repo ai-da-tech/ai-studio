@@ -96,6 +96,24 @@ struct GitLogTable: NSViewRepresentable {
         var graph: [GitGraphRow]?
         /// Set while the table changes from here, so its selection change isn't sent back.
         var updating = false
+        /// Set while a column's width is changed from here after a drag, so that change isn't taken as another.
+        private var resizing = false
+
+        /// A drag of a column's edge: the subject's edge gives to or takes from the author beside it, the others'
+        /// from the subject — the columns always fill the width, nothing cut off at the end.
+        func tableViewColumnDidResize(_ notification: Notification) {
+            guard !resizing, let table, let column = notification.userInfo?["NSTableColumn"] as? NSTableColumn,
+                  let old = notification.userInfo?["NSOldWidth"] as? CGFloat,
+                  let scroll = table.enclosingScrollView as? FittingScrollView else { return }
+            resizing = true
+            defer { resizing = false }
+            if column === table.tableColumns.first, table.tableColumns.count > 1 {
+                let neighbour = table.tableColumns[1]
+                let wanted = neighbour.width - (column.width - old)
+                neighbour.width = max(wanted, neighbour.minWidth)
+            }
+            scroll.fit()
+        }
 
         private static let dates: DateFormatter = {
             let formatter = DateFormatter()
@@ -303,10 +321,20 @@ enum GitRefLook {
     }
 }
 
-/// Keeps the table's columns within the visible width: the subject takes what the others leave.
-private final class FittingScrollView: NSScrollView {
+/// Keeps the table's columns within the visible width: the subject takes what the others leave. Fitted again only
+/// when the width changes — fitting on every layout took back each drag of the subject's edge.
+final class FittingScrollView: NSScrollView {
+    private var fittedWidth: CGFloat = 0
+
     override func tile() {
         super.tile()
+        guard abs(contentView.bounds.width - fittedWidth) > 0.5 else { return }
+        fittedWidth = contentView.bounds.width
+        fit()
+    }
+
+    /// The subject's width made what the other columns leave.
+    func fit() {
         guard let table = documentView as? NSTableView, let subject = table.tableColumns.first else { return }
         let others = table.tableColumns.dropFirst().reduce(0) { $0 + $1.width + table.intercellSpacing.width }
         let width = max(contentView.bounds.width - others - table.intercellSpacing.width, subject.minWidth)

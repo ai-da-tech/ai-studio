@@ -25,7 +25,6 @@ struct GitPanel: View {
     @AppStorage("GitRemotesExpanded") private var remotesExpanded = true
     /// Keeps the branches whose name has it, in a flat list.
     @State private var branchFilter = ""
-    @AppStorage("GitRepositoriesExpanded") private var repositoriesExpanded = true
 
     /// What the sidebar has chosen.
     enum Place: Hashable { case all, current, branch(String), tag(String), stashes }
@@ -43,6 +42,8 @@ struct GitPanel: View {
     }
 
     @AppStorage(EditorSettings.Key.filesOnRight) private var filesOnRight = true
+    /// The branches' panel put away, for the log's width.
+    @AppStorage("GitBranchesHidden") private var branchesHidden = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,13 +53,13 @@ struct GitPanel: View {
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             banners
             if filesOnRight {
-                RememberedSplit(storageKey: "GitBranchesFraction", minLeading: 200, minTrailing: 480, defaultFraction: 0.76) {
+                RememberedSplit(storageKey: "GitBranchesFraction", minLeading: 180, minTrailing: 480, defaultFraction: 0.8, hidesLeading: branchesHidden) {
                     branches
                 } trailing: {
                     log
                 }
             } else {
-                RememberedSplit(storageKey: "GitBranchesFractionRight", minLeading: 480, minTrailing: 200, defaultFraction: 0.24) {
+                RememberedSplit(storageKey: "GitBranchesFractionRight", minLeading: 480, minTrailing: 180, defaultFraction: 0.2, hidesTrailing: branchesHidden) {
                     log
                 } trailing: {
                     branches
@@ -143,6 +144,7 @@ struct GitPanel: View {
         NavigatorPanel(title: "Branches", symbol: "arrow.triangle.branch") {
             // The branch the repository is on and Switch are in the code's side panel, Git (GitSideView).
             VStack(spacing: 0) {
+                if git.roots.count > 1 { repositoryPicker }
                 branchFilterField
                 sidebar
             }
@@ -154,6 +156,11 @@ struct GitPanel: View {
     /// The branch, the search through the log, and the actions.
     private var bar: some View {
         HStack(spacing: 10) {
+            Button { branchesHidden.toggle() } label: { Image(systemName: filesOnRight ? "sidebar.left" : "sidebar.right") }
+                .buttonStyle(.borderless)
+                .foregroundStyle(branchesHidden ? .secondary : StudioColor.accent)
+                .help(branchesHidden ? "Show the branches" : "Hide the branches")
+                .accessibilityLabel(branchesHidden ? "Show the branches" : "Hide the branches")
             branchLabel
             Spacer(minLength: 8)
             HStack(spacing: 4) {
@@ -283,23 +290,6 @@ struct GitPanel: View {
 
     private var sidebar: some View {
         List(selection: place) {
-            if git.roots.count > 1 {
-                Section("Repositories (\(git.roots.count))", isExpanded: $repositoriesExpanded) {
-                    // Not a place of the list: picking a repository keeps the branch or scope picked below, rather than
-                    // a selection the list would take back to it at once.
-                    ForEach(git.roots, id: \.self) { root in
-                        repositoryRow(root)
-                            .contentShape(Rectangle())
-                            .onTapGesture { git.root = root }
-                            .contextMenu {
-                                Button("Copy Path") {
-                                    NSPasteboard.general.clearContents()
-                                    NSPasteboard.general.setString(root, forType: .string)
-                                }
-                            }
-                    }
-                }
-            }
             Section {
                 Label("All Branches", systemImage: "point.3.connected.trianglepath.dotted").tag(Place.all)
                 Label {
@@ -365,7 +355,6 @@ struct GitPanel: View {
         }
         .onTreeAll { open in
             withAnimation(.snappy) {
-                repositoriesExpanded = open
                 remotesExpanded = open
                 tagsExpanded = open
             }
@@ -377,6 +366,48 @@ struct GitPanel: View {
             guard places.count == 1, case .branch(let name) = places.first, let branch = branch(named: name), !branch.isCurrent else { return }
             git.perform(String(localized: "Checking out \(branch.name)…")) { try await $0.checkout(branch) }
         }
+    }
+
+    /// The repository Git shows, in one row over the branches: a menu of the project's repositories, each with its
+    /// branch, ahead/behind and changed files — a list of them all took half the panel from the branches.
+    private var repositoryPicker: some View {
+        Menu {
+            ForEach(git.roots, id: \.self) { root in
+                Button {
+                    git.root = root
+                } label: {
+                    let summary = git.summaries[root]
+                    let count = changes[root] ?? 0
+                    if git.root == root { Image(systemName: "checkmark") }
+                    Text(verbatim: (root as NSString).lastPathComponent)
+                    Text(verbatim: [summary?.branch, (summary?.ahead ?? 0) > 0 ? "↑\(summary!.ahead)" : nil,
+                                    (summary?.behind ?? 0) > 0 ? "↓\(summary!.behind)" : nil,
+                                    count > 0 ? String(localized: "\(count) changed") : nil].compactMap { $0 }.joined(separator: "  ·  "))
+                }
+            }
+            Divider()
+            if let root = git.root {
+                Button("Copy Path") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(root, forType: .string)
+                }
+            }
+        } label: {
+            HStack(spacing: 0) {
+                repositoryRow(git.root ?? "")
+                Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.tertiary).padding(.leading, 4)
+            }
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05)))
+        .padding(.horizontal, 8)
+        .padding(.top, 8)
+        .help("The repository Git shows: \(git.roots.count) in the project")
     }
 
     /// A repository of the project: the one shown marked, its branch, ahead/behind and changed files.

@@ -45,7 +45,9 @@ struct GitLogView: View {
         return RememberedVSplit(storageKey: "GitLogDiffShare", minTop: 180, minBottom: 120) {
             // The log's share stays as the user left it: an HSplitView divided the width anew whenever the log
             // reloaded, so picking another repository narrowed the log and cut its hashes.
-            RememberedSplit(storageKey: "GitLogDetailsShare", minLeading: 420, minTrailing: 280, defaultFraction: 0.3) {
+            // The commit's details only once a commit is picked: until then the log has the whole width. Hidden
+            // rather than left out, so the table — its scroll, its selection — stays the same view.
+            RememberedSplit(storageKey: "GitLogDetailsShare", minLeading: 420, minTrailing: 280, defaultFraction: 0.3, hidesTrailing: entry == nil) {
                 table
             } trailing: {
                 Group {
