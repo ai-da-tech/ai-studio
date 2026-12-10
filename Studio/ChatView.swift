@@ -339,6 +339,7 @@ private struct TurnView: View {
                         HaloMark(isThinking: true)
                             .frame(width: 14, height: 14)
                     }
+                    TurnEngineLabel(engine: turn.engine, usage: turn.usage)
                 }
                 if turn.transcript.isCompacted {
                     Label("The earlier conversation was summed up to keep within the model’s context.", systemImage: "rectangle.compress.vertical")
@@ -1095,5 +1096,30 @@ struct FileThumbnail: View {
             .aspectRatio(contentMode: image == nil ? .fit : .fill)
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+    }
+}
+
+/// What answered a turn and what it took: the engine, then the tokens read and written — tokens, never money.
+private struct TurnEngineLabel: View {
+    let engine: String?
+    let usage: TokenUsage
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let engine, !engine.isEmpty {
+                Text(verbatim: engine)
+            }
+            if engine?.isEmpty == false, usage.input + usage.output > 0 {
+                Text(verbatim: "·")
+            }
+            if usage.input + usage.output > 0 {
+                Text("\(usage.input, format: .number.notation(.compactName)) in · \(usage.output, format: .number.notation(.compactName)) out")
+                    .monospacedDigit()
+                    .help(Text("Tokens the turn read and wrote, its teammates’ and subagents’ included: \(usage.input) in, \(usage.output) out"))
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.tertiary)
+        .lineLimit(1)
     }
 }

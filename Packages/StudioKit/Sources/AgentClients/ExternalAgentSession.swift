@@ -12,6 +12,8 @@ public enum AgentUpdate: Sendable, Equatable {
     case toolDetail(id: String, input: String?, output: String?, changes: [FileChange])
     /// The agent's plan, as a whole: each entry with its status.
     case plan([String])
+    /// The tokens the turn took, as far as the agent says.
+    case usage(TokenUsage)
     /// The turn ended: `end_turn`, `max_tokens`, `refusal`, `cancelled`…
     case finished(String)
 }
@@ -192,6 +194,7 @@ public actor ExternalAgentSession {
                 ]))
                 // The turn's last words came as notifications before the answer: they go out before it ends.
                 await handled(notifications)
+                if let usage = Self.usage(result["usage"]) { updates?.yield(.usage(usage)) }
                 finishUpdates(result["stopReason"]?.stringValue ?? "end_turn")
             } catch {
                 updates?.yield(.message("\n\(error.localizedDescription)"))
@@ -214,6 +217,13 @@ public actor ExternalAgentSession {
     }
 
     private func countHandled() { handled += 1 }
+
+    /// A turn's tokens as ACP puts them in the prompt's answer, where the agent gives them.
+    static func usage(_ value: JSONValue?) -> TokenUsage? {
+        guard let value, let output = value["outputTokens"]?.intValue else { return nil }
+        let input = (value["inputTokens"]?.intValue ?? 0) + (value["cachedReadTokens"]?.intValue ?? 0) + (value["cachedWriteTokens"]?.intValue ?? 0)
+        return TokenUsage(input: input, output: output)
+    }
 
     /// Waits until `count` notifications have been handled, two seconds at most.
     private func handled(_ count: Int) async {

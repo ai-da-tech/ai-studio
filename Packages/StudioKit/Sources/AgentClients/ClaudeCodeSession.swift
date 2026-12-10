@@ -166,6 +166,10 @@ public actor ClaudeCodeSession: CodingAgentSession {
                 updates?.yield(.tool(id: id, title: nil, kind: nil, status: block["is_error"] == .bool(true) ? "failed" : "completed"))
             }
         case "result":
+            if let usage = event["usage"], let output = usage["output_tokens"]?.intValue {
+                let input = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"].compactMap { usage[$0]?.intValue }.reduce(0, +)
+                updates?.yield(.usage(TokenUsage(input: input, output: output)))
+            }
             // An error before any answer, such as not being logged in, is the turn's answer.
             if !answered, event["is_error"] == .bool(true) || event["subtype"]?.stringValue != "success",
                let text = event["result"]?.stringValue ?? event["error"]?.stringValue, !text.isEmpty {

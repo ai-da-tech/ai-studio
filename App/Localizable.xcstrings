@@ -41345,6 +41345,26 @@
           }
         }
       }
+    },
+    "%@ in · %@ out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ прочитано · %2$@ написано"
+          }
+        }
+      }
+    },
+    "Tokens the turn read and wrote, its teammates’ and subagents’ included: %lld in, %lld out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токены хода, вместе с напарниками и субагентами: прочитано %1$lld, написано %2$lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

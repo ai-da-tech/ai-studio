@@ -367,6 +367,7 @@ struct LiveSandboxAgentTests {
                 titles[id] = title
             case .plan(let steps): plan = steps
             case .finished(let reason): finished = reason
+            case .usage: break
             case .toolDetail(let id, _, let output, let changed):
                 if let output { outputs[id] = output }
                 changes += changed
@@ -436,4 +437,11 @@ struct LiveSandboxAgentTests {
     #expect(StudioToolsServer.displayName("mcp__ai-studio__create_task") == "create_task")
     #expect(StudioToolsServer.displayName("mcp__github__list_issues") == "github.list_issues")
     #expect(StudioToolsServer.displayName("Bash") == "Bash")
+}
+
+@Test func aTurnsTokensAsACPGivesThem() {
+    let usage = ExternalAgentSession.usage(.object(["inputTokens": .number(100), "cachedReadTokens": .number(900), "outputTokens": .number(42)]))
+    #expect(usage == TokenUsage(input: 1000, output: 42))
+    #expect(ExternalAgentSession.usage(.object(["inputTokens": .number(1)])) == nil)
+    #expect(ExternalAgentSession.usage(nil) == nil)
 }

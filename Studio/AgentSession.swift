@@ -39,6 +39,10 @@ final class AgentSession {
         var files: [URL] = []
         var transcript = RunTranscript()
         var errorMessage: String?
+        /// What answered: the provider or program, the model, the effort.
+        var engine: String?
+        /// The tokens the turn took, its teammates' and subagents' with it, as far as the engine says.
+        var usage = TokenUsage(input: 0, output: 0)
     }
 
     /// Where the project is and how to work there, for the agent's instructions; nil outside projects.
@@ -316,7 +320,9 @@ final class AgentSession {
         }
         let asked = lead.isEmpty ? question : (lead + ["The user's message:\n" + question]).joined(separator: "\n\n")
         let conversation = messages + [MessageAttachments.message(asked, files: files, sees: provider.seesImages, imageText: TaskAttachments.imageText)]
-        turns.append(turn)
+        var started = turn
+        started.engine = ([provider.title, model.isEmpty ? nil : model, rules.effort] as [String?]).compactMap { $0 }.joined(separator: " · ")
+        turns.append(started)
         let index = turns.count - 1
         isRunning = true
         let generation = conversationGeneration
@@ -352,7 +358,12 @@ final class AgentSession {
             let profileID = profile.id
             Task {
                 for await event in subagentEvents {
-                    if case .usage(let usage) = event { onUsage(profileID, provider, model, usage) } else { turns[index].transcript.apply(event) }
+                    if case .usage(let usage) = event {
+                        onUsage(profileID, provider, model, usage)
+                        turns[index].usage = turns[index].usage + usage
+                    } else {
+                        turns[index].transcript.apply(event)
+                    }
                 }
             }
             defer { subagentSink.finish() }
@@ -362,7 +373,9 @@ final class AgentSession {
                     turns[index].transcript.apply(event)
                     switch event {
                     case .text(let fragment): answered += fragment
-                    case .usage(let usage): onUsage(profile.id, provider, model, usage)
+                    case .usage(let usage):
+                        onUsage(profile.id, provider, model, usage)
+                        turns[index].usage = turns[index].usage + usage
                     case .finished(let all): messages = all; finished = true
                     default: break
                     }
@@ -428,7 +441,10 @@ final class AgentSession {
         var answer = ""
         for try await event in runtime.run(profile, messages: [.user(question)]) {
             if case .finished(let all) = event, let last = all.last(where: { $0.role == .assistant }) { answer = last.text }
-            if case .usage(let usage) = event { onUsage(other.id, provider, model, usage) }
+            if case .usage(let usage) = event {
+                onUsage(other.id, provider, model, usage)
+                runningTurn { $0.usage = $0.usage + usage }
+            }
             showTeammate(other.id, event)
         }
         return answer
@@ -491,6 +507,8 @@ final class AgentSession {
                     }
                 case .toolDetail(let id, let input, let output, let changes):
                     runningTranscript { $0.detail("@\(other.id)·" + id, input: input, output: output, changes: changes) }
+                case .usage(let usage):
+                    runningTurn { $0.usage = $0.usage + usage }
                 default:
                     break
                 }
@@ -521,8 +539,21 @@ final class AgentSession {
 
     /// Changes the transcript of the turn under way, if one is.
     private func runningTranscript(_ change: (inout RunTranscript) -> Void) {
+        runningTurn { change(&$0.transcript) }
+    }
+
+    private func runningTurn(_ change: (inout Turn) -> Void) {
         guard isRunning, !turns.isEmpty else { return }
-        change(&turns[turns.count - 1].transcript)
+        change(&turns[turns.count - 1])
+    }
+
+    /// An external agent's engine as the turn shows it: the program, and its model as it says.
+    private var externalEngine: String {
+        let program = ExternalAgents.shared.cliAgent(for: agent)?.name ?? ExternalAgents.shared.agent(for: agent)?.name ?? engineProgram?.name
+        let option = agentOptions.first { $0.category == "model" }
+        let model = option.flatMap { option in option.choices.first { $0.value == option.currentValue }?.name ?? option.currentValue }
+            ?? (engineProgram != nil ? policy(agent).model : nil)
+        return [program, model].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// A paid teammate is called only with the user's yes, and not past its daily limit.
@@ -552,7 +583,8 @@ final class AgentSession {
 
     #if DEBUG
     func showDemoRun() {
-        turns.append(Turn(agentID: agent.id, question: "Why does the build fail?", transcript: .preview))
+        turns.append(Turn(agentID: agent.id, question: "Why does the build fail?", transcript: .preview,
+                          engine: "Anthropic · claude-opus-5-5 · high", usage: TokenUsage(input: 182_400, output: 9_300)))
     }
     #endif
 
@@ -745,6 +777,7 @@ final class AgentSession {
                 // Its first question carries the briefing, a session started for its options included.
                 let opening = (externalAsked ? [] : [engineRole, briefing()].compactMap { $0 }) + [modeNote(presentsPlan: bridgeToken != nil)].compactMap { $0 }
                 externalAsked = true
+                turns[index].engine = externalEngine
                 let prompt = opening.isEmpty ? question : (opening + [question]).joined(separator: "\n\n")
                 var calls: [String: ToolCall] = [:]
                 externalTurnOpen = true
@@ -771,7 +804,15 @@ final class AgentSession {
                         }
                     case .plan:
                         break
+                    case .usage(let usage):
+                        turns[index].usage = turns[index].usage + usage
+                        // A role on a subscription counts toward the project's spend as its API turns do.
+                        if engineProgram != nil {
+                            let rules = policy(agent)
+                            onUsage(agent.id, rules.provider, rules.model, usage)
+                        }
                     case .finished(let reason):
+                        turns[index].engine = externalEngine
                         if reason == "refusal" { turns[index].transcript.apply(.refused) }
                         turns[index].transcript.apply(.finished([]))
                     }

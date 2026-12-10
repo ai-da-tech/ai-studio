@@ -143,6 +143,11 @@ public actor CodexAppServerSession: CodingAgentSession {
                 updates?.yield(.toolDetail(id: id, input: nil, output: output.text, changes: []))
             }
             outputs[id] = output
+        case "thread/tokenUsage/updated":
+            // The turn's own count, where Codex gives one.
+            if let last = params["tokenUsage"]?["last"], let output = last["outputTokens"]?.intValue {
+                updates?.yield(.usage(TokenUsage(input: last["inputTokens"]?.intValue ?? 0, output: output)))
+            }
         case "turn/plan/updated":
             let steps = (params["plan"]?.arrayValue ?? []).map { step in
                 let status = switch step["status"]?.stringValue {

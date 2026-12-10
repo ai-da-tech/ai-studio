@@ -93,6 +93,9 @@ public actor CodexSession: CodingAgentSession {
         case "item.started", "item.updated", "item.completed":
             item(event["item"] ?? .null, done: event["type"]?.stringValue == "item.completed")
         case "turn.completed":
+            if let usage = event["usage"], let output = usage["output_tokens"]?.intValue {
+                updates?.yield(.usage(TokenUsage(input: usage["input_tokens"]?.intValue ?? 0, output: output)))
+            }
             finish("end_turn")
         case "turn.failed":
             let message = event["error"]?["message"]?.stringValue ?? failure ?? "Codex failed."

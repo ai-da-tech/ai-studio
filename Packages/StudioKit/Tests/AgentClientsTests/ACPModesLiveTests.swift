@@ -188,13 +188,17 @@ func claudeCodeUsesAIStudiosToolsThroughTheBridge() async throws {
         try await session.setOption(model.id, to: haiku.value)
     }
     var said = ""
+    var usage: TokenUsage?
     for await update in try await session.prompt("Use the create_task tool of the ai-studio MCP server to add a task titled \"Write the README\". Then say done.") {
         switch update {
         case .message(let text): said += text
         case .tool(let id, let title, let kind, let status): print("tool", id.suffix(6), kind ?? "-", title ?? "", status ?? "")
+        case .usage(let used): usage = used
         default: break
         }
     }
-    print("said:", said.suffix(200))
+    print("said:", said.suffix(200), "usage:", usage.map { "\($0.input) in, \($0.output) out" } ?? "none")
     #expect(made.withLock { $0 } == ["Write the README"])
+    // The turn says what it took.
+    #expect((usage?.output ?? 0) > 0)
 }
