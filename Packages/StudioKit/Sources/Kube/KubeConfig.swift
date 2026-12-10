@@ -39,15 +39,11 @@ public enum KubeConfig {
     }
 
     /// The contexts of the kubeconfig — `path`, or KUBECONFIG and ~/.kube/config as kubectl takes them — read by
-    /// kubectl itself, with its secrets, which stay in memory.
+    /// AI Studio itself as kubectl would, with its secrets, which stay in memory.
     public static func load(path: String? = nil) async throws -> (contexts: [KubeContext], current: String?) {
-        var environment = ProcessInfo.processInfo.environment
-        environment["PATH"] = MCPConnection.toolPath
-        if let path, !path.trimmingCharacters(in: .whitespaces).isEmpty {
-            environment["KUBECONFIG"] = path.split(separator: ":").map { ($0 as NSString).expandingTildeInPath }.joined(separator: ":")
-        }
-        let output = try await run(["kubectl", "config", "view", "--raw", "-o", "json"], environment: environment)
-        return try parse(output)
+        let paths = KubeConfigFile.paths(path)
+        let data = try await Task.detached { try JSONSerialization.data(withJSONObject: KubeConfigFile.load(paths)) }.value
+        return try parse(data)
     }
 
     /// kubectl's JSON view of a kubeconfig.

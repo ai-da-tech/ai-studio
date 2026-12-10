@@ -1,5 +1,4 @@
 import Foundation
-import MCPKit
 
 /// Clusters added to the Mac's kubeconfig from another one — a file, or text from the clipboard — as kubectl's own
 /// documentation merges them (`kubectl config view --flatten` over both). Names the kubeconfig has already are
@@ -22,13 +21,7 @@ public enum KubeConfigImport {
     /// Adds the contexts of `text`, a kubeconfig in YAML or JSON, to `target`.
     public static func merge(_ text: String, into target: URL = defaultTarget, now: Date = .now) async throws -> Outcome {
         let fileManager = FileManager.default
-        let work = fileManager.temporaryDirectory.appending(path: "ai-studio-kubeconfig-\(UUID().uuidString)")
-        try fileManager.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        defer { try? fileManager.removeItem(at: work) }
-        let incoming = work.appending(path: "incoming")
-        try write(Data(text.utf8), to: incoming)
-
-        let added = try await view(incoming)
+        let added = try KubeConfigFile.parse(text)
         let targetPath = target.path(percentEncoded: false)
         let exists = fileManager.fileExists(atPath: targetPath)
         let existing = exists ? try await view(target) : [:]
@@ -36,19 +29,12 @@ public enum KubeConfigImport {
         guard let contexts = renamedFile["contexts"] as? [[String: Any]], !contexts.isEmpty else {
             throw KubeConfig.Failure(message: String(localized: "There are no contexts in it."))
         }
-        let prepared = work.appending(path: "prepared")
-        // kubectl reads JSON as YAML, which doesn't take an escaped slash.
-        try write(try JSONSerialization.data(withJSONObject: renamedFile, options: .withoutEscapingSlashes), to: prepared)
-
         // The Mac's own file first: its current context and its entries stay as they are.
-        var environment = ProcessInfo.processInfo.environment
-        environment["PATH"] = MCPConnection.toolPath
-        environment["KUBECONFIG"] = ((exists ? [targetPath] : []) + [prepared.path(percentEncoded: false)]).joined(separator: ":")
-        let merged = try await KubeConfig.run(["kubectl", "config", "view", "--flatten"], environment: environment)
+        let merged = KubeConfigFile.flattened(KubeConfigFile.merge(exists ? [existing, renamedFile] : [renamedFile]))
 
         let backup = exists ? try Self.backup(target, now: now) : nil
         try fileManager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try write(merged, to: target)
+        try write(Data(KubeConfigFile.yaml(merged).utf8), to: target)
         return Outcome(added: contexts.compactMap { $0["name"] as? String }, renamed: renamed, backup: backup)
     }
 
@@ -63,16 +49,10 @@ public enum KubeConfigImport {
         return copy
     }
 
-    /// A kubeconfig as kubectl reads it, secrets included, as JSON.
+    /// A kubeconfig as kubectl reads it, secrets included, its relative paths made absolute.
     static func view(_ file: URL) async throws -> [String: Any] {
-        var environment = ProcessInfo.processInfo.environment
-        environment["PATH"] = MCPConnection.toolPath
-        environment["KUBECONFIG"] = file.path(percentEncoded: false)
-        let data = try await KubeConfig.run(["kubectl", "config", "view", "--raw", "-o", "json"], environment: environment)
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw KubeConfig.Failure(message: String(localized: "That isn't a kubeconfig."))
-        }
-        return object
+        let path = file.path(percentEncoded: false)
+        return try KubeConfigFile.load([path])
     }
 
     /// The added kubeconfig with its clusters, users and contexts renamed where `existing` has the name already,
