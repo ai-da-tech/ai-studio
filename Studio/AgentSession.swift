@@ -72,7 +72,7 @@ final class AgentSession {
     private var chosenMode: AgentMode?
     /// How freely the agent acts here: Manual, Accept edits, Plan or Auto. Switched with ⇧Tab under the message field.
     var mode: AgentMode {
-        get { chosenMode ?? AgentModes.shared.mode(for: agent.id, in: scope) }
+        get { chosenMode ?? defaultMode }
         set {
             chosenMode = newValue
             applyModeToExternal()
@@ -86,6 +86,21 @@ final class AgentSession {
             }
         }
     }
+    /// The mode the agent starts in here: a project team member's own, else its role's.
+    var defaultMode: AgentMode {
+        teamMember?(agent.id)?.mode.flatMap(AgentMode.init(rawValue:)) ?? AgentModes.shared.mode(for: agent.id, in: scope)
+    }
+
+    /// Makes the conversation's mode the one the agent starts in: in the team's settings for a team member.
+    func makeModeDefault() {
+        if var member = teamMember?(agent.id) {
+            member.mode = mode.rawValue
+            setTeamMember?(member)
+        } else {
+            AgentModes.shared.set(mode == AgentMode.suggested(for: agent.id) ? nil : mode, for: agent.id)
+        }
+    }
+
     /// The mode the last question was asked in, so leaving Plan tells the agent to go ahead.
     private var lastMode: AgentMode?
     /// What the agent should know before its first question in this conversation, such as a task's history;

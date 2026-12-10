@@ -91,3 +91,16 @@ import Testing
     try database.projects.update(project)
     #expect(try database.projects.all().first?.engines["dev"] == AgentEngine(provider: "claudeSubscription", model: "claude-opus-5-5", effort: "high"))
 }
+
+@Test func aTeamMemberKeepsItsMode() throws {
+    let database = try StudioDatabase()
+    var project = try database.projects.add(Project(name: "p", repositories: [], environment: .local))
+    var member = ProjectAgent(handle: "planner", role: "Plans.")
+    member.mode = "plan"
+    project.team = [member]
+    try database.projects.update(project)
+    #expect(try database.projects.all().first?.team.first?.mode == "plan")
+    // A team saved before modes reads without one.
+    let old = try JSONDecoder().decode(ProjectAgent.self, from: Data(#"{"id":"\#(UUID().uuidString)","handle":"a","role":"","provider":"","model":"","tools":"all","whenToCall":"","tier":"standard","isCoordinator":false,"maxSteps":30,"dailyLimit":20}"#.utf8))
+    #expect(old.mode == nil)
+}

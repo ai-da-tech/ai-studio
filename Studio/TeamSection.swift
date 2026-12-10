@@ -158,6 +158,15 @@ private struct TeamAgentSection: View {
             ModelField(provider: ProviderKind(rawValue: agent.provider) ?? ProviderSettings.provider, model: $agent.model, labeled: true)
             EffortPicker(provider: ProviderKind(rawValue: agent.provider) ?? ProviderSettings.provider,
                          effort: Binding(get: { agent.effort ?? "" }, set: { agent.effort = $0.isEmpty ? nil : $0 }), labeled: true)
+            Picker("Mode", selection: Binding(get: { agent.mode ?? "" }, set: { agent.mode = $0.isEmpty ? nil : $0 })) {
+                let suggested = AgentModes.shared.mode(for: agent.handle)
+                Text("As for the Role: \(Text(suggested.title))").tag("")
+                Divider()
+                ForEach(AgentMode.allCases) { mode in
+                    Label { Text(mode.title) } icon: { Image(systemName: mode.symbol) }.tag(mode.rawValue)
+                }
+            }
+            .help("The mode its conversations start in; ⇧Tab under the message field changes it for one")
             if !agent.isCoordinator {
                 TextField("When to call", text: $agent.whenToCall, prompt: Text("When the coordinator should call it"))
             }

@@ -40561,6 +40561,26 @@
           }
         }
       }
+    },
+    "As for the Role: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как у роли: %@"
+          }
+        }
+      }
+    },
+    "The mode its conversations start in; ⇧Tab under the message field changes it for one": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим, в котором агент начинает разговор; ⇧Tab под полем сообщения меняет его для одного разговора"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

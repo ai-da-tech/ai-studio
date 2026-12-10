@@ -38,6 +38,8 @@ public struct ProjectAgent: Identifiable, Hashable, Sendable, Codable {
     public var dailyLimit: Int
     /// How hard its model thinks, in its provider's words (`low`, `high`…); nil or empty for the provider's setting.
     public var effort: String?
+    /// The mode its conversations start in (`manual`, `acceptEdits`, `plan`, `auto`); nil for the one its role suggests.
+    public var mode: String?
 
     public init(id: UUID = UUID(), handle: String, role: String, provider: String = "", model: String = "", tools: Tools = .all,
                 whenToCall: String = "", tier: Tier = .standard, isCoordinator: Bool = false, maxSteps: Int = 30, dailyLimit: Int = 20) {

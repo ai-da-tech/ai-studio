@@ -598,9 +598,10 @@ private struct ShiftTabCatcher: NSViewRepresentable {
 /// The mode menu's panel: the four modes, the effort as a slider, and the role's default.
 private struct ModePanel: View {
     let session: AgentSession
-    private var modes: AgentModes { .shared }
 
     var body: some View {
+        // Read so the default's line follows a change made here.
+        let _ = AgentModes.shared.mode(for: session.agent.id)
         let current = session.mode
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
@@ -631,8 +632,8 @@ private struct ModePanel: View {
                 }
             }
             let role = session.agent.id
-            if current != modes.mode(for: role, in: session.scope) {
-                Button("Make \(Text(current.title)) @\(role)’s Default") { modes.set(current, for: role) }
+            if current != session.defaultMode {
+                Button("Make \(Text(current.title)) @\(role)’s Default") { session.makeModeDefault() }
                     .buttonStyle(.link)
                     .font(.caption)
             } else {
