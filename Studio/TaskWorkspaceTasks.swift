@@ -117,6 +117,13 @@ extension TaskWorkspace {
         return (try? usage?.spend(ofProject: project.id, since: start)) ?? []
     }
 
+    /// The project's spend this month by task.
+    func monthSpendByTask() -> [TaskSpend] {
+        _ = spendVersion
+        let start = Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now
+        return (try? usage?.spendByTask(ofProject: project.id, since: start)) ?? []
+    }
+
     /// What the agents last answered on a task, for the feed.
     func latestAnswer(of id: ProjectTask.ID) -> String? {
         let entries = (perform { try $0.entries(of: id) }) ?? []

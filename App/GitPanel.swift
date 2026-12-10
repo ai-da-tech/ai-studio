@@ -3,68 +3,27 @@ import Environments
 import StudioArt
 import SwiftUI
 
-/// The project's Git history, a tab beside the code's files, after JetBrains' Git log: the branches (local and each
-/// remote's, in folders by their slashes, tags and stashes), the log of what is chosen there with its graph, the
-/// chosen commit beside it; Commit, Fetch, Update and Push in the bar above. The code's side panel has Git's
-/// everyday part — the branch, the changes and the commit (GitSideView).
+/// The project's Git history, a tab beside the code's files, after JetBrains' Git log: the log of what is chosen in
+/// the branches with its graph, the chosen commit beside it; Commit, Fetch, Update and Push in the bar above. The
+/// branches and the changes with the commit are in the code's side panel (GitSideView).
 struct GitPanel: View {
     let git: ProjectGit
-    /// How many files each repository has changed, by its root.
-    var changes: [String: Int] = [:]
     /// Starts a task for the agents with a title and what it is about; nil in AI Studio Code, which has no agents.
     let askAgents: ((String, String) -> Void)?
     @State private var search = ""
-    @State private var showsStashes = false
     @State private var showsCleanUp = false
-    @State private var interactiveBase: String?
     @State private var conflictPath: String?
-    @State private var naming: Naming?
-    @State private var showsStash = false
     @State private var showsBranchAcross = false
-    @AppStorage("GitTagsExpanded") private var tagsExpanded = false
-    @AppStorage("GitRemotesExpanded") private var remotesExpanded = true
-    /// Keeps the branches whose name has it, in a flat list.
-    @State private var branchFilter = ""
 
-    /// What the sidebar has chosen.
-    enum Place: Hashable { case all, current, branch(String), tag(String), stashes }
-
-    struct Naming: Identifiable {
-        enum Kind { case newBranch(from: String?), rename(String), fromStash(GitStash) }
-        let kind: Kind
-        var id: String {
-            switch kind {
-            case .newBranch(let from): "new-\(from ?? "")"
-            case .rename(let name): "rename-\(name)"
-            case .fromStash(let stash): "stash-\(stash.hash)"
-            }
-        }
-    }
-
-    @AppStorage(EditorSettings.Key.filesOnRight) private var filesOnRight = true
-    /// The branches' panel put away, for the log's width.
-    @AppStorage("GitBranchesHidden") private var branchesHidden = false
 
     var body: some View {
         VStack(spacing: 0) {
-            // The History tab beside the code's files: its own bar — branch, search, actions — and the branches on
-            // the side away from the code's panel, as JetBrains' Git log has them (docs/DESIGN.md).
+            // The Git tab beside the code's files: its own bar — branch, search, actions — over the log; the
+            // branches and the changes are in the code's side panel (GitSideView).
             bar
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             banners
-            if filesOnRight {
-                RememberedSplit(storageKey: "GitBranchesFraction", minLeading: 180, minTrailing: 480, defaultFraction: 0.8, hidesLeading: branchesHidden) {
-                    branches
-                } trailing: {
-                    log
-                }
-            } else {
-                RememberedSplit(storageKey: "GitBranchesFractionRight", minLeading: 480, minTrailing: 180, defaultFraction: 0.2, hidesTrailing: branchesHidden) {
-                    log
-                } trailing: {
-                    branches
-                }
-            }
+            log
         }
         .task {
             await git.refresh()
@@ -87,17 +46,17 @@ struct GitPanel: View {
         }
         #endif
         .sheet(isPresented: $showsBranchAcross) { BranchAcrossSheet(git: git) { showsBranchAcross = false } }
-        .sheet(isPresented: $showsStash) { StashChangesSheet(git: git) { showsStash = false } }
+        .sheet(isPresented: Binding(get: { git.showsStashSheet }, set: { git.showsStashSheet = $0 })) { StashChangesSheet(git: git) { git.showsStashSheet = false } }
         .sheet(isPresented: $showsCleanUp) { CleanUpSheet(git: git) { showsCleanUp = false } }
-        .sheet(item: Binding(get: { interactiveBase.map(Identified.init) }, set: { interactiveBase = $0?.value })) { base in
-            InteractiveRebaseSheet(git: git, base: base.value) { interactiveBase = nil }
+        .sheet(item: Binding(get: { git.interactiveBase.map(Identified.init) }, set: { git.interactiveBase = $0?.value })) { base in
+            InteractiveRebaseSheet(git: git, base: base.value) { git.interactiveBase = nil }
         }
         .sheet(item: Binding(get: { conflictPath.map(Identified.init) }, set: { conflictPath = $0?.value })) { path in
             ConflictSheet(git: git, path: path.value) { conflictPath = nil }
         }
-        .sheet(item: $naming) { naming in
+        .sheet(item: Binding(get: { git.naming }, set: { git.naming = $0 })) { naming in
             NameSheet(naming: naming) { name in
-                self.naming = nil
+                git.naming = nil
                 guard let name else { return }
                 switch naming.kind {
                 case .newBranch(let from): git.perform(String(localized: "Creating \(name)…")) { try await $0.newBranch(name, from: from) }
@@ -131,41 +90,26 @@ struct GitPanel: View {
     }
 
     @ViewBuilder private var log: some View {
-        if showsStashes {
-            GitStashView(git: git, search: search, branch: { naming = Naming(kind: .fromStash($0)) }, stashChanges: { showsStash = true })
+        if git.showsStashes {
+            GitStashView(git: git, search: search, branch: { git.naming = GitNaming(kind: .fromStash($0)) }, stashChanges: { git.showsStashSheet = true })
         } else {
             GitLogView(git: git, search: search,
-                       newBranch: { naming = Naming(kind: .newBranch(from: $0)) },
-                       rebaseInteractively: { interactiveBase = $0 })
+                       newBranch: { git.naming = GitNaming(kind: .newBranch(from: $0)) },
+                       rebaseInteractively: { git.interactiveBase = $0 })
         }
     }
 
-    private var branches: some View {
-        NavigatorPanel(title: "Branches", symbol: "arrow.triangle.branch") {
-            // The branch the repository is on and Switch are in the code's side panel, Git (GitSideView).
-            VStack(spacing: 0) {
-                if git.roots.count > 1 { repositoryPicker }
-                branchFilterField
-                sidebar
-            }
-        }
-    }
 
     // MARK: Bar
 
     /// The branch, the search through the log, and the actions.
     private var bar: some View {
         HStack(spacing: 10) {
-            Button { branchesHidden.toggle() } label: { Image(systemName: filesOnRight ? "sidebar.left" : "sidebar.right") }
-                .buttonStyle(.borderless)
-                .foregroundStyle(branchesHidden ? .secondary : StudioColor.accent)
-                .help(branchesHidden ? "Show the branches" : "Hide the branches")
-                .accessibilityLabel(branchesHidden ? "Show the branches" : "Hide the branches")
             branchLabel
             Spacer(minLength: 8)
             HStack(spacing: 4) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
-                TextField(showsStashes ? "Stash message" : "Message, author, hash", text: $search)
+                TextField(git.showsStashes ? "Stash message" : "Message, author, hash", text: $search)
                     .textFieldStyle(.plain)
                 if !search.isEmpty {
                     Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
@@ -240,8 +184,8 @@ struct GitPanel: View {
                     }
                     Divider()
                 }
-                Button("Stash Changes…", systemImage: "tray.and.arrow.down") { showsStash = true }
-                Button("Interactive Rebase…", systemImage: "list.number") { interactiveBase = git.defaultBranch ?? "" }
+                Button("Stash Changes…", systemImage: "tray.and.arrow.down") { git.showsStashSheet = true }
+                Button("Interactive Rebase…", systemImage: "list.number") { git.interactiveBase = git.defaultBranch ?? "" }
                 Button(git.removable.isEmpty ? "Clean Up Branches…" : "Clean Up \(git.removable.count) Branches…", systemImage: "trash") { showsCleanUp = true }
                     .disabled(git.removable.isEmpty)
                 Divider()
@@ -266,324 +210,17 @@ struct GitPanel: View {
 
     private var currentBranch: GitBranch? { git.branches.first(where: \.isCurrent) }
 
-    // MARK: Sidebar
+}
 
-    private var place: Binding<Place?> {
-        Binding {
-            if showsStashes { return .stashes }
-            switch git.logScope {
-            case .all: return .all
-            case .current: return .current
-            case .branch(let name): return git.tags.contains(name) ? .tag(name) : .branch(name)
-            }
-        } set: { place in
-            guard let place else { return }
-            showsStashes = place == .stashes
-            switch place {
-            case .all: git.logScope = .all
-            case .current: git.logScope = .current
-            case .branch(let name), .tag(let name): git.logScope = .branch(name)
-            case .stashes: break
-            }
-        }
-    }
-
-    private var sidebar: some View {
-        List(selection: place) {
-            Section {
-                Label("All Branches", systemImage: "point.3.connected.trianglepath.dotted").tag(Place.all)
-                Label {
-                    HStack(spacing: 4) {
-                        Text("HEAD")
-                        if let branch = git.state.branch { Text(verbatim: "(\(branch))").foregroundStyle(.secondary) }
-                    }
-                } icon: {
-                    Image(systemName: "smallcircle.filled.circle").foregroundStyle(StudioColor.accent)
-                }
-                .tag(Place.current)
-                Label {
-                    HStack {
-                        Text("Stashes")
-                        Spacer()
-                        if !git.stashes.isEmpty { Text(verbatim: "\(git.stashes.count)").foregroundStyle(.secondary).monospacedDigit() }
-                    }
-                } icon: {
-                    Image(systemName: "tray.full")
-                }
-                .tag(Place.stashes)
-            }
-            let local = git.branches.filter { !$0.isRemote }
-            let remote = git.branches.filter(\.isRemote)
-            let filter = branchFilter.trimmingCharacters(in: .whitespaces)
-            if !filter.isEmpty {
-                // Searching: every branch with the words, flat, local ones first.
-                let found = (local + remote).filter { $0.name.localizedCaseInsensitiveContains(filter) }
-                Section("Found (\(found.count))") {
-                    ForEach(found) { branch in
-                        branchRow(GitBranchNode(id: branch.id, title: branch.name, branch: branch))
-                    }
-                }
-            } else {
-                Section {
-                    OutlineGroup(GitBranchNode.local(git.branches), children: \.children) { node in
-                        branchRow(node)
-                    }
-                } header: {
-                    Text("On This Mac (\(local.count))")
-                }
-                let remotes = GitBranchNode.remotes(git.branches)
-                if !remotes.isEmpty {
-                    Section(isExpanded: $remotesExpanded) {
-                        OutlineGroup(remotes, children: \.children) { node in
-                            branchRow(node)
-                        }
-                    } header: {
-                        Text("On the Server (\(remote.count))")
-                    }
-                }
-            }
-            if !git.tags.isEmpty {
-                Section(isExpanded: $tagsExpanded) {
-                    ForEach(git.tags, id: \.self) { tag in
-                        Label { Text(verbatim: tag) } icon: { Image(systemName: "tag").foregroundStyle(.orange) }
-                            .tag(Place.tag(tag))
-                    }
-                } header: {
-                    Text("Tags (\(git.tags.count))")
-                }
-            }
-        }
-        .onTreeAll { open in
-            withAnimation(.snappy) {
-                remotesExpanded = open
-                tagsExpanded = open
-            }
-        }
-        .contextMenu(forSelectionType: Place.self) { places in
-            if let place = places.first, places.count == 1 { menu(for: place) }
-        } primaryAction: { places in
-            // Double-click: check the branch out, as JetBrains does.
-            guard places.count == 1, case .branch(let name) = places.first, let branch = branch(named: name), !branch.isCurrent else { return }
-            git.perform(String(localized: "Checking out \(branch.name)…")) { try await $0.checkout(branch) }
-        }
-    }
-
-    /// The repository Git shows, in one row over the branches: a menu of the project's repositories, each with its
-    /// branch, ahead/behind and changed files — a list of them all took half the panel from the branches.
-    private var repositoryPicker: some View {
-        Menu {
-            ForEach(git.roots, id: \.self) { root in
-                Button {
-                    git.root = root
-                } label: {
-                    let summary = git.summaries[root]
-                    let count = changes[root] ?? 0
-                    if git.root == root { Image(systemName: "checkmark") }
-                    Text(verbatim: (root as NSString).lastPathComponent)
-                    Text(verbatim: [summary?.branch, (summary?.ahead ?? 0) > 0 ? "↑\(summary!.ahead)" : nil,
-                                    (summary?.behind ?? 0) > 0 ? "↓\(summary!.behind)" : nil,
-                                    count > 0 ? String(localized: "\(count) changed") : nil].compactMap { $0 }.joined(separator: "  ·  "))
-                }
-            }
-            Divider()
-            if let root = git.root {
-                Button("Copy Path") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(root, forType: .string)
-                }
-            }
-        } label: {
-            HStack(spacing: 0) {
-                repositoryRow(git.root ?? "")
-                Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.tertiary).padding(.leading, 4)
-            }
-            .contentShape(Rectangle())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05)))
-        .padding(.horizontal, 8)
-        .padding(.top, 8)
-        .help("The repository Git shows: \(git.roots.count) in the project")
-    }
-
-    /// A repository of the project: the one shown marked, its branch, ahead/behind and changed files.
-    private func repositoryRow(_ root: String) -> some View {
-        let summary = git.summaries[root]
-        let count = changes[root] ?? 0
-        let isShown = git.root == root
-        return HStack(spacing: 6) {
-            Image(systemName: isShown ? "shippingbox.fill" : "shippingbox")
-                .foregroundStyle(isShown ? StudioColor.accent : .secondary)
-                .frame(width: 16)
-            Text(verbatim: (root as NSString).lastPathComponent)
-                .fontWeight(isShown ? .semibold : .regular)
-                .lineLimit(1)
-                .layoutPriority(1)
-            if let summary {
-                HStack(spacing: 4) {
-                    Text(verbatim: summary.branch ?? String(localized: "detached HEAD")).lineLimit(1).truncationMode(.middle)
-                    if summary.ahead > 0 { Text(verbatim: "↑\(summary.ahead)").foregroundStyle(StudioColor.success) }
-                    if summary.behind > 0 { Text(verbatim: "↓\(summary.behind)").foregroundStyle(StudioColor.accent) }
-                }
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 4)
-            if count > 0 {
-                Text(verbatim: "\(count)")
-                    .font(.caption2.weight(.semibold).monospacedDigit())
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(Capsule().fill(StudioColor.waiting.opacity(0.2)))
-                    .foregroundStyle(StudioColor.waiting)
-            }
-        }
-        .help(Text(verbatim: root))
-    }
-
-    /// The local branch that follows a server's branch.
-    private func localTracking(_ remote: GitBranch) -> GitBranch? {
-        git.branches.first { !$0.isRemote && $0.upstream == remote.name }
-    }
-
-    /// Where the repository is now, at the top of the branches: the branch, the server's branch it follows and what
-    /// is between them, with every local branch a click away.
-    private var branchFilterField: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
-            TextField("Find a branch", text: $branchFilter)
-                .textFieldStyle(.plain)
-            if !branchFilter.isEmpty {
-                Button { branchFilter = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Clear")
-            }
-        }
-        .font(.callout)
-        .padding(.horizontal, 7)
-        .frame(height: 24)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
-        .padding(.horizontal, 8)
-        .padding(.top, 8)
-    }
-
-    private func branch(named name: String) -> GitBranch? {
-        git.branches.first { $0.name == name && !$0.isRemote } ?? git.branches.first { $0.name == name }
-    }
-
-    @ViewBuilder private func branchRow(_ node: GitBranchNode) -> some View {
-        if let branch = node.branch {
-            HStack(spacing: 6) {
-                Image(systemName: branch.isCurrent ? "checkmark.circle.fill" : "arrow.triangle.branch")
-                    .foregroundStyle(branch.isCurrent ? StudioColor.accent : .secondary)
-                    .frame(width: 16)
-                Text(verbatim: node.title)
-                    .fontWeight(branch.isCurrent ? .semibold : .regular)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 4)
-                if branch.isRemote {
-                    // Already taken to this Mac: a local branch follows it.
-                    if let local = localTracking(branch) {
-                        Image(systemName: "laptopcomputer")
-                            .font(.caption)
-                            .foregroundStyle(local.isCurrent ? StudioColor.accent : .secondary)
-                            .help(Text("On this Mac as \(local.name)"))
-                    }
-                } else if branch.upstreamGone {
-                    Image(systemName: "cloud.slash").foregroundStyle(StudioColor.failure).help("Its remote branch was deleted")
-                } else if let upstream = branch.upstream {
-                    Image(systemName: "cloud")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .help(Text("On the server as \(upstream)"))
-                } else {
-                    Text("local only")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Capsule().fill(.quaternary))
-                        .help("Not on the server yet: Push sends it")
-                }
-                if branch.ahead > 0 { Text(verbatim: "↑\(branch.ahead)").foregroundStyle(StudioColor.success) }
-                if branch.behind > 0 { Text(verbatim: "↓\(branch.behind)").foregroundStyle(StudioColor.accent) }
-            }
-            .font(.body.monospacedDigit())
-            .help(Text(verbatim: "\(branch.name)\n\(branch.subject)\n\(branch.date.formatted(.relative(presentation: .named)))\(branch.isMerged && !branch.isCurrent ? "\n" + String(localized: "merged") : "")"))
-            .tag(Place.branch(branch.name))
-        } else {
-            Label { Text(verbatim: node.title) } icon: {
-                Image(systemName: node.id.hasPrefix("remote/") && !node.id.dropFirst("remote/".count).contains("/") ? "cloud" : "folder")
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    @ViewBuilder private func menu(for place: Place) -> some View {
-        switch place {
-        case .branch(let name):
-            if let branch = branch(named: name) { branchMenu(branch) }
-        case .tag(let tag):
-            Button("Checkout Tag") { git.perform(String(localized: "Checking out \(tag)…")) { try await $0.checkoutRevision(tag) } }
-            Button("New Branch from “\(tag)”…") { naming = Naming(kind: .newBranch(from: tag)) }
-            Divider()
-            Button("Copy Name") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(tag, forType: .string)
-            }
-        case .stashes:
-            Button("Stash Changes…") { showsStash = true }
-        case .all, .current:
-            Button("Refresh") { Task { await git.refresh() } }
-        }
-    }
-
-    @ViewBuilder private func branchMenu(_ branch: GitBranch) -> some View {
-        let current = git.state.branch ?? "HEAD"
-        if !branch.isCurrent {
-            Button("Checkout") { git.perform(String(localized: "Checking out \(branch.name)…")) { try await $0.checkout(branch) } }
-        }
-        Button("New Branch from “\(branch.name)”…") { naming = Naming(kind: .newBranch(from: branch.name)) }
-        if !branch.isCurrent {
-            Divider()
-            Button("Rebase “\(current)” onto “\(branch.name)”") { git.perform(String(localized: "Rebasing…")) { try await $0.rebase(onto: branch.name) } }
-            Button("Merge “\(branch.name)” into “\(current)”") { git.perform(String(localized: "Merging…")) { try await $0.merge(branch.name) } }
-            Button("Interactively Rebase “\(current)” onto “\(branch.name)”…") { interactiveBase = branch.name }
-        }
-        if branch.isCurrent {
-            Divider()
-            Button("Push…") { git.showsPush = true }
-        }
-        Divider()
-        if !branch.isRemote {
-            Button("Rename…") { naming = Naming(kind: .rename(branch.name)) }
-        }
-        Button("Copy Name") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(branch.name, forType: .string)
-        }
-        if !branch.isCurrent {
-            Divider()
-            if branch.isRemote {
-                Button("Delete on the Remote", role: .destructive) {
-                    git.perform(String(localized: "Deleting on the remote…")) { repository in
-                        let failed = await repository.deleteRemoteBranches([branch.name])
-                        if !failed.isEmpty { throw HostFailure(failed.map { "\($0.name): \($0.error)" }.joined(separator: "\n")) }
-                    }
-                }
-            } else {
-                Button("Delete", role: .destructive) {
-                    git.perform(String(localized: "Deleting…")) { repository in
-                        let failed = await repository.deleteBranches([branch.name], force: true)
-                        if !failed.isEmpty { throw HostFailure(failed.map { "\($0.name): \($0.error)" }.joined(separator: "\n")) }
-                    }
-                }
-            }
+/// A name the Git tab asks for: a new branch's, a branch's new one, or a branch made of a stash.
+struct GitNaming: Identifiable {
+    enum Kind { case newBranch(from: String?), rename(String), fromStash(GitStash) }
+    let kind: Kind
+    var id: String {
+        switch kind {
+        case .newBranch(let from): "new-\(from ?? "")"
+        case .rename(let name): "rename-\(name)"
+        case .fromStash(let stash): "stash-\(stash.hash)"
         }
     }
 }
@@ -959,7 +596,7 @@ private struct InteractiveRebaseSheet: View {
 
 /// A name for a new branch, or a branch's new name.
 private struct NameSheet: View {
-    let naming: GitPanel.Naming
+    let naming: GitNaming
     let finish: (String?) -> Void
     @State private var name = ""
 

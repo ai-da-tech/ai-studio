@@ -152,36 +152,84 @@ struct TaskSpendDetail: View {
     }
 }
 
-/// The project's spend this month on its panel: each agent's tokens.
+/// The project's spend this month on its panel, by task — the largest first, each opening its task — and by agent
+/// when more than one agent or model spent. Tokens read from the prompt cache, about a tenth of the price, are
+/// told apart: they are most of an agent's input.
 struct ProjectSpendCard: View {
     let workspace: TaskWorkspace
+    @State private var showsAll = false
+    static let fewTasks = 6
 
     var body: some View {
-        let spend = workspace.monthSpend()
+        let agents = workspace.monthSpend()
+        let tasks = workspace.monthSpendByTask()
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(alignment: .firstTextBaseline) {
                 Text("Spend this month").font(.headline)
                 Spacer()
-                if !spend.isEmpty {
-                    Text(verbatim: shortTokens(spend.reduce(0) { $0 + $1.tokens })).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                if !tasks.isEmpty {
+                    let total = tasks.reduce(0) { $0 + $1.tokens }
+                    let cached = tasks.reduce(0) { $0 + $1.cachedTokens }
+                    Text(verbatim: shortTokens(total)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        .help(Text("\(shortTokens(cached)) of them read from the cache"))
                 }
             }
-            if spend.isEmpty {
+            if tasks.isEmpty {
                 Text("Nothing yet. Agents’ tokens show up here as they work.")
                     .foregroundStyle(.secondary)
             }
-            ForEach(spend) { item in
-                HStack(spacing: 8) {
-                    AgentAvatar(agentID: item.agentID, size: 18)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: "@" + item.agentID).font(.callout.weight(.medium))
-                        Text(verbatim: item.model).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer()
-                    Text(verbatim: shortTokens(item.tokens)).font(.callout.monospacedDigit())
+            let shown = showsAll ? tasks : Array(tasks.prefix(Self.fewTasks))
+            ForEach(shown) { item in
+                taskRow(item)
+            }
+            if tasks.count > Self.fewTasks {
+                Button { withAnimation(.snappy) { showsAll.toggle() } } label: {
+                    showsAll ? Text("Fewer") : Text("All \(tasks.count)")
                 }
-                .padding(.vertical, 2)
+                .buttonStyle(.link)
+                .font(.caption)
+            }
+            if agents.count > 1 {
+                Text("By agent").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
+                ForEach(agents) { item in
+                    HStack(spacing: 8) {
+                        AgentAvatar(agentID: item.agentID, size: 16)
+                        Text(verbatim: "@" + item.agentID).font(.callout)
+                        Text(verbatim: item.model).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer()
+                        Text(verbatim: shortTokens(item.tokens)).font(.callout.monospacedDigit())
+                    }
+                }
             }
         }
+    }
+
+    private func taskRow(_ item: TaskSpend) -> some View {
+        let task = item.taskID.flatMap { workspace.task($0) }
+        return Button {
+            if let id = task?.id { NotificationCenter.default.post(name: ProjectView.showTaskNotification, object: id) }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Group {
+                        if let task { Text(verbatim: task.title) }
+                        else if item.taskID == nil { Text("Chats and work outside tasks") }
+                        else { Text("A deleted task") }
+                    }
+                    .font(.callout)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    Text("\(shortTokens(item.inputTokens - item.cachedTokens)) new · \(shortTokens(item.cachedTokens)) cached · \(shortTokens(item.outputTokens)) out")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                Text(verbatim: shortTokens(item.tokens)).font(.callout.monospacedDigit())
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(task == nil)
+        .help(task == nil ? Text("") : Text("Open the task"))
     }
 }

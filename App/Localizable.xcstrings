@@ -42175,6 +42175,66 @@
           }
         }
       }
+    },
+    "Chats and work outside tasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чаты и работа вне задач"
+          }
+        }
+      }
+    },
+    "A deleted task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалённая задача"
+          }
+        }
+      }
+    },
+    "%@ new · %@ cached · %@ out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ новых · %@ из кэша · %@ ответ"
+          }
+        }
+      }
+    },
+    "%@ of them read from the cache": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ из них прочитано из кэша"
+          }
+        }
+      }
+    },
+    "By agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По агентам"
+          }
+        }
+      }
+    },
+    "Open the task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть задачу"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

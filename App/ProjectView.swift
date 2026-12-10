@@ -110,14 +110,18 @@ struct ProjectView: View {
         case diff
         /// Git's history: the log, branches, tags and stashes.
         case history
+
+        var isFile: Bool { if case .file = self { true } else { false } }
     }
     /// Whether the History tab is open.
     @State private var showsHistory = false
+    /// The tab open before Git was shown, which leaving Git brings back.
+    @State private var tabBeforeGit: Tab?
 
     var body: some View {
         VStack(spacing: 0) {
             if showsTabBar {
-                TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, diff: workspace.changes.shown, history: showsHistory, active: $activeTab, close: close) {
+                TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, diff: workspace.changes.shown, active: $activeTab, close: close) {
                     workspace.changes.closeDiff()
                     if activeTab == .diff { activeTab = .tasks }
                 } closeHistory: {
@@ -225,7 +229,10 @@ struct ProjectView: View {
             UserDefaults.standard.set(mode.rawValue, forKey: Mode.key(project.id))
             // The Editor has no tasks tab: show an open file if there is one.
             if mode == .editor, activeTab == .tasks, let first = files.urls.first { activeTab = .file(first) }
-            if mode == .agents, case .file = activeTab {} else if mode == .agents { activeTab = .tasks }
+            // Tasks | Code keeps the Code side's tab for coming back; the other layouts show the tasks' tab.
+            if mode == .agents, layout != .modes, activeTab != .tasks, !(activeTab.isFile) { activeTab = .tasks }
+            // The hidden editor keeps no keyboard: typing on the Tasks side mustn't reach the file.
+            if mode == .agents, layout == .modes { NSApp.keyWindow?.makeFirstResponder(nil) }
             if layout == .modes {
                 if mode != .agents, let id = taskID {
                     codeTask = id
@@ -347,8 +354,17 @@ struct ProjectView: View {
             workspace.runs.repository = path
             workspace.debugger.repository = path
         }
+        // Git isn't a file: it is shown while Git is chosen in the side panel, and choosing Files or Project brings
+        // back the tab that was open before.
         .onChange(of: panel) { _, panel in
             if panel == .changes, hasGit, !showsHistory { showHistory() }
+            if panel != .changes, showsHistory { closeHistory() }
+        }
+        // A file's or the tasks' tab picked while Git is shown leaves Git for the files.
+        .onChange(of: activeTab) { _, tab in
+            guard showsHistory, tab != .history, tab != .diff else { return }
+            showsHistory = false
+            if panel == .changes { panel = .files }
         }
         .onChange(of: workspace.changes.shown?.file.path) { _, path in
             if path != nil { activeTab = .diff }
@@ -455,7 +471,7 @@ struct ProjectView: View {
         }
     }
 
-    /// ⌘9: Git's history in a tab beside the code, with Git in the side panel; again, back to the tab before.
+    /// ⌘9: Git — its log in the code's place, the branches and changes in the side panel; again, back to the tab before.
     private func toggleGit() {
         if activeTab == .history, mode == .editor || layout != .modes {
             closeHistory()
@@ -468,6 +484,7 @@ struct ProjectView: View {
     private func showHistory() {
         if layout == .modes || mode.isResource { mode = layout == .modes ? .editor : modeBeforeGit }
         if mode.isResource { mode = Self.home }
+        if !showsHistory, activeTab != .history, activeTab != .diff { tabBeforeGit = activeTab }
         showsHistory = true
         activeTab = .history
         panel = .changes
@@ -476,7 +493,15 @@ struct ProjectView: View {
 
     private func closeHistory() {
         showsHistory = false
-        if activeTab == .history { activeTab = files.urls.first.map { .file($0) } ?? .tasks }
+        guard activeTab == .history || activeTab == .diff else { return }
+        if case .file(let url)? = tabBeforeGit, files.urls.contains(url) {
+            activeTab = .file(url)
+        } else if tabBeforeGit == .tasks, showsTasksTab {
+            activeTab = .tasks
+        } else {
+            activeTab = files.urls.first.map { .file($0) } ?? .tasks
+        }
+        if panel == .changes { panel = .files }
     }
 
     private func forceClose(_ url: URL) {
@@ -534,7 +559,9 @@ struct ProjectView: View {
             }
             .opacity(shownTab == .tasks ? 1 : 0)
             .allowsHitTesting(shownTab == .tasks)
-            if case .file(let url) = shownTab {
+            // The open tab's page stays while the Tasks side is shown, hidden: coming back finds the file where it
+            // was — scrolled, folded, selected — and the log or the diff as they were.
+            if case .file(let url) = activeTab {
                 FileViewer(
                     url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url),
                     editorTarget: EditorTarget(path: url.path(percentEncoded: false), line: workspace.debugger.marks(for: url.path(percentEncoded: false)).executionLine, environment: project.environment),
@@ -544,11 +571,17 @@ struct ProjectView: View {
                         activeTab = .file(file)
                     }
                 )
+                .opacity(shownTab == activeTab ? 1 : 0)
+                .allowsHitTesting(shownTab == activeTab)
+                .disabled(shownTab != activeTab)
             }
-            if shownTab == .history {
-                GitPanel(git: workspace.git, changes: changeCounts, askAgents: newTaskFromGit)
+            if activeTab == .history {
+                GitPanel(git: workspace.git, askAgents: newTaskFromGit)
+                    .opacity(shownTab == activeTab ? 1 : 0)
+                    .allowsHitTesting(shownTab == activeTab)
+                    .disabled(shownTab != activeTab)
             }
-            if shownTab == .diff, let shown = workspace.changes.shown {
+            if activeTab == .diff, let shown = workspace.changes.shown {
                 DiffView(shown: shown, editorTarget: shown.file.kind == .deleted ? nil : EditorTarget(
                     path: (shown.root as NSString).appendingPathComponent(shown.file.path),
                     line: shown.diff?.lines.first { $0.kind == .added }?.newNumber, environment: project.environment
@@ -557,6 +590,9 @@ struct ProjectView: View {
                     files.open(url)
                     activeTab = .file(url)
                 }, changes: workspace.changes, sendBack: sendBack(for: shown))
+                .opacity(shownTab == activeTab ? 1 : 0)
+                .allowsHitTesting(shownTab == activeTab)
+                .disabled(shownTab != activeTab)
             }
         }
     }
@@ -756,7 +792,7 @@ struct ProjectView: View {
 
     /// The tab bar shows in every layout but the Tasks side of Tasks | Code.
     private var showsTabBar: Bool {
-        !mode.isResource && (layout != .modes || mode == .editor) && (showsTasksTab || !files.urls.isEmpty || workspace.changes.shown != nil || showsHistory)
+        !mode.isResource && (layout != .modes || mode == .editor) && (showsTasksTab || !files.urls.isEmpty || workspace.changes.shown != nil)
     }
 
     /// The first tab: the task or the board in One Bar, the board in IDE; Tasks | Code keeps tasks to its Tasks side.
@@ -1175,7 +1211,7 @@ struct ProjectView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             case .changes:
-                GitSideView(git: workspace.git, changes: workspace.changes, showHistory: showHistory)
+                GitSideView(git: workspace.git, changes: workspace.changes, changeCounts: changeCounts, showHistory: showHistory)
                     .onAppear { workspace.changes.refresh() }
             case .project:
                 ScrollView {
@@ -1211,8 +1247,6 @@ private struct TabBar: View {
     /// The tasks tab is the Agents mode's; the Editor mode shows files only.
     var showsTasks = true
     let diff: ProjectChanges.Shown?
-    /// Whether Git's history is open as a tab.
-    var history = false
     @Binding var active: ProjectView.Tab
     let close: ([URL]) -> Void
     let closeDiff: () -> Void
@@ -1227,9 +1261,6 @@ private struct TabBar: View {
                 ForEach(files.urls, id: \.self) { url in
                     tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: "", file: url.lastPathComponent, closable: url)
                 }
-                if history {
-                    historyTab
-                }
                 if let diff {
                     diffTab(diff)
                 }
@@ -1243,38 +1274,6 @@ private struct TabBar: View {
                     .hidden()
             }
         }
-    }
-
-    /// Git's history, closable as a file's tab.
-    private var historyTab: some View {
-        let isActive = active == .history
-        return HStack(spacing: 6) {
-            Image(systemName: "arrow.triangle.branch")
-                .font(.caption)
-                .foregroundStyle(isActive ? StudioColor.accent : .secondary)
-            Text("Git")
-                .font(.callout)
-                .foregroundStyle(isActive ? .primary : .secondary)
-            Button(action: closeHistory) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 12, height: 12)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Close Git")
-        }
-        .padding(.horizontal, 12)
-        .frame(maxHeight: .infinity)
-        .overlay(alignment: .bottom) {
-            if isActive { Rectangle().fill(StudioColor.accent).frame(height: 2) }
-        }
-        .overlay(alignment: .trailing) {
-            Rectangle().fill(StudioColor.hairline).frame(width: 1)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { active = .history }
-        .help("Git: the log, branches, tags and stashes (⌘9)")
     }
 
     /// The diff's tab, in italics as a preview.

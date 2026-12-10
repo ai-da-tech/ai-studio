@@ -34,6 +34,12 @@ final class ProjectGit {
     /// The Commit and Push windows, shown over the project page so the Changes panel and the Git page both open them.
     var showsCommit = false
     var showsPush = false
+    /// What the Git tab shows and asks, set from the branches in the side panel too: the stashes instead of the
+    /// log, a name to ask for, a base to rebase onto interactively, the Stash Changes window.
+    var showsStashes = false
+    var naming: GitNaming?
+    var interactiveBase: String?
+    var showsStashSheet = false
 
     /// The most commits the Log reads.
     static let logLimit = 5000

@@ -48,6 +48,17 @@ public struct AgentSpend: Hashable, Sendable, Identifiable {
     public var tokens: Int { inputTokens + outputTokens }
 }
 
+/// A task's tokens summed up — or, with no task, those of chats and agents working outside tasks.
+public struct TaskSpend: Hashable, Sendable, Identifiable {
+    public let taskID: UUID?
+    public let inputTokens: Int
+    public let outputTokens: Int
+    /// The part of `inputTokens` read from the prompt cache.
+    public let cachedTokens: Int
+    public var id: String { taskID?.uuidString ?? "-" }
+    public var tokens: Int { inputTokens + outputTokens }
+}
+
 /// Spend: every model turn's tokens, summed by agent for a task, a chat or a project.
 public struct UsageStore: Sendable {
     let writer: any DatabaseWriter
@@ -72,6 +83,18 @@ public struct UsageStore: Sendable {
     /// A project's spend since a date, as for this month.
     public func spend(ofProject id: UUID, since date: Date) throws -> [AgentSpend] {
         try totals(Column("projectID") == id && Column("at") >= date)
+    }
+
+    /// A project's spend since a date by task, the largest first; what was spent outside tasks comes as one.
+    public func spendByTask(ofProject id: UUID, since date: Date) throws -> [TaskSpend] {
+        try writer.read { db in
+            let rows = try Row.fetchAll(db, UsageRecord.filter(Column("projectID") == id && Column("at") >= date)
+                .select(Column("taskID"), sum(Column("inputTokens")).forKey("input"), sum(Column("outputTokens")).forKey("output"),
+                        sum(Column("cachedTokens")).forKey("cached"))
+                .group(Column("taskID")))
+            return rows.map { TaskSpend(taskID: $0["taskID"], inputTokens: $0["input"] ?? 0, outputTokens: $0["output"] ?? 0, cachedTokens: $0["cached"] ?? 0) }
+                .sorted { $0.tokens > $1.tokens }
+        }
     }
 
     private func totals(_ filter: SQLExpression) throws -> [AgentSpend] {
