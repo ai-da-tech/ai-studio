@@ -49,6 +49,22 @@ public struct AgentPermissionRequest: Sendable, Equatable {
     public let kind: String?
     public let detail: String
     public let options: [Option]
+    /// The agent's own name for the tool, where it gives one: Claude Code's `_meta.claudeCode.toolName`.
+    public var toolName: String?
+
+    public init(title: String, kind: String?, detail: String, options: [Option], toolName: String? = nil) {
+        self.title = title
+        self.kind = kind
+        self.detail = detail
+        self.options = options
+        self.toolName = toolName
+    }
+
+    /// A call to one of AI Studio's own tools through `AIStudio mcp tools`: the bridge puts it through the
+    /// conversation's mode and permission gate itself, so the agent's asking first isn't asked of the user twice.
+    public var callsAIStudio: Bool {
+        toolName?.hasPrefix("mcp__\(StudioToolsServer.name)__") ?? false
+    }
 }
 
 /// An external coding agent — Claude, Codex, Gemini CLI, OpenCode… — over the Agent Client Protocol (v1), on
@@ -401,7 +417,8 @@ public actor ExternalAgentSession {
             options: (params["options"]?.arrayValue ?? []).compactMap { option in
                 guard let id = option["optionId"]?.stringValue else { return nil }
                 return .init(id: id, name: option["name"]?.stringValue ?? id, kind: option["kind"]?.stringValue ?? "allow_once")
-            }
+            },
+            toolName: call["_meta"]?["claudeCode"]?["toolName"]?.stringValue
         )
         guard let chosen = await permission(request) else {
             // Refusing: the agent's own reject option if it gave one, otherwise the request is cancelled.

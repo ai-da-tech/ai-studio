@@ -25,6 +25,13 @@ import Testing
         return url.path(percentEncoded: false)
     }
 
+    @Test func aCallToAIStudiosOwnToolIsKnownBeforeItIsAsked() {
+        let options: [AgentPermissionRequest.Option] = [.init(id: "yes", name: "Allow", kind: "allow_once")]
+        #expect(AgentPermissionRequest(title: "ai-studio: hand_off", kind: "other", detail: "", options: options, toolName: "mcp__ai-studio__hand_off").callsAIStudio)
+        #expect(!AgentPermissionRequest(title: "figma: use_figma", kind: "other", detail: "", options: options, toolName: "mcp__figma__use_figma").callsAIStudio)
+        #expect(!AgentPermissionRequest(title: "ai-studio: hand_off", kind: "other", detail: "", options: options).callsAIStudio)
+    }
+
     @Test func aTurnUsesFilesPermissionAndATerminal() async throws {
         let folder = try folder()
         defer { try? FileManager.default.removeItem(atPath: folder) }

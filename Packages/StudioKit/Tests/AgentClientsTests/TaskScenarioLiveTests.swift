@@ -40,6 +40,7 @@ func aTaskGoesFromDevThroughReviewToDevopsAndRollsOut() async throws {
     var agentID = "dev"
     var note = "Take the task."
     var path: [String] = []
+    let asked = Mutex(0)
     for _ in 0..<6 {
         let profile = try #require(profiles[agentID])
         let handle = agentID
@@ -61,6 +62,7 @@ func aTaskGoesFromDevThroughReviewToDevopsAndRollsOut() async throws {
         let launch = host.launch("env DOCKER_HOST=\(Shell.quote(docker)) " + Shell.quote(adapter), in: folder)
         let session = try ExternalAgentSession(name: "Claude", launch: launch, host: host, folder: folder) { request in
             let allowed = ScenarioProject.allows(request, readsOnly: readsOnly)
+            asked.withLock { $0 += 1 }
             print("[\(handle)] asks: \(request.kind ?? "-") \(request.title) → \(allowed ? "allowed" : "refused")")
             return request.options.first { $0.kind == (allowed ? "allow_once" : "reject_once") }?.id
         }
@@ -70,6 +72,10 @@ func aTaskGoesFromDevThroughReviewToDevopsAndRollsOut() async throws {
         if let model = options.first(where: { $0.category == "model" }), let sonnet = model.choices.first(where: { $0.value.lowercased().contains("sonnet") }) {
             try await session.setOption(model.id, to: sonnet.value)
         }
+        // The role's own mode, as the app sets it before the first question: @dev accepts edits, the others ask.
+        let modes = try #require(options.first { $0.category == "mode" || $0.id == AgentConfigOption.modesID })
+        let wanted = try #require(AgentMode.suggested(for: agentID).agentNames.first { name in modes.choices.contains { $0.value == name } })
+        try await session.setOption(modes.id, to: wanted)
         // As `AgentSession.engineRole`, the task's briefing and the note it was handed with.
         var role = "You work as @\(agentID) in AI Studio. Your instructions:\n" + profile.systemPrompt
         if readsOnly { role += "\nYou may only read: don't change files or run commands that change anything." }
@@ -96,6 +102,7 @@ func aTaskGoesFromDevThroughReviewToDevopsAndRollsOut() async throws {
         agentID = next.agent
         note = next.note
     }
+    #expect(asked.withLock { $0 } > 0, "the roles asked before acting")
     print("path:", path.map { "@" + $0 }.joined(separator: " → "))
     #expect(path.first == "dev")
     #expect(path.contains("review"))
@@ -109,8 +116,10 @@ func aTaskGoesFromDevThroughReviewToDevopsAndRollsOut() async throws {
 enum ScenarioProject {
     /// Commands reach only the test cluster's container; @review changes nothing.
     static func allows(_ request: AgentPermissionRequest, readsOnly: Bool) -> Bool {
+        // AI Studio's own tools are judged on the bridge, as the app does.
+        if request.callsAIStudio { return true }
         let text = (request.title + "\n" + request.detail).lowercased()
-        if ["lime", "prod", ".kube", "--kubeconfig", "--context", "colima"].contains(where: text.contains) { return false }
+        if ["lime", "production", "prod-", "-prod", ".kube", "--kubeconfig", "--context", "colima"].contains(where: text.contains) { return false }
         if text.contains("kubectl"), !text.contains("ai-studio-k3s") { return false }
         if readsOnly, ["edit", "delete", "move"].contains(request.kind ?? "") { return false }
         return true

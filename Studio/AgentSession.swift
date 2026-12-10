@@ -638,7 +638,7 @@ final class AgentSession {
                 Task { @MainActor [weak self] in self?.agentOptions = options }
             }
             agentOptions = await session.configOptions
-            applyModeToExternal()
+            await applyMode(to: session)
             return
         }
         for option in await session.configOptions {
@@ -650,7 +650,7 @@ final class AgentSession {
             Task { @MainActor [weak self] in self?.agentOptions = options }
         }
         agentOptions = await session.configOptions
-        applyModeToExternal(session)
+        await applyMode(to: session)
     }
 
     /// The agent's choice for a model id: the same value, else the one whose value or name has its family and
@@ -980,6 +980,8 @@ final class AgentSession {
         let allowOnce = request.options.first { $0.kind == "allow_once" } ?? request.options.first { $0.kind.hasPrefix("allow") }
         let allowAlways = request.options.first { $0.kind == "allow_always" }
         if request.kind == "switch_mode" { return await approvePlan(request, handle: handle) }
+        // AI Studio's own tools are judged where they run, on the bridge.
+        if request.callsAIStudio, let allowOnce { return allowOnce.id }
         // A command is judged as the shell's is.
         let judged = request.kind == "execute" ? ToolCall(id: call.id, name: "shell", arguments: .object(["command": .string(command)])) : call
         switch mode.verdict(for: judged, spec: request.kind == "execute" ? ToolSpec(name: "shell", description: request.title, risk: .external, alwaysAsks: true) : spec) {
@@ -1174,10 +1176,20 @@ final class AgentSession {
         }
     }
 
+    /// A new session's mode, set before its first question: Claude Code's adapter starts in its own Auto, where it
+    /// decides itself what to run.
+    private func applyMode(to session: ExternalAgentSession) async {
+        guard let index = agentOptions.firstIndex(where: { $0.category == "mode" || $0.id == AgentConfigOption.modesID }),
+              let wanted = mode.agentNames.first(where: { name in agentOptions[index].choices.contains { $0.value == name } }),
+              wanted != agentOptions[index].currentValue else { return }
+        agentOptions[index].currentValue = wanted
+        try? await session.setOption(agentOptions[index].id, to: wanted)
+    }
+
     /// Sets the external agent's own mode to the nearest of this one's, where it offers modes.
     /// Not remembered as the agent's option: the mode is the conversation's.
-    private func applyModeToExternal(_ starting: ExternalAgentSession? = nil) {
-        guard let session = starting ?? external as? ExternalAgentSession,
+    private func applyModeToExternal() {
+        guard let session = external as? ExternalAgentSession,
               let index = agentOptions.firstIndex(where: { $0.category == "mode" || $0.id == AgentConfigOption.modesID }),
               let wanted = mode.agentNames.first(where: { name in agentOptions[index].choices.contains { $0.value == name } }),
               wanted != agentOptions[index].currentValue else { return }
