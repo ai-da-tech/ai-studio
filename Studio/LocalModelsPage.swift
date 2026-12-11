@@ -47,7 +47,7 @@ struct LocalModelsSettings: View {
     private var quantizationValue: String? { quantization.isEmpty ? nil : quantization }
 
     var body: some View {
-        SectionPage(title: "Models", subtitle: "Open models that run on this Mac, privately") {
+        SectionPage(title: "Local Models", subtitle: "Open models that run on this Mac, privately") {
             Form {
                 switch tab {
                 case .here:
@@ -266,17 +266,21 @@ struct LocalModelsSettings: View {
                     }
                 }
             }
-            if shown.count > resultLimit || nextPage != nil {
-                // More as the end comes into view, with no button to press.
+            if resultLimit < Self.mostShown, shown.count > resultLimit || nextPage != nil {
+                // More as the end comes into view, or on a press when it is in view already. It isn't made anew
+                // with each page: made anew, it appeared again at once and loaded page after page into a form that
+                // grew until the app stopped answering.
                 HStack {
-                    ProgressView().controlSize(.small)
+                    if loadingMore { ProgressView().controlSize(.small) }
+                    Button("Show More") { Task { await showMore() } }
+                        .buttonStyle(.borderless)
+                        .disabled(loadingMore)
                     Spacer()
                     Text("\(min(resultLimit, shown.count)) of \(shown.count)\(nextPage != nil ? "+" : "")")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
                 .onAppear { if !loadingMore { Task { await showMore() } } }
-                .id(resultLimit)
             } else if !shown.isEmpty, !searching {
                 Text("\(shown.count) models").font(.caption).foregroundStyle(.secondary)
             } else if shown.isEmpty, !searching, searchProblem == nil {
@@ -288,6 +292,9 @@ struct LocalModelsSettings: View {
             Text("Models that generate text, with weights in safetensors; models already quantized elsewhere (MLX, GGUF, AWQ, FP8…) are left out. The engine quantizes them as it loads them, so a 16-bit model of 8B parameters needs about 6 GB at 4 bits.")
         }
     }
+
+    /// At most this many results on the page: a form isn't a lazy list, and every row is laid out.
+    static let mostShown = 300
 
     /// The results, without those too large for this Mac when asked.
     private var shown: [HubModel] {
@@ -459,6 +466,7 @@ struct LocalModelsSettings: View {
 
     /// More of the results: those read already, then Hugging Face's next page.
     private func showMore() async {
+        guard !loadingMore, resultLimit < Self.mostShown else { return }
         if shown.count > resultLimit {
             resultLimit += 20
             return

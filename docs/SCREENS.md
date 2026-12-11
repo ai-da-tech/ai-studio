@@ -40,7 +40,7 @@ Setup
   Servers        — этот Mac и SSH-хосты: файлы и процессы
   Containers
   Sandboxes
-  Models         — модели на этом Mac
+  Local Models   — модели на этом Mac
 внизу: сколько агентов работает
 ```
 

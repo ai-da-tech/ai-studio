@@ -29,7 +29,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .automations: "Automations"
         case .agents: "Agents"
         case .tools: "Tools"
-        case .models: "Models"
+        case .models: "Local Models"
         case .servers: "Servers"
         case .containers: "Containers"
         case .sandboxes: "Sandboxes"
@@ -294,7 +294,7 @@ struct MainWindow: View {
             ServersPage(projects: projects)
         case .section(.models):
             LocalModelsSettings()
-                .navigationTitle("Models")
+                .navigationTitle("Local Models")
         case .section(.containers):
             ContainersPage()
         case .section(.sandboxes):
