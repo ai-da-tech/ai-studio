@@ -1,6 +1,7 @@
 import AgentKit
 import Foundation
 import MCP
+import Store
 
 /// An MCP server's tool as an agent tool: named after its server, with a risk from the tool's annotations.
 public struct MCPTool: AgentKit.Tool {
@@ -19,8 +20,25 @@ public struct MCPTool: AgentKit.Tool {
             name: name,
             description: "[\(server)] " + (about.isEmpty ? tool.name : about),
             inputSchema: (try? MCPValues.json(from: tool.inputSchema)) ?? .object(["type": .string("object")]),
-            risk: Self.risk(of: tool.annotations)
+            risk: Self.readsOnly(tool.name, on: connection.config) ? .read : Self.risk(of: tool.annotations)
         )
+    }
+
+    /// Apple's Xcode bridge (`xcrun mcpbridge`, Xcode 26.3+) marks none of its tools; these only read — the project's
+    /// files, schemes and targets, build settings and log, tests listed, compiler issues, documentation, crash and
+    /// performance reports — so they don't ask. Building, running, testing and editing do.
+    static let xcodeReadOnly: Set<String> = [
+        "DocumentationSearch", "GetBuildLog", "GetConsoleOutput", "GetCrashIssueLogs", "GetFieldPerformanceIssueLogs",
+        "GetFileCompilerFlags", "GetTargetBuildSettings", "GetTestList", "GetTopCrashIssues", "GetTopFieldPerformanceIssues",
+        "StringCatalogContext", "StringCatalogRead", "XcodeGlob", "XcodeGrep", "XcodeLS", "XcodeListRunDestinations",
+        "XcodeListSchemes", "XcodeListTargets", "XcodeListTemplates", "XcodeListTestPlans", "XcodeListWorkspaces",
+        "XcodeRead", "XcodeRefreshCodeIssuesInFile",
+    ]
+
+    static func readsOnly(_ tool: String, on server: MCPServerConfig) -> Bool {
+        guard case .stdio(let command, let args, _) = server.transport else { return false }
+        let bridge = command.hasSuffix("mcpbridge") || (command.hasSuffix("xcrun") && args.first == "mcpbridge")
+        return bridge && xcodeReadOnly.contains(tool)
     }
 
     public func call(_ arguments: JSONValue) async throws -> ToolResult {

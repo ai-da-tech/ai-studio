@@ -109,3 +109,33 @@ func aRealServerConnectsAndListsTools() async throws {
     #expect(MCPConnection.expand("~/bin/tool") == NSHomeDirectory() + "/bin/tool")
     #expect(MCPConnection.expand("--flag=~") == "--flag=~")
 }
+
+@Test func xcodesBridgeReadsWithoutAsking() {
+    let bridge = MCPServerConfig(name: "xcode", transport: .stdio(command: "/usr/bin/xcrun", args: ["mcpbridge"], env: [:]))
+    let other = MCPServerConfig(name: "x", transport: .stdio(command: "other-mcp", args: [], env: [:]))
+    #expect(MCPTool.readsOnly("XcodeRead", on: bridge) && MCPTool.readsOnly("XcodeGrep", on: bridge))
+    #expect(!MCPTool.readsOnly("BuildProject", on: bridge) && !MCPTool.readsOnly("XcodeWrite", on: bridge))
+    #expect(!MCPTool.readsOnly("XcodeRead", on: other))
+}
+
+/// Against the open Xcode, through Apple's bridge: `STUDIO_XCODE_LIVE=<.xcodeproj or .xcworkspace>` with Xcode open.
+/// Lists the tools, checks that reading ones don't ask, opens the project there — which, the first time, has Xcode ask
+/// the user to let the agent in — and lists the open workspaces. Nothing that builds or changes.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_XCODE_LIVE"] != nil))
+func xcodesOwnServerAnswers() async throws {
+    let hub = MCPHub(servers: [MCPServerConfig(name: "xcode", transport: .stdio(command: "/usr/bin/xcrun", args: ["mcpbridge"], env: [:]))], workingDirectory: nil)
+    let tools = await hub.connect { _, _ in }
+    defer { Task { await hub.stop() } }
+    #expect(tools.count > 20)
+    #expect(tools.first { $0.spec.name == "xcode_XcodeRead" }?.spec.risk == .read)
+    #expect(tools.first { $0.spec.name == "xcode_BuildProject" }?.spec.risk != .read)
+    let project = ProcessInfo.processInfo.environment["STUDIO_XCODE_LIVE"] ?? ""
+    let open = try #require(tools.first { $0.spec.name == "xcode_XcodeOpenWorkspace" })
+    let opened = try await open.call(.object(["path": .string(project)]))
+    print("opened:", opened.content.prefix(400))
+    let list = try #require(tools.first { $0.spec.name == "xcode_XcodeListWorkspaces" })
+    let result = try await list.call(.object([:]))
+    print("workspaces:", result.content.prefix(400))
+    #expect(!result.isError && result.content.contains(URL(filePath: project).deletingPathExtension().lastPathComponent))
+    await hub.stop()
+}
