@@ -44175,6 +44175,186 @@
           }
         }
       }
+    },
+    "Sampling": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выборка"
+          }
+        }
+      }
+    },
+    "Temperature": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Температура"
+          }
+        }
+      }
+    },
+    "Top P": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top P"
+          }
+        }
+      }
+    },
+    "Top K": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top K"
+          }
+        }
+      }
+    },
+    "Min P": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Min P"
+          }
+        }
+      }
+    },
+    "Repetition Penalty": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Штраф за повтор"
+          }
+        }
+      }
+    },
+    "Presence Penalty": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Штраф за присутствие"
+          }
+        }
+      }
+    },
+    "Thinking": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мышление"
+          }
+        }
+      }
+    },
+    "As the model has it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как у модели"
+          }
+        }
+      }
+    },
+    "As Its Card Recommends": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как советует карточка модели"
+          }
+        }
+      }
+    },
+    "Engine's Defaults": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как в движке"
+          }
+        }
+      }
+    },
+    "The engine's defaults": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как в движке"
+          }
+        }
+      }
+    },
+    "Higher is more varied, lower more predictable; a thinking model may loop when it's low": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выше — разнообразнее, ниже — предсказуемее; думающая модель при низкой может зацикливаться"
+          }
+        }
+      }
+    },
+    "Only the likeliest words that together make this share": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только самые вероятные слова, вместе дающие эту долю"
+          }
+        }
+      }
+    },
+    "Only this many of the likeliest words": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только столько самых вероятных слов"
+          }
+        }
+      }
+    },
+    "Leaves out words less likely than this share of the likeliest; 0 keeps them all": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отбрасывает слова, вероятность которых меньше этой доли от самого вероятного; 0 — оставить все"
+          }
+        }
+      }
+    },
+    "Above 1, repeating what was just written is less likely": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Больше 1 — повторять только что написанное менее вероятно"
+          }
+        }
+      }
+    },
+    "Above 0, words already used are less likely": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Больше 0 — уже использованные слова менее вероятны"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

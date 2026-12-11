@@ -193,3 +193,24 @@ struct LiveLocalModelTests {
         #expect(answer.localizedCaseInsensitiveContains("paris"))
     }
 }
+
+@Suite struct SamplingTests {
+    @Test func eachEngineGetsItsOwnNames() {
+        let sampling = Sampling(temperature: 1, topP: 0.95, topK: 20, minP: 0, repetitionPenalty: 1.05, presencePenalty: 0.5, thinking: false)
+        let llama = sampling.body(for: .llamacpp)
+        #expect(llama["repeat_penalty"] == .number(1.05) && llama["repetition_penalty"] == nil)
+        #expect(sampling.body(for: .mistralrs)["repetition_penalty"] == .number(1.05))
+        #expect(llama["min_p"] == .number(0) && llama["top_k"] == .number(20))
+        #expect(llama["chat_template_kwargs"] == .object(["enable_thinking": .bool(false)]))
+        #expect(Sampling().body(for: .llamacpp).isEmpty)
+    }
+
+    @Test func keptForEachModelWithTheCardsUntilSet() throws {
+        let defaults = try #require(UserDefaults(suiteName: "sampling-\(UUID().uuidString)"))
+        #expect(Sampling.stored(.llamacpp, model: "openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M", in: defaults).minP == 0)
+        #expect(Sampling.stored(.llamacpp, model: "someone/Other-GGUF", in: defaults).isEmpty)
+        Sampling.store(Sampling(temperature: 0.3), .llamacpp, model: "someone/Other-GGUF", in: defaults)
+        #expect(Sampling.stored(.llamacpp, model: "someone/Other-GGUF", in: defaults).temperature == 0.3)
+        #expect(Sampling.stored(.mistralrs, model: "someone/Other-GGUF", in: defaults).isEmpty)
+    }
+}

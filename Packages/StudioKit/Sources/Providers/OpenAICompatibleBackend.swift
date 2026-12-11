@@ -38,11 +38,14 @@ public struct OpenAICompatibleBackend: ModelBackend {
     public let server: Server
     /// Local servers need none.
     public let apiKey: String?
+    /// Fields added to every request: a local model's sampling, say.
+    public let extra: [String: JSONValue]
     let session: URLSession
 
-    public init(server: Server, apiKey: String? = nil, session: URLSession = .shared) {
+    public init(server: Server, apiKey: String? = nil, extra: [String: JSONValue] = [:], session: URLSession = .shared) {
         self.server = server
         self.apiKey = apiKey
+        self.extra = extra
         self.session = session
     }
 
@@ -74,7 +77,12 @@ public struct OpenAICompatibleBackend: ModelBackend {
         if let apiKey, !apiKey.isEmpty {
             urlRequest.setValue("Bearer \(apiKey)", forHTTPHeaderField: "authorization")
         }
-        urlRequest.httpBody = Self.body(for: request, outputLimitField: server.outputLimitField, reportsUsage: server.reportsUsage).json()
+        var body = Self.body(for: request, outputLimitField: server.outputLimitField, reportsUsage: server.reportsUsage)
+        if !extra.isEmpty, case .object(var fields) = body {
+            fields.merge(extra) { _, added in added }
+            body = .object(fields)
+        }
+        urlRequest.httpBody = body.json()
         return urlRequest
     }
 

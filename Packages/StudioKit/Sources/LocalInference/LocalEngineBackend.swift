@@ -24,7 +24,9 @@ public struct LocalEngineBackend: ModelBackend {
             let task = Task {
                 do {
                     let endpoint = try await LocalEngine.engine(engine).endpoint(for: settings)
-                    let backend = OpenAICompatibleBackend(server: .init(baseURL: endpoint.baseURL))
+                    // The model's sampling, as set in Local Models or as its card recommends.
+                    let sampling = Sampling.stored(engine, model: request.model)
+                    let backend = OpenAICompatibleBackend(server: .init(baseURL: endpoint.baseURL), extra: sampling.body(for: engine))
                     // The server names its one model its own way.
                     // The effort too: gpt-oss and other thinking models read `reasoning_effort`.
                     let named = ModelRequest(model: endpoint.model, system: request.system, messages: request.messages,

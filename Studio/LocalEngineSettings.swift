@@ -90,6 +90,7 @@ struct LocalEngineSection: View {
                         Text(verbatim: "\(length / 1024)K").tag(length)
                     }
                 }
+                SamplingEditor(engine: kind, model: runModel)
                 statusRow
                 if let check {
                     checkRow(check)
@@ -243,5 +244,80 @@ struct LocalEngineSection: View {
             total += Int64((try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0)
         }
         return total
+    }
+}
+
+/// A model's sampling in its engine's section: each value as its card recommends, or empty for the engine's own.
+struct SamplingEditor: View {
+    let engine: EngineKind
+    let model: String
+    @State private var sampling = Sampling()
+    @State private var expanded = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                row("Temperature", value: $sampling.temperature, prompt: "0.8", help: "Higher is more varied, lower more predictable; a thinking model may loop when it's low")
+                row("Top P", value: $sampling.topP, prompt: "0.95", help: "Only the likeliest words that together make this share")
+                GridRow {
+                    Text("Top K").gridColumnAlignment(.trailing)
+                    TextField("Top K", value: $sampling.topK, format: .number, prompt: Text(verbatim: "40"))
+                        .labelsHidden().frame(width: 80).help("Only this many of the likeliest words")
+                }
+                row("Min P", value: $sampling.minP, prompt: "0.05", help: "Leaves out words less likely than this share of the likeliest; 0 keeps them all")
+                row("Repetition Penalty", value: $sampling.repetitionPenalty, prompt: "1.0", help: "Above 1, repeating what was just written is less likely")
+                row("Presence Penalty", value: $sampling.presencePenalty, prompt: "0", help: "Above 0, words already used are less likely")
+                GridRow {
+                    Text("Thinking").gridColumnAlignment(.trailing)
+                    Picker("Thinking", selection: $sampling.thinking) {
+                        Text("As the model has it").tag(Bool?.none)
+                        Text("On").tag(Bool?.some(true))
+                        Text("Off").tag(Bool?.some(false))
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
+            .padding(.top, 4)
+            HStack {
+                if let recommended = Sampling.recommended(for: model) {
+                    Button("As Its Card Recommends") { sampling = recommended }
+                        .disabled(sampling == recommended)
+                }
+                Button("Engine's Defaults") { sampling = Sampling() }
+                    .disabled(sampling.isEmpty)
+                Spacer()
+            }
+            .controlSize(.small)
+        } label: {
+            HStack {
+                Text("Sampling")
+                Spacer()
+                Text(verbatim: summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .task(id: model) { sampling = Sampling.stored(engine, model: model) }
+        .onChange(of: sampling) { _, new in Sampling.store(new, engine, model: model) }
+    }
+
+    /// "temperature 1 · top_p 0.95 · min_p 0", or the engine's defaults.
+    private var summary: String {
+        let parts: [String] = [
+            sampling.temperature.map { "temperature \($0.formatted())" }, sampling.topP.map { "top_p \($0.formatted())" },
+            sampling.topK.map { "top_k \($0)" }, sampling.minP.map { "min_p \($0.formatted())" },
+            sampling.repetitionPenalty.map { "repetition \($0.formatted())" }, sampling.presencePenalty.map { "presence \($0.formatted())" },
+            sampling.thinking.map { $0 ? "thinking" : "no thinking" },
+        ].compactMap(\.self)
+        return parts.isEmpty ? String(localized: "The engine's defaults") : parts.joined(separator: " · ")
+    }
+
+    private func row(_ title: LocalizedStringKey, value: Binding<Double?>, prompt: String, help: LocalizedStringKey) -> some View {
+        GridRow {
+            Text(title).gridColumnAlignment(.trailing)
+            TextField(title, value: value, format: .number, prompt: Text(verbatim: prompt))
+                .labelsHidden()
+                .frame(width: 80)
+                .help(help)
+        }
     }
 }
