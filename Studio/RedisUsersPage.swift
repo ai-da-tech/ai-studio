@@ -51,6 +51,8 @@ final class RedisUsersState {
             do {
                 try await session.aclSave(toFile: !(acl?.aclFile.isEmpty ?? true))
                 unsaved = false
+            } catch where error.localizedDescription.contains("without a config file") {
+                problem = String(localized: "This Redis runs without redis.conf or an ACL file, so there is nowhere to write its users: they live in memory until it restarts.")
             } catch {
                 problem = error.localizedDescription
             }
@@ -164,12 +166,13 @@ struct RedisUsersPage: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .layoutPriority(1)
             }
             Spacer()
             if state.isLoading { ProgressView().controlSize(.mini) }
             TextField("Filter", text: $state.filter, prompt: Text("Filter"))
                 .textFieldStyle(.roundedBorder)
-                .frame(width: 160)
+                .frame(minWidth: 80, maxWidth: 160)
             Button { Task { await state.load(session) } } label: { Image(systemName: "arrow.clockwise") }
                 .help("Read again")
                 .accessibilityLabel("Read again")
@@ -358,7 +361,8 @@ private struct RedisUserView: View {
                             Label("No password needed: anyone may sign in as it", systemImage: "exclamationmark.triangle")
                                 .foregroundStyle(StudioColor.waiting)
                         } else {
-                            Text(user.passwords == 0 ? "No password set: nobody can sign in as it" : "\(user.passwords) passwords, kept as hashes")
+                            Text(user.passwords == 0 ? "No password set: nobody can sign in as it"
+                                 : user.passwords == 1 ? "One password, kept as a hash" : "\(user.passwords) passwords, kept as hashes")
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()

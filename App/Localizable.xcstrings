@@ -44085,6 +44085,26 @@
           }
         }
       }
+    },
+    "This Redis runs without redis.conf or an ACL file, so there is nowhere to write its users: they live in memory until it restarts.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот Redis запущен без redis.conf и файла ACL, записать пользователей некуда: они живут в памяти до перезапуска."
+          }
+        }
+      }
+    },
+    "One password, kept as a hash": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Один пароль, хранится хешем"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
