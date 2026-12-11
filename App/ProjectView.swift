@@ -81,7 +81,9 @@ struct ProjectView: View {
         #if EDITOR_ONLY
         .modes
         #else
-        storedLayout
+        // One Bar went (the user, 2026-12-11): the tasks aren't a tab among the files but the project's own page,
+        // picked at its bottom beside Code, Git, Databases and Kubernetes — as Tasks | Code has them.
+        storedLayout.shown
         #endif
     }
     /// Where a project opens: its tasks in AI Studio, its code in AI Studio Code.

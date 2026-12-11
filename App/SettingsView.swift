@@ -549,15 +549,15 @@ private struct ProjectsSettings: View {
     var body: some View {
         Form {
             Section {
-                Picker("Layout", selection: $projectLayout) {
-                    ForEach(ProjectLayout.allCases) { Text($0.title).tag($0) }
+                Picker("Layout", selection: Binding(get: { projectLayout.shown }, set: { projectLayout = $0 })) {
+                    ForEach(ProjectLayout.offered) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
             } header: {
                 Text("Project page")
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(projectLayout.detail)
+                    Text(projectLayout.shown.detail)
                     Text("Also in the View menu and on the project’s bar.")
                 }
             }

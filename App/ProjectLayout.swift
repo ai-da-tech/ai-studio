@@ -11,6 +11,10 @@ enum ProjectLayout: String, CaseIterable, Identifiable {
     case ide
 
     static let key = "ProjectLayout"
+    /// The layouts offered: One Bar is shown as Tasks | Code, the tasks no longer a tab among the files.
+    static let offered: [ProjectLayout] = [.modes, .ide]
+    /// The layout a stored one stands for: One Bar is Tasks | Code now.
+    var shown: ProjectLayout { self == .unified ? .modes : self }
     var id: String { rawValue }
 
     var title: LocalizedStringKey {
@@ -36,8 +40,8 @@ struct ProjectLayoutCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .sidebar) {
-            Picker("Project Layout", selection: $layout) {
-                ForEach(ProjectLayout.allCases) { Text($0.title).tag($0) }
+            Picker("Project Layout", selection: Binding(get: { layout.shown }, set: { layout = $0 })) {
+                ForEach(ProjectLayout.offered) { Text($0.title).tag($0) }
             }
         }
     }
