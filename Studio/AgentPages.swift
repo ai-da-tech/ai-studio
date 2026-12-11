@@ -771,7 +771,13 @@ struct ModelField: View {
     private static let typeOwn = "\u{1}type"
 
     var body: some View {
-        if labeled {
+        if labeled, provider != .onDevice, !models.models(of: provider).isEmpty, !typing {
+            // The form's own row, as Effort's: a long "As in Settings: …" is shortened there, where beside a
+            // separate label it was moved under it.
+            picker(models.models(of: provider), labeled: true)
+                .help("The model it asks at this provider; As in Settings takes the provider's model from Settings → Providers")
+                .task(id: provider) { if provider.isReady { models.load([provider]) } }
+        } else if labeled {
             LabeledContent("Model") { control }
         } else {
             // On a card it sits under the provider, in the card's Model row.
@@ -792,17 +798,7 @@ struct ModelField: View {
                     .labelsHidden()
                     .frame(maxWidth: 240)
             } else {
-                // A model not on the list is typed: its menu's last item, not a button beside it.
-                Picker("Model", selection: Binding(get: { model }, set: { if $0 == Self.typeOwn { typing = true } else { model = $0 } })) {
-                    Text("As in Settings: \(settingsChoice)").tag("")
-                    Divider()
-                    ForEach(list) { choice in Text(verbatim: choice.name ?? choice.id).tag(choice.id) }
-                    if !model.isEmpty, !list.contains(where: { $0.id == model }) { Text(verbatim: model).tag(model) }
-                    Divider()
-                    Text("Other Model ID…").tag(Self.typeOwn)
-                }
-                .labelsHidden()
-                .fixedSize()
+                picker(list, labeled: false)
             }
             if typing, !list.isEmpty {
                 Button("Choose from the List", systemImage: "list.bullet") { typing = false }
@@ -812,6 +808,20 @@ struct ModelField: View {
         }
         .help("The model it asks at this provider; As in Settings takes the provider's model from Settings → Providers")
         .task(id: provider) { if provider.isReady { models.load([provider]) } }
+    }
+
+    /// A model not on the list is typed: its menu's last item, not a button beside it.
+    private func picker(_ list: [ModelChoice], labeled: Bool) -> some View {
+        Picker("Model", selection: Binding(get: { model }, set: { if $0 == Self.typeOwn { typing = true } else { model = $0 } })) {
+            Text("As in Settings: \(settingsChoice)").tag("")
+            Divider()
+            ForEach(list) { choice in Text(verbatim: choice.name ?? choice.id).tag(choice.id) }
+            if !model.isEmpty, !list.contains(where: { $0.id == model }) { Text(verbatim: model).tag(model) }
+            Divider()
+            Text("Other Model ID…").tag(Self.typeOwn)
+        }
+        .labelsHidden(!labeled)
+        .fixedSize(horizontal: !labeled, vertical: false)
     }
 }
 
