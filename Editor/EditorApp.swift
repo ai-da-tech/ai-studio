@@ -9,8 +9,9 @@ struct EditorApp: App {
     @NSApplicationDelegateAdaptor(EditorDelegate.self) private var delegate
 
     var body: some Scene {
-        Window("AI Studio Code", id: "main") {
-            EditorWindow(projects: delegate.projects, workspaces: delegate.workspaces, opened: delegate.opened)
+        // A window for each folder, as VS Code has them; restored as they were left.
+        WindowGroup("AI Studio Code", id: "main", for: URL.self) { $folder in
+            EditorWindow(folder: $folder, projects: delegate.projects, workspaces: delegate.workspaces, opened: delegate.opened)
         }
         .defaultSize(width: 1240, height: 780)
         .windowResizability(.contentMinSize)
@@ -42,18 +43,18 @@ final class EditorDelegate: NSObject, NSApplicationDelegate {
     let opened = OpenedFolders()
 
     override init() {
-        // The projects are AI Studio's own list, so a project opened in one is there in the other. Secrets stay in
-        // memory: the editor has no MCP servers or task sources to read them for, and AI Studio's Keychain items
-        // would ask another app for access.
+        // The folders' settings — breakpoints, run configurations, the layout — in the editor's own database, found
+        // again by the folder's path; AI Studio's projects stay AI Studio's. Secrets stay in memory: the editor has
+        // no MCP servers or task sources to read them for.
         do {
             #if DEBUG
-            let database = UserDefaults.standard.bool(forKey: "StudioDemo") ? try Self.demoDatabase() : try StudioDatabase(url: StudioDatabase.defaultURL)
+            let database = UserDefaults.standard.bool(forKey: "StudioDemo") ? try StudioDatabase() : try StudioDatabase(url: Self.databaseURL)
             #else
-            let database = try StudioDatabase(url: StudioDatabase.defaultURL)
+            let database = try StudioDatabase(url: Self.databaseURL)
             #endif
             projects = ProjectList(database: database)
         } catch {
-            projects = ProjectList(database: nil, openError: String(localized: "Can't open AI Studio's database: \(error.localizedDescription)"))
+            projects = ProjectList(database: nil, openError: String(localized: "Can't open the editor's database: \(error.localizedDescription)"))
         }
         workspaces = TaskWorkspaces(store: nil, vault: MemoryVault())
         super.init()
@@ -74,18 +75,15 @@ final class EditorDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
-    #if DEBUG
-    /// `-StudioDemo YES`: a database in memory with this repository as its project, for screenshots.
-    private static func demoDatabase() throws -> StudioDatabase {
-        let database = try StudioDatabase()
-        let folder = UserDefaults.standard.string(forKey: "StudioDemoFolder") ?? "~/Sources/ai-da/ai-studio"
-        _ = try database.projects.addLocal(folder: URL(filePath: (folder as NSString).expandingTildeInPath))
-        return database
+    /// `AI Studio Code/editor.sqlite` in Application Support.
+    private static var databaseURL: URL {
+        let folder = URL.applicationSupportDirectory.appending(path: "AI Studio Code")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appending(path: "editor.sqlite")
     }
-    #endif
 }
 
-/// Folders waiting for the window to open them as projects.
+/// Folders given from outside, waiting for a window to open them.
 @MainActor @Observable
 final class OpenedFolders {
     var folders: [URL] = []

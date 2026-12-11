@@ -1158,6 +1158,21 @@ struct ProjectView: View {
         // The project where every page has its title, its views in the middle (docs/DESIGN.md).
         ToolbarItem(placement: .navigation) {
             // The project's summary under its title, where the project is named, not in the files' panel.
+            #if EDITOR_ONLY
+            // The editor opens folders: the folder's name, and where it is on its menu.
+            Text(verbatim: project.name)
+                .font(.headline)
+                .lineLimit(1)
+                .padding(.leading, 4)
+                .help(Text(verbatim: project.localFolders.map { ($0.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath }.joined(separator: ", ")))
+                .contextMenu {
+                    Button("Show in Finder", action: edit)
+                    Button("Copy Path") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(project.localFolders.first?.path(percentEncoded: false) ?? "", forType: .string)
+                    }
+                }
+            #else
             Button { showsProjectInfo.toggle() } label: { ProjectTitle(project: project) }
                 .buttonStyle(.plain)
                 .padding(.leading, 4)
@@ -1165,6 +1180,7 @@ struct ProjectView: View {
                 .accessibilityLabel("Project Summary")
                 .contextMenu { Button("Edit Project…", action: edit) }
                 .popover(isPresented: $showsProjectInfo, arrowEdge: .bottom) { projectInfo }
+            #endif
         }
         .sharedBackgroundVisibility(.hidden)
         // With no tabs in the middle, what runs and the panels keep to the right.

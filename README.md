@@ -56,7 +56,7 @@ open build/Build/Products/Debug/AIStudioCode.app
 
 Or open `AIStudio.xcodeproj` and run the **AIStudio** or **AIStudioCode** scheme.
 
-**AI Studio Code** is AI Studio's editor on its own, built from the same sources: a project's files in the code editor with its language servers, Git, the terminal, runs and the debugger — no agents, tasks, chats, databases or clusters. It shares AI Studio's list of projects; a folder dropped on its Dock icon, opened with it from Finder or given to `open -a "AI Studio Code" <folder>` opens as a project. Each release carries both apps (`AIStudioCode-<version>.dmg` beside AI Studio's), and each updates itself from it.
+**AI Studio Code** is AI Studio's editor on its own, built from the same sources: a plain code editor for folders, as VS Code opens them — a folder's files in the code editor with its language servers, Git, the terminal, runs and the debugger; no projects, agents, tasks, chats, databases or clusters. File → Open Folder… (⌘O), Open Recent and New Window (⇧⌘N), a window for each folder; with none, the welcome lists the recent ones. A folder dropped on its Dock icon, opened with it from Finder or given to `open -a "AI Studio Code" <folder>` opens in a window. Each folder's breakpoints, run configurations and layout are kept in the editor's own `AI Studio Code/editor.sqlite`, apart from AI Studio's projects. Each release carries both apps (`AIStudioCode-<version>.dmg` beside AI Studio's), and each updates itself from it.
 
 A release is built here and published with `bash scripts/publish-release.sh <version>`: from a clean main that is pushed, it builds and signs both apps and makes the `v<version>` release with their disk images and update archives.
 

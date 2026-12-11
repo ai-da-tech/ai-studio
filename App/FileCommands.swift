@@ -31,6 +31,7 @@ struct FileCommands: Commands {
     @FocusedValue(\.goToFile) private var goToFile
     @FocusedValue(\.findInFiles) private var findInFiles
     @FocusedValue(\.goToResource) private var goToResource
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -40,12 +41,30 @@ struct FileCommands: Commands {
                 .disabled(actions?.newChat == nil)
             Divider()
             #endif
+            #if EDITOR_ONLY
+            // Folders, as VS Code opens them: no projects in the editor.
+            Button("New Window") { openWindow(id: "main") }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Open Folder…") {
+                if let actions { actions.openProject() } else { openWindow(id: "main") }
+            }
+            .keyboardShortcut("o", modifiers: .command)
+            Menu("Open Recent") {
+                ForEach(RecentFolders.shared.folders, id: \.self) { folder in
+                    Button(folder.lastPathComponent) { openWindow(value: folder) }
+                }
+                Divider()
+                Button("Clear Menu") { RecentFolders.shared.clear() }
+                    .disabled(RecentFolders.shared.folders.isEmpty)
+            }
+            #else
             Button("Add Project…") { actions?.addProject() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(actions == nil)
             Button("Open Project…") { actions?.openProject() }
                 .keyboardShortcut("o", modifiers: .command)
                 .disabled(actions == nil)
+            #endif
             Divider()
             if let goToResource {
                 Button("Go to Resource…") { goToResource.run() }
