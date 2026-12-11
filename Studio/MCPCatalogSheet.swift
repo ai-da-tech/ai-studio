@@ -97,6 +97,8 @@ struct MCPCatalogSheet: View {
             HStack {
                 if let problem {
                     Text(problem).font(.caption).foregroundStyle(.secondary)
+                } else {
+                    MCPCheckButton(config: chosen.server(named: serverName, values: values))
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) { finish(nil) }

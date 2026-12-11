@@ -106,6 +106,9 @@ struct MCPSection: View {
                             .foregroundStyle(StudioColor.waiting)
                             .help("Add a command or a URL")
                     }
+                    if server.isComplete {
+                        MCPCheckButton(config: server, workingDirectory: projectFolders.first)
+                    }
                     Button("Edit…") { editing = EditedServer(index: index, config: server) }
                     Button {
                         draft.mcpServers.remove(at: index)
@@ -277,6 +280,8 @@ struct MCPServerEditor: View {
                     Text(problem)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                } else {
+                    MCPCheckButton(config: config)
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) { finish(nil) }

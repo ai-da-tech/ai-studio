@@ -43165,6 +43165,46 @@
           }
         }
       }
+    },
+    "Start the server, list its tools and stop it, to see it is set up right": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить сервер, получить его инструменты и остановить — чтобы убедиться, что он настроен верно"
+          }
+        }
+      }
+    },
+    "Starting the server…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускаю сервер…"
+          }
+        }
+      }
+    },
+    "Works, but gives no tools": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает, но инструментов не даёт"
+          }
+        }
+      }
+    },
+    "Works: %lld tools": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает: инструментов — %lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
