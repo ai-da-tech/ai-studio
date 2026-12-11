@@ -2,18 +2,22 @@ import Environments
 import Foundation
 
 /// Where an agent's program is and how it gets there: each vendor's own installer puts it in the user's folder —
-/// no Node, no editor. An editor's extension that carries the program is looked in last.
+/// no Node, no editor — and AI Studio keeps Claude Code and Codex with the agents it fetches. An editor's extension
+/// that carries the program is looked in last.
 extension CLIAgent {
-    /// Where its installer or an editor puts it, as shell words; the newest of several copies wins.
+    /// Where its installer, AI Studio or an editor puts it, as shell words, in the order they are tried.
     var copies: [String] {
         let local = #""$HOME"/.local/bin/\#(program)"#
         let editors = SubscriptionBackend.extensionFolders
         return switch self {
+        // AI Studio's own copies first after the installers': the Claude Code that comes with its ACP adapter, and
+        // Codex's release it runs as app-server — fetched by AI Studio, so nothing more to install.
         case .claude:
-            [local, #""$HOME"/.claude/local/claude"#]
+            [local, #""$HOME"/.claude/local/claude"#, #""$HOME"/.ai-studio/agents/claude-acp/*/claude"#]
                 + editors.map { #""$HOME"/\#($0)/anthropic.claude-code-*/resources/native-binary/claude"# }
         case .codex:
-            [local] + editors.map { #""$HOME"/\#($0)/openai.chatgpt-*/bin/macos-*/codex"# }
+            [local, #""$HOME"/.ai-studio/agents/codex/*/codex-*-apple-darwin"#]
+                + editors.map { #""$HOME"/\#($0)/openai.chatgpt-*/bin/macos-*/codex"# }
         case .opencode:
             [#""$HOME"/.opencode/bin/opencode"#, local]
         case .copilot, .kiro, .cursor:
@@ -21,9 +25,11 @@ extension CLIAgent {
         }
     }
 
-    /// Sets `$program` to where it is — on the PATH, else in `copies` — or says it isn't there and fails.
+    /// Sets `$program` to where it is — on the PATH, else the first of `copies` that is there, the newest version of
+    /// it — or says it isn't there and fails.
     public var locate: String {
-        #"program="$(command -v \#(program) 2>/dev/null || ls -d \#(copies.joined(separator: " ")) 2>/dev/null | sort -V | tail -n 1)"; "#
+        let places = copies.map { #"ls -d \#($0) 2>/dev/null | sort -V | tail -n 1"# }.joined(separator: "; ")
+        return #"program="$(command -v \#(program) 2>/dev/null || { \#(places); } | head -n 1)"; "#
             + #"[ -n "$program" ] || { echo "\#(program): command not found" >&2; exit 127; }"#
     }
 

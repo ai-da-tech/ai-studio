@@ -787,9 +787,12 @@ private struct EngineCheckNote: View {
             .task(id: provider) { if let needed { programs.check(needed) } }
     }
 
-    /// The program the agent runs through: a command-line agent, or the one of the subscription it is on.
+    /// The program a role on a subscription answers through in text: `claude -p` or `codex exec`. Agents and roles
+    /// with tools run on this Mac through the adapters AI Studio fetches itself, so they need nothing installed.
     private var needed: CLIAgent? {
-        ExternalAgents.shared.cliAgent(for: session.agent) ?? session.policy(session.agent).provider.subscription?.agent
+        guard ExternalAgents.shared.cliAgent(for: session.agent) == nil, ExternalAgents.shared.agent(for: session.agent) == nil,
+              session.engineProgram == nil else { return nil }
+        return session.policy(session.agent).provider.subscription?.agent
     }
 
     @ViewBuilder private var problem: some View {

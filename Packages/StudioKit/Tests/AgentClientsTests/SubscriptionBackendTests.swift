@@ -32,6 +32,12 @@ import Testing
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path(percentEncoded: false))
         #expect(try run(CLIAgent.claude.presence) == "yes\n")
         #expect(try run(CLIAgent.claude.found(running: "claude -p --verbose")) == "ran -p --verbose\n")
+        // An editor's copy as well: the installer's still wins.
+        let editor = home.appending(path: ".vscode/extensions/anthropic.claude-code-9.9.9/resources/native-binary")
+        try FileManager.default.createDirectory(at: editor, withIntermediateDirectories: true)
+        try "#!/bin/sh\necho editor\n".write(to: editor.appending(path: "claude"), atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: editor.appending(path: "claude").path(percentEncoded: false))
+        #expect(try run(CLIAgent.claude.found(running: "claude -p")) == "ran -p\n")
         // OpenCode where its installer puts it; the others aren't there.
         let opencode = home.appending(path: ".opencode/bin")
         try FileManager.default.createDirectory(at: opencode, withIntermediateDirectories: true)
@@ -42,7 +48,7 @@ import Testing
 
     @Test func claudeAnswersWithoutToolsInAnEmptyFolder() {
         let script = SubscriptionBackend.script(.claude, model: "sonnet", system: "Be brief.", input: "/tmp/It's in")
-        #expect(script.hasPrefix(#"program="$(command -v claude 2>/dev/null || ls -d "$HOME"/.local/bin/claude"#))
+        #expect(script.hasPrefix(#"program="$(command -v claude 2>/dev/null || { ls -d "$HOME"/.local/bin/claude 2>/dev/null | sort -V | tail -n 1; "#))
         #expect(script.contains(#" && folder="$(mktemp -d)" && cd "$folder" && "$program" '-p'"#))
         #expect(script.contains(#" < '/tmp/It'\''s in'; status=$?; rm -f '/tmp/It'\''s in'; cd /"#))
         #expect(script.contains("'--tools' ''"))
