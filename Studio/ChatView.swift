@@ -31,6 +31,8 @@ struct ChatView<History: View>: View {
     /// Whether the conversation is scrolled to its end: an answer coming in is followed only then, so reading
     /// further up isn't pulled down by it.
     @State private var atEnd = true
+    /// The suggestion picked with ↑ and ↓ while an @ is being typed.
+    @State private var mentionPick = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -162,9 +164,70 @@ struct ChatView<History: View>: View {
         }
     }
 
+    /// The `@…` being typed at the end of the message, without its `@`; nil when none is.
+    private var mentionTyped: String? {
+        guard let last = draft.split(separator: " ", omittingEmptySubsequences: false).last?
+            .split(separator: "\n", omittingEmptySubsequences: false).last, last.hasPrefix("@") else { return nil }
+        return String(last.dropFirst()).lowercased()
+    }
+
+    /// The chat's agents whose handle starts with what follows the `@`.
+    private var mentionMatches: [AgentProfile] {
+        guard let typed = mentionTyped else { return [] }
+        return agents.filter { typed.isEmpty || $0.id.lowercased().hasPrefix(typed) }
+    }
+
+    /// Puts the agent's handle in place of the `@…` typed.
+    private func complete(_ agent: AgentProfile) {
+        guard let typed = mentionTyped else { return }
+        draft = String(draft.dropLast(typed.count + 1)) + "@" + agent.id + " "
+        mentionPick = 0
+    }
+
+    private func moveMentionPick(_ step: Int) -> KeyPress.Result {
+        let count = mentionMatches.count
+        guard count > 0 else { return .ignored }
+        mentionPick = (mentionPick + step + count) % count
+        return .handled
+    }
+
+    private func acceptMention() -> KeyPress.Result {
+        let matches = mentionMatches
+        guard !matches.isEmpty else { return .ignored }
+        complete(matches[min(mentionPick, matches.count - 1)])
+        return .handled
+    }
+
+    /// The agents an `@` can call, above the field while it is typed.
+    @ViewBuilder private var mentionList: some View {
+        let matches = mentionMatches
+        if !matches.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(matches.enumerated()), id: \.element.id) { index, agent in
+                    Button { complete(agent) } label: {
+                        HStack(spacing: 8) {
+                            AgentAvatar(agentID: agent.id, size: 20)
+                            Text(verbatim: "@" + agent.id).fontWeight(.medium)
+                            Text(verbatim: agent.displayName).foregroundStyle(.secondary).lineLimit(1)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                        .background(index == min(mentionPick, matches.count - 1) ? StudioColor.accent.opacity(0.18) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.top, 4)
+        }
+    }
+
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
+                mentionList
                 if !attachments.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(spacing: 6) {
@@ -196,6 +259,12 @@ struct ChatView<History: View>: View {
                         .lineLimit(1...8)
                         .focused($composerFocused)
                         .onSubmit(submit)
+                        // An @ being typed: ↑ and ↓ go through the agents, Tab or Return puts the one picked in.
+                        .onKeyPress(.upArrow) { moveMentionPick(-1) }
+                        .onKeyPress(.downArrow) { moveMentionPick(1) }
+                        .onKeyPress(.tab) { acceptMention() }
+                        .onKeyPress(.return) { acceptMention() }
+                        .onChange(of: mentionTyped) { mentionPick = 0 }
                         // ⇧Tab goes to the next mode, as in Claude Code, before the field moves the focus back.
                         .background(ShiftTabCatcher(isActive: composerFocused) { session.mode = session.mode.next })
                         .padding(.vertical, 6)
