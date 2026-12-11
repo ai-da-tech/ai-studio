@@ -64,8 +64,13 @@ struct ChatView<History: View>: View {
                 // the end behind by itself before, and the answer stopped being followed until scrolled by hand.
                 .onScrollGeometryChange(for: ChatScroll.self) { geometry in
                     ChatScroll(offset: geometry.contentOffset.y,
-                               atBottom: geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - 48)
+                               atBottom: geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - 48,
+                               pastEnd: geometry.contentSize.height > geometry.containerSize.height
+                                   && geometry.contentOffset.y + geometry.containerSize.height > geometry.contentSize.height + 2)
                 } action: { old, new in
+                    // A finished turn giving way to its shorter kept entry left empty space under the answer: back
+                    // to the end.
+                    if new.pastEnd, !old.pastEnd { proxy.scrollTo("end", anchor: .bottom) }
                     if new.atBottom {
                         atEnd = true
                     } else if new.offset < old.offset - 1 {
@@ -1353,4 +1358,6 @@ struct TurnEngineLabel: View {
 private struct ChatScroll: Equatable {
     let offset: CGFloat
     let atBottom: Bool
+    /// Scrolled past the end of a conversation taller than the window: it got shorter under a still offset.
+    var pastEnd = false
 }
