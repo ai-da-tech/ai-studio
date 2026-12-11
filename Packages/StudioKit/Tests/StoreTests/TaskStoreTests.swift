@@ -159,6 +159,33 @@ private func project(in database: StudioDatabase) throws -> Project {
     #expect(try database.tasks.task(task.id)?.status == .running)
 }
 
+/// Done pressed here while the tracker still shows the item open — the move on its way there — holds: only a
+/// change in the tracker reopens it. A tracker without states reopens it once Done is old enough.
+@Test func doneHereHoldsUntilTheTrackerChanges() throws {
+    let database = try StudioDatabase()
+    let owner = try project(in: database)
+    let source = TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: ""))
+    func item(_ state: String?) -> SourceItem {
+        SourceItem(reference: "SHN-1", title: "Metrics", details: "", url: "", isOpen: true, state: state)
+    }
+    try database.tasks.sync([item("В разработке")], from: source, in: owner.id)
+    let task = try #require(try database.tasks.tasks(in: owner.id).first)
+    try database.tasks.setStatus(.done, of: task.id)
+    try database.tasks.sync([item("В разработке")], from: source, in: owner.id)
+    #expect(try database.tasks.task(task.id)?.status == .done)
+    // Reopened there: back to the queue.
+    try database.tasks.sync([item("Переоткрыта")], from: source, in: owner.id)
+    #expect(try database.tasks.task(task.id)?.status == .queued)
+
+    // Without states, a Done just pressed holds too.
+    try database.tasks.setStatus(.done, of: task.id)
+    var stateless = try #require(try database.tasks.task(task.id))
+    stateless.trackerState = nil
+    try database.tasks.update(stateless)
+    try database.tasks.sync([item(nil)], from: source, in: owner.id)
+    #expect(try database.tasks.task(task.id)?.status == .done)
+}
+
 /// A kept turn says what answered it and its tokens; turns kept before it did still read.
 @Test func aKeptTurnKeepsWhatAnsweredItAndOldOnesStillRead() throws {
     let legacy = Data(#"{"turn":{"agentID":"dev","prompt":"Fix it","answer":"Done","steps":["edit_file a.swift"],"error":null}}"#.utf8)

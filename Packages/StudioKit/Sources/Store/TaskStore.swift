@@ -5,6 +5,19 @@ import GRDB
 public struct TaskStore: Sendable {
     let writer: any DatabaseWriter
 
+    /// Whether a task done here was reopened in its tracker: its state there changed since it was last read, or —
+    /// for a tracker without states — it was marked done here a while ago. A Done just pressed is still on its
+    /// way to the tracker, which shows the item open until then.
+    static func reopenedInTracker(_ task: ProjectTask, state: String?, db: Database) throws -> Bool {
+        if let state, let known = task.trackerState { return state != known }
+        let done = try Date.fetchOne(db, sql: "SELECT MAX(at) FROM taskEntry WHERE taskID = ? AND kind LIKE '%\"status\"%done%'",
+                                     arguments: [task.id])
+        return done.map { Date().timeIntervalSince($0) > reopenAfter } ?? true
+    }
+
+    /// How long a task done here waits before an open item in a tracker without states counts as reopened.
+    static let reopenAfter: TimeInterval = 600
+
     @discardableResult
     public func add(_ task: ProjectTask) throws -> ProjectTask {
         try writer.write { db in try task.insertAndFetch(db) }
@@ -188,7 +201,7 @@ public struct TaskStore: Sendable {
                         try TaskEntry(taskID: task.id, kind: .status(.done)).insert(db)
                         changed = true
                         result.closed += 1
-                    } else if item.isOpen, task.status == .done {
+                    } else if item.isOpen, task.status == .done, try Self.reopenedInTracker(task, state: item.state, db: db) {
                         task.status = .queued
                         try TaskEntry(taskID: task.id, kind: .status(.queued)).insert(db)
                         changed = true
