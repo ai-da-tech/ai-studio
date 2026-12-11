@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+import Running
 
 /// How a configuration's debug adapter is reached, on the project's host.
 public enum AdapterStart: Equatable, Sendable {
@@ -199,13 +200,8 @@ public enum DebugAdapters {
 /// be used inside Microsoft's own products. The one on the host's PATH, else a pinned release fetched once into
 /// a cache folder and checked against its SHA-256.
 public enum NetCoreDbg {
-    public static let version = "3.2.0-1092"
-    /// The release's archive for each host, and its SHA-256 as taken when the version was pinned.
-    static let archives: [(platform: String, file: String, sha256: String)] = [
-        ("Darwin arm64", "netcoredbg-osx-arm64.zip", "f4fa33b3ff874910cc184b4bb3b9c56d0abdf5c6521cee0b144d7c6e4a6e59ea"),
-        ("Linux x86_64", "netcoredbg-linux-amd64.tar.gz", "080eb3b2d2152465f599d3b33d1ee6e747794e11cc0a3773ec689f5e5f2c5afa"),
-        ("Linux aarch64", "netcoredbg-linux-arm64.tar.gz", "065ff49badec8a695dbea2de6ab6a330c774a191e426a217ab8cc05250627ccb"),
-    ]
+    public static var version: String { NetCoreDbgRelease.version }
+    static var archives: [(platform: String, file: String, sha256: String)] { NetCoreDbgRelease.archives }
 
     static var command: String {
         let folder = "\"${XDG_CACHE_HOME:-$HOME/.cache}/ai-studio/netcoredbg-\(version)\""

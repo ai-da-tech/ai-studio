@@ -58,31 +58,117 @@ public struct ContainerRun: Hashable, Sendable {
     /// Debugging a Go program in the container with Delve; nil for none.
     public var debug: Debug?
 
-    /// Delve in the container: the program it starts, where its sources are on this Mac and in the image (for
-    /// the debugger to map one to the other), and the port it listens on.
+    /// A debugger in the container: the language's, the program it starts, where its sources are on this Mac and
+    /// in the image (for the debugger to map one to the other), and the port it listens on.
     public struct Debug: Hashable, Sendable {
         public struct Source: Hashable, Sendable {
             public var local: String
             public var remote: String
             public init(local: String, remote: String) { self.local = local; self.remote = remote }
         }
+
+        /// The language and its debugger: Delve, debugpy, Node's inspector, netcoredbg.
+        public enum Language: String, Hashable, Sendable, CaseIterable {
+            case go, python, node, dotnet
+
+            /// The port its debugger listens on unless told otherwise, as VS Code's guides have it.
+            public var standardPort: Int {
+                switch self {
+                case .go: 2345
+                case .python: 5678
+                case .node: 9229
+                case .dotnet: 4711
+                }
+            }
+
+            /// Whether an amd64 program needs a real x86_64 machine to stop at breakpoints: Delve's and .NET's
+            /// don't work under Rosetta; debugpy and Node's inspector do.
+            public var needsX86Machine: Bool { self == .go || self == .dotnet }
+
+            /// The launch.json configuration type that attaches to it.
+            var launchType: String {
+                switch self {
+                case .go: "go"
+                case .python: "debugpy"
+                case .node: "node"
+                case .dotnet: "coreclr"
+                }
+            }
+
+            init?(launchType: String) {
+                switch launchType {
+                case "go": self = .go
+                case "debugpy", "python": self = .python
+                case "node", "pwa-node": self = .node
+                case "coreclr": self = .dotnet
+                default: return nil
+                }
+            }
+        }
+
+        public var language: Language
+        /// What the debugger starts: Go's program, Python's script or `-m module` and its arguments, Node's
+        /// script and arguments, .NET's assembly (`/app/App.dll`).
         public var program: String
         public var sources: [Source]
         public var port: Int
         /// `DOCKER_HOST` of the engine it is debugged on, when not the run's own: an amd64 program goes to an
-        /// x86_64 machine, as under Rosetta Delve's breakpoints are passed by.
+        /// x86_64 machine, as under Rosetta Delve's and .NET's breakpoints are passed by.
         public var dockerHost: String
-        public init(program: String, sources: [Source], port: Int = 2345, dockerHost: String = "") {
-            self.program = program; self.sources = sources; self.port = port; self.dockerHost = dockerHost
+        public init(language: Language = .go, program: String, sources: [Source], port: Int? = nil, dockerHost: String = "") {
+            self.language = language; self.program = program; self.sources = sources
+            self.port = port ?? language.standardPort; self.dockerHost = dockerHost
         }
     }
 
     public var debugLabel: String { "\(label): debug" }
     var debugContainerLabel: String { "\(label): debug container" }
     var delveLabel: String { "\(label): delve" }
+    /// The task that gets the debugger onto this Mac, for the container to mount: Delve's keeps its old label.
+    func debuggerLabel(_ language: Debug.Language) -> String { language == .go ? delveLabel : "\(label): debugger" }
+    /// Every label a run's tasks may have, for replacing and removing them.
+    static func taskLabels(_ label: String) -> [String] {
+        [label] + [": build", ": debug", ": debug container", ": delve", ": debugger", ": debug build"].map { label + $0 }
+    }
     var debugBuildLabel: String { "\(label): debug build" }
     /// The launch.json configuration that debugs it.
     public var debugName: String { "\(label) (debug)" }
+
+    /// Where the debug tasks keep Delve, a build for each Linux CPU, made the first time a debug run needs it.
+    public static let delveFolder = URL.homeDirectory.appending(path: ".ai-studio/delve")
+    /// Where they keep the other debuggers: debugpy (one for every CPU) and netcoredbg (a build for each).
+    public static let debuggersFolder = URL.homeDirectory.appending(path: ".ai-studio/debuggers")
+
+    /// What a language's debugger is kept as on this Mac, by CPU where it has a build for each: the file whose
+    /// date says when it came, and the folder removed to get it again.
+    static func kept(_ language: Debug.Language, delve: URL, debuggers: URL) -> [(name: String, file: URL, folder: URL)] {
+        switch language {
+        case .go:
+            return ["arm64", "amd64"].map { ("linux-\($0)", delve.appending(path: "linux-\($0)/dlv"), delve.appending(path: "linux-\($0)")) }
+        case .python:
+            return [("debugpy", debuggers.appending(path: "debugpy/debugpy/__main__.py"), debuggers.appending(path: "debugpy"))]
+        case .dotnet:
+            let folder = debuggers.appending(path: "netcoredbg-\(NetCoreDbgRelease.containerVersion)")
+            return ["arm64", "amd64"].map { ("linux-\($0)", folder.appending(path: "linux-\($0)/netcoredbg/netcoredbg"), folder.appending(path: "linux-\($0)")) }
+        case .node:
+            return []
+        }
+    }
+
+    /// The language's debugger builds kept, with when each came.
+    public static func debuggerBuilds(_ language: Debug.Language, delve: URL = delveFolder, debuggers: URL = debuggersFolder) -> [(name: String, made: Date)] {
+        kept(language, delve: delve, debuggers: debuggers).compactMap { item in
+            guard let made = (try? FileManager.default.attributesOfItem(atPath: item.file.path(percentEncoded: false)))?[.modificationDate] as? Date else { return nil }
+            return (item.name, made)
+        }
+    }
+
+    /// Removes the language's debugger builds, so the next debug run gets the latest.
+    public static func removeDebuggerBuilds(_ language: Debug.Language, delve: URL = delveFolder, debuggers: URL = debuggersFolder) throws {
+        for item in kept(language, delve: delve, debuggers: debuggers) where FileManager.default.fileExists(atPath: item.folder.path(percentEncoded: false)) {
+            try FileManager.default.removeItem(at: item.folder)
+        }
+    }
     var debugContainerName: String { (containerName.isEmpty ? label : containerName) + "-debug" }
 
 
@@ -105,21 +191,55 @@ public struct ContainerRun: Hashable, Sendable {
             guard !label.hasSuffix(": debug container") else { return nil }
             let build = dependencies(task).lazy.compactMap { builds[$0] }.first
             var run = ContainerRun(run: task, build: build, label: label)
-            let delve = run.delveLabel
-            run.dependsOn.removeAll { $0 == delve }
+            let helpers = [run.delveLabel, "\(label): debugger"]
+            run.dependsOn.removeAll { helpers.contains($0) }
             if let container = tasks.first(where: { $0["label"] as? String == run.debugContainerLabel }),
-               let options = container["dockerRun"] as? [String: Any], let command = options["command"] as? String,
-               let program = command.components(separatedBy: " --continue ").last {
+               let options = container["dockerRun"] as? [String: Any] {
                 let launch = configurations.first { $0["name"] as? String == run.debugName }
-                let sources = (launch?["substitutePath"] as? [[String: Any]] ?? []).compactMap { map -> Debug.Source? in
-                    guard let from = map["from"] as? String, let to = map["to"] as? String else { return nil }
-                    return Debug.Source(local: from, remote: to)
-                }
+                let language = (launch?["type"] as? String).flatMap(Debug.Language.init(launchType:)) ?? .go
                 let host = ((container["options"] as? [String: Any])?["env"] as? [String: Any])?["DOCKER_HOST"] as? String ?? ""
-                run.debug = Debug(program: program, sources: sources, port: number(launch?["port"]) ?? 2345,
-                                  dockerHost: host == run.dockerHost ? "" : host)
+                if let program = debugProgram(language, command: options["command"] as? String ?? "", launch: launch) {
+                    run.debug = Debug(language: language, program: program, sources: debugSources(language, launch: launch),
+                                      port: number(launch?["port"]) ?? number((launch?["connect"] as? [String: Any])?["port"])
+                                        ?? number(launch?["debugServer"]) ?? language.standardPort,
+                                      dockerHost: host == run.dockerHost ? "" : host)
+                }
             }
             return run
+        }
+    }
+
+    /// The program a debug container starts, out of its command or (for .NET) its launch configuration.
+    static func debugProgram(_ language: Debug.Language, command: String, launch: [String: Any]?) -> String? {
+        switch language {
+        case .go: command.range(of: " --continue ").map { String(command[$0.upperBound...]) }
+        case .python: command.range(of: " --wait-for-client ").map { String(command[$0.upperBound...]) }
+        case .node: command.range(of: "--inspect-brk=").flatMap { found in
+            command[found.upperBound...].firstIndex(of: " ").map { String(command[command.index(after: $0)...]) } }
+        case .dotnet: launch?["program"] as? String
+        }
+    }
+
+    /// Where the sources are, as the launch configuration maps them for its debugger.
+    static func debugSources(_ language: Debug.Language, launch: [String: Any]?) -> [Debug.Source] {
+        switch language {
+        case .go:
+            return (launch?["substitutePath"] as? [[String: Any]] ?? []).compactMap { map in
+                guard let from = map["from"] as? String, let to = map["to"] as? String else { return nil }
+                return Debug.Source(local: from, remote: to)
+            }
+        case .python:
+            return (launch?["pathMappings"] as? [[String: Any]] ?? []).compactMap { map in
+                guard let local = map["localRoot"] as? String, let remote = map["remoteRoot"] as? String else { return nil }
+                return Debug.Source(local: local, remote: remote)
+            }
+        case .node:
+            guard let local = launch?["localRoot"] as? String, let remote = launch?["remoteRoot"] as? String else { return [] }
+            return [Debug.Source(local: local, remote: remote)]
+        case .dotnet:
+            return (launch?["sourceFileMap"] as? [String: Any] ?? [:]).compactMap { remote, local in
+                (local as? String).map { Debug.Source(local: $0, remote: remote) }
+            }.sorted { $0.remote < $1.remote }
         }
     }
 
@@ -215,19 +335,14 @@ public struct ContainerRun: Hashable, Sendable {
         return task
     }
 
-    /// Delve built if it isn't yet, the container started under it in the background, and a wait until it
-    /// listens — the launch.json configuration's preLaunchTask, `debugLabel`.
+    /// The debugger got onto this Mac if it isn't yet, the container started under it in the background, and a
+    /// wait until it listens — the launch.json configuration's preLaunchTask, `debugLabel`.
     func debugTasks(_ debug: Debug, env runEnv: [String: Any]?) -> [[String: Any]] {
         // On an engine of its own, the image is built there too: each engine keeps its own images.
         let elsewhere = !debug.dockerHost.isEmpty && debug.dockerHost != dockerHost
         let env: [String: Any]? = elsewhere ? ["env": ["DOCKER_HOST": debug.dockerHost]] : runEnv
         let cpu = platform == "linux/amd64" ? "amd64" : "arm64"
-        let folder = "$HOME/.ai-studio/delve/linux-\(cpu)"
-        var delve: [String: Any] = [
-            "label": delveLabel, "type": "shell",
-            // Cross-compiled in the engine's own Go, fast even when the program runs on an emulated machine.
-            "command": "test -x \"\(folder)/dlv\" || docker run --rm -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=\(cpu) -v \"$HOME/.ai-studio/delve:/out\" golang:1-alpine sh -c 'go install github.com/go-delve/delve/cmd/dlv@latest && mkdir -p /out/linux-\(cpu) && cp $(find /go/bin -name dlv -type f | head -n 1) /out/linux-\(cpu)/dlv'",
-        ]
+        let tool = debuggerTask(debug.language, cpu: cpu, env: runEnv)
         var buildFirst = builds ? [buildLabel] : []
         var extra: [[String: Any]] = []
         if elsewhere && builds, let build = buildTask(env: nil) {
@@ -237,7 +352,6 @@ public struct ContainerRun: Hashable, Sendable {
             extra.append(copy)
             buildFirst = [debugBuildLabel]
         }
-        if let runEnv { delve["options"] = runEnv }
         var run: [String: Any] = ["image": image, "remove": true, "containerName": debugContainerName]
         let published = ports.map { port -> [String: Any] in
             var item: [String: Any] = ["containerPort": port.container]
@@ -248,32 +362,100 @@ public struct ContainerRun: Hashable, Sendable {
         run["ports"] = published
         if !environment.isEmpty { run["env"] = environment }
         if !envFiles.isEmpty { run["envFiles"] = envFiles }
-        run["volumes"] = volumes.map { ["localPath": $0.local, "containerPath": $0.container, "permissions": $0.readOnly ? "ro" : "rw"] }
-            + [["localPath": "${env:HOME}/.ai-studio/delve/linux-\(cpu)/dlv", "containerPath": "/dlv", "permissions": "ro"]]
+        let mount: [[String: Any]] = switch debug.language {
+        case .go: [["localPath": "${env:HOME}/.ai-studio/delve/linux-\(cpu)/dlv", "containerPath": "/dlv", "permissions": "ro"]]
+        case .python: [["localPath": "${env:HOME}/.ai-studio/debuggers/debugpy", "containerPath": "/opt/ai-studio/debugpy", "permissions": "ro"]]
+        case .dotnet: [["localPath": "${env:HOME}/.ai-studio/debuggers/netcoredbg-\(NetCoreDbgRelease.containerVersion)/linux-\(cpu)/netcoredbg",
+                        "containerPath": "/opt/ai-studio/netcoredbg", "permissions": "ro"]]
+        case .node: []
+        }
+        run["volumes"] = volumes.map { ["localPath": $0.local, "containerPath": $0.container, "permissions": $0.readOnly ? "ro" : "rw"] } + mount
         if !extraHosts.isEmpty { run["extraHosts"] = extraHosts.map { ["hostname": $0.name, "ip": $0.ip] } }
         if !network.isEmpty { run["network"] = network }
-        let options = ["-d", platform.isEmpty ? "" : "--platform \(platform)", "--cap-add SYS_PTRACE", "--security-opt seccomp=unconfined", "--entrypoint /dlv", runOptions]
+        let (entrypoint, command): (String, String) = switch debug.language {
+        case .go: ("/dlv", "exec --headless --listen=:\(debug.port) --api-version=2 --accept-multiclient --continue \(debug.program)")
+        // debugpy run as a folder, so the image's PYTHONPATH stays its own; the program waits for the debugger.
+        case .python: ("python3", "/opt/ai-studio/debugpy/debugpy --listen 0.0.0.0:\(debug.port) --wait-for-client \(debug.program)")
+        // Stopped before the first line until the debugger attaches, which then lets it go on.
+        case .node: ("node", "--inspect-brk=0.0.0.0:\(debug.port) \(debug.program)")
+        // netcoredbg serves the debugger, which tells it to start the program.
+        case .dotnet: ("/opt/ai-studio/netcoredbg/netcoredbg", "--interpreter=vscode --server=\(debug.port)")
+        }
+        let tracing = debug.language == .go || debug.language == .dotnet ? "--cap-add SYS_PTRACE --security-opt seccomp=unconfined" : ""
+        let options = ["-d", platform.isEmpty ? "" : "--platform \(platform)", tracing, "--entrypoint \(entrypoint)", runOptions]
         run["customOptions"] = options.filter { !$0.isEmpty }.joined(separator: " ")
-        run["command"] = "exec --headless --listen=:\(debug.port) --api-version=2 --accept-multiclient --continue \(debug.program)"
+        run["command"] = command
         var container: [String: Any] = ["label": debugContainerLabel, "type": "docker-run", "dockerRun": run,
-                                        "dependsOn": buildFirst + [delveLabel] + dependsOn.filter { $0 != label }]
+                                        "dependsOn": buildFirst + (tool == nil ? [] : [debuggerLabel(debug.language)]) + dependsOn.filter { $0 != label }]
         if let env { container["options"] = env }
-        let name = debugContainerName
-        var wait: [String: Any] = [
-            "label": debugLabel, "type": "shell", "dependsOn": [debugContainerLabel],
-            "command": "n=0; until docker logs \(name) 2>&1 | grep -q 'API server listening at'; do n=$((n+1)); [ $n -ge 60 ] && { docker logs \(name); exit 1; }; sleep 1; done; echo 'Delve listens on localhost:\(debug.port).'",
-        ]
+        var wait: [String: Any] = ["label": debugLabel, "type": "shell", "dependsOn": [debugContainerLabel],
+                                   "command": waitForDebugger(debug)]
         if let env { wait["options"] = env }
-        return extra + [delve, container, wait]
+        return extra + (tool.map { [$0] } ?? []) + [container, wait]
     }
 
-    /// The launch.json configuration that attaches the debugger to Delve in the container.
+    /// The task that gets the language's debugger onto this Mac once: Delve cross-compiled in the engine's own Go
+    /// (fast even when the program runs on an emulated machine), debugpy's wheel for every CPU from PyPI, a pinned
+    /// netcoredbg release checked against its SHA-256. Node's inspector comes with Node.
+    func debuggerTask(_ language: Debug.Language, cpu: String, env: [String: Any]?) -> [String: Any]? {
+        let command: String
+        switch language {
+        case .go:
+            let folder = "$HOME/.ai-studio/delve/linux-\(cpu)"
+            command = "test -x \"\(folder)/dlv\" || docker run --rm -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=\(cpu) -v \"$HOME/.ai-studio/delve:/out\" golang:1-alpine sh -c 'go install github.com/go-delve/delve/cmd/dlv@latest && mkdir -p /out/linux-\(cpu) && cp $(find /go/bin -name dlv -type f | head -n 1) /out/linux-\(cpu)/dlv'"
+        case .python:
+            command = "test -f \"$HOME/.ai-studio/debuggers/debugpy/debugpy/__main__.py\" || docker run --rm -v \"$HOME/.ai-studio/debuggers:/out\" python:3-alpine sh -c 'pip download -q --no-deps --only-binary=:all: --platform any -d /tmp/wheel debugpy && rm -rf /out/debugpy && mkdir -p /out/debugpy && python -m zipfile -e /tmp/wheel/debugpy-*.whl /out/debugpy'"
+        case .dotnet:
+            guard let archive = NetCoreDbgRelease.linux(cpu) else { return nil }
+            let folder = "$HOME/.ai-studio/debuggers/netcoredbg-\(NetCoreDbgRelease.containerVersion)/linux-\(cpu)"
+            let url = "https://github.com/Samsung/netcoredbg/releases/download/\(NetCoreDbgRelease.containerVersion)/\(archive.file)"
+            command = "d=\"\(folder)\"; test -x \"$d/netcoredbg/netcoredbg\" || { mkdir -p \"$d\" && curl -fsSL \"\(url)\" -o \"$d.tar.gz\" && [ \"$(shasum -a 256 \"$d.tar.gz\" | cut -d' ' -f1)\" = \(archive.sha256) ] && tar -xzf \"$d.tar.gz\" -C \"$d\" && rm -f \"$d.tar.gz\"; } || { echo 'netcoredbg didn’t download or doesn’t match its SHA-256.' >&2; rm -rf \"$d\" \"$d.tar.gz\"; exit 1; }"
+        case .node:
+            return nil
+        }
+        var task: [String: Any] = ["label": debuggerLabel(language), "type": "shell", "command": command]
+        if let env, language != .dotnet { task["options"] = env }
+        return task
+    }
+
+    /// A wait until the debugger in the container listens: its line in the container's log where it writes one,
+    /// else its port among the container's listening sockets — not a connection, which some take as the debugger's.
+    func waitForDebugger(_ debug: Debug) -> String {
+        let name = debugContainerName
+        let check: String = switch debug.language {
+        case .go: "docker logs \(name) 2>&1 | grep -q 'API server listening at'"
+        case .node: "docker logs \(name) 2>&1 | grep -q 'Debugger listening on'"
+        case .python, .dotnet: "docker exec \(name) cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | grep -qE ':\(String(format: "%04X", debug.port)) [0-9A-F]+:0000 0A'"
+        }
+        let debugger = switch debug.language {
+        case .go: "Delve"
+        case .python: "debugpy"
+        case .node: "Node’s inspector"
+        case .dotnet: "netcoredbg"
+        }
+        return "n=0; until \(check); do n=$((n+1)); [ $n -ge 120 ] && { docker logs \(name); exit 1; }; sleep 1; done; echo '\(debugger) listens on localhost:\(debug.port).'"
+    }
+
+    /// The launch.json configuration that attaches the debugger to the one in the container.
     public func debugConfiguration() -> [String: Any]? {
         guard let debug else { return nil }
-        var configuration: [String: Any] = ["name": debugName, "type": "go", "request": "attach", "mode": "remote",
-                                            "host": "127.0.0.1", "port": debug.port, "preLaunchTask": debugLabel]
         let sources = debug.sources.filter { !$0.local.isEmpty && !$0.remote.isEmpty }
-        if !sources.isEmpty { configuration["substitutePath"] = sources.map { ["from": $0.local, "to": $0.remote] } }
+        var configuration: [String: Any] = ["name": debugName, "type": debug.language.launchType, "preLaunchTask": debugLabel]
+        switch debug.language {
+        case .go:
+            configuration.merge(["request": "attach", "mode": "remote", "host": "127.0.0.1", "port": debug.port]) { $1 }
+            if !sources.isEmpty { configuration["substitutePath"] = sources.map { ["from": $0.local, "to": $0.remote] } }
+        case .python:
+            configuration.merge(["request": "attach", "connect": ["host": "127.0.0.1", "port": debug.port]]) { $1 }
+            if !sources.isEmpty { configuration["pathMappings"] = sources.map { ["localRoot": $0.local, "remoteRoot": $0.remote] } }
+        case .node:
+            configuration.merge(["request": "attach", "address": "127.0.0.1", "port": debug.port, "continueOnAttach": true]) { $1 }
+            if let source = sources.first { configuration["localRoot"] = source.local; configuration["remoteRoot"] = source.remote }
+        case .dotnet:
+            let folder = (debug.program as NSString).deletingLastPathComponent
+            configuration.merge(["request": "launch", "program": debug.program, "cwd": folder.isEmpty ? "/" : folder, "debugServer": debug.port]) { $1 }
+            if !sources.isEmpty { configuration["sourceFileMap"] = Dictionary(sources.map { ($0.remote, $0.local) }, uniquingKeysWith: { first, _ in first }) }
+        }
         return configuration
     }
 
@@ -291,7 +473,7 @@ public struct ContainerRun: Hashable, Sendable {
             root = parsed
         }
         var tasks = root["tasks"] as? [[String: Any]] ?? []
-        let labels = Set([old ?? label, label].flatMap { [$0, "\($0): build", "\($0): debug", "\($0): debug container", "\($0): delve", "\($0): debug build"] })
+        let labels = Set([old ?? label, label].flatMap(Self.taskLabels))
         let at = tasks.firstIndex { labels.contains($0["label"] as? String ?? "") } ?? tasks.count
         let before = tasks[..<at].filter { !labels.contains($0["label"] as? String ?? "") }
         let after = tasks[at...].filter { !labels.contains($0["label"] as? String ?? "") }
@@ -310,7 +492,7 @@ public struct ContainerRun: Hashable, Sendable {
         guard let data = JSONC.plain(text).data(using: .utf8),
               var root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ContainerRunError("tasks.json isn't a JSON object.") }
         root["tasks"] = (root["tasks"] as? [[String: Any]] ?? []).filter {
-            ![label, "\(label): build", "\(label): debug", "\(label): debug container", "\(label): delve", "\(label): debug build"].contains($0["label"] as? String ?? "")
+            !taskLabels(label).contains($0["label"] as? String ?? "")
         }
         let out = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         return String(decoding: out, as: UTF8.self) + "\n"
@@ -455,45 +637,77 @@ public struct ContainerRun: Hashable, Sendable {
         RunConfiguration.isPlain(word) ? word : word.contains("${") ? RunConfiguration.doubleQuote(word) : RunConfiguration.quote(word)
     }
 
-    /// What a Dockerfile says about debugging its program: the program its last stage runs (CMD or ENTRYPOINT,
-    /// the exec form's first word), and where each COPY of the first stage — the one building it — puts this
-    /// Mac's sources, `context` being the build context as written.
+    /// What a Dockerfile says about debugging its program: its language, by its stages' images; the program its
+    /// last stage runs (CMD or ENTRYPOINT, as that language's debugger takes it); and where its COPY lines put this
+    /// Mac's sources — the first stage's for a compiled program (Go, .NET: where it was built), the last stage's
+    /// for Python and Node, which run their sources — `context` being the build context as written.
     public static func debugGuess(dockerfile text: String, context: String) -> Debug {
-        var program = ""
-        var sources: [Debug.Source] = []
-        var stage = 0
+        var images: [String] = []
+        var copies: [[Debug.Source]] = []
+        var workdirs: [String] = []
+        var command: [String] = []
+        var entrypoint: [String] = []
         var workdir = "/"
+        func words(_ rest: String) -> [String] {
+            if rest.hasPrefix("["), let data = rest.data(using: .utf8), let list = try? JSONSerialization.jsonObject(with: data) as? [String] { return list }
+            return rest.split(separator: " ").map(String.init)
+        }
         for raw in text.components(separatedBy: "\n") {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            let words = line.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
-            guard let first = words.first?.uppercased() else { continue }
+            let parts = line.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+            guard let first = parts.first?.uppercased() else { continue }
+            let rest = line.dropFirst(first.count).trimmingCharacters(in: .whitespaces)
             switch first {
             case "FROM":
-                stage += 1
+                images.append((parts.dropFirst().first { !$0.hasPrefix("--") } ?? "").lowercased())
+                copies.append([])
                 workdir = "/"
-                program = ""
-            case "WORKDIR" where words.count > 1:
-                workdir = words[1].hasPrefix("/") ? words[1] : (workdir as NSString).appendingPathComponent(words[1])
+                workdirs.append(workdir)
+                command = []
+                entrypoint = []
+            case "WORKDIR" where parts.count > 1:
+                workdir = parts[1].hasPrefix("/") ? parts[1] : (workdir as NSString).appendingPathComponent(parts[1])
+                if !workdirs.isEmpty { workdirs[workdirs.count - 1] = workdir }
             case "COPY", "ADD":
-                let parts = words.dropFirst().filter { !$0.hasPrefix("--") }
-                guard stage == 1, !words.contains(where: { $0.hasPrefix("--from") }), parts.count >= 2, let target = parts.last else { break }
-                for source in parts.dropLast() {
+                let paths = parts.dropFirst().filter { !$0.hasPrefix("--") }
+                guard !copies.isEmpty, !parts.contains(where: { $0.hasPrefix("--from") }), paths.count >= 2, let target = paths.last else { break }
+                for source in paths.dropLast() {
                     let local = source == "." || source == "./" ? context : ((context as NSString).appendingPathComponent(source) as NSString).standardizingPath
                     let remote = target.hasPrefix("/") ? target : ((workdir as NSString).appendingPathComponent(target) as NSString).standardizingPath
-                    sources.append(Debug.Source(local: local, remote: remote))
+                    copies[copies.count - 1].append(Debug.Source(local: local, remote: remote))
                 }
-            case "CMD", "ENTRYPOINT":
-                let rest = line.dropFirst(first.count).trimmingCharacters(in: .whitespaces)
-                if rest.hasPrefix("["), let data = rest.data(using: .utf8), let list = try? JSONSerialization.jsonObject(with: data) as? [String], let word = list.first {
-                    program = word
-                } else if let word = rest.split(separator: " ").first {
-                    program = String(word)
-                }
-            default:
-                break
+            case "CMD": command = words(rest)
+            case "ENTRYPOINT": entrypoint = words(rest)
+            default: break
             }
         }
-        return Debug(program: program, sources: sources)
+        let runs = entrypoint + command
+        let tool = (runs.first.map { ($0 as NSString).lastPathComponent } ?? "").lowercased()
+        let language: Debug.Language =
+            images.contains { $0.contains("dotnet") } || tool == "dotnet" ? .dotnet
+            : images.contains { $0.hasPrefix("python") || $0.contains("/python") } || tool.hasPrefix("python") ? .python
+            : images.contains { $0.hasPrefix("node") || $0.contains("/node") } || tool == "node" ? .node
+            : .go
+        let lastFolder = workdirs.last ?? "/"
+        var program = ""
+        switch language {
+        case .go:
+            program = runs.first ?? ""
+        case .python:
+            // `python main.py`, `python -m app`; a module's own command (`uvicorn app:app`) through `-m`.
+            if tool.hasPrefix("python") { program = runs.dropFirst().joined(separator: " ") }
+            else if let first = runs.first { program = (["-m", (first as NSString).lastPathComponent] + runs.dropFirst()).joined(separator: " ") }
+        case .node:
+            program = tool == "node" ? runs.dropFirst().joined(separator: " ") : ""
+        case .dotnet:
+            if tool == "dotnet", let assembly = runs.dropFirst().first {
+                program = assembly.hasPrefix("/") ? assembly : ((lastFolder as NSString).appendingPathComponent(assembly) as NSString).standardizingPath
+            }
+        }
+        // A last stage copying only from another stage (`COPY --from=build /app /app`) runs the sources the first one copied.
+        let ran = copies.last(where: { !$0.isEmpty })
+        let sources = (language == .go || language == .dotnet ? copies.first : ran) ?? []
+        return Debug(language: language, program: program, sources: sources)
     }
 
     /// The ports a Dockerfile's `EXPOSE` lines name — the last stage's, as that is the image that runs.

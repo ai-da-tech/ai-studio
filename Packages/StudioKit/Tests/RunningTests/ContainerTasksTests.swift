@@ -230,4 +230,103 @@ import Testing
         run.debug = nil
         #expect(ContainerRun.taskList(try run.saved(into: tasks)).compactMap { $0["label"] as? String } == ["api: build", "api"])
     }
+
+    @Test func debuggerBuildsAreListedAndRemovedForTheNextRunToGetAgain() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "debuggers-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let delve = root.appending(path: "delve"), debuggers = root.appending(path: "debuggers")
+        #expect(ContainerRun.debuggerBuilds(.go, delve: delve, debuggers: debuggers).isEmpty)
+        try FileManager.default.createDirectory(at: delve.appending(path: "linux-amd64"), withIntermediateDirectories: true)
+        try Data("dlv".utf8).write(to: delve.appending(path: "linux-amd64/dlv"))
+        try FileManager.default.createDirectory(at: debuggers.appending(path: "debugpy/debugpy"), withIntermediateDirectories: true)
+        try Data("".utf8).write(to: debuggers.appending(path: "debugpy/debugpy/__main__.py"))
+        #expect(ContainerRun.debuggerBuilds(.go, delve: delve, debuggers: debuggers).map(\.name) == ["linux-amd64"])
+        #expect(ContainerRun.debuggerBuilds(.python, delve: delve, debuggers: debuggers).map(\.name) == ["debugpy"])
+        try ContainerRun.removeDebuggerBuilds(.go, delve: delve, debuggers: debuggers)
+        #expect(ContainerRun.debuggerBuilds(.go, delve: delve, debuggers: debuggers).isEmpty)
+        #expect(ContainerRun.debuggerBuilds(.python, delve: delve, debuggers: debuggers).count == 1, "the other language's stays")
+    }
+
+    @Test func pythonIsDebuggedWithDebugpyMountedIn() throws {
+        var run = ContainerRun(label: "api")
+        run.image = "api"
+        run.builds = false
+        run.debug = .init(language: .python, program: "-m uvicorn app:app --host 0.0.0.0", sources: [.init(local: "${workspaceFolder}", remote: "/app")])
+        let tasks = try run.saved(into: nil)
+        let launch = try LaunchFile.saved(run.debugConfiguration(), replacing: [], into: nil)
+        #expect(ContainerRun.all(in: tasks, launch: launch) == [run])
+        let debug = try #require(VSCodeTasks.parse(tasks, workspace: "/w").first { $0.name == "api: debug" })
+        #expect(debug.steps.count == 3, "debugpy, the container, the wait")
+        #expect(debug.steps[0].command.contains("pip download -q --no-deps --only-binary=:all: --platform any"))
+        let container = debug.steps[1].command
+        #expect(container.contains(#"-v "${HOME}/.ai-studio/debuggers/debugpy:/opt/ai-studio/debugpy:ro""#))
+        #expect(container.contains("--entrypoint python3 api /opt/ai-studio/debugpy/debugpy --listen 0.0.0.0:5678 --wait-for-client -m uvicorn app:app --host 0.0.0.0"))
+        #expect(!container.contains("SYS_PTRACE"))
+        #expect(debug.steps[2].command.contains("grep -qE ':162E [0-9A-F]+:0000 0A'"), "5678 among the listening sockets")
+        let attach = try #require(LaunchFile.configurations(launch).first)
+        #expect(attach["type"] as? String == "debugpy" && (attach["connect"] as? [String: Any])?["port"] as? Int == 5678)
+        #expect((attach["pathMappings"] as? [[String: Any]])?.first?["remoteRoot"] as? String == "/app")
+    }
+
+    @Test func nodeStopsBeforeItsFirstLineUntilTheDebuggerAttaches() throws {
+        var run = ContainerRun(label: "web")
+        run.image = "web"
+        run.builds = false
+        run.debug = .init(language: .node, program: "server.js --verbose", sources: [.init(local: "${workspaceFolder}", remote: "/usr/src/app")])
+        let tasks = try run.saved(into: nil)
+        let launch = try LaunchFile.saved(run.debugConfiguration(), replacing: [], into: nil)
+        #expect(ContainerRun.all(in: tasks, launch: launch) == [run])
+        let debug = try #require(VSCodeTasks.parse(tasks, workspace: "/w").first { $0.name == "web: debug" })
+        #expect(debug.steps.count == 2, "nothing to get: the inspector comes with Node")
+        #expect(debug.steps[0].command.contains("--entrypoint node web --inspect-brk=0.0.0.0:9229 server.js --verbose"))
+        #expect(debug.steps[1].command.contains("grep -q 'Debugger listening on'"))
+        let attach = try #require(LaunchFile.configurations(launch).first)
+        #expect(attach["type"] as? String == "node" && attach["continueOnAttach"] as? Bool == true && attach["remoteRoot"] as? String == "/usr/src/app")
+    }
+
+    @Test func dotnetRunsUnderNetcoredbgWhichTheDebuggerTellsToStartIt() throws {
+        var run = ContainerRun(label: "svc")
+        run.image = "svc"
+        run.platform = "linux/amd64"
+        run.builds = false
+        run.debug = .init(language: .dotnet, program: "/app/Svc.dll", sources: [.init(local: "${workspaceFolder}", remote: "/src")])
+        let tasks = try run.saved(into: nil)
+        let launch = try LaunchFile.saved(run.debugConfiguration(), replacing: [], into: nil)
+        #expect(ContainerRun.all(in: tasks, launch: launch) == [run])
+        let debug = try #require(VSCodeTasks.parse(tasks, workspace: "/w").first { $0.name == "svc: debug" })
+        let fetch = debug.steps[0].command
+        #expect(fetch.contains("releases/download/\(NetCoreDbgRelease.containerVersion)/netcoredbg-linux-amd64.tar.gz"))
+        #expect(fetch.contains(NetCoreDbgRelease.linux("amd64")!.sha256) && debug.steps[0].environment["DOCKER_HOST"] == nil)
+        #expect(debug.steps[1].command.contains("--entrypoint /opt/ai-studio/netcoredbg/netcoredbg svc --interpreter=vscode --server=4711"))
+        #expect(debug.steps[1].command.contains("--cap-add SYS_PTRACE"))
+        let attach = try #require(LaunchFile.configurations(launch).first)
+        #expect(attach["type"] as? String == "coreclr" && attach["request"] as? String == "launch" && attach["debugServer"] as? Int == 4711)
+        #expect(attach["program"] as? String == "/app/Svc.dll" && attach["cwd"] as? String == "/app")
+        #expect((attach["sourceFileMap"] as? [String: String])?["/src"] == "${workspaceFolder}")
+    }
+
+    @Test func theDockerfileTellsTheLanguage() {
+        let python = ContainerRun.debugGuess(dockerfile: """
+        FROM python:3.13-slim
+        WORKDIR /app
+        COPY . .
+        CMD ["uvicorn", "app:app", "--host", "0.0.0.0"]
+        """, context: "${workspaceFolder}")
+        #expect(python.language == .python && python.program == "-m uvicorn app:app --host 0.0.0.0" && python.port == 5678)
+        #expect(python.sources == [.init(local: "${workspaceFolder}", remote: "/app")])
+        let node = ContainerRun.debugGuess(dockerfile: "FROM node:22-alpine\nWORKDIR /usr/src/app\nCOPY . .\nCMD node server.js", context: ".")
+        #expect(node.language == .node && node.program == "server.js")
+        let dotnet = ContainerRun.debugGuess(dockerfile: """
+        FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+        WORKDIR /src
+        COPY . .
+        RUN dotnet publish -c Debug -o /out
+        FROM mcr.microsoft.com/dotnet/aspnet:9.0
+        WORKDIR /app
+        COPY --from=build /out .
+        ENTRYPOINT ["dotnet", "Svc.dll"]
+        """, context: "${workspaceFolder}")
+        #expect(dotnet.language == .dotnet && dotnet.program == "/app/Svc.dll" && dotnet.port == 4711)
+        #expect(dotnet.sources == [.init(local: "${workspaceFolder}", remote: "/src")], "where it was built, as its PDBs say")
+    }
 }

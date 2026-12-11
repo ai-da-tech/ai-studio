@@ -119,9 +119,15 @@ struct KubeLocalClusterSheet: View {
                 Text(answering.contains(endpoint.id) ? LocalizedStringKey(endpoint.name) : "\(endpoint.name) (not running)").tag(endpoint.id)
             }
         }
-        if let docker, !answering.contains(docker), engines.first(where: { $0.id == docker })?.isStudio == true {
-            Text("AI Studio’s Docker Engine isn’t running: start it on the Containers page.")
-                .font(.callout).foregroundStyle(.secondary)
+        if let docker, let chosen = engines.first(where: { $0.id == docker }) {
+            if chosen.isStudio, !answering.contains(docker) {
+                Text(chosen.isIntel ? "AI Studio’s x86_64 engine isn’t running: start it in Settings → Docker or on the Containers page."
+                                    : "AI Studio’s Docker Engine isn’t running: start it on the Containers page.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else if chosen.isIntel {
+                Text("The x86_64 engine is emulated, many times slower: a cluster takes long to start there, and its nodes are amd64 as on Intel servers.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -225,7 +231,8 @@ struct KubeLocalClusterSheet: View {
         lookingForEngines = true
         defer { lookingForEngines = false }
         let contexts = try? await DockerCommand.run(["context", "ls", "--format", "{{json .}}"])
-        let found = DockerEndpoints.found(contexts: contexts?.status == 0 ? contexts?.output : nil, studio: ContainerService.shared.engine.socket)
+        let found = DockerEndpoints.found(contexts: contexts?.status == 0 ? contexts?.output : nil, studio: ContainerService.shared.engine.socket,
+                                            intel: ContainerService.intel.engine.socket)
         var live: Set<String> = []
         await withTaskGroup(of: (String, Bool).self) { group in
             for endpoint in found { group.addTask { (endpoint.id, await ContainersPage.answers(endpoint)) } }
@@ -234,7 +241,7 @@ struct KubeLocalClusterSheet: View {
         engines = found
         answering = live
         // AI Studio's own engine when it runs, else the one docker uses, else any that answers.
-        docker = (found.first { $0.isStudio && live.contains($0.id) } ?? found.first { $0.isCurrent && live.contains($0.id) }
+        docker = (found.first { $0.isStudio && !$0.isIntel && live.contains($0.id) } ?? found.first { $0.isCurrent && live.contains($0.id) }
                   ?? found.first { live.contains($0.id) } ?? found.first)?.id
     }
 

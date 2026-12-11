@@ -178,11 +178,23 @@ final class ProjectRuns {
         panelTab = .run
         // Docker's plugins the run uses and docker lacks — compose, buildx — are installed first, on this Mac.
         let missing = host is LocalHost ? DockerPlugins.needed(by: configuration.script).filter { DockerPlugins.found($0) == nil } : []
-        guard !missing.isEmpty else { session.start(on: host); return }
+        // A credential helper docker's config names and that is gone — Docker Desktop's, once it is removed —
+        // fails every pull; the config is mended first.
+        var notes: [String] = []
+        if host is LocalHost, configuration.script.contains("docker ") {
+            do {
+                if let mended = try DockerCredentials.repair() {
+                    notes.append(String(localized: "[~/.docker/config.json named a credential helper that isn’t installed: \(mended); the file as it was is config.json.before-ai-studio]"))
+                }
+            } catch {
+                notes.append(String(localized: "[~/.docker/config.json couldn’t be mended: \(error.localizedDescription)]"))
+            }
+        }
+        guard !missing.isEmpty else { session.start(on: host, preface: notes.map { $0 + "\n" }.joined()); return }
         let host = self.host
         session.preparing(String(localized: "Installing \(missing.map(\.title).joined(separator: ", ")) for docker…"))
-        Task {
-            var notes: [String] = []
+        Task { [notes] in
+            var notes = notes
             for plugin in missing {
                 do {
                     if let done = try await DockerPlugins.ensure(plugin) { notes.append(String(localized: "[\(done) installed into ~/.docker/cli-plugins]")) }

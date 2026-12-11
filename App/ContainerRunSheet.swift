@@ -24,6 +24,8 @@ struct ContainerRunSheet: View {
     @State private var program = ""
     @State private var debugPort = "2345"
     @State private var sources: [PairRow] = []
+    @State private var language = ContainerRun.Debug.Language.go
+    @State private var debuggerBuilds: [String] = []
 
     /// AI Studio's own Docker Engine, in its Linux machine: its socket on this Mac.
     static let ownEngine = "unix://${env:HOME}/.ai-studio/lima/docker/sock/docker.sock"
@@ -194,36 +196,105 @@ struct ContainerRunSheet: View {
         }
     }
 
-    /// Go under Delve in the container, debugged from here. Rosetta can't stop a program, so amd64 is debugged on
-    /// AI Studio's x86_64 engine, which QEMU emulates.
+    /// The program under its language's debugger in the container, debugged from here. Rosetta can't stop a Go or
+    /// .NET program, so amd64 ones are debugged on AI Studio's x86_64 engine, which QEMU emulates.
     @ViewBuilder private var debugSection: some View {
         Section {
             Toggle("Debug configuration", isOn: $debugs)
             if debugs {
+                Picker("Language", selection: Binding(get: { language }, set: { new in
+                    if Int(debugPort) == language.standardPort || debugPort.isEmpty { debugPort = String(new.standardPort) }
+                    language = new
+                    readDebuggerBuilds()
+                })) {
+                    Text("Go · Delve").tag(ContainerRun.Debug.Language.go)
+                    Text("Python · debugpy").tag(ContainerRun.Debug.Language.python)
+                    Text("Node.js · inspector").tag(ContainerRun.Debug.Language.node)
+                    // .NET waits: netcoredbg's Linux builds start no program inside a container yet (it exits at
+                    // once with code 1, on arm64 and x86_64, .NET 9 and 10), though its tasks are there.
+                }
                 HStack {
-                    TextField("Program inside", text: $program, prompt: Text(verbatim: "./server")).font(.code())
+                    TextField(programTitle, text: $program, prompt: Text(verbatim: programPrompt)).font(.code())
                     if run.builds { Button("From the Dockerfile") { Task { await guessDebug() } } }
                 }
-                TextField("Delve’s port", text: $debugPort, prompt: Text(verbatim: "2345")).frame(maxWidth: 220)
+                TextField("Debugger’s port", text: $debugPort, prompt: Text(verbatim: String(language.standardPort))).frame(maxWidth: 220)
+                if language != .node {
+                    LabeledContent("Debugger") {
+                        HStack {
+                            if debuggerBuilds.isEmpty {
+                                Text(language == .go ? "Built at the first debug run" : "Downloaded at the first debug run").foregroundStyle(.secondary)
+                            } else {
+                                Text(verbatim: debuggerBuilds.joined(separator: ", ")).foregroundStyle(.secondary)
+                                Button(language == .go ? "Rebuild" : "Download Again") {
+                                    do {
+                                        try ContainerRun.removeDebuggerBuilds(language)
+                                        debuggerBuilds = []
+                                    } catch {
+                                        problem = error.localizedDescription
+                                    }
+                                }
+                                .help("Removes the debugger kept in ~/.ai-studio: the next debug run gets the latest one")
+                            }
+                        }
+                    }
+                }
                 ForEach($sources) { $row in
                     HStack(spacing: 8) {
-                        TextField("On this Mac", text: $row.key, prompt: Text(verbatim: "${workspaceFolder}/cmd")).labelsHidden().font(.code())
+                        TextField("On this Mac", text: $row.key, prompt: Text(verbatim: "${workspaceFolder}")).labelsHidden().font(.code())
                         Image(systemName: "arrow.right").foregroundStyle(.secondary)
-                        TextField("In the image", text: $row.value, prompt: Text(verbatim: "/src/cmd")).labelsHidden().font(.code())
+                        TextField("In the image", text: $row.value, prompt: Text(verbatim: language == .node ? "/usr/src/app" : language == .python ? "/app" : "/src")).labelsHidden().font(.code())
                         remove { sources.removeAll { $0.id == row.id } }
                     }
                 }
-                Button("Add Source Folder", systemImage: "plus") { sources.append(PairRow()) }.buttonStyle(.borderless)
+                if language != .node || sources.isEmpty {
+                    Button("Add Source Folder", systemImage: "plus") { sources.append(PairRow()) }.buttonStyle(.borderless)
+                }
             }
         } header: {
-            Text("Debug · Go")
+            Text("Debug")
         } footer: {
-            if debugs && amd64ThroughRosetta {
-                Text("Delve can’t stop an amd64 program running through Rosetta, so “\(run.label.isEmpty ? "…" : run.label) (debug)” builds and runs it on AI Studio’s x86_64 engine (QEMU) instead — many times slower, but its breakpoints stop. Set that engine up in Settings → Docker.")
-            } else if debugs {
-                Text("“\(run.label.isEmpty ? "…" : run.label) (debug)” joins the Debug menu: the container starts under Delve, then the debugger attaches with your breakpoints. Sources map where the build copied them, so breakpoints set here land in the image. Built with -gcflags=all=\"-N -l\" its variables all show; optimized, some are optimized out.")
-            }
+            if debugs { Text(debugFooter) }
         }
+        .onAppear(perform: readDebuggerBuilds)
+    }
+
+    private var programTitle: LocalizedStringKey {
+        switch language {
+        case .go: "Program inside"
+        case .python: "Script or module inside"
+        case .node: "Script inside"
+        case .dotnet: "Assembly inside"
+        }
+    }
+
+    private var programPrompt: String {
+        switch language {
+        case .go: "./server"
+        case .python: "-m uvicorn app:app --host 0.0.0.0"
+        case .node: "server.js"
+        case .dotnet: "/app/Service.dll"
+        }
+    }
+
+    private var debugFooter: String {
+        let name = "“\(run.label.isEmpty ? "…" : run.label) (debug)”"
+        if amd64ThroughRosetta && language.needsX86Machine {
+            return String(localized: "\(language == .go ? "Delve" : "netcoredbg") can’t stop an amd64 program running through Rosetta, so \(name) builds and runs it on AI Studio’s x86_64 engine (QEMU) instead — many times slower, but its breakpoints stop. Set that engine up in Settings → Docker.")
+        }
+        switch language {
+        case .go:
+            return String(localized: "\(name) joins the Debug menu: the container starts under Delve, then the debugger attaches with your breakpoints. Sources map where the build copied them, so breakpoints set here land in the image. Built with -gcflags=all=\"-N -l\" its variables all show; optimized, some are optimized out.")
+        case .python:
+            return String(localized: "\(name) joins the Debug menu: the container runs the program under debugpy — mounted in, the image stays as it is — which waits for the debugger before the first line. The image needs python3; sources map where the image has them.")
+        case .node:
+            return String(localized: "\(name) joins the Debug menu: the container runs the script with Node’s inspector, stopped before its first line until the debugger attaches and lets it go on. Sources map where the image has them.")
+        case .dotnet:
+            return String(localized: "\(name) joins the Debug menu: the container starts netcoredbg — mounted in — and the debugger tells it to start the assembly. Sources map where the build had them, as its PDBs say; build in Debug for every variable. netcoredbg needs an image on glibc: not Alpine’s.")
+        }
+    }
+
+    private func readDebuggerBuilds() {
+        debuggerBuilds = ContainerRun.debuggerBuilds(language).map { "\($0.name) · \($0.made.formatted(date: .abbreviated, time: .omitted))" }
     }
 
     private func guessDebug() async {
@@ -233,6 +304,15 @@ struct ContainerRunSheet: View {
         }
         problem = nil
         let guess = ContainerRun.debugGuess(dockerfile: text, context: run.context)
+        if guess.language == .dotnet {
+            problem = String(localized: "AI Studio can’t debug .NET in a container yet: netcoredbg starts no program there.")
+            return
+        }
+        if guess.language != language {
+            if Int(debugPort) == language.standardPort || debugPort.isEmpty { debugPort = String(guess.language.standardPort) }
+            language = guess.language
+            readDebuggerBuilds()
+        }
         if !guess.program.isEmpty { program = guess.program }
         if !guess.sources.isEmpty { sources = guess.sources.map { PairRow(key: $0.local, value: $0.remote) } }
     }
@@ -313,6 +393,7 @@ struct ContainerRunSheet: View {
         engine = run.dockerHost.isEmpty ? .terminal : run.dockerHost == Self.ownEngine ? .own : run.dockerHost == Self.intelEngine ? .intel : .other
         if let debug = run.debug {
             debugs = true
+            language = debug.language
             program = debug.program
             debugPort = String(debug.port)
             sources = debug.sources.map { PairRow(key: $0.local, value: $0.remote) }
@@ -341,10 +422,10 @@ struct ContainerRunSheet: View {
         edited.volumes = volumes.filter { !$0.local.isEmpty && !$0.container.isEmpty }.map { ContainerRun.Volume(local: $0.local, container: $0.container, readOnly: $0.readOnly) }
         edited.extraHosts = hosts.filter { !$0.key.isEmpty && !$0.value.isEmpty }.map { ContainerRun.Host(name: $0.key, ip: $0.value) }
         edited.debug = debugs && !program.trimmingCharacters(in: .whitespaces).isEmpty
-            ? ContainerRun.Debug(program: program.trimmingCharacters(in: .whitespaces),
+            ? ContainerRun.Debug(language: language, program: program.trimmingCharacters(in: .whitespaces),
                                  sources: sources.filter { !$0.key.isEmpty && !$0.value.isEmpty }.map { .init(local: $0.key, remote: $0.value) },
-                                 port: Int(debugPort) ?? 2345,
-                                 dockerHost: amd64ThroughRosetta ? Self.intelEngine : "")
+                                 port: Int(debugPort) ?? language.standardPort,
+                                 dockerHost: amd64ThroughRosetta && language.needsX86Machine ? Self.intelEngine : "")
             : nil
         switch engine {
         case .terminal: edited.dockerHost = ""

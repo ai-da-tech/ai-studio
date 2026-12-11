@@ -46749,6 +46749,266 @@
           }
         }
       }
+    },
+    "AI Studio’s x86_64 engine isn’t running: start it in Settings → Docker or on the Containers page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "x86_64-движок AI Studio не запущен: запустите его в Настройках → Docker или на странице «Контейнеры»."
+          }
+        }
+      }
+    },
+    "Built at the first debug run": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Соберётся при первом запуске отладки"
+          }
+        }
+      }
+    },
+    "Delve": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delve"
+          }
+        }
+      }
+    },
+    "Rebuild": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пересобрать"
+          }
+        }
+      }
+    },
+    "Removes the Delve kept in ~/.ai-studio/delve: the next debug run builds the latest one": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаляет Delve из ~/.ai-studio/delve: следующий запуск отладки соберёт последнюю версию"
+          }
+        }
+      }
+    },
+    "The x86_64 engine is emulated, many times slower: a cluster takes long to start there, and its nodes are amd64 as on Intel servers.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "x86_64-движок эмулируется и во много раз медленнее: кластер стартует там долго, а его узлы — amd64, как на Intel-серверах."
+          }
+        }
+      }
+    },
+    "%@ can’t stop an amd64 program running through Rosetta, so %@ builds and runs it on AI Studio’s x86_64 engine (QEMU) instead — many times slower, but its breakpoints stop. Set that engine up in Settings → Docker.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не может остановить amd64-программу под Rosetta, поэтому %@ собирает и запускает её на x86_64-движке AI Studio (QEMU) — во много раз медленнее, зато точки останова срабатывают. Настройте этот движок в Настройках → Docker."
+          }
+        }
+      }
+    },
+    "%@ joins the Debug menu: the container runs the program under debugpy — mounted in, the image stays as it is — which waits for the debugger before the first line. The image needs python3; sources map where the image has them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ появится в меню отладки: контейнер запускает программу под debugpy — он подключается томом, образ не меняется — и ждёт отладчик перед первой строкой. В образе нужен python3; исходники сопоставляются с тем, где они в образе."
+          }
+        }
+      }
+    },
+    "%@ joins the Debug menu: the container runs the script with Node’s inspector, stopped before its first line until the debugger attaches and lets it go on. Sources map where the image has them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ появится в меню отладки: контейнер запускает скрипт с инспектором Node, остановленным перед первой строкой, пока отладчик не подключится и не отпустит его. Исходники сопоставляются с тем, где они в образе."
+          }
+        }
+      }
+    },
+    "%@ joins the Debug menu: the container starts netcoredbg — mounted in — and the debugger tells it to start the assembly. Sources map where the build had them, as its PDBs say; build in Debug for every variable. netcoredbg needs an image on glibc: not Alpine’s.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ появится в меню отладки: контейнер запускает netcoredbg — он подключается томом, — а отладчик велит ему запустить сборку. Исходники сопоставляются с тем, где они были при сборке, как записано в PDB; собирайте в Debug, чтобы видеть все переменные. netcoredbg нужен образ на glibc, не на Alpine."
+          }
+        }
+      }
+    },
+    "%@ joins the Debug menu: the container starts under Delve, then the debugger attaches with your breakpoints. Sources map where the build copied them, so breakpoints set here land in the image. Built with -gcflags=all=\"-N -l\" its variables all show; optimized, some are optimized out.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ появится в меню отладки: контейнер запускается под Delve, затем подключается отладчик с вашими точками останова. Исходники сопоставляются с тем, куда их скопировала сборка, так что точки, поставленные здесь, попадают в образ. С -gcflags=all=\"-N -l\" видны все переменные; в оптимизированной сборке часть из них пропадает."
+          }
+        }
+      }
+    },
+    ".NET · netcoredbg": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ".NET · netcoredbg"
+          }
+        }
+      }
+    },
+    "Assembly inside": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сборка внутри"
+          }
+        }
+      }
+    },
+    "Debugger": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отладчик"
+          }
+        }
+      }
+    },
+    "Debugger’s port": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порт отладчика"
+          }
+        }
+      }
+    },
+    "Download Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать заново"
+          }
+        }
+      }
+    },
+    "Downloaded at the first debug run": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачается при первом запуске отладки"
+          }
+        }
+      }
+    },
+    "Go · Delve": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go · Delve"
+          }
+        }
+      }
+    },
+    "Node.js · inspector": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Node.js · инспектор"
+          }
+        }
+      }
+    },
+    "Python · debugpy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Python · debugpy"
+          }
+        }
+      }
+    },
+    "Removes the debugger kept in ~/.ai-studio: the next debug run gets the latest one": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаляет отладчик из ~/.ai-studio: следующий запуск отладки получит последнюю версию"
+          }
+        }
+      }
+    },
+    "Script inside": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрипт внутри"
+          }
+        }
+      }
+    },
+    "Script or module inside": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрипт или модуль внутри"
+          }
+        }
+      }
+    },
+    "[~/.docker/config.json couldn’t be mended: %@]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[~/.docker/config.json не удалось исправить: %@]"
+          }
+        }
+      }
+    },
+    "[~/.docker/config.json named a credential helper that isn’t installed: %@; the file as it was is config.json.before-ai-studio]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[в ~/.docker/config.json указан неустановленный помощник для учётных данных: %@; прежний файл — config.json.before-ai-studio]"
+          }
+        }
+      }
+    },
+    "AI Studio can’t debug .NET in a container yet: netcoredbg starts no program there.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio пока не умеет отлаживать .NET в контейнере: netcoredbg не запускает там программы."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
