@@ -43445,6 +43445,26 @@
           }
         }
       }
+    },
+    "All use %@, as the default provider": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все: %@ — провайдер по умолчанию"
+          }
+        }
+      }
+    },
+    "Install an engine below to run models here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установите движок ниже, чтобы запускать модели здесь."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

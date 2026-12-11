@@ -62,7 +62,7 @@ struct LocalEngineSection: View {
                         HStack(spacing: 6) {
                             TextField("Model", text: $llamaModel, prompt: Text(verbatim: EngineSettings.suggestedGGUF[0]))
                                 .labelsHidden()
-                                .font(.body.monospaced())
+                                .multilineTextAlignment(.trailing)
                             Menu {
                                 ForEach(EngineSettings.suggestedGGUF, id: \.self) { id in
                                     Button(id) { llamaModel = id }
@@ -119,7 +119,7 @@ struct LocalEngineSection: View {
                 }
             }
         } header: {
-            Text(kind == .llamacpp ? "Engine · llama.cpp" : "Engine")
+            Text(verbatim: "Engine · \(kind.name)")
         } footer: {
             if kind == .llamacpp {
                 Text("llama.cpp runs GGUF models — quantized ahead, as the mixture-of-experts models that are fast on a laptop are published. Its provider is “On this Mac · llama.cpp”: pick it for an agent on the Agents page. The model downloads with the first request; one engine holds a model at a time.")
@@ -166,7 +166,6 @@ struct LocalEngineSection: View {
                 case .failed(let message):
                     Text(verbatim: message).font(.caption).foregroundStyle(StudioColor.failure).lineLimit(2).textSelection(.enabled)
                 }
-                Spacer()
                 Button(showsLog ? "Hide Log" : "Log") { showsLog.toggle() }
                     .buttonStyle(.borderless)
                     .disabled(engine.log.isEmpty)
@@ -230,7 +229,11 @@ struct LocalEngineSection: View {
 
     private func refreshModelsSize() async {
         let folder = modelsFolder
-        modelsSize = await Task.detached { Self.size(of: folder) }.value
+        let mistral = kind == .mistralrs
+        // mistral.rs's folder holds llama.cpp's: each counts its own.
+        modelsSize = await Task.detached {
+            Self.size(of: folder) - (mistral ? Self.size(of: LocalEngine.llamaModelsFolder) : 0)
+        }.value
     }
 
     nonisolated static func size(of folder: URL) -> Int64 {

@@ -16,6 +16,7 @@ struct LocalModelsSettings: View {
     @State private var resultLimit = Self.firstShown
     @AppStorage(ProviderSettings.providerKey) private var providerID = ProviderKind.openAI.rawValue
     @AppStorage(ProviderSettings.modelKey(for: .localEngine)) private var engineModel = ""
+    @AppStorage(ProviderSettings.modelKey(for: .llamaCpp)) private var llamaModel = ""
     @AppStorage(LocalEngineOptions.quantizationKey) private var quantization = "4"
     @State private var models: [LocalModel] = []
     @State private var removing: LocalModel?
@@ -45,7 +46,20 @@ struct LocalModelsSettings: View {
     private var engine: LocalEngine { LocalEngine.shared }
 
     private var inUse: String { engineModel.isEmpty ? ProviderSettings.model(for: .localEngine) : engineModel }
+    private var llamaInUse: String { llamaModel.isEmpty ? EngineSettings.suggestedGGUF[0] : llamaModel }
     private var isDefault: Bool { providerID == ProviderKind.localEngine.rawValue }
+    /// The engine agents use by default, when it is one on this Mac.
+    private var defaultEngine: EngineKind? {
+        switch providerID {
+        case ProviderKind.localEngine.rawValue: .mistralrs
+        case ProviderKind.llamaCpp.rawValue: .llamacpp
+        default: nil
+        }
+    }
+
+    private func isUsed(_ model: LocalModel) -> Bool {
+        model.engine == .llamacpp ? model.engineModel == llamaInUse || model.id == llamaInUse : model.engineModel == inUse
+    }
     private var quantizationValue: String? { quantization.isEmpty ? nil : quantization }
 
     var body: some View {
@@ -84,6 +98,8 @@ struct LocalModelsSettings: View {
         }
         .task { await reload() }
         .task(id: downloads.finished) { await reload() }
+        // llama.cpp downloads its model with the first request: listed once it runs.
+        .task(id: LocalEngine.llama.state == .running) { await reload() }
         // Hugging Face is searched once for each query and order; the last search is kept for the next visit.
         .task(id: "\(sort.rawValue) \(query)") {
             let key = "\(sort.rawValue) \(query)"
@@ -118,26 +134,34 @@ struct LocalModelsSettings: View {
 
     // MARK: On this Mac
 
-    /// Which model runs here, and whether agents use it by default or only when one is set to it.
+    /// Which model each engine runs, and whether agents use one by default or only when one is set to it.
     private var usageSection: some View {
         Section {
-            LabeledContent("Model") {
-                Text(verbatim: inUse).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            ForEach(EngineKind.allCases, id: \.self) { kind in
+                LabeledContent {
+                    Text(verbatim: kind == .llamacpp ? llamaInUse : inUse).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                } label: {
+                    Text(verbatim: kind.name)
+                }
             }
-            if ToolUpdates.engine.installed == nil {
-                Label("Install the engine below to run models here.", systemImage: "exclamationmark.triangle.fill")
+            if ToolUpdates.engine.installed == nil && ToolUpdates.llama.installed == nil {
+                Label("Install an engine below to run models here.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(StudioColor.waiting)
             }
             LabeledContent("Agents") {
-                if isDefault {
-                    Text("All use it, as the default provider").foregroundStyle(.secondary)
+                if let defaultEngine {
+                    Text("All use \(defaultEngine.name), as the default provider").foregroundStyle(.secondary)
                 } else {
                     HStack(spacing: 8) {
                         Text("Only those set to it on the Agents page")
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.trailing)
                             .fixedSize(horizontal: false, vertical: true)
-                        Button("Make It the Default") { providerID = ProviderKind.localEngine.rawValue }
+                        Menu("Make It the Default") {
+                            Button(EngineKind.mistralrs.name) { providerID = ProviderKind.localEngine.rawValue }
+                            Button(EngineKind.llamacpp.name) { providerID = ProviderKind.llamaCpp.rawValue }
+                        }
+                        .fixedSize()
                     }
                 }
             }
@@ -149,8 +173,10 @@ struct LocalModelsSettings: View {
     }
 
     private func modelRow(_ model: LocalModel) -> some View {
-        let used = model.engineModel == inUse
-        let fit = MemoryEstimate.fit(MemoryEstimate.bytes(weights: model.size, quantization: quantizationValue))
+        let used = isUsed(model)
+        let gguf = model.engine == .llamacpp
+        // A GGUF is quantized already: its file is what loads.
+        let fit = MemoryEstimate.fit(MemoryEstimate.bytes(weights: model.size, quantization: gguf ? nil : quantizationValue))
         return HStack(spacing: 10) {
             Image(systemName: "cube.box").foregroundStyle(used ? StudioColor.accent : .secondary)
             VStack(alignment: .leading, spacing: 2) {
@@ -166,21 +192,28 @@ struct LocalModelsSettings: View {
                     Text(verbatim: "·")
                     Text(ByteCountFormatter.string(fromByteCount: model.size, countStyle: .file))
                     if let summary = specs[model.id]?.summary { Text(verbatim: "· " + summary) }
-                    if model.isCached { Text("· downloaded by the engine") }
+                    if gguf {
+                        if let quantization = model.quantization { Text(verbatim: "· " + quantization) }
+                        Text(verbatim: "· GGUF · llama.cpp")
+                    } else if model.isCached {
+                        Text("· downloaded by the engine")
+                    }
                     fitLabel(fit)
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
             Spacer()
-            if used, engine.state == .running { Text("Running").font(.caption).foregroundStyle(StudioColor.success) }
-            Button {
-                withAnimation { expanded = expanded == model.id ? nil : model.id }
-            } label: {
-                Image(systemName: expanded == model.id ? "info.circle.fill" : "info.circle")
+            if used, LocalEngine.engine(model.engine).state == .running { Text("Running").font(.caption).foregroundStyle(StudioColor.success) }
+            if !gguf {
+                Button {
+                    withAnimation { expanded = expanded == model.id ? nil : model.id }
+                } label: {
+                    Image(systemName: expanded == model.id ? "info.circle.fill" : "info.circle")
+                }
+                .buttonStyle(.borderless)
+                .help("What the model is and what it needs")
             }
-            .buttonStyle(.borderless)
-            .help("What the model is and what it needs")
             Button("Use") { use(model) }
                 .disabled(used)
             Menu {
@@ -531,12 +564,12 @@ struct LocalModelsSettings: View {
 
     /// Runs it here; whether agents use it by default stays as it was.
     private func use(_ model: LocalModel) {
-        engineModel = model.engineModel
-        engine.stop()
+        if model.engine == .llamacpp { llamaModel = model.engineModel } else { engineModel = model.engineModel }
+        LocalEngine.engine(model.engine).stop()
     }
 
     private func remove(_ model: LocalModel) {
-        if model.engineModel == inUse { engine.stop() }
+        if isUsed(model) { LocalEngine.engine(model.engine).stop() }
         do {
             try ModelLibrary.remove(model)
         } catch {

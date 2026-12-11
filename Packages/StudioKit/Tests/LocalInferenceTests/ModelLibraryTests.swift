@@ -82,6 +82,27 @@ import Testing
         #expect(ModelLibrary.resolve("/some/folder", in: library) == "/some/folder")
     }
 
+    @Test func listsLlamaCppModels() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "models-\(UUID().uuidString.prefix(8))")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = FileManager.default
+        let gguf = root.appending(path: "gguf")
+        for folder in ["models--ggml-org--gpt-oss-20b-GGUF/snapshots/a", "models--openbmb--MiniCPM5-15B-A2.5B-GGUF/snapshots/b",
+                       "models--unsloth--Downloading-GGUF/blobs"] {
+            try files.createDirectory(at: gguf.appending(path: folder), withIntermediateDirectories: true)
+        }
+        try Data().write(to: gguf.appending(path: "models--ggml-org--gpt-oss-20b-GGUF/snapshots/a/gpt-oss-20b-MXFP4.gguf"))
+        try Data().write(to: gguf.appending(path: "models--openbmb--MiniCPM5-15B-A2.5B-GGUF/snapshots/b/MiniCPM5-15B-A2.5B-Q4_K_M.gguf"))
+        try Data().write(to: gguf.appending(path: "models--unsloth--Downloading-GGUF/blobs/x.downloadInProgress"))
+        let models = ModelLibrary.models(in: root)
+        #expect(models.map(\.id) == ["ggml-org/gpt-oss-20b-GGUF", "openbmb/MiniCPM5-15B-A2.5B-GGUF"])
+        #expect(models.allSatisfy { $0.engine == .llamacpp })
+        #expect(models[0].engineModel == "ggml-org/gpt-oss-20b-GGUF")
+        #expect(models[1].engineModel == "openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M")
+        #expect(ModelLibrary.ggufQuantization("model-IQ4_XS") == "IQ4_XS")
+        #expect(ModelLibrary.ggufQuantization("Qwen3-4B") == nil)
+    }
+
     @Test func hashesAFile() throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "hash-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: file) }

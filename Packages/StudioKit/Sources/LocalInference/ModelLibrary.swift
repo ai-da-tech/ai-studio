@@ -11,10 +11,15 @@ public struct LocalModel: Sendable, Hashable, Identifiable {
     public let size: Int64
     /// Downloaded by the engine on a first request, not from the library.
     public let isCached: Bool
+    /// The engine that runs it: mistral.rs for safetensors, llama.cpp for GGUF.
+    public var engine: EngineKind = .mistralrs
+    /// A GGUF's quantization, read from its file's name (`Q4_K_M`), when there is one to name.
+    public var quantization: String?
 
     /// What the provider's model is set to: its id, which the engine runs from the library's folder when it is there
     /// (`ModelLibrary.resolve`) and from its cache otherwise.
-    public var engineModel: String { id }
+    /// A GGUF model is its repository, with its quantization after it when one was downloaded.
+    public var engineModel: String { quantization.map { "\(id):\($0)" } ?? id }
     public var name: String { id.split(separator: "/").last.map(String.init) ?? id }
 }
 
@@ -44,7 +49,26 @@ public enum ModelLibrary {
             guard parts.count >= 2 else { continue }
             found.append(LocalModel(id: parts[0] + "/" + parts.dropFirst().joined(separator: "--"), folder: entry, size: size(of: entry), isCached: true))
         }
+        // llama.cpp's cache, `gguf/models--owner--repo`: a model once a .gguf file is there, not while it downloads.
+        for entry in (try? files.contentsOfDirectory(at: root.appending(path: "gguf"), includingPropertiesForKeys: nil)) ?? []
+        where entry.lastPathComponent.hasPrefix("models--") {
+            let parts = entry.lastPathComponent.dropFirst("models--".count).components(separatedBy: "--")
+            guard parts.count >= 2 else { continue }
+            let ggufs = (files.enumerator(at: entry.appending(path: "snapshots"), includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? [])
+                .filter { $0.pathExtension == "gguf" }
+            guard let file = ggufs.first else { continue }
+            found.append(LocalModel(id: parts[0] + "/" + parts.dropFirst().joined(separator: "--"), folder: entry, size: size(of: entry), isCached: true,
+                                    engine: .llamacpp, quantization: ggufQuantization(file.deletingPathExtension().lastPathComponent)))
+        }
         return found.sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+    }
+
+    /// `Q4_K_M` from `MiniCPM5-15B-A2.5B-Q4_K_M`; nil when the name ends otherwise (`gpt-oss-20b-MXFP4`), the
+    /// repository's one file.
+    static func ggufQuantization(_ name: String) -> String? {
+        guard let last = name.split(separator: "-").last.map(String.init) else { return nil }
+        let upper = last.uppercased()
+        return (upper.hasPrefix("Q") || upper.hasPrefix("IQ")) && upper.dropFirst(upper.hasPrefix("IQ") ? 2 : 1).first?.isNumber == true ? last : nil
     }
 
     /// What the engine loads for a model: its folder in the library when it was downloaded there, else as given — a
