@@ -118,6 +118,35 @@ struct ItemWriterTests {
         #expect(jira.body(2)["accountId"] is NSNull)
     }
 
+    @Test func jiraListsWhatANewIssueCanBe() async throws {
+        let jira = Recorder([
+            "GET /rest/api/3/project/search": ["values": [["key": "SHOP", "name": "Shop"]]],
+            "GET /rest/api/3/issue/createmeta/SHOP/issuetypes": ["issueTypes": [
+                ["id": "10001", "name": "Task", "subtask": false], ["id": "10002", "name": "Sub-task", "subtask": true],
+            ]],
+            "GET /rest/api/3/user/assignable/search": [["accountId": "a1", "displayName": "Ann", "emailAddress": "ann@acme.com"]],
+        ])
+        let choices = try JiraChoices(site: "acme.atlassian.net", email: "me@acme.com", token: "t", transport: jira.transport)
+        #expect(try await choices.projects(matching: "sh") == [TrackerProject(id: "SHOP", name: "Shop")])
+        #expect(try await choices.issueTypes(in: "SHOP").map(\.name) == ["Task"], "sub-tasks need a parent")
+        #expect(try await choices.assignees(in: "SHOP", matching: "ann") == [TrackerPerson(id: "a1", name: "Ann", email: "ann@acme.com")])
+    }
+
+    /// A site in Russian names its types “Эпик”, “Задача”: the plain one is the first type on the level of
+    /// tasks, never the epic listed before it.
+    @Test func jiraPutsThePlainTypeFirstWhateverItsName() async throws {
+        let jira = Recorder([
+            "GET /rest/api/3/issue/createmeta/ARM/issuetypes": ["issueTypes": [
+                ["id": "10000", "name": "Эпик", "subtask": false, "hierarchyLevel": 1, "untranslatedName": "Epic"],
+                ["id": "10007", "name": "Задача", "subtask": false, "hierarchyLevel": 0],
+                ["id": "10011", "name": "Баг", "subtask": false, "hierarchyLevel": 0],
+                ["id": "10021", "name": "Подзадача", "subtask": true, "hierarchyLevel": -1],
+            ]],
+        ])
+        let choices = try JiraChoices(site: "acme.atlassian.net", email: "me@acme.com", token: "t", transport: jira.transport)
+        #expect(try await choices.issueTypes(in: "ARM").map(\.name) == ["Задача", "Эпик", "Баг"])
+    }
+
     @Test func jiraThroughTheServerFindsPeopleAndReassigns() async throws {
         let calls = Mutex<[String]>([])
         let writer = JiraMCPWriter(call: { tool, arguments in

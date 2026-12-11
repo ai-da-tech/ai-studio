@@ -68,6 +68,16 @@ public struct TaskSourceConfig: Identifiable, Hashable, Sendable, Codable {
         return text
     }
 
+    /// The tracker's name alone — GitHub, GitLab, Jira, Linear — for the task's history.
+    public var tracker: String {
+        switch kind {
+        case .githubIssues, .githubPullRequests, .githubFailingCI: "GitHub"
+        case .gitlabIssues, .gitlabMergeRequests: "GitLab"
+        case .jira: "Jira"
+        case .linear: "Linear"
+        }
+    }
+
     /// Whether labels and an assignee narrow this kind of source.
     public var takesFilters: Bool {
         switch kind {

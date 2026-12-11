@@ -318,8 +318,9 @@ extension JiraMCPIssues {
 
 /// A reader whose tracker can take a new item: GitHub and GitLab issues, Linear, Jira.
 protocol ItemCreator: ItemReader {
-    /// Creates the item, under `parent`'s item where the tracker has sub-items; returns its reference.
-    func create(title: String, details: String, parent: String?) async throws -> String
+    /// Creates the item, under `parent`'s item where the tracker has sub-items, with the choices it takes; returns
+    /// its reference.
+    func create(title: String, details: String, parent: String?, choices: CreateChoices) async throws -> String
 }
 
 extension TaskSourceConfig {
@@ -334,6 +335,11 @@ extension TaskSourceConfig {
         }
     }
 
+    /// The Jira project its JQL names, suggested first for an issue made from AI Studio.
+    public var jiraProject: String? {
+        if case .jira(_, _, let jql) = kind { JiraIssues.project(in: jql) } else { nil }
+    }
+
     /// Whether AI Studio can create the source's items: issues, not pull requests, merge requests or CI runs.
     public var createsItems: Bool {
         switch kind {
@@ -345,12 +351,13 @@ extension TaskSourceConfig {
 
 extension TaskSourceSync {
     /// Creates an item for a task of AI Studio's own in the source's tracker — under its parent's item, where the
-    /// parent has one there — and ties the task to it, so it syncs from then on.
+    /// parent has one there — and ties the task to it, so it syncs from then on; its history says where it went.
+    /// `choices` are Jira's project, issue type and assignee; other trackers take none.
     @discardableResult
     public static func create(
         _ task: ProjectTask, in source: TaskSourceConfig, tasks: TaskStore,
         vault: any SecretVault = KeychainVault(), transport: @escaping HTTPTransport = urlSessionTransport,
-        mcpServers: [MCPServerConfig] = []
+        mcpServers: [MCPServerConfig] = [], choices: CreateChoices = CreateChoices()
     ) async throws -> ProjectTask {
         // Jira's through its REST API: atlassian-mcp has no tool that creates issues.
         let reader = try reader(for: source, vault: vault, transport: transport, atlassianMCP: nil, mcpServers: mcpServers)
@@ -362,17 +369,17 @@ extension TaskSourceSync {
            case .item(let parentSource, let reference, _) = parentTask.source, parentSource == source.id {
             parent = reference
         }
-        let reference = try await creator.create(title: task.title, details: task.details, parent: parent)
+        let reference = try await creator.create(title: task.title, details: task.details, parent: parent, choices: choices)
         let item = try await creator.current(reference)
-        var task = task
-        task.source = .item(source: source.id, reference: reference, url: item?.url ?? "")
-        try tasks.update(task)
-        return task
+        // The details as the tracker gives them back, so the next sync has nothing to change.
+        try tasks.link(task.id, to: source.id, reference: reference, url: item?.url ?? "", details: item?.details ?? task.details,
+                       tracker: source.tracker, assignee: choices.assignee?.name)
+        return try tasks.task(task.id) ?? task
     }
 }
 
 extension GitHubIssues: ItemCreator {
-    func create(title: String, details: String, parent: String?) async throws -> String {
+    func create(title: String, details: String, parent: String?, choices: CreateChoices) async throws -> String {
         let issue = try await api.client.post("repos/\(api.repository)/issues", body: ["title": title, "body": details]) as? [String: Any]
         guard let created = issue?["number"] as? Int, let id = issue?["id"] as? Int else {
             throw TaskSourceError("GitHub didn’t say which issue it created.")
@@ -387,7 +394,7 @@ extension GitHubIssues: ItemCreator {
 
 extension GitLabIssues: ItemCreator {
     /// GitLab's issues have no sub-issues over this API; a child says whose part it is.
-    func create(title: String, details: String, parent: String?) async throws -> String {
+    func create(title: String, details: String, parent: String?, choices: CreateChoices) async throws -> String {
         var description = details
         if let parent, let iid = GitLabAPI.iid(in: parent) { description += (description.isEmpty ? "" : "\n\n") + "Part of #\(iid)" }
         let issue = try await api.client.post(api.path("issues"), body: ["title": title, "description": description]) as? [String: Any]
@@ -397,7 +404,7 @@ extension GitLabIssues: ItemCreator {
 }
 
 extension LinearIssues: ItemCreator {
-    func create(title: String, details: String, parent: String?) async throws -> String {
+    func create(title: String, details: String, parent: String?, choices: CreateChoices) async throws -> String {
         let teams = try await query("query($key: String!) { teams(filter: { key: { eq: $key } }) { nodes { id } } }", ["key": team])
         guard let teamID = ((teams["teams"] as? [String: Any])?["nodes"] as? [[String: Any]])?.first?["id"] as? String else {
             throw TaskSourceError("Linear has no team “\(team)”.")
@@ -416,22 +423,25 @@ extension LinearIssues: ItemCreator {
 }
 
 extension JiraIssues: ItemCreator {
-    /// In the project the source's JQL names, else the parent's; a child is a sub-task of its parent.
-    func create(title: String, details: String, parent: String?) async throws -> String {
-        guard let project = Self.project(in: jql) ?? parent.flatMap({ $0.split(separator: "-").first.map(String.init) }) else {
+    /// In the project chosen, else the one the source's JQL names, else the parent's; a child is a sub-task of its
+    /// parent; of the type chosen, else a Task; given to the person chosen, else to nobody.
+    func create(title: String, details: String, parent: String?, choices: CreateChoices) async throws -> String {
+        guard let project = choices.project ?? Self.project(in: jql) ?? parent.flatMap({ $0.split(separator: "-").first.map(String.init) }) else {
             throw TaskSourceError("Name the Jira project in the source’s JQL, as “project = KEY”, to create issues there.")
         }
         let types = try await client.get("rest/api/3/issue/createmeta/\(project)/issuetypes") as? [String: Any]
         let list = (types?["issueTypes"] as? [[String: Any]]) ?? (types?["values"] as? [[String: Any]]) ?? []
         let type: [String: Any]? = parent != nil
             ? list.first { $0["subtask"] as? Bool == true }
-            : list.first { $0["name"] as? String == "Task" } ?? list.first { $0["subtask"] as? Bool != true }
+            : choices.type.flatMap { chosen in list.first { $0["id"] as? String == chosen.id } }
+                ?? JiraChoices.plainType(in: list)
         var fields: [String: Any] = [
             "project": ["key": project], "summary": title,
             "issuetype": (type?["id"] as? String).map { ["id": $0] } ?? ["name": "Task"],
         ]
         if !details.isEmpty { fields["description"] = JiraRESTWriter.document(details) }
         if let parent, type != nil { fields["parent"] = ["key": parent] }
+        if let assignee = choices.assignee { fields["assignee"] = ["accountId": assignee.id] }
         let created = try await client.post("rest/api/3/issue", body: ["fields": fields]) as? [String: Any]
         guard let key = created?["key"] as? String else { throw TaskSourceError("Jira didn’t say which issue it created.") }
         return key

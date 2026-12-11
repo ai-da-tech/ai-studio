@@ -134,9 +134,15 @@ struct JiraIssues: ItemReader {
         let status = fields["status"] as? [String: Any]
         let category = (status?["statusCategory"] as? [String: Any])?["key"] as? String
         return SourceItem(reference: key, title: summary,
-                          details: (description.isEmpty ? "" : description + "\n\n") + "Jira issue \(key): \(url)",
+                          details: Self.details(description, key: key, url: url),
                           url: url, isOpen: category != "done", state: status?["name"] as? String,
                           phase: category.flatMap { ["new": .toDo, "indeterminate": .inProgress, "done": .done][$0] })
+    }
+
+    /// A task's details for an issue: its description, then the issue's key and page.
+    public static func details(_ description: String, key: String, url: String) -> String {
+        let text = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (text.isEmpty ? "" : text + "\n\n") + "Jira issue \(key): \(url)"
     }
 
     /// Text out of Atlassian's document format: its text nodes, paragraphs and list items on lines of their own.

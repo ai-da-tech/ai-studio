@@ -45939,6 +45939,146 @@
           }
         }
       }
+    },
+    "An item for “%@” in the tracker; the task follows it from then on — its status, comments and who it is given to": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задача для «%@» в трекере; дальше задача здесь следует за ней — статус, комментарии и исполнитель"
+          }
+        }
+      }
+    },
+    "Closed in %@: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыта в %@: %@"
+          }
+        }
+      }
+    },
+    "Create in Tracker…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать в трекере…"
+          }
+        }
+      }
+    },
+    "Created in %@ as %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создана в %@ как %@"
+          }
+        }
+      }
+    },
+    "Created in %@ as %@, given to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создана в %@ как %@, исполнитель — %@"
+          }
+        }
+      }
+    },
+    "Find a project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти проект"
+          }
+        }
+      }
+    },
+    "Jira": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jira"
+          }
+        }
+      }
+    },
+    "Name or key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название или ключ"
+          }
+        }
+      }
+    },
+    "This image has no name to pull its %@ build by.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У образа нет имени, по которому можно скачать его сборку %@."
+          }
+        }
+      }
+    },
+    "This image is built for %@: its %@ build is pulled first, and the tag names that one afterwards.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Образ собран для %@: сначала скачается сборка %@, и после этого тег будет указывать на неё."
+          }
+        }
+      }
+    },
+    "What goes there": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что туда попадёт"
+          }
+        }
+      }
+    },
+    "amd64 — Intel, through Rosetta": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "amd64 — Intel, через Rosetta"
+          }
+        }
+      }
+    },
+    "arm64 — this Mac’s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "arm64 — как у этого Mac"
+          }
+        }
+      }
+    },
+    "Jira project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект в Jira"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

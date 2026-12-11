@@ -82,7 +82,6 @@ struct TaskDetail: View {
     var open: (ProjectTask.ID) -> Void = { _ in }
     @State private var addingSubtask = false
     /// Why creating the task in a tracker failed.
-    @State private var trackerError: String?
     @State private var handingOffTo: AgentProfile?
     @State private var editing = false
     @State private var showsMap = false
@@ -94,15 +93,8 @@ struct TaskDetail: View {
     /// Why the Report to the Tracker window opened.
     private enum ReportMode { case asked, done, reopening }
 
-    private func createInTracker(_ source: TaskSourceConfig) {
-        Task {
-            do {
-                try await workspace.createInTracker(task, source: source)
-            } catch {
-                trackerError = error.localizedDescription
-            }
-        }
-    }
+    /// The Create in Tracker window.
+    @State private var creatingInTracker = false
 
     private var session: AgentSession { workspace.session(for: task) }
 
@@ -128,6 +120,8 @@ struct TaskDetail: View {
             if UserDefaults.standard.bool(forKey: "StudioPublish") { publishing = false }
             // `-StudioReport YES` opens the Report to the Tracker window.
             if UserDefaults.standard.bool(forKey: "StudioReport") { reporting = .asked }
+            // `-StudioCreateInTracker YES` opens the Create in Tracker window.
+            if UserDefaults.standard.string(forKey: "StudioCreateInTracker") != nil { creatingInTracker = true }
             // `-StudioAgentMap YES` opens the agent map with made-up helpers.
             if UserDefaults.standard.bool(forKey: "StudioAgentMap") { session.showDemoHelpers(); showsMap = true }
             #endif
@@ -149,10 +143,8 @@ struct TaskDetail: View {
         .sheet(isPresented: Binding(get: { reporting != nil }, set: { if !$0 { reporting = nil } })) {
             ReportSheet(task: task, workspace: workspace, marksDone: reporting == .done, reopening: reporting == .reopening) { reporting = nil }
         }
-        .alert("Couldn’t create it in the tracker", isPresented: Binding(get: { trackerError != nil }, set: { if !$0 { trackerError = nil } })) {
-            Button("OK") { trackerError = nil }
-        } message: {
-            Text(verbatim: trackerError ?? "")
+        .sheet(isPresented: $creatingInTracker) {
+            CreateInTrackerSheet(task: task, workspace: workspace) { creatingInTracker = false }
         }
         .sheet(isPresented: $addingSubtask) {
             NewTaskSheet(title: "", details: "") { title, details, files in
@@ -285,11 +277,7 @@ struct TaskDetail: View {
                     Button("Edit…", systemImage: "pencil") { editing = true }
                     Button("Add Subtask…", systemImage: "list.bullet.indent") { addingSubtask = true }
                     if case .user = task.source, !workspace.creatingSources.isEmpty {
-                        Menu("Create in Tracker", systemImage: "arrow.up.forward.square") {
-                            ForEach(workspace.creatingSources) { source in
-                                Button(source.place) { createInTracker(source) }
-                            }
-                        }
+                        Button("Create in Tracker…", systemImage: "arrow.up.forward.square") { creatingInTracker = true }
                     }
                     Divider()
                     Button("Delete Task", systemImage: "trash", role: .destructive) { workspace.remove(task) }
@@ -527,6 +515,22 @@ private struct TaskTimeline: View {
                         Text("The tracker’s item didn’t move")
                     } note: {
                         message
+                    }
+                case .createdInTracker(let tracker, let reference, let assignee):
+                    EventRow(symbol: "arrow.up.forward.square", tint: StudioColor.accent, at: entry.at) {
+                        if let assignee {
+                            Text("Created in \(Text(verbatim: tracker).fontWeight(.semibold)) as \(Text(verbatim: reference).fontWeight(.semibold)), given to \(Text(verbatim: assignee).fontWeight(.semibold))")
+                        } else {
+                            Text("Created in \(Text(verbatim: tracker).fontWeight(.semibold)) as \(Text(verbatim: reference).fontWeight(.semibold))")
+                        }
+                    } note: {
+                        ""
+                    }
+                case .closedInTracker(let tracker):
+                    EventRow(symbol: "checkmark.circle.fill", tint: TaskStatus.done.color, at: entry.at) {
+                        Text("Closed in \(Text(verbatim: tracker).fontWeight(.semibold)): \(Text(TaskStatus.done.title).fontWeight(.semibold))")
+                    } note: {
+                        ""
                     }
                 case .checkpoint(let trees):
                     if let workspace {

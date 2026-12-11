@@ -186,10 +186,11 @@ extension TaskWorkspace {
     /// How long a status must hold before the tracker hears of it.
     static let trackerSettle: Duration = .seconds(90)
 
-    /// Creates an item for the task in the source's tracker and ties the task to it.
-    func createInTracker(_ task: ProjectTask, source: TaskSourceConfig) async throws {
+    /// Creates an item for the task in the source's tracker — Jira's in the project, of the type and given to the
+    /// person chosen — and ties the task to it.
+    func createInTracker(_ task: ProjectTask, source: TaskSourceConfig, choices: CreateChoices = CreateChoices()) async throws {
         guard let store else { return }
-        try await TaskSourceSync.create(task, in: source, tasks: store, vault: vault, mcpServers: project.mcpServers)
+        try await TaskSourceSync.create(task, in: source, tasks: store, vault: vault, mcpServers: project.mcpServers, choices: choices)
     }
 
     /// The project's sources a task of its own can be created in.

@@ -126,6 +126,12 @@ public struct TaskEntry: Identifiable, Hashable, Sendable, Codable {
         case movedInTracker(tracker: String, state: String)
         /// The task's status couldn't move its item in the tracker, and why.
         case trackerDidNotMove(message: String)
+        /// The item was closed (or gone) in its tracker, and the task done with it: an open item seen there after this
+        /// is reopened at once, unlike after a Done pressed here, which takes a while to reach the tracker.
+        case closedInTracker(tracker: String)
+        /// The task was written here and an item made for it in the tracker, `reference` there, given to `assignee`
+        /// (nobody when nil); the task follows the item from then on.
+        case createdInTracker(tracker: String, reference: String, assignee: String?)
         /// The project's files as they were before the next turn, to bring back: each repository's folder with the
         /// git tree its working copy was written as.
         case checkpoint(trees: [String: String])
@@ -182,6 +188,10 @@ extension ProjectTask {
                 history.append("- The item moved to \(state) in \(tracker).")
             case .trackerDidNotMove:
                 break
+            case .closedInTracker(let tracker):
+                history.append("- The item was closed in \(tracker), and the task became done.")
+            case .createdInTracker(let tracker, let reference, let assignee):
+                history.append("- The task was created in \(tracker) as \(reference)" + (assignee.map { ", assigned to \($0)." } ?? "."))
             case .checkpoint:
                 break
             case .reported(let tracker, let outcome):

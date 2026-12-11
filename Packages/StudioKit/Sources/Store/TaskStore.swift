@@ -10,6 +10,12 @@ public struct TaskStore: Sendable {
     /// way to the tracker, which shows the item open until then.
     static func reopenedInTracker(_ task: ProjectTask, state: String?, db: Database) throws -> Bool {
         if let state, let known = task.trackerState { return state != known }
+        // Closed by the tracker itself, not here: open again there is reopened, whenever it is seen.
+        let lastDone = try String.fetchOne(db, sql: """
+            SELECT kind FROM taskEntry WHERE taskID = ? AND (kind LIKE '%"status"%done%' OR kind LIKE '%"closedInTracker"%')
+            ORDER BY at DESC, rowid DESC LIMIT 1
+            """, arguments: [task.id])
+        if lastDone?.contains("\"closedInTracker\"") == true { return true }
         let done = try Date.fetchOne(db, sql: "SELECT MAX(at) FROM taskEntry WHERE taskID = ? AND kind LIKE '%\"status\"%done%'",
                                      arguments: [task.id])
         return done.map { Date().timeIntervalSince($0) > reopenAfter } ?? true
@@ -34,6 +40,20 @@ public struct TaskStore: Sendable {
             var task = task
             task.updatedAt = .now
             try task.update(db)
+        }
+    }
+
+    /// Ties a task written here to the item just made for it in a source's tracker: from then on it is that item's
+    /// task, synced with it like the ones the source brought, and its history says where it went.
+    public func link(_ id: ProjectTask.ID, to source: UUID, reference: String, url: String, details: String,
+                     tracker: String, assignee: String?) throws {
+        try writer.write { db in
+            guard var task = try ProjectTask.fetchOne(db, key: id) else { return }
+            task.source = .item(source: source, reference: reference, url: url)
+            task.details = details
+            task.updatedAt = .now
+            try task.update(db)
+            try TaskEntry(taskID: id, kind: .createdInTracker(tracker: tracker, reference: reference, assignee: assignee)).insert(db)
         }
     }
 
@@ -207,7 +227,7 @@ public struct TaskStore: Sendable {
                     }
                     if !item.isOpen, task.status != .done {
                         task.status = .done
-                        try TaskEntry(taskID: task.id, kind: .status(.done)).insert(db)
+                        try TaskEntry(taskID: task.id, kind: .closedInTracker(tracker: source.tracker)).insert(db)
                         changed = true
                         result.closed += 1
                     } else if item.isOpen, task.status == .done, try Self.reopenedInTracker(task, state: item.state, db: db) {

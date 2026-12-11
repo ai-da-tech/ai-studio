@@ -138,6 +138,33 @@ private final class Routes: Sendable {
         #expect(try database.tasks.task(child.id)?.source == created.source)
     }
 
+    @Test func aTaskOfOurOwnGoesToJiraInTheProjectTypeAndToThePersonChosen() async throws {
+        let database = try StudioDatabase()
+        let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/jira-create-\(UUID().uuidString)"))
+        let source = TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: "project = OPS"))
+        let task = try database.tasks.add(ProjectTask(projectID: project.id, title: "Checkout fails", details: "Steps"))
+        let vault = MemoryVault()
+        try vault.save("t", as: TaskSourceSync.jiraTokenAccount(site: "https://acme.atlassian.net", email: "me@acme.com"))
+        let routes = Routes([
+            "GET /rest/api/3/issue/createmeta/SHOP/issuetypes": ["issueTypes": [["id": "1", "name": "Task"], ["id": "2", "name": "Bug"]]],
+            "POST /rest/api/3/issue": ["key": "SHOP-42"],
+            "GET /rest/api/3/issue/SHOP-42": ["key": "SHOP-42", "fields": [
+                "summary": "Checkout fails", "status": ["name": "To Do", "statusCategory": ["key": "new"]],
+                "description": ["type": "doc", "content": [["type": "paragraph", "content": [["type": "text", "text": "Steps"]]]]],
+            ]],
+        ])
+        let choices = CreateChoices(project: "SHOP", type: TrackerIssueType(id: "2", name: "Bug"), assignee: TrackerPerson(id: "a1", name: "Ann"))
+        let created = try await TaskSourceSync.create(task, in: source, tasks: database.tasks, vault: vault, transport: routes.transport, choices: choices)
+        let fields = try #require(routes.body(of: "POST /rest/api/3/issue")?["fields"] as? [String: Any])
+        #expect((fields["project"] as? [String: Any])?["key"] as? String == "SHOP", "the project chosen, not the JQL's")
+        #expect((fields["issuetype"] as? [String: Any])?["id"] as? String == "2")
+        #expect((fields["assignee"] as? [String: Any])?["accountId"] as? String == "a1")
+        #expect(created.source == .item(source: source.id, reference: "SHOP-42", url: "https://acme.atlassian.net/browse/SHOP-42"))
+        #expect(created.details == "Steps\n\nJira issue SHOP-42: https://acme.atlassian.net/browse/SHOP-42")
+        #expect(try database.tasks.entries(of: task.id).last?.kind == .createdInTracker(tracker: "Jira", reference: "SHOP-42", assignee: "Ann"))
+        #expect(source.jiraProject == "OPS")
+    }
+
     @Test func jiraFindsTheProjectInTheQuery() {
         #expect(JiraIssues.project(in: "project = OPS AND status != Done") == "OPS")
         #expect(JiraIssues.project(in: "Project in (\"web\", OPS)") == "WEB")

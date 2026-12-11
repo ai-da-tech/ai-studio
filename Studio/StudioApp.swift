@@ -402,11 +402,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                        // `-StudioDemoMongoChanges YES` lets the page change it, as with a test server.
                        "MDB_MCP_READ_ONLY": UserDefaults.standard.bool(forKey: "StudioDemoMongoChanges") ? "false" : "true"])))
         }
+        if let jira = UserDefaults.standard.string(forKey: "StudioDemoJira") {
+            configured.mcpServers.append(MCPServerConfig(name: "atlassian", transport: .stdio(command: "/usr/bin/false", args: [],
+                env: ["JIRA_URL": jira, "JIRA_USERNAME": "me@acme.com", "JIRA_API_TOKEN": "fake-token"])))
+        }
         configured.taskSources = [
             TaskSourceConfig(kind: .githubIssues(repository: "ai-da-tech/ai-studio"), labels: ["ai-studio"], handTo: "dev"),
             TaskSourceConfig(kind: .githubPullRequests(repository: "ai-da-tech/ai-studio", waitingFor: .review), handTo: "review"),
             TaskSourceConfig(kind: .githubFailingCI(repository: "ai-da-tech/ai-studio", branch: ""), handTo: "dev"),
-            TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: "project = OPS"), isEnabled: false),
+            // `-StudioDemoJira http://127.0.0.1:port` turns the Jira source on against a fake Jira there, its token
+            // given through an Atlassian server's settings, for the Create in Tracker window.
+            UserDefaults.standard.string(forKey: "StudioDemoJira").map { TaskSourceConfig(kind: .jira(site: $0, email: "me@acme.com", jql: "project = SHOP")) }
+                ?? TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: "project = OPS"), isEnabled: false),
             TaskSourceConfig(kind: .gitlabMergeRequests(server: "https://gitlab.acme.com", project: "base/shine"), assignee: "andrey", handTo: "review", isEnabled: false),
         ]
         try database.projects.update(configured)

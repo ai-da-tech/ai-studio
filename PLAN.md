@@ -594,6 +594,8 @@
 GitHub с проверкой SHA-256, иначе сборка `cargo install` в `~/Library/Application Support/AI Studio/bin`); токен общий
 у пресета и источника; в сервере — инструменты записи `jira_add_comment`/`jira_transition_issue` при
 `READ_ONLY_MODE=false` (ветка `jira-write-tools`, не отправлена), тумблер в пресете. Чтение проверено 2026-12-08 на настоящем Jira Cloud (проект lime): задачи источника со статусами, 43 читающих инструмента atlassian-mcp. **Запись (комментарий, переход) — проверить.**
+После 0.2.0 (2026-12-11): задача из AI Studio создаётся в Jira с проектом, типом и исполнителем (лист «Create in Tracker…»); списки проектов, типов и людей проверены токеном пользователя на настоящей Jira lime, само создание — только на подставном сервере: создать пробную задачу в настоящей Jira — с согласия пользователя. README: раздел «How a task goes» со схемой (Mermaid). Containers: архитектура при Run… (amd64 через Rosetta), поиск томов по Used by — на живом движке не проверено.
+
 Релиз `v0.2.0` вышел (2026-12-11): AI Studio — в ai-da-tech/ai-studio, AI Studio Code — в ai-da-tech/editor; его dmg лежат и локально в `releases/0.2.0/` (не в git). Релиз `v0.1.0` вышел (2026-11-30); установщик AI Studio проверен на нём вживую (`LiveReleaseTests`, `STUDIO_RELEASE_LIVE=atlassian`).
 
 **Kubernetes через k8s-mcp** (свой сервер на Rust, `~/Sources/mcp/k8s`, github.com/rtmo0/mcp-k8s) — сделано 2026-11-30:

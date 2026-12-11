@@ -142,3 +142,24 @@ func liveGitHubIssues() async throws {
     let number = try #require(first.reference.split(separator: "#").last.flatMap { Int($0) })
     #expect(try await github.issue(number)?.title == first.title)
 }
+
+@Suite struct LinkedTaskTests {
+    /// A task written here and sent to Jira becomes the issue's task: the next sync follows it like the source's own.
+    @Test func aTaskSentToTheTrackerFollowsItsItem() throws {
+        let database = try StudioDatabase()
+        let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/linked-\(UUID().uuidString)"))
+        let source = TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: "project = SHOP"))
+        let task = try database.tasks.add(ProjectTask(projectID: project.id, title: "Checkout fails", details: "Steps"))
+        let url = "https://acme.atlassian.net/browse/SHOP-42"
+        try database.tasks.link(task.id, to: source.id, reference: "SHOP-42", url: url,
+                                details: JiraIssues.details("Steps", key: "SHOP-42", url: url), tracker: "Jira", assignee: "Ann")
+        #expect(try database.tasks.tasks(from: source.id, in: project.id)["SHOP-42"]?.id == task.id)
+        let entries = try database.tasks.entries(of: task.id)
+        #expect(entries.last?.kind == .createdInTracker(tracker: "Jira", reference: "SHOP-42", assignee: "Ann"))
+        // Read back from Jira as it was sent: nothing to update.
+        let item = SourceItem(reference: "SHOP-42", title: "Checkout fails", details: JiraIssues.details("Steps", key: "SHOP-42", url: url),
+                              url: url, isOpen: true)
+        let result = try database.tasks.sync([item], from: source, in: project.id)
+        #expect(result.updated == 0 && result.created.isEmpty)
+    }
+}
