@@ -399,6 +399,19 @@ private struct Sidebar: View {
                     row(.chats)
                     if SidebarItem.showsCalls { row(.calls) }
                 }
+                // Setup above the projects: they grow with their tasks, and Setup stays where it is (docs/DESIGN.md).
+                Section {
+                    ForEach(SetupGroup.allCases, id: \.self) { group in
+                        Label(group.title, systemImage: group.symbol)
+                            .tag(SidebarSelection.section(group.items[0]))
+                    }
+                    row(.servers)
+                    row(.containers)
+                    row(.sandboxes)
+                    row(.models)
+                } header: {
+                    GroupLabel("Setup")
+                }
                 Section {
                     // Each project opens into its tasks, as worktrees do in Orca.
                     ForEach(projects.projects) { project in
@@ -435,18 +448,6 @@ private struct Sidebar: View {
                     }
                 } header: {
                     GroupLabel("Projects")
-                }
-                Section {
-                    ForEach(SetupGroup.allCases, id: \.self) { group in
-                        Label(group.title, systemImage: group.symbol)
-                            .tag(SidebarSelection.section(group.items[0]))
-                    }
-                    row(.servers)
-                    row(.containers)
-                    row(.sandboxes)
-                    row(.models)
-                } header: {
-                    GroupLabel("Setup")
                 }
             }
             .listStyle(.sidebar)
@@ -510,7 +511,7 @@ private struct ProjectTaskRows: View {
     private var shownTop: (tasks: [ProjectTask], hidden: Int) {
         let ids = Set(workspace.tasks.map(\.id))
         let top = workspace.tasks.filter { ($0.parentID.map { !ids.contains($0) } ?? true) && workspace.isShown($0) }
-            .sorted { $0.createdAt > $1.createdAt }
+            .sorted { $0.createdAt != $1.createdAt ? $0.createdAt > $1.createdAt : $0.id.uuidString < $1.id.uuidString }
         let shown = top.enumerated().filter { $0.offset < Self.shownCount || $0.element.status == .waiting }.map(\.element)
         return (shown, top.count - shown.count)
     }
@@ -674,7 +675,9 @@ enum AgentActivity {
     private static func comesFirst(_ a: (project: Project, task: ProjectTask), _ b: (project: Project, task: ProjectTask)) -> Bool {
         let aWaits = a.task.status == .waiting, bWaits = b.task.status == .waiting
         if aWaits != bWaits { return aWaits }
-        return a.task.createdAt > b.task.createdAt
+        // Made at the same moment (a plan's subtasks are): by ID, so they never swap between redraws.
+        if a.task.createdAt != b.task.createdAt { return a.task.createdAt > b.task.createdAt }
+        return a.task.id.uuidString < b.task.id.uuidString
     }
 
     /// One line for all of it: nothing, how many agents work, or that the rest waits for the user.
@@ -708,7 +711,7 @@ private struct ActivityCard: View {
             }
             .buttonStyle(.plain)
             .help("Open Inbox")
-            ForEach(items.prefix(4), id: \.task.id) { item in
+            ForEach(items.prefix(3), id: \.task.id) { item in
                 Button { openTask(item.project, item.task) } label: {
                     HStack(spacing: 6) {
                         if let agent = item.task.assignee {
@@ -731,8 +734,8 @@ private struct ActivityCard: View {
                 .buttonStyle(.plain)
                 .help(Text(verbatim: "\(item.project.name)" + (item.task.assignee.map { " · @\($0)" } ?? "")))
             }
-            if items.count > 4 {
-                Text("And \(items.count - 4) more").foregroundStyle(.secondary)
+            if items.count > 3 {
+                Text("And \(items.count - 3) more").foregroundStyle(.secondary)
             }
         }
         .font(.caption)
