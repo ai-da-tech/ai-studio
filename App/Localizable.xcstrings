@@ -45613,6 +45613,156 @@
           }
         }
       }
+    },
+    "A project gives them tasks as @claude, @codex… Where they work depends on the project: in a Docker Sandbox — a sandbox of its own, where it acts freely, logged in through sbx — or on this Mac, an SSH host or an Apple container, where it asks before changing anything and uses its own login. Each card shows both, and what is still to do.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект даёт им задачи как @claude, @codex… Где они работают, зависит от проекта: в Docker Sandbox — в своей песочнице, где действуют свободно, со входом через sbx, — или на этом Mac, SSH-хосте либо в контейнере Apple, где спрашивают перед любым изменением и используют свой собственный вход. На каждой карточке видно оба места и что ещё нужно сделать."
+          }
+        }
+      }
+    },
+    "API Key Saved…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API сохранён…"
+          }
+        }
+      }
+    },
+    "API Key…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API…"
+          }
+        }
+      }
+    },
+    "Claude Code, Codex and other coding agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code, Codex и другие агенты для кода"
+          }
+        }
+      }
+    },
+    "Install and start it on this Mac, and see whether it is logged in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить и запустить на этом Mac и проверить вход"
+          }
+        }
+      }
+    },
+    "Logged in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход выполнен"
+          }
+        }
+      }
+    },
+    "Not checked on this Mac yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом Mac ещё не проверен"
+          }
+        }
+      }
+    },
+    "Not logged in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход не выполнен"
+          }
+        }
+      }
+    },
+    "Optional: without a key it logs in its own way.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно: без ключа он входит по-своему."
+          }
+        }
+      }
+    },
+    "Optional: without a key it uses your ChatGPT login on that machine.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно: без ключа он использует ваш вход в ChatGPT на той машине."
+          }
+        }
+      }
+    },
+    "Optional: without a key it uses your Claude login on that machine.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно: без ключа он использует ваш вход в Claude на той машине."
+          }
+        }
+      }
+    },
+    "Other projects. It runs through %@ %@, installed where the project is when a task first goes to it, and uses its own login there.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остальные проекты. Работает через %1$@ %2$@ — он ставится туда, где проект, с первой задачей — и использует там свой вход."
+          }
+        }
+      }
+    },
+    "Projects run in a Docker Sandbox. It logs in inside its sandbox: the first time, open a terminal in it (Sandboxes) and run kiro-cli login.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проекты в Docker Sandbox. Входит внутри своей песочницы: в первый раз откройте в ней терминал (Песочницы) и выполните kiro-cli login."
+          }
+        }
+      }
+    },
+    "Projects run in a Docker Sandbox. It uses the provider keys sbx keeps — Anthropic, OpenAI, OpenRouter… — set on Claude Code's or Codex's card.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проекты в Docker Sandbox. Использует ключи провайдеров, которые хранит sbx, — Anthropic, OpenAI, OpenRouter… — они задаются на карточке Claude Code или Codex."
+          }
+        }
+      }
+    },
+    "Projects run in a Docker Sandbox. sbx keeps the login and hands it to the sandbox's requests; it never enters the sandbox.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проекты в Docker Sandbox. Вход хранит sbx и подставляет его в запросы песочницы; в саму песочницу он не попадает."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

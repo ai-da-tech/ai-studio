@@ -125,7 +125,13 @@ struct AgentsPage: View {
     let workspaces: TaskWorkspaces
     /// Opens a project's settings, for the rest of its team.
     var editProject: (Project) -> Void = { _ in }
-    @State private var shown = Shown.all
+    @State private var shown: Shown = {
+        #if DEBUG
+        // `-StudioAgentsShown external`, for screenshots.
+        if UserDefaults.standard.string(forKey: "StudioAgentsShown") == "external" { return .external }
+        #endif
+        return .all
+    }()
     @State private var search = ""
     /// The agent whose settings the panel on the right shows; the first built-in one until another is picked.
     @State private var picked: AgentPick?
