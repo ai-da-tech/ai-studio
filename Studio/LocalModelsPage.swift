@@ -4,14 +4,16 @@ import StudioArt
 import SwiftUI
 import Updates
 
-/// Models (Setup in the sidebar), as LM Studio has it, in two tabs. On this Mac: which model runs and whether agents use
-/// it by default, the models downloaded here — choose one, remove one — the downloads going on, and the engine that
-/// runs them with how it loads them. Find: Hugging Face searched, with what each model needs of this Mac's memory.
+/// Local Models (Setup in the sidebar), as LM Studio has it, on one page: which model runs and whether agents use it by
+/// default, the models downloaded here — choose one, remove one — with the downloads going on, the engine that runs them
+/// with how it loads them, and below them Hugging Face searched, with what each model needs of this Mac's memory.
+/// It was two tabs; switching laid every result row out again, half a second each time (the user, 2026-12-11).
 struct LocalModelsSettings: View {
-    enum Tab: String { case here, find }
-    @AppStorage("localModels.tab") private var tab = Tab.here
+    /// The last search, kept while AI Studio runs, so coming back to the page doesn't search and lay it out again.
+    @MainActor private static var kept: (key: String, results: [HubModel], next: URL?)?
+
     /// How many results are shown; more on asking.
-    @State private var resultLimit = 12
+    @State private var resultLimit = Self.firstShown
     @AppStorage(ProviderSettings.providerKey) private var providerID = ProviderKind.openAI.rawValue
     @AppStorage(ProviderSettings.modelKey(for: .localEngine)) private var engineModel = ""
     @AppStorage(LocalEngineOptions.quantizationKey) private var quantization = "4"
@@ -48,15 +50,14 @@ struct LocalModelsSettings: View {
 
     var body: some View {
         SectionPage(title: "Local Models", subtitle: "Open models that run on this Mac, privately") {
+            ScrollViewReader { scroller in
             Form {
-                switch tab {
-                case .here:
                     usageSection
                     Section {
                         if models.isEmpty && downloads.jobs.isEmpty {
                             HStack {
                                 Text("No models yet.").foregroundStyle(.secondary)
-                                Button("Find One…") { tab = .find }
+                                Button("Find One…") { withAnimation { scroller.scrollTo(Self.findID, anchor: .top) } }
                             }
                         }
                         ForEach(models) { model in
@@ -74,34 +75,29 @@ struct LocalModelsSettings: View {
                         Text("Downloaded Models")
                     }
                     LocalEngineSection(model: inUse, isDefault: isDefault)
-                case .find:
-                    if !jobs.isEmpty {
-                        Section("Downloading") {
-                            ForEach(jobs, id: \.id) { job in jobRow(job) }
-                        }
-                    }
                     searchSection
-                }
+                        .id(Self.findID)
             }
             .formStyle(.grouped)
-        } accessory: {
-            Picker("", selection: $tab) {
-                Text("On this Mac").tag(Tab.here)
-                Text("Find on Hugging Face").tag(Tab.find)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
         }
         .task { await reload() }
         .task(id: downloads.finished) { await reload() }
-        // Hugging Face is searched on its own tab, once for each query and order — opening the page searched it every
-        // time, and the results' rows were built behind the other tab.
-        .task(id: "\(tab.rawValue) \(sort.rawValue) \(query)") {
+        // Hugging Face is searched once for each query and order; the last search is kept for the next visit.
+        .task(id: "\(sort.rawValue) \(query)") {
             let key = "\(sort.rawValue) \(query)"
-            guard tab == .find, key != searched else { return }
+            guard key != searched else { return }
+            if let kept = Self.kept, kept.key == key {
+                results = kept.results
+                nextPage = kept.next
+                searched = key
+                return
+            }
             await search()
-            if !Task.isCancelled, searchProblem == nil { searched = key }
+            if !Task.isCancelled, searchProblem == nil {
+                searched = key
+                Self.kept = (key, results, nextPage)
+            }
             #if DEBUG
             // `-StudioModelDetails <id>` searches for that model and opens its details, for screenshots.
             if let id = UserDefaults.standard.string(forKey: "StudioModelDetails") {
@@ -267,9 +263,7 @@ struct LocalModelsSettings: View {
                 }
             }
             if resultLimit < Self.mostShown, shown.count > resultLimit || nextPage != nil {
-                // More as the end comes into view, or on a press when it is in view already. It isn't made anew
-                // with each page: made anew, it appeared again at once and loaded page after page into a form that
-                // grew until the app stopped answering.
+                // More on a press: rows coming by themselves at the end made the form grow, and its layout with it.
                 HStack {
                     if loadingMore { ProgressView().controlSize(.small) }
                     Button("Show More") { Task { await showMore() } }
@@ -280,7 +274,6 @@ struct LocalModelsSettings: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
-                .onAppear { if !loadingMore { Task { await showMore() } } }
             } else if !shown.isEmpty, !searching {
                 Text("\(shown.count) models").font(.caption).foregroundStyle(.secondary)
             } else if shown.isEmpty, !searching, searchProblem == nil {
@@ -295,6 +288,9 @@ struct LocalModelsSettings: View {
 
     /// At most this many results on the page: a form isn't a lazy list, and every row is laid out.
     static let mostShown = 300
+    /// Results shown at first and added with each Show More.
+    static let firstShown = 12
+    private static let findID = "find"
 
     /// The results, without those too large for this Mac when asked.
     private var shown: [HubModel] {
@@ -453,7 +449,7 @@ struct LocalModelsSettings: View {
             let page = try await ModelHub.search(query, sort: sort)
             results = page.models
             nextPage = page.next
-            resultLimit = 20
+            resultLimit = Self.firstShown
             searchProblem = nil
             // Enough to show when this Mac's filter leaves few of the first page.
             for _ in 0..<3 where shown.count < resultLimit && nextPage != nil && !Task.isCancelled { await loadMore() }
@@ -468,11 +464,12 @@ struct LocalModelsSettings: View {
     private func showMore() async {
         guard !loadingMore, resultLimit < Self.mostShown else { return }
         if shown.count > resultLimit {
-            resultLimit += 20
+            resultLimit += Self.firstShown
             return
         }
         await loadMore()
-        resultLimit += 20
+        resultLimit += Self.firstShown
+        Self.kept = searched.map { ($0, results, nextPage) }
     }
 
     private func loadMore() async {
