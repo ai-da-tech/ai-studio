@@ -2,6 +2,7 @@ import AppKit
 import Kube
 import Store
 import StudioArt
+import StudioServers
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -59,7 +60,10 @@ struct MCPCatalogSheet: View {
                         if chosen.id == "atlassian" {
                             MCPProgramStatus(setup: .atlassian, purpose: "agents get its Jira and Confluence tools")
                         }
-                        if chosen.id == "figma", !(values["FIGMA_CLIENT_ID"] ?? "").isEmpty {
+                        if chosen.id == "figma", FigmaOAuth.builtIn != nil {
+                            // AI Studio's own Figma app: the browser, and nothing to type.
+                            FigmaSignIn()
+                        } else if chosen.id == "figma", !(values["FIGMA_CLIENT_ID"] ?? "").isEmpty {
                             FigmaSignIn { (values["FIGMA_CLIENT_ID"] ?? "", values["FIGMA_CLIENT_SECRET"] ?? "") }
                         }
                         if chosen.id == "kubernetes" {
@@ -71,7 +75,8 @@ struct MCPCatalogSheet: View {
                     }
                     // Products of one server, such as Jira and Confluence, each in a section of its own that can
                     // be turned on alone.
-                    ForEach(Array(chosen.sections.enumerated()), id: \.offset) { index, section in
+                    // With AI Studio's own Figma app, the token and the user's app stay out of the way.
+                    ForEach(Array(chosen.sections.enumerated()).filter { _ in !(chosen.id == "figma" && FigmaOAuth.builtIn != nil) }, id: \.offset) { index, section in
                         Section {
                             ForEach(section.fields.filter { chosen.shows($0, values) }) { field in
                                 fieldView(field)

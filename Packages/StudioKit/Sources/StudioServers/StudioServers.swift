@@ -80,6 +80,9 @@ public enum StudioServers {
             } else if let id = environment["FIGMA_CLIENT_ID"], !id.isEmpty, let secret = environment["FIGMA_CLIENT_SECRET"], !secret.isEmpty {
                 // The user's own OAuth app; its tokens are in the Keychain once signed in from AI Studio.
                 tools = FigmaTools(oauth: FigmaOAuth(clientID: id, clientSecret: secret))
+            } else if let app = FigmaOAuth.builtIn {
+                // AI Studio's own app: signed in from the Figma server's Sign In with Figma.
+                tools = FigmaTools(oauth: app)
             } else {
                 return fail("Set FIGMA_TOKEN, a personal access token with File content read, or FIGMA_CLIENT_ID and FIGMA_CLIENT_SECRET of your Figma OAuth app.")
             }

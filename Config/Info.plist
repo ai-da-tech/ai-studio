@@ -25,6 +25,8 @@
     <key>NSSpeechRecognitionUsageDescription</key><string>AI Studio turns what you dictate into text for its agents.</string>
     <key>NSCalendarsFullAccessUsageDescription</key><string>AI Studio’s agents read your calendar and add events when you ask them to.</string>
     <key>NSRemindersFullAccessUsageDescription</key><string>AI Studio’s agents read your reminders, add them and tick them off when you ask them to.</string>
+    <key>StudioFigmaClientID</key><string>$(STUDIO_FIGMA_CLIENT_ID)</string>
+    <key>StudioFigmaClientSecret</key><string>$(STUDIO_FIGMA_CLIENT_SECRET)</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>

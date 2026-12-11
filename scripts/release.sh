@@ -30,6 +30,8 @@ release() {
         CODE_SIGN_STYLE=Manual \
         DEVELOPMENT_TEAM= \
         MARKETING_VERSION="$version" \
+        STUDIO_FIGMA_CLIENT_ID="${STUDIO_FIGMA_CLIENT_ID:-}" \
+        STUDIO_FIGMA_CLIENT_SECRET="${STUDIO_FIGMA_CLIENT_SECRET:-}" \
         -skipPackagePluginValidation \
         build
 

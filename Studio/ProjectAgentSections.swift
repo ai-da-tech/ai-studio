@@ -5,6 +5,7 @@ import Observation
 import Secrets
 import Store
 import StudioArt
+import StudioServers
 import SwiftUI
 
 /// The agents working on the project.
@@ -251,6 +252,8 @@ struct MCPServerEditor: View {
                         keyValueEditor("Environment variables", text: $environment, placeholder: "GITHUB_TOKEN=…")
                         if let figma = figmaApp {
                             FigmaSignIn(credentials: figma)
+                        } else if FigmaOAuth.builtIn != nil, commandLine.contains("mcp figma"), !environment.contains("FIGMA_TOKEN=") {
+                            FigmaSignIn()
                         }
                     } footer: {
                         Text("AI Studio starts the program and talks to it over standard input and output.")

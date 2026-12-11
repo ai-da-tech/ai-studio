@@ -49,6 +49,18 @@ public struct FigmaOAuth: Sendable {
 
     var account: String { "figma-oauth " + clientID }
 
+    /// AI Studio's own Figma app, built in from STUDIO_FIGMA_CLIENT_ID and STUDIO_FIGMA_CLIENT_SECRET (scripts/build.sh):
+    /// with it, Sign In with Figma needs nothing typed, as Claude's Figma does. Nil in a build without it.
+    public static var builtIn: FigmaOAuth? {
+        let info = Bundle.main.infoDictionary ?? [:]
+        func value(_ key: String) -> String? {
+            let text = (info[key] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+            return text.isEmpty || text.hasPrefix("$(") ? nil : text
+        }
+        guard let id = value("StudioFigmaClientID"), let secret = value("StudioFigmaClientSecret") else { return nil }
+        return FigmaOAuth(clientID: id, clientSecret: secret)
+    }
+
     public var tokens: Tokens? {
         guard let text = try? vault.read(account) else { return nil }
         return try? JSONDecoder().decode(Tokens.self, from: Data(text.utf8))

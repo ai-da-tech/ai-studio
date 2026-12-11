@@ -8,6 +8,8 @@
 #   STUDIO_BUILD_DIR=build-check bash scripts/build.sh
 # A copy built elsewhere than build/ gets a bundle ID of its own (tech.ai-da.studio.check, …code.check): it keeps
 # its own settings, menu bar item and permissions instead of sharing the user's copy's.
+# AI Studio's own Figma OAuth app goes in from STUDIO_FIGMA_CLIENT_ID and STUDIO_FIGMA_CLIENT_SECRET when they are
+# set; never committed. Without them Figma is signed in to with a token or the user's own app.
 set -euo pipefail
 # -skipPackagePluginValidation: CodeEditSourceEditor runs SwiftLint (lukepistrol/SwiftLintPlugin) as a build
 # plugin on its own code; xcodebuild would otherwise wait for it to be trusted by hand. Decided 2026-11-23.
@@ -28,6 +30,8 @@ xcodebuild \
     CODE_SIGN_STYLE=Manual \
     DEVELOPMENT_TEAM= \
     STUDIO_ID_SUFFIX="$id_suffix" \
+    STUDIO_FIGMA_CLIENT_ID="${STUDIO_FIGMA_CLIENT_ID:-}" \
+    STUDIO_FIGMA_CLIENT_SECRET="${STUDIO_FIGMA_CLIENT_SECRET:-}" \
     -skipPackagePluginValidation \
     build
 
