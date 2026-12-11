@@ -11,3 +11,4 @@ dist/
 /build-asan/
 /build-check/
 /build-code/
+/build-release/

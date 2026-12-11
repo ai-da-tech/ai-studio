@@ -26,6 +26,8 @@ fi
 gh release view "$tag" -R ai-da-tech/editor >/dev/null 2>&1 && fail "$tag exists already in ai-da-tech/editor."
 gh auth status >/dev/null 2>&1 || fail "gh isn't signed in; run gh auth login."
 
+# In build-release/, as make-dmg.sh builds: build/ is the Debug copy one may be testing.
+export STUDIO_BUILD_DIR="${STUDIO_BUILD_DIR:-build-release}"
 bash scripts/release.sh "$version"
 
 out="$project_dir/${STUDIO_BUILD_DIR:-build}/release"

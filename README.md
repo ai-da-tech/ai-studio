@@ -1,6 +1,12 @@
-# AI Studio
+<p align="center"><img src="docs/images/icon.png" width="128" alt="AI Studio icon"></p>
 
-A local control center for AI agents that develop and run your projects, on macOS.
+<h1 align="center">AI Studio</h1>
+
+<p align="center">A local control center for AI agents that develop and run your projects, on macOS.</p>
+
+<p align="center"><a href="https://github.com/ai-da-tech/ai-studio/releases/latest"><b>Download for macOS 26</b></a> · <a href="https://github.com/ai-da-tech/editor">AI Studio Code, the editor alone</a></p>
+
+![A task in AI Studio: the lead agent splits the goal into subtasks for other agents, the tracker's comments and status come in](docs/images/tasks.png)
 
 AI Studio is not another chat window. It lets agents work on real projects — their code, runs, debugger, terminals, and the places those projects live (this Mac, an SSH host, a Docker Sandbox, an Apple container) — while you keep control: every action that writes or reaches outside is shown with its tool, arguments and environment and waits for your approval, and everything agents do is kept in the task's history.
 
@@ -13,7 +19,21 @@ Task or incident (yours, or from GitHub, GitLab, Jira, Linear)
    → commit and pull request after a separate confirmation; the answer goes back to the tracker
 ```
 
-> **Status:** early development, not released. The plan is in [docs/AI_STUDIO_PRODUCT_PLAN_RU.md](docs/AI_STUDIO_PRODUCT_PLAN_RU.md) (product, in Russian) and [docs/ROADMAP.md](docs/ROADMAP.md) (architecture and progress); a map of the screens is in [docs/SCREENS.md](docs/SCREENS.md).
+> **Status:** early development; 0.1.0 is the first public build. The plan is in [docs/AI_STUDIO_PRODUCT_PLAN_RU.md](docs/AI_STUDIO_PRODUCT_PLAN_RU.md) (product, in Russian) and [docs/ROADMAP.md](docs/ROADMAP.md) (architecture and progress); a map of the screens is in [docs/SCREENS.md](docs/SCREENS.md).
+
+## A look
+
+| Code, with language servers, runs and the debugger | Git: the log, branches, changes and commits |
+|---|---|
+| ![The code editor inside a project](docs/images/code.png) | ![The Git view](docs/images/git.png) |
+
+| Local models: find, download and run open models on this Mac | |
+|---|---|
+| ![Local Models: Hugging Face searched, with what each model needs of this Mac's memory](docs/images/local-models.png) | |
+
+## Install
+
+Download `AIStudio-<version>.dmg` from [Releases](https://github.com/ai-da-tech/ai-studio/releases/latest), open it and drag **AI Studio** to Applications. It needs macOS 26 on Apple silicon. The build is signed with a local certificate, not notarized: the first time macOS stops it, choose Open Anyway in System Settings → Privacy & Security. After that it updates itself from this repository's releases. To build the disk images yourself: `bash scripts/make-dmg.sh 0.1.0` puts `AIStudio-0.1.0.dmg` and `AIStudioCode-0.1.0.dmg` in `dist/0.1.0/`.
 
 ## Who it is for
 
@@ -57,9 +77,9 @@ open build/Build/Products/Debug/AIStudioCode.app
 
 Or open `AIStudio.xcodeproj` and run the **AIStudio** or **AIStudioCode** scheme.
 
-**AI Studio Code** is AI Studio's editor on its own, built from the same sources: a plain code editor for folders, as VS Code opens them — a folder's files in the code editor with its language servers, Git, the terminal, runs and the debugger; no projects, agents, tasks, chats, databases or clusters. File → Open Folder… (⌘O), Open Recent and New Window (⇧⌘N), a window for each folder; with none, the welcome lists the recent ones. A folder dropped on its Dock icon, opened with it from Finder or given to `open -a "AI Studio Code" <folder>` opens in a window. Each folder's breakpoints, run configurations and layout are kept in the editor's own `AI Studio Code/editor.sqlite`, apart from AI Studio's projects. Each release carries both apps (`AIStudioCode-<version>.dmg` beside AI Studio's), and each updates itself from it.
+**AI Studio Code** is AI Studio's editor on its own, built from the same sources: a plain code editor for folders, as VS Code opens them — a folder's files in the code editor with its language servers, Git, the terminal, runs and the debugger; no projects, agents, tasks, chats, databases or clusters. File → Open Folder… (⌘O), Open Recent and New Window (⇧⌘N), a window for each folder; with none, the welcome lists the recent ones. A folder dropped on its Dock icon, opened with it from Finder or given to `open -a "AI Studio Code" <folder>` opens in a window. Each folder's breakpoints, run configurations and layout are kept in the editor's own `AI Studio Code/editor.sqlite`, apart from AI Studio's projects. Its releases are in its own repository, [ai-da-tech/editor](https://github.com/ai-da-tech/editor), where it updates itself from.
 
-A release is built here and published with `bash scripts/publish-release.sh <version>`: from a clean main that is pushed, it builds and signs both apps and makes the `v<version>` release with their disk images and update archives.
+A release is built here and published with `bash scripts/publish-release.sh <version>`: from a clean main that is pushed, it builds and signs both apps and makes the `v<version>` release of each — AI Studio's here, AI Studio Code's in ai-da-tech/editor — with its disk image and update archive. `bash scripts/make-dmg.sh <version> [folder]` builds the same disk images without publishing anything.
 
 macOS forgets microphone and screen-recording permissions when an app's signature changes, and ad-hoc signatures change with every build. Run `bash scripts/make-signing-identity.sh` once to create a stable local certificate that `scripts/build.sh` then uses.
 
