@@ -350,7 +350,8 @@ struct ServersPage: View {
             ProjectNavigatorSplit(alwaysShown: true) {
                 Group {
                     if let name = model.selection, let server = servers.first(where: { $0.name == name }) {
-                        ServerView(browser: model.browser(server)) { model.disconnect(server.name) }
+                        ServerView(browser: model.browser(server), address: server.detail ?? server.name,
+                                   edit: canEdit(server) ? { edit(server) } : nil) { model.disconnect(server.name) }
                             .id(name)
                     } else {
                         ContentUnavailableView {
@@ -463,6 +464,9 @@ struct ServersPage: View {
 
 private struct ServerView: View {
     @Bindable var browser: ServerBrowser
+    let address: String
+    /// Its `~/.ssh/config` block edited; nil for a project's server.
+    let edit: (() -> Void)?
     let disconnect: () -> Void
 
     var body: some View {
@@ -486,12 +490,23 @@ private struct ServerView: View {
                 .fixedSize()
             }
             if browser.entry.name != ServerBrowser.thisMac {
+                // The host's actions in one menu, as its row's: an eject button of its own stood alone in the corner.
                 ToolbarItem(placement: .primaryAction) {
-                    Button(action: disconnect) {
-                        Label("Disconnect", systemImage: "eject")
+                    Menu {
+                        if let edit { Button("Edit…", action: edit) }
+                        Button("Copy Address") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(address, forType: .string)
+                        }
+                        Divider()
+                        Button("Disconnect", action: disconnect)
+                            .disabled(browser.home == nil && browser.error == nil)
+                            .help("Its shared ssh connection closes once nothing runs over it")
+                    } label: {
+                        Label("Server", systemImage: "ellipsis.circle")
                     }
-                    .help("Disconnect from \(browser.entry.name): its shared ssh connection closes once nothing runs over it")
-                    .disabled(browser.home == nil && browser.error == nil)
+                    .menuIndicator(.hidden)
+                    .help("Edit, copy the address or disconnect \(browser.entry.name)")
                 }
             }
         }
@@ -559,7 +574,7 @@ private struct ServerFilesView: View {
                             .padding(8)
                             ScrollView([.vertical, .horizontal]) {
                                 Text(verbatim: preview.text)
-                                    .font(.system(size: 11, design: .monospaced))
+                                    .font(.code(-1))
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(10)
@@ -671,7 +686,7 @@ private struct ServerFilesView: View {
             }
             .width(min: 100, ideal: 150)
             TableColumn("Permissions", value: \.permissions) { entry in
-                Text(verbatim: entry.permissions).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+                Text(verbatim: entry.permissions).font(.code(-1)).foregroundStyle(.secondary)
             }
             .width(min: 80, ideal: 100)
             TableColumn("Owner", value: \.owner) { entry in
@@ -779,7 +794,7 @@ private struct ServerProcessesView: View {
                     .width(min: 60, ideal: 76)
                     TableColumn("Time", value: \.elapsed) { Text(verbatim: $0.elapsed).monospacedDigit() }.width(min: 60, ideal: 80)
                     TableColumn("Command", value: \.command) {
-                        Text(verbatim: $0.command).font(.system(size: 11, design: .monospaced)).lineLimit(1).help(Text(verbatim: $0.command))
+                        Text(verbatim: $0.command).font(.code(-1)).lineLimit(1).help(Text(verbatim: $0.command))
                     }
                 }
             }

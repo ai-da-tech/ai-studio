@@ -647,7 +647,7 @@ private struct KafkaTopicPage: View {
             .width(min: 60, ideal: 120)
             TableColumn("Value") { record in
                 Text(verbatim: state.line(record, "value") ?? "null")
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.code(-1))
                     .lineLimit(1)
             }
             .width(min: 160, ideal: 420)
@@ -713,7 +713,7 @@ private struct KafkaTopicPage: View {
                 .width(min: 160, ideal: 280)
                 TableColumn("Value") { entry in
                     Text(verbatim: entry.isSensitive ? "••••" : entry.value ?? "—")
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.code(-1))
                         .foregroundStyle(entry.isOverride ? .primary : .secondary)
                         .textSelection(.enabled)
                 }
@@ -826,7 +826,7 @@ private struct KafkaRecordView: View {
                     }
                     .font(.caption)
                     Text(verbatim: value ?? "null")
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.code(-1))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(8)
@@ -956,7 +956,7 @@ private struct KafkaProduceSheet: View {
             .formStyle(.columns)
             Text("Value").font(.subheadline)
             TextEditor(text: $value)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.code())
                 .frame(minHeight: 160)
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(StudioColor.hairline))
             if let problem = state.problem {

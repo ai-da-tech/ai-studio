@@ -27,3 +27,13 @@ private func coloured(_ text: String, _ lines: [[SyntaxRun]]) -> [[SyntaxKind: S
     let plain = SyntaxHighlighter.lines(of: "just text", url: URL(filePath: "/tmp/notes.unknownext"))
     #expect(plain.allSatisfy { $0.isEmpty })
 }
+
+/// The databases' SQL console colours its statement with this grammar.
+@Test func sqlIsColoured() {
+    let text = "SELECT name, 42 FROM users -- all\nWHERE city = 'Riga'"
+    let found = coloured(text, SyntaxHighlighter.lines(of: text, url: URL(filePath: "statement.sql")))
+    #expect(found[0][.keyword] != nil)
+    #expect(found[0][.type] == "users")
+    #expect(found[0][.comment] == "-- all")
+    #expect(found[1][.string] == "'Riga'")
+}

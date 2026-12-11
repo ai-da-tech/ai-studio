@@ -596,7 +596,7 @@ private struct RabbitBindingList: View {
                     }
                     if !binding.routingKey.isEmpty {
                         Text(verbatim: binding.routingKey)
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.code(-1))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -648,7 +648,7 @@ private struct RabbitMessageView: View {
                 .font(.caption)
             }
             Text(verbatim: shown)
-                .font(.system(size: 11, design: .monospaced))
+                .font(.code(-1))
                 .textSelection(.enabled)
                 .lineLimit(40)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -699,7 +699,7 @@ private struct RabbitPublishSheet: View {
             .formStyle(.columns)
             Text("Payload").font(.subheadline)
             TextEditor(text: $draft.payload)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.code())
                 .frame(minHeight: 160)
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(StudioColor.hairline))
             HStack {

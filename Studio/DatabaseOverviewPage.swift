@@ -385,7 +385,7 @@ struct DatabaseOverviewPage: View {
                     }
                 }
                 Text(verbatim: pairs.last?.1 ?? "")
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.code(-1))
                     .lineLimit(2)
                     .textSelection(.enabled)
             }

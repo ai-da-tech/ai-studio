@@ -44613,6 +44613,186 @@
           }
         }
       }
+    },
+    "%@ isn’t answering.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не отвечает."
+          }
+        }
+      }
+    },
+    "%@ · %lld characters: click to show all": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · символов: %2$lld — щёлкните, чтобы показать всё"
+          }
+        }
+      }
+    },
+    "A change here stops the engine; the next request starts it again with the new settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменение здесь останавливает движок; следующий запрос запустит его снова с новыми настройками."
+          }
+        }
+      }
+    },
+    "Copy the value": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать значение"
+          }
+        }
+      }
+    },
+    "Discover": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск"
+          }
+        }
+      }
+    },
+    "Downloading %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружается: %lld"
+          }
+        }
+      }
+    },
+    "Edit, copy the address or disconnect %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить, скопировать адрес или отключить %@"
+          }
+        }
+      }
+    },
+    "Engines": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движки"
+          }
+        }
+      }
+    },
+    "Engines…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движки…"
+          }
+        }
+      }
+    },
+    "Install an engine to run models here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установите движок, чтобы запускать модели здесь."
+          }
+        }
+      }
+    },
+    "It takes the connection, but nothing answers: its machine or the Docker Engine in it is stuck. A restart usually brings it back; its running containers stop.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Соединение принимается, но ответа нет: зависла его машина или Docker Engine в ней. Обычно помогает перезапуск; работающие контейнеры остановятся."
+          }
+        }
+      }
+    },
+    "Model and Loading": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель и загрузка"
+          }
+        }
+      }
+    },
+    "My Models": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мои модели"
+          }
+        }
+      }
+    },
+    "Restart %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перезапустить %@"
+          }
+        }
+      }
+    },
+    "Sampling · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сэмплинг · %@"
+          }
+        }
+      }
+    },
+    "Sent with every request to this model; an empty value leaves the engine's own.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправляется с каждым запросом к этой модели; пустое значение оставляет значение движка."
+          }
+        }
+      }
+    },
+    "mistral.rs runs the models on Apple silicon's GPU, privately and offline. It starts with the first request, with the model in use and the quantization and context below, and stops when AI Studio quits.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mistral.rs запускает модели на GPU Apple silicon — приватно и офлайн. Он стартует с первым запросом, с выбранной моделью, квантованием и контекстом ниже, и останавливается при выходе из AI Studio."
+          }
+        }
+      }
+    },
+    "“Use” on a model runs it here. The default provider is also chosen in Settings → Providers; an agent can have its own on the Agents page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Использовать» у модели запускает её здесь. Провайдер по умолчанию выбирается и в Настройках → Провайдеры; у агента может быть свой на странице «Агенты»."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

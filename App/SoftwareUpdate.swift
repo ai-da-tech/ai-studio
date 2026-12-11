@@ -39,7 +39,8 @@ final class SoftwareUpdate {
     private var updater: AppUpdater {
         #if EDITOR_ONLY
         // The editor reads the public releases without a token: AI Studio's Keychain items would ask for access.
-        AppUpdater(product: "AIStudioCode", token: nil)
+        // Its releases are its own repository's, ai-da-tech/editor, from 0.1.0 on.
+        AppUpdater(repository: "ai-da-tech/editor", product: "AIStudioCode", token: nil)
         #else
         // The GitHub token from Settings, where there is one, reads the releases past the anonymous rate limit.
         AppUpdater(token: (try? KeychainVault().read("github-token")) ?? nil)

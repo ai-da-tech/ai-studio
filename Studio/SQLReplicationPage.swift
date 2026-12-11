@@ -188,7 +188,7 @@ struct SQLReplicationPage: View {
                 Text(verbatim: role(replication)).font(.headline)
                 if !replication.position.isEmpty {
                     Text(verbatim: (replication.engine == .postgres ? "WAL " : "binlog ") + replication.position)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.code(-1))
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                         .help(replication.engine == .postgres ? "Where this server's WAL is: written on a primary, replayed on a standby" : "Where this server's binary log is written")
@@ -853,7 +853,7 @@ struct SQLReplicationPage: View {
     }
 
     private func mono(_ text: String) -> some View {
-        Text(verbatim: text).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
+        Text(verbatim: text).font(.code(-1)).textSelection(.enabled)
     }
 }
 

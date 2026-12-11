@@ -843,11 +843,11 @@ private struct VaultSecretView: View {
                     let shown = detail.revealed.contains(field.key)
                     GridRow {
                         Text(verbatim: field.key)
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.code())
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                         Text(verbatim: shown ? field.value : String(repeating: "•", count: min(max(field.value.count, 8), 16)))
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.code())
                             .lineLimit(shown ? 6 : 1)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1068,7 +1068,7 @@ struct VaultSecretEditor: View {
                 }
             }
         }
-        .font(.system(size: 12, design: .monospaced))
+        .font(.code())
         .textFieldStyle(.roundedBorder)
     }
 

@@ -342,7 +342,7 @@ struct SQLTablePage: View {
     private var header: some View {
         HStack(spacing: 10) {
             Image(systemName: "tablecells").foregroundStyle(.secondary)
-            Text(verbatim: "\(state.schema).\(state.table)").font(.headline).textSelection(.enabled)
+            Text(verbatim: "\(state.schema).\(state.table)").font(.callout.weight(.semibold)).textSelection(.enabled)
             Text(verbatim: browser.entry.connection.engine.title).foregroundStyle(.tertiary)
             if browser.entry.readOnly { ReadOnlyBadge() }
             Spacer()
@@ -354,6 +354,8 @@ struct SQLTablePage: View {
             .labelsHidden()
             .fixedSize()
         }
+        .font(.callout)
+        .controlSize(.small)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }
@@ -385,7 +387,7 @@ struct SQLPlanSheet: View {
                     // PostgreSQL's, SQLite-like and ClickHouse's plans are one column of lines: read as text, whole.
                     ScrollView([.vertical, .horizontal]) {
                         Text(verbatim: result.rows.map { $0.first.flatMap { $0 } ?? "" }.joined(separator: "\n"))
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.code())
                             .textSelection(.enabled)
                             .fixedSize()
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -463,10 +465,10 @@ private struct SQLRowsView: View {
 
     private var bar: some View {
         HStack(spacing: 8) {
-            Text(verbatim: "WHERE").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(.secondary)
+            Text(verbatim: "WHERE").font(.code(-1, weight: .semibold)).foregroundStyle(.secondary)
             TextField("Filter", text: $state.filter, prompt: Text(verbatim: "id > 100 AND status = 'new'"))
                 .frame(minWidth: 200)
-            Text(verbatim: "ORDER BY").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(.secondary)
+            Text(verbatim: "ORDER BY").font(.code(-1, weight: .semibold)).foregroundStyle(.secondary)
             TextField("Order", text: $state.orderBy, prompt: Text(verbatim: "id DESC"))
                 .frame(maxWidth: 180)
             Picker("Rows", selection: $state.pageSize) {
@@ -485,7 +487,7 @@ private struct SQLRowsView: View {
             }
         }
         .textFieldStyle(.roundedBorder)
-        .font(.system(size: 12, design: .monospaced))
+        .font(.code())
         .controlSize(.small)
         .onSubmit { state.apply(session) }
         .padding(10)
@@ -567,7 +569,7 @@ private struct SQLRowDetail: View {
                     }
                 }
             }
-            .font(.system(size: 11, design: .monospaced))
+            .font(.code(-1))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
         }
@@ -660,7 +662,7 @@ private struct SQLStructureView: View {
             }
             .width(min: 140, ideal: 220)
             TableColumn("Type") { column in
-                Text(verbatim: column.type).font(.system(size: 12, design: .monospaced)).foregroundStyle(StudioColor.accent)
+                Text(verbatim: column.type).font(.code()).foregroundStyle(StudioColor.accent)
             }
             .width(min: 90, ideal: 160)
             TableColumn("Null") { column in
@@ -668,7 +670,7 @@ private struct SQLStructureView: View {
             }
             .width(min: 60, ideal: 80)
             TableColumn("Default") { column in
-                Text(verbatim: column.default ?? "—").font(.system(size: 12, design: .monospaced))
+                Text(verbatim: column.default ?? "—").font(.code())
                     .foregroundStyle(column.default == nil ? .tertiary : .secondary)
                     .lineLimit(1).truncationMode(.middle)
                     .help(Text(verbatim: column.default ?? ""))
@@ -682,7 +684,7 @@ private struct SQLStructureView: View {
         Table(indexes) {
             TableColumn("Name & Definition") { index in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: index.name).font(.system(size: 12, weight: .medium, design: .monospaced))
+                    Text(verbatim: index.name).font(.code(weight: .medium))
                     Text(verbatim: definition(index)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
                 .padding(.vertical, 2)
@@ -793,7 +795,7 @@ struct SQLConsolePage: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "terminal").foregroundStyle(.secondary)
-                Text(verbatim: browser.name).font(.headline)
+                Text(verbatim: browser.name).font(.callout.weight(.semibold))
                 Text(verbatim: browser.entry.connection.engine.title).foregroundStyle(.tertiary)
                 if browser.entry.readOnly { ReadOnlyBadge() }
                 Spacer()
@@ -817,9 +819,7 @@ struct SQLConsolePage: View {
             .controlSize(.small)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            TextEditor(text: $state.text)
-                .font(.system(size: 12, design: .monospaced))
-                .scrollContentBackground(.hidden)
+            MongoPipelineEditor(text: $state.text, kind: nil, sql: true)
                 .padding(.horizontal, 8)
                 .accessibilityLabel("Query")
         }

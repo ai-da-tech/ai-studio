@@ -217,17 +217,14 @@ struct MongoQueryPage: View {
             .padding(.vertical, 8)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             VSplitView {
-                TextEditor(text: $browser.script)
-                    .font(.system(size: 12, design: .monospaced))
-                    .scrollContentBackground(.hidden)
-                    .autocorrectionDisabled()
+                MongoPipelineEditor(text: $browser.script, kind: nil)
                     .padding(6)
                     .frame(minHeight: 80, idealHeight: 160)
                     .accessibilityLabel("Query")
                     .overlay(alignment: .topLeading) {
                         if browser.script.isEmpty {
                             Text(verbatim: "db.orders.find({ status: \"new\" }).sort({ createdAt: -1 }).limit(20)")
-                                .font(.system(size: 12, design: .monospaced))
+                                .font(.code())
                                 .foregroundStyle(.tertiary)
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 6)
@@ -291,7 +288,7 @@ struct MongoQueryPage: View {
         case .value(let text)?:
             ScrollView {
                 Text(verbatim: text)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.code())
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
@@ -304,7 +301,7 @@ struct MongoQueryPage: View {
         case .failed(let message)?:
             ScrollView {
                 Text(verbatim: message)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.code())
                     .foregroundStyle(StudioColor.failure)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)

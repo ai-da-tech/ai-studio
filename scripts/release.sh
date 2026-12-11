@@ -13,7 +13,9 @@ version="${version#v}"
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$project_dir"
 
-out="$project_dir/build/release"
+# STUDIO_BUILD_DIR keeps the release apart from build/, the Debug copy one may be testing.
+build_dir="$project_dir/${STUDIO_BUILD_DIR:-build}"
+out="$build_dir/release"
 rm -rf "$out"
 mkdir -p "$out"
 
@@ -25,7 +27,7 @@ release() {
         -project AIStudio.xcodeproj \
         -scheme "$scheme" \
         -configuration Release \
-        -derivedDataPath build \
+        -derivedDataPath "$build_dir" \
         CODE_SIGN_IDENTITY=- \
         CODE_SIGN_STYLE=Manual \
         DEVELOPMENT_TEAM= \
@@ -35,7 +37,7 @@ release() {
         -skipPackagePluginValidation \
         build
 
-    local app="$project_dir/build/Build/Products/Release/$scheme.app"
+    local app="$build_dir/Build/Products/Release/$scheme.app"
     bash "$project_dir/scripts/sign.sh" "$app"
     # Read whole first: grep -q would close the pipe early, and with pipefail that reads as a failure.
     local signature

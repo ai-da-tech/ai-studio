@@ -429,7 +429,7 @@ struct MongoShardingPage: View {
                     Text(verbatim: collection.namespace).font(.title3.weight(.semibold)).textSelection(.enabled)
                     if let _ = collection.key {
                         Text(verbatim: collection.keyText + (collection.unique ? " · unique" : ""))
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.code())
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                     } else {
@@ -508,7 +508,7 @@ struct MongoShardingPage: View {
                     Text(verbatim: range.zone).font(.callout.weight(.medium))
                     Text(verbatim: zoneShards(range.zone)).font(.callout).foregroundStyle(.secondary)
                     Text(verbatim: range.rangeText)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.code(-1))
                         .lineLimit(1).truncationMode(.middle)
                         .textSelection(.enabled)
                         .help(range.minText + " ≤ key < " + range.maxText)
@@ -1027,8 +1027,8 @@ struct MongoShardingSheet: View {
         case .zoneRange(let collection):
             Form {
                 Picker("Zone", selection: $zone) { ForEach(state.sharding?.zones ?? [], id: \.self) { Text(verbatim: $0).tag($0) } }
-                TextField("From", text: $lower).font(.system(size: 12, design: .monospaced))
-                TextField("Until", text: $upper).font(.system(size: 12, design: .monospaced))
+                TextField("From", text: $lower).font(.code())
+                TextField("Until", text: $upper).font(.code())
             }
             .formStyle(.columns)
             caption("Documents with \(collection.keyText) from the first bound up to, not including, the second are kept on the zone's shards; the balancer moves the chunks there. MinKey and MaxKey stand for below and above every value.")
@@ -1041,7 +1041,7 @@ struct MongoShardingSheet: View {
 
     private var keyField: some View {
         TextField("Shard Key", text: $key, prompt: Text(verbatim: "{ customerId: 1 }"))
-            .font(.system(size: 12, design: .monospaced))
+            .font(.code())
     }
 
     private func caption(_ text: LocalizedStringKey) -> some View {
@@ -1210,7 +1210,7 @@ struct MongoChunkList: View {
             RoundedRectangle(cornerRadius: 2).fill(state.color(of: chunk.shard)).frame(width: 9, height: 9)
             Text(verbatim: chunk.shard).font(.callout).frame(minWidth: 60, alignment: .leading)
             Text(verbatim: chunk.rangeText)
-                .font(.system(size: 11, design: .monospaced))
+                .font(.code(-1))
                 .lineLimit(1).truncationMode(.middle)
                 .textSelection(.enabled)
                 .help(chunk.minText + " ≤ key < " + chunk.maxText)

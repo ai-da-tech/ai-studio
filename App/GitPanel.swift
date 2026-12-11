@@ -126,7 +126,8 @@ struct GitPanel: View {
             }
             .font(.callout)
             .padding(.horizontal, 7)
-            .frame(width: 220, height: 24)
+            // The search gives way on a narrow page; the actions keep their words.
+            .frame(minWidth: 110, idealWidth: 220, maxWidth: 220, minHeight: 24, maxHeight: 24)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
             actions
         }
@@ -150,6 +151,8 @@ struct GitPanel: View {
             }
         }
         .font(.callout.monospacedDigit())
+        .lineLimit(1)
+        .fixedSize()
     }
 
     /// What is going on, then Fetch, Update, Push, the rest in a menu, and Commit.
@@ -212,6 +215,10 @@ struct GitPanel: View {
                 .disabled(git.state.operation != nil && git.state.operation != .merge)
         }
         .buttonStyle(.borderless)
+        // The size of the branch beside them and of the search: one line of one size across the bar.
+        .font(.callout)
+        .controlSize(.small)
+        .fixedSize()
         .disabled(git.busy != nil)
     }
 

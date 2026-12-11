@@ -62,7 +62,7 @@ public struct UnixSocketTransport: DockerTransport {
         while true {
             let count = read(descriptor, &chunk, chunk.count)
             if count > 0 { response.append(contentsOf: chunk[0..<count]) } else if count == 0 { break } else {
-                throw EngineError(errno == EAGAIN ? "The Docker Engine didn’t answer in time." : "Couldn’t read from the Docker Engine.")
+                throw errno == EAGAIN ? EngineError("The Docker Engine didn’t answer in time.", timedOut: true) : EngineError("Couldn’t read from the Docker Engine.")
             }
         }
         return response

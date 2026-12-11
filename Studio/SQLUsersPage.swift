@@ -478,7 +478,7 @@ private struct SQLAccountView: View {
                 ForEach(grants, id: \.self) { grant in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(verbatim: grant)
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.code(-1))
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
@@ -714,7 +714,7 @@ struct SQLUsersSheet: View {
                 }
                 if target != .everything {
                     TextField(targetField, text: $object, prompt: Text(verbatim: statements.example(of: target)))
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.code())
                 }
                 LabeledContent("Privileges") {
                     VStack(alignment: .leading, spacing: 6) {
@@ -737,7 +737,7 @@ struct SQLUsersSheet: View {
             .formStyle(.columns)
             if waiting == nil {
                 Text(verbatim: statements.grant(chosen, on: target, object, to: account, grantable: grantable))
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.code(-1))
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -795,7 +795,7 @@ struct SQLUsersSheet: View {
             HStack(spacing: 6) {
                 TextField("Password", text: $password)
                     .labelsHidden()
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.code())
                 Button("Generate") {
                     password = MongoSession.generatedPassword()
                     copied = false

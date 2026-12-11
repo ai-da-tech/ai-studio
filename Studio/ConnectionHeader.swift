@@ -76,6 +76,7 @@ struct ConnectionHeader: View {
         .help(Text(verbatim: ([name] + shown + [problem].compactMap { $0 }).joined(separator: "\n")))
         .textCase(nil)
         .padding(.vertical, 1)
+        .padding(.trailing, 8)
         .contextMenu {
             if ownMenu {
                 Button("Connect Again", action: reload)
@@ -225,9 +226,12 @@ struct DisconnectedConnection: View {
                     .buttonStyle(.borderless)
                     .font(.callout)
                     .foregroundStyle(.tint)
+                    .fixedSize()
             }
             .textCase(nil)
             .padding(.vertical, 1)
+            // The panel's edge cut Connect off: the list gives a section's head its whole width.
+            .padding(.trailing, 8)
             .contextMenu {
                 Button("Connect", action: connect)
                 RemoveConnectionButton(name: name, disconnects: false)

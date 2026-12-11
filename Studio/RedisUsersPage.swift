@@ -232,11 +232,11 @@ struct RedisUsersPage: View {
             }
             .width(min: 70, ideal: 90)
             TableColumn("Keys") { user in
-                Text(verbatim: user.keys.isEmpty ? "—" : user.keys).font(.system(size: 11, design: .monospaced)).lineLimit(1).help(user.keys)
+                Text(verbatim: user.keys.isEmpty ? "—" : user.keys).font(.code(-1)).lineLimit(1).help(user.keys)
             }
             .width(min: 60, ideal: 120)
             TableColumn("Channels") { user in
-                Text(verbatim: user.channels.isEmpty ? "—" : user.channels).font(.system(size: 11, design: .monospaced)).lineLimit(1)
+                Text(verbatim: user.channels.isEmpty ? "—" : user.channels).font(.code(-1)).lineLimit(1)
             }
             .width(min: 60, ideal: 90)
         }
@@ -287,7 +287,7 @@ struct RedisUsersPage: View {
             }
             .width(min: 60, ideal: 90)
             TableColumn("What") { denial in
-                Text(verbatim: denial.object).font(.system(size: 11, design: .monospaced)).lineLimit(1).help(denial.object)
+                Text(verbatim: denial.object).font(.code(-1)).lineLimit(1).help(denial.object)
             }
             .width(min: 80, ideal: 160)
             TableColumn("Client") { denial in Text(verbatim: denial.client).foregroundStyle(.secondary) }
@@ -390,7 +390,7 @@ private struct RedisUserView: View {
                     if !acl.categories.isEmpty {
                         DisclosureGroup("Categories") {
                             Text(verbatim: acl.categories.map { "@" + $0 }.joined(separator: "  "))
-                                .font(.system(size: 11, design: .monospaced))
+                                .font(.code(-1))
                                 .foregroundStyle(.secondary)
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -403,7 +403,7 @@ private struct RedisUserView: View {
                         Text("Further sets of rules (Redis 7): a command is let in when any of them allows it.")
                             .font(.caption).foregroundStyle(.secondary)
                         ForEach(user.selectors, id: \.self) { selector in
-                            Text(verbatim: selector).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
+                            Text(verbatim: selector).font(.code(-1)).textSelection(.enabled)
                         }
                     }
                 }
@@ -425,7 +425,7 @@ private struct RedisUserView: View {
             Text(title).font(.caption).foregroundStyle(.secondary)
             TextField(title, text: text, prompt: Text(verbatim: prompt), axis: .vertical)
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.code())
                 .labelsHidden()
                 .disabled(!writes)
                 .help(help)

@@ -293,7 +293,7 @@ struct RedisPage: View {
             HStack(spacing: 6) {
                 TextField("Pattern", text: $browser.pattern, prompt: Text(verbatim: "user:*"))
                     .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.code())
                     .onSubmit { Task { await browser.scan() } }
                     .help("Keys matching this glob pattern, as SCAN MATCH reads it")
                 Button {
@@ -317,7 +317,7 @@ struct RedisPage: View {
                             Text(verbatim: Self.ttl(key.ttl)).font(.caption).foregroundStyle(.tertiary)
                         }
                     }
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.code())
                     .tag(key.key)
                 }
                 // The next keys as the end comes into view, with no button to press.
@@ -370,7 +370,7 @@ struct RedisPage: View {
                             .id(said.id)
                         }
                     }
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.code(-1))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
                 }
@@ -390,7 +390,7 @@ struct RedisPage: View {
                         .buttonStyle(.borderless)
                 }
             }
-            .font(.system(size: 12, design: .monospaced))
+            .font(.code())
             .padding(8)
         }
     }
@@ -488,7 +488,7 @@ private struct RedisValueView: View {
         } else {
             ScrollView {
                 Text(verbatim: Self.pretty(value.text ?? ""))
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.code())
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)

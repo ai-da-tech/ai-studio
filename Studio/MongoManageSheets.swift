@@ -238,10 +238,8 @@ private struct MongoCreateViewForm: View {
                     Text("New View in \(database)").font(.headline)
                 }
                 Section {
-                    TextEditor(text: $pipeline)
-                        .font(.system(.body, design: .monospaced))
+                    MongoPipelineEditor(text: $pipeline)
                         .frame(minHeight: 150)
-                        .scrollContentBackground(.hidden)
                 } header: {
                     Text("Pipeline")
                 } footer: {

@@ -84,6 +84,17 @@
      страница: In use, Downloaded Models, Engine, Find on Hugging Face; 12 результатов и Show More по кнопке; последний
      поиск помнится до выхода из AI Studio — при возвращении не ищется и не строится заново. Открытие: главный поток
      свободен почти всё время.
+  31a. [x] «Local Models переделать: структурно, закладками» (2026-12-11): My Models · Engines · Discover в полосе под
+     строкой окна; вкладки живут одна под другой (opacity), так что переключение не перекладывает результаты — то, из-за
+     чего прежние вкладки подвисали. Engines — выбор движка справа, секции Engine, Model and Loading, Sampling, Storage.
+  31b. [x] Единый вид кода и размеров (2026-12-11): код вне редактора — шрифтом редактора (`Font.code()`, 85 мест в базах);
+     одна палитра типов — редактора (JetBrainsTheme) — в дереве, таблице и JSON документов, Edit Document, конвейере,
+     валидаторе, Filter, консолях mongosh и SQL (`MongoSyntax`, тесты; SQL — грамматикой tree-sitter); полосы Git,
+     Containers, Local Models, шапки Mongo и SQL — `.callout` + small; кнопки документа с откликом, длинные строки
+     раскрываются. Containers при зависшем Colima — «не отвечает» за секунды и Restart вместо вечного Connecting…;
+     Servers — меню ⋯ вместо кнопки отключения; Connect у отключённой базы не обрезается.
+     Не проверено вживую: страницы Mongo — тестовые базы в Colima, а он сломан (`colima status`: «error retrieving
+     current runtime»); раскраска проверена тестами и отдельной сборкой редактора с тем же кодом.
   32. [x] Servers: правка хоста и вход по паролю. Карандаш внизу списка и «Edit…» в меню хоста открывают лист Edit
      the Server (Name, Address, User, Port; Sign In With — Key | Password). Правка меняет в блоке ~/.ssh/config только
      HostName, User, Port и IdentityFile — ProxyJump и прочее, что вы написали, остаётся (тесты в SSHConfigFileTests);

@@ -1197,7 +1197,7 @@ private struct KubeObjectView: View {
         ScrollViewReader { proxy in
             ScrollView([.vertical, .horizontal]) {
                 Text(verbatim: text)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.code(-1))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)

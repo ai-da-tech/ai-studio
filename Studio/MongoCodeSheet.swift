@@ -46,7 +46,7 @@ struct MongoCodeSheet: View {
             case .success(let text):
                 ScrollView([.vertical, .horizontal]) {
                     Text(verbatim: text)
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.code())
                         .textSelection(.enabled)
                         .fixedSize()
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

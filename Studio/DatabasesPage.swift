@@ -873,7 +873,7 @@ private struct SQLConsoleView: View {
         VSplitView {
             HStack(alignment: .top, spacing: 0) {
                 TextEditor(text: $target.query)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.code())
                     .scrollContentBackground(.hidden)
                     .padding(6)
                     .accessibilityLabel("Query")
@@ -955,7 +955,7 @@ private struct CollectionView: View {
             if target.aggregating {
                 HStack(alignment: .top) {
                     TextEditor(text: $target.pipeline)
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.code())
                         .frame(height: 90)
                         .scrollContentBackground(.hidden)
                         .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))
@@ -985,7 +985,7 @@ private struct CollectionView: View {
 
     private func field(_ title: LocalizedStringKey, text: Binding<String>, prompt: String) -> some View {
         TextField(title, text: text, prompt: Text(verbatim: prompt))
-            .font(.system(size: 12, design: .monospaced))
+            .font(.code())
             .textFieldStyle(.roundedBorder)
             .onSubmit(find)
             .help(title)
@@ -1062,7 +1062,7 @@ private struct OutcomeView: View {
                         if let picked, documents.indices.contains(picked) {
                             ScrollView {
                                 Text(verbatim: documents[picked].pretty)
-                                    .font(.system(size: 11, design: .monospaced))
+                                    .font(.code(-1))
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(8)
@@ -1079,7 +1079,7 @@ private struct OutcomeView: View {
     private func said(_ text: String, color: Color) -> some View {
         ScrollView {
             Text(verbatim: text)
-                .font(.system(size: 11, design: .monospaced))
+                .font(.code(-1))
                 .foregroundStyle(color)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1163,7 +1163,7 @@ struct QueryTableView: View {
                     .background(.bar)
                 }
             }
-            .font(.system(size: 11, design: .monospaced))
+            .font(.code(-1))
         }
     }
 

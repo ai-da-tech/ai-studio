@@ -1,4 +1,5 @@
 import AppKit
+import CodeEditing
 import Databases
 import Environments
 import Observation
@@ -484,6 +485,9 @@ struct MongoCollectionPage: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // The Git bar's size: one size for a page's top line across the app.
+        .font(.callout)
+        .controlSize(.small)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }
@@ -491,7 +495,7 @@ struct MongoCollectionPage: View {
     private var title: some View {
         HStack(spacing: 10) {
             Image(systemName: "doc.on.doc").foregroundStyle(.secondary)
-            Text(verbatim: state.namespace).font(.headline).textSelection(.enabled)
+            Text(verbatim: state.namespace).font(.callout.weight(.semibold)).textSelection(.enabled)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help(Text(verbatim: state.namespace))
@@ -732,7 +736,7 @@ private struct MongoQueryBar: View {
                     .help("Fields and operators are offered as you type; ⎋ shows them, ↩ or ⇥ takes one")
             } else {
                 TextField(title, text: text, prompt: Text(verbatim: prompt))
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.code())
                     .textFieldStyle(.roundedBorder)
                     .labelsHidden()
                     .onSubmit(find)
@@ -781,8 +785,7 @@ struct MongoDocumentsResult: View {
                 LazyVStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(documents.enumerated()), id: \.offset) { index, document in
                         card(document, index) {
-                            Text(verbatim: document.shell)
-                                .font(.system(size: 12, design: .monospaced))
+                            MongoCodeText(text: document.shell)
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -804,7 +807,7 @@ struct MongoDocumentsResult: View {
                     .padding(.vertical, 1)
                     .background(.quaternary, in: Capsule())
                 Text(verbatim: document.idText)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.code(-1))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer()
@@ -818,28 +821,20 @@ struct MongoDocumentsResult: View {
     }
 
     @ViewBuilder fileprivate func documentButtons(_ document: BSONDocument) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 4) {
             if let actions {
                 Button { actions.edit(document) } label: { Image(systemName: "pencil") }
                     .help("Edit document")
                     .accessibilityLabel("Edit document")
             }
-            Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(document.shell, forType: .string)
-            } label: {
-                Image(systemName: "doc.on.clipboard")
-            }
-            .help("Copy document")
-            .accessibilityLabel("Copy document")
+            CopyIconButton(text: { document.shell }, help: "Copy document")
             if let actions {
                 Button { actions.delete(document) } label: { Image(systemName: "trash") }
                     .help("Delete document")
                     .accessibilityLabel("Delete document")
             }
         }
-        .buttonStyle(.borderless)
-        .foregroundStyle(.secondary)
+        .buttonStyle(IconButtonStyle())
     }
 }
 
@@ -865,24 +860,33 @@ private struct MongoFieldRow: View {
 
     var body: some View {
         let branch = value.kind == .document || value.kind == .array
+        let text = value.summary
+        // A long text — an XML or JSON in a string — opens with its arrow to all of it; three lines otherwise.
+        let long = !branch && (text.count > 240 || text.split(separator: "\n", omittingEmptySubsequences: false).count > 3)
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Image(systemName: isOpen ? "chevron.down" : "chevron.right")
                     .font(.system(size: 8, weight: .bold))
                     .frame(width: 10)
-                    .opacity(branch ? 1 : 0)
+                    .opacity(branch || long ? 1 : 0)
                 Text(verbatim: key).foregroundStyle(.primary)
                 Text(verbatim: ":").foregroundStyle(.secondary)
-                Text(verbatim: value.summary)
+                Text(verbatim: text)
                     .foregroundStyle(MongoValueColor.of(value.kind))
-                    .lineLimit(branch ? 1 : 3)
+                    .lineLimit(branch ? 1 : (long && isOpen ? nil : 3))
+                    .fixedSize(horizontal: false, vertical: long && isOpen)
                     .textSelection(.enabled)
-                    .help(Text(verbatim: value.kind.rawValue))
+                    .help(Text(verbatim: long && !isOpen ? String(localized: "\(value.kind.rawValue) · \(text.count) characters: click to show all") : value.kind.rawValue))
+                if long {
+                    Spacer(minLength: 4)
+                    CopyIconButton(text: { text }, help: "Copy the value")
+                        .font(.system(size: 11))
+                }
             }
-            .font(.system(size: 12, design: .monospaced))
+            .font(.code())
             .padding(.leading, CGFloat(depth) * 16)
             .contentShape(Rectangle())
-            .onTapGesture { if branch { isOpen.toggle() } }
+            .onTapGesture { if branch || long { isOpen.toggle() } }
             if branch, isOpen {
                 MongoFieldTree(fields: value.children, depth: depth + 1)
             }
@@ -891,16 +895,26 @@ private struct MongoFieldRow: View {
 }
 
 /// Values coloured by their type, as the extension does.
+/// A value's colour by its type — the code editor's palette (JetBrainsTheme), so a string, a number, a date read
+/// the same in a document, a table, a query being written and a file in the editor.
+@MainActor
 enum MongoValueColor {
     static func of(_ kind: BSONValue.Kind) -> Color {
         switch kind {
-        case .string: Color(red: 0.36, green: 0.66, blue: 0.40)
-        case .int32, .int64, .double, .decimal: Color(red: 0.38, green: 0.58, blue: 0.93)
-        case .objectId, .binary: Color(red: 0.80, green: 0.47, blue: 0.20)
-        case .date, .timestamp: Color(red: 0.70, green: 0.45, blue: 0.85)
-        case .bool, .null: Color(red: 0.85, green: 0.40, blue: 0.45)
-        case .regex: Color(red: 0.80, green: 0.60, blue: 0.20)
         case .document, .array, .other: .secondary
+        default: Color(nsColor: ns(kind))
+        }
+    }
+
+    static func ns(_ kind: BSONValue.Kind) -> NSColor {
+        switch kind {
+        case .string: JetBrainsTheme.color(for: .string)
+        case .int32, .int64, .double, .decimal: JetBrainsTheme.color(for: .number)
+        case .bool, .null: JetBrainsTheme.color(for: .keyword)
+        case .objectId: JetBrainsTheme.color(for: .attribute)
+        case .date, .timestamp: JetBrainsTheme.color(for: .variable)
+        case .binary, .regex: JetBrainsTheme.color(for: .type)
+        case .document, .array, .other: .secondaryLabelColor
         }
     }
 }
@@ -959,7 +973,7 @@ private struct MongoTable: View {
                     .background(.bar)
                 }
             }
-            .font(.system(size: 11, design: .monospaced))
+            .font(.code(-1))
         }
     }
 
@@ -983,9 +997,7 @@ private struct MongoDocumentEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             title.font(.headline)
-            TextEditor(text: $text)
-                .font(.system(size: 12, design: .monospaced))
-                .scrollContentBackground(.hidden)
+            MongoPipelineEditor(text: $text, kind: nil)
                 .padding(6)
                 .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))
             if let error {
@@ -1084,9 +1096,22 @@ private struct MongoAggregationView: View {
                 if state.stages != nil {
                     MongoStagesView(state: state, session: session)
                 } else {
-                    MongoPipelineEditor(text: $state.pipeline, fields: { [state] in state.completionFields })
+                    MongoPipelineEditor(text: $state.pipeline, fields: { [state] in state.completionFields }, focused: true)
                         .padding(6)
-                        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))
+                        .background(Color(nsColor: .textBackgroundColor).opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(StudioColor.hairline))
+                        // An empty pipeline shows what one looks like, so the box reads as the place to write.
+                        .overlay(alignment: .topLeading) {
+                            if state.pipeline.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Text(verbatim: "[\n  { $match: { status: \"A\" } },\n  { $group: { _id: \"$customer\", total: { $sum: \"$amount\" } } }\n]")
+                                    .font(.code())
+                                    .foregroundStyle(.tertiary)
+                                    .padding(.horizontal, 13)
+                                    .padding(.vertical, 10)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                         .accessibilityLabel("Pipeline")
                 }
             }
@@ -1269,8 +1294,7 @@ private struct MongoStagesView: View {
                     Text(verbatim: error).font(.caption).foregroundStyle(.red).textSelection(.enabled)
                 } else {
                     Text("First \(preview.documents.count) documents out").font(.caption).foregroundStyle(.secondary)
-                    Text(verbatim: preview.documents.map(\.shell).joined(separator: "\n"))
-                        .font(.system(size: 11, design: .monospaced))
+                    MongoCodeText(text: preview.documents.map(\.shell).joined(separator: "\n"), delta: -1)
                         .lineLimit(12)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1398,7 +1422,7 @@ private struct MongoValidationView: View {
             VStack(spacing: 0) {
                 Table(parsed.rules) {
                     TableColumn("Field") { rule in
-                        Text(verbatim: rule.path).font(.system(size: 12, design: .monospaced))
+                        Text(verbatim: rule.path).font(.code())
                     }
                     .width(min: 140, ideal: 220)
                     TableColumn("Type") { rule in
@@ -1431,7 +1455,7 @@ private struct MongoValidationView: View {
         if readOnly {
             ScrollView([.vertical, .horizontal]) {
                 Text(verbatim: state.validation.validator)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.code())
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                     .padding(12)
@@ -1439,9 +1463,7 @@ private struct MongoValidationView: View {
             .background(.quaternary.opacity(0.2))
             .accessibilityLabel("Validator")
         } else {
-            TextEditor(text: $state.validation.validator)
-                .font(.system(size: 12, design: .monospaced))
-                .scrollContentBackground(.hidden)
+            MongoPipelineEditor(text: $state.validation.validator, kind: .filter, fields: { [state] in state.completionFields })
                 .padding(8)
                 .background(.quaternary.opacity(0.2))
                 .accessibilityLabel("Validator")
@@ -1696,7 +1718,7 @@ private struct MongoIndexesView: View {
         Table(indexes) {
             TableColumn("Name & Definition") { index in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: index.name).font(.system(size: 12, weight: .medium, design: .monospaced))
+                    Text(verbatim: index.name).font(.code(weight: .medium))
                     Text(verbatim: definition(index)).font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 2)
@@ -1798,7 +1820,7 @@ private struct MongoIndexEditor: View {
                 }
             }
         }
-        .font(.system(size: 12, design: .monospaced))
+        .font(.code())
         .formStyle(.grouped)
         .safeAreaInset(edge: .bottom) {
             HStack {
@@ -1845,7 +1867,7 @@ private struct MongoExplainView: View {
                 .fixedSize()
                 .help("What to explain: the filter of Documents, or the pipeline of Aggregations")
                 Text(verbatim: shown)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.code())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -1892,7 +1914,7 @@ private struct MongoExplainView: View {
                             ForEach(plan.tree) { node in MongoPlanNode(node: node) }
                             DisclosureGroup("Raw Plan") {
                                 Text(verbatim: plan.rawText)
-                                    .font(.system(size: 11, design: .monospaced))
+                                    .font(.code(-1))
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -1935,12 +1957,12 @@ private struct MongoPlanNode: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(verbatim: node.stage).font(.system(size: 12, design: .monospaced)).bold()
+                Text(verbatim: node.stage).font(.code()).bold()
                     .foregroundStyle(node.stage == "COLLSCAN" ? StudioColor.failure : .primary)
                 Text(verbatim: node.description).font(.caption).foregroundStyle(.secondary)
             }
             ForEach(node.details.sorted { $0.key < $1.key }, id: \.key) { key, value in
-                Text(verbatim: "\(key): \(value)").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+                Text(verbatim: "\(key): \(value)").font(.code(-1)).foregroundStyle(.secondary)
             }
             ForEach(node.children) { child in
                 MongoPlanNode(node: child).padding(.leading, 16)

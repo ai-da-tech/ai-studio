@@ -24,7 +24,7 @@ struct KubeForwardRow: View {
         HStack(spacing: 6) {
             Image(systemName: "arrow.left.arrow.right").foregroundStyle(StudioColor.accent)
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: item.address).font(.system(size: 12, design: .monospaced))
+                Text(verbatim: item.address).font(.code())
                 Text(verbatim: "\(item.forward.pod):\(item.forward.remotePort) · \(item.context)")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }

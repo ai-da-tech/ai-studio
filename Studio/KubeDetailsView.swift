@@ -379,7 +379,7 @@ struct KubeLogView: View {
                         .id(line.id)
                     }
                 }
-                .font(.system(size: 11, design: .monospaced))
+                .font(.code(-1))
                 .textSelection(.enabled)
                 .padding(.vertical, 6)
             }

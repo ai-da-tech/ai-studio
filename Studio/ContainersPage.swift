@@ -34,6 +34,8 @@ struct ContainersPage: View {
     @State private var images: [DockerImage] = []
     @State private var volumes: [DockerVolume] = []
     @State private var loaded = false
+    /// The engine took the connection and didn't answer: running but stuck, so restarting it is what helps.
+    @State private var hung = false
     @State private var problem: String?
     @State private var busy: Set<String> = []
     /// `colima start` running for the chosen engine, and what it last said.
@@ -72,6 +74,9 @@ struct ContainersPage: View {
     }
 
     private var api: DockerAPI? { engine.map { DockerAPI(socket: $0.socket) } }
+    /// The same engine asked for its lists with a short wait: a hung engine (Colima's VM that accepts the socket and
+    /// never answers) left the page on Connecting… for a minute each time; actions such as Stop keep the long one.
+    private var listingAPI: DockerAPI? { engine.map { DockerAPI(transport: UnixSocketTransport(socket: $0.socket, timeout: 8)) } }
 
     /// Whether the chosen engine is AI Studio's and isn't running, so it is offered to start.
     private var studioEngineDown: Bool { engine?.isStudio == true && service.state != .running }
@@ -81,6 +86,8 @@ struct ContainersPage: View {
             // What the page shows and from which engine, in a strip under the window's line: there they took the
             // middle of the toolbar, over Servers · Containers · Sandboxes, and moved it.
             controls
+                .font(.callout)
+                .controlSize(.small)
                 .padding(.horizontal, 12)
                 .frame(height: 40)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
@@ -150,6 +157,8 @@ struct ContainersPage: View {
                 Text(verbatim: engineLine).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
         }
+        // Its own width: the window's line cut “Connecting…” short.
+        .fixedSize()
         .padding(.leading, 4)
     }
 
@@ -205,14 +214,20 @@ struct ContainersPage: View {
     private func unreachable(_ problem: String) -> some View {
         VStack(spacing: 12) {
             Image(systemName: "shippingbox").font(.system(size: 40)).foregroundStyle(.tertiary)
-            Text("\(engine?.name ?? "Docker") isn’t running.").font(.title3)
-            Text(verbatim: problem).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            if hung {
+                Text("\(engine?.name ?? "Docker") isn’t answering.").font(.title3)
+                Text("It takes the connection, but nothing answers: its machine or the Docker Engine in it is stuck. A restart usually brings it back; its running containers stop.")
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
+            } else {
+                Text("\(engine?.name ?? "Docker") isn’t running.").font(.title3)
+                Text(verbatim: problem).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            }
             if startingEngine {
                 ProgressView().controlSize(.small)
             } else {
                 HStack(spacing: 10) {
                     if let engine, let colima = Self.colima, let profile = Self.colimaProfile(of: engine) {
-                        Button("Start \(engine.name)") { startColima(colima, profile: profile) }
+                        Button(hung ? "Restart \(engine.name)" : "Start \(engine.name)") { startColima(colima, profile: profile, restart: hung) }
                             .buttonStyle(.borderedProminent)
                     }
                     if let studio = endpoints.first(where: \.isStudio), studio.id != engine?.id {
@@ -241,13 +256,13 @@ struct ContainersPage: View {
         return engine.socket.deletingLastPathComponent().lastPathComponent
     }
 
-    private func startColima(_ colima: String, profile: String) {
+    private func startColima(_ colima: String, profile: String, restart: Bool = false) {
         startingEngine = true
         Task {
             let said = await Task.detached { () -> (Int32, String) in
                 let process = Process()
                 process.executableURL = URL(filePath: colima)
-                process.arguments = ["start", "--profile", profile]
+                process.arguments = [restart ? "restart" : "start", "--profile", profile]
                 var environment = ProcessInfo.processInfo.environment
                 environment["PATH"] = MCPConnection.toolPath
                 process.environment = environment
@@ -488,7 +503,7 @@ struct ContainersPage: View {
         // A race that doesn't wait for the loser: a socket nobody answers on may not notice being cancelled.
         let answer = AsyncStream<Bool> { continuation in
             let asking = Task {
-                continuation.yield((try? await DockerAPI(socket: endpoint.socket).version()) != nil)
+                continuation.yield((try? await DockerAPI(transport: UnixSocketTransport(socket: endpoint.socket, timeout: 3)).version()) != nil)
                 continuation.finish()
             }
             let waiting = Task {
@@ -506,7 +521,7 @@ struct ContainersPage: View {
     }
 
     private func load() async {
-        guard let api, !studioEngineDown else { return }
+        guard let api = listingAPI, !studioEngineDown else { return }
         do {
             if version == nil { version = try await api.version() }
             switch kind {
@@ -518,12 +533,14 @@ struct ContainersPage: View {
             case .volumes: volumes = try await api.volumes()
             }
             problem = nil
+            hung = false
             loaded = true
             #if DEBUG
             if picked == nil, let wanted = UserDefaults.standard.string(forKey: "StudioContainerPick") { picked = containers.first { $0.name.contains(wanted) }?.id }
             #endif
         } catch {
             version = nil
+            hung = (error as? EngineError)?.timedOut == true
             problem = String(localized: "\(engine?.name ?? "Docker") isn’t answering: \(error.localizedDescription)")
         }
     }

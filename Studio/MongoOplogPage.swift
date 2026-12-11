@@ -309,8 +309,7 @@ struct MongoDocumentDetail: View {
                     .buttonStyle(.borderless)
                     .controlSize(.small)
                 }
-                Text(verbatim: BSON.document(document).shell(width: 60))
-                    .font(.system(size: 11.5, design: .monospaced))
+                MongoCodeText(text: BSON.document(document).shell(width: 60), delta: -1)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }

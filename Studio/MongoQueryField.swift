@@ -1,4 +1,5 @@
 import AppKit
+import CodeEditing
 import Databases
 import StudioArt
 import SwiftUI
@@ -175,11 +176,11 @@ private struct MongoCompletionListView: View {
                     ForEach(Array(list.items.enumerated()), id: \.offset) { index, item in
                         HStack(spacing: 8) {
                             Text(verbatim: mark(item.role))
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .font(.code(-2, weight: .bold))
                                 .foregroundStyle(color(item.role))
                                 .frame(width: 14)
                             Text(verbatim: item.label)
-                                .font(.system(size: 12, design: .monospaced))
+                                .font(.code())
                                 .lineLimit(1)
                             Spacer(minLength: 8)
                             Text(verbatim: item.detail)
@@ -233,9 +234,11 @@ struct MongoQueryField: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField(string: text)
+        let field = NSTextField(string: "")
+        field.allowsEditingTextAttributes = false
+        field.attributedStringValue = Self.coloured(text)
         field.placeholderString = prompt
-        field.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        field.font = CodeFont.ns()
         field.bezelStyle = .roundedBezel
         field.lineBreakMode = .byClipping
         field.cell?.isScrollable = true
@@ -259,7 +262,17 @@ struct MongoQueryField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
-        if field.currentEditor() == nil, field.stringValue != text { field.stringValue = text }
+        if field.currentEditor() == nil, field.stringValue != text || field.attributedStringValue.length == 0 && !text.isEmpty {
+            field.attributedStringValue = Self.coloured(text)
+        }
+    }
+
+    static func coloured(_ text: String) -> NSAttributedString {
+        let string = NSMutableAttributedString(string: text, attributes: [.font: CodeFont.ns(), .foregroundColor: NSColor.labelColor])
+        for (range, color) in MongoPipelineEditor.runs(in: text) where NSMaxRange(range) <= string.length {
+            string.addAttribute(.foregroundColor, value: color, range: range)
+        }
+        return string
     }
 
     @MainActor
@@ -278,6 +291,14 @@ struct MongoQueryField: NSViewRepresentable {
         func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSTextField, let editor = field.currentEditor() as? NSTextView else { return }
             parent.text = field.stringValue
+            if let storage = editor.textStorage {
+                storage.beginEditing()
+                storage.addAttribute(.foregroundColor, value: NSColor.labelColor, range: NSRange(location: 0, length: storage.length))
+                for (range, color) in MongoPipelineEditor.runs(in: storage.string) where NSMaxRange(range) <= storage.length {
+                    storage.addAttribute(.foregroundColor, value: color, range: range)
+                }
+                storage.endEditing()
+            }
             completion.textChanged(in: editor)
         }
 
@@ -297,13 +318,18 @@ struct MongoQueryField: NSViewRepresentable {
     }
 }
 
-/// A pipeline or a stage's body, several lines, with completion.
+/// A pipeline, a stage's body, a document or a validator: several lines of mongosh, coloured as the documents view
+/// colours values (`MongoSyntax`, `MongoValueColor`), in the editor's font; with completion when it has a kind.
 struct MongoPipelineEditor: NSViewRepresentable {
     @Binding var text: String
-    var kind: MongoCompletion.Kind = .pipeline
-    let fields: () -> [MongoCompletion.Field]
+    var kind: MongoCompletion.Kind? = .pipeline
+    var fields: () -> [MongoCompletion.Field] = { [] }
     /// What comes before the text, for a stage's body: `[{ $match: `.
     var contextPrefix: () -> String = { "" }
+    /// Puts the caret in it once it shows, for a page whose whole point is writing in it.
+    var focused = false
+    /// SQL instead of mongosh: coloured by the code editor's SQL grammar.
+    var sql = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -314,7 +340,7 @@ struct MongoPipelineEditor: NSViewRepresentable {
         scroll.autohidesScrollers = true
         guard let textView = scroll.documentView as? NSTextView else { return scroll }
         textView.string = text
-        textView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        textView.font = CodeFont.ns()
         textView.isRichText = false
         textView.allowsUndo = true
         textView.drawsBackground = false
@@ -325,41 +351,112 @@ struct MongoPipelineEditor: NSViewRepresentable {
         textView.isContinuousSpellCheckingEnabled = false
         textView.textContainerInset = NSSize(width: 2, height: 4)
         textView.delegate = context.coordinator
+        Self.highlight(textView, sql: sql)
+        if focused {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(200))
+                guard let window = textView.window, !(window.firstResponder is NSTextView) else { return }
+                window.makeFirstResponder(textView)
+                textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+            }
+        }
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let textView = scroll.documentView as? NSTextView else { return }
-        if textView.string != text, textView.window?.firstResponder !== textView { textView.string = text }
+        if textView.string != text, textView.window?.firstResponder !== textView {
+            textView.string = text
+            Self.highlight(textView, sql: sql)
+        }
+    }
+
+    /// Colours the whole text again: a document, a pipeline or a statement is short enough for that on each change.
+    static func highlight(_ textView: NSTextView, sql: Bool = false) {
+        guard let storage = textView.textStorage else { return }
+        let font = CodeFont.ns()
+        let whole = NSRange(location: 0, length: storage.length)
+        storage.beginEditing()
+        storage.setAttributes([.font: font, .foregroundColor: NSColor.labelColor], range: whole)
+        for (range, color) in runs(in: storage.string, sql: sql) where NSMaxRange(range) <= storage.length {
+            storage.addAttribute(.foregroundColor, value: color, range: range)
+        }
+        storage.endEditing()
+        textView.typingAttributes = [.font: font, .foregroundColor: NSColor.labelColor]
+    }
+
+    /// What to colour how: mongosh by `MongoSyntax`, SQL by the editor's tree-sitter grammar.
+    static func runs(in text: String, sql: Bool = false) -> [(NSRange, NSColor)] {
+        guard sql else { return MongoSyntax.tokens(in: text).map { ($0.range, color($0.role)) } }
+        var result: [(NSRange, NSColor)] = []
+        var start = 0
+        let lines = SyntaxHighlighter.lines(of: text, url: URL(fileURLWithPath: "statement.sql"))
+        for (line, piece) in zip(lines, text.split(separator: "\n", omittingEmptySubsequences: false)) {
+            for run in line {
+                result.append((NSRange(location: start + run.range.lowerBound, length: run.range.count), JetBrainsTheme.color(for: run.kind)))
+            }
+            start += piece.utf16.count + 1
+        }
+        return result
+    }
+
+    static func color(_ role: MongoSyntax.Role) -> NSColor {
+        switch role {
+        case .key: .labelColor
+        // Operators are the language's words, as keywords are in the editor.
+        case .operator: JetBrainsTheme.color(for: .keyword)
+        case .value(let kind): MongoValueColor.ns(kind)
+        case .comment: JetBrainsTheme.color(for: .comment)
+        }
     }
 
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: MongoPipelineEditor
-        let completion: MongoCompletionController
+        let completion: MongoCompletionController?
 
         init(_ parent: MongoPipelineEditor) {
             self.parent = parent
-            completion = MongoCompletionController(kind: parent.kind, multiline: true)
+            completion = parent.kind.map { MongoCompletionController(kind: $0, multiline: true) }
             super.init()
-            completion.fields = { [weak self] in self?.parent.fields() ?? [] }
-            completion.contextPrefix = { [weak self] in self?.parent.contextPrefix() ?? "" }
-            completion.changed = { [weak self] text in self?.parent.text = text }
+            completion?.fields = { [weak self] in self?.parent.fields() ?? [] }
+            completion?.contextPrefix = { [weak self] in self?.parent.contextPrefix() ?? "" }
+            completion?.changed = { [weak self] text in self?.parent.text = text }
         }
 
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
             parent.text = textView.string
-            completion.textChanged(in: textView)
+            MongoPipelineEditor.highlight(textView, sql: parent.sql)
+            completion?.textChanged(in: textView)
         }
 
         func textDidEndEditing(_ notification: Notification) {
-            completion.hide()
+            completion?.hide()
         }
 
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            completion.handle(selector, in: textView)
+            completion?.handle(selector, in: textView) ?? false
         }
+    }
+}
+
+/// Read-only mongosh text — a document in the JSON view, a stage's output — in the editors' colours.
+struct MongoCodeText: View {
+    let text: String
+    var delta: Double = 0
+
+    var body: some View {
+        Text(Self.attributed(text, delta: delta))
+            .font(.code(delta))
+    }
+
+    static func attributed(_ text: String, delta: Double = 0) -> AttributedString {
+        let ns = NSMutableAttributedString(string: text)
+        for (range, color) in MongoPipelineEditor.runs(in: text) where NSMaxRange(range) <= ns.length {
+            ns.addAttribute(.foregroundColor, value: color, range: range)
+        }
+        return (try? AttributedString(ns, including: \.appKit)) ?? AttributedString(text)
     }
 }

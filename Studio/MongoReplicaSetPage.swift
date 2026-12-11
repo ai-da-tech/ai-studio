@@ -628,7 +628,7 @@ struct MongoMemberLog: View {
                         }
                         if !line.details.isEmpty {
                             Text(verbatim: line.details)
-                                .font(.system(size: 11, design: .monospaced))
+                                .font(.code(-1))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(3)
                                 .textSelection(.enabled)
@@ -774,10 +774,8 @@ struct MongoReplicaSetSheet: View {
             Text("\(member.host) leaves the configuration; the mongod keeps running and its data stays where it is.")
                 .fixedSize(horizontal: false, vertical: true)
         case .config:
-            TextEditor(text: $configText)
-                .font(.system(size: 12, design: .monospaced))
+            MongoPipelineEditor(text: $configText, kind: nil)
                 .frame(height: 300)
-                .scrollContentBackground(.hidden)
                 .background(StudioColor.ground, in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(StudioColor.hairline))
             Toggle("Force, on the member this page talks to", isOn: $force)

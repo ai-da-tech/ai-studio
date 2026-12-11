@@ -155,6 +155,6 @@ struct RedisSentinelView: View {
     }
 
     private func mono(_ text: String) -> some View {
-        Text(verbatim: text).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
+        Text(verbatim: text).font(.code(-1)).textSelection(.enabled)
     }
 }

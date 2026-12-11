@@ -47,7 +47,12 @@ public protocol ContainerEngine: Sendable {
 
 public struct EngineError: LocalizedError {
     public let message: String
-    public init(_ message: String) { self.message = message }
+    /// The engine took the connection and never answered: it runs, but hangs — Colima's machine stuck, say.
+    public let timedOut: Bool
+    public init(_ message: String, timedOut: Bool = false) {
+        self.message = message
+        self.timedOut = timedOut
+    }
     public var errorDescription: String? { message }
 }
 

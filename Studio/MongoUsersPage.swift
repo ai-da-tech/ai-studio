@@ -703,10 +703,8 @@ struct MongoUsersSheet: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Privileges").font(.callout)
-                TextEditor(text: $privileges)
-                    .font(.system(size: 12, design: .monospaced))
+                MongoPipelineEditor(text: $privileges, kind: nil)
                     .frame(height: 110)
-                    .scrollContentBackground(.hidden)
                     .padding(4)
                     .background(Color(nsColor: .textBackgroundColor).opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
                 Text(database == "admin" ? "An array of { resource, actions }; collection \"\" means all of a database's, db \"\" every database's, { cluster: true } the cluster."
@@ -744,7 +742,7 @@ struct MongoUsersSheet: View {
             HStack(spacing: 6) {
                 TextField("Password", text: $password)
                     .labelsHidden()
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.code())
                 Button("Generate") {
                     password = MongoSession.generatedPassword()
                     copied = false

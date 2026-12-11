@@ -54,78 +54,101 @@ struct LocalEngineSection: View {
     @State private var modelsSize: Int64?
 
     var body: some View {
-        Section {
-            engineRow
-            if updates.installed != nil {
+        Group {
+            Section {
+                engineRow
+                if updates.installed != nil {
+                    statusRow
+                    if let check {
+                        checkRow(check)
+                    }
+                    if let checkError {
+                        Text(verbatim: checkError).font(.caption).foregroundStyle(StudioColor.failure).textSelection(.enabled)
+                    }
+                    if showsLog {
+                        ScrollView {
+                            Text(verbatim: engine.log.suffix(80).joined(separator: "\n"))
+                                .font(.caption.monospaced())
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .defaultScrollAnchor(.bottom)
+                        .frame(height: 140)
+                    }
+                }
+            } header: {
+                Text("Engine")
+            } footer: {
                 if kind == .llamacpp {
-                    LabeledContent("Model") {
-                        HStack(spacing: 6) {
-                            TextField("Model", text: $llamaModel, prompt: Text(verbatim: EngineSettings.suggestedGGUF[0]))
-                                .labelsHidden()
-                                .multilineTextAlignment(.trailing)
-                            Menu {
-                                ForEach(EngineSettings.suggestedGGUF, id: \.self) { id in
-                                    Button(id) { llamaModel = id }
-                                }
-                            } label: {
-                                Image(systemName: "chevron.down")
-                            }
-                            .menuStyle(.borderlessButton)
-                            .menuIndicator(.hidden)
-                            .fixedSize()
-                            .help("Mixture-of-experts models that run fast on a laptop")
-                        }
-                    }
-                    .help("A GGUF repository on Hugging Face, :Q4_K_M after it for one quantization, or the path of a .gguf file")
+                    Text("llama.cpp runs GGUF models — quantized ahead, as the mixture-of-experts models that are fast on a laptop are published. Its provider is “On this Mac · llama.cpp”: pick it for an agent on the Agents page. The model downloads with the first request; one engine holds a model at a time.")
                 } else {
-                    Picker("Quantization", selection: $quantization) {
-                        Text("4-bit").tag("4")
-                        Text("8-bit").tag("8")
-                        Text("The model's own weights").tag("")
-                    }
-                }
-                Picker("Context", selection: kind == .llamacpp ? $llamaContext : $mistralContext) {
-                    Text(kind == .llamacpp ? "32K" : "As the model and memory allow").tag(0)
-                    ForEach([8192, 16384, 32768, 65536, 131072], id: \.self) { length in
-                        Text(verbatim: "\(length / 1024)K").tag(length)
-                    }
-                }
-                SamplingEditor(engine: kind, model: runModel)
-                statusRow
-                if let check {
-                    checkRow(check)
-                }
-                if let checkError {
-                    Text(verbatim: checkError).font(.caption).foregroundStyle(StudioColor.failure).textSelection(.enabled)
-                }
-                if showsLog {
-                    ScrollView {
-                        Text(verbatim: engine.log.suffix(80).joined(separator: "\n"))
-                            .font(.caption.monospaced())
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .defaultScrollAnchor(.bottom)
-                    .frame(height: 140)
-                }
-                LabeledContent("Models Folder") {
-                    HStack {
-                        Text(modelsSize.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "—")
-                            .foregroundStyle(.secondary)
-                        Button("Show in Finder") {
-                            try? FileManager.default.createDirectory(at: modelsFolder, withIntermediateDirectories: true)
-                            NSWorkspace.shared.activateFileViewerSelecting([modelsFolder])
-                        }
-                    }
+                    Text("mistral.rs runs the models on Apple silicon's GPU, privately and offline. It starts with the first request, with the model in use and the quantization and context below, and stops when AI Studio quits.")
                 }
             }
-        } header: {
-            Text(verbatim: "Engine · \(kind.name)")
-        } footer: {
-            if kind == .llamacpp {
-                Text("llama.cpp runs GGUF models — quantized ahead, as the mixture-of-experts models that are fast on a laptop are published. Its provider is “On this Mac · llama.cpp”: pick it for an agent on the Agents page. The model downloads with the first request; one engine holds a model at a time.")
-            } else {
-                Text("mistral.rs runs the models on Apple silicon's GPU, privately and offline. It starts with the first request, with the model in use and the quantization and context above, and stops when AI Studio quits.")
+            if updates.installed != nil {
+                Section {
+                    if kind == .llamacpp {
+                        LabeledContent("Model") {
+                            HStack(spacing: 6) {
+                                TextField("Model", text: $llamaModel, prompt: Text(verbatim: EngineSettings.suggestedGGUF[0]))
+                                    .labelsHidden()
+                                    .multilineTextAlignment(.trailing)
+                                Menu {
+                                    ForEach(EngineSettings.suggestedGGUF, id: \.self) { id in
+                                        Button(id) { llamaModel = id }
+                                    }
+                                } label: {
+                                    Image(systemName: "chevron.down")
+                                }
+                                .menuStyle(.borderlessButton)
+                                .menuIndicator(.hidden)
+                                .fixedSize()
+                                .help("Mixture-of-experts models that run fast on a laptop")
+                            }
+                        }
+                        .help("A GGUF repository on Hugging Face, :Q4_K_M after it for one quantization, or the path of a .gguf file")
+                    } else {
+                        LabeledContent("Model") {
+                            Text(verbatim: model).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        }
+                        Picker("Quantization", selection: $quantization) {
+                            Text("4-bit").tag("4")
+                            Text("8-bit").tag("8")
+                            Text("The model's own weights").tag("")
+                        }
+                    }
+                    Picker("Context", selection: kind == .llamacpp ? $llamaContext : $mistralContext) {
+                        Text(kind == .llamacpp ? "32K" : "As the model and memory allow").tag(0)
+                        ForEach([8192, 16384, 32768, 65536, 131072], id: \.self) { length in
+                            Text(verbatim: "\(length / 1024)K").tag(length)
+                        }
+                    }
+                } header: {
+                    Text("Model and Loading")
+                } footer: {
+                    Text("A change here stops the engine; the next request starts it again with the new settings.")
+                }
+                Section {
+                    SamplingEditor(engine: kind, model: runModel, inline: true)
+                } header: {
+                    Text(verbatim: String(localized: "Sampling · \((runModel as NSString).lastPathComponent)"))
+                } footer: {
+                    Text("Sent with every request to this model; an empty value leaves the engine's own.")
+                }
+                Section {
+                    LabeledContent("Models Folder") {
+                        HStack {
+                            Text(modelsSize.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "—")
+                                .foregroundStyle(.secondary)
+                            Button("Show in Finder") {
+                                try? FileManager.default.createDirectory(at: modelsFolder, withIntermediateDirectories: true)
+                                NSWorkspace.shared.activateFileViewerSelecting([modelsFolder])
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Storage")
+                }
             }
         }
         .task {
@@ -251,11 +274,32 @@ struct LocalEngineSection: View {
 struct SamplingEditor: View {
     let engine: EngineKind
     let model: String
+    /// Shown open in a section of its own, without the disclosure.
+    var inline = false
     @State private var sampling = Sampling()
     @State private var expanded = false
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) {
+        Group {
+            if inline {
+                fields
+            } else {
+                DisclosureGroup(isExpanded: $expanded) {
+                    fields
+                } label: {
+                    HStack {
+                        Text("Sampling")
+                        Spacer()
+                        Text(verbatim: summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
+        }
+        .task(id: model) { sampling = Sampling.stored(engine, model: model) }
+        .onChange(of: sampling) { _, new in Sampling.store(new, engine, model: model) }
+    }
+
+    @ViewBuilder private var fields: some View {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
                 row("Temperature", value: $sampling.temperature, prompt: "0.8", help: "Higher is more varied, lower more predictable; a thinking model may loop when it's low")
                 row("Top P", value: $sampling.topP, prompt: "0.95", help: "Only the likeliest words that together make this share")
@@ -289,15 +333,6 @@ struct SamplingEditor: View {
                 Spacer()
             }
             .controlSize(.small)
-        } label: {
-            HStack {
-                Text("Sampling")
-                Spacer()
-                Text(verbatim: summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-        }
-        .task(id: model) { sampling = Sampling.stored(engine, model: model) }
-        .onChange(of: sampling) { _, new in Sampling.store(new, engine, model: model) }
     }
 
     /// "temperature 1 · top_p 0.95 · min_p 0", or the engine's defaults.

@@ -104,7 +104,7 @@ struct KubeExternalSecretSection: View {
                     HStack(spacing: 6) {
                         VStack(alignment: .trailing, spacing: 2) {
                             Text(verbatim: path + (entry.property.map { " #" + $0 } ?? ""))
-                                .font(.system(size: 12, design: .monospaced))
+                                .font(.code())
                                 .textSelection(.enabled)
                             if let check = checks[entry.id] { checkText(check, property: entry.property) }
                         }

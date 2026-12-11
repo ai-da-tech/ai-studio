@@ -100,4 +100,11 @@ extension JetBrainsTheme {
         case nil: theme.text.color
         }
     }
+
+    /// The same colour, following the appearance by itself: for text painted once and shown in either.
+    public static func color(for kind: SyntaxKind?) -> NSColor {
+        NSColor(name: nil) { appearance in
+            color(for: kind, dark: appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+        }
+    }
 }

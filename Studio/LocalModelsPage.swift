@@ -4,10 +4,12 @@ import StudioArt
 import SwiftUI
 import Updates
 
-/// Local Models (Setup in the sidebar), as LM Studio has it, on one page: which model runs and whether agents use it by
-/// default, the models downloaded here — choose one, remove one — with the downloads going on, the engine that runs them
-/// with how it loads them, and below them Hugging Face searched, with what each model needs of this Mac's memory.
-/// It was two tabs; switching laid every result row out again, half a second each time (the user, 2026-12-11).
+/// Local Models (Setup in the sidebar), as LM Studio has it, in three tabs: My Models — which model each engine runs,
+/// whether agents use it by default, the models downloaded here by engine, the downloads going on; Engines — each
+/// engine, how it loads its model, its sampling, its folder; Discover — Hugging Face searched, with what each model
+/// needs of this Mac's memory. The tabs stay alive under one another, so switching doesn't lay the results out again
+/// (an earlier two-tab version did, half a second each time); one long form was too much to find one's way in
+/// (the user, 2026-12-11).
 struct LocalModelsSettings: View {
     /// The last search, kept while AI Studio runs, so coming back to the page doesn't search and lay it out again.
     @MainActor private static var kept: (key: String, results: [HubModel], next: URL?)?
@@ -62,38 +64,32 @@ struct LocalModelsSettings: View {
     }
     private var quantizationValue: String? { quantization.isEmpty ? nil : quantization }
 
+    enum Tab: String, CaseIterable { case mine, engines, discover }
+    @AppStorage("localModels.tab") private var tab = Tab.mine
+    @AppStorage("localModels.engine") private var engineTab = EngineKind.mistralrs
+
     var body: some View {
         SectionPage(title: "Local Models", subtitle: "Open models that run on this Mac, privately") {
-            ScrollViewReader { scroller in
-            Form {
-                    usageSection
-                    Section {
-                        if models.isEmpty && downloads.jobs.isEmpty {
-                            HStack {
-                                Text("No models yet.").foregroundStyle(.secondary)
-                                Button("Find One…") { withAnimation { scroller.scrollTo(Self.findID, anchor: .top) } }
-                            }
-                        }
-                        ForEach(models) { model in
-                            modelRow(model)
-                            if expanded == model.id {
-                                if let local = specs[model.id] {
-                                    ModelSpecView(spec: local.spec, formats: local.formats, disk: model.size)
-                                } else {
-                                    Text("Its config.json can't be read.").foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        ForEach(jobs, id: \.id) { job in jobRow(job) }
-                    } header: {
-                        Text("Downloaded Models")
+            VStack(spacing: 0) {
+                strip
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                // All three stay alive: switching only shows another, so the search's rows aren't laid out again.
+                ZStack {
+                    page(.mine) {
+                        usageSection
+                        downloadedSection
                     }
-                    LocalEngineSection(model: inUse, isDefault: isDefault)
-                    LocalEngineSection(kind: .llamacpp, model: "", isDefault: providerID == ProviderKind.llamaCpp.rawValue)
-                    searchSection
-                        .id(Self.findID)
-            }
-            .formStyle(.grouped)
+                    page(.engines) {
+                        LocalEngineSection(kind: engineTab, model: engineTab == .llamacpp ? "" : inUse,
+                                           isDefault: providerID == (engineTab == .llamacpp ? ProviderKind.llamaCpp : ProviderKind.localEngine).rawValue)
+                            .id(engineTab)
+                    }
+                    page(.discover) {
+                        searchSection
+                    }
+                }
             }
         }
         .task { await reload() }
@@ -132,6 +128,77 @@ struct LocalModelsSettings: View {
 
     private var jobs: [ModelDownloads.Job] { downloads.jobs.values.sorted { $0.id < $1.id } }
 
+    /// The tabs, and on Engines which engine: the strip under the window's line, as on Containers.
+    private var strip: some View {
+        HStack(spacing: 10) {
+            Picker("Section", selection: $tab) {
+                Text("My Models").tag(Tab.mine)
+                Text("Engines").tag(Tab.engines)
+                Text("Discover").tag(Tab.discover)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            Spacer()
+            if tab == .engines {
+                Picker("Engine", selection: $engineTab) {
+                    ForEach(EngineKind.allCases, id: \.self) { Text(verbatim: $0.name).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            } else if tab == .mine, !jobs.isEmpty {
+                Text("Downloading \(jobs.count)").foregroundStyle(.secondary)
+            }
+        }
+        .font(.callout)
+        .controlSize(.small)
+    }
+
+    private func page(_ which: Tab, @ViewBuilder _ content: () -> some View) -> some View {
+        Form { content() }
+            .formStyle(.grouped)
+            .opacity(tab == which ? 1 : 0)
+            .allowsHitTesting(tab == which)
+            .accessibilityHidden(tab != which)
+    }
+
+    /// The models on this Mac, by engine, and what is coming down.
+    @ViewBuilder private var downloadedSection: some View {
+        if models.isEmpty && jobs.isEmpty {
+            Section {
+                HStack {
+                    Text("No models yet.").foregroundStyle(.secondary)
+                    Button("Find One…") { tab = .discover }
+                }
+            }
+        }
+        ForEach(EngineKind.allCases, id: \.self) { kind in
+            let mine = models.filter { $0.engine == kind }
+            if !mine.isEmpty {
+                Section {
+                    ForEach(mine) { model in
+                        modelRow(model)
+                        if expanded == model.id {
+                            if let local = specs[model.id] {
+                                ModelSpecView(spec: local.spec, formats: local.formats, disk: model.size)
+                            } else {
+                                Text("Its config.json can't be read.").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                } header: {
+                    Text(verbatim: kind == .llamacpp ? "llama.cpp · GGUF" : "mistral.rs · safetensors")
+                }
+            }
+        }
+        if !jobs.isEmpty {
+            Section("Downloading") {
+                ForEach(jobs, id: \.id) { job in jobRow(job) }
+            }
+        }
+    }
+
     // MARK: On this Mac
 
     /// Which model each engine runs, and whether agents use one by default or only when one is set to it.
@@ -145,8 +212,12 @@ struct LocalModelsSettings: View {
                 }
             }
             if ToolUpdates.engine.installed == nil && ToolUpdates.llama.installed == nil {
-                Label("Install an engine below to run models here.", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(StudioColor.waiting)
+                HStack {
+                    Label("Install an engine to run models here.", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(StudioColor.waiting)
+                    Spacer()
+                    Button("Engines…") { tab = .engines }
+                }
             }
             LabeledContent("Agents") {
                 if let defaultEngine {
@@ -168,7 +239,7 @@ struct LocalModelsSettings: View {
         } header: {
             Text("In use")
         } footer: {
-            Text("“Use” on a model below runs it here. The default provider is also chosen in Settings → Providers; an agent can have its own on the Agents page.")
+            Text("“Use” on a model runs it here. The default provider is also chosen in Settings → Providers; an agent can have its own on the Agents page.")
         }
     }
 
@@ -324,7 +395,6 @@ struct LocalModelsSettings: View {
     static let mostShown = 300
     /// Results shown at first and added with each Show More.
     static let firstShown = 12
-    private static let findID = "find"
 
     /// The results, without those too large for this Mac when asked.
     private var shown: [HubModel] {
