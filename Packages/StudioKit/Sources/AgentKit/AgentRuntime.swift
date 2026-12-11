@@ -70,6 +70,9 @@ public struct AgentRuntime: Sendable {
         var sent = ContextBudget.fit(transcript, system: profile.systemPrompt, tools: available.map(\.spec), limit: profile.budget)
         for _ in 0..<profile.maxSteps {
             try Task.checkCancellation()
+            // Old tool results cleared once they add up: what the model sees and what is kept alike.
+            sent = ContextBudget.clearingOldResults(sent)
+            transcript = ContextBudget.clearingOldResults(transcript)
             let request = ModelRequest(
                 model: profile.model,
                 system: profile.systemPrompt,

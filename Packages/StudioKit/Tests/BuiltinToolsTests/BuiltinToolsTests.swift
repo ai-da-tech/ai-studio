@@ -25,6 +25,18 @@ private func scratchFolder() throws -> URL {
         #expect(slice.content == "2\ttwo\n3\tthree\n… [1 more lines; read on with offset 4]")
     }
 
+    @Test func aLongFileIsReadInSlicesOfWholeLines() async throws {
+        let folder = try scratchFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "wide.txt")
+        // 1,000 lines of 99 characters: some 100 KB in the 2,000 lines a read would otherwise give.
+        try (1...1_000).map { _ in String(repeating: "x", count: 99) }.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+        let read = try await ReadFileTool().call(.object(["path": .string(file.path)]))
+        #expect(read.content.utf8.count < ReadFileTool.readLimit + 100)
+        let shown = read.content.split(separator: "\n").filter { $0.contains("\t") }.count
+        #expect(read.content.hasSuffix("… [\(1_000 - shown) more lines; read on with offset \(shown + 1)]"))
+    }
+
     @Test func readFileExplainsWhatIsWrong() async throws {
         let missing = try await ReadFileTool().call(.object(["path": .string("/nonexistent/file")]))
         #expect(missing.isError)

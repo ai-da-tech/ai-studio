@@ -3,6 +3,9 @@ import Foundation
 
 /// Reads a text file, numbered by line, a slice at a time.
 public struct ReadFileTool: Tool {
+    /// The most a read returns, in bytes — some 13,000 tokens.
+    static let readLimit = 40_000
+
     public let spec = ToolSpec(
         name: "read_file",
         description: "Read a text file on this Mac. Lines come numbered. For long files, read a slice with offset and limit.",
@@ -40,10 +43,19 @@ public struct ReadFileTool: Tool {
         guard offset <= lines.count else {
             return ToolResult("The file has \(lines.count) lines; offset \(offset) is past the end.", isError: true)
         }
-        let slice = lines[(offset - 1)..<min(lines.count, offset - 1 + limit)]
-        var numbered = slice.enumerated().map { index, line in "\(offset + index)\t\(line)" }.joined(separator: "\n")
-        if offset - 1 + slice.count < lines.count {
-            numbered += "\n… [\(lines.count - (offset - 1 + slice.count)) more lines; read on with offset \(offset + slice.count)]"
+        // Whole lines up to the line limit or `readLimit` bytes, whichever comes first: a result stays in the
+        // conversation and is sent again with every later step, so a long file is read in slices.
+        var shown: [String] = []
+        var size = 0
+        for (index, line) in lines[(offset - 1)..<min(lines.count, offset - 1 + limit)].enumerated() {
+            let numbered = "\(offset + index)\t\(line)"
+            if !shown.isEmpty, size + numbered.utf8.count > Self.readLimit { break }
+            shown.append(numbered)
+            size += numbered.utf8.count + 1
+        }
+        var numbered = shown.joined(separator: "\n")
+        if offset - 1 + shown.count < lines.count {
+            numbered += "\n… [\(lines.count - (offset - 1 + shown.count)) more lines; read on with offset \(offset + shown.count)]"
         }
         return ToolResult(truncated(numbered))
     }

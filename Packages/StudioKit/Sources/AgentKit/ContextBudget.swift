@@ -90,4 +90,41 @@ public enum ContextBudget {
             return ModelMessage(role: message.role, parts: message.parts.filter { if case .opaque = $0 { false } else { true } })
         }
     }
+
+    /// How a cleared tool result begins.
+    static let clearedMark = "[Cleared by AI Studio to keep the conversation small"
+
+    /// The conversation with old tool results cleared — each step sends the whole conversation again, and a file
+    /// read early on is paid for on every step after. The latest `keep` results stay whole; the older ones are
+    /// cleared together once they come to `above` tokens, so the prompt cache misses once, not on every step.
+    /// A result is cleared before the user's last message (the providers' own blocks before it go too, as when the
+    /// conversation is cut), or later where no provider's block (Claude's thinking) follows it: those are valid
+    /// only after the history they were written on.
+    public static func clearingOldResults(_ messages: [ModelMessage], keep: Int = 4, above: Int = 20_000) -> [ModelMessage] {
+        let lastUser = messages.lastIndex { $0.role == .user } ?? 0
+        let lastOwnBlock = messages.lastIndex { $0.parts.contains { if case .opaque = $0 { true } else { false } } } ?? -1
+        var places: [(message: Int, part: Int, tokens: Int)] = []
+        for (m, message) in messages.enumerated() {
+            for (p, part) in message.parts.enumerated() {
+                if case .toolResult(_, let result) = part { places.append((m, p, tokens(result.content))) }
+            }
+        }
+        let clearable = places.dropLast(keep).filter { place in
+            guard place.tokens > 200, case .toolResult(_, let result) = messages[place.message].parts[place.part],
+                  !result.content.hasPrefix(clearedMark) else { return false }
+            return place.message < lastUser || place.message > lastOwnBlock
+        }
+        guard clearable.reduce(0, { $0 + $1.tokens }) > above else { return messages }
+        var cleared = messages
+        for place in clearable {
+            guard case .toolResult(let id, let result) = cleared[place.message].parts[place.part] else { continue }
+            let lines = result.content.split(separator: "\n", omittingEmptySubsequences: false).count
+            let start = String(result.content.prefix(300)).replacingOccurrences(of: "\n", with: " ")
+            var parts = cleared[place.message].parts
+            parts[place.part] = .toolResult(callID: id, result: ToolResult(
+                "\(clearedMark): \(lines) lines, which began: \(start) … Call the tool again if you need it.]", isError: result.isError))
+            cleared[place.message] = ModelMessage(role: cleared[place.message].role, parts: parts)
+        }
+        return clearable.contains { $0.message < lastUser } ? withoutOwnBlocks(cleared) : cleared
+    }
 }

@@ -94,7 +94,7 @@ private struct ReadFile: AgentKit.Tool {
     }
 
     static let lineLimit = 2_000
-    static let pageLimit = 60_000
+    static let pageLimit = 40_000
 
     func call(_ arguments: JSONValue) async throws -> ToolResult {
         let path = tools.resolve(try string(arguments, "path"))
@@ -105,7 +105,7 @@ private struct ReadFile: AgentKit.Tool {
         let count = min(max(arguments["limit"]?.intValue ?? 2000, 1), 100_000)
         guard start < max(lines.count, 1) else { return ToolResult("The file has \(lines.count) lines.") }
         // What is read goes with every later step of the conversation: a minified line is cut, and a page stops at
-        // about 60 KB with where to read on.
+        // about 40 KB, some 13,000 tokens, with where to read on.
         var result = ""
         var bytes = 0
         var next = start
