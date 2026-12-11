@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Synchronization
 import Testing
@@ -79,5 +80,50 @@ final class FakeRunner: CommandRunning {
         #expect(DockerPlugins.buildx().assetName("v0.39.1") == "buildx-v0.39.1.darwin-arm64")
         #expect(DockerPlugins.compose().assetName("v5.8.1") == "docker-compose-darwin-aarch64")
         #expect(LimaDockerEngine.tool().assetName("v2.3.0") == "lima-2.3.0-Darwin-arm64.tar.gz")
+    }
+
+    @Test func theX86MachineIsQEMUsWithoutRosetta() {
+        let resources = EngineResources(cpus: 4, memoryGiB: 4, diskGiB: 60)
+        let arguments = LimaDockerEngine.startArguments(instance: "docker-amd64", creating: true, resources: resources, machine: .intel)
+        #expect(arguments.contains("--vm-type=qemu") && arguments.contains("--arch=x86_64") && arguments.contains("--mount-type=9p"))
+        #expect(!arguments.contains("--rosetta") && arguments.contains("--name=docker-amd64") && arguments.last == "template:docker-rootful")
+        #expect(LimaDockerEngine.Machine.intel.instance == "docker-amd64" && LimaDockerEngine.Machine.intel.architecture == "amd64")
+    }
+
+    @Test func theX86GuestAgentComesFromTheReleasesExtraArchive() async throws {
+        let (lima, root) = try Self.installedLima()
+        defer { try? FileManager.default.removeItem(at: root) }
+        // The archive as Lima releases it: ./share/lima/lima-guestagent.Linux-x86_64.gz among others.
+        let staging = root.appending(path: "staging/share/lima")
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        try Data("agent".utf8).write(to: staging.appending(path: "lima-guestagent.Linux-x86_64.gz"))
+        try Data("other".utf8).write(to: staging.appending(path: "lima-guestagent.Linux-riscv64.gz"))
+        let archive = root.appending(path: "agents.tar.gz")
+        let tar = Process()
+        tar.executableURL = URL(filePath: "/usr/bin/tar")
+        tar.arguments = ["-czf", archive.path(percentEncoded: false), "-C", root.appending(path: "staging").path(percentEncoded: false), "./share"]
+        try tar.run()
+        tar.waitUntilExit()
+        let bytes = try Data(contentsOf: archive)
+        let sha = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let name = "lima-additional-guestagents-2.3.0-Darwin-arm64.tar.gz"
+        let release: [String: Any] = ["tag_name": "v2.3.0", "assets": [
+            ["name": "lima-additional-guestagents-2.3.0-Darwin-x86_64.tar.gz", "browser_download_url": "https://example.invalid/x86", "digest": "sha256:" + String(repeating: "0", count: 64)],
+            ["name": name, "browser_download_url": "https://example.invalid/\(name)", "digest": "sha256:\(sha)"],
+        ]]
+        #expect(LimaDockerEngine.guestAgents(in: release, tag: "v2.3.0")?.sha256 == sha)
+        let json = try JSONSerialization.data(withJSONObject: release)
+        let engine = LimaDockerEngine(lima: lima, home: root.appending(path: "lima"), machine: .intel, runner: FakeRunner { _ in (0, "") })
+        let asked = Mutex<[String]>([])
+        try await engine.installGuestAgent { request in
+            let url = request.url!
+            asked.withLock { $0.append(url.absoluteString) }
+            return (url.host() == "api.github.com" ? json : bytes, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        #expect(asked.withLock { $0 } == ["https://api.github.com/repos/lima-vm/lima/releases/tags/v2.3.0", "https://example.invalid/\(name)"])
+        let agent = try #require(engine.guestAgent)
+        #expect(agent.path(percentEncoded: false).hasSuffix("v2.3.0/share/lima/lima-guestagent.Linux-x86_64.gz"))
+        #expect(try String(contentsOf: agent, encoding: .utf8) == "agent")
+        #expect(!FileManager.default.fileExists(atPath: agent.deletingLastPathComponent().appending(path: "lima-guestagent.Linux-riscv64.gz").path(percentEncoded: false)))
     }
 }

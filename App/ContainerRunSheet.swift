@@ -27,8 +27,13 @@ struct ContainerRunSheet: View {
 
     /// AI Studio's own Docker Engine, in its Linux machine: its socket on this Mac.
     static let ownEngine = "unix://${env:HOME}/.ai-studio/lima/docker/sock/docker.sock"
+    /// AI Studio's x86_64 engine, a whole Intel machine QEMU emulates: slower, but a debugger stops amd64 programs there.
+    static let intelEngine = "unix://${env:HOME}/.ai-studio/lima/docker-amd64/sock/docker.sock"
 
-    enum Engine: Hashable { case terminal, own, other }
+    enum Engine: Hashable { case terminal, own, intel, other }
+
+    /// Whether amd64 runs through Rosetta here, where Delve's breakpoints are passed by.
+    private var amd64ThroughRosetta: Bool { run.platform == "linux/amd64" && engine != .intel }
 
     struct PortRow: Identifiable { let id = UUID(); var host = ""; var container = ""; var udp = false }
     struct PairRow: Identifiable { let id = UUID(); var key = ""; var value = "" }
@@ -59,11 +64,12 @@ struct ContainerRunSheet: View {
                     Picker("Architecture", selection: $run.platform) {
                         Text("The engine’s own").tag("")
                         Text("arm64 — this Mac’s").tag("linux/arm64")
-                        Text("amd64 — Intel, through Rosetta").tag("linux/amd64")
+                        Text(engine == .intel ? "amd64 — Intel" : "amd64 — Intel, through Rosetta").tag("linux/amd64")
                     }
                     Picker("Engine", selection: $engine) {
                         Text("The one docker uses in Terminal").tag(Engine.terminal)
                         Text("AI Studio’s engine").tag(Engine.own)
+                        Text("AI Studio’s x86_64 engine (QEMU)").tag(Engine.intel)
                         Text("Other…").tag(Engine.other)
                     }
                     if engine == .other {
@@ -188,35 +194,33 @@ struct ContainerRunSheet: View {
         }
     }
 
-    /// Go under Delve in the container, debugged from here: arm64 only, as Rosetta can't stop a program.
+    /// Go under Delve in the container, debugged from here. Rosetta can't stop a program, so amd64 is debugged on
+    /// AI Studio's x86_64 engine, which QEMU emulates.
     @ViewBuilder private var debugSection: some View {
         Section {
-            if run.platform == "linux/amd64" {
-                Label("Delve can’t stop an amd64 program running through Rosetta: its breakpoints are passed by. Debug it on an amd64 machine — over SSH — or run it here without the debugger.", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
-            } else {
-                Toggle("Debug configuration", isOn: $debugs)
-                if debugs {
-                    HStack {
-                        TextField("Program inside", text: $program, prompt: Text(verbatim: "./server")).font(.code())
-                        if run.builds { Button("From the Dockerfile") { Task { await guessDebug() } } }
-                    }
-                    TextField("Delve’s port", text: $debugPort, prompt: Text(verbatim: "2345")).frame(maxWidth: 220)
-                    ForEach($sources) { $row in
-                        HStack(spacing: 8) {
-                            TextField("On this Mac", text: $row.key, prompt: Text(verbatim: "${workspaceFolder}/cmd")).labelsHidden().font(.code())
-                            Image(systemName: "arrow.right").foregroundStyle(.secondary)
-                            TextField("In the image", text: $row.value, prompt: Text(verbatim: "/src/cmd")).labelsHidden().font(.code())
-                            remove { sources.removeAll { $0.id == row.id } }
-                        }
-                    }
-                    Button("Add Source Folder", systemImage: "plus") { sources.append(PairRow()) }.buttonStyle(.borderless)
+            Toggle("Debug configuration", isOn: $debugs)
+            if debugs {
+                HStack {
+                    TextField("Program inside", text: $program, prompt: Text(verbatim: "./server")).font(.code())
+                    if run.builds { Button("From the Dockerfile") { Task { await guessDebug() } } }
                 }
+                TextField("Delve’s port", text: $debugPort, prompt: Text(verbatim: "2345")).frame(maxWidth: 220)
+                ForEach($sources) { $row in
+                    HStack(spacing: 8) {
+                        TextField("On this Mac", text: $row.key, prompt: Text(verbatim: "${workspaceFolder}/cmd")).labelsHidden().font(.code())
+                        Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                        TextField("In the image", text: $row.value, prompt: Text(verbatim: "/src/cmd")).labelsHidden().font(.code())
+                        remove { sources.removeAll { $0.id == row.id } }
+                    }
+                }
+                Button("Add Source Folder", systemImage: "plus") { sources.append(PairRow()) }.buttonStyle(.borderless)
             }
         } header: {
             Text("Debug · Go")
         } footer: {
-            if debugs && run.platform != "linux/amd64" {
+            if debugs && amd64ThroughRosetta {
+                Text("Delve can’t stop an amd64 program running through Rosetta, so “\(run.label.isEmpty ? "…" : run.label) (debug)” builds and runs it on AI Studio’s x86_64 engine (QEMU) instead — many times slower, but its breakpoints stop. Set that engine up in Settings → Docker.")
+            } else if debugs {
                 Text("“\(run.label.isEmpty ? "…" : run.label) (debug)” joins the Debug menu: the container starts under Delve, then the debugger attaches with your breakpoints. Sources map where the build copied them, so breakpoints set here land in the image. Built with -gcflags=all=\"-N -l\" its variables all show; optimized, some are optimized out.")
             }
         }
@@ -306,7 +310,7 @@ struct ContainerRunSheet: View {
         environment = run.environment.sorted { $0.key < $1.key }.map { PairRow(key: $0.key, value: $0.value) }
         volumes = run.volumes.map { VolumeRow(local: $0.local, container: $0.container, readOnly: $0.readOnly) }
         hosts = run.extraHosts.map { PairRow(key: $0.name, value: $0.ip) }
-        engine = run.dockerHost.isEmpty ? .terminal : run.dockerHost == Self.ownEngine ? .own : .other
+        engine = run.dockerHost.isEmpty ? .terminal : run.dockerHost == Self.ownEngine ? .own : run.dockerHost == Self.intelEngine ? .intel : .other
         if let debug = run.debug {
             debugs = true
             program = debug.program
@@ -336,14 +340,16 @@ struct ContainerRunSheet: View {
             .map { ($0.key.trimmingCharacters(in: .whitespaces), $0.value) }, uniquingKeysWith: { _, new in new })
         edited.volumes = volumes.filter { !$0.local.isEmpty && !$0.container.isEmpty }.map { ContainerRun.Volume(local: $0.local, container: $0.container, readOnly: $0.readOnly) }
         edited.extraHosts = hosts.filter { !$0.key.isEmpty && !$0.value.isEmpty }.map { ContainerRun.Host(name: $0.key, ip: $0.value) }
-        edited.debug = debugs && run.platform != "linux/amd64" && !program.trimmingCharacters(in: .whitespaces).isEmpty
+        edited.debug = debugs && !program.trimmingCharacters(in: .whitespaces).isEmpty
             ? ContainerRun.Debug(program: program.trimmingCharacters(in: .whitespaces),
                                  sources: sources.filter { !$0.key.isEmpty && !$0.value.isEmpty }.map { .init(local: $0.key, remote: $0.value) },
-                                 port: Int(debugPort) ?? 2345)
+                                 port: Int(debugPort) ?? 2345,
+                                 dockerHost: amd64ThroughRosetta ? Self.intelEngine : "")
             : nil
         switch engine {
         case .terminal: edited.dockerHost = ""
         case .own: edited.dockerHost = Self.ownEngine
+        case .intel: edited.dockerHost = Self.intelEngine
         case .other: break
         }
         saving = true

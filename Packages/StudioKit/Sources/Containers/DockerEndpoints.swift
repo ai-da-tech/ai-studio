@@ -11,12 +11,15 @@ public struct DockerEndpoint: Identifiable, Hashable, Sendable {
     public var isCurrent = false
     /// AI Studio's own engine, which it starts and stops.
     public var isStudio = false
+    /// AI Studio's x86_64 machine, emulated by QEMU (one of its own engines too).
+    public var isIntel = false
 
-    public init(name: String, socket: URL, isCurrent: Bool = false, isStudio: Bool = false) {
+    public init(name: String, socket: URL, isCurrent: Bool = false, isStudio: Bool = false, isIntel: Bool = false) {
         self.name = name
         self.socket = socket
         self.isCurrent = isCurrent
         self.isStudio = isStudio
+        self.isIntel = isIntel
     }
 }
 
@@ -46,7 +49,7 @@ public enum DockerEndpoints {
 
     /// The engines to choose from: the current context's first, then the others whose sockets are there, AI
     /// Studio's own last; each socket once, under the friendliest name it has.
-    public static func found(contexts: String?, studio: URL, home: URL = .homeDirectory,
+    public static func found(contexts: String?, studio: URL, intel: URL? = nil, home: URL = .homeDirectory,
                              exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }) -> [DockerEndpoint] {
         let studioPath = studio.standardizedFileURL.path(percentEncoded: false)
         let known = knownSockets(home: home)
@@ -75,6 +78,7 @@ public enum DockerEndpoints {
             add(DockerEndpoint(name: friendly(socket.socket, socket.name), socket: socket.socket.standardizedFileURL))
         }
         add(DockerEndpoint(name: "AI Studio", socket: studio.standardizedFileURL, isStudio: true))
+        if let intel { add(DockerEndpoint(name: "AI Studio · x86_64", socket: intel.standardizedFileURL, isStudio: true, isIntel: true)) }
         let ordered = result.filter(\.isCurrent) + result.filter { !$0.isCurrent && !$0.isStudio } + result.filter { !$0.isCurrent && $0.isStudio }
         return ordered
     }

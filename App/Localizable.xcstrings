@@ -46589,6 +46589,166 @@
           }
         }
       }
+    },
+    "A whole Intel machine QEMU emulates, with Docker in it: many times slower than the engine above, for amd64 programs to debug — under Rosetta the debugger can’t stop them. Setting it up installs QEMU from Homebrew if it isn’t here. Pick it as a container configuration’s engine, or in Containers.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Целая Intel-машина, которую эмулирует QEMU, с Docker внутри: во много раз медленнее движка выше — для отладки amd64-программ, ведь под Rosetta отладчик не может их остановить. При настройке ставит QEMU из Homebrew, если его нет. Выберите его движком в конфигурации контейнера или в «Контейнерах»."
+          }
+        }
+      }
+    },
+    "AI Studio's x86_64 engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "x86_64-движок AI Studio"
+          }
+        }
+      }
+    },
+    "AI Studio's x86_64 machine, emulated by QEMU: many times slower, but amd64 programs run as on an Intel server and the debugger can stop them": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "x86_64-машина AI Studio, эмулируемая QEMU: во много раз медленнее, зато amd64-программы работают как на Intel-сервере, и отладчик может их остановить"
+          }
+        }
+      }
+    },
+    "AI Studio’s x86_64 engine (QEMU)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "x86_64-движок AI Studio (QEMU)"
+          }
+        }
+      }
+    },
+    "AI Studio’s x86_64 engine runs in a whole Intel machine QEMU emulates: many times slower than the main engine, but amd64 programs run there as on an Intel server and the debugger can stop them, which Rosetta can’t. Setting it up installs QEMU from Homebrew if it isn’t here, then downloads Ubuntu and Docker — a while.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "x86_64-движок AI Studio работает в целой Intel-машине, которую эмулирует QEMU: во много раз медленнее основного движка, зато amd64-программы работают там как на Intel-сервере, и отладчик может их остановить — под Rosetta не может. При настройке ставит QEMU из Homebrew, если его нет, затем скачивает Ubuntu и Docker — это надолго."
+          }
+        }
+      }
+    },
+    "Delve can’t stop an amd64 program running through Rosetta, so “%@ (debug)” builds and runs it on AI Studio’s x86_64 engine (QEMU) instead — many times slower, but its breakpoints stop. Set that engine up in Settings → Docker.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delve не может остановить amd64-программу под Rosetta, поэтому «%@ (debug)» собирает и запускает её на x86_64-движке AI Studio (QEMU) — во много раз медленнее, зато точки останова срабатывают. Настройте этот движок в Настройках → Docker."
+          }
+        }
+      }
+    },
+    "Downloading Lima’s x86_64 guest agent…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачиваю x86_64-агент Lima для гостевой машины…"
+          }
+        }
+      }
+    },
+    "Installing QEMU from Homebrew…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ставлю QEMU из Homebrew…"
+          }
+        }
+      }
+    },
+    "QEMU isn’t installed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QEMU не установлен"
+          }
+        }
+      }
+    },
+    "Remove the x86_64 Machine…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить x86_64-машину…"
+          }
+        }
+      }
+    },
+    "Remove the x86_64 machine?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить x86_64-машину?"
+          }
+        }
+      }
+    },
+    "Start AI Studio’s x86_64 engine to see its containers, images and volumes. It takes a few minutes to start.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустите x86_64-движок AI Studio, чтобы увидеть его контейнеры, образы и тома. Запуск занимает несколько минут."
+          }
+        }
+      }
+    },
+    "The x86_64 machine needs QEMU, from Homebrew (brew.sh): brew install qemu": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "x86_64-машине нужен QEMU из Homebrew (brew.sh): brew install qemu"
+          }
+        }
+      }
+    },
+    "amd64 — Intel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "amd64 — Intel"
+          }
+        }
+      }
+    },
+    "x86_64 Engine · QEMU": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "x86_64-движок · QEMU"
+          }
+        }
+      }
+    },
+    "x86_64 engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "x86_64-движок"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

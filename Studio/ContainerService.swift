@@ -7,10 +7,16 @@ import Observation
 @MainActor @Observable
 final class ContainerService {
     static let shared = ContainerService(engine: LimaDockerEngine())
+    /// The x86_64 machine QEMU emulates: slow, for amd64 programs to debug, as Rosetta can't stop them.
+    static let intel = ContainerService(engine: LimaDockerEngine(machine: .intel), keys: "DockerIntelEngine",
+                                        standard: EngineResources(cpus: 4, memoryGiB: 4, diskGiB: 60))
 
-    static let resourcesKey = "DockerEngineResources"
-    static let startsWithStudioKey = "DockerEngineStartsWithStudio"
-    static let stopsOnQuitKey = "DockerEngineStopsOnQuit"
+    let resourcesKey: String
+    let startsWithStudioKey: String
+    let stopsOnQuitKey: String
+    let standardResources: EngineResources
+    /// Whether it is the emulated x86_64 machine.
+    var isIntel: Bool { (engine as? LimaDockerEngine)?.machine == .intel }
     /// The docker context AI Studio makes for its engine.
     static let contextName = "ai-studio"
 
@@ -26,20 +32,24 @@ final class ContainerService {
     /// Whether `docker` in Terminal goes to this engine; nil until looked at or without the docker command.
     private(set) var usedInTerminal: Bool?
 
-    init(engine: any ContainerEngine) {
+    init(engine: any ContainerEngine, keys: String = "DockerEngine", standard: EngineResources = .standard) {
         self.engine = engine
+        resourcesKey = "\(keys)Resources"
+        startsWithStudioKey = "\(keys)StartsWithStudio"
+        stopsOnQuitKey = "\(keys)StopsOnQuit"
+        standardResources = standard
     }
 
     var resources: EngineResources {
         get {
-            UserDefaults.standard.data(forKey: Self.resourcesKey).flatMap { try? JSONDecoder().decode(EngineResources.self, from: $0) } ?? .standard
+            UserDefaults.standard.data(forKey: resourcesKey).flatMap { try? JSONDecoder().decode(EngineResources.self, from: $0) } ?? standardResources
         }
-        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: Self.resourcesKey) }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: resourcesKey) }
     }
 
     var startsWithStudio: Bool {
-        get { UserDefaults.standard.bool(forKey: Self.startsWithStudioKey) }
-        set { UserDefaults.standard.set(newValue, forKey: Self.startsWithStudioKey) }
+        get { UserDefaults.standard.bool(forKey: startsWithStudioKey) }
+        set { UserDefaults.standard.set(newValue, forKey: startsWithStudioKey) }
     }
 
     /// At launch: what the engine needs comes from its releases if it isn't here yet, and the engine starts if
@@ -60,6 +70,14 @@ final class ContainerService {
 
     func start() async {
         if state == .notInstalled { await ToolUpdates.lima.installIfMissing() }
+        if isIntel, LimaDockerEngine.qemu == nil {
+            await installQEMU()
+            guard LimaDockerEngine.qemu != nil else { return }
+        }
+        if isIntel, let lima = engine as? LimaDockerEngine, !lima.isReady {
+            await perform(String(localized: "Downloading Lima’s x86_64 guest agent…")) { try await lima.installGuestAgent() }
+            guard lima.isReady else { return }
+        }
         await perform(state == .notCreated ? String(localized: "Making the machine…") : String(localized: "Starting…")) {
             try await self.engine.start(self.resources) { line in
                 Task { @MainActor in self.hear(line) }
@@ -72,8 +90,8 @@ final class ContainerService {
     }
 
     var stopsOnQuit: Bool {
-        get { UserDefaults.standard.object(forKey: Self.stopsOnQuitKey) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: Self.stopsOnQuitKey) }
+        get { UserDefaults.standard.object(forKey: stopsOnQuitKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: stopsOnQuitKey) }
     }
 
     /// Stops the engine as AI Studio quits, if it runs; a minute at most, so quitting doesn't hang on it.
@@ -87,6 +105,20 @@ final class ContainerService {
         }
         await stopping.value
         deadline.cancel()
+    }
+
+    /// QEMU from Homebrew, which the x86_64 machine needs; its lines shown as it installs.
+    func installQEMU() async {
+        guard let brew = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"].first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+            problem = String(localized: "The x86_64 machine needs QEMU, from Homebrew (brew.sh): brew install qemu")
+            return
+        }
+        await perform(String(localized: "Installing QEMU from Homebrew…")) {
+            let result = try await ProcessCommandRunner().run(URL(filePath: brew), ["install", "qemu"], environment: ["HOMEBREW_NO_AUTO_UPDATE": "1"]) { line in
+                Task { @MainActor in self.hear(line) }
+            }
+            guard result.status == 0 else { throw EngineError(result.output.split(separator: "\n").suffix(3).joined(separator: "\n")) }
+        }
     }
 
     func remove() async {

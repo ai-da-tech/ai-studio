@@ -284,8 +284,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LocalEngine.llama.stop()
         let defaults = UserDefaults.standard
         let stopsSandboxes = defaults.object(forKey: Self.stopsSandboxesOnQuitKey) as? Bool ?? true
-        let stopsDocker = defaults.object(forKey: ContainerService.stopsOnQuitKey) as? Bool ?? true
-        guard stopsSandboxes || stopsDocker else { return .terminateNow }
+        let stopsDocker = ContainerService.shared.stopsOnQuit
+        let stopsIntel = ContainerService.intel.stopsOnQuit
+        guard stopsSandboxes || stopsDocker || stopsIntel else { return .terminateNow }
         #if DEBUG
         // A copy started for a screenshot leaves the real one's sandboxes and engine alone.
         if defaults.bool(forKey: "StudioDemo") || defaults.string(forKey: "StudioSection") != nil { return .terminateNow }
@@ -294,6 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             if stopsSandboxes { await IsolatedPlaces.stopAll() }
             if stopsDocker { await ContainerService.shared.stopForQuit() }
+            if stopsIntel { await ContainerService.intel.stopForQuit() }
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

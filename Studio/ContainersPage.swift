@@ -21,7 +21,8 @@ struct ContainersPage: View {
         }
     }
 
-    @State private var service = ContainerService.shared
+    /// AI Studio's engine the chosen one is: its x86_64 machine, or the main one.
+    private var service: ContainerService { engine?.isIntel == true ? .intel : .shared }
     @State private var kind = Kind.containers
     @State private var endpoints: [DockerEndpoint] = []
     /// The engine chosen, by its socket; empty for the one Terminal uses.
@@ -231,7 +232,7 @@ struct ContainersPage: View {
                     .labelsHidden()
                 }
             } label: {
-                Text(verbatim: engine.map { $0.isStudio ? String(localized: "AI Studio's engine") : "\($0.name) · \(String(localized: Self.shortRole(of: $0)))" } ?? String(localized: "No Docker engine"))
+                Text(verbatim: engine.map { $0.isIntel ? String(localized: "AI Studio's x86_64 engine") : $0.isStudio ? String(localized: "AI Studio's engine") : "\($0.name) · \(String(localized: Self.shortRole(of: $0)))" } ?? String(localized: "No Docker engine"))
             }
             .fixedSize()
             .help(engine.map { Text(Self.role(of: $0)) } ?? Text("No Docker engine"))
@@ -268,6 +269,7 @@ struct ContainersPage: View {
 
     /// What an engine is to the user, under its name in the menu.
     static func role(of endpoint: DockerEndpoint) -> LocalizedStringKey {
+        if endpoint.isIntel { return "AI Studio's x86_64 machine, emulated by QEMU: many times slower, but amd64 programs run as on an Intel server and the debugger can stop them" }
         if endpoint.isStudio { return "AI Studio's own engine: its machine, for sandboxes and test services; the docker command doesn't see it" }
         if endpoint.isCurrent { return "The one the docker command in Terminal uses" }
         return "Another engine on this Mac; the docker command in Terminal uses a different one"
@@ -378,9 +380,12 @@ struct ContainersPage: View {
 
     private var stopped: some View {
         let new = service.state == .notCreated || service.state == .notInstalled
-        return EmptyPage(symbol: "shippingbox", title: new ? "The Engine Isn’t Set Up" : "The Engine Is Stopped",
-                         message: new ? "AI Studio’s own Docker Engine runs in a small Linux machine on this Mac. Set it up once, then start it when you need it."
-                                      : "Start AI Studio’s Docker Engine to see its containers, images and volumes.") {
+        let message: LocalizedStringKey = service.isIntel
+            ? (new ? "AI Studio’s x86_64 engine runs in a whole Intel machine QEMU emulates: many times slower than the main engine, but amd64 programs run there as on an Intel server and the debugger can stop them, which Rosetta can’t. Setting it up installs QEMU from Homebrew if it isn’t here, then downloads Ubuntu and Docker — a while."
+                   : "Start AI Studio’s x86_64 engine to see its containers, images and volumes. It takes a few minutes to start.")
+            : (new ? "AI Studio’s own Docker Engine runs in a small Linux machine on this Mac. Set it up once, then start it when you need it."
+                   : "Start AI Studio’s Docker Engine to see its containers, images and volumes.")
+        return EmptyPage(symbol: service.isIntel ? "cpu" : "shippingbox", title: new ? "The Engine Isn’t Set Up" : "The Engine Is Stopped", message: message) {
             if service.activity == nil {
                 Button(new ? "Set Up" : (service.work?.failure != nil ? "Try Again" : "Start")) { Task { await service.start() } }
             }
@@ -617,7 +622,7 @@ struct ContainersPage: View {
 
     private func findEngines() async {
         let contexts = try? await DockerCommand.run(["context", "ls", "--format", "{{json .}}"])
-        endpoints = DockerEndpoints.found(contexts: contexts?.status == 0 ? contexts?.output : nil, studio: service.engine.socket)
+        endpoints = DockerEndpoints.found(contexts: contexts?.status == 0 ? contexts?.output : nil, studio: ContainerService.shared.engine.socket, intel: ContainerService.intel.engine.socket)
         if !endpoints.contains(where: { $0.id == chosenEngine }) {
             answering = nil
             for endpoint in endpoints where await Self.answers(endpoint) {

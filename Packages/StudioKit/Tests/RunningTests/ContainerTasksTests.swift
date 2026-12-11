@@ -182,7 +182,7 @@ import Testing
         let configurations = VSCodeTasks.parse(tasks, workspace: "/w")
         let debug = try #require(configurations.first { $0.name == "api: debug" })
         #expect(debug.steps.count == 4, "build, Delve, the container, the wait")
-        #expect(debug.steps[1].command.hasPrefix(#"test -x "$HOME/.ai-studio/delve/linux-arm64/dlv" || docker run --rm --platform linux/arm64"#))
+        #expect(debug.steps[1].command.hasPrefix(#"test -x "$HOME/.ai-studio/delve/linux-arm64/dlv" || docker run --rm -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=arm64"#))
         let container = debug.steps[2].command
         #expect(container.contains("docker run --rm --name api-debug -p 8080:8080 -p 2345:2345"))
         #expect(container.contains(" -d --cap-add") && container.hasSuffix("./api >/dev/null"), "detached, the wait after it")
@@ -199,5 +199,35 @@ import Testing
         run.debug = nil
         let plain = try run.saved(into: tasks)
         #expect(ContainerRun.taskList(plain).compactMap { $0["label"] as? String } == ["api: build", "api"])
+    }
+
+    @Test func amd64IsDebuggedOnTheX86EngineWhereDelveStops() throws {
+        let own = "unix://${env:HOME}/.ai-studio/lima/docker/sock/docker.sock"
+        let intel = "unix://${env:HOME}/.ai-studio/lima/docker-amd64/sock/docker.sock"
+        var run = ContainerRun(label: "api")
+        run.image = "api"
+        run.platform = "linux/amd64"
+        run.dockerHost = own
+        run.debug = .init(program: "./api", sources: [], dockerHost: intel)
+        let tasks = try run.saved(into: nil)
+        let launch = try LaunchFile.saved(run.debugConfiguration(), replacing: [], into: nil)
+        #expect(ContainerRun.all(in: tasks, launch: launch) == [run], "the debug engine read back")
+
+        let configurations = VSCodeTasks.parse(tasks, workspace: "/w")
+        let ownHost = own.replacingOccurrences(of: "${env:HOME}", with: "${HOME}")
+        let intelHost = intel.replacingOccurrences(of: "${env:HOME}", with: "${HOME}")
+        let run1 = try #require(configurations.first { $0.name == "api" })
+        #expect(run1.steps.allSatisfy { $0.environment["DOCKER_HOST"] == ownHost }, "the run stays on its engine")
+        let debug = try #require(configurations.first { $0.name == "api: debug" })
+        #expect(debug.steps.count == 4, "the image built on the x86 engine, Delve, the container, the wait")
+        #expect(debug.steps[0].command.contains("docker build") && debug.steps[0].environment["DOCKER_HOST"] == intelHost,
+                "each engine keeps its own images")
+        #expect(debug.steps[1].command.contains("GOARCH=amd64") && debug.steps[1].environment["DOCKER_HOST"] == ownHost,
+                "Delve cross-compiled on the fast engine")
+        #expect(debug.steps[2].command.contains("delve/linux-amd64/dlv:/dlv:ro") && debug.steps[2].environment["DOCKER_HOST"] == intelHost)
+        #expect(debug.steps[3].environment["DOCKER_HOST"] == intelHost)
+
+        run.debug = nil
+        #expect(ContainerRun.taskList(try run.saved(into: tasks)).compactMap { $0["label"] as? String } == ["api: build", "api"])
     }
 }

@@ -69,21 +69,22 @@ public struct ContainerRun: Hashable, Sendable {
         public var program: String
         public var sources: [Source]
         public var port: Int
-        public init(program: String, sources: [Source], port: Int = 2345) {
-            self.program = program; self.sources = sources; self.port = port
+        /// `DOCKER_HOST` of the engine it is debugged on, when not the run's own: an amd64 program goes to an
+        /// x86_64 machine, as under Rosetta Delve's breakpoints are passed by.
+        public var dockerHost: String
+        public init(program: String, sources: [Source], port: Int = 2345, dockerHost: String = "") {
+            self.program = program; self.sources = sources; self.port = port; self.dockerHost = dockerHost
         }
     }
 
     public var debugLabel: String { "\(label): debug" }
     var debugContainerLabel: String { "\(label): debug container" }
     var delveLabel: String { "\(label): delve" }
+    var debugBuildLabel: String { "\(label): debug build" }
     /// The launch.json configuration that debugs it.
     public var debugName: String { "\(label) (debug)" }
     var debugContainerName: String { (containerName.isEmpty ? label : containerName) + "-debug" }
 
-    /// Delve for Linux on Apple silicon, built once in a Go container and kept under the home folder, which the
-    /// engines' machines share — mounted into the container being debugged.
-    static let delveFolder = "${env:HOME}/.ai-studio/delve/linux-arm64"
 
     public init(label: String) { self.label = label }
 
@@ -114,7 +115,9 @@ public struct ContainerRun: Hashable, Sendable {
                     guard let from = map["from"] as? String, let to = map["to"] as? String else { return nil }
                     return Debug.Source(local: from, remote: to)
                 }
-                run.debug = Debug(program: program, sources: sources, port: number(launch?["port"]) ?? 2345)
+                let host = ((container["options"] as? [String: Any])?["env"] as? [String: Any])?["DOCKER_HOST"] as? String ?? ""
+                run.debug = Debug(program: program, sources: sources, port: number(launch?["port"]) ?? 2345,
+                                  dockerHost: host == run.dockerHost ? "" : host)
             }
             return run
         }
@@ -170,15 +173,7 @@ public struct ContainerRun: Hashable, Sendable {
         func options(_ extra: String) -> String { [platformOption, extra].filter { !$0.isEmpty }.joined(separator: " ") }
         var env: [String: Any]? { dockerHost.isEmpty ? nil : ["env": ["DOCKER_HOST": dockerHost]] }
         var result: [[String: Any]] = []
-        if builds {
-            var build: [String: Any] = ["context": context, "dockerfile": dockerfile, "tag": image]
-            if !buildArgs.isEmpty { build["buildArgs"] = buildArgs }
-            if !target.isEmpty { build["target"] = target }
-            if !options(buildOptions).isEmpty { build["customOptions"] = options(buildOptions) }
-            var task: [String: Any] = ["label": buildLabel, "type": "docker-build", "dockerBuild": build]
-            if let env { task["options"] = env }
-            result.append(task)
-        }
+        if let build = buildTask(env: env) { result.append(build) }
         var run: [String: Any] = ["image": image, "remove": remove]
         if !containerName.isEmpty { run["containerName"] = containerName }
         if !ports.isEmpty {
@@ -207,15 +202,42 @@ public struct ContainerRun: Hashable, Sendable {
         return result
     }
 
+    func buildTask(env: [String: Any]?) -> [String: Any]? {
+        guard builds else { return nil }
+        let platformOption = platform.isEmpty ? "" : "--platform \(platform)"
+        let custom = [platformOption, buildOptions].filter { !$0.isEmpty }.joined(separator: " ")
+        var build: [String: Any] = ["context": context, "dockerfile": dockerfile, "tag": image]
+        if !buildArgs.isEmpty { build["buildArgs"] = buildArgs }
+        if !target.isEmpty { build["target"] = target }
+        if !custom.isEmpty { build["customOptions"] = custom }
+        var task: [String: Any] = ["label": buildLabel, "type": "docker-build", "dockerBuild": build]
+        if let env { task["options"] = env }
+        return task
+    }
+
     /// Delve built if it isn't yet, the container started under it in the background, and a wait until it
     /// listens — the launch.json configuration's preLaunchTask, `debugLabel`.
-    func debugTasks(_ debug: Debug, env: [String: Any]?) -> [[String: Any]] {
-        let folder = "$HOME/.ai-studio/delve/linux-arm64"
+    func debugTasks(_ debug: Debug, env runEnv: [String: Any]?) -> [[String: Any]] {
+        // On an engine of its own, the image is built there too: each engine keeps its own images.
+        let elsewhere = !debug.dockerHost.isEmpty && debug.dockerHost != dockerHost
+        let env: [String: Any]? = elsewhere ? ["env": ["DOCKER_HOST": debug.dockerHost]] : runEnv
+        let cpu = platform == "linux/amd64" ? "amd64" : "arm64"
+        let folder = "$HOME/.ai-studio/delve/linux-\(cpu)"
         var delve: [String: Any] = [
             "label": delveLabel, "type": "shell",
-            "command": "test -x \"\(folder)/dlv\" || docker run --rm --platform linux/arm64 -v \"$HOME/.ai-studio/delve:/out\" golang:1-alpine sh -c 'CGO_ENABLED=0 go install github.com/go-delve/delve/cmd/dlv@latest && mkdir -p /out/linux-arm64 && cp /go/bin/dlv /out/linux-arm64/dlv'",
+            // Cross-compiled in the engine's own Go, fast even when the program runs on an emulated machine.
+            "command": "test -x \"\(folder)/dlv\" || docker run --rm -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=\(cpu) -v \"$HOME/.ai-studio/delve:/out\" golang:1-alpine sh -c 'go install github.com/go-delve/delve/cmd/dlv@latest && mkdir -p /out/linux-\(cpu) && cp $(find /go/bin -name dlv -type f | head -n 1) /out/linux-\(cpu)/dlv'",
         ]
-        if let env { delve["options"] = env }
+        var buildFirst = builds ? [buildLabel] : []
+        var extra: [[String: Any]] = []
+        if elsewhere && builds, let build = buildTask(env: nil) {
+            var copy = build
+            copy["label"] = debugBuildLabel
+            copy["options"] = env
+            extra.append(copy)
+            buildFirst = [debugBuildLabel]
+        }
+        if let runEnv { delve["options"] = runEnv }
         var run: [String: Any] = ["image": image, "remove": true, "containerName": debugContainerName]
         let published = ports.map { port -> [String: Any] in
             var item: [String: Any] = ["containerPort": port.container]
@@ -227,14 +249,14 @@ public struct ContainerRun: Hashable, Sendable {
         if !environment.isEmpty { run["env"] = environment }
         if !envFiles.isEmpty { run["envFiles"] = envFiles }
         run["volumes"] = volumes.map { ["localPath": $0.local, "containerPath": $0.container, "permissions": $0.readOnly ? "ro" : "rw"] }
-            + [["localPath": "\(Self.delveFolder)/dlv", "containerPath": "/dlv", "permissions": "ro"]]
+            + [["localPath": "${env:HOME}/.ai-studio/delve/linux-\(cpu)/dlv", "containerPath": "/dlv", "permissions": "ro"]]
         if !extraHosts.isEmpty { run["extraHosts"] = extraHosts.map { ["hostname": $0.name, "ip": $0.ip] } }
         if !network.isEmpty { run["network"] = network }
         let options = ["-d", platform.isEmpty ? "" : "--platform \(platform)", "--cap-add SYS_PTRACE", "--security-opt seccomp=unconfined", "--entrypoint /dlv", runOptions]
         run["customOptions"] = options.filter { !$0.isEmpty }.joined(separator: " ")
         run["command"] = "exec --headless --listen=:\(debug.port) --api-version=2 --accept-multiclient --continue \(debug.program)"
         var container: [String: Any] = ["label": debugContainerLabel, "type": "docker-run", "dockerRun": run,
-                                        "dependsOn": (builds ? [buildLabel] : []) + [delveLabel] + dependsOn.filter { $0 != label }]
+                                        "dependsOn": buildFirst + [delveLabel] + dependsOn.filter { $0 != label }]
         if let env { container["options"] = env }
         let name = debugContainerName
         var wait: [String: Any] = [
@@ -242,7 +264,7 @@ public struct ContainerRun: Hashable, Sendable {
             "command": "n=0; until docker logs \(name) 2>&1 | grep -q 'API server listening at'; do n=$((n+1)); [ $n -ge 60 ] && { docker logs \(name); exit 1; }; sleep 1; done; echo 'Delve listens on localhost:\(debug.port).'",
         ]
         if let env { wait["options"] = env }
-        return [delve, container, wait]
+        return extra + [delve, container, wait]
     }
 
     /// The launch.json configuration that attaches the debugger to Delve in the container.
@@ -269,7 +291,7 @@ public struct ContainerRun: Hashable, Sendable {
             root = parsed
         }
         var tasks = root["tasks"] as? [[String: Any]] ?? []
-        let labels = Set([old ?? label, label].flatMap { [$0, "\($0): build", "\($0): debug", "\($0): debug container", "\($0): delve"] })
+        let labels = Set([old ?? label, label].flatMap { [$0, "\($0): build", "\($0): debug", "\($0): debug container", "\($0): delve", "\($0): debug build"] })
         let at = tasks.firstIndex { labels.contains($0["label"] as? String ?? "") } ?? tasks.count
         let before = tasks[..<at].filter { !labels.contains($0["label"] as? String ?? "") }
         let after = tasks[at...].filter { !labels.contains($0["label"] as? String ?? "") }
@@ -288,7 +310,7 @@ public struct ContainerRun: Hashable, Sendable {
         guard let data = JSONC.plain(text).data(using: .utf8),
               var root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ContainerRunError("tasks.json isn't a JSON object.") }
         root["tasks"] = (root["tasks"] as? [[String: Any]] ?? []).filter {
-            ![label, "\(label): build", "\(label): debug", "\(label): debug container", "\(label): delve"].contains($0["label"] as? String ?? "")
+            ![label, "\(label): build", "\(label): debug", "\(label): debug container", "\(label): delve", "\(label): debug build"].contains($0["label"] as? String ?? "")
         }
         let out = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         return String(decoding: out, as: UTF8.self) + "\n"
