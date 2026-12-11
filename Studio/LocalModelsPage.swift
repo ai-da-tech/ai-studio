@@ -165,6 +165,10 @@ struct LocalModelsSettings: View {
             .formStyle(.grouped)
             .opacity(tab == which ? 1 : 0)
             .allowsHitTesting(tab == which)
+            // A Form is AppKit's scroll view underneath: allowsHitTesting doesn't keep a clear one from taking the
+            // clicks, so the shown tab is put on top — under the other two, its Run buttons got no click (the user,
+            // 2026-12-11; an accessibility press, which skips hit-testing, worked).
+            .zIndex(tab == which ? 1 : 0)
             .accessibilityHidden(tab != which)
     }
 
