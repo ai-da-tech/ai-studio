@@ -10,16 +10,43 @@
 
 AI Studio is not another chat window. It lets agents work on real projects — their code, runs, debugger, terminals, and the places those projects live (this Mac, an SSH host, a Docker Sandbox, an Apple container) — while you keep control: every action that writes or reaches outside is shown with its tool, arguments and environment and waits for your approval, and everything agents do is kept in the task's history.
 
-```text
-Task or incident (yours, or from GitHub, GitLab, Jira, Linear)
-   → an agent studies the code, runs and logs
-   → explains the problem and proposes a fix: commands or a diff
-   → asks before anything risky, and runs it in the project's environment
-   → checks the result; you accept the diff
-   → commit and pull request after a separate confirmation; the answer goes back to the tracker
+## How a task goes
+
+```mermaid
+flowchart LR
+    subgraph In["1 · Tasks come in"]
+        direction TB
+        Own["Your own tasks"]
+        Trackers["GitHub issues, pull requests, failing CI<br/>GitLab · Jira · Linear"]
+    end
+    Queue["The project's queue<br/>in AI Studio"]
+    Lead["Lead agent<br/>splits the goal, hands parts<br/>to the team's agents"]
+    subgraph Box["2 · Sandbox — a VM with its own clone of the repository"]
+        direction TB
+        Work["Agents code, run, test, debug<br/>and check the app in a browser"]
+        Net["Network only through<br/>the sandbox's rules"]
+    end
+    Gate{"Anything that writes<br/>or reaches outside<br/>waits for your approval"}
+    Review["You review the diff"]
+    Out["3 · Out: branch, commit,<br/>pull request"]
+    Back["The answer and status<br/>go back to the tracker"]
+    Watch["4 · Agents keep watching<br/>CI, review comments,<br/>new commits"]
+
+    Own --> Queue
+    Trackers --> Queue
+    Queue --> Lead --> Work
+    Work --- Net
+    Work --> Gate --> Review --> Out --> Back
+    Out -.-> Watch
+    Watch -. "a fix needed" .-> Queue
 ```
 
-> **Status:** early development; 0.1.0 is the first public build. The plan is in [docs/AI_STUDIO_PRODUCT_PLAN_RU.md](docs/AI_STUDIO_PRODUCT_PLAN_RU.md) (product, in Russian) and [docs/ROADMAP.md](docs/ROADMAP.md) (architecture and progress); a map of the screens is in [docs/SCREENS.md](docs/SCREENS.md).
+1. **Tasks come in.** You write them, or a project's task sources bring them: GitHub issues, pull requests waiting for review and failing CI, GitLab, Jira and Linear. A task made here can go to Jira too, assigned to a person there. Comments and status changes in the tracker keep arriving in the task's history.
+2. **Work happens in a sandbox.** A project can live in a Docker Sandbox or an Apple container: a virtual machine with its own clone of the repository, its own processes and a network that reaches only what its rules allow. Agents build, run, test, debug and open the app in a browser there — your Mac's files, keys and other projects are out of their reach. Everything they do is kept in the task's history.
+3. **Results come out with your consent.** Every action that writes or reaches outside waits for your approval with its tool, arguments and environment; you accept the diff, and only then it becomes a branch, a commit and a pull request. The answer and the new status go back to the tracker.
+4. **Agents keep watching.** Automations and task sources follow what happens next — CI failing on the branch, changes asked in a review, new commits to review — and bring it back to the queue as a task.
+
+> **Status:** early development; 0.2.0 is the latest build. The plan is in [docs/AI_STUDIO_PRODUCT_PLAN_RU.md](docs/AI_STUDIO_PRODUCT_PLAN_RU.md) (product, in Russian) and [docs/ROADMAP.md](docs/ROADMAP.md) (architecture and progress); a map of the screens is in [docs/SCREENS.md](docs/SCREENS.md).
 
 ## A look
 
@@ -33,7 +60,7 @@ Task or incident (yours, or from GitHub, GitLab, Jira, Linear)
 
 ## Install
 
-Download `AIStudio-<version>.dmg` from [Releases](https://github.com/ai-da-tech/ai-studio/releases/latest), open it and drag **AI Studio** to Applications. It needs macOS 26; the build runs on Apple silicon and Intel (local models want Apple silicon). The build is signed with a local certificate, not notarized: the first time macOS stops it, choose Open Anyway in System Settings → Privacy & Security. After that it updates itself from this repository's releases. To build the disk images yourself: `bash scripts/make-dmg.sh 0.1.0` puts `AIStudio-0.1.0.dmg` and `AIStudioCode-0.1.0.dmg` in `dist/0.1.0/`.
+Download `AIStudio-<version>.dmg` from [Releases](https://github.com/ai-da-tech/ai-studio/releases/latest), open it and drag **AI Studio** to Applications. It needs macOS 26; the build runs on Apple silicon and Intel (local models want Apple silicon). The build is signed with a local certificate, not notarized: the first time macOS stops it, choose Open Anyway in System Settings → Privacy & Security. After that it updates itself from this repository's releases. To build the disk images yourself: `bash scripts/make-dmg.sh 0.2.0` puts `AIStudio-0.2.0.dmg` and `AIStudioCode-0.2.0.dmg` in `dist/0.2.0/`.
 
 ## Who it is for
 
@@ -60,7 +87,10 @@ Done and checked live, details in the roadmap:
 - Run configurations, a debugger (DAP) for Go, Python, JS/TS, C#, C/C++, Rust, Dart/Flutter, Java, Kotlin and Swift, language servers, and terminals — on the Mac and in sandboxes; published sandbox kits on Docker Hub.
 - Code navigation with VS Code's keys (Navigate menu): Go to Definition (F12, ⌘-click), Go to Implementations (⌘F12), Find Usages (⇧F12) as a list by file with each line, Go to Symbol in File (⌥⌘O) and in Project (⌘T), Go to Line (⌃G), Go Back and Forward (⌃- and ⌃⇧-) — in both apps.
 
-Not there yet: database and Kubernetes connections for agents, a full end-to-end check from issue to pull request in the app's window, a security review.
+- Databases and infrastructure on the project's own pages, and for its agents through MCP servers built into AI Studio (no Node.js): PostgreSQL, MySQL and MariaDB, SQL Server, ClickHouse, Redis, MongoDB, Kafka, RabbitMQ, S3, Vault and Kubernetes — data, structure, overview, users and roles, replication; read-only unless the project allows changes.
+- Containers and Docker engines on this Mac (AI Studio's own, Colima and others): containers, images, volumes, ports and clean-up; local models found on Hugging Face and run with llama.cpp or mistral.rs.
+
+Not there yet: a full end-to-end check from issue to pull request in the app's window, a security review.
 
 ## Build
 
@@ -97,7 +127,8 @@ Packages/StudioKit/       the core, built and tested without the app
   Sources/Orchestration/  tasks, teams, hand-offs
   Sources/Environments/   this Mac, SSH, Docker Sandboxes, Apple containers
   Sources/Running/, Debugging/, LanguageServers/, Terminals/, CodeEditing/
-  Sources/MCPKit/, TaskSources/, Store/, Secrets/, Updates/
+  Sources/MCPKit/, StudioServers/, TaskSources/, Store/, Secrets/, Updates/
+  Sources/Databases/, Kube/, Kafka/, RabbitMQ/, S3/, Vault/, Containers/, LocalInference/
 kits/                     sbx kits for sandboxes (published by scripts/publish-kits.sh)
 docs/                     product plan, roadmap, screen map
 scripts/                  build, signing, kits, icons
