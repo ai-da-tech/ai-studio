@@ -47,7 +47,7 @@ struct SandboxPanel: View {
                 .foregroundStyle(waiting > 0 ? StudioColor.waiting : StudioColor.accent)
                 .help("What the sandbox may reach, and what it tried")
             }
-            .font(.caption.monospaced())
+            .font(.code(-2))
             .foregroundStyle(.secondary)
             let kits = SandboxKits.needed(in: sandbox.hostFolders)
             if !kits.isEmpty {
@@ -62,7 +62,7 @@ struct SandboxPanel: View {
             }
             if let error {
                 Text(verbatim: error)
-                    .font(.caption.monospaced())
+                    .font(.code(-2))
                     .foregroundStyle(StudioColor.failure)
                     .lineLimit(6)
                     .textSelection(.enabled)

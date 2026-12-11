@@ -41,7 +41,7 @@ struct GitStashView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: stash.message).lineLimit(2)
                     HStack(spacing: 6) {
-                        Text(verbatim: stash.ref).font(.caption.monospaced())
+                        Text(verbatim: stash.ref).font(.code(-2))
                         Text(stash.date, format: .relative(presentation: .named))
                     }
                     .font(.caption)

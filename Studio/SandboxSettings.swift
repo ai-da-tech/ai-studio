@@ -83,7 +83,7 @@ struct SandboxSettings: View {
             TextField(title, text: text, prompt: Text(verbatim: prompt), axis: .vertical)
                 .labelsHidden()
                 .lineLimit(2...6)
-                .font(.callout.monospaced())
+                .font(.code())
         }
     }
 

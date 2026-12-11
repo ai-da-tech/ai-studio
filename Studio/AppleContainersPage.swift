@@ -244,7 +244,7 @@ struct AppleContainersPage: View {
             .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(verbatim: container.name).font(.body.monospaced()).lineLimit(1)
+                    Text(verbatim: container.name).font(.code()).lineLimit(1)
                     badge(Text(verbatim: container.state), tint: container.isRunning ? StudioColor.success : .secondary)
                     if !container.isBuilder {
                         if container.usesGateway {

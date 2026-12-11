@@ -435,12 +435,14 @@ private struct SQLRowsView: View {
             if let error = state.work.error {
                 SQLProblem(text: error)
             } else if let rows = state.rows {
-                HSplitView {
+                // A plain stack, not HSplitView: AppKit's split view laid the grid out as wide as its rows, and the page
+                // showed it shifted with the first columns out of reach.
+                HStack(spacing: 0) {
                     QueryTableView(table: rows.table, picked: $picked)
-                        .frame(minWidth: 300, maxWidth: .infinity)
                     if let picked, rows.rows.indices.contains(picked) {
+                        Rectangle().fill(StudioColor.hairline).frame(width: 1)
                         SQLRowDetail(columns: rows.columns, row: rows.rows[picked])
-                            .frame(minWidth: 220, idealWidth: 320, maxWidth: 560)
+                            .frame(width: 320)
                     }
                 }
                 .opacity(state.work.isRunning ? 0.5 : 1)
@@ -456,6 +458,8 @@ private struct SQLRowsView: View {
             #if DEBUG
             // `-StudioSQLExplain YES` opens the page's plan at once, for screenshots.
             if UserDefaults.standard.bool(forKey: "StudioSQLExplain"), state.plan == nil { state.explain(session) }
+            // `-StudioSQLPick 2` opens that row beside the grid.
+            if let row = UserDefaults.standard.object(forKey: "StudioSQLPick") as? String, let index = Int(row) { picked = index }
             #endif
         }
         .sheet(isPresented: $state.planShown) {
@@ -463,31 +467,39 @@ private struct SQLRowsView: View {
         }
     }
 
+    /// Fits the pane at any width: the fields give way (WHERE first keeps the most), the buttons keep their words — a bar
+    /// wider than the pane widened the whole page, which then showed centred with its first columns cut off.
     private var bar: some View {
         HStack(spacing: 8) {
-            Text(verbatim: "WHERE").font(.code(-1, weight: .semibold)).foregroundStyle(.secondary)
+            Text(verbatim: "WHERE").font(.code(-1, weight: .semibold)).foregroundStyle(.secondary).fixedSize()
             TextField("Filter", text: $state.filter, prompt: Text(verbatim: "id > 100 AND status = 'new'"))
-                .frame(minWidth: 200)
-            Text(verbatim: "ORDER BY").font(.code(-1, weight: .semibold)).foregroundStyle(.secondary)
+                .font(.code())
+                .frame(minWidth: 80, maxWidth: .infinity)
+                .layoutPriority(1)
+            Text(verbatim: "ORDER BY").font(.code(-1, weight: .semibold)).foregroundStyle(.secondary).fixedSize()
             TextField("Order", text: $state.orderBy, prompt: Text(verbatim: "id DESC"))
-                .frame(maxWidth: 180)
+                .font(.code())
+                .frame(minWidth: 60, maxWidth: 180)
             Picker("Rows", selection: $state.pageSize) {
-                ForEach([50, 100, 500, 1000], id: \.self) { Text(verbatim: "\($0)").tag($0) }
+                ForEach([50, 100, 500, 1000], id: \.self) { Text("\($0) rows").tag($0) }
             }
+            .labelsHidden()
             .fixedSize()
             .help("Rows a page")
-            if state.work.isRunning {
-                Button("Stop") { state.work.cancel() }
-            } else {
-                Button("Explain") { state.explain(session) }
-                    .help("The database's plan for these rows: the indexes it uses, what it reads")
-                Button("Apply", systemImage: "line.3.horizontal.decrease") { state.apply(session) }
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .help("Show the rows that match (↩)")
+            Group {
+                if state.work.isRunning {
+                    Button("Stop") { state.work.cancel() }
+                } else {
+                    Button("Explain") { state.explain(session) }
+                        .help("The database's plan for these rows: the indexes it uses, what it reads")
+                    Button("Apply", systemImage: "line.3.horizontal.decrease") { state.apply(session) }
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .help("Show the rows that match (↩)")
+                }
             }
+            .fixedSize()
         }
         .textFieldStyle(.roundedBorder)
-        .font(.code())
         .controlSize(.small)
         .onSubmit { state.apply(session) }
         .padding(10)
@@ -657,7 +669,7 @@ private struct SQLStructureView: View {
                         .foregroundStyle(StudioColor.waiting)
                         .opacity(column.primaryKey ? 1 : 0)
                         .help("Primary key")
-                    Text(verbatim: column.name).font(.system(size: 12, weight: column.primaryKey ? .semibold : .regular, design: .monospaced))
+                    Text(verbatim: column.name).font(.code(0, weight: column.primaryKey ? .semibold : .regular))
                 }
             }
             .width(min: 140, ideal: 220)
@@ -756,7 +768,7 @@ struct SQLProblem: View {
                 Image(systemName: "exclamationmark.octagon.fill")
             }
             .foregroundStyle(StudioColor.failure)
-            .font(.system(size: 12))
+            .font(.callout)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
         }

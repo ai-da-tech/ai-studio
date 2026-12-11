@@ -61,7 +61,8 @@ private struct FeedRow: View {
                     if let error = run.error {
                         Text(verbatim: error).font(.callout).foregroundStyle(StudioColor.failure)
                     } else if let answer = result.answer, !answer.isEmpty {
-                        Text(verbatim: answer)
+                        // Agents answer in Markdown: `code`, **bold** and links show as such, not as their marks.
+                        Text((try? AttributedString(markdown: answer, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(answer))
                             .font(.callout)
                             .lineLimit(4)
                             .foregroundStyle(.primary.opacity(0.85))

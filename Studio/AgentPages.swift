@@ -27,7 +27,8 @@ struct InboxView: View {
         let aWaits = a.task.status == .waiting
         let bWaits = b.task.status == .waiting
         if aWaits != bWaits { return aWaits }
-        return a.task.createdAt > b.task.createdAt
+        if a.task.createdAt != b.task.createdAt { return a.task.createdAt > b.task.createdAt }
+        return a.task.id.uuidString < b.task.id.uuidString
     }
 
     var body: some View {
@@ -857,7 +858,7 @@ struct ModelField: View {
             } else if list.isEmpty || typing {
                 TextField("Model", text: $model, prompt: Text(verbatim: settingsChoice))
                     .textFieldStyle(.roundedBorder)
-                    .font(.callout.monospaced())
+                    .font(.code())
                     .labelsHidden()
                     .frame(maxWidth: 240)
             } else {

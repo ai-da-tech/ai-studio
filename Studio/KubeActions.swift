@@ -259,7 +259,7 @@ struct KubeShellView: View {
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
                     Image(systemName: shell.isDebug ? "ladybug" : "terminal").foregroundStyle(.secondary)
-                    Text(verbatim: shell.container).font(.caption.monospaced())
+                    Text(verbatim: shell.container).font(.code(-2))
                     if shell.session.ended != nil { Text("ended").font(.caption).foregroundStyle(.secondary) }
                     Spacer()
                     Button(shell.session.ended == nil ? "Close" : "Clear") {

@@ -228,7 +228,7 @@ struct CommitSheet: View {
             Text(verbatim: name).lineLimit(1)
             Text(verbatim: folder).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.head)
             Spacer(minLength: 4)
-            Text(verbatim: file.letter).font(.caption.monospaced().weight(.bold)).foregroundStyle(file.kind.color)
+            Text(verbatim: file.letter).font(.code(-2).weight(.bold)).foregroundStyle(file.kind.color)
         }
         .font(.callout)
         .padding(.leading, isMulti ? 8 : 0)
@@ -335,7 +335,7 @@ struct CommitSheet: View {
         return VStack(alignment: .leading, spacing: 0) {
             Toggle(isOn: Binding(get: { chosen }, set: { setHunk(hunk.id, $0, key: key, patch: patch) })) {
                 Text(verbatim: "@@ −\(hunk.oldStart),\(hunk.oldCount) +\(hunk.newStart),\(hunk.newCount) @@\(hunk.context)")
-                    .font(.caption.monospaced())
+                    .font(.code(-2))
                     .foregroundStyle(.secondary)
             }
             .toggleStyle(.checkbox)

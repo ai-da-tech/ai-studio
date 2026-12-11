@@ -73,7 +73,7 @@ struct LocalEngineSection: View {
                     if showsLog {
                         ScrollView {
                             Text(verbatim: engine.log.suffix(80).joined(separator: "\n"))
-                                .font(.caption.monospaced())
+                                .font(.code(-2))
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }

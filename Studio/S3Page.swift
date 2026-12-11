@@ -384,7 +384,7 @@ struct S3BucketPage: View {
                         Button { Task { await state.open(crumb.prefix) } } label: { Text(verbatim: crumb.name) }
                     }
                 }
-                .font(.system(size: 12))
+                .font(.callout)
             }
             TextField("Filter", text: $state.filter, prompt: Text("Filter"))
                 .textFieldStyle(.roundedBorder)

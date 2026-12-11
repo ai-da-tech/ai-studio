@@ -45,7 +45,7 @@ struct PushSheet: View {
                     .font(.callout)
                     List(commits) { entry in
                         HStack(spacing: 8) {
-                            Text(verbatim: entry.short).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            Text(verbatim: entry.short).font(.code(-2)).foregroundStyle(.secondary)
                             Text(verbatim: entry.subject).lineLimit(1)
                             Spacer()
                             Text(verbatim: entry.author).font(.caption).foregroundStyle(.secondary)

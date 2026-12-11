@@ -237,7 +237,7 @@ private struct ModelSettings: View {
                         HStack(spacing: 6) {
                             TextField("Model", text: $model, prompt: Text(verbatim: provider.defaultModel))
                                 .labelsHidden()
-                                .font(.body.monospaced())
+                                .font(.code())
                                 .multilineTextAlignment(.trailing)
                                 .onSubmit(saveModel)
                             ModelMenu(models: models, loading: loadingModels, problem: modelsProblem) { model = $0 }
@@ -248,7 +248,7 @@ private struct ModelSettings: View {
                         HStack(spacing: 6) {
                             TextField("Subagents", text: $subagentModel, prompt: Text(verbatim: provider.subagentModel ?? String(localized: "The agent's own model")))
                                 .labelsHidden()
-                                .font(.body.monospaced())
+                                .font(.code())
                                 .multilineTextAlignment(.trailing)
                                 .onSubmit(saveSubagentModel)
                             ModelMenu(models: models, loading: loadingModels, problem: nil) { subagentModel = $0 }

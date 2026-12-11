@@ -410,7 +410,7 @@ struct KafkaPage: View {
                 .accessibilityLabel("Read again")
             if !browser.entry.allowsWrites { KafkaReadOnlyLabel() }
         }
-        .font(.system(size: 12))
+        .font(.callout)
         .buttonStyle(.borderless)
         .controlSize(.small)
         .padding(.horizontal, 10)
@@ -508,7 +508,7 @@ private struct KafkaTopicPage: View {
                     Label("Topics", systemImage: "chevron.left")
                 }
                 Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
-                Text(verbatim: state.name).font(.system(size: 12, weight: .semibold)).lineLimit(1).textSelection(.enabled)
+                Text(verbatim: state.name).font(.callout.weight(.semibold)).lineLimit(1).textSelection(.enabled)
                 Spacer()
                 Picker("Tab", selection: $state.tab) {
                     Text("Messages").tag(KafkaTopicState.Tab.messages)
@@ -527,7 +527,7 @@ private struct KafkaTopicPage: View {
                     KafkaReadOnlyLabel()
                 }
             }
-            .font(.system(size: 12))
+            .font(.callout)
             .buttonStyle(.borderless)
             .controlSize(.small)
             .padding(.horizontal, 10)
@@ -589,7 +589,7 @@ private struct KafkaTopicPage: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 180)
             }
-            .font(.system(size: 12))
+            .font(.callout)
             .controlSize(.small)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -700,7 +700,7 @@ private struct KafkaTopicPage: View {
                     .toggleStyle(.checkbox)
                 Spacer()
             }
-            .font(.system(size: 12))
+            .font(.callout)
             .controlSize(.small)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)

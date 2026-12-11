@@ -1064,11 +1064,16 @@ private struct KubeObjectView: View {
                 if row.tone != .plain {
                     Circle().fill(KubeStyle.color(row.tone)).frame(width: 8, height: 8)
                 }
-                Text(verbatim: row.name).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                Text(verbatim: row.name).font(.headline).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     .layoutPriority(1)
-                Text(verbatim: [String(localized: String.LocalizationValue(state.kind.title)), row.namespace].compactMap { $0 }.joined(separator: " · "))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                // The kind and namespace show whole or not at all: squeezed, they were a lone "P".
+                ViewThatFits(in: .horizontal) {
+                    Text(verbatim: [String(localized: String.LocalizationValue(state.kind.title)), row.namespace].compactMap { $0 }.joined(separator: " · "))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
                 Spacer(minLength: 12)
                 Picker("Show", selection: $state.tab) {
                     Text("Details").tag(KubeListState.Tab.details)

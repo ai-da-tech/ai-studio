@@ -439,7 +439,7 @@ private struct ConflictSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundStyle(.secondary)
             Text(verbatim: text.isEmpty ? " " : text)
-                .font(.system(.callout, design: .monospaced))
+                .font(.code())
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
@@ -577,7 +577,7 @@ private struct InteractiveRebaseSheet: View {
                             }
                             .labelsHidden()
                             .frame(width: 90)
-                            Text(verbatim: String(step.commit.hash.prefix(8))).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            Text(verbatim: String(step.commit.hash.prefix(8))).font(.code(-2)).foregroundStyle(.secondary)
                             Text(verbatim: step.commit.subject)
                                 .strikethrough(step.action == .drop)
                                 .foregroundStyle(step.action == .drop ? .secondary : .primary)

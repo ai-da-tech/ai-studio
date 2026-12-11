@@ -1461,7 +1461,7 @@ struct ProjectView: View {
                             Text("The project’s files can’t be reached.")
                                 .font(.callout.weight(.medium))
                             Text(verbatim: rootsError)
-                                .font(.caption.monospaced())
+                                .font(.code(-2))
                                 .foregroundStyle(StudioColor.failure)
                                 .lineLimit(6)
                                 .textSelection(.enabled)
@@ -1925,7 +1925,7 @@ private struct MCPStatusList: View {
                     }
                     if case .failed(let reason)? = mcp.statuses[server.name] {
                         Text(verbatim: reason)
-                            .font(.caption.monospaced())
+                            .font(.code(-2))
                             .foregroundStyle(StudioColor.failure)
                             .lineLimit(6)
                             .textSelection(.enabled)
@@ -2094,12 +2094,12 @@ private struct DockButton: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: item.symbol)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.callout.weight(.semibold))
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(isChosen ? AnyShapeStyle(.tint) : hovered ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 if isChosen {
                     Text(item.title)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.callout.weight(.semibold))
                         .foregroundStyle(.primary)
                         .fixedSize()
                         .transition(.opacity.combined(with: .move(edge: .leading)))

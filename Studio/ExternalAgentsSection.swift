@@ -378,7 +378,7 @@ private struct ExternalAgentDetails: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         // Outside a Form a field shows no label of its own: the variable it fills is named before it.
-                        Text(verbatim: variable).font(.callout.monospaced()).foregroundStyle(.secondary)
+                        Text(verbatim: variable).font(.code()).foregroundStyle(.secondary)
                         SecureField(text: $key, prompt: Text(keySaved ? "Saved in the keychain" : "Key")) {
                             Text(verbatim: variable)
                         }

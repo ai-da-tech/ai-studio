@@ -16,7 +16,7 @@ struct HooksSection: View {
                         }
                         .fixedSize()
                         TextField("Tools", text: $hook.tools, prompt: Text(verbatim: "write_file|edit_file"))
-                            .font(.body.monospaced())
+                            .font(.code())
                         Toggle("On", isOn: $hook.isEnabled).labelsHidden()
                         Button(role: .destructive) {
                             draft.hooks.removeAll { $0.id == hook.id }
@@ -27,7 +27,7 @@ struct HooksSection: View {
                         .accessibilityLabel("Remove hook")
                     }
                     TextField("Command", text: $hook.command, prompt: Text(verbatim: "swiftlint lint --quiet"), axis: .vertical)
-                        .font(.body.monospaced())
+                        .font(.code())
                         .labelsHidden()
                 }
                 .padding(.vertical, 4)

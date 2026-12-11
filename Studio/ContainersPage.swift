@@ -518,7 +518,7 @@ struct ContainersPage: View {
                     }
                 }
                 .width(min: 200, ideal: 360)
-                TableColumn("ID", value: \.id) { Text(verbatim: String($0.id.dropFirst(7).prefix(12))).font(.callout.monospaced()).foregroundStyle(.secondary) }
+                TableColumn("ID", value: \.id) { Text(verbatim: String($0.id.dropFirst(7).prefix(12))).font(.code()).foregroundStyle(.secondary) }
                     .width(min: 90, ideal: 120)
                 TableColumn("In use") { image in
                     let users = containers.filter { $0.image == image.tags.first || image.tags.contains($0.image) }.count
@@ -856,11 +856,11 @@ private struct ContainerInspector: View {
                 if let service = container.service { LabeledContent("Service") { Text(verbatim: service) } }
                 let command = ((details?.entrypoint ?? []) + (details?.command ?? [])).joined(separator: " ")
                 if !command.isEmpty || !container.command.isEmpty {
-                    LabeledContent("Command") { Text(verbatim: command.isEmpty ? container.command : command).font(.callout.monospaced()).textSelection(.enabled) }
+                    LabeledContent("Command") { Text(verbatim: command.isEmpty ? container.command : command).font(.code()).textSelection(.enabled) }
                 }
-                if let directory = details?.workingDirectory { LabeledContent("Working folder") { Text(verbatim: directory).font(.callout.monospaced()) } }
+                if let directory = details?.workingDirectory { LabeledContent("Working folder") { Text(verbatim: directory).font(.code()) } }
                 if let platform = details?.platform { LabeledContent("Platform") { Text(verbatim: platform) } }
-                LabeledContent("ID") { Text(verbatim: String(container.id.prefix(12))).font(.callout.monospaced()).textSelection(.enabled) }
+                LabeledContent("ID") { Text(verbatim: String(container.id.prefix(12))).font(.code()).textSelection(.enabled) }
             }
             if !container.ports.isEmpty || !(details?.networks.isEmpty ?? true) {
                 Section("Network") {
@@ -874,7 +874,7 @@ private struct ContainerInspector: View {
                         }
                     }
                     ForEach(details?.networks ?? [], id: \.self) { network in
-                        LabeledContent(network.name) { Text(verbatim: network.address).font(.callout.monospaced()).textSelection(.enabled) }
+                        LabeledContent(network.name) { Text(verbatim: network.address).font(.code()).textSelection(.enabled) }
                     }
                 }
             }
@@ -890,7 +890,7 @@ private struct ContainerInspector: View {
             }
             if let names = details?.environment, !names.isEmpty {
                 Section {
-                    Text(verbatim: names.joined(separator: ", ")).font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(verbatim: names.joined(separator: ", ")).font(.code()).foregroundStyle(.secondary).textSelection(.enabled)
                 } header: {
                     Text("Environment")
                 } footer: {
@@ -921,7 +921,7 @@ private struct ContainerInspector: View {
             ScrollViewReader { proxy in
                 ScrollView([.vertical, .horizontal]) {
                     Text(verbatim: problem ?? (shownLogs.isEmpty ? String(localized: "No output.") : shownLogs))
-                        .font(.system(size: 11.5, design: .monospaced))
+                        .font(.code(-0.5))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)

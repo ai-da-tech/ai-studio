@@ -32,7 +32,7 @@ struct GitCommitReview: View {
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                         }
                         Spacer(minLength: 4)
-                        Text(verbatim: changed.letter).font(.caption.monospaced().weight(.bold)).foregroundStyle(changed.kind.color)
+                        Text(verbatim: changed.letter).font(.code(-2).weight(.bold)).foregroundStyle(changed.kind.color)
                     }
                     .tag(changed)
                     .help(Text(verbatim: changed.path))
@@ -55,7 +55,7 @@ struct GitCommitReview: View {
                 .keyboardShortcut(.cancelAction)
                 .help("Back to the log (Esc)")
             Text(verbatim: entry.subject).font(.headline).lineLimit(1)
-            Text(verbatim: entry.short).font(.callout.monospaced()).foregroundStyle(.secondary)
+            Text(verbatim: entry.short).font(.code()).foregroundStyle(.secondary)
             Text(verbatim: entry.author).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
             if let index = files.firstIndex(where: { $0 == file }) {

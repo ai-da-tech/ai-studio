@@ -1043,7 +1043,7 @@ private struct MongoProblem: View {
                 Image(systemName: "exclamationmark.octagon.fill")
             }
             .foregroundStyle(StudioColor.failure)
-            .font(.system(size: 12))
+            .font(.callout)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
         }
@@ -1567,7 +1567,7 @@ private struct MongoSchemaView: View {
                         Table(rows(schema.fields, depth: 0)) {
                             TableColumn("Field") { row in
                                 Text(verbatim: row.depth == 0 ? row.field.path : "↳ " + (row.field.path.split(separator: ".").last.map(String.init) ?? row.field.path))
-                                    .font(.system(size: 12, weight: row.depth == 0 ? .medium : .regular, design: .monospaced))
+                                    .font(.code(0, weight: row.depth == 0 ? .medium : .regular))
                                     .padding(.leading, CGFloat(row.depth) * 14)
                                     .help(Text(verbatim: row.field.path))
                             }

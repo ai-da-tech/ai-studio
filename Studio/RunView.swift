@@ -114,7 +114,7 @@ private struct StepRow: View {
                         .frame(width: 10)
                 }
             }
-            .font(.caption.monospaced())
+            .font(.code(-2))
             .lineLimit(1)
             .frame(height: 20)
             .contentShape(Rectangle())
@@ -181,11 +181,11 @@ private struct CodeBlock: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(label)
-                .font(.caption2.monospaced().weight(.semibold))
+                .font(.code(-2.5).weight(.semibold))
                 .foregroundStyle(.tertiary)
                 .frame(width: 26, alignment: .leading)
             Text(verbatim: text)
-                .font(.caption.monospaced())
+                .font(.code(-2))
                 .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.primary))
                 .lineLimit(lineLimit)
                 .textSelection(.enabled)
@@ -212,7 +212,7 @@ private struct DiffBlock: View {
             if titled { heading(counts) } else { Color.clear.frame(height: 4) }
             ForEach(Array(shown.enumerated()), id: \.offset) { _, line in
                 Text(verbatim: Self.sign(line.kind) + " " + line.text)
-                    .font(.caption.monospaced())
+                    .font(.code(-2))
                     .foregroundStyle(line.kind == .same ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -246,7 +246,7 @@ private struct DiffBlock: View {
             Text(verbatim: "+\(counts.added)").foregroundStyle(StudioColor.success)
             Text(verbatim: "−\(counts.removed)").foregroundStyle(StudioColor.failure)
         }
-        .font(.caption.monospaced())
+        .font(.code(-2))
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
     }
@@ -299,7 +299,7 @@ private struct ThinkingRow: View {
                         .help(quiet >= 60 ? Text("Nothing has come from the agent for a while. Stop ends the turn.") : Text("Since the agent last did something."))
                 }
             }
-            .font(.caption.monospaced())
+            .font(.code(-2))
             .lineLimit(1)
             .frame(height: 20)
         }
@@ -361,7 +361,7 @@ enum AnswerText {
             }
             if inCode {
                 var code = AttributedString(line)
-                code.font = .body.monospaced()
+                code.font = .code()
                 result += code
                 continue
             }

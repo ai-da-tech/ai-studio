@@ -240,7 +240,7 @@ struct MongoReplicaSetPage: View {
     private var bar: some View {
         HStack(spacing: 10) {
             if let set = state.replicaSet {
-                Text(verbatim: set.name).font(.system(size: 12, weight: .semibold))
+                Text(verbatim: set.name).font(.callout.weight(.semibold))
                 Text("\(set.healthy) of \(set.members.count) healthy")
                     .foregroundStyle(set.healthy < set.members.count ? StudioColor.failure : .secondary)
                 if let term = set.term {
@@ -280,7 +280,7 @@ struct MongoReplicaSetPage: View {
             }
         }
         .lineLimit(1)
-        .font(.system(size: 12))
+        .font(.callout)
         .buttonStyle(.borderless)
         .controlSize(.small)
         .padding(.horizontal, 10)

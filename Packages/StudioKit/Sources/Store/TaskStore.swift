@@ -102,7 +102,7 @@ public struct TaskStore: Sendable {
 
     /// The tasks a goal was split into, oldest first.
     public func subtasks(of id: ProjectTask.ID) throws -> [ProjectTask] {
-        try writer.read { db in try ProjectTask.filter(Column("parentID") == id).order(Column("createdAt")).fetchAll(db) }
+        try writer.read { db in try ProjectTask.filter(Column("parentID") == id).order(Column("createdAt"), Column("rowid")).fetchAll(db) }
     }
 
     public func task(_ id: ProjectTask.ID) throws -> ProjectTask? {
@@ -244,7 +244,7 @@ public struct TaskStore: Sendable {
     }
 
     private static func tasks(in projectID: Project.ID) -> QueryInterfaceRequest<ProjectTask> {
-        ProjectTask.filter(Column("projectID") == projectID).order(Column("createdAt").desc)
+        ProjectTask.filter(Column("projectID") == projectID).order(Column("createdAt").desc, Column("rowid").desc)
     }
 
     private static func entries(of id: ProjectTask.ID) -> QueryInterfaceRequest<TaskEntry> {

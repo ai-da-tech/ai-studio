@@ -139,7 +139,7 @@ struct MongoOplogPage: View {
                 .help("Read again")
                 .accessibilityLabel("Read again")
         }
-        .font(.system(size: 12))
+        .font(.callout)
         .buttonStyle(.borderless)
         .controlSize(.small)
         .padding(.horizontal, 10)
@@ -172,7 +172,7 @@ struct MongoOplogPage: View {
             .width(min: 90, ideal: 160)
             TableColumn("Change") { entry in
                 Text(verbatim: entry.summary)
-                    .font(.system(size: 11.5, design: .monospaced))
+                    .font(.code(-0.5))
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -460,68 +460,88 @@ struct MongoProfilerPage: View {
 
     private var changed: Bool { state.saved != nil && state.saved != state.edited }
 
+    /// The profiler's settings and the list's filters on one line when they fit, on two when the pane is narrow —
+    /// one line wider than the pane widened the page, which then showed centred and cut at both sides.
     private var bar: some View {
-        HStack(spacing: 8) {
-            Picker("Database", selection: $state.database) {
-                ForEach(databases, id: \.self) { Text(verbatim: $0).tag($0) }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                settings
+                Spacer(minLength: 4)
+                filters
             }
-            .fixedSize()
-            if !isSharded {
-                Picker("Profiler", selection: $state.edited.level) {
-                    Text("Off").tag(0)
-                    Text("Slow").tag(1)
-                    Text("All").tag(2)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .disabled(!writes)
-                .help(writes ? Text("Off; operations slower than the threshold; every operation (heavy, for short debugging)")
-                             : Text("The project's MongoDB server is read-only, so the profiler isn't changed from here."))
-                HStack(spacing: 3) {
-                    Text("Slower than")
-                    TextField("ms", value: $state.edited.slowMS, format: .number)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 54)
-                        .multilineTextAlignment(.trailing)
-                    Text("ms")
-                }
-                .disabled(!writes)
-                .help("slowms: an operation slower than this is slow — recorded at Slow, and written to the server's log")
-                if changed {
-                    Button("Apply") { Task { await state.apply(session) } }
-                        .buttonStyle(.borderedProminent)
-                    Button("Revert") { if let saved = state.saved { state.edited = saved } }
-                }
-            }
-            Spacer()
-            if state.isLoading { ProgressView().controlSize(.mini) }
-            if !isSharded {
-                TextField("Collection", text: $collection, prompt: Text("Collection"))
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 120)
-                    .onSubmit { state.collection = collection }
-                Picker("Took", selection: $state.slowerThan) {
-                    Text("Any time").tag(0)
-                    ForEach([10, 100, 1000], id: \.self) { Text("≥ \($0) ms").tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
-                Button { Task { await state.load(session) } } label: { Image(systemName: "arrow.clockwise") }
-                    .help("Read again")
-                    .accessibilityLabel("Read again")
-                if writes {
-                    Button("Clear…") { asksToClear = true }
-                        .disabled(state.operations.isEmpty)
-                        .help("Empty system.profile")
-                }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) { settings }
+                HStack(spacing: 8) { Spacer(minLength: 0); filters }
             }
         }
-        .font(.system(size: 12))
+        .font(.callout)
         .buttonStyle(.borderless)
         .controlSize(.small)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
+    }
+
+    @ViewBuilder private var settings: some View {
+        Picker("Database", selection: $state.database) {
+            ForEach(databases, id: \.self) { Text(verbatim: $0).tag($0) }
+        }
+        .fixedSize()
+        if !isSharded {
+            Picker("Profiler", selection: $state.edited.level) {
+                Text("Off").tag(0)
+                Text("Slow").tag(1)
+                Text("All").tag(2)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .disabled(!writes)
+            .help(writes ? Text("Off; operations slower than the threshold; every operation (heavy, for short debugging)")
+                         : Text("The project's MongoDB server is read-only, so the profiler isn't changed from here."))
+            // Words keep their width: squeezed, "Slower than" stood as a column of single letters.
+            HStack(spacing: 3) {
+                Text("Slower than").fixedSize()
+                TextField("ms", value: $state.edited.slowMS, format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 54)
+                    .multilineTextAlignment(.trailing)
+                Text("ms").fixedSize()
+            }
+            .disabled(!writes)
+            .help("slowms: an operation slower than this is slow — recorded at Slow, and written to the server's log")
+            if changed {
+                Button("Apply") { Task { await state.apply(session) } }
+                    .buttonStyle(.borderedProminent)
+                    .fixedSize()
+                Button("Revert") { if let saved = state.saved { state.edited = saved } }
+                    .fixedSize()
+            }
+        }
+    }
+
+    @ViewBuilder private var filters: some View {
+        if state.isLoading { ProgressView().controlSize(.mini) }
+        if !isSharded {
+            TextField("Collection", text: $collection, prompt: Text("Collection"))
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 120)
+                .onSubmit { state.collection = collection }
+            Picker("Took", selection: $state.slowerThan) {
+                Text("Any time").tag(0)
+                ForEach([10, 100, 1000], id: \.self) { Text("≥ \($0) ms").tag($0) }
+            }
+            .labelsHidden()
+            .fixedSize()
+            Button { Task { await state.load(session) } } label: { Image(systemName: "arrow.clockwise") }
+                .help("Read again")
+                .accessibilityLabel("Read again")
+            if writes {
+                Button("Clear…") { asksToClear = true }
+                    .disabled(state.operations.isEmpty)
+                    .help("Empty system.profile")
+                    .fixedSize()
+            }
+        }
     }
 
     private var table: some View {
@@ -631,7 +651,7 @@ struct MongoProfilerPage: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Command").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Text(verbatim: operation.command)
-                .font(.system(size: 11.5, design: .monospaced))
+                .font(.code(-0.5))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             if operation.planSummary == "COLLSCAN", (operation.docsExamined ?? 0) > 1000 {

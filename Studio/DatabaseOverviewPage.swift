@@ -151,7 +151,10 @@ struct DatabaseOverviewPage: View {
         HStack(spacing: 10) {
             Image(systemName: "gauge.with.dots.needle.33percent").foregroundStyle(.secondary)
             Text("Overview").font(.headline)
-            if let title = state.overview?.title { Text(verbatim: title).foregroundStyle(.secondary).lineLimit(1) }
+            if let title = state.overview?.title {
+                // The server's name gives way first; the buttons on the right keep their words.
+                Text(verbatim: title).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).layoutPriority(-1).help(title)
+            }
             if readOnly { ReadOnlyBadge() }
             if let uptime = state.overview?.metrics.first(where: { $0.id == "uptime" }) {
                 Text("up \(uptime.value)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -163,12 +166,15 @@ struct DatabaseOverviewPage: View {
             if let restore {
                 Button("Restore a Dump…", systemImage: "square.and.arrow.down") { restore() }
                     .help("Load a dump into this server")
+                    .fixedSize()
             }
             Toggle("Every 5 s", isOn: $state.refreshesItself)
                 .toggleStyle(.checkbox)
                 .help("Read the server again every 5 seconds while this page is open")
+                .fixedSize()
             Button("Refresh", systemImage: "arrow.clockwise") { Task { await state.load(read) } }
                 .disabled(state.isLoading)
+                .fixedSize()
         }
         .controlSize(.small)
         .padding(.horizontal, 12)

@@ -120,11 +120,11 @@ private struct GlossaryEditor: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             TextEditor(text: $calls.glossaryText)
-                .font(.body.monospaced())
+                .font(.code())
                 .frame(minHeight: 220)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(StudioColor.hairline))
             Text(verbatim: "Kubernetes: кубер нетис, кубернетис\nai-da: айда")
-                .font(.caption.monospaced())
+                .font(.code(-2))
                 .foregroundStyle(.secondary)
             HStack {
                 Text("\(calls.glossary.terms.count) terms").font(.caption).foregroundStyle(.secondary)

@@ -606,7 +606,7 @@ struct KeptTurn: View {
                                 }
                             }
                         }
-                        .font(.caption.monospaced())
+                        .font(.code(-2))
                         .foregroundStyle(.secondary)
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -670,7 +670,7 @@ private struct CheckpointRow: View {
                         VStack(alignment: .leading, spacing: 2) {
                             ForEach(changes, id: \.self) { line in
                                 Text(verbatim: line.replacingOccurrences(of: "\t", with: "  "))
-                                    .font(.callout.monospaced())
+                                    .font(.code())
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
@@ -989,7 +989,7 @@ struct TaskKeyChip: View {
     var body: some View {
         Button(action: { copy(key) }) {
             HStack(spacing: 4) {
-                Text(verbatim: key).font(.callout.monospaced())
+                Text(verbatim: key).font(.code())
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     .font(.caption2)
                     .foregroundStyle(copied ? StudioColor.success : .secondary)

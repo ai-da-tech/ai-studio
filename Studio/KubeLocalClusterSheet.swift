@@ -133,7 +133,7 @@ struct KubeLocalClusterSheet: View {
                         Text(verbatim: line).id(index)
                     }
                 }
-                .font(.system(.caption, design: .monospaced))
+                .font(.code(-2))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

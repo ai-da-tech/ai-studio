@@ -295,7 +295,7 @@ struct ChangesPanel: View {
                 ForEach(repositories) { repository in
                     if let error = repository.error {
                         Text(verbatim: error)
-                            .font(.caption.monospaced())
+                            .font(.code(-2))
                             .foregroundStyle(StudioColor.failure)
                             .lineLimit(4)
                     }
@@ -550,7 +550,7 @@ private struct ChangeRow: View {
                 .labelsHidden()
                 .help(file.isStaged ? "In the commit; untick to leave it out" : "Tick to put it in the commit")
             Text(verbatim: file.letter)
-                .font(.caption.monospaced().weight(.bold))
+                .font(.code(-2).weight(.bold))
                 .foregroundStyle(file.kind.color)
                 .frame(width: 12)
             FileIcon(fileName: (file.path as NSString).lastPathComponent, size: 14)
@@ -605,7 +605,7 @@ struct DiffView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Text(verbatim: shown.file.letter)
-                    .font(.callout.monospaced().weight(.bold))
+                    .font(.code().weight(.bold))
                     .foregroundStyle(shown.file.kind.color)
                 Text(verbatim: shown.file.path)
                     .font(.callout.weight(.medium))
@@ -689,7 +689,7 @@ struct DiffView: View {
     @ViewBuilder private var content: some View {
         if let error = shown.error {
             Text(verbatim: error)
-                .font(.callout.monospaced())
+                .font(.code())
                 .foregroundStyle(StudioColor.failure)
                 .padding(24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -755,7 +755,7 @@ struct CodeText: View {
                   let upper = utf16.index(utf16.startIndex, offsetBy: run.range.upperBound, limitedBy: utf16.endIndex),
                   let from = AttributedString.Index(lower, within: string), let to = AttributedString.Index(upper, within: string) else { continue }
             string[from..<to].foregroundColor = Color(nsColor: JetBrainsTheme.color(for: run.kind, dark: dark))
-            if run.kind == .comment { string[from..<to].font = .system(.callout, design: .monospaced).italic() }
+            if run.kind == .comment { string[from..<to].font = .code().italic() }
         }
         return string
     }
@@ -791,7 +791,7 @@ struct DiffRow: View {
             }
             Spacer(minLength: 0)
         }
-        .font(.system(.callout, design: .monospaced))
+        .font(.code())
         .padding(.vertical, 1)
         .background(line.kind.background)
     }
@@ -805,7 +805,7 @@ private struct SideBySideRow: View {
     var body: some View {
         if let hunk = row.hunk {
             Text(verbatim: hunk.text)
-                .font(.system(.callout, design: .monospaced))
+                .font(.code())
                 .foregroundStyle(.secondary)
                 .padding(.leading, 56)
                 .padding(.vertical, 1)
@@ -817,7 +817,7 @@ private struct SideBySideRow: View {
                 Rectangle().fill(StudioColor.hairline).frame(width: 1)
                 half(row.right, number: row.right?.newNumber)
             }
-            .font(.system(.callout, design: .monospaced))
+            .font(.code())
         }
     }
 

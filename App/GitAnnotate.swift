@@ -78,7 +78,7 @@ struct AnnotateSheet: View {
                     if line.isUncommitted {
                         Text("Not committed yet").foregroundStyle(StudioColor.waiting)
                     } else {
-                        Text(verbatim: line.short).font(.caption.monospaced()).foregroundStyle(.tertiary)
+                        Text(verbatim: line.short).font(.code(-2)).foregroundStyle(.tertiary)
                         Text(line.date, format: .dateTime.day().month(.abbreviated).year()).monospacedDigit()
                         Text(verbatim: line.author).lineLimit(1)
                     }
@@ -93,7 +93,7 @@ struct AnnotateSheet: View {
             .help(Text(verbatim: line.isUncommitted ? "" : "\(line.summary)\n\(line.author) · \(line.short)"))
             DiffNumber(value: line.number)
             Text(verbatim: line.text.isEmpty ? " " : line.text)
-                .font(.system(.callout, design: .monospaced))
+                .font(.code())
                 .fixedSize(horizontal: true, vertical: false)
                 .padding(.trailing, 12)
             Spacer(minLength: 0)
@@ -116,7 +116,7 @@ struct AnnotateSheet: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(line.hash, forType: .string)
                     } label: {
-                        Label { Text(verbatim: line.short).font(.caption.monospaced()) } icon: { Image(systemName: "doc.on.doc") }
+                        Label { Text(verbatim: line.short).font(.code(-2)) } icon: { Image(systemName: "doc.on.doc") }
                     }
                     .buttonStyle(.borderless)
                     .help("Copy Revision Number")

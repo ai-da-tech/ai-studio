@@ -195,7 +195,7 @@ struct FindInFiles: View {
                 .foregroundStyle(highlighted ? .white.opacity(0.8) : .secondary)
                 .frame(minWidth: 36, alignment: .trailing)
             Text(marked(match.text, highlighted: highlighted))
-                .font(.system(.callout, design: .monospaced))
+                .font(.code())
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
@@ -215,7 +215,7 @@ struct FindInFiles: View {
             guard let lower = AttributedString.Index(range.lowerBound, within: result),
                   let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
             result[lower..<upper].backgroundColor = highlighted ? Color.white.opacity(0.3) : StudioColor.accent.opacity(0.28)
-            result[lower..<upper].font = .system(.callout, design: .monospaced).bold()
+            result[lower..<upper].font = .code().bold()
         }
         return result
     }

@@ -22,7 +22,7 @@ struct SkillsSettings: View {
                             if !skill.description.isEmpty {
                                 Text(verbatim: skill.description).font(.callout).foregroundStyle(.secondary).lineLimit(3)
                             }
-                            Text(verbatim: skill.origin).font(.caption.monospaced()).foregroundStyle(.tertiary)
+                            Text(verbatim: skill.origin).font(.code(-2)).foregroundStyle(.tertiary)
                         }
                         .contextMenu {
                             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: skill.path)]) }

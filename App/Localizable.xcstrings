@@ -6013,7 +6013,15 @@
       "shouldTranslate": false
     },
     "launch.json": {
-      "shouldTranslate": false
+      "shouldTranslate": false,
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "launch.json"
+          }
+        }
+      }
     },
     "Allow Everything": {
       "localizations": {
@@ -11496,7 +11504,15 @@
       }
     },
     "PlantUML": {
-      "shouldTranslate": false
+      "shouldTranslate": false,
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PlantUML"
+          }
+        }
+      }
     },
     "Chrome on this Mac": {
       "localizations": {
@@ -45760,6 +45776,166 @@
           "stringUnit": {
             "state": "translated",
             "value": "Проекты в Docker Sandbox. Вход хранит sbx и подставляет его в запросы песочницы; в саму песочницу он не попадает."
+          }
+        }
+      }
+    },
+    "of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "из %lld"
+          }
+        }
+      }
+    },
+    "A value of the key inside %@ → %@; the chunk becomes two there.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Значение ключа внутри %1$@ → %2$@; там чанк разделится на два."
+          }
+        }
+      }
+    },
+    "~pattern for any access, %@ to read only, %@ to write only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~шаблон — для любого доступа, %1$@ — только чтение, %2$@ — только запись"
+          }
+        }
+      }
+    },
+    "Its shared ssh connection closes once nothing runs over it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Общее ssh-соединение закроется, когда через него ничего не будет идти"
+          }
+        }
+      }
+    },
+    "Series": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ряды"
+          }
+        }
+      }
+    },
+    "Collecting…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбор данных…"
+          }
+        }
+      }
+    },
+    "Lima": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lima"
+          }
+        }
+      }
+    },
+    "Compose": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compose"
+          }
+        }
+      }
+    },
+    "Buildx": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buildx"
+          }
+        }
+      }
+    },
+    "main": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "main"
+          }
+        }
+      }
+    },
+    "Secret": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secret"
+          }
+        }
+      }
+    },
+    "ConfigMap": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ConfigMap"
+          }
+        }
+      }
+    },
+    "_id": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "_id"
+          }
+        }
+      }
+    },
+    "ms": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "мс"
+          }
+        }
+      }
+    },
+    "%lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld"
+          }
+        }
+      }
+    },
+    "WITH GRANT OPTION": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WITH GRANT OPTION"
           }
         }
       }

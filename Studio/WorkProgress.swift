@@ -110,7 +110,7 @@ struct WorkProgressView: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else if !showsDetails, log.isRunning, let last = log.lines.last {
                 Text(verbatim: last)
-                    .font(.caption.monospaced())
+                    .font(.code(-2))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -142,7 +142,7 @@ private struct WorkLogLines: View {
         ScrollViewReader { proxy in
             ScrollView {
                 Text(verbatim: lines.joined(separator: "\n"))
-                    .font(.caption.monospaced())
+                    .font(.code(-2))
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)

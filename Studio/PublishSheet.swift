@@ -151,17 +151,17 @@ struct PublishSheet: View {
                     Section {
                         LabeledContent("Accepted") {
                             Text(state.staged.isEmpty ? String(localized: "Nothing yet — accept changes in Changes") : state.staged.joined(separator: "\n"))
-                                .font(state.staged.isEmpty ? .caption : .caption.monospaced())
+                                .font(state.staged.isEmpty ? .caption : .code(-2))
                                 .foregroundStyle(state.staged.isEmpty ? StudioColor.waiting : .secondary)
                                 .lineLimit(8)
                                 .multilineTextAlignment(.trailing)
                         }
                         TextField("Branch", text: $branch)
-                            .font(.body.monospaced())
+                            .font(.code())
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Commit message")
                             TextEditor(text: $message)
-                                .font(.body.monospaced())
+                                .font(.code())
                                 .frame(minHeight: 70)
                                 .scrollContentBackground(.hidden)
                         }

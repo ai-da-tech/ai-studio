@@ -135,7 +135,7 @@ private struct KubeSecretSection: View {
                 let value = values?[key]
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        Text(verbatim: key).font(.system(.body, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                        Text(verbatim: key).font(.code()).lineLimit(1).truncationMode(.middle)
                         Spacer()
                         if open, let value {
                             Text(verbatim: value.data.count == 1 ? "1 byte" : "\(value.data.count) bytes").font(.caption).foregroundStyle(.tertiary)
@@ -163,7 +163,7 @@ private struct KubeSecretSection: View {
                     }
                     if open, let value {
                         Text(verbatim: value.text ?? value.data.base64EncodedString())
-                            .font(.system(.callout, design: .monospaced))
+                            .font(.code())
                             .foregroundStyle(value.text == nil ? .secondary : .primary)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -296,10 +296,10 @@ private struct KubeContainerSection: View {
                 DisclosureGroup {
                     ForEach(Array(container.env.enumerated()), id: \.offset) { _, variable in
                         LabeledContent {
-                            Text(verbatim: variable.value).font(.system(.body, design: .monospaced)).foregroundStyle(.secondary)
+                            Text(verbatim: variable.value).font(.code()).foregroundStyle(.secondary)
                                 .multilineTextAlignment(.trailing).textSelection(.enabled)
                         } label: {
-                            Text(verbatim: variable.name).font(.system(.body, design: .monospaced))
+                            Text(verbatim: variable.name).font(.code())
                         }
                     }
                 } label: {

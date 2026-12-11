@@ -32,7 +32,7 @@ struct ContainerPanel: View {
                 Label { Text(verbatim: container.image.isEmpty ? "ai-studio" : container.image) } icon: { Image(systemName: "square.stack.3d.up") }
                 Spacer()
             }
-            .font(.caption.monospaced())
+            .font(.code(-2))
             .foregroundStyle(.secondary)
             let kits = SandboxKits.needed(in: container.hostFolders)
             if container.image.isEmpty, !kits.isEmpty {
@@ -47,7 +47,7 @@ struct ContainerPanel: View {
             }
             if let error {
                 Text(verbatim: error)
-                    .font(.caption.monospaced())
+                    .font(.code(-2))
                     .foregroundStyle(StudioColor.failure)
                     .lineLimit(6)
                     .textSelection(.enabled)

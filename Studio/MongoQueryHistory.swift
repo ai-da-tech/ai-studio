@@ -129,7 +129,7 @@ private struct MongoQueryHistoryList: View {
                     Text(verbatim: name).font(.callout.weight(.medium))
                 }
                 Text(verbatim: record.summary)
-                    .font(.system(size: 11.5, design: .monospaced))
+                    .font(.code(-0.5))
                     .lineLimit(2)
                     .truncationMode(.tail)
                 Text(verbatim: details(record)).font(.caption).foregroundStyle(.secondary)

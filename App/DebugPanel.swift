@@ -303,7 +303,7 @@ private struct FramesList: View {
                 ForEach(run.frames) { frame in
                     VStack(alignment: .leading, spacing: 1) {
                         Text(verbatim: frame.name)
-                            .font(.caption.monospaced())
+                            .font(.code(-2))
                             .lineLimit(1)
                         if let path = frame.path {
                             Text(verbatim: "\((path as NSString).lastPathComponent):\(frame.line)")
@@ -335,11 +335,11 @@ private struct VariablesList: View {
                 ForEach(debugger.watches, id: \.self) { expression in
                     HStack(spacing: 6) {
                         Text(verbatim: expression)
-                            .font(.caption.monospaced())
+                            .font(.code(-2))
                             .foregroundStyle(StudioColor.accent)
                         if let value = run.watchValues[expression] {
                             Text(verbatim: "= " + value)
-                                .font(.caption.monospaced())
+                                .font(.code(-2))
                                 .foregroundStyle(value.hasPrefix("⚠︎") ? AnyShapeStyle(StudioColor.failure) : AnyShapeStyle(.primary))
                                 .lineLimit(1)
                                 .textSelection(.enabled)
@@ -356,7 +356,7 @@ private struct VariablesList: View {
                     }
                 }
                 TextField("Add an expression to watch", text: $newWatch)
-                    .font(.caption.monospaced())
+                    .font(.code(-2))
                     .textFieldStyle(.plain)
                     .onSubmit {
                         let expression = newWatch.trimmingCharacters(in: .whitespaces)
@@ -405,11 +405,11 @@ private struct VariableRow: View {
     private var label: some View {
         HStack(spacing: 6) {
             Text(verbatim: node.name)
-                .font(isScope ? .caption.weight(.semibold) : .caption.monospaced())
+                .font(isScope ? .caption.weight(.semibold) : .code(-2))
                 .foregroundStyle(isScope ? .secondary : StudioColor.accent)
             if !node.value.isEmpty {
                 Text(verbatim: "= " + node.value)
-                    .font(.caption.monospaced())
+                    .font(.code(-2))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .textSelection(.enabled)
@@ -449,7 +449,7 @@ private struct DebugConsole: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     Text(verbatim: run.console)
-                        .font(.caption.monospaced())
+                        .font(.code(-2))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(8)
@@ -460,7 +460,7 @@ private struct DebugConsole: View {
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             TextField("Evaluate an expression", text: $expression)
                 .textFieldStyle(.plain)
-                .font(.caption.monospaced())
+                .font(.code(-2))
                 .padding(.horizontal, 8)
                 .frame(height: 26)
                 .disabled(!run.isStopped)

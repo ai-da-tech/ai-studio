@@ -10,6 +10,9 @@ public struct DatabaseOverview: Sendable {
     public var nodes: [Node] = []
     public var operations: Operations?
     public var tables: [Table] = []
+
+    /// "1 shard", "3 shards": a node's count under its name.
+    public static func count(_ number: Int, _ noun: String) -> String { "\(number) \(noun)\(number == 1 ? "" : "s")" }
     /// What couldn't be read, in a line each (no right to a view, a command the server doesn't have).
     public var notes: [String] = []
     /// When it was read, for rates between two reads.

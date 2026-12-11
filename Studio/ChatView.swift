@@ -583,7 +583,7 @@ private struct ApprovalCard: View {
             }
             if !summary.isEmpty {
                 Text(verbatim: summary)
-                    .font(.caption.monospaced())
+                    .font(.code(-2))
                     .foregroundStyle(.secondary)
                     .lineLimit(4)
                     .textSelection(.enabled)

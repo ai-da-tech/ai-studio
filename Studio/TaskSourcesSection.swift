@@ -347,7 +347,7 @@ struct TaskSourcesStatus: View {
                     .help(Text(verbatim: source.title))
                     if let error = workspace.sourceErrors[source.id] {
                         Text(verbatim: error)
-                            .font(.caption.monospaced())
+                            .font(.code(-2))
                             .foregroundStyle(StudioColor.failure)
                             .lineLimit(4)
                             .textSelection(.enabled)

@@ -611,7 +611,7 @@ struct VaultMountPage: View {
                         Button { Task { await state.open(crumb.folder) } } label: { Text(verbatim: crumb.name) }
                     }
                 }
-                .font(.system(size: 12))
+                .font(.callout)
             }
             TextField("Filter", text: $state.filter, prompt: Text("Filter"))
                 .textFieldStyle(.roundedBorder)

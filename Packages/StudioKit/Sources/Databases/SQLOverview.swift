@@ -261,7 +261,7 @@ extension SQLSession {
                                                     details: ["\(Int(size)) nodes", status["wsrep_local_state_comment"].map { "this node \($0)" }].compactMap { $0 })]
         } else if let replicas = await rows("SHOW REPLICAS", "SHOW REPLICAS", &ignored), !replicas.rows.isEmpty {
             overview.nodes = [DatabaseOverview.Node(id: "source", name: String(localized: "this server"), role: "source", health: .good,
-                                                    details: ["\(replicas.rows.count) replicas"],
+                                                    details: [DatabaseOverview.count(replicas.rows.count, "replica")],
                                                     children: replicas.rows.map { row in
                                                         DatabaseOverview.Node(id: row["server_id"] ?? UUID().uuidString, name: [row["host"], row["port"]].compactMap { $0 }.joined(separator: ":"),
                                                                               role: "replica", health: .unknown, details: row["server_id"].map { ["server \($0)"] } ?? [])
@@ -367,7 +367,7 @@ extension SQLSession {
                 let replicas = byGroup[name] ?? []
                 return DatabaseOverview.Node(id: name, name: name, role: "availability group",
                                              health: replicas.allSatisfy { $0["health"] == "HEALTHY" } ? .good : .warning,
-                                             details: ["\(replicas.count) replicas"],
+                                             details: [DatabaseOverview.count(replicas.count, "replica")],
                                              children: replicas.map { row in
                                                  DatabaseOverview.Node(id: name + "/" + (row["replica"] ?? ""), name: row["replica"] ?? "", role: row["role"] ?? "?",
                                                                        health: row["health"] == "HEALTHY" ? .good : row["health"] == nil ? .unknown : .warning,
@@ -478,10 +478,10 @@ extension SQLSession {
                                                      details: [row["is_local"] == "1" ? "this server" : nil, errors > 0 ? "\(Int(errors)) errors" : nil].compactMap { $0 })
                     }
                     return DatabaseOverview.Node(id: "\(cluster)/\(shard)", name: "shard \(shard)", role: "shard",
-                                                 health: replicas.contains { $0.health == .warning } ? .warning : .good, details: ["\(replicas.count) replicas"], children: replicas)
+                                                 health: replicas.contains { $0.health == .warning } ? .warning : .good, details: [DatabaseOverview.count(replicas.count, "replica")], children: replicas)
                 }
                 return DatabaseOverview.Node(id: cluster, name: cluster, role: "cluster", health: shards.contains { $0.health == .warning } ? .warning : .good,
-                                             details: ["\(shards.count) shards"], children: shards)
+                                             details: [DatabaseOverview.count(shards.count, "shard")], children: shards)
             }
         }
         if let replicas = await rows("""

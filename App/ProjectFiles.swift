@@ -175,7 +175,7 @@ struct FileTree: View {
                 .help("Holds changes")
         } else {
             Text(verbatim: kind.letter)
-                .font(.caption.monospaced().weight(.semibold))
+                .font(.code(-2).weight(.semibold))
                 .foregroundStyle(kind.color)
                 .padding(.trailing, 2)
                 .help(kind.title)
@@ -847,7 +847,7 @@ private struct EntryBar<Trailing: View>: View {
                 .help(action.title)
             }
             Text(verbatim: entry.signature)
-                .font(.caption.monospaced())
+                .font(.code(-2))
                 .foregroundStyle(.secondary)
             Spacer()
             trailing()

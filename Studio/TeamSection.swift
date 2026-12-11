@@ -199,7 +199,7 @@ private struct TeamAgentSection: View {
             HStack(spacing: 8) {
                 AgentAvatar(agentID: agent.handle, size: 18)
                 Text(verbatim: "@" + (agent.handle.isEmpty ? "…" : agent.handle))
-                    .font(.body.monospaced().weight(.semibold))
+                    .font(.code().weight(.semibold))
                 if agent.isCoordinator {
                     Label("Lead", systemImage: "star.fill")
                         .font(.caption.weight(.semibold))

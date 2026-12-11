@@ -214,7 +214,7 @@ private struct ToolRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(verbatim: spec.name)
-                .font(.callout.monospaced().weight(.medium))
+                .font(.code().weight(.medium))
                 .frame(width: 190, alignment: .leading)
                 .textSelection(.enabled)
             VStack(alignment: .leading, spacing: 6) {
@@ -267,7 +267,7 @@ private struct RiskPill: View {
 
     var body: some View {
         Text(verbatim: risk.rawValue)
-            .font(.caption.monospaced())
+            .font(.code(-2))
             .foregroundStyle(color)
             .padding(.horizontal, 8)
             .padding(.vertical, 2)

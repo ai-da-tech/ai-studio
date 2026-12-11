@@ -196,7 +196,7 @@ struct RedisUsersPage: View {
                     .help("The project's Redis server is read-only, so this page changes nothing either.")
             }
         }
-        .font(.system(size: 12))
+        .font(.callout)
         .buttonStyle(.borderless)
         .controlSize(.small)
         .padding(.horizontal, 10)

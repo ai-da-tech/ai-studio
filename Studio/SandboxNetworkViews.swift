@@ -121,7 +121,7 @@ struct SandboxNetworkSheet: View {
                 }
                 if let error {
                     Text(verbatim: error)
-                        .font(.caption.monospaced())
+                        .font(.code(-2))
                         .foregroundStyle(StudioColor.failure)
                         .textSelection(.enabled)
                         .lineLimit(4)
@@ -158,7 +158,7 @@ struct SandboxNetworkSheet: View {
             ForEach(watch.approvals) { approval in
                 HStack(spacing: 10) {
                     Image(systemName: "hand.raised.fill").foregroundStyle(StudioColor.waiting)
-                    Text(verbatim: approval.host).font(.callout.monospaced())
+                    Text(verbatim: approval.host).font(.code())
                     if let created = approval.createdAt {
                         Text(created, style: .relative).font(.caption).foregroundStyle(.tertiary)
                     }
@@ -197,7 +197,7 @@ struct SandboxNetworkSheet: View {
                         Image(systemName: request.isAllowed ? "checkmark.circle.fill" : "xmark.octagon.fill")
                             .foregroundStyle(request.isAllowed ? StudioColor.success : StudioColor.failure)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: request.host).font(.callout.monospaced())
+                            Text(verbatim: request.host).font(.code())
                             if let reason = request.reason {
                                 Text(verbatim: reason).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
@@ -326,14 +326,14 @@ private struct RuleRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 if rule.resources.count <= 3 || expanded {
                     Text(verbatim: rule.resources.joined(separator: ", "))
-                        .font(.callout.monospaced())
+                        .font(.code())
                         .textSelection(.enabled)
                 } else {
                     Button {
                         expanded = true
                     } label: {
                         HStack(spacing: 6) {
-                            Text(verbatim: rule.resources.prefix(3).joined(separator: ", ") + " …").font(.callout.monospaced())
+                            Text(verbatim: rule.resources.prefix(3).joined(separator: ", ") + " …").font(.code())
                             Text("\(rule.resources.count) hosts").font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -398,7 +398,7 @@ struct SandboxNetworkSummary: View {
                 hosts(requests.filter(\.isAllowed), allowed: true)
             }
             if let error {
-                Text(verbatim: error).font(.caption.monospaced()).foregroundStyle(StudioColor.failure).lineLimit(3)
+                Text(verbatim: error).font(.code(-2)).foregroundStyle(StudioColor.failure).lineLimit(3)
             }
             Button("All Traffic and Rules…", systemImage: "list.bullet.rectangle", action: openAll)
                 .buttonStyle(.bordered)
@@ -433,7 +433,7 @@ struct SandboxNetworkSummary: View {
                             .foregroundStyle(allowed ? StudioColor.success : StudioColor.failure)
                             .font(.caption)
                         Text(verbatim: request.host)
-                            .font(.caption.monospaced())
+                            .font(.code(-2))
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .help(Text(verbatim: request.reason ?? request.host))

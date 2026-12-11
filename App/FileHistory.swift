@@ -71,14 +71,14 @@ struct FileHistoryView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: commit.subject).lineLimit(2)
                 HStack(spacing: 6) {
-                    Text(verbatim: commit.short).font(.caption.monospaced())
+                    Text(verbatim: commit.short).font(.code(-2))
                     Text(verbatim: commit.author).lineLimit(1)
                     if let date = commit.date { Text(date, format: .relative(presentation: .named)) }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 if commit.path != commits.first?.path {
-                    Text(verbatim: commit.path).font(.caption2.monospaced()).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: commit.path).font(.code(-2.5)).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
                 }
             }
             .padding(.vertical, 2)

@@ -324,7 +324,7 @@ struct CommitDetailsView: View {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(entry.hash, forType: .string)
                         } label: {
-                            Label { Text(verbatim: entry.short).font(.caption.monospaced()) } icon: { Image(systemName: "doc.on.doc") }
+                            Label { Text(verbatim: entry.short).font(.code(-2)) } icon: { Image(systemName: "doc.on.doc") }
                         }
                         .buttonStyle(.borderless)
                         .help("Copy Revision Number")
@@ -366,7 +366,7 @@ struct CommitDetailsView: View {
                 .truncationMode(.head)
             Spacer(minLength: 4)
             Text(verbatim: changed.letter)
-                .font(.caption.monospaced().weight(.bold))
+                .font(.code(-2).weight(.bold))
                 .foregroundStyle(changed.kind.color)
         }
         .font(.callout)

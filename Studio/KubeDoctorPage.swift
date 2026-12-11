@@ -126,7 +126,7 @@ struct KubeDoctorPage: View {
             if state.opened.contains(check.id) {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(check.items.enumerated()), id: \.offset) { _, item in
-                        Text(verbatim: item).font(.callout.monospaced()).textSelection(.enabled).lineLimit(2)
+                        Text(verbatim: item).font(.code()).textSelection(.enabled).lineLimit(2)
                     }
                 }
                 .padding(.leading, 24)

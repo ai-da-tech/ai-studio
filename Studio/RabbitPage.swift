@@ -306,7 +306,7 @@ struct RabbitPage: View {
                 .accessibilityLabel("Publish a Message…")
             }
         }
-        .font(.system(size: 12))
+        .font(.callout)
         .buttonStyle(.borderless)
         .controlSize(.small)
         .padding(.horizontal, 10)

@@ -1054,17 +1054,18 @@ private struct OutcomeView: View {
                     return MongoDocument.columns(of: documents).map { fields[$0] ?? nil }
                 })
                 withFooter(table, count: documents.count) {
-                    HSplitView {
+                    // A plain stack, not HSplitView: AppKit's split view laid the grid out as wide as its rows.
+                    HStack(spacing: 0) {
                         QueryTableView(table: table, picked: $picked)
-                            .frame(minWidth: 300, maxWidth: .infinity)
                         if let picked, documents.indices.contains(picked) {
+                            Rectangle().fill(StudioColor.hairline).frame(width: 1)
                             ScrollView {
                                 MongoCodeText(text: documents[picked].pretty, delta: -1)
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(8)
                             }
-                            .frame(minWidth: 220, idealWidth: 340, maxWidth: 600)
+                            .frame(width: 340)
                         }
                     }
                     .onChange(of: raw) { picked = nil }
@@ -1161,7 +1162,13 @@ struct QueryTableView: View {
                 }
             }
             .font(.code(-1))
+            // As wide as its rows: a lazy stack takes the visible width, and rows wider than that were centred in it,
+            // the first columns out of reach to the left.
+            .frame(width: widths.reduce(0, +) + CGFloat(widths.count) * 12, alignment: .leading)
         }
+        // Asks for no more than a pane's width: a scroll view's ideal is its content's, and a split view gave the grid all
+        // of it — the page then grew wider than the window and showed centred with its first columns cut off.
+        .frame(minWidth: 120, idealWidth: 300, maxWidth: .infinity)
     }
 
     private func background(_ index: Int) -> AnyShapeStyle {
@@ -1169,11 +1176,15 @@ struct QueryTableView: View {
         return index.isMultiple(of: 2) ? AnyShapeStyle(.clear) : AnyShapeStyle(.quaternary.opacity(0.3))
     }
 
-    /// About 7 points a character of the longest of the first rows, between 40 and 320.
+    /// The longest of the first rows (the bold header too) in the code font the grid is drawn in, between 40 and 320 —
+    /// the editor's size changes it, so a fixed width a character cut values short at a bigger size.
     private var columnWidths: [CGFloat] {
-        table.columns.indices.map { column in
+        let font = CodeFont.ns(-1), bold = CodeFont.ns(-1, weight: .bold)
+        let advance = ("0" as NSString).size(withAttributes: [.font: font]).width
+        return table.columns.indices.map { column in
             let longest = table.rows.prefix(200).map { ($0[column] ?? "NULL").count }.max() ?? 0
-            return min(320, max(40, CGFloat(max(longest, table.columns[column].count)) * 7))
+            let header = (table.columns[column] as NSString).size(withAttributes: [.font: bold]).width
+            return min(320, max(40, ceil(max(CGFloat(longest) * advance, header)) + 2))
         }
     }
 }

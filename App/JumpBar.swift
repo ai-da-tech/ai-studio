@@ -51,7 +51,7 @@ struct JumpBar: View {
                 .help(part.isFolder && isLocal ? Text("Show in Finder") : Text(verbatim: part.url.path(percentEncoded: false)))
             }
         }
-        .font(.system(size: 12))
+        .font(.callout)
         .imageScale(.small)
         .truncationMode(.head)
     }

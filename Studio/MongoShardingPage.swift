@@ -222,7 +222,7 @@ struct MongoShardingPage: View {
                     .help("The project's MongoDB server is read-only, so this page changes nothing either.")
             }
         }
-        .font(.system(size: 12))
+        .font(.callout)
         .buttonStyle(.borderless)
         .controlSize(.small)
         .padding(.horizontal, 10)
@@ -320,7 +320,7 @@ struct MongoShardingPage: View {
                     .width(min: 120, ideal: 200)
                     TableColumn("Shard Key") { collection in
                         Text(verbatim: collection.key == nil ? String(localized: "unsharded") : collection.keyText)
-                            .font(.system(size: 11.5, design: .monospaced))
+                            .font(.code(-0.5))
                             .foregroundStyle(collection.key == nil ? .secondary : .primary)
                             .lineLimit(1)
                     }
@@ -685,7 +685,7 @@ struct MongoShardingPage: View {
                                     Text(verbatim: collection.collection)
                                     Spacer()
                                     Text(verbatim: collection.key == nil ? String(localized: "unsharded") : collection.keyText)
-                                        .font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                                        .font(.code()).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 .contentShape(Rectangle())
                             }
@@ -1061,7 +1061,7 @@ struct MongoShardingSheet: View {
                 Text("Most common values").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 ForEach(Array(analysis.mostCommon.prefix(5).enumerated()), id: \.offset) { _, item in
                     HStack {
-                        Text(verbatim: item.value).font(.system(size: 11.5, design: .monospaced)).lineLimit(1)
+                        Text(verbatim: item.value).font(.code(-0.5)).lineLimit(1)
                         Spacer()
                         Text(verbatim: "\(item.count)").monospacedDigit().foregroundStyle(.secondary)
                     }

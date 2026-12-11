@@ -120,7 +120,7 @@ struct TaskSpendDetail: View {
                     AgentAvatar(agentID: item.agentID, size: 18)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(verbatim: "@" + item.agentID).font(.callout.weight(.medium))
-                        Text(verbatim: item.model).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                        Text(verbatim: item.model).font(.code(-2)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
                     Group {
@@ -195,7 +195,7 @@ struct ProjectSpendCard: View {
                     HStack(spacing: 8) {
                         AgentAvatar(agentID: item.agentID, size: 16)
                         Text(verbatim: "@" + item.agentID).font(.callout)
-                        Text(verbatim: item.model).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                        Text(verbatim: item.model).font(.code(-2)).foregroundStyle(.secondary).lineLimit(1)
                         Spacer()
                         Text(verbatim: shortTokens(item.tokens)).font(.callout.monospacedDigit())
                     }

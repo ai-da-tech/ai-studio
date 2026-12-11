@@ -226,7 +226,7 @@ struct AgentMapView: View {
                     if !helper.steps.isEmpty {
                         section("Steps (\(helper.steps.count))") {
                             ForEach(Array(helper.steps.enumerated()), id: \.offset) { _, step in
-                                Text(verbatim: step).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
+                                Text(verbatim: step).font(.code()).lineLimit(1).truncationMode(.middle)
                             }
                         }
                     }

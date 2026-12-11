@@ -84,7 +84,7 @@ extension RedisSession {
                                              details: [parts["state"], behind.map { "\(OverviewFormat.bytes($0)) behind" }].compactMap { $0 })
             }
             overview.nodes = [DatabaseOverview.Node(id: "master", name: String(localized: "this server"), role: "master", health: .good,
-                                                    details: ["\(replicas.count) replicas"], children: replicas)]
+                                                    details: [DatabaseOverview.count(replicas.count, "replica")], children: replicas)]
         }
 
         // Clients in the middle of a command; idle ones and this connection are left out.

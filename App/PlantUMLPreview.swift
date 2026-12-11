@@ -22,7 +22,7 @@ struct PlantUMLPreview: View {
                 }
                 if let problem {
                     Text(verbatim: problem)
-                        .font(.caption.monospaced())
+                        .font(.code(-2))
                         .foregroundStyle(StudioColor.failure)
                         .textSelection(.enabled)
                         .padding(10)

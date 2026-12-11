@@ -187,11 +187,11 @@ struct CodeUsagesSheet: View {
     private func row(_ usage: CodeUsage, highlighted: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(verbatim: "\(usage.location.line + 1)")
-                .font(.system(.caption, design: .monospaced))
+                .font(.code(-2))
                 .foregroundStyle(highlighted ? .white.opacity(0.8) : .secondary)
                 .frame(width: 44, alignment: .trailing)
             Text(marked(usage, highlighted: highlighted))
-                .font(.system(.body, design: .monospaced))
+                .font(.code())
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
@@ -385,7 +385,7 @@ struct SymbolsSheet: View {
                     .lineLimit(1)
             } else {
                 Text(verbatim: "\(symbol.location.line + 1)")
-                    .font(.system(.caption, design: .monospaced))
+                    .font(.code(-2))
                     .foregroundStyle(highlighted ? .white.opacity(0.8) : .secondary)
             }
         }

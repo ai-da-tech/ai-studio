@@ -48,7 +48,7 @@ if [ "${1:-up}" = stop ]; then
   exit
 fi
 run up -d --wait --wait-timeout 300 postgres mysql mariadb mongo redis clickhouse rabbitmq kafka s3 || run up -d
-run up -d sqlserver
+run up -d sqlserver vault
 
 echo "Filling Redis…"
 run exec -T redis sh -c '
@@ -75,6 +75,9 @@ run exec -T kafka bash -c '
 
 echo "Filling S3…"
 bash "$here/seed/s3.sh" http://127.0.0.1:19090
+
+echo "Filling RabbitMQ…"
+bash "$here/seed/rabbit.sh" http://127.0.0.1:15674
 
 echo "Filling Vault…"
 for _ in $(seq 1 30); do curl -sf http://127.0.0.1:18200/v1/sys/health >/dev/null && break; sleep 1; done

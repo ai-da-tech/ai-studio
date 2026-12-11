@@ -19,7 +19,7 @@ struct FigmaSignIn: View {
             LabeledContent("Callback URL") {
                 HStack(spacing: 6) {
                     Text(verbatim: FigmaOAuth.redirect.absoluteString)
-                        .font(.callout.monospaced())
+                        .font(.code())
                         .textSelection(.enabled)
                     Button {
                         NSPasteboard.general.clearContents()

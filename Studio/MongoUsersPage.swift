@@ -201,7 +201,7 @@ struct MongoUsersPage: View {
                     .help("The project's MongoDB server is read-only, so this page changes nothing either.")
             }
         }
-        .font(.system(size: 12))
+        .font(.callout)
         .buttonStyle(.borderless)
         .controlSize(.small)
         .padding(.horizontal, 10)
@@ -427,7 +427,7 @@ private struct MongoUserView: View {
                 }
                 if let custom = user.customData {
                     section("Custom Data") {
-                        Text(verbatim: custom).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled)
+                        Text(verbatim: custom).font(.code(-0.5)).textSelection(.enabled)
                     }
                 }
                 if writes {
@@ -486,7 +486,7 @@ private struct MongoRoleView: View {
                     ForEach(Array(role.privileges.enumerated()), id: \.offset) { _, privilege in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: privilege.resource)
-                                .font(.system(size: 11.5, design: .monospaced).weight(.medium))
+                                .font(.code(-0.5, weight: .medium))
                                 .help(resourceHelp(privilege.resource))
                             Text(verbatim: privilege.actions.joined(separator: ", "))
                                 .font(.callout)

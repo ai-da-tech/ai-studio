@@ -264,7 +264,7 @@ struct SandboxesPage: View {
             .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(verbatim: sandbox.name).font(.body.monospaced()).lineLimit(1)
+                    Text(verbatim: sandbox.name).font(.code()).lineLimit(1)
                     Text(Self.statusTitle(sandbox.status))
                         .font(.caption2.weight(.medium))
                         .padding(.horizontal, 6)
@@ -395,7 +395,7 @@ struct SandboxesPage: View {
     @ViewBuilder private var details: some View {
         if let name = selection, let sandbox = model.sandboxes.first(where: { $0.name == name }) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(verbatim: sandbox.name).font(.headline.monospaced()).textSelection(.enabled)
+                Text(verbatim: sandbox.name).font(.code(0, weight: .semibold)).textSelection(.enabled)
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 5) {
                     if let owner = owner(of: sandbox) { row("Project", owner) }
                     row("Agent", sandbox.agent)
@@ -568,7 +568,7 @@ private struct SandboxImagesSheet: View {
             Divider()
             Table(model.images, selection: $selection) {
                 TableColumn("Image") { image in
-                    Text(verbatim: image.title).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: image.title).font(.code()).lineLimit(1).truncationMode(.middle)
                         .help(Text(verbatim: image.names.joined(separator: "\n")))
                 }
                 TableColumn("Own Size") { image in

@@ -222,7 +222,7 @@ private struct KubeHelmReleaseView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text(verbatim: release.name).font(.system(size: 14, weight: .semibold)).lineLimit(1).textSelection(.enabled)
+                Text(verbatim: release.name).font(.headline).lineLimit(1).textSelection(.enabled)
                 KubeHelmStatus(status: release.status).font(.callout)
                 Spacer()
                 if let working {

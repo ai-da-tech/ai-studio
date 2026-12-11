@@ -44,14 +44,14 @@ struct ProjectRulesSection: View {
                 TextField("Branch", text: $draft.rules.branch, prompt: Text("Not set"))
                     .labelsHidden()
                     .multilineTextAlignment(.trailing)
-                    .font(.body.monospaced())
+                    .font(.code())
             }
             if !isCompact {
                 LabeledContent("Commit message") {
                     TextField("Commit message", text: $draft.rules.commit, prompt: Text("Not set"))
                         .labelsHidden()
                         .multilineTextAlignment(.trailing)
-                        .font(.body.monospaced())
+                        .font(.code())
                 }
             }
         } header: {
@@ -71,7 +71,7 @@ struct ProjectRulesSection: View {
         if !isCompact {
             Section {
                 TextEditor(text: $draft.rules.notes)
-                    .font(.callout.monospaced())
+                    .font(.code())
                     .frame(minHeight: 220)
                     .scrollContentBackground(.hidden)
             } header: {
@@ -109,13 +109,13 @@ struct ProjectRulesSection: View {
             }
             TextEditor(text: Binding(get: { draft.rules.agents[shown] ?? "" },
                                      set: { draft.rules.agents[shown] = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }))
-                .font(.callout.monospaced())
+                .font(.code())
                 .frame(minHeight: 160)
                 .scrollContentBackground(.hidden)
                 .overlay(alignment: .topLeading) {
                     if !hasRules(shown) {
                         Text(shown == "review" ? Self.reviewExample : "What @\(shown) does first and always in this project, step by step.")
-                            .font(.callout.monospaced())
+                            .font(.code())
                             .foregroundStyle(.tertiary)
                             .padding(.top, 1)
                             .padding(.leading, 5)
@@ -206,7 +206,7 @@ struct ProjectRulesSection: View {
                             .padding(.horizontal, 5).background(Capsule().fill(Color.primary.opacity(0.08)))
                     }
                 }
-                Text(verbatim: detail).font(template.rules.isEmpty ? .caption : .caption.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                Text(verbatim: detail).font(template.rules.isEmpty ? .caption : .code(-2)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
             Spacer()
             if let file = template.file {

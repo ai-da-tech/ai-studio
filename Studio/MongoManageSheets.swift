@@ -490,7 +490,7 @@ struct MongoStatsView: View {
                     Section("View") {
                         LabeledContent("Source", value: stats.viewOn ?? "")
                         if let pipeline = stats.pipeline {
-                            Text(verbatim: pipeline).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                            Text(verbatim: pipeline).font(.code()).textSelection(.enabled)
                         }
                     }
                 } else {

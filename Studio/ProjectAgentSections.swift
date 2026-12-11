@@ -20,7 +20,7 @@ struct AgentsSection: View {
                     get: { draft.agentIDs.contains(agent.id) },
                     set: { isOn in if isOn { draft.agentIDs.insert(agent.id) } else { draft.agentIDs.remove(agent.id) } }
                 )) {
-                    Text(verbatim: "@\(agent.id)").font(.body.monospaced())
+                    Text(verbatim: "@\(agent.id)").font(.code())
                     if agent.model.hasPrefix("cli:") {
                         switch draft.environment {
                         case .sandbox: Text("\(agent.displayName), in its own sandbox of the “\(agent.id)” kit")
@@ -118,7 +118,7 @@ struct MCPServerList: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: server.name)
                     Text(verbatim: server.transport.summary.isEmpty ? "—" : server.transport.summary)
-                        .font(.caption.monospaced())
+                        .font(.code(-2))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -308,7 +308,7 @@ struct MCPServerEditor: View {
                 case .stdio:
                     Section {
                         TextField("Command", text: $commandLine, prompt: Text(verbatim: "npx -y @modelcontextprotocol/server-filesystem ~/Sources"))
-                            .font(.body.monospaced())
+                            .font(.code())
                         keyValueEditor("Environment variables", text: $environment, placeholder: "GITHUB_TOKEN=…")
                         if let figma = figmaApp {
                             FigmaSignIn(credentials: figma)
@@ -321,7 +321,7 @@ struct MCPServerEditor: View {
                 case .http, .sse:
                     Section {
                         TextField("URL", text: $url, prompt: Text(verbatim: "https://api.githubcopilot.com/mcp/"))
-                            .font(.body.monospaced())
+                            .font(.code())
                         keyValueEditor("Headers", text: $headers, placeholder: "Authorization: Bearer …")
                     } footer: {
                         Text(kind == .http ? "A remote server over streamable HTTP." : "A remote server over server-sent events, the older remote transport.")
@@ -354,7 +354,7 @@ struct MCPServerEditor: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
             TextEditor(text: text)
-                .font(.callout.monospaced())
+                .font(.code())
                 .frame(height: 72)
                 .scrollContentBackground(.hidden)
                 .padding(4)
@@ -362,7 +362,7 @@ struct MCPServerEditor: View {
                 .overlay(alignment: .topLeading) {
                     if text.wrappedValue.isEmpty {
                         Text(verbatim: placeholder)
-                            .font(.callout.monospaced())
+                            .font(.code())
                             .foregroundStyle(.tertiary)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
