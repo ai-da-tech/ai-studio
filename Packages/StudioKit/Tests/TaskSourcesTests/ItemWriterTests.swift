@@ -147,6 +147,17 @@ struct ItemWriterTests {
         #expect(try await choices.issueTypes(in: "ARM").map(\.name) == ["Задача", "Эпик", "Баг"])
     }
 
+    /// As TP has them on a Russian site: Jira's Story first, translated, and the site's own Task after it.
+    @Test func aTaskIsPreferredToAStoryThatComesFirst() {
+        let types: [[String: Any]] = [
+            ["id": "10000", "name": "Эпик", "untranslatedName": "Epic", "hierarchyLevel": 1, "subtask": false],
+            ["id": "10001", "name": "История", "untranslatedName": "Story", "hierarchyLevel": 0, "subtask": false],
+            ["id": "10007", "name": "Задача", "untranslatedName": "Задача", "hierarchyLevel": 0, "subtask": false],
+        ]
+        #expect(JiraChoices.plainType(in: types)?["id"] as? String == "10007")
+        #expect(JiraChoices.plainType(in: [types[1], ["id": "3", "name": "Tâche", "untranslatedName": "Task", "hierarchyLevel": 0]])?["id"] as? String == "3")
+    }
+
     @Test func jiraThroughTheServerFindsPeopleAndReassigns() async throws {
         let calls = Mutex<[String]>([])
         let writer = JiraMCPWriter(call: { tool, arguments in

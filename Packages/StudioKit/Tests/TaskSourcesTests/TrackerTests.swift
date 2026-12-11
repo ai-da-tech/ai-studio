@@ -162,7 +162,7 @@ private func project(_ database: StudioDatabase) throws -> Project {
         }
         let task = try #require(try await sync().created.first)
         #expect(task.title == "Rotate keys")
-        #expect(task.details == "Every 90 days.\n- API\n\nJira issue OPS-4: https://acme.atlassian.net/browse/OPS-4")
+        #expect(task.details == "Every 90 days.\n\n- API\n\nJira issue OPS-4: https://acme.atlassian.net/browse/OPS-4")
         let request = try #require(jira.asked.withLock { $0.first })
         #expect(request.url?.query(percentEncoded: false)?.contains("jql=(project = OPS) AND statusCategory != Done ORDER BY created DESC") == true)
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Basic " + Data("me@acme.com:jira_token".utf8).base64EncodedString())

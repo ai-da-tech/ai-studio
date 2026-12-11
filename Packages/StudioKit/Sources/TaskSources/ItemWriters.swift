@@ -311,18 +311,6 @@ struct JiraRESTWriter: ItemWriter {
         }
     }
 
-    /// Plain text as an Atlassian document: paragraphs on blank lines, line breaks kept.
-    static func document(_ text: String) -> [String: Any] {
-        let paragraphs: [[String: Any]] = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n\n")
-            .map { $0.trimmingCharacters(in: .newlines) }.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-            .map { block in
-                var content: [[String: Any]] = []
-                for (index, line) in block.components(separatedBy: "\n").enumerated() {
-                    if index > 0 { content.append(["type": "hardBreak"]) }
-                    if !line.isEmpty { content.append(["type": "text", "text": line]) }
-                }
-                return ["type": "paragraph", "content": content]
-            }
-        return ["type": "doc", "version": 1, "content": paragraphs]
-    }
+    /// Markdown as an Atlassian document: headings, lists, code, quotes and marks as Jira shows them.
+    static func document(_ text: String) -> [String: Any] { JiraMarkdown.document(text) }
 }

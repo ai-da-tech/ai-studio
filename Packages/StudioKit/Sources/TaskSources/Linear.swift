@@ -145,17 +145,6 @@ struct JiraIssues: ItemReader {
         return (text.isEmpty ? "" : text + "\n\n") + "Jira issue \(key): \(url)"
     }
 
-    /// Text out of Atlassian's document format: its text nodes, paragraphs and list items on lines of their own.
-    static func plainText(_ node: Any?) -> String {
-        if let text = node as? String { return text }
-        guard let node = node as? [String: Any] else { return "" }
-        if node["type"] as? String == "text" { return node["text"] as? String ?? "" }
-        if node["type"] as? String == "hardBreak" { return "\n" }
-        let inner = (node["content"] as? [Any] ?? []).map(plainText).joined()
-        switch node["type"] as? String {
-        case "paragraph", "heading", "codeBlock": return inner + "\n"
-        case "listItem": return "- " + inner
-        default: return inner
-        }
-    }
+    /// Markdown out of Atlassian's document format: blocks on lines of their own, lists, code and marks kept.
+    static func plainText(_ node: Any?) -> String { JiraMarkdown.markdown(node) }
 }

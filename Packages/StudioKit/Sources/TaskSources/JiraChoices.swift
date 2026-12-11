@@ -95,7 +95,10 @@ public struct JiraChoices: Sendable {
     /// level of tasks — not an epic above it nor a sub-task below.
     static func plainType(in types: [[String: Any]]) -> [String: Any]? {
         let level = types.filter { $0["subtask"] as? Bool != true && ($0["hierarchyLevel"] as? Int ?? 0) == 0 }
-        return level.first { ($0["untranslatedName"] as? String ?? $0["name"] as? String) == "Task" || $0["name"] as? String == "Task" }
+        // A Russian site's own type may be “Задача” in both names, while Jira's Story is called “История”.
+        let task = ["task", "задача"]
+        return level.first { task.contains(($0["untranslatedName"] as? String ?? "").lowercased()) }
+            ?? level.first { task.contains(($0["name"] as? String ?? "").lowercased()) }
             ?? level.first ?? types.first { $0["subtask"] as? Bool != true }
     }
 
