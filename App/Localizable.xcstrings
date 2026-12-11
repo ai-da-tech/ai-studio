@@ -46499,6 +46499,96 @@
           }
         }
       }
+    },
+    "Add Source Folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить папку исходников"
+          }
+        }
+      }
+    },
+    "Debug configuration": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конфигурация отладки"
+          }
+        }
+      }
+    },
+    "Debug · Go": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отладка · Go"
+          }
+        }
+      }
+    },
+    "Delve’s port": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порт Delve"
+          }
+        }
+      }
+    },
+    "From the Dockerfile": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из Dockerfile"
+          }
+        }
+      }
+    },
+    "In the image": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В образе"
+          }
+        }
+      }
+    },
+    "Program inside": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Программа внутри"
+          }
+        }
+      }
+    },
+    "Delve can’t stop an amd64 program running through Rosetta: its breakpoints are passed by. Debug it on an amd64 machine — over SSH — or run it here without the debugger.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delve не может остановить amd64-программу, работающую через Rosetta: точки останова пропускаются. Отлаживайте её на amd64-машине по SSH или запускайте здесь без отладчика."
+          }
+        }
+      }
+    },
+    "“%@ (debug)” joins the Debug menu: the container starts under Delve, then the debugger attaches with your breakpoints. Sources map where the build copied them, so breakpoints set here land in the image. Built with -gcflags=all=\"-N -l\" its variables all show; optimized, some are optimized out.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@ (debug)» появится в меню Debug: контейнер запускается под Delve, затем отладчик подключается с вашими точками останова. Исходники сопоставляются с тем, куда их скопировала сборка, поэтому точки, поставленные здесь, срабатывают в образе. При сборке с -gcflags=all=\"-N -l\" видны все переменные; в оптимизированной сборке часть из них недоступна."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

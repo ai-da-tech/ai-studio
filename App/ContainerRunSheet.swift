@@ -20,6 +20,10 @@ struct ContainerRunSheet: View {
     @State private var saving = false
     @State private var problem: String?
     @State private var confirmingRemove = false
+    @State private var debugs = false
+    @State private var program = ""
+    @State private var debugPort = "2345"
+    @State private var sources: [PairRow] = []
 
     /// AI Studio's own Docker Engine, in its Linux machine: its socket on this Mac.
     static let ownEngine = "unix://${env:HOME}/.ai-studio/lima/docker/sock/docker.sock"
@@ -151,6 +155,8 @@ struct ContainerRunSheet: View {
                     Text("It runs in the Run panel: its output shows there and Stop stops the container. On AI Studio’s engine host.docker.internal is this Mac, its localhost services included.")
                 }
 
+                debugSection
+
                 if let problem {
                     Text(verbatim: problem).foregroundStyle(StudioColor.failure).textSelection(.enabled)
                 }
@@ -180,6 +186,51 @@ struct ContainerRunSheet: View {
                 }
             }
         }
+    }
+
+    /// Go under Delve in the container, debugged from here: arm64 only, as Rosetta can't stop a program.
+    @ViewBuilder private var debugSection: some View {
+        Section {
+            if run.platform == "linux/amd64" {
+                Label("Delve can’t stop an amd64 program running through Rosetta: its breakpoints are passed by. Debug it on an amd64 machine — over SSH — or run it here without the debugger.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary)
+            } else {
+                Toggle("Debug configuration", isOn: $debugs)
+                if debugs {
+                    HStack {
+                        TextField("Program inside", text: $program, prompt: Text(verbatim: "./server")).font(.code())
+                        if run.builds { Button("From the Dockerfile") { Task { await guessDebug() } } }
+                    }
+                    TextField("Delve’s port", text: $debugPort, prompt: Text(verbatim: "2345")).frame(maxWidth: 220)
+                    ForEach($sources) { $row in
+                        HStack(spacing: 8) {
+                            TextField("On this Mac", text: $row.key, prompt: Text(verbatim: "${workspaceFolder}/cmd")).labelsHidden().font(.code())
+                            Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                            TextField("In the image", text: $row.value, prompt: Text(verbatim: "/src/cmd")).labelsHidden().font(.code())
+                            remove { sources.removeAll { $0.id == row.id } }
+                        }
+                    }
+                    Button("Add Source Folder", systemImage: "plus") { sources.append(PairRow()) }.buttonStyle(.borderless)
+                }
+            }
+        } header: {
+            Text("Debug · Go")
+        } footer: {
+            if debugs && run.platform != "linux/amd64" {
+                Text("“\(run.label.isEmpty ? "…" : run.label) (debug)” joins the Debug menu: the container starts under Delve, then the debugger attaches with your breakpoints. Sources map where the build copied them, so breakpoints set here land in the image. Built with -gcflags=all=\"-N -l\" its variables all show; optimized, some are optimized out.")
+            }
+        }
+    }
+
+    private func guessDebug() async {
+        guard let text = await runs.read(expanded(run.dockerfile)) else {
+            problem = String(localized: "Couldn’t read the Dockerfile at \(expanded(run.dockerfile)).")
+            return
+        }
+        problem = nil
+        let guess = ContainerRun.debugGuess(dockerfile: text, context: run.context)
+        if !guess.program.isEmpty { program = guess.program }
+        if !guess.sources.isEmpty { sources = guess.sources.map { PairRow(key: $0.local, value: $0.remote) } }
     }
 
     /// What it can start first: other containers and compose tasks of tasks.json, and compose files' services.
@@ -256,6 +307,12 @@ struct ContainerRunSheet: View {
         volumes = run.volumes.map { VolumeRow(local: $0.local, container: $0.container, readOnly: $0.readOnly) }
         hosts = run.extraHosts.map { PairRow(key: $0.name, value: $0.ip) }
         engine = run.dockerHost.isEmpty ? .terminal : run.dockerHost == Self.ownEngine ? .own : .other
+        if let debug = run.debug {
+            debugs = true
+            program = debug.program
+            debugPort = String(debug.port)
+            sources = debug.sources.map { PairRow(key: $0.local, value: $0.remote) }
+        }
     }
 
     private func exposed() async {
@@ -279,6 +336,11 @@ struct ContainerRunSheet: View {
             .map { ($0.key.trimmingCharacters(in: .whitespaces), $0.value) }, uniquingKeysWith: { _, new in new })
         edited.volumes = volumes.filter { !$0.local.isEmpty && !$0.container.isEmpty }.map { ContainerRun.Volume(local: $0.local, container: $0.container, readOnly: $0.readOnly) }
         edited.extraHosts = hosts.filter { !$0.key.isEmpty && !$0.value.isEmpty }.map { ContainerRun.Host(name: $0.key, ip: $0.value) }
+        edited.debug = debugs && run.platform != "linux/amd64" && !program.trimmingCharacters(in: .whitespaces).isEmpty
+            ? ContainerRun.Debug(program: program.trimmingCharacters(in: .whitespaces),
+                                 sources: sources.filter { !$0.key.isEmpty && !$0.value.isEmpty }.map { .init(local: $0.key, remote: $0.value) },
+                                 port: Int(debugPort) ?? 2345)
+            : nil
         switch engine {
         case .terminal: edited.dockerHost = ""
         case .own: edited.dockerHost = Self.ownEngine

@@ -75,7 +75,7 @@ final class ProjectRuns {
         isLoading = true
         configurations = await RunDiscovery.discover(on: host, folders: folders)
         let tasks = await tasksText(in: tasksFolder) ?? ""
-        containerRuns = ContainerRun.all(in: tasks)
+        containerRuns = ContainerRun.all(in: tasks, launch: await launchText(in: tasksFolder))
         otherTasks = ContainerRun.taskList(tasks).compactMap { task in
             guard let label = task["label"] as? String, ["docker-run", "docker-compose"].contains(task["type"] as? String ?? "") else { return nil }
             return label
@@ -128,6 +128,14 @@ final class ProjectRuns {
         return (try? await host.read((folder as NSString).appendingPathComponent(".vscode/tasks.json"))).map { String(decoding: $0, as: UTF8.self) }
     }
 
+    func launchText(in folder: String?) async -> String? {
+        guard let folder else { return nil }
+        return await read((folder as NSString).appendingPathComponent(".vscode/launch.json"))
+    }
+
+    /// Called after a configuration is saved, so the Debug menu reads launch.json again.
+    var afterSave: (@MainActor () async -> Void)?
+
     func read(_ path: String) async -> String? {
         (try? await host.read(path)).map { String(decoding: $0, as: UTF8.self) }
     }
@@ -139,7 +147,15 @@ final class ProjectRuns {
             .map { (label: $0.label, file: $0.file, service: $0.service) }
         let text = try run.saved(into: await tasksText(in: folder), replacing: old, composeServices: services)
         try await host.write(Data(text.utf8), to: (folder as NSString).appendingPathComponent(".vscode/tasks.json"))
+        // Its debug configuration in launch.json, or none there when it isn't debugged.
+        let launch = await launchText(in: folder)
+        let names = [old, run.label].compactMap(\.self).map { ContainerRun(label: $0).debugName }
+        if run.debug != nil || launch.map({ text in names.contains { text.contains("\"\($0)\"") } }) == true {
+            let saved = try LaunchFile.saved(run.debugConfiguration(), replacing: names, into: launch)
+            try await host.write(Data(saved.utf8), to: (folder as NSString).appendingPathComponent(".vscode/launch.json"))
+        }
         await reload(host: host, folders: folders)
+        await afterSave?()
         chosenID = configurations.first { $0.source == .vscode && $0.name == run.label }?.id ?? chosenID
     }
 

@@ -55,6 +55,35 @@ public struct ContainerRun: Hashable, Sendable {
     /// Tasks to start first, by label — other containers, a compose service — besides its own build. A container
     /// among them starts in the background and is waited for until its ports answer.
     public var dependsOn: [String] = []
+    /// Debugging a Go program in the container with Delve; nil for none.
+    public var debug: Debug?
+
+    /// Delve in the container: the program it starts, where its sources are on this Mac and in the image (for
+    /// the debugger to map one to the other), and the port it listens on.
+    public struct Debug: Hashable, Sendable {
+        public struct Source: Hashable, Sendable {
+            public var local: String
+            public var remote: String
+            public init(local: String, remote: String) { self.local = local; self.remote = remote }
+        }
+        public var program: String
+        public var sources: [Source]
+        public var port: Int
+        public init(program: String, sources: [Source], port: Int = 2345) {
+            self.program = program; self.sources = sources; self.port = port
+        }
+    }
+
+    public var debugLabel: String { "\(label): debug" }
+    var debugContainerLabel: String { "\(label): debug container" }
+    var delveLabel: String { "\(label): delve" }
+    /// The launch.json configuration that debugs it.
+    public var debugName: String { "\(label) (debug)" }
+    var debugContainerName: String { (containerName.isEmpty ? label : containerName) + "-debug" }
+
+    /// Delve for Linux on Apple silicon, built once in a Go container and kept under the home folder, which the
+    /// engines' machines share — mounted into the container being debugged.
+    static let delveFolder = "${env:HOME}/.ai-studio/delve/linux-arm64"
 
     public init(label: String) { self.label = label }
 
@@ -63,16 +92,31 @@ public struct ContainerRun: Hashable, Sendable {
     // MARK: Reading
 
     /// The container runs of a `tasks.json`: each `docker-run` task, with the `docker-build` it depends on.
-    public static func all(in text: String) -> [ContainerRun] {
+    public static func all(in text: String, launch: String? = nil) -> [ContainerRun] {
         let tasks = taskList(text)
+        let configurations = launch.map(LaunchFile.configurations) ?? []
         let builds = Dictionary(tasks.compactMap { task -> (String, [String: Any])? in
             guard task["type"] as? String == "docker-build", let label = task["label"] as? String else { return nil }
             return (label, task)
         }, uniquingKeysWith: { first, _ in first })
         return tasks.compactMap { task in
             guard task["type"] as? String == "docker-run", let label = task["label"] as? String else { return nil }
+            guard !label.hasSuffix(": debug container") else { return nil }
             let build = dependencies(task).lazy.compactMap { builds[$0] }.first
-            return ContainerRun(run: task, build: build, label: label)
+            var run = ContainerRun(run: task, build: build, label: label)
+            let delve = run.delveLabel
+            run.dependsOn.removeAll { $0 == delve }
+            if let container = tasks.first(where: { $0["label"] as? String == run.debugContainerLabel }),
+               let options = container["dockerRun"] as? [String: Any], let command = options["command"] as? String,
+               let program = command.components(separatedBy: " --continue ").last {
+                let launch = configurations.first { $0["name"] as? String == run.debugName }
+                let sources = (launch?["substitutePath"] as? [[String: Any]] ?? []).compactMap { map -> Debug.Source? in
+                    guard let from = map["from"] as? String, let to = map["to"] as? String else { return nil }
+                    return Debug.Source(local: from, remote: to)
+                }
+                run.debug = Debug(program: program, sources: sources, port: number(launch?["port"]) ?? 2345)
+            }
+            return run
         }
     }
 
@@ -159,7 +203,56 @@ public struct ContainerRun: Hashable, Sendable {
         if !first.isEmpty { task["dependsOn"] = first }
         if let env { task["options"] = env }
         result.append(task)
+        if let debug { result += debugTasks(debug, env: env) }
         return result
+    }
+
+    /// Delve built if it isn't yet, the container started under it in the background, and a wait until it
+    /// listens — the launch.json configuration's preLaunchTask, `debugLabel`.
+    func debugTasks(_ debug: Debug, env: [String: Any]?) -> [[String: Any]] {
+        let folder = "$HOME/.ai-studio/delve/linux-arm64"
+        var delve: [String: Any] = [
+            "label": delveLabel, "type": "shell",
+            "command": "test -x \"\(folder)/dlv\" || docker run --rm --platform linux/arm64 -v \"$HOME/.ai-studio/delve:/out\" golang:1-alpine sh -c 'CGO_ENABLED=0 go install github.com/go-delve/delve/cmd/dlv@latest && mkdir -p /out/linux-arm64 && cp /go/bin/dlv /out/linux-arm64/dlv'",
+        ]
+        if let env { delve["options"] = env }
+        var run: [String: Any] = ["image": image, "remove": true, "containerName": debugContainerName]
+        let published = ports.map { port -> [String: Any] in
+            var item: [String: Any] = ["containerPort": port.container]
+            if let host = port.host { item["hostPort"] = host }
+            if port.udp { item["protocol"] = "udp" }
+            return item
+        } + [["containerPort": debug.port, "hostPort": debug.port]]
+        run["ports"] = published
+        if !environment.isEmpty { run["env"] = environment }
+        if !envFiles.isEmpty { run["envFiles"] = envFiles }
+        run["volumes"] = volumes.map { ["localPath": $0.local, "containerPath": $0.container, "permissions": $0.readOnly ? "ro" : "rw"] }
+            + [["localPath": "\(Self.delveFolder)/dlv", "containerPath": "/dlv", "permissions": "ro"]]
+        if !extraHosts.isEmpty { run["extraHosts"] = extraHosts.map { ["hostname": $0.name, "ip": $0.ip] } }
+        if !network.isEmpty { run["network"] = network }
+        let options = ["-d", platform.isEmpty ? "" : "--platform \(platform)", "--cap-add SYS_PTRACE", "--security-opt seccomp=unconfined", "--entrypoint /dlv", runOptions]
+        run["customOptions"] = options.filter { !$0.isEmpty }.joined(separator: " ")
+        run["command"] = "exec --headless --listen=:\(debug.port) --api-version=2 --accept-multiclient --continue \(debug.program)"
+        var container: [String: Any] = ["label": debugContainerLabel, "type": "docker-run", "dockerRun": run,
+                                        "dependsOn": (builds ? [buildLabel] : []) + [delveLabel] + dependsOn.filter { $0 != label }]
+        if let env { container["options"] = env }
+        let name = debugContainerName
+        var wait: [String: Any] = [
+            "label": debugLabel, "type": "shell", "dependsOn": [debugContainerLabel],
+            "command": "n=0; until docker logs \(name) 2>&1 | grep -q 'API server listening at'; do n=$((n+1)); [ $n -ge 60 ] && { docker logs \(name); exit 1; }; sleep 1; done; echo 'Delve listens on localhost:\(debug.port).'",
+        ]
+        if let env { wait["options"] = env }
+        return [delve, container, wait]
+    }
+
+    /// The launch.json configuration that attaches the debugger to Delve in the container.
+    public func debugConfiguration() -> [String: Any]? {
+        guard let debug else { return nil }
+        var configuration: [String: Any] = ["name": debugName, "type": "go", "request": "attach", "mode": "remote",
+                                            "host": "127.0.0.1", "port": debug.port, "preLaunchTask": debugLabel]
+        let sources = debug.sources.filter { !$0.local.isEmpty && !$0.remote.isEmpty }
+        if !sources.isEmpty { configuration["substitutePath"] = sources.map { ["from": $0.local, "to": $0.remote] } }
+        return configuration
     }
 
     /// `tasks.json` with this run in it: the tasks of `replacing` (its earlier label) or of this label taken
@@ -176,7 +269,7 @@ public struct ContainerRun: Hashable, Sendable {
             root = parsed
         }
         var tasks = root["tasks"] as? [[String: Any]] ?? []
-        let labels = Set([old ?? label, label].flatMap { [$0, "\($0): build"] })
+        let labels = Set([old ?? label, label].flatMap { [$0, "\($0): build", "\($0): debug", "\($0): debug container", "\($0): delve"] })
         let at = tasks.firstIndex { labels.contains($0["label"] as? String ?? "") } ?? tasks.count
         let before = tasks[..<at].filter { !labels.contains($0["label"] as? String ?? "") }
         let after = tasks[at...].filter { !labels.contains($0["label"] as? String ?? "") }
@@ -194,7 +287,9 @@ public struct ContainerRun: Hashable, Sendable {
     public static func removed(_ label: String, from text: String) throws -> String {
         guard let data = JSONC.plain(text).data(using: .utf8),
               var root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ContainerRunError("tasks.json isn't a JSON object.") }
-        root["tasks"] = (root["tasks"] as? [[String: Any]] ?? []).filter { ![label, "\(label): build"].contains($0["label"] as? String ?? "") }
+        root["tasks"] = (root["tasks"] as? [[String: Any]] ?? []).filter {
+            ![label, "\(label): build", "\(label): debug", "\(label): debug container", "\(label): delve"].contains($0["label"] as? String ?? "")
+        }
         let out = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         return String(decoding: out, as: UTF8.self) + "\n"
     }
@@ -269,8 +364,13 @@ public struct ContainerRun: Hashable, Sendable {
         let options = task["dockerRun"] as? [String: Any] ?? [:]
         guard let image = options["image"] as? String, !image.isEmpty else { return nil }
         func expand(_ value: String) -> String { Variables.expand(value, workspace: workspace) }
-        var words = ["docker", "run", "--init"]
-        if background { words.append("-d") }
+        let custom = (options["customOptions"] as? String ?? "").split(separator: " ")
+        // `-d` among its options (the debug container's) runs it detached, as for a task waited for.
+        let detachedItself = custom.contains("-d") || custom.contains("--detach")
+        var words = ["docker", "run"]
+        // Delve as its entrypoint is the first process itself.
+        if !custom.contains("--entrypoint") { words.append("--init") }
+        if background && !detachedItself { words.append("-d") }
         if options["remove"] as? Bool == true { words.append("--rm") }
         var first = ""
         if let name = options["containerName"] as? String, !name.isEmpty {
@@ -301,8 +401,9 @@ public struct ContainerRun: Hashable, Sendable {
         if let custom = options["customOptions"] as? String, !custom.isEmpty { words.append(expand(custom)) }
         words.append(quote(image))
         if let command = options["command"] as? String, !command.isEmpty { words.append(expand(command)) }
-        let wait = background ? waitCommand(readyPorts(of: task, workspace: workspace)) : nil
-        return first + words.joined(separator: " ") + (background ? " >/dev/null" : "") + (wait.map { " && " + $0 } ?? "")
+        // Waited for when another task depends on it; detached by its own options, a task after it waits.
+        let wait = background && !detachedItself ? waitCommand(readyPorts(of: task, workspace: workspace)) : nil
+        return first + words.joined(separator: " ") + (background || detachedItself ? " >/dev/null" : "") + (wait.map { " && " + $0 } ?? "")
     }
 
     /// The localhost ports a task's container publishes, for telling when it is up.
@@ -327,7 +428,51 @@ public struct ContainerRun: Hashable, Sendable {
         return "{ command -v nc >/dev/null 2>&1 || exit 0; for port in \(list); do n=0; until nc -z 127.0.0.1 $port >/dev/null 2>&1; do n=$((n+1)); [ $n -ge 120 ] && { echo \"Port $port didn’t open in two minutes.\" >&2; exit 1; }; sleep 1; done; echo \"localhost:$port answers.\"; done; }"
     }
 
-    static func quote(_ word: String) -> String { RunConfiguration.isPlain(word) ? word : RunConfiguration.quote(word) }
+    /// Quoted for the shell; `${NAME}` (VS Code's `${env:NAME}`) left for it to fill in.
+    static func quote(_ word: String) -> String {
+        RunConfiguration.isPlain(word) ? word : word.contains("${") ? RunConfiguration.doubleQuote(word) : RunConfiguration.quote(word)
+    }
+
+    /// What a Dockerfile says about debugging its program: the program its last stage runs (CMD or ENTRYPOINT,
+    /// the exec form's first word), and where each COPY of the first stage — the one building it — puts this
+    /// Mac's sources, `context` being the build context as written.
+    public static func debugGuess(dockerfile text: String, context: String) -> Debug {
+        var program = ""
+        var sources: [Debug.Source] = []
+        var stage = 0
+        var workdir = "/"
+        for raw in text.components(separatedBy: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            let words = line.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+            guard let first = words.first?.uppercased() else { continue }
+            switch first {
+            case "FROM":
+                stage += 1
+                workdir = "/"
+                program = ""
+            case "WORKDIR" where words.count > 1:
+                workdir = words[1].hasPrefix("/") ? words[1] : (workdir as NSString).appendingPathComponent(words[1])
+            case "COPY", "ADD":
+                let parts = words.dropFirst().filter { !$0.hasPrefix("--") }
+                guard stage == 1, !words.contains(where: { $0.hasPrefix("--from") }), parts.count >= 2, let target = parts.last else { break }
+                for source in parts.dropLast() {
+                    let local = source == "." || source == "./" ? context : ((context as NSString).appendingPathComponent(source) as NSString).standardizingPath
+                    let remote = target.hasPrefix("/") ? target : ((workdir as NSString).appendingPathComponent(target) as NSString).standardizingPath
+                    sources.append(Debug.Source(local: local, remote: remote))
+                }
+            case "CMD", "ENTRYPOINT":
+                let rest = line.dropFirst(first.count).trimmingCharacters(in: .whitespaces)
+                if rest.hasPrefix("["), let data = rest.data(using: .utf8), let list = try? JSONSerialization.jsonObject(with: data) as? [String], let word = list.first {
+                    program = word
+                } else if let word = rest.split(separator: " ").first {
+                    program = String(word)
+                }
+            default:
+                break
+            }
+        }
+        return Debug(program: program, sources: sources)
+    }
 
     /// The ports a Dockerfile's `EXPOSE` lines name — the last stage's, as that is the image that runs.
     public static func exposedPorts(inDockerfile text: String) -> [Port] {

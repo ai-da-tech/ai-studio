@@ -902,6 +902,10 @@ struct ProjectView: View {
             #endif
             await workspace.runs.reload(host: host, folders: folders)
             await workspace.debugger.reload(host: host, folders: folders, runs: workspace.runs.configurations)
+            workspace.runs.afterSave = { [weak debugger = workspace.debugger, weak runs = workspace.runs] in
+                guard let debugger, let runs else { return }
+                await debugger.reload(host: host, folders: folders, runs: runs.configurations)
+            }
             #if DEBUG
             // `-StudioRun <name>` runs that configuration once found, for screenshots.
             if let name = UserDefaults.standard.string(forKey: "StudioRun"), let configuration = workspace.runs.configurations.first(where: { $0.name == name }) {

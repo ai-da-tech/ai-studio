@@ -140,3 +140,64 @@ import Testing
         #expect(await PortProbe.serves(1) == false)
     }
 }
+
+@Suite struct ContainerDebugTests {
+    let cryptoDockerfile = """
+    FROM harbor.example/base-go-lang-1-26-cpro:latest AS builder
+    WORKDIR /app
+
+    COPY ./src/Domains/SerialDomain/Services/Crypto.API ./src/Crypto.API
+    COPY ./src/Domains/SerialDomain/Services/Serial.Common ./src/Serial.Common
+
+    WORKDIR /app/src/Crypto.API
+    RUN go build -o crypto-api ./cmd/server/.
+
+    FROM harbor.example/base-runtime-for-go-lang-1-26-cpro:latest
+    WORKDIR /app
+    COPY --from=builder /app/src/Crypto.API/crypto-api .
+    EXPOSE 8040 8041
+    CMD ["./crypto-api"]
+    """
+
+    @Test func theDockerfileSaysWhatToDebugAndWhereItsSourcesAre() {
+        let guess = ContainerRun.debugGuess(dockerfile: cryptoDockerfile, context: "${workspaceFolder}")
+        #expect(guess.program == "./crypto-api")
+        #expect(guess.sources == [
+            .init(local: "${workspaceFolder}/src/Domains/SerialDomain/Services/Crypto.API", remote: "/app/src/Crypto.API"),
+            .init(local: "${workspaceFolder}/src/Domains/SerialDomain/Services/Serial.Common", remote: "/app/src/Serial.Common"),
+        ])
+        let simple = ContainerRun.debugGuess(dockerfile: "FROM golang\nWORKDIR /src\nCOPY . .\nRUN go build -o /app .\nENTRYPOINT /app\n", context: "${workspaceFolder}/svc")
+        #expect(simple.program == "/app" && simple.sources == [.init(local: "${workspaceFolder}/svc", remote: "/src")])
+    }
+
+    @Test func debuggingRunsTheContainerUnderDelveAndAttachesToIt() throws {
+        var run = ContainerRun(label: "api")
+        run.image = "api"
+        run.ports = [.init(host: 8080, container: 8080)]
+        run.debug = .init(program: "./api", sources: [.init(local: "${workspaceFolder}", remote: "/src")])
+        let tasks = try run.saved(into: nil)
+        let launch = try LaunchFile.saved(run.debugConfiguration(), replacing: [], into: nil)
+        #expect(ContainerRun.all(in: tasks, launch: launch) == [run], "read back, its debug container not a run of its own")
+
+        let configurations = VSCodeTasks.parse(tasks, workspace: "/w")
+        let debug = try #require(configurations.first { $0.name == "api: debug" })
+        #expect(debug.steps.count == 4, "build, Delve, the container, the wait")
+        #expect(debug.steps[1].command.hasPrefix(#"test -x "$HOME/.ai-studio/delve/linux-arm64/dlv" || docker run --rm --platform linux/arm64"#))
+        let container = debug.steps[2].command
+        #expect(container.contains("docker run --rm --name api-debug -p 8080:8080 -p 2345:2345"))
+        #expect(container.contains(" -d --cap-add") && container.hasSuffix("./api >/dev/null"), "detached, the wait after it")
+        #expect(container.contains(#"-v "${HOME}/.ai-studio/delve/linux-arm64/dlv:/dlv:ro""#), "the shell fills in HOME")
+        #expect(container.contains("--cap-add SYS_PTRACE --security-opt seccomp=unconfined --entrypoint /dlv api exec --headless --listen=:2345 --api-version=2 --accept-multiclient --continue ./api"))
+        #expect(!container.contains("--init"))
+        #expect(debug.steps[3].command.contains("docker logs api-debug 2>&1 | grep -q 'API server listening at'"))
+
+        let attach = try #require(LaunchFile.configurations(launch).first)
+        #expect(attach["type"] as? String == "go" && attach["request"] as? String == "attach" && attach["mode"] as? String == "remote")
+        #expect(attach["port"] as? Int == 2345 && attach["preLaunchTask"] as? String == "api: debug")
+
+        // Without debugging, its tasks go.
+        run.debug = nil
+        let plain = try run.saved(into: tasks)
+        #expect(ContainerRun.taskList(plain).compactMap { $0["label"] as? String } == ["api: build", "api"])
+    }
+}
