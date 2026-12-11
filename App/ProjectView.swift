@@ -192,12 +192,13 @@ struct ProjectView: View {
                         // Git stands in the code's place, the branches in the side panel; again, back to the tab before.
                         if showsHistory, !mode.isResource { closeHistory() } else { showHistory() }
                     } else {
-                        // Leaving Git for a page goes to that page; picked again without Git, it goes back home.
+                        // Leaving Git for a page goes to that page. Tasks and Code are switched between, never
+                        // toggled: Code picked while shown stays Code. Databases or Kubernetes picked again goes back home.
                         if showsHistory {
                             closeHistory()
                             mode = page
                         } else {
-                            mode = mode == page && page != Self.home ? Self.home : page
+                            mode = mode == page && page.isResource ? Self.home : page
                         }
                     }
                 }
@@ -1907,8 +1908,8 @@ private struct EditorHome: View {
 /// The project's name and where it runs, as a coloured badge: this Mac, an SSH host or a sandbox.
 /// The project's pages as tabs in the title bar: each as wide as its name, the chosen one in a soft pill — not a
 /// segmented control, whose segments all take the widest name's width.
-/// The project's views as icons along its bottom, at the right, as an IDE's tool window buttons: the shown one lit, picked again
-/// back to the tasks.
+/// The project's views as icons along its bottom, at the right, as an IDE's tool window buttons: the shown one lit; Git,
+/// Databases or Kubernetes picked again goes back to the tasks.
 private struct ProjectDock: View {
     struct Item {
         let mode: ProjectView.Mode
