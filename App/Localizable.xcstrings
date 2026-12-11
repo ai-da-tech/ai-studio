@@ -42715,6 +42715,106 @@
           }
         }
       }
+    },
+    "Not set": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не задано"
+          }
+        }
+      }
+    },
+    "No branch or commit rules; agents name them themselves": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без правил для ветки и коммита: агенты называют их сами"
+          }
+        }
+      }
+    },
+    "Changed from “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменено по сравнению с «%@»"
+          }
+        }
+      }
+    },
+    "Update Template": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить шаблон"
+          }
+        }
+      }
+    },
+    "Writes these rules into the template, for the projects that take it next": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записывает эти правила в шаблон — для проектов, которые возьмут его потом"
+          }
+        }
+      }
+    },
+    "A template fills the rules below; change them after as this project needs. Your templates are Markdown files in ~/.ai-studio/rules — to share with the team or keep in a repository.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаблон заполняет правила ниже; потом меняйте их под проект. Ваши шаблоны — Markdown-файлы в ~/.ai-studio/rules: их можно передать команде или хранить в репозитории."
+          }
+        }
+      }
+    },
+    "Replace the project’s rules with “%@”?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить правила проекта на «%@»?"
+          }
+        }
+      }
+    },
+    "The branch, the commit message and the team’s rules written here give way to the template’s.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ветка, сообщение коммита и правила команды, написанные здесь, заменятся шаблонными."
+          }
+        }
+      }
+    },
+    "Open in Editor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в редакторе"
+          }
+        }
+      }
+    },
+    "Move to Trash": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переместить в Корзину"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

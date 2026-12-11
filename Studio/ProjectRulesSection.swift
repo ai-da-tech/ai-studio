@@ -15,19 +15,38 @@ struct ProjectRulesSection: View {
     @State private var naming = false
     @State private var templateName = ""
     @State private var problem: String?
+    /// The template the rules came from, to tell what changed since and to put it back.
+    @State private var base: Choice?
+    /// The template waiting for a yes before it replaces rules written by hand.
+    @State private var replacing: Choice?
+
+    /// A template as the list offers it: AI Studio's own or one of the files.
+    private struct Choice: Identifiable, Equatable {
+        let name: String
+        let rules: ProjectRules
+        let file: URL?
+        let isBuiltIn: Bool
+        var id: String { (file?.path(percentEncoded: false) ?? "built-in:") + name }
+    }
+
+    private var templates: [Choice] {
+        ProjectRulesTemplate.builtIn.map { Choice(name: String(localized: String.LocalizationValue($0.name)), rules: $0.rules, file: nil, isBuiltIn: true) }
+            + saved.map { Choice(name: $0.name, rules: $0.rules, file: $0.file, isBuiltIn: false) }
+    }
 
     var body: some View {
+        if !isCompact { templatesSection }
         Section {
-            templateMenu
+            if isCompact { templateMenu }
             LabeledContent("Branch") {
-                TextField("Branch", text: $draft.rules.branch, prompt: Text(verbatim: "{type}/{key}"))
+                TextField("Branch", text: $draft.rules.branch, prompt: Text("Not set"))
                     .labelsHidden()
                     .multilineTextAlignment(.trailing)
                     .font(.body.monospaced())
             }
             if !isCompact {
                 LabeledContent("Commit message") {
-                    TextField("Commit message", text: $draft.rules.commit, prompt: Text(verbatim: "{type}: {key} {summary}"))
+                    TextField("Commit message", text: $draft.rules.commit, prompt: Text("Not set"))
                         .labelsHidden()
                         .multilineTextAlignment(.trailing)
                         .font(.body.monospaced())
@@ -58,6 +77,137 @@ struct ProjectRulesSection: View {
             } footer: {
                 Text("Markdown, as written for people: commit types, reviews, tests, what never to do. Agents read it as it is.")
             }
+        }
+    }
+
+    // MARK: Templates, in full
+
+    /// Every template in sight: what each sets, the one the rules came from checked, and what changed since.
+    private var templatesSection: some View {
+        Section {
+            templateRow(Choice(name: String(localized: "None"), rules: ProjectRules(), file: nil, isBuiltIn: false),
+                        detail: String(localized: "No branch or commit rules; agents name them themselves"))
+            ForEach(templates) { template in templateRow(template, detail: Self.preview(template.rules)) }
+            if let base, base.rules != draft.rules {
+                HStack(spacing: 8) {
+                    Image(systemName: "pencil.circle").foregroundStyle(StudioColor.waiting)
+                    Text("Changed from “\(base.name)”").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Revert") { draft.rules = base.rules }
+                    if let file = base.file {
+                        Button("Update Template") { update(file, named: base.name) }
+                            .help("Writes these rules into the template, for the projects that take it next")
+                    }
+                }
+            }
+            HStack(spacing: 12) {
+                Button("Save as Template…", systemImage: "square.and.arrow.down") {
+                    templateName = draft.name
+                    naming = true
+                }
+                .disabled(draft.rules.isEmpty)
+                Button("Import from File…", systemImage: "doc.badge.plus") { importFile() }
+                Spacer()
+                Button("Show in Finder", systemImage: "folder") { showFolder() }
+            }
+            .buttonStyle(.borderless)
+        } header: {
+            Text("Template")
+        } footer: {
+            Text("A template fills the rules below; change them after as this project needs. Your templates are Markdown files in ~/.ai-studio/rules — to share with the team or keep in a repository.")
+        }
+        .alert("Save as Template", isPresented: $naming) {
+            TextField("Name", text: $templateName)
+            Button("Save") { saveTemplate() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It is kept as a Markdown file in ~/.ai-studio/rules, for new projects to take from the Template menu.")
+        }
+        .confirmationDialog(replacing.map { String(localized: "Replace the project’s rules with “\($0.name)”?") } ?? "",
+                            isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }), presenting: replacing) { template in
+            Button("Replace") { apply(template) }
+        } message: { _ in
+            Text("The branch, the commit message and the team’s rules written here give way to the template’s.")
+        }
+        .onAppear {
+            saved = ProjectRulesTemplate.saved()
+            if base == nil, let match = templates.first(where: { $0.rules == draft.rules && !draft.rules.isEmpty }) { base = match }
+        }
+    }
+
+    /// A template to pick: its name and what it sets, checked when the rules are it.
+    private func templateRow(_ template: Choice, detail: String) -> some View {
+        let current = template.rules == draft.rules
+        return HStack(spacing: 10) {
+            Image(systemName: current ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(current ? StudioColor.accent : .secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(verbatim: template.name)
+                    if template.isBuiltIn {
+                        Text("AI Studio").font(.caption2).foregroundStyle(.secondary)
+                            .padding(.horizontal, 5).background(Capsule().fill(Color.primary.opacity(0.08)))
+                    }
+                }
+                Text(verbatim: detail).font(template.rules.isEmpty ? .caption : .caption.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+            }
+            Spacer()
+            if let file = template.file {
+                Menu {
+                    Button("Open in Editor") { NSWorkspace.shared.open(file) }
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                    Divider()
+                    Button("Move to Trash", role: .destructive) { trash(file) }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if !current { pick(template) } }
+    }
+
+    /// What a template sets, on one line: the branch and the commit, else the start of its rules.
+    private static func preview(_ rules: ProjectRules) -> String {
+        let parts = [rules.branch, rules.commit].filter { !$0.isEmpty }
+        if !parts.isEmpty { return parts.joined(separator: " · ") }
+        return rules.notes.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+    }
+
+    /// Rules written by hand, which no template has, are replaced only after a yes.
+    private func pick(_ template: Choice) {
+        let ownWork = !draft.rules.isEmpty && !templates.contains { $0.rules == draft.rules }
+        if ownWork { replacing = template } else { apply(template) }
+    }
+
+    private func apply(_ template: Choice) {
+        withAnimation(.snappy) { draft.rules = template.rules }
+        base = template.rules.isEmpty ? nil : template
+        problem = nil
+    }
+
+    /// Writes the rules as they are now into the template's file.
+    private func update(_ file: URL, named name: String) {
+        do {
+            try draft.rules.markdown.write(to: file, atomically: true, encoding: .utf8)
+            saved = ProjectRulesTemplate.saved()
+            base = Choice(name: name, rules: draft.rules, file: file, isBuiltIn: false)
+            problem = nil
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    private func trash(_ file: URL) {
+        do {
+            try FileManager.default.trashItem(at: file, resultingItemURL: nil)
+            saved = ProjectRulesTemplate.saved()
+            if base?.file == file { base = nil }
+        } catch {
+            problem = error.localizedDescription
         }
     }
 
@@ -134,8 +284,9 @@ struct ProjectRulesSection: View {
         let name = templateName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
         do {
-            try ProjectRulesTemplate.save(draft.rules, named: name)
+            let file = try ProjectRulesTemplate.save(draft.rules, named: name)
             saved = ProjectRulesTemplate.saved()
+            base = Choice(name: file.deletingPathExtension().lastPathComponent, rules: draft.rules, file: file, isBuiltIn: false)
             problem = nil
         } catch {
             problem = error.localizedDescription
