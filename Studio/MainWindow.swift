@@ -389,6 +389,8 @@ private struct Sidebar: View {
     @State private var collapsed: Set<Project.ID> = []
     /// The tab each Setup row showed last, so coming back to the row opens it again.
     @State private var lastTab: [SetupGroup: SidebarItem] = [:]
+    /// The Setup list's height, as its rows lay out.
+    @State private var setupHeight: CGFloat = 220
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -398,19 +400,6 @@ private struct Sidebar: View {
                     row(.feed)
                     row(.chats)
                     if SidebarItem.showsCalls { row(.calls) }
-                }
-                // Setup above the projects: they grow with their tasks, and Setup stays where it is (docs/DESIGN.md).
-                Section {
-                    ForEach(SetupGroup.allCases, id: \.self) { group in
-                        Label(group.title, systemImage: group.symbol)
-                            .tag(SidebarSelection.section(group.items[0]))
-                    }
-                    row(.servers)
-                    row(.containers)
-                    row(.sandboxes)
-                    row(.models)
-                } header: {
-                    GroupLabel("Setup")
                 }
                 Section {
                     // Each project opens into its tasks, as worktrees do in Orca.
@@ -458,6 +447,34 @@ private struct Sidebar: View {
             .onChange(of: selection) { _, new in
                 if case .section(let item) = new, let group = item.setupGroup { lastTab[group] = item }
             }
+            // Setup under the projects, held at the bottom: they grow with their tasks and scroll, Setup stays where it
+            // is (docs/DESIGN.md; the user, 2026-12-11).
+            Divider().padding(.horizontal, 14)
+            List(selection: listSelection) {
+                Section {
+                    // The list above leaves room for its projects' disclosure; these line up with its rows.
+                    Group {
+                        ForEach(SetupGroup.allCases, id: \.self) { group in
+                            Label(group.title, systemImage: group.symbol)
+                                .tag(SidebarSelection.section(group.items[0]))
+                        }
+                        row(.servers)
+                        row(.containers)
+                        row(.sandboxes)
+                        row(.models)
+                    }
+                    .padding(.leading, 10)
+                } header: {
+                    GroupLabel("Setup")
+                }
+            }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .scrollDisabled(true)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
+                if height > 0 { setupHeight = height }
+            }
+            .frame(height: setupHeight)
             ActivityCard(projects: projects, workspaces: workspaces, openInbox: { selection = .section(.inbox) }, openTask: { project, task in selection = .task(project.id, task.id) })
                 .padding(10)
         }
