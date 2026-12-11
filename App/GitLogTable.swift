@@ -35,18 +35,25 @@ struct GitLogTable: NSViewRepresentable {
         table.usesAlternatingRowBackgroundColors = false
         table.allowsMultipleSelection = false
         table.allowsEmptySelection = true
-        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        // The widths are this table's own: AppKit's autoresizing fought the fitting below and gave all the room to
+        // the last column, the hash, leaving the author and date at their least.
+        table.columnAutoresizingStyle = .noColumnAutoresizing
+        table.allowsColumnReordering = false
         table.backgroundColor = .clear
-        for (id, title, width) in [("subject", String(localized: "Subject"), 520.0), ("author", String(localized: "Author"), 120),
-                                   ("date", String(localized: "Date"), 112), ("hash", String(localized: "Hash"), 66)] {
+        for (id, title, width, least, most) in [("subject", String(localized: "Subject"), 240.0, 140.0, 10_000.0),
+                                                ("author", String(localized: "Author"), 140, 60, 420),
+                                                ("date", String(localized: "Date"), 120, 70, 260),
+                                                ("hash", String(localized: "Hash"), 70, 50, 140)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
             column.title = title
-            column.width = id == "subject" ? 240 : width
-            column.minWidth = id == "subject" ? 140 : 50
-            column.resizingMask = id == "subject" ? [.autoresizingMask, .userResizingMask] : .userResizingMask
+            column.minWidth = least
+            column.maxWidth = most
+            column.width = width
+            column.resizingMask = .userResizingMask
             table.addTableColumn(column)
         }
-        table.autosaveName = "GitLogColumns"
+        // A new name: widths saved under the old one were the broken ones.
+        table.autosaveName = "GitLogColumnWidths"
         table.autosaveTableColumns = true
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
@@ -110,7 +117,11 @@ struct GitLogTable: NSViewRepresentable {
             if column === table.tableColumns.first, table.tableColumns.count > 1 {
                 let neighbour = table.tableColumns[1]
                 let wanted = neighbour.width - (column.width - old)
-                neighbour.width = max(wanted, neighbour.minWidth)
+                neighbour.width = min(max(wanted, neighbour.minWidth), neighbour.maxWidth)
+            } else if let subject = table.tableColumns.first {
+                // Another column grows into the subject, never past the subject's least width.
+                let room = subject.width - subject.minWidth
+                if column.width - old > room { column.width = old + max(room, 0) }
             }
             scroll.fit()
         }
