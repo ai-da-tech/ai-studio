@@ -18,10 +18,6 @@ struct MCPCatalogSheet: View {
     @State private var chosen = MCPCatalog.presets[0]
     @State private var values: [String: String] = [:]
     @State private var name = ""
-    @State private var importing = false
-    @State private var imported: String?
-    @State private var importProblem: String?
-    @State private var makingCluster: KubeClusterMaking?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -71,30 +67,7 @@ struct MCPCatalogSheet: View {
                         }
                     }
                     if chosen.id == "kubernetes" {
-                        Section {
-                            HStack {
-                                Button("From a File…") { importKubeconfig(fromFile: true) }
-                                Button("From the Clipboard") { importKubeconfig(fromFile: false) }
-                                Spacer()
-                                Menu("New Cluster") {
-                                    Button("Create a Local Cluster…") { makingCluster = .local }
-                                    Button("Connect a Managed Cluster…") { makingCluster = .cloud }
-                                    Button("Install k3s on Your Servers…") { makingCluster = .k3s }
-                                }
-                                .fixedSize()
-                                if importing { ProgressView().controlSize(.small) }
-                            }
-                            if let imported {
-                                Text(verbatim: imported).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-                            }
-                            if let importProblem {
-                                Text(verbatim: importProblem).font(.callout).foregroundStyle(StudioColor.failure).textSelection(.enabled)
-                            }
-                        } header: {
-                            Text("Add Clusters to the Kubeconfig")
-                        } footer: {
-                            Text("Another kubeconfig’s clusters join \(kubeconfigTarget.path(percentEncoded: false)); a copy of it is kept first, and names it has already get a number.")
-                        }
+                        KubeClustersSection(kubeconfig: kubeconfigTarget, added: allow)
                     }
                     // Products of one server, such as Jira and Confluence, each in a section of its own that can
                     // be turned on alone.
@@ -130,9 +103,6 @@ struct MCPCatalogSheet: View {
             .padding(16)
         }
         .frame(width: 720, height: 560)
-        .sheet(item: $makingCluster) { making in
-            KubeClusterMakingSheet(making: making, kubeconfig: kubeconfigTarget, added: { report($0) }, deleted: { _ in }) { makingCluster = nil }
-        }
         .onAppear {
             #if DEBUG
             // `-StudioMCPPreset atlassian` opens on that preset, for screenshots.
@@ -200,58 +170,18 @@ struct MCPCatalogSheet: View {
         return typed.isEmpty ? KubeConfigImport.defaultTarget : URL(filePath: (typed as NSString).expandingTildeInPath)
     }
 
-    /// Another kubeconfig, from a file or the clipboard, merged into the server's; the contexts it adds join the
-    /// allowed ones when the field lists some.
-    private func importKubeconfig(fromFile: Bool) {
-        imported = nil
-        importProblem = nil
-        let text: String
-        if fromFile {
-            let panel = NSOpenPanel()
-            panel.title = String(localized: "Add Clusters from a Kubeconfig")
-            panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Downloads")
-            panel.showsHiddenFiles = true
-            guard panel.runModal() == .OK, let url = panel.url else { return }
-            guard let read = try? String(contentsOf: url, encoding: .utf8) else {
-                importProblem = String(localized: "The file couldn’t be read as text.")
-                return
-            }
-            text = read
-        } else {
-            guard let copied = NSPasteboard.general.string(forType: .string), !copied.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                importProblem = String(localized: "The clipboard holds no text.")
-                return
-            }
-            text = copied
-        }
-        importing = true
-        let target = kubeconfigTarget
-        Task {
-            defer { importing = false }
-            do {
-                report(try await KubeConfigImport.merge(text, into: target))
-            } catch {
-                importProblem = error.localizedDescription
-            }
-        }
-    }
-
-    /// Says what joined the kubeconfig; the contexts join the allowed ones when the field lists some.
-    private func report(_ outcome: KubeConfigImport.Outcome) {
-        importProblem = nil
+    /// Contexts added to the kubeconfig join the allowed ones when the field lists some.
+    private func allow(_ outcome: KubeConfigImport.Outcome) {
         let allowed = (values["KUBE_CONTEXTS_ALLOWED"] ?? "").split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
         if !allowed.isEmpty {
             values["KUBE_CONTEXTS_ALLOWED"] = (allowed + outcome.added.filter { !allowed.contains($0) }).joined(separator: ", ")
         }
-        imported = outcome.summary
     }
 
     private func choose(_ preset: MCPPreset) {
         chosen = preset
         values = prefill[preset.id] ?? [:]
         name = ""
-        imported = nil
-        importProblem = nil
     }
 }
 

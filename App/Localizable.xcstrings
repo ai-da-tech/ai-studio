@@ -42615,6 +42615,36 @@
           }
         }
       }
+    },
+    "Add Clusters": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить кластеры"
+          }
+        }
+      }
+    },
+    "They join the project’s Kubernetes server and its kubeconfig": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Они добавляются к серверу Kubernetes проекта и его kubeconfig"
+          }
+        }
+      }
+    },
+    "Add clusters from a kubeconfig file or the clipboard, create a local one, connect a managed one or install k3s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить кластеры из файла kubeconfig или из буфера, создать локальный, подключить управляемый или установить k3s"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
