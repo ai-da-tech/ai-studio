@@ -27,7 +27,7 @@ extension TaskWorkspace {
     var agents: [AgentProfile] {
         if !project.team.isEmpty { return ProjectTeam.profiles(project.team) }
         let ids = Set(project.agentIDs.map(ExternalAgents.current))
-        let chosen = (AgentProfile.builtIn + ExternalAgents.shared.profiles).filter { ids.contains($0.id) }
+        let chosen = (StudioAgents.own + ExternalAgents.shared.profiles).filter { ids.contains($0.id) }
         return chosen.isEmpty ? [.general] : chosen
     }
 

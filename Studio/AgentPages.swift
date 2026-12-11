@@ -129,6 +129,8 @@ struct AgentsPage: View {
     @State private var search = ""
     /// The agent whose settings the panel on the right shows; the first built-in one until another is picked.
     @State private var picked: AgentPick?
+    /// The agent being made (a blank one) or changed, in its sheet.
+    @State private var making: CustomAgentDraft?
 
     /// A built-in agent by its handle, or a member of a project's team.
     enum AgentPick: Hashable {
@@ -139,7 +141,7 @@ struct AgentsPage: View {
     private var shownPick: AgentPick? {
         if let picked {
             switch picked {
-            case .builtIn(let id) where AgentProfile.builtIn.contains(where: { $0.id == id }): return picked
+            case .builtIn(let id) where StudioAgents.own.contains(where: { $0.id == id }): return picked
             case .member(let project, let member) where projects.project(project)?.team.contains(where: { $0.id == member }) == true: return picked
             default: break
             }
@@ -156,7 +158,7 @@ struct AgentsPage: View {
     }
 
     private var builtIn: [AgentProfile] {
-        AgentProfile.builtIn.filter { matches($0.id, AgentsSection.modelSummary($0.id)) }
+        StudioAgents.own.filter { matches($0.id, AgentsSection.modelSummary($0.id)) }
     }
 
     private var teams: [(project: Project, members: [ProjectAgent])] {
@@ -174,7 +176,7 @@ struct AgentsPage: View {
     private func count(_ kind: Shown) -> Int {
         switch kind {
         case .all: count(.builtIn) + count(.teams) + count(.external)
-        case .builtIn: AgentProfile.builtIn.count
+        case .builtIn: StudioAgents.own.count
         case .teams: projects.projects.reduce(0) { $0 + $1.team.count }
         case .external: CLIAgent.allCases.count + ExternalAgents.shared.added.count
         }
@@ -192,7 +194,8 @@ struct AgentsPage: View {
     private func shows(_ kind: Shown) -> Bool { shown == .all || shown == kind }
 
     var body: some View {
-        SectionPage(title: "Agents", subtitle: "Who works on tasks: their models, modes, tools and limits") {
+        let _ = CustomAgents.shared.agents
+        return SectionPage(title: "Agents", subtitle: "Who works on tasks: their models, modes, tools and limits") {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
                     Picker("Show", selection: $shown) {
@@ -228,13 +231,30 @@ struct AgentsPage: View {
                 }
             }
         }
+        #if DEBUG
+        // `-StudioNewAgent YES` opens the New Agent sheet, for screenshots.
+        .onAppear { if UserDefaults.standard.bool(forKey: "StudioNewAgent") { making = CustomAgentDraft(agent: CustomAgent(id: "writer", summary: "Writes the release notes", instructions: "Write the release notes for the changes merged since the last tag, grouped by what users notice."), original: nil) } }
+        #endif
+        .sheet(item: $making) { draft in
+            CustomAgentSheet(draft: draft) { agent in
+                CustomAgents.shared.save(agent, replacing: draft.original)
+                picked = .builtIn(agent.id)
+                if shown != .all { shown = .builtIn }
+            }
+        }
     }
 
     @ViewBuilder private func inspector(_ pick: AgentPick) -> some View {
         switch pick {
         case .builtIn(let id):
-            if let agent = AgentProfile.builtIn.first(where: { $0.id == id }) {
-                BuiltInAgentInspector(agent: agent, projects: projects, workspaces: workspaces).id(id)
+            if let agent = StudioAgents.own.first(where: { $0.id == id }) {
+                BuiltInAgentInspector(agent: agent, projects: projects, workspaces: workspaces,
+                                      edit: CustomAgents.shared.agent(id).map { made in { making = CustomAgentDraft(agent: made, original: made.id) } },
+                                      delete: CustomAgents.shared.agent(id) == nil ? nil : {
+                                          CustomAgents.shared.remove(id)
+                                          picked = nil
+                                      })
+                .id(id)
             }
         case .member(let projectID, let memberID):
             if let project = projects.project(projectID), let member = project.team.first(where: { $0.id == memberID }) {
@@ -247,8 +267,14 @@ struct AgentsPage: View {
     @ViewBuilder private var builtInSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
-                AgentsHeading(title: "Built-in", detail: "AI Studio’s own agents, in every project and chat. One without a model of its own uses the one chosen in Settings → Providers; a cheap model is enough for @review.")
+                AgentsHeading(title: "Built-in", detail: "AI Studio’s own agents and yours, in every chat and in the projects that pick them. One without a model of its own uses the one chosen in Settings → Providers; a cheap model is enough for @review.")
                 Spacer(minLength: 16)
+                Button {
+                    making = CustomAgentDraft(agent: CustomAgent(), original: nil)
+                } label: {
+                    Label("New Agent…", systemImage: "plus")
+                }
+                .help("Make an agent of your own: its handle, what it does, its instructions and tools")
                 PresetMenu(projects: projects, workspaces: workspaces)
             }
             if builtIn.isEmpty {
@@ -257,7 +283,7 @@ struct AgentsPage: View {
             if !builtIn.isEmpty {
                 AgentList {
                     ForEach(builtIn) { agent in
-                        BuiltInAgentRow(agent: agent, isPicked: shownPick == .builtIn(agent.id)) { picked = .builtIn(agent.id) }
+                        BuiltInAgentRow(agent: agent, isPicked: shownPick == .builtIn(agent.id), isMade: CustomAgents.shared.agent(agent.id) != nil) { picked = .builtIn(agent.id) }
                     }
                 }
             }
@@ -485,9 +511,12 @@ private struct BuiltInAgentRow: View {
     @AppStorage private var effort: String
     @AppStorage(ProviderSettings.providerKey) private var commonProviderID = ProviderKind.openAI.rawValue
 
-    init(agent: AgentProfile, isPicked: Bool, pick: @escaping () -> Void) {
+    var isMade = false
+
+    init(agent: AgentProfile, isPicked: Bool, isMade: Bool = false, pick: @escaping () -> Void) {
         self.agent = agent
         self.isPicked = isPicked
+        self.isMade = isMade
         self.pick = pick
         _providerID = AppStorage(wrappedValue: "", ProviderSettings.agentProviderKey(agent.id))
         _model = AppStorage(wrappedValue: "", ProviderSettings.agentModelKey(agent.id))
@@ -497,7 +526,12 @@ private struct BuiltInAgentRow: View {
     var body: some View {
         AgentRow(handle: agent.id, summary: Text(AgentsSection.summary(agent.id)),
                  engine: AgentEngineText.summary(provider: providerID, model: model, effort: effort),
-                 mode: AgentModes.shared.mode(for: agent.id), isPicked: isPicked, pick: pick) { EmptyView() }
+                 mode: AgentModes.shared.mode(for: agent.id), isPicked: isPicked, pick: pick) {
+            if isMade {
+                Text("Yours").font(.caption2).foregroundStyle(.secondary)
+                    .padding(.horizontal, 5).background(Capsule().fill(Color.primary.opacity(0.08)))
+            }
+        }
             .id(commonProviderID)
     }
 }
@@ -546,15 +580,21 @@ private struct BuiltInAgentInspector: View {
     let agent: AgentProfile
     let projects: ProjectList
     let workspaces: TaskWorkspaces
+    /// For an agent the user made: change it, or delete it.
+    var edit: (() -> Void)?
+    var delete: (() -> Void)?
+    @State private var deleting = false
     @AppStorage private var providerID: String
     @AppStorage private var model: String
     @AppStorage private var effort: String
     @AppStorage(ProviderSettings.providerKey) private var commonProviderID = ProviderKind.openAI.rawValue
 
-    init(agent: AgentProfile, projects: ProjectList, workspaces: TaskWorkspaces) {
+    init(agent: AgentProfile, projects: ProjectList, workspaces: TaskWorkspaces, edit: (() -> Void)? = nil, delete: (() -> Void)? = nil) {
         self.agent = agent
         self.projects = projects
         self.workspaces = workspaces
+        self.edit = edit
+        self.delete = delete
         _providerID = AppStorage(wrappedValue: "", ProviderSettings.agentProviderKey(agent.id))
         _model = AppStorage(wrappedValue: "", ProviderSettings.agentModelKey(agent.id))
         _effort = AppStorage(wrappedValue: "", ProviderSettings.agentEffortKey(agent.id))
@@ -567,6 +607,7 @@ private struct BuiltInAgentInspector: View {
 
     private var tools: Text {
         if let names = agent.toolNames { return Text(verbatim: names.isEmpty ? "—" : names.joined(separator: ", ")) }
+        if CustomAgents.readsOnly(agent.id) { return Text("Every reading tool, MCP servers’ included; nothing that changes") }
         switch agent.id {
         case "architect": return Text("Every reading tool, MCP servers’ included; nothing that changes")
         case "devops": return Text("All tools, the project’s MCP servers (such as Kubernetes) included")
@@ -600,6 +641,22 @@ private struct BuiltInAgentInspector: View {
                     LabeledContent("Tools") { tools.foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
                     LabeledContent("Steps") { Text(verbatim: "\(agent.maxSteps)").monospacedDigit().foregroundStyle(.secondary) }
                     LabeledContent("Tokens per answer") { Text(verbatim: agent.maxTokens.formatted()).monospacedDigit().foregroundStyle(.secondary) }
+                }
+                if let edit, let delete {
+                    Section {
+                        HStack {
+                            Button("Edit…", action: edit)
+                            Spacer()
+                            Button("Delete…", role: .destructive) { deleting = true }
+                        }
+                    } footer: {
+                        Text("Its handle, what it does, its instructions, tools and steps.")
+                    }
+                    .confirmationDialog("Delete @\(agent.id)?", isPresented: $deleting) {
+                        Button("Delete", role: .destructive, action: delete)
+                    } message: {
+                        Text("Chats and projects stop offering it; what it did stays in their history.")
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -864,5 +921,90 @@ struct EffortPicker: View {
 private extension View {
     @ViewBuilder func labelsHidden(_ hidden: Bool) -> some View {
         if hidden { labelsHidden() } else { self }
+    }
+}
+
+/// An agent in its sheet: the one being changed, or a blank one being made.
+struct CustomAgentDraft: Identifiable {
+    var agent: CustomAgent
+    /// The handle it had, when it is changed.
+    let original: String?
+    var id: String { original ?? "new" }
+}
+
+/// Makes an agent of the user's own, or changes one: its handle, what it does, its instructions, tools and steps.
+private struct CustomAgentSheet: View {
+    let draft: CustomAgentDraft
+    let save: (CustomAgent) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var agent: CustomAgent
+
+    init(draft: CustomAgentDraft, save: @escaping (CustomAgent) -> Void) {
+        self.draft = draft
+        self.save = save
+        _agent = State(initialValue: draft.agent)
+    }
+
+    private var handle: String {
+        agent.id.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "@", with: "").lowercased()
+    }
+
+    private var problem: String? {
+        if let problem = CustomAgents.shared.problem(with: handle, original: draft.original) { return problem }
+        if agent.instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return String(localized: "Say what it does and how.") }
+        return nil
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(draft.original == nil ? "New Agent" : "Edit @\(draft.original ?? "")")
+                .font(.headline)
+                .padding([.horizontal, .top], 20)
+            Form {
+                Section {
+                    TextField("Handle", text: $agent.id, prompt: Text(verbatim: "designer"))
+                    TextField("What it does", text: $agent.summary, prompt: Text("Writes the release notes"))
+                } footer: {
+                    Text("Called as @\(handle.isEmpty ? "handle" : handle) in chats and tasks; what it does is shown on its row and told to the other agents.")
+                }
+                Section("Instructions") {
+                    TextEditor(text: $agent.instructions)
+                        .font(.body)
+                        .frame(minHeight: 140)
+                        .scrollContentBackground(.hidden)
+                }
+                Section {
+                    Picker("Tools", selection: $agent.readOnly) {
+                        Text("All tools").tag(false)
+                        Text("Only reading").tag(true)
+                    }
+                    Stepper(value: $agent.maxSteps, in: 5...100, step: 5) {
+                        LabeledContent("Steps") { Text(verbatim: "\(agent.maxSteps)").monospacedDigit() }
+                    }
+                } footer: {
+                    Text("Its model, effort and mode are set on its row, as the built-in agents’ are.")
+                }
+            }
+            .formStyle(.grouped)
+            if let problem, !agent.id.isEmpty {
+                Text(verbatim: problem).font(.callout).foregroundStyle(StudioColor.failure).padding(.horizontal, 20)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(draft.original == nil ? "Create" : "Save") {
+                    var made = agent
+                    made.id = handle
+                    made.summary = made.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+                    save(made)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(problem != nil)
+            }
+            .padding(20)
+        }
+        .frame(width: 520)
     }
 }

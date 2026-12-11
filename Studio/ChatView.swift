@@ -1090,7 +1090,7 @@ private struct AgentAndModelMenu: View {
     }
 
     /// Built-in agents and a team's take a model from here; an external agent offers its own.
-    private var choosesModel: Bool { AgentProfile.builtIn.contains { $0.id == session.agent.id } || member != nil }
+    private var choosesModel: Bool { StudioAgents.own.contains { $0.id == session.agent.id } || member != nil }
 
     /// An agent of its own — Claude Code, Codex, an ACP agent — whose model and effort it offers itself.
     private var isExternal: Bool {

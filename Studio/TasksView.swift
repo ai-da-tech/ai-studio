@@ -298,6 +298,7 @@ enum AgentLook {
         case "review": Color(red: 0.81, green: 0.56, blue: 0.43)
         case "architect": Color(red: 0.61, green: 0.45, blue: 0.86)
         case "devops": Color(red: 0.36, green: 0.66, blue: 0.40)
+        case "designer": Color(red: 0.86, green: 0.42, blue: 0.62)
         default: Color(red: 0.55, green: 0.57, blue: 0.62)
         }
     }
@@ -309,6 +310,7 @@ enum AgentLook {
         case "review": "checkmark.seal"
         case "architect": "building.columns"
         case "devops": "server.rack"
+        case "designer": "paintpalette"
         default: "sparkle"
         }
     }

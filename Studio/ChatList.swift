@@ -112,7 +112,7 @@ final class ChatList {
         if let session = sessions[chat.id] { return session }
         let agent = Self.agents.first { $0.id == chat.agentID } ?? .general
         let session = AgentSession(agent: agent)
-        session.consultants = { AgentProfile.builtIn }
+        session.consultants = { StudioAgents.own }
         // @claude, @codex and the agents added on the Agents page work on this Mac, in a folder of the chat's own:
         // they read and write there and ask before anything else.
         let folder = Self.folder(of: chat.id)
@@ -140,7 +140,7 @@ final class ChatList {
     }
 
     /// Who may answer in a chat: the built-in agents, then Claude Code, Codex and the agents added on the Agents page.
-    static var agents: [AgentProfile] { AgentProfile.builtIn + ExternalAgents.shared.profiles }
+    static var agents: [AgentProfile] { StudioAgents.own + ExternalAgents.shared.profiles }
 
     /// Where an external agent works for a chat.
     static func folder(of chat: Chat.ID) -> URL {

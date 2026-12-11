@@ -14,7 +14,7 @@ struct AgentsSection: View {
 
     var body: some View {
         Section("Agents") {
-            ForEach(AgentProfile.builtIn + ExternalAgents.shared.profiles) { agent in
+            ForEach(StudioAgents.own + ExternalAgents.shared.profiles) { agent in
                 Toggle(isOn: Binding(
                     get: { draft.agentIDs.contains(agent.id) },
                     set: { isOn in if isOn { draft.agentIDs.insert(agent.id) } else { draft.agentIDs.remove(agent.id) } }
@@ -44,7 +44,8 @@ struct AgentsSection: View {
         case "review": "checks a change — its diff, the code and the design; only reads"
         case "architect": "works out designs and tangled bugs; only reads"
         case "devops": "CI, containers and Kubernetes clusters"
-        default: ""
+        case "designer": "builds screens to match the design and checks them against it"
+        default: CustomAgents.summary(id)
         }
     }
 
@@ -56,7 +57,8 @@ struct AgentsSection: View {
         case "review": "Checks the change and the design; reads only"
         case "architect": "Works out designs and tangled bugs; only reads"
         case "devops": "CI, containers and Kubernetes clusters"
-        default: ""
+        case "designer": "Builds screens to match the design (Figma) and checks them against it"
+        default: LocalizedStringKey(CustomAgents.summary(id))
         }
     }
 }

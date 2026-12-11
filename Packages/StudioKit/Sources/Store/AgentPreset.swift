@@ -25,10 +25,10 @@ public enum AgentPreset: String, CaseIterable, Sendable, Identifiable {
         case (.quality, _): (.strong, "high")
         case (.balanced, "lead"), (.balanced, "architect"): (.strong, "high")
         case (.balanced, "dev"): (.strong, "medium")
-        case (.balanced, "devops"): (.medium, "medium")
+        case (.balanced, "devops"), (.balanced, "designer"): (.medium, "medium")
         case (.balanced, _): (.cheap, "low")
         case (.economy, "architect"): (.strong, "medium")
-        case (.economy, "dev"): (.medium, "medium")
+        case (.economy, "dev"), (.economy, "designer"): (.medium, "medium")
         case (.economy, "lead"): (.medium, "low")
         case (.economy, _): (.cheap, "low")
         }

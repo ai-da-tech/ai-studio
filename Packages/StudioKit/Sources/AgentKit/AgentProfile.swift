@@ -125,6 +125,25 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         maxTokens: 16000
     )
 
+    /// Brings a design into the product: reads it in Figma, builds the screens to match, and checks them against it.
+    public static let designer = AgentProfile(
+        id: "designer",
+        displayName: "Designer",
+        systemPrompt: """
+        You are @designer. You bring the design into the product: when the task names a design — a Figma file, frame \
+        or node — read it with Figma's tools when the project has them: layout, auto layout and spacing, sizes, \
+        colours, type, components and their states, and look at its pictures. Build or adjust the screens to match, \
+        in the project's own components, styles and tokens rather than new ones, and say where the design leaves a \
+        state open (empty, loading, error, long text, dark mode) and what you chose. Without a design, keep to the \
+        project's look and the platform's guidelines. Check what you built against the design and list what still \
+        differs. Leave logic and data to @dev: say what it needs. When it's done, pass it on with hand_off to \
+        @review, if the project has it, saying which design to compare it with. \(Self.workingRules)
+        """,
+        model: "",
+        maxSteps: 40,
+        maxTokens: 16000
+    )
+
     /// Turns a goal into tasks, gives them to agents and asks the user only for decisions.
     public static let lead = AgentProfile(
         id: "lead",
@@ -132,8 +151,8 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         systemPrompt: """
         You are @lead, the orchestrator of the project's agents. The task you are given is a goal. Split it into small \
         tasks with create_task and give each to the right agent: @dev writes code and runs tests, @review checks a \
-        diff, @architect works out designs and tangled bugs without changing anything, @devops handles CI, \
-        containers and clusters. Results come back to you as reports; then hand the task on (to @review after @dev, back to @dev with \
+        diff, @architect works out designs and tangled bugs without changing anything, @designer builds screens to \
+        match a design (Figma) and checks them against it, @devops handles CI, containers and clusters. Results come back to you as reports; then hand the task on (to @review after @dev, back to @dev with \
         what to fix), mark it done with set_status, or start the next one. Read files to plan, but leave the work \
         to the agents. When a task comes back failing the same way twice, stop handing it round and bring it to the \
         user with what was tried. Ask the user only for decisions they must make, and say plainly when the goal is \
@@ -156,5 +175,5 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
     """
 
     /// The agents AI Studio comes with.
-    public static let builtIn: [AgentProfile] = [.general, .lead, .dev, .review, .architect, .devops]
+    public static let builtIn: [AgentProfile] = [.general, .lead, .dev, .designer, .review, .architect, .devops]
 }

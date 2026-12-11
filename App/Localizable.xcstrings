@@ -42985,6 +42985,186 @@
           }
         }
       }
+    },
+    "Builds screens to match the design (Figma) and checks them against it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Делает экраны по макету (Figma) и сверяет их с ним"
+          }
+        }
+      }
+    },
+    "New Agent…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый агент…"
+          }
+        }
+      }
+    },
+    "New Agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый агент"
+          }
+        }
+      }
+    },
+    "Make an agent of your own: its handle, what it does, its instructions and tools": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать своего агента: имя, что он делает, инструкции и инструменты"
+          }
+        }
+      }
+    },
+    "AI Studio’s own agents and yours, in every chat and in the projects that pick them. One without a model of its own uses the one chosen in Settings → Providers; a cheap model is enough for @review.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты AI Studio и ваши — в каждом чате и в проектах, которые их выбрали. Агент без своей модели работает на выбранной в Settings → Providers; для @review хватит дешёвой."
+          }
+        }
+      }
+    },
+    "Delete @%@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить @%@?"
+          }
+        }
+      }
+    },
+    "Its handle, what it does, its instructions, tools and steps.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя, что делает, инструкции, инструменты и шаги."
+          }
+        }
+      }
+    },
+    "Chats and projects stop offering it; what it did stays in their history.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чаты и проекты перестанут его предлагать; сделанное им останется в истории."
+          }
+        }
+      }
+    },
+    "Edit @%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить @%@"
+          }
+        }
+      }
+    },
+    "What it does": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что делает"
+          }
+        }
+      }
+    },
+    "Writes the release notes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пишет заметки к выпуску"
+          }
+        }
+      }
+    },
+    "Called as @%@ in chats and tasks; what it does is shown on its row and told to the other agents.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зовётся @%@ в чатах и задачах; что он делает, видно в его строке и сообщается другим агентам."
+          }
+        }
+      }
+    },
+    "Only reading": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только чтение"
+          }
+        }
+      }
+    },
+    "Its model, effort and mode are set on its row, as the built-in agents’ are.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель, effort и режим задаются в его строке, как у встроенных агентов."
+          }
+        }
+      }
+    },
+    "Name the agent.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назовите агента."
+          }
+        }
+      }
+    },
+    "A handle is small letters, digits and dashes, starting with a letter.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя — строчные буквы, цифры и дефисы, начиная с буквы."
+          }
+        }
+      }
+    },
+    "@%@ is taken.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@%@ уже занято."
+          }
+        }
+      }
+    },
+    "Say what it does and how.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напишите, что он делает и как."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
