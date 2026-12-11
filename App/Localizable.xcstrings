@@ -43335,6 +43335,116 @@
           }
         }
       }
+    },
+    "Agent Map": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Карта агентов"
+          }
+        }
+      }
+    },
+    "No subagents or colleagues yet in this conversation.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этом разговоре ещё нет субагентов и коллег."
+          }
+        }
+      }
+    },
+    "%lld helpers · click one for what it did": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Помощников: %lld · щёлкните, чтобы увидеть, что он сделал"
+          }
+        }
+      }
+    },
+    "Working": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает"
+          }
+        }
+      }
+    },
+    "All Agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все агенты"
+          }
+        }
+      }
+    },
+    "Changes files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Меняет файлы"
+          }
+        }
+      }
+    },
+    "Asked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задание"
+          }
+        }
+      }
+    },
+    "Steps (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаги (%lld)"
+          }
+        }
+      }
+    },
+    "Answer — still working": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответ — ещё работает"
+          }
+        }
+      }
+    },
+    "Answer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответ"
+          }
+        }
+      }
+    },
+    "Agent Map: the subagents and colleagues at work on the task, and its subtasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Карта агентов: субагенты и коллеги, работающие над задачей, и её подзадачи"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

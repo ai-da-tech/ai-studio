@@ -8,6 +8,14 @@ import Foundation
 /// cheaper model set for subagents, when there is one; a writing job on the agent's own. The agent may choose
 /// otherwise for a job.
 public struct SubagentTool: Tool {
+    /// What a subagent is doing, for a map of the agents at work: it started, took a step, spent tokens, ended.
+    public enum Progress: Sendable, Equatable {
+        case started(id: UUID, title: String, prompt: String, model: String, writes: Bool)
+        case step(id: UUID, String)
+        case spent(id: UUID, TokenUsage)
+        case ended(id: UUID, failed: Bool, report: String)
+    }
+
     public struct Job: Sendable, Equatable {
         public let title: String
         public let prompt: String
@@ -47,11 +55,15 @@ public struct SubagentTool: Tool {
     let report: @Sendable (AgentEvent) -> Void
     /// Tokens spent, with the model that spent them.
     let onUsage: @Sendable (TokenUsage, _ model: String) -> Void
+    let progress: @Sendable (Progress) -> Void
 
-    public init(_ setup: Setup, report: @escaping @Sendable (AgentEvent) -> Void = { _ in }, onUsage: @escaping @Sendable (TokenUsage, _ model: String) -> Void = { _, _ in }) {
+    public init(_ setup: Setup, report: @escaping @Sendable (AgentEvent) -> Void = { _ in },
+                onUsage: @escaping @Sendable (TokenUsage, _ model: String) -> Void = { _, _ in },
+                progress: @escaping @Sendable (Progress) -> Void = { _ in }) {
         self.setup = setup
         self.report = report
         self.onUsage = onUsage
+        self.progress = progress
     }
 
     public var spec: ToolSpec {
@@ -114,6 +126,15 @@ public struct SubagentTool: Tool {
 
     /// One subagent to the end: its final words, or why it stopped.
     private func run(_ job: Job, number: Int) async -> (Int, String, Bool) {
+        let id = UUID()
+        let model = (job.runsFast ? setup.fast ?? setup.profile : setup.profile).model
+        progress(.started(id: id, title: job.title, prompt: job.prompt, model: model, writes: job.writes))
+        let (number, report, failed) = await work(job, number: number, id: id)
+        progress(.ended(id: id, failed: failed, report: report))
+        return (number, report, failed)
+    }
+
+    private func work(_ job: Job, number: Int, id: UUID) async -> (Int, String, Bool) {
         let tools = setup.tools.filter { !Self.held.contains($0.spec.name) && (job.writes || $0.spec.risk == .read) }
         var profile = job.runsFast ? setup.fast ?? setup.profile : setup.profile
         profile.systemPrompt += """
@@ -129,11 +150,15 @@ public struct SubagentTool: Tool {
         do {
             for try await event in runtime.run(profile, messages: [.user(job.prompt)]) {
                 switch event {
-                case .toolStarted(let call): report(.toolStarted(Self.named(call, job, number)))
+                case .toolStarted(let call):
+                    report(.toolStarted(Self.named(call, job, number)))
+                    progress(.step(id: id, Self.step(call)))
                 case .toolFinished(let call, let result): report(.toolFinished(Self.named(call, job, number), result))
                 case .toolDenied(let call): report(.toolDenied(Self.named(call, job, number)))
                 case .toolOutput(let id, let text): report(.toolOutput(id: "sub\(number)-\(id)", text: text))
-                case .usage(let usage): onUsage(usage, profile.model)
+                case .usage(let usage):
+                    onUsage(usage, profile.model)
+                    progress(.spent(id: id, usage))
                 case .finished(let all):
                     // Paused at its step limit, the last message is AI Studio's note: the report is what came before.
                     let own = paused == nil ? all : Array(all.dropLast())
@@ -150,6 +175,14 @@ public struct SubagentTool: Tool {
         }
         let trimmed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         return (number, trimmed.isEmpty ? "No report." : trimmed, false)
+    }
+
+    /// A step as the map lists it: the tool and what it was given in short — a path, a pattern, a command.
+    public static func step(_ call: ToolCall) -> String {
+        let keys = ["path", "pattern", "command", "query", "url", "name", "file"]
+        let detail = keys.lazy.compactMap { call.arguments[$0]?.stringValue }.first
+        guard let detail, !detail.isEmpty else { return call.name }
+        return call.name + " " + String(detail.prefix(80))
     }
 
     /// A subagent's call as the parent's transcript shows it: under its job, with an id of its own.

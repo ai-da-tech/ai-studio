@@ -85,6 +85,7 @@ struct TaskDetail: View {
     @State private var trackerError: String?
     @State private var handingOffTo: AgentProfile?
     @State private var editing = false
+    @State private var showsMap = false
     /// The Commit & Pull Request window, and whether "Done" opened it.
     @State private var publishing: Bool?
     /// The Report to the Tracker window, and whether "Done" opened it.
@@ -127,6 +128,8 @@ struct TaskDetail: View {
             if UserDefaults.standard.bool(forKey: "StudioPublish") { publishing = false }
             // `-StudioReport YES` opens the Report to the Tracker window.
             if UserDefaults.standard.bool(forKey: "StudioReport") { reporting = .asked }
+            // `-StudioAgentMap YES` opens the agent map with made-up helpers.
+            if UserDefaults.standard.bool(forKey: "StudioAgentMap") { session.showDemoHelpers(); showsMap = true }
             #endif
         }
         .sheet(item: $handingOffTo) { agent in
@@ -159,6 +162,12 @@ struct TaskDetail: View {
                     open(subtask.id)
                 }
             }
+        }
+        .sheet(isPresented: $showsMap) {
+            AgentMapView(session: session, subtasks: workspace.subtasks(of: task.id).map { subtask in
+                AgentMapTask(id: subtask.id, title: subtask.title, agent: subtask.assignee, status: subtask.status.title,
+                             color: subtask.status == .done ? StudioColor.success : subtask.status.color)
+            }, open: { id in showsMap = false; open(id) }) { showsMap = false }
         }
         .sheet(isPresented: $editing) {
             NewTaskSheet(title: task.title, details: task.details, attachments: TaskAttachments.files(of: task.id), isEditing: true) { title, details, files in
@@ -227,6 +236,16 @@ struct TaskDetail: View {
             Spacer()
             TaskSpendChip(workspace: workspace, task: task)
             ControlGroupBox {
+                Button { showsMap = true } label: {
+                    Image(systemName: "point.3.filled.connected.trianglepath.dotted")
+                        .overlay(alignment: .topTrailing) {
+                            if session.helpers.contains(where: \.isRunning) {
+                                Circle().fill(StudioColor.success).frame(width: 5, height: 5).offset(x: 3, y: -2)
+                            }
+                        }
+                }
+                .help("Agent Map: the subagents and colleagues at work on the task, and its subtasks")
+                .accessibilityLabel("Agent Map")
                 if session.canCompact {
                     Button { session.compact() } label: { Image(systemName: "arrow.down.right.and.arrow.up.left") }
                         .help("Compact the conversation: sum up the earlier turns so the next ones read less")

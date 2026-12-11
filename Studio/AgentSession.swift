@@ -187,6 +187,8 @@ final class AgentSession {
     /// Called when a turn ends — answered, failed or stopped — so it can be kept.
     var onTurnFinished: (Turn) -> Void = { _ in }
     private(set) var turns: [Turn] = []
+    /// The subagents the agent started and the colleagues it asked in this conversation, for the agent map.
+    private(set) var helpers: [AgentHelper] = []
     private(set) var isRunning = false
     private(set) var approval: Approval? {
         didSet { if (oldValue == nil) != (approval == nil) { onApprovalChanged(approval != nil) } }
@@ -337,6 +339,7 @@ final class AgentSession {
             // transcript in the order they happen.
             let (subagentEvents, subagentSink) = AsyncStream.makeStream(of: AgentEvent.self)
             let (subagentSpend, spendSink) = AsyncStream.makeStream(of: (TokenUsage, String).self)
+            let (subagentProgress, progressSink) = AsyncStream.makeStream(of: SubagentTool.Progress.self)
             var subagents: [any Tool] = []
             if Self.offersSubagents(provider: provider, tools: tools) {
                 // Reading jobs on the provider's cheaper model, as Claude Code's Explore on Haiku.
@@ -345,12 +348,16 @@ final class AgentSession {
                 subagents.append(SubagentTool(
                     SubagentTool.Setup(backend: backend, profile: profile, tools: tools, gate: gate, fast: fast),
                     report: { subagentSink.yield($0) },
-                    onUsage: { usage, model in spendSink.yield((usage, model)) }
+                    onUsage: { usage, model in spendSink.yield((usage, model)) },
+                    progress: { progressSink.yield($0) }
                 ))
             }
             let profileID = profile.id
             Task {
                 for await event in subagentEvents { turns[index].transcript.apply(event) }
+            }
+            Task {
+                for await progress in subagentProgress { helpers.apply(progress) }
             }
             // Each subagent's tokens at the price of the model that spent them.
             Task {
@@ -359,7 +366,7 @@ final class AgentSession {
                     turns[index].usage = turns[index].usage + usage
                 }
             }
-            defer { subagentSink.finish(); spendSink.finish() }
+            defer { subagentSink.finish(); spendSink.finish(); progressSink.finish() }
             let runtime = AgentRuntime(backend: backend, tools: tools + subagents + consulting, gate: gate, hooks: hooks())
             do {
                 for try await event in runtime.run(profile, messages: conversation) {
@@ -405,9 +412,44 @@ final class AgentSession {
         }
         tools.append(AskAgentTool(agents: others.map { ($0.id, policy($0).summary) }) { [weak self] handle, question in
             guard let self else { throw CancellationError() }
-            return try await self.consult(handle, question)
+            return try await self.askColleague(handle, question)
         })
         return tools
+    }
+
+    #if DEBUG
+    /// Made-up helpers for a screenshot of the agent map (`-StudioAgentMap YES`).
+    func showDemoHelpers() {
+        let now = Date.now
+        helpers = [
+            AgentHelper(id: UUID(), kind: .subagent, title: "Find where rules reach the prompt", prompt: "Find every place the agent's system prompt is built and list them with paths and lines.",
+                        model: "deepseek-chat", startedAt: now.addingTimeInterval(-41), endedAt: now.addingTimeInterval(-19),
+                        usage: TokenUsage(input: 27_400, output: 2_100), steps: ["grep systemPrompt", "read_file Studio/AgentSession.swift", "read_file Studio/TaskWorkspaceTasks.swift"],
+                        report: "Four places: the turn (AgentSession.swift:279), a colleague's answer (:439), Claude Code's role (:796) and a reading colleague (:499)."),
+            AgentHelper(id: UUID(), kind: .subagent, title: "Check the ADR folder", prompt: "List the ADRs in docs/adr and say which one covers agent rules.",
+                        model: "deepseek-chat", startedAt: now.addingTimeInterval(-12), usage: TokenUsage(input: 8_900, output: 300),
+                        steps: ["list_files docs/adr", "read_file docs/adr/0007-agent-rules.md"]),
+            AgentHelper(id: UUID(), kind: .colleague, title: "architect", prompt: "Is it right to keep a role's rules in the project rather than in the repository?",
+                        model: "Claude Pro/Max · Claude Code · opus", startedAt: now.addingTimeInterval(-90), endedAt: now.addingTimeInterval(-52),
+                        usage: TokenUsage(input: 61_000, output: 1_400), steps: ["read_file PLAN.md"],
+                        report: "Yes, for now: templates carry them, and SSH projects need no file written."),
+        ]
+    }
+    #endif
+
+    /// `ask_agent`, kept on the agent map: who was asked what, its steps and tokens as it answers, the answer.
+    private func askColleague(_ handle: String, _ question: String) async throws -> String {
+        let id = UUID()
+        let engine = consultants().first { $0.id == handle }.map { policy($0).summary } ?? ""
+        helpers.append(AgentHelper(id: id, kind: .colleague, title: handle, prompt: question, model: engine, startedAt: .now))
+        do {
+            let answer = try await consult(handle, question)
+            helpers.change(id) { $0.endedAt = .now; $0.report = answer }
+            return answer
+        } catch {
+            helpers.change(id) { $0.endedAt = .now; $0.failed = true; $0.report = error.localizedDescription }
+            throw error
+        }
     }
 
     /// Once a turn has ended, passes the conversation to the agent it was handed to — if it ended well.
@@ -545,6 +587,12 @@ final class AgentSession {
     private func showTeammate(_ handle: String, _ event: AgentEvent) {
         func marked(_ call: ToolCall) -> ToolCall {
             ToolCall(id: "@\(handle)·" + call.id, name: "@\(handle) ↳ \(call.name)", arguments: call.arguments)
+        }
+        if case .toolStarted(let call) = event, let id = helpers.asking(handle) {
+            helpers.change(id) { $0.steps.append(SubagentTool.step(call)) }
+        }
+        if case .usage(let usage) = event, let id = helpers.asking(handle) {
+            helpers.change(id) { $0.usage = $0.usage + usage }
         }
         switch event {
         case .toolStarted(let call): runningTranscript { $0.apply(.toolStarted(marked(call))) }
