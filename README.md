@@ -33,7 +33,7 @@ Task or incident (yours, or from GitHub, GitLab, Jira, Linear)
 
 ## Install
 
-Download `AIStudio-<version>.dmg` from [Releases](https://github.com/ai-da-tech/ai-studio/releases/latest), open it and drag **AI Studio** to Applications. It needs macOS 26 on Apple silicon. The build is signed with a local certificate, not notarized: the first time macOS stops it, choose Open Anyway in System Settings → Privacy & Security. After that it updates itself from this repository's releases. To build the disk images yourself: `bash scripts/make-dmg.sh 0.1.0` puts `AIStudio-0.1.0.dmg` and `AIStudioCode-0.1.0.dmg` in `dist/0.1.0/`.
+Download `AIStudio-<version>.dmg` from [Releases](https://github.com/ai-da-tech/ai-studio/releases/latest), open it and drag **AI Studio** to Applications. It needs macOS 26; the build runs on Apple silicon and Intel (local models want Apple silicon). The build is signed with a local certificate, not notarized: the first time macOS stops it, choose Open Anyway in System Settings → Privacy & Security. After that it updates itself from this repository's releases. To build the disk images yourself: `bash scripts/make-dmg.sh 0.1.0` puts `AIStudio-0.1.0.dmg` and `AIStudioCode-0.1.0.dmg` in `dist/0.1.0/`.
 
 ## Who it is for
 
