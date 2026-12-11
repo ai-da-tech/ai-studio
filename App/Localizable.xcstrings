@@ -43235,6 +43235,56 @@
           }
         }
       }
+    },
+    "Rules for Each Agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила для каждого агента"
+          }
+        }
+      }
+    },
+    "Only that agent gets them, in its instructions, whatever engine it runs on — the others don't. ● marks the agents that have rules. They go into a template with the rest.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Их получает только этот агент, в своих инструкциях, на каком бы движке он ни работал, — остальные нет. ● отмечает агентов с правилами. В шаблон они попадают вместе с остальным."
+          }
+        }
+      }
+    },
+    "What @%@ does first and always in this project, step by step.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что @%@ делает в этом проекте первым делом и всегда, по шагам."
+          }
+        }
+      }
+    },
+    "Before the review:\n1. Find the task (its key in the branch or the commits) and its description; none is a finding.\n2. Find the ADR the task follows (docs/adr) and check the change against it; a departure blocks.\n3. If the front end changed, open the task's Figma screens and compare spacing, colours and states.\nEnd with: blockers, remarks, fine.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перед ревью:\n1. Найди задачу (ключ в ветке или коммитах) и её описание; нет описания — замечание.\n2. Найди ADR, которому следует задача (docs/adr), и сверь с ним изменения; расхождение — блокер.\n3. Если менялся фронт — открой макеты задачи в Figma и сверь отступы, цвета и состояния.\nВ конце: блокеры, замечания, в порядке."
+          }
+        }
+      }
+    },
+    "What an agent checks or does first in this project — @review's checklist, say — is written in Rules → Rules for Each Agent.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что агент проверяет или делает первым делом в этом проекте — например, чек-лист @review, — пишется в Rules → Правила для каждого агента."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

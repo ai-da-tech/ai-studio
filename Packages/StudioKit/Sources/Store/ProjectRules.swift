@@ -17,11 +17,14 @@ public struct ProjectRules: Hashable, Sendable, Codable {
     public var commit: String
     /// Anything else, in Markdown.
     public var notes: String
+    /// Rules for one role in this project, by its handle (`review`): only that agent gets them, in its instructions.
+    public var agents: [String: String]
 
-    public init(branch: String = "", commit: String = "", notes: String = "") {
+    public init(branch: String = "", commit: String = "", notes: String = "", agents: [String: String] = [:]) {
         self.branch = branch
         self.commit = commit
         self.notes = notes
+        self.agents = agents
     }
 
     /// Projects saved before rules were (`{}`) and rules that leave a part out read as empty.
@@ -30,10 +33,19 @@ public struct ProjectRules: Hashable, Sendable, Codable {
         branch = try container.decodeIfPresent(String.self, forKey: .branch) ?? ""
         commit = try container.decodeIfPresent(String.self, forKey: .commit) ?? ""
         notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        agents = (try container.decodeIfPresent([String: String].self, forKey: .agents) ?? [:]).filter { !Self.isBlank($0.value) }
+    }
+
+    private static func isBlank(_ text: String) -> Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// What `agent` is told on top of its role, in its instructions; nil when the project gives it no rules.
+    public func agentRules(for agent: String) -> String? {
+        guard let text = agents[agent]?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return "The project's rules for you, @\(agent) — follow them in every task here, before anything else your role says:\n" + text
     }
 
     public var isEmpty: Bool {
-        [branch, commit, notes].allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        [branch, commit, notes].allSatisfy(Self.isBlank) && agents.values.allSatisfy(Self.isBlank)
     }
 
     /// The template filled in for one task; nil when it is empty or needs a tracker key the task hasn't got.
@@ -99,12 +111,16 @@ public struct ProjectRules: Hashable, Sendable, Codable {
 
     // MARK: Markdown
 
-    /// The rules as a Markdown file: `branch` and `commit` in front matter, the notes as the body.
+    /// The rules as a Markdown file: `branch` and `commit` in front matter, the notes as the body, then each
+    /// agent's rules after an `<!-- agent: review -->` line.
     public var markdown: String {
         var head: [String] = []
         if !branch.isEmpty { head.append("branch: \(branch)") }
         if !commit.isEmpty { head.append("commit: \(commit)") }
-        let body = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        var body = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        for (agent, text) in agents.sorted(by: { $0.key < $1.key }) where !Self.isBlank(text) {
+            body += (body.isEmpty ? "" : "\n\n") + "<!-- agent: \(agent) -->\n" + text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         guard !head.isEmpty else { return body + (body.isEmpty ? "" : "\n") }
         return "---\n" + head.joined(separator: "\n") + "\n---\n" + (body.isEmpty ? "" : "\n" + body + "\n")
     }
@@ -131,7 +147,19 @@ public struct ProjectRules: Hashable, Sendable, Codable {
             }
             lines.removeSubrange(0...end)
         }
-        notes = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        // Each `<!-- agent: name -->` line starts that agent's rules, up to the next one.
+        var current: String?
+        var own: [String] = []
+        var parts: [String: [String]] = [:]
+        for line in lines {
+            if let match = line.trimmingCharacters(in: .whitespaces).wholeMatch(of: /<!--\s*agent:\s*@?([A-Za-z0-9_-]+)\s*-->/) {
+                current = String(match.1)
+                continue
+            }
+            if let current { parts[current, default: []].append(line) } else { own.append(line) }
+        }
+        notes = own.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        agents = parts.mapValues { $0.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.value.isEmpty }
     }
 
     /// The title in lowercase ASCII words joined by dashes, 40 characters at most.

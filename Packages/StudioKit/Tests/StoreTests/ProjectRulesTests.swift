@@ -98,4 +98,33 @@ import Secrets
             #expect(rules.briefing(key: "SHN-6476", title: "", id: id)?.contains("Commit subjects: {type}: SHN-6476 {summary} — {summary} being what the commit does") == true)
         }
     }
+
+    @Test func eachAgentGetsItsOwnRules() throws {
+        let rules = ProjectRules(notes: "Пишем по-русски.", agents: ["review": "Сверь изменения с ADR задачи.", "dev": "  "])
+        #expect(rules.agentRules(for: "review")?.contains("@review") == true)
+        #expect(rules.agentRules(for: "review")?.hasSuffix("Сверь изменения с ADR задачи.") == true)
+        #expect(rules.agentRules(for: "dev") == nil)
+        #expect(rules.agentRules(for: "lead") == nil)
+        // Nobody else's briefing carries them.
+        #expect(rules.briefing(key: nil, title: "", id: id)?.contains("ADR") == false)
+        #expect(!ProjectRules(agents: ["review": "x"]).isEmpty)
+        #expect(ProjectRules(agents: ["review": " \n"]).isEmpty)
+    }
+
+    @Test func agentRulesGoThroughATemplateFile() {
+        let rules = ProjectRules(branch: "feat/{key}", notes: "Общие правила.", agents: ["review": "1. ADR\n2. Макеты", "designer": "Figma"])
+        let read = ProjectRules(markdown: rules.markdown)
+        #expect(read.branch == "feat/{key}")
+        #expect(read.notes == "Общие правила.")
+        #expect(read.agents == ["review": "1. ADR\n2. Макеты", "designer": "Figma"])
+        // Written by hand, with an @.
+        #expect(ProjectRules(markdown: "<!-- agent: @review -->\nСверь с ADR.").agents == ["review": "Сверь с ADR."])
+    }
+
+    @Test func savedProjectsKeepAgentRules() throws {
+        let data = try JSONEncoder().encode(ProjectRules(agents: ["review": "ADR"]))
+        #expect(try JSONDecoder().decode(ProjectRules.self, from: data).agents == ["review": "ADR"])
+        // Projects saved before agents' rules were read as without them.
+        #expect(try JSONDecoder().decode(ProjectRules.self, from: Data(#"{"branch":"b"}"#.utf8)).agents.isEmpty)
+    }
 }

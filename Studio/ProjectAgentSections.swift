@@ -13,7 +13,7 @@ struct AgentsSection: View {
     @Bindable var draft: ProjectDraft
 
     var body: some View {
-        Section("Agents") {
+        Section {
             ForEach(StudioAgents.own + ExternalAgents.shared.profiles) { agent in
                 Toggle(isOn: Binding(
                     get: { draft.agentIDs.contains(agent.id) },
@@ -33,6 +33,10 @@ struct AgentsSection: View {
                     }
                 }
             }
+        } header: {
+            Text("Agents")
+        } footer: {
+            Text("What an agent checks or does first in this project — @review's checklist, say — is written in Rules → Rules for Each Agent.")
         }
     }
 

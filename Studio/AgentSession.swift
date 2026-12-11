@@ -49,6 +49,8 @@ final class AgentSession {
     var workplace: () -> String? = { nil }
     /// The project's instructions for agents (its repositories' `AGENTS.md`), read once per conversation.
     var instructions: () async -> String? = { nil }
+    /// The project's rules for one agent, by its handle (Edit Project → Rules); nil when it has none.
+    var roleRules: (String) -> String? = { _ in nil }
     /// The agents this one may ask with `ask_agent`, besides itself; the built-in ones only.
     var consultants: () -> [AgentProfile] = { [] }
     /// Each model turn's tokens, for spend: who, on which provider and model.
@@ -278,6 +280,7 @@ final class AgentSession {
         if let workplace = workplace() {
             profile.systemPrompt += "\n\n" + workplace
         }
+        if let own = roleRules(agent.id) { profile.systemPrompt += "\n\n" + own }
         // What changes from turn to turn goes in the message, not the instructions: those stay the same bytes for the
         // whole conversation, so the provider's prompt cache keeps serving them and the history after them. The task's
         // briefing opens the first message and so stays in the history the model sees on every later turn.
@@ -438,6 +441,7 @@ final class AgentSession {
         profile.window = await ProviderSettings.window(for: provider, model: model)
         if let workplace = workplace() { profile.systemPrompt += "\n\n" + workplace }
         if case let text?? = loadedInstructions { profile.systemPrompt += "\n\n" + text }
+        if let own = roleRules(other.id) { profile.systemPrompt += "\n\n" + own }
         // A condensed context: what the task is and what happened on it, not the whole conversation.
         if let briefing = briefing() { profile.systemPrompt += "\n\nThe task, in short:\n" + String(briefing.prefix(4_000)) }
         profile.systemPrompt += "\n\n@\(agent.id) asks you this as a colleague; answer it fully, since your answer is all it gets."
@@ -497,6 +501,7 @@ final class AgentSession {
         let session = try program.session(on: place.host, in: place.folder, freely: false, claudeToken: token)
         var prompt = "You are @\(other.id)"
         if !other.systemPrompt.isEmpty { prompt += ". " + other.systemPrompt }
+        if let own = roleRules(other.id) { prompt += "\n\n" + own }
         prompt += "\n\nThe project is in \(place.folder). Read what you need there; don’t change anything."
         if let briefing = briefing() { prompt += "\n\nThe task, in short:\n" + String(briefing.prefix(4_000)) }
         prompt += "\n\n@\(agent.id) asks you this as a colleague; answer it fully, since your answer is all it gets:\n\n" + question
@@ -793,6 +798,7 @@ final class AgentSession {
         let instructions = agent.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         var text = "You work as @\(agent.id) in AI Studio."
         if !instructions.isEmpty { text += " Your instructions:\n" + instructions }
+        if let own = roleRules(agent.id) { text += "\n\n" + own }
         if policy(agent).tools == .readOnly { text += "\nYou may only read: don't change files or run commands that change anything." }
         return text
     }
