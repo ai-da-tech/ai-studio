@@ -70,9 +70,47 @@ final class ProjectRuns {
     /// Looks for configurations again in the repositories' folders, as the host sees them.
     func reload(host: any ProjectHost, folders: [String]) async {
         self.host = host
+        self.folders = folders
         isLoading = true
         configurations = await RunDiscovery.discover(on: host, folders: folders)
+        containerRuns = ContainerRun.all(in: await tasksText(in: tasksFolder) ?? "")
         isLoading = false
+    }
+
+    // MARK: Containers
+
+    private(set) var folders: [String] = []
+    /// The containers `tasks.json` of the chosen repository builds and runs, for editing.
+    private(set) var containerRuns: [ContainerRun] = []
+    /// The run being edited, with the label it had (nil for a new one).
+    var editingContainer: (run: ContainerRun, label: String?)?
+
+    /// The repository whose `.vscode/tasks.json` container runs are kept in: the one chosen in Git, else the main one.
+    var tasksFolder: String? { repository ?? folders.first }
+    var isLocal: Bool { host is LocalHost }
+
+    func tasksText(in folder: String?) async -> String? {
+        guard let folder else { return nil }
+        return (try? await host.read((folder as NSString).appendingPathComponent(".vscode/tasks.json"))).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    func read(_ path: String) async -> String? {
+        (try? await host.read(path)).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// Writes the run into `tasks.json` (taking out the tasks it had under `old`) and looks for configurations again.
+    func save(_ run: ContainerRun, replacing old: String?) async throws {
+        guard let folder = tasksFolder else { throw ContainerRunError("The project has no folder to keep the configuration in.") }
+        let text = try run.saved(into: await tasksText(in: folder), replacing: old)
+        try await host.write(Data(text.utf8), to: (folder as NSString).appendingPathComponent(".vscode/tasks.json"))
+        await reload(host: host, folders: folders)
+        chosenID = configurations.first { $0.source == .vscode && $0.name == run.label }?.id ?? chosenID
+    }
+
+    func remove(_ label: String) async throws {
+        guard let folder = tasksFolder, let text = await tasksText(in: folder) else { return }
+        try await host.write(Data(try ContainerRun.removed(label, from: text).utf8), to: (folder as NSString).appendingPathComponent(".vscode/tasks.json"))
+        await reload(host: host, folders: folders)
     }
 
     /// Runs a configuration in its own session; one already running is restarted there.

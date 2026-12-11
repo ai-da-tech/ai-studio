@@ -46079,6 +46079,356 @@
           }
         }
       }
+    },
+    "A port left empty on this Mac’s side gets one Docker picks.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если порт на стороне Mac пустой, Docker выберет его сам."
+          }
+        }
+      }
+    },
+    "AI Studio’s engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок AI Studio"
+          }
+        }
+      }
+    },
+    "Add Host Name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить имя хоста"
+          }
+        }
+      }
+    },
+    "Any": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Любой"
+          }
+        }
+      }
+    },
+    "Build from a Dockerfile": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собрать из Dockerfile"
+          }
+        }
+      }
+    },
+    "Container Configuration": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конфигурация контейнера"
+          }
+        }
+      }
+    },
+    "Container name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя контейнера"
+          }
+        }
+      }
+    },
+    "Couldn’t read the Dockerfile at %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать Dockerfile: %@."
+          }
+        }
+      }
+    },
+    "DOCKER_HOST": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DOCKER_HOST"
+          }
+        }
+      }
+    },
+    "Dockerfile": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dockerfile"
+          }
+        }
+      }
+    },
+    "Edit “%@”…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить «%@»…"
+          }
+        }
+      }
+    },
+    "Env files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы .env"
+          }
+        }
+      }
+    },
+    "Folder or volume name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка или имя тома"
+          }
+        }
+      }
+    },
+    "From the Dockerfile’s EXPOSE": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из EXPOSE в Dockerfile"
+          }
+        }
+      }
+    },
+    "Image name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя образа"
+          }
+        }
+      }
+    },
+    "It runs in the Run panel: its output shows there and Stop stops the container. On AI Studio’s engine host.docker.internal is this Mac, its localhost services included.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускается в панели Run: там виден вывод, а Stop останавливает контейнер. На движке AI Studio host.docker.internal — это этот Mac, включая сервисы на localhost."
+          }
+        }
+      }
+    },
+    "Kept in .vscode/tasks.json as VS Code’s docker-build and docker-run tasks, so VS Code runs it the same way": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранится в .vscode/tasks.json задачами docker-build и docker-run, как в VS Code, — VS Code запустит так же"
+          }
+        }
+      }
+    },
+    "More docker build options": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другие параметры docker build"
+          }
+        }
+      }
+    },
+    "More docker run options": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другие параметры docker run"
+          }
+        }
+      }
+    },
+    "New Container Configuration": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая конфигурация контейнера"
+          }
+        }
+      }
+    },
+    "New Container Configuration…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая конфигурация контейнера…"
+          }
+        }
+      }
+    },
+    "Paths are the project’s: ${workspaceFolder} is the repository. The context is the folder the Dockerfile’s COPY lines read from.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пути — внутри проекта: ${workspaceFolder} — это репозиторий. Контекст — папка, из которой читают строки COPY в Dockerfile."
+          }
+        }
+      }
+    },
+    "Ports · localhost on this Mac → inside": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порты · localhost на этом Mac → внутри"
+          }
+        }
+      }
+    },
+    "Remove the container when it stops": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалять контейнер после остановки"
+          }
+        }
+      }
+    },
+    "Remove “%@” from tasks.json?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить «%@» из tasks.json?"
+          }
+        }
+      }
+    },
+    "Run an image as it is": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить готовый образ"
+          }
+        }
+      }
+    },
+    "Save and Run": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить и запустить"
+          }
+        }
+      }
+    },
+    "Target stage": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стадия сборки"
+          }
+        }
+      }
+    },
+    "The default bridge": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стандартная bridge"
+          }
+        }
+      }
+    },
+    "The engine’s own": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как у движка"
+          }
+        }
+      }
+    },
+    "The image’s own": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как в образе"
+          }
+        }
+      }
+    },
+    "The last one": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последняя"
+          }
+        }
+      }
+    },
+    "The one docker uses in Terminal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тот, что у docker в Терминале"
+          }
+        }
+      }
+    },
+    "UDP": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UDP"
+          }
+        }
+      }
+    },
+    "crypto-api": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "crypto-api"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

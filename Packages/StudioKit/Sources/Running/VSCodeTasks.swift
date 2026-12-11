@@ -36,6 +36,9 @@ enum VSCodeTasks {
     /// The command line of a shell or process task; nil for tasks VS Code's extensions run, such as `npm` ones.
     static func command(_ task: [String: Any], workspace: String) -> String? {
         let type = task["type"] as? String ?? "process"
+        // VS Code's container tools: their build and run tasks become `docker` command lines.
+        if type == "docker-build" { return ContainerRun.buildCommand(task, workspace: workspace) }
+        if type == "docker-run" { return ContainerRun.runCommand(task, workspace: workspace) }
         guard type == "shell" || type == "process", let command = word(task["command"]) else { return nil }
         let expanded = Variables.expand(command, workspace: workspace)
         let args = (task["args"] as? [Any] ?? []).compactMap(word).map { Variables.expand($0, workspace: workspace) }

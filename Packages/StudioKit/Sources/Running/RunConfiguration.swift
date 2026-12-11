@@ -69,7 +69,8 @@ public struct RunConfiguration: Identifiable, Hashable, Sendable {
         steps.map { step in
             var parts = ["cd \(Self.quote(step.folder))"]
             for (key, value) in step.environment.sorted(by: { $0.key < $1.key }) where Self.isName(key) {
-                parts.append("export \(key)=\(Self.quote(value))")
+                // `${NAME}` (VS Code's `${env:NAME}`) is the shell's to fill in; anything else is taken as written.
+                parts.append("export \(key)=\(value.contains("${") ? Self.doubleQuote(value) : Self.quote(value))")
             }
             parts.append(step.command)
             return steps.count == 1 ? parts.joined(separator: " && ") : "(" + parts.joined(separator: " && ") + ")"
@@ -79,6 +80,11 @@ public struct RunConfiguration: Identifiable, Hashable, Sendable {
 
     static func quote(_ word: String) -> String {
         "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    /// Double quotes, which leave `$` to the shell.
+    static func doubleQuote(_ word: String) -> String {
+        "\"" + word.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"").replacingOccurrences(of: "`", with: "\\`") + "\""
     }
 
     /// A word that needs no quoting for the shell.

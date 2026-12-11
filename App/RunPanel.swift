@@ -47,6 +47,14 @@ struct RunControls: View {
                         }
                     }
                 }
+                Divider()
+                Section("Containers") {
+                    ForEach(runs.containerRuns, id: \.label) { run in
+                        Button("Edit “\(run.label)”…") { runs.editingContainer = (run, run.label) }
+                    }
+                    Button("New Container Configuration…") { runs.editingContainer = (ContainerRun(label: ""), nil) }
+                        .disabled(runs.tasksFolder == nil)
+                }
             } label: {
                 if runs.isLoading {
                     ProgressView().controlSize(.mini)
@@ -59,6 +67,25 @@ struct RunControls: View {
             .fixedSize()
             .help(runs.chosen.map { Text("Choose what to run — now “\($0.title)”") } ?? Text("Choose what to run"))
             .accessibilityLabel("Choose what to run")
+        }
+        #if DEBUG
+        // `-StudioEditContainer YES` opens a new container configuration, for screenshots.
+        .task {
+            guard UserDefaults.standard.bool(forKey: "StudioEditContainer") else { return }
+            try? await Task.sleep(for: .seconds(3))
+            var run = ContainerRun(label: "crypto-api")
+            run.dockerfile = "${workspaceFolder}/src/Domains/SerialDomain/Services/Crypto.API/Dockerfile"
+            run.context = "${workspaceFolder}"
+            run.image = "crypto-api"
+            run.platform = "linux/amd64"
+            run.containerName = "crypto-api"
+            run.ports = [.init(host: 8080, container: 8080), .init(host: 8081, container: 8081)]
+            run.dockerHost = ContainerRunSheet.ownEngine
+            runs.editingContainer = (run, nil)
+        }
+        #endif
+        .sheet(isPresented: Binding(get: { runs.editingContainer != nil }, set: { if !$0 { runs.editingContainer = nil } })) {
+            if let editing = runs.editingContainer { ContainerRunSheet(runs: runs, original: editing.run, oldLabel: editing.label) }
         }
     }
 
