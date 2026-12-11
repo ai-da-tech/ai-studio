@@ -40,9 +40,20 @@ struct SandboxesPage: View {
                     Button("Start the Daemon") { Task { await model.startDaemon() } }
                         .buttonStyle(.borderedProminent)
                         .disabled(model.busy.contains(""))
+                    if let started = model.started { WorkProgressView(log: started) }
                 }
             case .running:
                 content
+                    // A sandbox starting: what sbx prints, above the list.
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if let started = model.started {
+                            WorkProgressView(log: started)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
+                                .transition(.move(edge: .top).combined(with: .opacity))
+                        }
+                    }
+                    .animation(.snappy, value: model.started == nil)
             }
         } accessory: {
             if model.daemon == .running, !model.needsLogin { actions }
@@ -607,6 +618,8 @@ final class SandboxesModel {
     /// Sandboxes being changed by name; `everything` for page-wide work.
     private(set) var busy = Set<String>()
     var error: String?
+    /// The last start, with what sbx printed as it went.
+    private(set) var started: WorkLog?
     /// sbx answered that it isn't signed in to Docker.
     private(set) var needsLogin = false
 
@@ -628,10 +641,26 @@ final class SandboxesModel {
     }
 
     func startDaemon() async {
-        await work("") { try await DockerSandboxes.startDaemon() }
+        await shown(String(localized: "Starting the sbx daemon"), key: "") { try await DockerSandboxes.startDaemon() }
     }
 
-    func start(_ name: String) async { await work(name) { try await SandboxManager.start(name) } }
+    func start(_ name: String) async {
+        await shown(String(localized: "Starting \(name)"), key: name) { try await SandboxManager.start(name) }
+    }
+
+    /// A start shown as it goes, sbx's lines with it; a finished one that went well steps aside after a moment.
+    private func shown(_ title: String, key: String, _ change: @escaping @Sendable () async throws -> Void) async {
+        let log = WorkLog(title)
+        started = log
+        busy.insert(key)
+        let ok = await log.run(change)
+        busy.remove(key)
+        error = nil
+        await refresh()
+        guard ok else { return }
+        try? await Task.sleep(for: .seconds(3))
+        if started === log { started = nil }
+    }
     func stop(_ name: String) async { await work(name) { try await SandboxManager.stop(name) } }
     func remove(_ name: String) async { await work(name) { try await SandboxManager.remove(name) } }
 

@@ -21,6 +21,8 @@ final class ContainerService {
     /// Lima's last lines while it works.
     private(set) var log: [String] = []
     private(set) var problem: String?
+    /// The last start, stop or removal with every line it printed, for the page to show as it goes.
+    private(set) var work: WorkLog?
     /// Whether `docker` in Terminal goes to this engine; nil until looked at or without the docker command.
     private(set) var usedInTerminal: Bool?
 
@@ -95,6 +97,7 @@ final class ContainerService {
         guard !line.isEmpty else { return }
         log.append(line)
         if log.count > 200 { log.removeFirst(log.count - 200) }
+        work?.hear(line + "\n")
     }
 
     private func perform(_ what: String, _ work: @escaping () async throws -> Void) async {
@@ -102,10 +105,14 @@ final class ContainerService {
         activity = what
         problem = nil
         log = []
+        let shown = WorkLog(what == String(localized: "Starting…") ? String(localized: "Starting the Docker Engine") : what)
+        self.work = shown
         do {
             try await work()
+            shown.end(nil)
         } catch {
             problem = error.localizedDescription
+            shown.end(problem)
         }
         activity = nil
         await refresh()

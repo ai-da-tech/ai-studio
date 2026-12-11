@@ -77,9 +77,19 @@ struct AppleContainersPage: View {
                     Button("Start") { Task { await model.startSystem() } }
                         .buttonStyle(.borderedProminent)
                         .disabled(model.busy.contains(AppleContainersModel.everything))
+                    if let started = model.started { WorkProgressView(log: started) }
                 }
             case .running:
                 content
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if let started = model.started {
+                            WorkProgressView(log: started)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
+                                .transition(.move(edge: .top).combined(with: .opacity))
+                        }
+                    }
+                    .animation(.snappy, value: model.started == nil)
             }
         } accessory: {
             SandboxKindPicker()
@@ -502,10 +512,29 @@ final class AppleContainersModel {
     }
 
     func startSystem() async {
-        await perform(Self.everything) { try await AppleContainers.startSystem() }
+        await shown(String(localized: "Starting Apple’s container services"), key: Self.everything) { try await AppleContainers.startSystem() }
     }
 
-    func start(_ name: String) async { await perform(name) { try await ContainerManager.start(name) } }
+    func start(_ name: String) async {
+        await shown(String(localized: "Starting \(name)"), key: name) { try await ContainerManager.start(name) }
+    }
+
+    /// The last start, with what `container` printed as it went.
+    private(set) var started: WorkLog?
+
+    /// A start shown as it goes; a finished one that went well steps aside after a moment.
+    private func shown(_ title: String, key: String, _ action: @escaping @Sendable () async throws -> Void) async {
+        let log = WorkLog(title)
+        started = log
+        busy.insert(key)
+        let ok = await log.run(action)
+        busy.remove(key)
+        error = nil
+        await refresh()
+        guard ok else { return }
+        try? await Task.sleep(for: .seconds(3))
+        if started === log { started = nil }
+    }
     func stop(_ name: String) async { await perform(name) { try await ContainerManager.stop(name) } }
     func remove(_ name: String) async { await perform(name) { try await ContainerManager.remove(name) } }
     func prune() async { await perform(Self.everything) { try await ContainerManager.prune() } }

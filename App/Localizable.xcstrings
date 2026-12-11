@@ -42815,6 +42815,56 @@
           }
         }
       }
+    },
+    "Starting the Docker Engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск Docker Engine"
+          }
+        }
+      }
+    },
+    "Starting the sbx daemon": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск демона sbx"
+          }
+        }
+      }
+    },
+    "Starting %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск %@"
+          }
+        }
+      }
+    },
+    "Starting Apple’s container services": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск служб контейнеров Apple"
+          }
+        }
+      }
+    },
+    "Hide Details": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть подробности"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

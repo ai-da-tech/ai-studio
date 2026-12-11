@@ -28,17 +28,9 @@ struct DockerSettings: View {
                         }
                     }
                 }
-                if service.activity != nil || !service.log.isEmpty {
-                    ScrollView {
-                        Text(verbatim: service.log.suffix(12).joined(separator: "\n"))
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-                    }
-                    .frame(maxHeight: 140)
-                }
-                if let problem = service.problem {
+                if let work = service.work {
+                    WorkProgressView(log: work)
+                } else if let problem = service.problem {
                     Text(verbatim: problem).foregroundStyle(.red).textSelection(.enabled)
                 }
                 Toggle("Start when AI Studio opens", isOn: $startsWithStudio)

@@ -270,13 +270,14 @@ struct ContainersPage: View {
         return EmptyPage(symbol: "shippingbox", title: new ? "The Engine Isn’t Set Up" : "The Engine Is Stopped",
                          message: new ? "AI Studio’s own Docker Engine runs in a small Linux machine on this Mac. Set it up once, then start it when you need it."
                                       : "Start AI Studio’s Docker Engine to see its containers, images and volumes.") {
-            if service.activity != nil {
-                ProgressView().controlSize(.small)
-                Text(verbatim: service.log.last ?? "").font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
-            } else {
-                Button(new ? "Set Up" : "Start") { Task { await service.start() } }
+            if service.activity == nil {
+                Button(new ? "Set Up" : (service.work?.failure != nil ? "Try Again" : "Start")) { Task { await service.start() } }
             }
-            if let problem = service.problem {
+            // What it does as it does it, and every line on asking; what went wrong with its log when it fails.
+            if let work = service.work {
+                WorkProgressView(log: work)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+            } else if let problem = service.problem {
                 Text(verbatim: problem).foregroundStyle(StudioColor.failure).font(.callout).textSelection(.enabled)
             }
         }

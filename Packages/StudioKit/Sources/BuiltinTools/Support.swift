@@ -237,3 +237,13 @@ package enum ProcessRunner {
         return result
     }
 }
+
+/// What the programs started inside some work print, as they print it: for showing a long start — an engine, a
+/// sandbox — line by line rather than as a spinner alone.
+public enum LiveOutput {
+    /// Runs on the caller's actor, as `work` does.
+    nonisolated(nonsending) public static func watching<T>(_ sink: @escaping @Sendable (String) -> Void,
+                                                            _ work: nonisolated(nonsending) () async throws -> T) async rethrows -> T {
+        try await ProcessRunner.$liveOutput.withValue(sink, operation: work)
+    }
+}
