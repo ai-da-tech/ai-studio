@@ -42645,6 +42645,46 @@
           }
         }
       }
+    },
+    "Claude Code isn’t on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code нет на этом Mac"
+          }
+        }
+      }
+    },
+    "Install Claude Code": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить Claude Code"
+          }
+        }
+      }
+    },
+    "Runs Anthropic’s installer (claude.ai/install.sh): Claude Code goes to ~/.local/bin, then Terminal opens it to sign in with /login": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускает установщик Anthropic (claude.ai/install.sh): Claude Code ставится в ~/.local/bin, затем открывается в Терминале, чтобы войти командой /login"
+          }
+        }
+      }
+    },
+    "Claude Code isn’t on this Mac. Install it with the button under the message field, then sign in to it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code нет на этом Mac. Установите его кнопкой под полем сообщения и войдите в него."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

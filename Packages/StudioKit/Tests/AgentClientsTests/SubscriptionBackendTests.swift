@@ -6,6 +6,34 @@ import Foundation
 import Testing
 
 @Suite struct SubscriptionBackendTests {
+    /// Claude Code where Anthropic's installer puts it — not on the PATH, no editor — is found and started, with
+    /// the agent's arguments; nowhere, the check says no.
+    @Test func claudeInLocalBinIsFoundWithoutAnEditor() throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: "claude-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        func run(_ line: String) throws -> String {
+            let process = Process()
+            process.executableURL = URL(filePath: "/bin/sh")
+            process.arguments = ["-c", line]
+            process.environment = ["HOME": home.path(percentEncoded: false), "PATH": "/usr/bin:/bin"]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+            return String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        }
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        #expect(try run(SubscriptionBackend.presence(.claude)) == "no\n")
+        let bin = home.appending(path: ".local/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let claude = bin.appending(path: "claude")
+        try "#!/bin/sh\necho \"ran $*\"\n".write(to: claude, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path(percentEncoded: false))
+        #expect(try run(SubscriptionBackend.presence(.claude)) == "yes\n")
+        #expect(try run(SubscriptionBackend.found(.claude, running: "claude -p --verbose")) == "ran -p --verbose\n")
+    }
+
     @Test func claudeAnswersWithoutToolsInAnEmptyFolder() {
         let script = SubscriptionBackend.script(.claude, model: "sonnet", system: "Be brief.", input: "/tmp/It's in")
         #expect(script.hasPrefix(#"program="$(command -v claude 2>/dev/null || ls -d "$HOME"/.local/bin/claude"#))

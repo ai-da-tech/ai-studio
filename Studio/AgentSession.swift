@@ -482,7 +482,7 @@ final class AgentSession {
     /// code itself, and only reads — in a sandbox project too, so a colleague's look changes nothing.
     private func consultReading(_ program: CLIAgent, other: AgentProfile, question: String) async throws -> String {
         let place = try await cliPlace(program) { _ in }
-        let found = try await place.host.run("command -v \(program.program) >/dev/null && echo yes || echo no", in: place.folder, timeout: .seconds(60))
+        let found = try await place.host.run(Self.presence(of: program), in: place.folder, timeout: .seconds(60))
         guard found.output.contains("yes") else {
             throw HostFailure("\(program.name) isn’t on the project’s host, so @\(other.id) can’t answer; go on without it.")
         }
@@ -902,6 +902,12 @@ final class AgentSession {
         }
     }
 
+    /// A shell line printing `yes` where the program is: Claude Code is looked for as it is started — on the PATH,
+    /// in `~/.local/bin`, in an editor's extension; the others on the PATH.
+    static func presence(of agent: CLIAgent) -> String {
+        agent == .claude ? SubscriptionBackend.presence(.claude) : "command -v \(agent.program) >/dev/null && echo yes || echo no"
+    }
+
     /// A command-line agent where the project runs: started once, kept between turns.
     private func cliSession(_ agent: CLIAgent, turn index: Int) async throws -> any CodingAgentSession {
         if let external { return external }
@@ -909,8 +915,11 @@ final class AgentSession {
             guard let self, self.turns.indices.contains(index) else { return }
             self.turns[index].transcript.apply(.text(note + "\n"))
         }
-        let found = try await place.host.run("command -v \(agent.program) >/dev/null && echo yes || echo no", in: place.folder, timeout: .seconds(60))
+        let found = try await place.host.run(Self.presence(of: agent), in: place.folder, timeout: .seconds(60))
         guard found.output.contains("yes") else {
+            if agent == .claude, place.host is LocalHost {
+                throw HostFailure(String(localized: "Claude Code isn’t on this Mac. Install it with the button under the message field, then sign in to it."))
+            }
             throw HostFailure(String(localized: "\(agent.name) isn’t on this host. It comes with Docker Sandbox projects; elsewhere install it yourself — AI Studio doesn’t install agents."))
         }
         if turns.indices.contains(index) { turns[index].transcript = RunTranscript() }

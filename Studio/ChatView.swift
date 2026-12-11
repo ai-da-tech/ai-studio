@@ -784,14 +784,25 @@ private struct EngineCheckNote: View {
     var body: some View {
         let provider = session.policy(session.agent).provider
         problem
-            .task(id: provider) { if let program = provider.subscription { programs.check(program) } }
+            .task(id: provider) {
+                if let program = provider.subscription { programs.check(program) }
+                if needsClaude { programs.check(.claude) }
+            }
+    }
+
+    /// Whether the agent runs through Claude Code: Claude Code itself, or a role on Claude's subscription.
+    private var needsClaude: Bool {
+        ExternalAgents.shared.cliAgent(for: session.agent) == .claude || session.policy(session.agent).provider.subscription == .claude
     }
 
     @ViewBuilder private var problem: some View {
         let policy = session.policy(session.agent)
         let provider = policy.provider
-        // External agents bring their own engine.
-        if ExternalAgents.shared.cliAgent(for: session.agent) != nil || ExternalAgents.shared.agent(for: session.agent) != nil {
+        // Claude Code — the agent, or Claude's subscription — not on this Mac: one button installs it.
+        if session.runsOnThisMac, needsClaude, programs.installed[.claude] == false {
+            ClaudeCodeInstall(programs: programs)
+        } else if ExternalAgents.shared.cliAgent(for: session.agent) != nil || ExternalAgents.shared.agent(for: session.agent) != nil {
+            // External agents bring their own engine.
             EmptyView()
         } else if !provider.isReady {
             Button { SettingsPage.providers.open(with: openSettings) } label: {
@@ -836,16 +847,68 @@ private struct EngineCheckNote: View {
     private func source(_ provider: ProviderKind) -> Bool { ![.onDevice, .localEngine].contains(provider) }
 }
 
-/// Whether each subscription's program is on this Mac, looked up once per run.
+/// Whether each subscription's program is on this Mac, looked up once per run; Claude Code is installed from here.
 @MainActor @Observable
 final class SubscriptionPrograms {
     static let shared = SubscriptionPrograms()
     private(set) var installed: [SubscriptionBackend.Program: Bool] = [:]
+    private(set) var installing = false
+    private(set) var installProblem: String?
     private var asked: Set<SubscriptionBackend.Program> = []
 
     func check(_ program: SubscriptionBackend.Program) {
         guard asked.insert(program).inserted else { return }
         Task { installed[program] = await SubscriptionBackend.isInstalled(program) }
+    }
+
+    /// Runs Anthropic's installer; once Claude Code is there, Terminal opens it to sign in.
+    func installClaude() {
+        guard !installing else { return }
+        installing = true
+        installProblem = nil
+        Task {
+            defer { installing = false }
+            do {
+                try await SubscriptionBackend.install(.claude)
+                installed[.claude] = await SubscriptionBackend.isInstalled(.claude)
+                if installed[.claude] == true { signInToClaude() }
+            } catch {
+                installProblem = error.localizedDescription
+            }
+        }
+    }
+
+    /// Claude Code in Terminal, where `/login` signs it in with the user's Claude account; AI Studio never sees it.
+    func signInToClaude() {
+        let claude = URL(filePath: NSHomeDirectory()).appending(path: ".local/bin/claude")
+        guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.open([claude], withApplicationAt: terminal, configuration: configuration)
+    }
+}
+
+/// Under the message field when Claude Code isn't on this Mac: install it with Anthropic's installer, no Node or
+/// editor needed, then sign in.
+private struct ClaudeCodeInstall: View {
+    let programs: SubscriptionPrograms
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Label("Claude Code isn’t on this Mac", systemImage: "exclamationmark.triangle")
+                .foregroundStyle(StudioColor.failure)
+            if programs.installing {
+                ProgressView().controlSize(.small)
+                Text("Installing…").foregroundStyle(.secondary)
+            } else {
+                Button("Install Claude Code") { programs.installClaude() }
+                    .help("Runs Anthropic’s installer (claude.ai/install.sh): Claude Code goes to ~/.local/bin, then Terminal opens it to sign in with /login")
+            }
+            if let problem = programs.installProblem {
+                Text(verbatim: problem).foregroundStyle(StudioColor.failure).lineLimit(1).help(problem)
+            }
+        }
+        .font(.caption.weight(.semibold))
     }
 }
 
