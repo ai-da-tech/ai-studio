@@ -199,10 +199,22 @@ struct RepositoriesSection: View {
                             .truncationMode(.middle)
                     }
                     Spacer()
-                    if repository.id == draft.repositories.first?.id, draft.repositories.count > 1 {
-                        Text("Main")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
+                    // The main one is first; dragging rows in a form didn't move them, so each other one has a button
+                    // to become it (the user, 2026-12-11).
+                    if draft.repositories.count > 1 {
+                        if repository.id == draft.repositories.first?.id {
+                            Text("Main")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(StudioColor.accent)
+                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                .background(Capsule().fill(StudioColor.accent.opacity(0.15)))
+                                .help("The main repository: listed first in the project")
+                        } else {
+                            Button("Make Main") { makeMain(repository.id) }
+                                .buttonStyle(.borderless)
+                                .font(.caption)
+                                .help("Make it the main repository")
+                        }
                     }
                     Button {
                         draft.repositories.removeAll { $0.id == repository.id }
@@ -253,8 +265,13 @@ struct RepositoriesSection: View {
         } header: {
             Text("Repositories")
         } footer: {
-            Text("Agents work across all of them. Drag to reorder; the first is the main one.")
+            Text("Agents work across all of them. The main one is listed first; Make Main on another one changes it.")
         }
+    }
+
+    private func makeMain(_ id: ProjectRepository.ID) {
+        guard let index = draft.repositories.firstIndex(where: { $0.id == id }) else { return }
+        withAnimation { draft.repositories.insert(draft.repositories.remove(at: index), at: 0) }
     }
 
     private func addGit() {

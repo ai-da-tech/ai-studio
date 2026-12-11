@@ -45573,6 +45573,46 @@
           }
         }
       }
+    },
+    "Make Main": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделать главным"
+          }
+        }
+      }
+    },
+    "Make it the main repository": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделать этот репозиторий главным"
+          }
+        }
+      }
+    },
+    "The main repository: listed first in the project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Главный репозиторий: в проекте идёт первым"
+          }
+        }
+      }
+    },
+    "Agents work across all of them. The main one is listed first; Make Main on another one changes it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты работают во всех. Главный идёт первым; «Сделать главным» у другого меняет его."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
