@@ -165,7 +165,7 @@ final class ProjectDatabases {
     func sync(storage connections: [ProjectMCP.StorageConnection]) {
         let kept = storage.filter { connections.contains($0.entry) }
         storage = connections.map { entry in kept.first { $0.entry == entry } ?? S3Browser(entry) }
-        for browser in storage where browser.buckets.isEmpty {
+        for browser in storage where browser.buckets.isEmpty && !disconnected.contains(browser.name) {
             Task {
                 await browser.connect()
                 #if DEBUG
@@ -184,18 +184,8 @@ final class ProjectDatabases {
     /// Keeps a browser for each Vault: new ones sign in with the token they have and list their mounts.
     func sync(vaults connections: [ProjectMCP.VaultEntry]) {
         let kept = vaults.filter { connections.contains($0.entry) }
-        vaults = connections.map { entry in
-            if let browser = kept.first(where: { $0.entry == entry }) { return browser }
-            let browser = VaultBrowser(entry)
-            browser.signedIn = { [weak self, weak browser] in
-                guard let self, let browser, case .vault(browser.name, "")? = selection else { return }
-                if vaultToReveal?.vault == browser.name { return revealWaitingVault() }
-                guard let mount = browser.mounts.first else { return }
-                selection = .vault(connection: browser.name, mount: mount.path)
-            }
-            return browser
-        }
-        for browser in vaults where browser.mounts.isEmpty {
+        vaults = connections.map { entry in kept.first { $0.entry == entry } ?? vaultBrowser(for: entry) }
+        for browser in vaults where browser.mounts.isEmpty && !disconnected.contains(browser.name) {
             Task {
                 await browser.connect()
                 defer { revealWaitingVault() }
@@ -215,6 +205,18 @@ final class ProjectDatabases {
     }
 
     func vaultBrowser(_ name: String) -> VaultBrowser? { vaults.first { $0.name == name } }
+
+    /// A new browser for a Vault, which opens its first mount once signed in.
+    private func vaultBrowser(for entry: ProjectMCP.VaultEntry) -> VaultBrowser {
+        let browser = VaultBrowser(entry)
+        browser.signedIn = { [weak self, weak browser] in
+            guard let self, let browser, case .vault(browser.name, "")? = selection else { return }
+            if vaultToReveal?.vault == browser.name { return revealWaitingVault() }
+            guard let mount = browser.mounts.first else { return }
+            selection = .vault(connection: browser.name, mount: mount.path)
+        }
+        return browser
+    }
 
     /// A secret another page asked to show, until its Vault has listed its mounts.
     private var vaultToReveal: (vault: String, path: String)?
@@ -246,7 +248,7 @@ final class ProjectDatabases {
     func sync(brokers connections: [ProjectMCP.QueueConnection]) {
         let kept = brokers.filter { connections.contains($0.entry) }
         brokers = connections.map { entry in kept.first { $0.entry == entry } ?? RabbitBrowser(entry) }
-        for browser in brokers where browser.overview == nil {
+        for browser in brokers where browser.overview == nil && !disconnected.contains(browser.name) {
             Task {
                 await browser.connect()
                 #if DEBUG
@@ -271,7 +273,7 @@ final class ProjectDatabases {
     func sync(streams connections: [ProjectMCP.StreamConnection]) {
         let kept = streams.filter { connections.contains($0.entry) }
         streams = connections.map { entry in kept.first { $0.entry == entry } ?? KafkaBrowser(entry) }
-        for browser in streams where browser.cluster == nil {
+        for browser in streams where browser.cluster == nil && !disconnected.contains(browser.name) {
             Task {
                 await browser.connect()
                 #if DEBUG
@@ -300,7 +302,7 @@ final class ProjectDatabases {
         let keptRedis = redis.filter { keyStores.contains($0.entry) }
         sql = databases.map { entry in keptSQL.first { $0.entry == entry } ?? SQLBrowser(entry) }
         redis = keyStores.map { entry in keptRedis.first { $0.entry == entry } ?? RedisBrowser(entry) }
-        for browser in sql where browser.session == nil {
+        for browser in sql where browser.session == nil && !disconnected.contains(browser.name) {
             Task {
                 await browser.connect()
                 #if DEBUG
@@ -321,7 +323,7 @@ final class ProjectDatabases {
                 if selection == nil, browser.session != nil { selection = .sqlConsole(connection: browser.name) }
             }
         }
-        for browser in redis where browser.session == nil {
+        for browser in redis where browser.session == nil && !disconnected.contains(browser.name) {
             Task {
                 await browser.connect()
                 #if DEBUG
@@ -347,6 +349,54 @@ final class ProjectDatabases {
         return nil
     }
 
+    /// Connections the user disconnected: closed, left out of `sync`'s connecting, until `connectAgain`.
+    private(set) var disconnected: Set<String> = []
+
+    /// Closes the connection `name` and puts a fresh, unconnected browser in its place, so nothing of it is read or
+    /// kept open — Kafka's and Vault's background reads stop with the old one.
+    func disconnect(_ name: String) {
+        guard reachedByHelpers.contains(name) else { return }
+        disconnected.insert(name)
+        if selection?.server == name { selection = nil }
+        if let index = mongo.firstIndex(where: { $0.name == name }) {
+            mongo[index].close()
+            mongo[index] = MongoBrowser(mongo[index].connection)
+        } else if let index = sql.firstIndex(where: { $0.name == name }) {
+            sql[index].close()
+            sql[index] = SQLBrowser(sql[index].entry)
+        } else if let index = redis.firstIndex(where: { $0.name == name }) {
+            redis[index].close()
+            redis[index] = RedisBrowser(redis[index].entry)
+        } else if let index = storage.firstIndex(where: { $0.name == name }) {
+            storage[index] = S3Browser(storage[index].entry)
+        } else if let index = brokers.firstIndex(where: { $0.name == name }) {
+            brokers[index] = RabbitBrowser(brokers[index].entry)
+        } else if let index = streams.firstIndex(where: { $0.name == name }) {
+            streams[index] = KafkaBrowser(streams[index].entry)
+        } else if let index = vaults.firstIndex(where: { $0.name == name }) {
+            vaults[index] = vaultBrowser(for: vaults[index].entry)
+        }
+    }
+
+    /// Connects a disconnected connection again.
+    func connectAgain(_ name: String) async {
+        disconnected.remove(name)
+        await reconnect(name)
+        if selection == nil { selection = firstPlace(of: name) }
+    }
+
+    /// Where a connection opens when it is connected by hand.
+    private func firstPlace(of name: String) -> DatabaseItem? {
+        if browser(name)?.session != nil { return .server(connection: name) }
+        if sqlBrowser(name)?.session != nil { return .sqlConsole(connection: name) }
+        if redisBrowser(name)?.session != nil { return .redis(connection: name) }
+        if let bucket = storageBrowser(name)?.buckets.first { return .s3(connection: name, bucket: bucket.name) }
+        if rabbitBrowser(name) != nil { return .rabbit(connection: name, part: .queues) }
+        if kafkaBrowser(name) != nil { return .kafka(connection: name, part: .topics) }
+        if let browser = vaultBrowser(name) { return .vault(connection: name, mount: browser.mounts.first?.path ?? "") }
+        return nil
+    }
+
     /// Connects `name` again after it failed.
     func reconnect(_ name: String) async {
         if let browser = browser(name) { await browser.connect() }
@@ -364,7 +414,7 @@ final class ProjectDatabases {
         let kept = mongo.filter { connections.contains($0.connection) }
         for browser in mongo where !connections.contains(browser.connection) { browser.close() }
         mongo = connections.map { connection in kept.first { $0.connection == connection } ?? MongoBrowser(connection) }
-        for browser in mongo where browser.session == nil {
+        for browser in mongo where browser.session == nil && !disconnected.contains(browser.name) {
             Task {
                 await browser.connect()
                 #if DEBUG
@@ -625,9 +675,14 @@ struct DatabasesPage: View {
             model.sync(brokers: mcp.queueConnections())
             model.sync(streams: mcp.streamConnections())
             model.sync(vaults: mcp.vaultConnections())
+            #if DEBUG
+            // `-StudioDisconnect name` disconnects that connection, for screenshots.
+            if let name = UserDefaults.standard.string(forKey: "StudioDisconnect") { model.disconnect(name) }
+            #endif
         }
         // Adding and removing are the same here as in the project's settings: the catalog's form, the server's name.
         .environment(\.removeConnection, ConnectionRemoval { removing = $0 })
+        .environment(\.disconnectConnection, ConnectionRemoval { model.disconnect($0) })
         .sheet(isPresented: $adding) {
             MCPCatalogSheet(takenNames: Set(mcp.servers.map(\.name)), starting: .databases, presets: Self.offered) { server in
                 adding = false
@@ -694,25 +749,53 @@ struct DatabasesPage: View {
     private func sidebar(_ servers: [DatabaseServer]) -> some View {
         List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
             ForEach(model.mongo, id: \.name) { browser in
-                MongoSidebarSection(browser: browser) { model.selection = $0 }
+                if model.disconnected.contains(browser.name) {
+                    DisconnectedConnection(icon: "leaf", name: browser.name) { Task { await model.connectAgain(browser.name) } }
+                } else {
+                    MongoSidebarSection(browser: browser) { model.selection = $0 }
+                }
             }
             ForEach(model.sql, id: \.name) { browser in
-                SQLSidebarSection(browser: browser) { model.selection = $0 }
+                if model.disconnected.contains(browser.name) {
+                    DisconnectedConnection(icon: "cylinder.split.1x2", name: browser.name) { Task { await model.connectAgain(browser.name) } }
+                } else {
+                    SQLSidebarSection(browser: browser) { model.selection = $0 }
+                }
             }
             ForEach(model.redis, id: \.name) { browser in
-                RedisSidebarSection(browser: browser)
+                if model.disconnected.contains(browser.name) {
+                    DisconnectedConnection(icon: "memorychip", name: browser.name) { Task { await model.connectAgain(browser.name) } }
+                } else {
+                    RedisSidebarSection(browser: browser)
+                }
             }
             ForEach(model.storage, id: \.name) { browser in
-                S3SidebarSection(browser: browser)
+                if model.disconnected.contains(browser.name) {
+                    DisconnectedConnection(icon: "externaldrive", name: browser.name) { Task { await model.connectAgain(browser.name) } }
+                } else {
+                    S3SidebarSection(browser: browser)
+                }
             }
             ForEach(model.brokers, id: \.name) { browser in
-                RabbitSidebarSection(browser: browser)
+                if model.disconnected.contains(browser.name) {
+                    DisconnectedConnection(icon: "tray.2", name: browser.name) { Task { await model.connectAgain(browser.name) } }
+                } else {
+                    RabbitSidebarSection(browser: browser)
+                }
             }
             ForEach(model.streams, id: \.name) { browser in
-                KafkaSidebarSection(browser: browser)
+                if model.disconnected.contains(browser.name) {
+                    DisconnectedConnection(icon: "wave.3.right", name: browser.name) { Task { await model.connectAgain(browser.name) } }
+                } else {
+                    KafkaSidebarSection(browser: browser)
+                }
             }
             ForEach(model.vaults, id: \.name) { browser in
-                VaultSidebarSection(browser: browser)
+                if model.disconnected.contains(browser.name) {
+                    DisconnectedConnection(icon: "lock.shield", name: browser.name) { Task { await model.connectAgain(browser.name) } }
+                } else {
+                    VaultSidebarSection(browser: browser)
+                }
             }
             ForEach(servers, id: \.name) { server in
                 Section {
@@ -757,7 +840,7 @@ struct DatabasesPage: View {
                         .help("Read again")
                         .accessibilityLabel("Read again")
                     }
-                    .contextMenu { RemoveConnectionButton(name: server.name) }
+                    .contextMenu { RemoveConnectionButton(name: server.name, disconnects: false) }
                 }
             }
             failures

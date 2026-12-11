@@ -73,6 +73,15 @@ final class ServersModel {
     /// Drops what was opened of `name`, so it is reached again as it is set now.
     func forget(_ name: String) { browsers[name] = nil }
 
+    /// Closes what was opened of `name` — its browser, and ssh's shared connection to it — and leaves it unpicked,
+    /// so it connects again only when picked.
+    func disconnect(_ name: String) {
+        let host = browsers[name]?.host as? SSHHost
+        browsers[name] = nil
+        if selection == name { selection = nil }
+        if let host { Task { await host.disconnect() } }
+    }
+
     /// Whether AI Studio has reached this server since the page opened.
     func isOpen(_ name: String) -> Bool { browsers[name]?.home != nil }
 
@@ -273,6 +282,9 @@ struct ServersPage: View {
             if canEdit(server) {
                 Button("Edit…") { edit(server) }
             }
+            if model.isOpen(server.name), server.name != ServerBrowser.thisMac {
+                Button("Disconnect") { model.disconnect(server.name) }
+            }
             Button("Copy Address") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(server.detail ?? server.name, forType: .string)
@@ -338,7 +350,7 @@ struct ServersPage: View {
             ProjectNavigatorSplit(alwaysShown: true) {
                 Group {
                     if let name = model.selection, let server = servers.first(where: { $0.name == name }) {
-                        ServerView(browser: model.browser(server))
+                        ServerView(browser: model.browser(server)) { model.disconnect(server.name) }
                             .id(name)
                     } else {
                         ContentUnavailableView {
@@ -437,7 +449,8 @@ struct ServersPage: View {
         }
         .onAppear {
             #if DEBUG
-            if UserDefaults.standard.string(forKey: "StudioServer") == "local" { model.selection = ServerBrowser.thisMac }
+            // `-StudioServer local` picks This Mac, `-StudioServer name` that server.
+            if let server = UserDefaults.standard.string(forKey: "StudioServer") { model.selection = server == "local" ? ServerBrowser.thisMac : server }
             // `-StudioServerEdit YES` in a demo copy opens the edit sheet on a made-up host, for screenshots.
             if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.bool(forKey: "StudioServerEdit") {
                 model.selection = "staging"
@@ -450,6 +463,7 @@ struct ServersPage: View {
 
 private struct ServerView: View {
     @Bindable var browser: ServerBrowser
+    let disconnect: () -> Void
 
     var body: some View {
         // The server's name in the title, Files | Processes in the toolbar, as a Mac window has them.
@@ -470,6 +484,15 @@ private struct ServerView: View {
                 .pickerStyle(.segmented)
                 .labelStyle(.titleOnly)
                 .fixedSize()
+            }
+            if browser.entry.name != ServerBrowser.thisMac {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(action: disconnect) {
+                        Label("Disconnect", systemImage: "eject")
+                    }
+                    .help("Disconnect from \(browser.entry.name): its shared ssh connection closes once nothing runs over it")
+                    .disabled(browser.home == nil && browser.error == nil)
+                }
             }
         }
         .task { await browser.start() }

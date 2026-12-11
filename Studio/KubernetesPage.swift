@@ -55,7 +55,7 @@ final class ProjectKubernetes {
         }
         for cluster in clusters where !found.contains(where: { $0 === cluster }) { cluster.close() }
         clusters = found
-        for cluster in found where cluster.client == nil { Task { await cluster.connect() } }
+        for cluster in found where cluster.client == nil && !disconnected.contains(cluster.context.name) { Task { await cluster.connect() } }
         if selection == nil || !found.contains(where: { $0.context.name == selection?.context }) {
             #if DEBUG
             // `-StudioKube context/kind` opens that list, for screenshots.
@@ -75,6 +75,26 @@ final class ProjectKubernetes {
     }
 
     func cluster(_ name: String) -> KubeCluster? { clusters.first { $0.context.name == name } }
+
+    /// Clusters the user disconnected: nothing is read from them, nor connects on its own, until `connectAgain`.
+    private(set) var disconnected: Set<String> = []
+
+    /// Closes a cluster — its forwards, shells and watches go with it — leaving a fresh, unconnected one in its place.
+    func disconnect(_ name: String) {
+        guard let index = clusters.firstIndex(where: { $0.context.name == name }) else { return }
+        disconnected.insert(name)
+        if selection?.context == name { selection = nil }
+        let old = clusters[index]
+        old.close()
+        clusters[index] = KubeCluster(old.context, namespaces: old.namespaceFilter, allowsChanges: old.allowsChanges, kubeconfig: old.kubeconfig)
+    }
+
+    func connectAgain(_ name: String) async {
+        disconnected.remove(name)
+        guard let cluster = cluster(name) else { return }
+        await cluster.connect()
+        if selection == nil { selection = KubeSelection(context: name, kind: KubeSelection.overview) }
+    }
 
     /// Goes to the object a link names: its kind's list in the same cluster, with it picked.
     func open(_ link: KubeLink, in context: String) {
@@ -465,7 +485,13 @@ struct KubernetesPage: View {
                 }
             }
         }
-        .task(id: mcp.kubeTargets()) { await model.sync(mcp.kubeTargets()) }
+        .task(id: mcp.kubeTargets()) {
+            await model.sync(mcp.kubeTargets())
+            #if DEBUG
+            // `-StudioDisconnect context` disconnects that cluster, for screenshots.
+            if let name = UserDefaults.standard.string(forKey: "StudioDisconnect") { model.disconnect(name) }
+            #endif
+        }
         .focusedSceneValue(\.goToResource, connectedCluster.map { cluster in ProjectMenuAction { goingTo = cluster } })
         .sheet(item: $makingCluster) { making in
             KubeClusterMakingSheet(making: making, kubeconfig: kubeconfig, added: { outcome in
@@ -562,6 +588,9 @@ struct KubernetesPage: View {
     private var sidebar: some View {
         List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
             ForEach(model.clusters, id: \.context.name) { cluster in
+                if model.disconnected.contains(cluster.context.name) {
+                    DisconnectedConnection(icon: "helm", name: cluster.context.name) { Task { await model.connectAgain(cluster.context.name) } }
+                } else {
                 Section {
                     if !folded.contains(cluster.context.name) {
                         switch cluster.state {
@@ -606,6 +635,7 @@ struct KubernetesPage: View {
                     }
                     .contextMenu {
                         Button("Connect Again") { Task { await cluster.reconnect() } }
+                        Button("Disconnect") { model.disconnect(cluster.context.name) }
                         Divider()
                         // The last one goes with the Kubernetes server, in the project's settings: no contexts listed
                         // would allow them all.
@@ -615,6 +645,7 @@ struct KubernetesPage: View {
                             Button("Remove Kubernetes in the Project’s Settings…", action: editProject)
                         }
                     }
+                }
                 }
             }
             let forwards = model.clusters.flatMap { cluster in cluster.forwards.map { (cluster, $0) } }

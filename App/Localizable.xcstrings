@@ -43205,6 +43205,36 @@
           }
         }
       }
+    },
+    "Disconnect": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отключиться"
+          }
+        }
+      }
+    },
+    "Disconnected": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отключено"
+          }
+        }
+      }
+    },
+    "Disconnect from %@: its shared ssh connection closes once nothing runs over it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отключиться от %@: общее ssh-соединение закроется, как только по нему ничего не будет выполняться"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

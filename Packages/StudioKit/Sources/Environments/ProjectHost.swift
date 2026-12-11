@@ -179,6 +179,12 @@ public struct SSHHost: ProjectHost {
         return options
     }
 
+    /// Lets the shared connection go: its master takes no new sessions and ends once those still running — an
+    /// agent's command — are done, so the next use connects afresh. Nothing happens if there is none.
+    public func disconnect() async {
+        _ = try? await ProcessRunner.run("/usr/bin/ssh", options + ["-O", "stop", host], environment: environment, timeout: .seconds(5), limit: 10_000, input: nil)
+    }
+
     /// What `ssh` needs in its environment: for a password, the askpass helper and the password for it.
     public var environment: [String: String] {
         guard let password, let helper = SSHAskpass.helper else { return [:] }

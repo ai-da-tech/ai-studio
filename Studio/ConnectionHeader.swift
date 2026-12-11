@@ -79,7 +79,7 @@ struct ConnectionHeader: View {
         .contextMenu {
             if ownMenu {
                 Button("Connect Again", action: reload)
-                RemoveConnectionButton(name: name)
+                RemoveConnectionButton(name: name, disconnects: false)
             }
         }
     }
@@ -89,20 +89,28 @@ extension EnvironmentValues {
     /// Takes a connection — the project's MCP server of that name — out of the project, after asking; nil where
     /// connections can't be removed.
     @Entry var removeConnection: ConnectionRemoval?
+    /// Closes a connection the page holds open until Connect is pressed; nil where connections stay open.
+    @Entry var disconnectConnection: ConnectionRemoval?
 }
 
-/// What removes a connection; equal to itself always, so the environment doesn't redraw for a new closure.
+/// What removes or disconnects a connection; equal to itself always, so the environment doesn't redraw for a new closure.
 struct ConnectionRemoval: Equatable {
     let run: (String) -> Void
     static func == (_: Self, _: Self) -> Bool { true }
 }
 
-/// "Remove from Project…" in a connection's menu, the same on every page.
+/// "Disconnect" and "Remove from Project…" in a connection's menu, the same on every page.
 struct RemoveConnectionButton: View {
     let name: String
+    /// False where the connection is already disconnected.
+    var disconnects = true
     @Environment(\.removeConnection) private var remove
+    @Environment(\.disconnectConnection) private var disconnect
 
     var body: some View {
+        if disconnects, let disconnect {
+            Button("Disconnect") { disconnect.run(name) }
+        }
         if let remove {
             Divider()
             Button("Remove from Project…") { remove.run(name) }
@@ -182,5 +190,48 @@ struct ConnectionUnreachable: View {
     private var shown: String {
         let short = ConnectionProblem.short(message)
         return short.isEmpty ? message : short
+    }
+}
+
+/// A connection the user disconnected, in place of its section: the name, greyed, and Connect — nothing is read from
+/// it, and nothing reconnects it on its own, until then.
+struct DisconnectedConnection: View {
+    let icon: String
+    let name: String
+    let connect: () -> Void
+
+    var body: some View {
+        Section {
+            EmptyView()
+        } header: {
+            HStack(spacing: 5) {
+                // Where the others' chevron is, so the icons and names line up.
+                Color.clear.frame(width: 10, height: 1)
+                Image(systemName: icon)
+                    .font(.system(size: 15))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 20)
+                Text(verbatim: name)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Text("Disconnected")
+                    .font(.subheadline)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                // As light as the others' reload button, so the row is no taller than theirs.
+                Button("Connect", action: connect)
+                    .buttonStyle(.borderless)
+                    .font(.callout)
+                    .foregroundStyle(.tint)
+            }
+            .textCase(nil)
+            .padding(.vertical, 1)
+            .contextMenu {
+                Button("Connect", action: connect)
+                RemoveConnectionButton(name: name, disconnects: false)
+            }
+        }
     }
 }
