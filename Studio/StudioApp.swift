@@ -48,6 +48,7 @@ struct StudioApp: App {
                 Divider()
             }
             FileCommands()
+            NavigateCommands()
             ProjectLayoutCommands()
             TreeCommands()
         }

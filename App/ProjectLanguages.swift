@@ -30,8 +30,14 @@ final class ProjectLanguages {
     @ObservationIgnored var host: any ProjectHost = LocalHost()
     /// The repositories' folders on the host, the last stop when looking for a file's project root.
     @ObservationIgnored var folders: [String] = []
-    /// Opens a file at a 0-based line, for ⌘-click to a definition.
-    @ObservationIgnored var reveal: (String, Int) -> Void = { _, _ in }
+    /// Opens a file at a 0-based line and column; set by the project's view. Jumps go through `go(to:)`, which
+    /// remembers where they left from.
+    @ObservationIgnored var reveal: (EditorLocation) -> Void = { _ in }
+    /// The file in front and its cursor, for Back to come to; set by the project's view.
+    @ObservationIgnored var here: () -> EditorLocation? = { nil }
+    /// Places jumped away from, the last at the end; Forward's after Back.
+    private(set) var backStack: [EditorLocation] = []
+    private(set) var forwardStack: [EditorLocation] = []
 
     @ObservationIgnored private var servers: [String: Task<LanguageServer?, Never>] = [:]
     @ObservationIgnored private var editors: [String: EditorLanguage] = [:]
@@ -90,7 +96,7 @@ final class ProjectLanguages {
                 }
             }
         }
-        language.open = { [weak self] location in self?.reveal(location.path, location.line) }
+        language.open = { [weak self] location in self?.go(to: location) }
         language.fixes = { [weak self] line, character in await self?.fixes(path, line: line, character: character) ?? [] }
         language.sync = { [weak self] text in await self?.sync(url, text: text) }
         // Linters beside it, such as Ruff for Python: their problems only.
@@ -107,6 +113,129 @@ final class ProjectLanguages {
             await server.open(path, languageID: languageID, text: text)
         }
         return language
+    }
+
+    // MARK: Navigation
+
+    /// Opens a place, remembering the one left for Back (⌃-), as VS Code does.
+    func go(to location: EditorLocation) {
+        if let current = here(), !(current.path == location.path && current.line == location.line) {
+            backStack.append(current)
+            if backStack.count > 100 { backStack.removeFirst() }
+            forwardStack.removeAll()
+        }
+        reveal(location)
+    }
+
+    func goBack() {
+        guard let place = backStack.popLast() else { return }
+        if let current = here() { forwardStack.append(current) }
+        reveal(place)
+    }
+
+    func goForward() {
+        guard let place = forwardStack.popLast() else { return }
+        if let current = here() { backStack.append(current) }
+        reveal(place)
+    }
+
+    /// The servers of a file: its main one, then companions such as TypeScript in a Vue file.
+    private func answering(_ path: String) async -> [LanguageServer] {
+        guard let (spec, _) = main(for: path) else { return [] }
+        var found: [LanguageServer] = []
+        for each in [spec] + companions(for: path) {
+            if let server = await server(each, for: path).value { found.append(server) }
+        }
+        return found
+    }
+
+    /// F12: the definitions of the symbol at the cursor.
+    func definitions(_ url: URL, text: String, at position: (line: Int, character: Int)) async -> [EditorLocation] {
+        guard let language = editor(for: url, text: text) else { return [] }
+        await sync(url, text: text)
+        return await language.define(position.line, position.character)
+    }
+
+    /// ⇧F12: every use of the symbol at the cursor, with its declaration, each with its line's text; an error says
+    /// why there are none.
+    func usages(_ url: URL, text: String, at position: (line: Int, character: Int)) async throws -> [CodeUsage] {
+        try await locations(url, text: text, at: position, asking: { await $0.findsReferences }, unsupported: String(localized: "This language's server can't find usages.")) {
+            try await $0.references($1, at: $2)
+        }
+    }
+
+    /// ⌘F12: the implementations of the interface, protocol or method at the cursor.
+    func implementations(_ url: URL, text: String, at position: (line: Int, character: Int)) async throws -> [CodeUsage] {
+        try await locations(url, text: text, at: position, asking: { await $0.findsImplementations }, unsupported: String(localized: "This language's server can't find implementations.")) {
+            try await $0.implementation($1, at: $2)
+        }
+    }
+
+    private func locations(_ url: URL, text: String, at position: (line: Int, character: Int), asking: (LanguageServer) async -> Bool, unsupported: String,
+                           _ request: (LanguageServer, String, LSPPosition) async throws -> [LSPLocation]) async throws -> [CodeUsage] {
+        let path = url.path(percentEncoded: false)
+        let servers = await answering(path)
+        guard !servers.isEmpty else { throw LSPError(String(localized: "No language server runs for this file.")) }
+        _ = editor(for: url, text: text)
+        await sync(url, text: text)
+        var able = false
+        for server in servers where await asking(server) {
+            able = true
+            let found = try await request(server, path, LSPPosition(line: position.line, character: position.character))
+            if !found.isEmpty { return await previewed(found) }
+        }
+        if !able { throw LSPError(unsupported) }
+        return []
+    }
+
+    /// The places with their lines' text, sorted by file and line, without repeats.
+    private func previewed(_ found: [LSPLocation]) async -> [CodeUsage] {
+        var texts: [String: [Substring]] = [:]
+        var usages: [CodeUsage] = []
+        var seen = Set<String>()
+        for location in found {
+            let start = location.range.start
+            guard seen.insert("\(location.path):\(start.line):\(start.character)").inserted else { continue }
+            if texts[location.path] == nil {
+                let text: String
+                if let open = sent[location.path] {
+                    text = open
+                } else {
+                    text = (try? await host.read(location.path)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+                }
+                texts[location.path] = text.split(separator: "\n", omittingEmptySubsequences: false)
+            }
+            let lines = texts[location.path] ?? []
+            let line = lines.indices.contains(start.line) ? String(lines[start.line]) : ""
+            let length = location.range.end.line == start.line ? max(location.range.end.character - start.character, 0) : 0
+            usages.append(CodeUsage(location: EditorLocation(path: location.path, line: start.line, character: start.character), text: line, length: length))
+        }
+        return usages.sorted { ($0.location.path, $0.location.line, $0.location.character) < ($1.location.path, $1.location.line, $1.location.character) }
+    }
+
+    /// ⌥⌘O: the file's types, functions and properties.
+    func symbols(_ url: URL, text: String) async -> [CodeSymbol] {
+        let path = url.path(percentEncoded: false)
+        _ = editor(for: url, text: text)
+        await sync(url, text: text)
+        for server in await answering(path) {
+            if let found = try? await server.documentSymbols(path), !found.isEmpty { return found.map(CodeSymbol.init) }
+        }
+        return []
+    }
+
+    /// ⌘T: symbols across the project by name, from the servers of the file in front, else of any open file.
+    func workspaceSymbols(_ query: String, near url: URL?) async -> [CodeSymbol] {
+        var paths = url.map { [$0.path(percentEncoded: false)] } ?? []
+        paths += editors.keys.sorted()
+        var asked = Set<ObjectIdentifier>()
+        for path in paths {
+            for server in await answering(path) where asked.insert(ObjectIdentifier(server)).inserted {
+                guard await server.findsWorkspaceSymbols, let found = try? await server.workspaceSymbols(query), !found.isEmpty else { continue }
+                return found.prefix(200).map(CodeSymbol.init)
+            }
+        }
+        return []
     }
 
     /// Sends the text now and waits until the servers have it, before a question about it.
@@ -323,5 +452,48 @@ final class ProjectLanguages {
             folder = (folder as NSString).deletingLastPathComponent
         }
         return nil
+    }
+}
+
+/// A place Find Usages or Go to Implementation found, with its line's text.
+struct CodeUsage: Identifiable, Hashable {
+    let location: EditorLocation
+    let text: String
+    /// The symbol's length on the line, to mark it.
+    let length: Int
+    var id: String { "\(location.path):\(location.line):\(location.character)" }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+/// A type, function or property a server named.
+struct CodeSymbol: Identifiable, Hashable {
+    let name: String
+    let kind: Int
+    let container: String?
+    let location: EditorLocation
+    var id: String { "\(location.path):\(location.line):\(location.character):\(name)" }
+
+    init(_ symbol: LSPSymbol) {
+        name = symbol.name
+        kind = symbol.kind
+        container = symbol.container
+        location = EditorLocation(path: symbol.location.path, line: symbol.location.range.start.line, character: symbol.location.range.start.character)
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
+    /// LSP's SymbolKind as an SF Symbol.
+    var systemImage: String {
+        switch kind {
+        case 5, 10, 23: "c.square"            // class, enum, struct
+        case 11: "i.square"                   // interface
+        case 6, 9, 12: "f.square"             // method, constructor, function
+        case 7, 8, 13, 14, 22: "p.square"     // property, field, variable, constant, enum member
+        case 2, 3, 4: "shippingbox"           // module, namespace, package
+        default: "number.square"
+        }
     }
 }

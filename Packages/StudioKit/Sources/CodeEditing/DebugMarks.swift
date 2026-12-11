@@ -56,26 +56,48 @@ public final class DebugMarks {
     public init() {}
 
     /// A one-based line to put the cursor on and bring into view, as for a definition; kept until the editor is there.
-    private var pendingReveal: Int?
+    private var pendingReveal: (line: Int, character: Int)?
 
-    public func reveal(line: Int) {
+    /// The cursor's 0-based line and UTF-16 column in the file's editor, any file, with a language server or not.
+    public var cursor: (line: Int, character: Int)? {
+        guard let controller, let offset = controller.cursorPositions.first?.range.location else { return nil }
+        return EditorLanguage.lineAndCharacter(of: offset, in: controller.text as NSString)
+    }
+
+    /// `character` is the 0-based UTF-16 column on the line, where a symbol starts.
+    public func reveal(line: Int, character: Int = 0) {
         guard let controller, let position = controller.textView.layoutManager.textLineForIndex(line - 1) else {
-            pendingReveal = line
+            pendingReveal = (line, character)
             return
         }
         pendingReveal = nil
-        let range = NSRange(location: position.range.location, length: 0)
-        controller.setCursorPositions([CursorPosition(range: range)], scrollToVisible: true)
+        let range = NSRange(location: position.range.location + min(max(character, 0), max(position.range.length - 1, 0)), length: 0)
+        let lineStart = NSRange(location: position.range.location, length: 0)
+        // Scrolled there first, the cursor after. CodeEdit's bracket emphasis looks for a bracket's pair up to 4096
+        // characters past the visible text; a cursor set right after `[` far below what is shown made its search
+        // range negative, and NSString threw — inside a Swift task, as Go to Definition's, that broke the main
+        // actor and the app crashed on its next check. Until the line is in view the cursor waits at its start,
+        // where no bracket comes before it.
         controller.textView.scrollToRange(range, center: true)
+        controller.setCursorPositions([CursorPosition(range: isVisible(range, in: controller) ? range : lineStart)], scrollToVisible: true)
         // A file opened at a line scrolls before it is first shown: its gutter kept showing the first lines beside
         // the line's text, and once the scroll view caught up the line sat at the top. Once more after that pass.
         DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated {
             guard let self, let controller = self.controller, let scrollView = controller.scrollView else { return }
             scrollView.reflectScrolledClipView(scrollView.contentView)
             controller.textView.scrollToRange(range, center: true)
+            if controller.cursorPositions.first?.range == lineStart, range != lineStart, self.isVisible(range, in: controller) {
+                controller.setCursorPositions([CursorPosition(range: range)], scrollToVisible: false)
+            }
             self.gutter?.needsDisplay = true
             self.overlay?.needsDisplay = true
         } }
+    }
+
+    /// Whether a place is in the text shown, where bracket emphasis can look around it safely.
+    private func isVisible(_ range: NSRange, in controller: TextViewController) -> Bool {
+        guard let visible = controller.textView.visibleTextRange else { return false }
+        return range.location >= visible.location && range.location <= NSMaxRange(visible)
     }
 
     fileprivate func install(in controller: TextViewController) {
@@ -98,8 +120,8 @@ public final class DebugMarks {
         }
         followGutter()
         showExecution(scroll: true)
-        if let line = pendingReveal {
-            Task { @MainActor [weak self] in self?.reveal(line: line) }
+        if let pending = pendingReveal {
+            Task { @MainActor [weak self] in self?.reveal(line: pending.line, character: pending.character) }
         }
     }
 

@@ -44355,6 +44355,264 @@
           }
         }
       }
+    },
+    "%lld in %lld files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld in %#@files@"
+          },
+          "substitutions": {
+            "files": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg file"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg files"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld · файлов: %2$lld"
+          }
+        }
+      }
+    },
+    "Navigate": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переход"
+          }
+        }
+      }
+    },
+    "Go to Definition": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти к определению"
+          }
+        }
+      }
+    },
+    "Go to Implementations": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти к реализациям"
+          }
+        }
+      }
+    },
+    "Find Usages": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти использования"
+          }
+        }
+      }
+    },
+    "Go to Symbol in File…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Символ в файле…"
+          }
+        }
+      }
+    },
+    "Go to Symbol in Project…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Символ в проекте…"
+          }
+        }
+      }
+    },
+    "Go to Line…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти к строке…"
+          }
+        }
+      }
+    },
+    "Usages": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использования"
+          }
+        }
+      }
+    },
+    "Usages of %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использования %@"
+          }
+        }
+      }
+    },
+    "Implementations": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Реализации"
+          }
+        }
+      }
+    },
+    "Implementations of %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Реализации %@"
+          }
+        }
+      }
+    },
+    "File or text": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл или текст"
+          }
+        }
+      }
+    },
+    "No usages found": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использований не найдено"
+          }
+        }
+      }
+    },
+    "Go to Symbol in File": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Символ в файле"
+          }
+        }
+      }
+    },
+    "Go to Symbol in Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Символ в проекте"
+          }
+        }
+      }
+    },
+    "Type a name: the language server looks across the project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите имя — языковой сервер поищет по всему проекту"
+          }
+        }
+      }
+    },
+    "Go to Line": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти к строке"
+          }
+        }
+      }
+    },
+    "A line, or line:column.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Строка или строка:столбец."
+          }
+        }
+      }
+    },
+    "This language's server can't find usages.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер этого языка не умеет искать использования."
+          }
+        }
+      }
+    },
+    "This language's server can't find implementations.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер этого языка не умеет искать реализации."
+          }
+        }
+      }
+    },
+    "Go Back": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назад"
+          }
+        }
+      }
+    },
+    "Go Forward": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вперёд"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

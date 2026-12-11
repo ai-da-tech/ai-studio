@@ -220,6 +220,22 @@ public struct LSPLocation: Sendable, Equatable {
     public let range: LSPRange
 }
 
+/// A type, function, property… a server names, with where it is.
+public struct LSPSymbol: Sendable, Equatable {
+    public let name: String
+    /// LSP's SymbolKind: 5 class, 6 method, 12 function, 13 variable, 23 struct…
+    public let kind: Int
+    public let container: String?
+    public let location: LSPLocation
+
+    public init(name: String, kind: Int, container: String?, location: LSPLocation) {
+        self.name = name
+        self.kind = kind
+        self.container = container
+        self.location = location
+    }
+}
+
 public struct LSPDiagnostic: Sendable, Equatable {
     public enum Severity: Int, Sendable { case error = 1, warning, information, hint }
     public let range: LSPRange
@@ -306,6 +322,7 @@ public actor LanguageServer {
                         ["quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports"].map { .string($0) }
                     )])])]),
                     "definition": .object(["linkSupport": .bool(false)]),
+                    "documentSymbol": .object(["hierarchicalDocumentSymbolSupport": .bool(true)]),
                     "publishDiagnostics": .object(["relatedInformation": .bool(false)]),
                     "diagnostic": .object(["dynamicRegistration": .bool(false)]),
                 ]),
@@ -447,7 +464,65 @@ public actor LanguageServer {
     }
 
     public func definition(_ path: String, at position: LSPPosition) async throws -> [LSPLocation] {
-        let result = try await connection.request("textDocument/definition", Self.at(path, position))
+        Self.locations(try await connection.request("textDocument/definition", Self.at(path, position)))
+    }
+
+    /// Where the symbol at a position is used, with its declaration: Find Usages.
+    public func references(_ path: String, at position: LSPPosition) async throws -> [LSPLocation] {
+        var params = Self.at(path, position)
+        if case .object(var fields) = params {
+            fields["context"] = .object(["includeDeclaration": .bool(true)])
+            params = .object(fields)
+        }
+        let result = try await connection.request("textDocument/references", params, timeout: .seconds(60))
+        return Self.locations(result)
+    }
+
+    /// The implementations of an interface, protocol or abstract method at a position.
+    public func implementation(_ path: String, at position: LSPPosition) async throws -> [LSPLocation] {
+        Self.locations(try await connection.request("textDocument/implementation", Self.at(path, position), timeout: .seconds(30)))
+    }
+
+    public var findsReferences: Bool { capabilities["referencesProvider"].map { $0 != .bool(false) && $0 != .null } ?? false }
+    public var findsImplementations: Bool { capabilities["implementationProvider"].map { $0 != .bool(false) && $0 != .null } ?? false }
+
+    /// The file's symbols — types, functions, properties — flattened in order, each with its container.
+    public func documentSymbols(_ path: String) async throws -> [LSPSymbol] {
+        let result = try await connection.request("textDocument/documentSymbol", .object(["textDocument": .object(["uri": .string(Self.uri(path))])]))
+        var found: [LSPSymbol] = []
+        func walk(_ items: [JSONValue], container: String?) {
+            for item in items {
+                guard let name = item["name"]?.stringValue else { continue }
+                // DocumentSymbol has a range of its own; SymbolInformation a location.
+                let range = Self.range(item["selectionRange"] ?? item["range"] ?? item["location"]?["range"] ?? .null)
+                let file = item["location"]?["uri"]?.stringValue.map(Self.path) ?? path
+                if let range {
+                    found.append(LSPSymbol(name: name, kind: item["kind"]?.intValue ?? 0, container: container ?? item["containerName"]?.stringValue,
+                                           location: LSPLocation(path: file, range: range)))
+                }
+                walk(item["children"]?.arrayValue ?? [], container: name)
+            }
+        }
+        walk(result.arrayValue ?? [], container: nil)
+        return found
+    }
+
+    /// Symbols across the project matching a query, as the server finds them.
+    public func workspaceSymbols(_ query: String) async throws -> [LSPSymbol] {
+        let result = try await connection.request("workspace/symbol", .object(["query": .string(query)]), timeout: .seconds(30))
+        return (result.arrayValue ?? []).compactMap { item in
+            guard let name = item["name"]?.stringValue, let uri = item["location"]?["uri"]?.stringValue else { return nil }
+            // A WorkspaceSymbol may leave its range for resolving later: the file's start then.
+            let range = Self.range(item["location"]?["range"] ?? .null) ?? LSPRange(start: LSPPosition(line: 0, character: 0), end: LSPPosition(line: 0, character: 0))
+            return LSPSymbol(name: name, kind: item["kind"]?.intValue ?? 0, container: item["containerName"]?.stringValue,
+                             location: LSPLocation(path: Self.path(uri), range: range))
+        }
+    }
+
+    public var findsWorkspaceSymbols: Bool { capabilities["workspaceSymbolProvider"].map { $0 != .bool(false) && $0 != .null } ?? false }
+
+    /// Location or LocationLink results, one or a list.
+    static func locations(_ result: JSONValue) -> [LSPLocation] {
         let list = result.arrayValue ?? (result == .null ? [] : [result])
         return list.compactMap { item in
             guard let uri = (item["uri"] ?? item["targetUri"])?.stringValue,

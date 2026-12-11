@@ -38,6 +38,7 @@ Done and checked live, details in the roadmap:
 - A browser agents check their work in: they open the app they run, read the page as numbered controls, click, type, read the console and take screenshots — from where the project lives, through a sandbox's network rules.
 - Task sources: GitHub issues, pull requests and failing CI, Linear, Jira, GitLab; publishing accepted changes as a branch and pull request.
 - Run configurations, a debugger (DAP) for Go, Python, JS/TS, C#, C/C++, Rust, Dart/Flutter, Java, Kotlin and Swift, language servers, and terminals — on the Mac and in sandboxes; published sandbox kits on Docker Hub.
+- Code navigation with VS Code's keys (Navigate menu): Go to Definition (F12, ⌘-click), Go to Implementations (⌘F12), Find Usages (⇧F12) as a list by file with each line, Go to Symbol in File (⌥⌘O) and in Project (⌘T), Go to Line (⌃G), Go Back and Forward (⌃- and ⌃⇧-) — in both apps.
 
 Not there yet: database and Kubernetes connections for agents, a full end-to-end check from issue to pull request in the app's window, a security review.
 

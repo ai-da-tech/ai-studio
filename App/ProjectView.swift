@@ -66,6 +66,8 @@ struct ProjectView: View {
     @State private var flutterRoot: URL?
     @State private var showsGoToFile = false
     @State private var showsFindInFiles = false
+    /// Find Usages, Go to Implementations, Go to Symbol: the list shown over the code.
+    @State private var navigationSheet: NavigationSheet?
     @State private var findQuery = ""
     @State private var findOptions = TextSearch.Options()
     /// The project's files as Go to File read them last.
@@ -140,6 +142,10 @@ struct ProjectView: View {
                 .sheet(isPresented: $showsGoToFile) {
                     GoToFile(roots: fileRoots.map { $0.path(percentEncoded: false) }, host: files.host, index: $fileIndex,
                              open: openFound, close: { showsGoToFile = false })
+                }
+            Rectangle().fill(.clear).frame(height: 0)
+                .sheet(item: $navigationSheet) { sheet in
+                    navigationView(sheet)
                 }
             Rectangle().fill(.clear).frame(height: 0)
                 .sheet(isPresented: $showsFindInFiles) {
@@ -313,6 +319,34 @@ struct ProjectView: View {
             if UserDefaults.standard.string(forKey: "StudioPanel") == "changes" { panel = .changes }
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = fileRoots.first {
                 treeSelection = root.appending(path: path)
+                // `-StudioCursor <line>:<column>` puts the cursor there (1-based); `-StudioNavigate definition|usages|
+                // implementations|symbols|project` then does what the Navigate menu does.
+                if let spec = UserDefaults.standard.string(forKey: "StudioCursor") {
+                    let url = root.appending(path: path)
+                    let parts = spec.split(separator: ":").compactMap { Int($0) }
+                    Task {
+                        try? await Task.sleep(for: .seconds(2))
+                        workspace.debugger.marks(for: url.path(percentEncoded: false)).reveal(line: parts.first ?? 1, character: (parts.count > 1 ? parts[1] : 1) - 1)
+                        // `-StudioNavigateAfter <seconds>` waits for a server still indexing.
+                        let wait = UserDefaults.standard.double(forKey: "StudioNavigateAfter")
+                        try? await Task.sleep(for: .seconds(wait > 0 ? wait : 1))
+                        // Steps after commas, 4 s apart: `definition,back`.
+                        for step in (UserDefaults.standard.string(forKey: "StudioNavigate") ?? "").split(separator: ",") {
+                            let navigation = codeNavigation
+                            switch step {
+                            case "definition": navigation?.definition?()
+                            case "usages": navigation?.usages?()
+                            case "implementations": navigation?.implementations?()
+                            case "symbols": navigation?.fileSymbols?()
+                            case "project": navigation?.workspaceSymbols?()
+                            case "back": navigation?.back?()
+                            case "forward": navigation?.forward?()
+                            default: break
+                            }
+                            try? await Task.sleep(for: .seconds(4))
+                        }
+                    }
+                }
                 // `-StudioEntry run|debug:<line>` does what the gutter's menu at that line does, once the file is open.
                 if let spec = UserDefaults.standard.string(forKey: "StudioEntry"), let colon = spec.firstIndex(of: ":"), let line = Int(spec[spec.index(after: colon)...]) {
                     let url = root.appending(path: path)
@@ -360,6 +394,7 @@ struct ProjectView: View {
         // In Tasks | Code a file or a diff opened from anywhere shows on the Code side.
         .focusedSceneValue(\.goToFile, fileRoots.isEmpty ? nil : ProjectMenuAction { showsGoToFile = true })
         .focusedSceneValue(\.findInFiles, fileRoots.isEmpty ? nil : ProjectMenuAction { showsFindInFiles = true })
+        .focusedSceneValue(\.codeNavigation, codeNavigation)
         .onChange(of: activeTab) { _, tab in
             // A file opened from the Git page or the Tasks side shows in the code.
             if mode == .git || mode == .databases || mode == .kubernetes, tab != .tasks { mode = layout == .modes ? .editor : modeBeforeGit }
@@ -418,11 +453,18 @@ struct ProjectView: View {
                     return false
                 }
             }
-            workspace.languages.reveal = { path, line in
-                let url = URL(filePath: path)
+            workspace.languages.reveal = { location in
+                let url = URL(filePath: location.path)
                 files.open(url)
                 activeTab = .file(url)
-                debugger.marks(for: path).reveal(line: line + 1)
+                if layout == .modes, mode != .editor { mode = .editor }
+                debugger.marks(for: location.path).reveal(line: location.line + 1, character: location.character)
+            }
+            workspace.languages.here = {
+                guard case .file(let url) = activeTab else { return nil }
+                let path = url.path(percentEncoded: false)
+                let cursor = debugger.marks(for: path).cursor ?? (0, 0)
+                return EditorLocation(path: path, line: cursor.line, character: cursor.character)
             }
         }
         .task(id: project) {
@@ -443,6 +485,91 @@ struct ProjectView: View {
             // A file opened while Git, a database or a cluster is shown goes back to the code.
             if mode.isResource { mode = .editor }
         }
+    }
+
+    struct NavigationSheet: Identifiable {
+        enum Kind {
+            case usages(symbol: String, url: URL, text: String, at: (line: Int, character: Int))
+            case implementations(symbol: String, url: URL, text: String, at: (line: Int, character: Int))
+            case fileSymbols(URL, text: String)
+            case projectSymbols(near: URL?)
+        }
+        let id = UUID()
+        let kind: Kind
+    }
+
+    @ViewBuilder
+    private func navigationView(_ sheet: NavigationSheet) -> some View {
+        let languages = workspace.languages
+        let roots = fileRoots.map { $0.path(percentEncoded: false) }
+        let close = { navigationSheet = nil }
+        switch sheet.kind {
+        case .usages(let symbol, let url, let text, let at):
+            CodeUsagesSheet(title: symbol.isEmpty ? String(localized: "Usages") : String(localized: "Usages of \(symbol)"), roots: roots,
+                            load: { try await languages.usages(url, text: text, at: at) }, open: languages.go, close: close)
+        case .implementations(let symbol, let url, let text, let at):
+            CodeUsagesSheet(title: symbol.isEmpty ? String(localized: "Implementations") : String(localized: "Implementations of \(symbol)"), roots: roots,
+                            load: { try await languages.implementations(url, text: text, at: at) }, opensSingle: true, open: languages.go, close: close)
+        case .fileSymbols(let url, let text):
+            SymbolsSheet(title: "Go to Symbol in File", roots: roots, all: { await languages.symbols(url, text: text) }, search: nil,
+                         open: languages.go, close: close)
+        case .projectSymbols(let url):
+            SymbolsSheet(title: "Go to Symbol in Project", roots: roots, all: nil, search: { await languages.workspaceSymbols($0, near: url) },
+                         open: languages.go, close: close)
+        }
+    }
+
+    /// The Navigate menu for the file in front; Back and Forward wherever there is somewhere to go.
+    private var codeNavigation: CodeNavigation? {
+        let languages = workspace.languages
+        var navigation = CodeNavigation()
+        if !languages.backStack.isEmpty { navigation.back = { languages.goBack() } }
+        if !languages.forwardStack.isEmpty { navigation.forward = { languages.goForward() } }
+        guard case .file(let url) = activeTab, let buffer = files.buffer(url) else {
+            return navigation.back == nil && navigation.forward == nil ? nil : navigation
+        }
+        let path = url.path(percentEncoded: false)
+        let marks = workspace.debugger.marks(for: path)
+        navigation.goToLine = {
+            guard let answer = TextPrompt.ask(String(localized: "Go to Line"), detail: String(localized: "A line, or line:column."), value: "") else { return }
+            let parts = answer.split(separator: ":").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            guard let line = parts.first, line > 0 else { return }
+            languages.go(to: EditorLocation(path: path, line: line - 1, character: max((parts.count > 1 ? parts[1] : 1) - 1, 0)))
+        }
+        guard languages.main(for: path) != nil else { return navigation }
+        let cursor = { marks.cursor ?? (0, 0) }
+        navigation.definition = {
+            Task {
+                if let first = await languages.definitions(url, text: buffer.text, at: cursor()).first { languages.go(to: first) }
+            }
+        }
+        navigation.usages = {
+            let at = cursor()
+            navigationSheet = NavigationSheet(kind: .usages(symbol: Self.word(in: buffer.text, at: at), url: url, text: buffer.text, at: at))
+        }
+        navigation.implementations = {
+            let at = cursor()
+            navigationSheet = NavigationSheet(kind: .implementations(symbol: Self.word(in: buffer.text, at: at), url: url, text: buffer.text, at: at))
+        }
+        navigation.fileSymbols = { navigationSheet = NavigationSheet(kind: .fileSymbols(url, text: buffer.text)) }
+        navigation.workspaceSymbols = { navigationSheet = NavigationSheet(kind: .projectSymbols(near: url)) }
+        return navigation
+    }
+
+    /// The identifier at a 0-based line and UTF-16 column, for the list's title.
+    static func word(in text: String, at position: (line: Int, character: Int)) -> String {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        guard lines.indices.contains(position.line) else { return "" }
+        let utf16 = Array(String(lines[position.line]).utf16)
+        func isWord(_ unit: UInt16) -> Bool {
+            guard let scalar = Unicode.Scalar(unit) else { return false }
+            return scalar == "_" || scalar == "$" || CharacterSet.alphanumerics.contains(scalar)
+        }
+        var start = min(max(position.character, 0), utf16.count)
+        var end = start
+        while start > 0, isWord(utf16[start - 1]) { start -= 1 }
+        while end < utf16.count, isWord(utf16[end]) { end += 1 }
+        return String(decoding: utf16[start..<end], as: UTF16.self)
     }
 
     /// Opens a file Go to File found, in the code.

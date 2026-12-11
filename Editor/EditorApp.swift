@@ -20,6 +20,7 @@ struct EditorApp: App {
                 CheckForUpdatesButton()
             }
             FileCommands()
+            NavigateCommands()
             TreeCommands()
         }
 
