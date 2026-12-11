@@ -213,6 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         signal(SIGPIPE, SIG_IGN)
         softwareUpdate.checkInBackground()
         ToolUpdates.engine.checkInBackground()
+        ToolUpdates.llama.checkInBackground()
         ToolUpdates.plantUML.checkInBackground()
         ToolUpdates.lima.checkInBackground()
         ToolUpdates.compose.checkInBackground()
@@ -279,6 +280,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // The model's memory goes with AI Studio.
         LocalEngine.shared.stop()
+        LocalEngine.llama.stop()
         let defaults = UserDefaults.standard
         let stopsSandboxes = defaults.object(forKey: Self.stopsSandboxesOnQuitKey) as? Bool ?? true
         let stopsDocker = defaults.object(forKey: ContainerService.stopsOnQuitKey) as? Bool ?? true

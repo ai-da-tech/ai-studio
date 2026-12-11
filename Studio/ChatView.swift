@@ -921,7 +921,7 @@ private struct EngineCheckNote: View {
         return !list.isEmpty && !list.contains { $0.id == model || $0.id == model.replacingOccurrences(of: "[1m]", with: "") }
     }
 
-    private func source(_ provider: ProviderKind) -> Bool { ![.onDevice, .localEngine].contains(provider) }
+    private func source(_ provider: ProviderKind) -> Bool { !provider.isOnThisMac }
 }
 
 /// Whether each agent's program is on this Mac, looked up once per run; installed from here with its vendor's

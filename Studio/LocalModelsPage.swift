@@ -75,6 +75,7 @@ struct LocalModelsSettings: View {
                         Text("Downloaded Models")
                     }
                     LocalEngineSection(model: inUse, isDefault: isDefault)
+                    LocalEngineSection(kind: .llamacpp, model: "", isDefault: providerID == ProviderKind.llamaCpp.rawValue)
                     searchSection
                         .id(Self.findID)
             }

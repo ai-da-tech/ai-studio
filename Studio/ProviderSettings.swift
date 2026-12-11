@@ -8,7 +8,7 @@ import Store
 
 /// The model servers AI Studio can talk to, and how each is set up.
 enum ProviderKind: String, CaseIterable, Identifiable {
-    case openAI, anthropic, gemini, grok, deepSeek, openRouter, localEngine, ollama, lmStudio, onDevice
+    case openAI, anthropic, gemini, grok, deepSeek, openRouter, localEngine, llamaCpp, ollama, lmStudio, onDevice
     /// Subscriptions, through the vendor's own command line on this Mac.
     case claudeSubscription, chatGPTSubscription
 
@@ -32,6 +32,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .deepSeek: "DeepSeek"
         case .openRouter: "OpenRouter"
         case .localEngine: "On this Mac · mistral.rs"
+        case .llamaCpp: "On this Mac · llama.cpp"
         case .ollama: "Ollama"
         case .lmStudio: "LM Studio"
         case .onDevice: "Apple (on this Mac)"
@@ -50,6 +51,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .deepSeek: "deepseek-chat"
         case .openRouter: "anthropic/claude-opus-5-5"
         case .localEngine: EngineSettings.suggestedModels[0]
+        case .llamaCpp: EngineSettings.suggestedGGUF[0]
         case .ollama: "llama3.1"
         case .lmStudio: "local-model"
         case .onDevice: "apple-on-device"
@@ -80,12 +82,15 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .grok: ["low", "medium", "high", "xhigh"]
         case .deepSeek: ["none", "low", "high", "max"]
         case .ollama, .lmStudio: ["none", "low", "medium", "high"]
-        case .localEngine, .onDevice: []
+        case .localEngine, .llamaCpp, .onDevice: []
         }
     }
 
     /// Whether the context can be chosen here: the engine on this Mac has its own setting, Apple's model a fixed one.
-    var offersContext: Bool { ![.localEngine, .onDevice].contains(self) }
+    var offersContext: Bool { !isOnThisMac }
+
+    /// The engines on this Mac and Apple's model: no key, no source to cite, the context set where they are.
+    var isOnThisMac: Bool { [.localEngine, .llamaCpp, .onDevice].contains(self) }
 
     /// The windows to offer, in tokens, for a model whose own window (and largest, for Codex) is known or not.
     func contexts(for model: ModelChoice?) -> [Int] {
@@ -115,13 +120,14 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .claudeSubscription: await SubscriptionBackend.models(.claude)
         case .chatGPTSubscription: await SubscriptionBackend.models(.codex)
         case .localEngine: EngineSettings.suggestedModels.map { ModelChoice(id: $0) }
+        case .llamaCpp: EngineSettings.suggestedGGUF.map { ModelChoice(id: $0) }
         case .onDevice: nil
         }
     }
 
     /// Local servers and subscriptions run without a key.
     var needsKey: Bool {
-        ![.localEngine, .ollama, .lmStudio, .onDevice, .claudeSubscription, .chatGPTSubscription].contains(self)
+        ![.localEngine, .llamaCpp, .ollama, .lmStudio, .onDevice, .claudeSubscription, .chatGPTSubscription].contains(self)
     }
 
     /// The command line a subscription goes through.
@@ -152,6 +158,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .deepSeek: OpenAICompatibleBackend(server: .deepSeek, apiKey: apiKey)
         case .openRouter: OpenAICompatibleBackend(server: .openRouter, apiKey: apiKey)
         case .localEngine: LocalEngineBackend(quantization: LocalEngineOptions.quantization, contextLength: LocalEngineOptions.contextLength)
+        case .llamaCpp: LocalEngineBackend(engine: .llamacpp, quantization: nil, contextLength: LocalEngineOptions.llamaContext)
         case .ollama: OpenAICompatibleBackend(server: .ollama)
         case .lmStudio: OpenAICompatibleBackend(server: .lmStudio)
         case .onDevice: FoundationModelsBackend()
@@ -243,6 +250,7 @@ enum ProviderSettings {
         switch provider {
         case .onDevice: return nil
         case .localEngine: return LocalEngineOptions.contextLength
+        case .llamaCpp: return LocalEngineOptions.llamaContext ?? EngineSettings.llamaDefaultContext
         // Claude Code's own window unless 1M is chosen, which then is the context.
         case .claudeSubscription: return 200_000
         default: break

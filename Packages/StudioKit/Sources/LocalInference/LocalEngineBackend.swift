@@ -2,24 +2,28 @@ import AgentKit
 import Foundation
 import Providers
 
-/// A model on this Mac through mistral.rs: the engine is started with the request's model (a Hugging Face id or a
+/// A model on this Mac through mistral.rs or llama.cpp: the engine is started with the request's model (a Hugging Face id or a
 /// folder) at the first request, downloading it the first time, then spoken to as an OpenAI-compatible server.
 /// Another model restarts it with that one.
 public struct LocalEngineBackend: ModelBackend {
+    public let engine: EngineKind
     public let quantization: String?
     public let contextLength: Int?
 
-    public init(quantization: String?, contextLength: Int?) {
+    public init(engine: EngineKind = .mistralrs, quantization: String?, contextLength: Int?) {
+        self.engine = engine
         self.quantization = quantization
         self.contextLength = contextLength
     }
 
     public func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
-        let settings = EngineSettings(model: request.model, quantization: quantization, contextLength: contextLength)
+        // llama.cpp's models come quantized.
+        let settings = EngineSettings(model: request.model, quantization: engine == .llamacpp ? nil : quantization, contextLength: contextLength)
+        let engine = engine
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let endpoint = try await LocalEngine.shared.endpoint(for: settings)
+                    let endpoint = try await LocalEngine.engine(engine).endpoint(for: settings)
                     let backend = OpenAICompatibleBackend(server: .init(baseURL: endpoint.baseURL))
                     // The server names its one model its own way.
                     let named = ModelRequest(model: endpoint.model, system: request.system, messages: request.messages,

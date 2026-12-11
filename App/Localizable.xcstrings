@@ -43285,6 +43285,56 @@
           }
         }
       }
+    },
+    "Engine · llama.cpp": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок · llama.cpp"
+          }
+        }
+      }
+    },
+    "Mixture-of-experts models that run fast on a laptop": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели-смеси экспертов, которые быстро работают на ноутбуке"
+          }
+        }
+      }
+    },
+    "A GGUF repository on Hugging Face, :Q4_K_M after it for one quantization, or the path of a .gguf file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозиторий GGUF на Hugging Face (:Q4_K_M после него — одно квантование) или путь к файлу .gguf"
+          }
+        }
+      }
+    },
+    "32K": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "32K"
+          }
+        }
+      }
+    },
+    "llama.cpp runs GGUF models — quantized ahead, as the mixture-of-experts models that are fast on a laptop are published. Its provider is “On this Mac · llama.cpp”: pick it for an agent on the Agents page. The model downloads with the first request; one engine holds a model at a time.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "llama.cpp запускает модели GGUF — заранее квантованные, в таком виде публикуют смеси экспертов, которые быстро работают на ноутбуке. Его провайдер — «On this Mac · llama.cpp»: выберите его для агента на странице Agents. Модель скачивается при первом запросе; модель в памяти держит только один движок."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
