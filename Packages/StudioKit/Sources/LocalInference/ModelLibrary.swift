@@ -152,9 +152,12 @@ public final class ModelDownloads {
             jobs[id]?.state = .failed(String(localized: "This model has no weights in safetensors, which the engine loads."))
             return
         }
+        // The session hears hundreds of chunks a second; each one shown redrew the whole Models page.
+        let gate = ProgressGate(every: .milliseconds(250))
         tasks[id] = Task { [weak self] in
             do {
                 try await Self.fetch(id, files: needed) { done in
+                    guard gate.allows() else { return }
                     Task { @MainActor in self?.jobs[id]?.done = done }
                 } checking: {
                     Task { @MainActor in self?.jobs[id]?.state = .checking }
@@ -276,6 +279,25 @@ final class FileDownload: NSObject, URLSessionDownloadDelegate, Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         if let error {
             finish(.failure((error as? URLError)?.code == .cancelled ? CancellationError() : error))
+        }
+    }
+}
+
+/// Lets progress through at most once per interval.
+final class ProgressGate: Sendable {
+    private let interval: Duration
+    private let last = Mutex<ContinuousClock.Instant?>(nil)
+
+    init(every interval: Duration) {
+        self.interval = interval
+    }
+
+    func allows() -> Bool {
+        let now = ContinuousClock.now
+        return last.withLock { last in
+            if let last, now - last < interval { return false }
+            last = now
+            return true
         }
     }
 }

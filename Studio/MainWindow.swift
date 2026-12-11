@@ -70,9 +70,10 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     }
 }
 
-/// Setup in two rows instead of seven: each a page whose sections are tabs in the window's line.
+/// A Setup row whose sections are tabs in the window's line. The machines — servers, containers, sandboxes and
+/// models — are rows of their own (the user, 2026-12-11).
 enum SetupGroup: CaseIterable {
-    case agents, machines
+    case agents
 
     /// The group's sections in their tabs' order; the first is the row's own.
     var items: [SidebarItem] {
@@ -80,22 +81,18 @@ enum SetupGroup: CaseIterable {
         // Automations are hidden until the section is worked out properly (the user, 2026-12-10); its page and
         // what runs them stay.
         case .agents: [.agents, .tools]
-        // Open models run on this Mac, beside the servers, containers and sandboxes things run on (2026-12-10).
-        case .machines: [.servers, .containers, .sandboxes, .models]
         }
     }
 
     var title: LocalizedStringKey {
         switch self {
         case .agents: "Agents"
-        case .machines: "Machines"
         }
     }
 
     var symbol: String {
         switch self {
         case .agents: "person.2"
-        case .machines: "server.rack"
         }
     }
 }
@@ -148,7 +145,7 @@ struct MainWindow: View {
             .navigationSplitViewColumnWidth(min: 220, ideal: 280, max: 520)
         } detail: {
             detail
-                // Agents · Tools, or Servers · Containers · Sandboxes · Models: first on the window's line, before the
+                // Agents · Tools: first on the window's line, before the
                 // page's title. In the middle it was centred in what the page's title and buttons leave, and moved
                 // with every tab as they changed.
                 .toolbar {
@@ -435,6 +432,10 @@ private struct Sidebar: View {
                         Label(group.title, systemImage: group.symbol)
                             .tag(SidebarSelection.section(group.items[0]))
                     }
+                    row(.servers)
+                    row(.containers)
+                    row(.sandboxes)
+                    row(.models)
                 } header: {
                     GroupLabel("Setup")
                 }

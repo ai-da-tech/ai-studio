@@ -182,8 +182,8 @@ Containers — «Движок остановлен» и «Start».
 Боковая панель окна:
   Home        Inbox · Feed · Chats · Calls
   Projects    …
-  Agents      один пункт: Agents · Automations · Tools · Models — вкладками внутри
-  Machines    один пункт: Servers · Containers · Sandboxes — вкладками внутри
+  Agents      один пункт: Agents · Tools — вкладками внутри
+  Servers · Containers · Sandboxes · Models — каждый своим пунктом (пользователь, 2026-12-11)
 ```
 
 - Иконки Git, Databases, Kubernetes есть, только когда у проекта есть репозиторий, база, кластер (решение пользователя

@@ -36,6 +36,7 @@ struct ChatView<History: View>: View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
+                  VStack(spacing: 0) {
                     // Not lazy: a lazy stack guesses the height of what it hasn't drawn, and a finished turn
                     // giving way to its kept entry left the end scrolled past the content.
                     VStack(alignment: .leading, spacing: 22) {
@@ -49,11 +50,15 @@ struct ChatView<History: View>: View {
                                 session.ask(String(localized: "Continue."))
                             }
                         }
-                        Color.clear.frame(height: 1).id("end")
                     }
                     .pageWidth(.reading, alignment: .leading)
                     .padding(.horizontal, 24)
-                    .padding(.vertical, 20)
+                    .padding(.top, 20)
+                    .padding(.bottom, 10)
+                    // The end right under the last line: inside the stack it took the stack's spacing too, and the
+                    // answer ended well above the message field.
+                    Color.clear.frame(height: 1).id("end")
+                  }
                 }
                 // Opens at the end and stays there as the content grows, without a scroll per word; a conversation
                 // shorter than the window starts at its top instead of hanging at the bottom (docs/DESIGN.md).

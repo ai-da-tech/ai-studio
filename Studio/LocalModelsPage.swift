@@ -26,6 +26,8 @@ struct LocalModelsSettings: View {
     /// The chosen result's card: dates, base model, languages.
     @State private var card: HubCard?
     @State private var searching = false
+    /// The order and query the results are for.
+    @State private var searched: String?
     @State private var searchProblem: String?
     @State private var chosen: HubModel?
     @State private var files: [HubFile]?
@@ -93,8 +95,13 @@ struct LocalModelsSettings: View {
         }
         .task { await reload() }
         .task(id: downloads.finished) { await reload() }
-        .task(id: "\(sort.rawValue) \(query)") {
+        // Hugging Face is searched on its own tab, once for each query and order — opening the page searched it every
+        // time, and the results' rows were built behind the other tab.
+        .task(id: "\(tab.rawValue) \(sort.rawValue) \(query)") {
+            let key = "\(sort.rawValue) \(query)"
+            guard tab == .find, key != searched else { return }
             await search()
+            if !Task.isCancelled, searchProblem == nil { searched = key }
             #if DEBUG
             // `-StudioModelDetails <id>` searches for that model and opens its details, for screenshots.
             if let id = UserDefaults.standard.string(forKey: "StudioModelDetails") {

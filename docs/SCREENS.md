@@ -36,8 +36,11 @@ Projects
   └ проект       — страница проекта (раскрывается в задачи: пять новейших и ждущие вас,
                    новые сверху и не прыгают при смене статуса; дальше «All tasks (N)…» — доска)
 Setup
-  Agents         — вкладки в строке окна: Agents · Automations · Tools · Models
-  Machines       — вкладки в строке окна: Servers · Containers · Sandboxes
+  Agents         — вкладки в строке окна: Agents · Tools
+  Servers        — этот Mac и SSH-хосты: файлы и процессы
+  Containers
+  Sandboxes
+  Models         — модели на этом Mac
 внизу: сколько агентов работает
 ```
 
