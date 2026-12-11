@@ -870,11 +870,10 @@ private struct SQLConsoleView: View {
     @State private var asksToRun = false
 
     var body: some View {
-        VSplitView {
+        // Not VSplitView: it can take more width than the page has and show its left part off the edge.
+        RememberedSplit(storageKey: "SQLQueryOutcomeShare", minLeading: 80, minTrailing: 120, defaultFraction: 0.7, vertical: true) {
             HStack(alignment: .top, spacing: 0) {
-                TextEditor(text: $target.query)
-                    .font(.code())
-                    .scrollContentBackground(.hidden)
+                MongoPipelineEditor(text: $target.query, kind: nil, sql: true)
                     .padding(6)
                     .accessibilityLabel("Query")
                 VStack(alignment: .trailing, spacing: 6) {
@@ -893,9 +892,8 @@ private struct SQLConsoleView: View {
                 }
                 .padding(8)
             }
-            .frame(minHeight: 80, idealHeight: 140)
+        } trailing: {
             OutcomeView(target: target, empty: "Write a query and press ⌘↩.")
-                .frame(minHeight: 120)
         }
         .confirmationDialog("Run a statement that may change the database?", isPresented: $asksToRun) {
             Button("Run on “\(server.name)”", role: .destructive, action: run)
@@ -1061,8 +1059,7 @@ private struct OutcomeView: View {
                             .frame(minWidth: 300, maxWidth: .infinity)
                         if let picked, documents.indices.contains(picked) {
                             ScrollView {
-                                Text(verbatim: documents[picked].pretty)
-                                    .font(.code(-1))
+                                MongoCodeText(text: documents[picked].pretty, delta: -1)
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(8)

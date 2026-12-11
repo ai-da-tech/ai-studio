@@ -216,7 +216,8 @@ struct MongoQueryPage: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            VSplitView {
+            // Not VSplitView: it can take more width than the page has and show its left part off the edge.
+            RememberedSplit(storageKey: "MongoScriptResultShare", minLeading: 80, minTrailing: 120, defaultFraction: 0.7, vertical: true) {
                 MongoPipelineEditor(text: $browser.script, kind: nil)
                     .padding(6)
                     .frame(minHeight: 80, idealHeight: 160)
@@ -231,8 +232,8 @@ struct MongoQueryPage: View {
                                 .allowsHitTesting(false)
                         }
                     }
+            } trailing: {
                 result
-                    .frame(minHeight: 120, maxHeight: .infinity)
             }
         }
         .confirmationDialog("Run a script that may change the database?", isPresented: $asksToRun) {

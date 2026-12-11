@@ -775,11 +775,11 @@ struct SQLConsolePage: View {
 
     var body: some View {
         if let session = browser.session {
-            VSplitView {
+            // Not VSplitView: it can take more width than the page has and show its left part off the edge.
+            RememberedSplit(storageKey: "SQLStatementResultShare", minLeading: 90, minTrailing: 120, defaultFraction: 0.7, vertical: true) {
                 editor(session)
-                    .frame(minHeight: 90, idealHeight: 160)
+            } trailing: {
                 result
-                    .frame(minHeight: 120)
             }
             .confirmationDialog("Run a statement that may change the database?", isPresented: $asksToRun) {
                 Button("Run on “\(browser.name)”", role: .destructive) { state.run(session, readOnly: false) }

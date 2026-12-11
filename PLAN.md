@@ -94,8 +94,10 @@
      Containers, Local Models, шапки Mongo и SQL — `.callout` + small; кнопки документа с откликом, длинные строки
      раскрываются. Containers при зависшем Colima — «не отвечает» за секунды и Restart вместо вечного Connecting…;
      Servers — меню ⋯ вместо кнопки отключения; Connect у отключённой базы не обрезается.
-     Не проверено вживую: страницы Mongo — тестовые базы в Colima, а он сломан (`colima status`: «error retrieving
-     current runtime»); раскраска проверена тестами и отдельной сборкой редактора с тем же кодом.
+     Mongo проверено вживую на тестовой базе (shop.orders, 2026-12-11): документы в палитре, Validation, консоль
+     mongosh. Пустой Aggregations пользователя воспроизведён: VSplitView брал ширину больше страницы и уводил левую
+     часть — заголовок и текст конвейера — за край; теперь RememberedSplit (vertical) в Aggregations, Validation,
+     консолях mongosh и SQL. Edit Document вживую не открывался (лист — по кнопке, мышь не трогаю).
   32. [x] Servers: правка хоста и вход по паролю. Карандаш внизу списка и «Edit…» в меню хоста открывают лист Edit
      the Server (Name, Address, User, Port; Sign In With — Key | Password). Правка меняет в блоке ~/.ssh/config только
      HostName, User, Port и IdentityFile — ProxyJump и прочее, что вы написали, остаётся (тесты в SSHConfigFileTests);

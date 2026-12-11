@@ -1059,7 +1059,9 @@ private struct MongoAggregationView: View {
     @State private var asksToRun = false
 
     var body: some View {
-        VSplitView {
+        // Not VSplitView: in this page it took more width than the page had and showed its left part off the edge —
+        // the pipeline's text with it, so the box looked empty (2026-12-11).
+        RememberedSplit(storageKey: "MongoPipelineResultsShare", minLeading: 140, minTrailing: 160, defaultFraction: 0.6, vertical: true) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("Pipeline").font(.subheadline.bold())
@@ -1073,8 +1075,10 @@ private struct MongoAggregationView: View {
                     .help("Write the pipeline as mongosh text, or build it stage by stage with each stage's output")
                     if state.stages == nil {
                         Text("An array of stages, as in mongosh").font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .layoutPriority(-1)
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
                     MongoQueryHistoryButton(kind: .aggregate, connection: state.connection, database: state.database, collection: state.collection,
                                             current: { MongoQueryRecord(pipeline: state.pipeline, connection: state.connection, database: state.database, collection: state.collection) },
                                             apply: { state.apply($0, session) })
@@ -1116,7 +1120,10 @@ private struct MongoAggregationView: View {
                 }
             }
             .padding(12)
-            .frame(minHeight: 140, idealHeight: 220)
+            // A split view's pane takes what its content asks for: unclamped, the header's width pushed the whole
+            // pane — the pipeline's text with it — off the page's left edge, and the box looked empty (2026-12-11).
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 140, idealHeight: 220, alignment: .leading)
+        } trailing: {
             VStack(spacing: 0) {
                 if let error = state.error {
                     MongoProblem(text: error)
@@ -1143,7 +1150,7 @@ private struct MongoAggregationView: View {
                     note("Write a pipeline and press ⌘↩.").frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .frame(minHeight: 160)
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 160)
         }
         .task { state.loadFields(session) }
         .confirmationDialog("Run a pipeline that writes?", isPresented: $asksToRun) {
@@ -1337,9 +1344,11 @@ private struct MongoValidationView: View {
             } else {
                 toolbar
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                VSplitView {
-                    rules.frame(minHeight: 90, idealHeight: 200)
-                    editor.frame(minHeight: 120)
+                // Not VSplitView: it can take more width than the page has and show its left part off the edge.
+                RememberedSplit(storageKey: "MongoValidationEditorShare", minLeading: 90, minTrailing: 120, defaultFraction: 0.6, vertical: true) {
+                    rules
+                } trailing: {
+                    editor
                 }
                 status
             }
