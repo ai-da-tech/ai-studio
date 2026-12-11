@@ -40,6 +40,7 @@ struct ContainersPage: View {
     @State private var busy: Set<String> = []
     /// `colima start` running for the chosen engine, and what it last said.
     @State private var startingEngine = false
+    @State private var asksRestart = false
     @State private var startLine: String?
     @State private var search = ""
     @State private var picked: DockerContainer.ID?
@@ -183,6 +184,28 @@ struct ContainersPage: View {
             .labelsHidden()
             .fixedSize()
             .help("The Docker Engine shown; Terminal’s is the one the docker command uses")
+            // Colima restarted from here, as `colima stop --force` and `colima start` would: a hung or dead machine
+            // needn't take a trip to Terminal.
+            if let engine, let colima = Self.colima, let profile = Self.colimaProfile(of: engine) {
+                if startingEngine {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Menu {
+                        Button("Restart \(engine.name)…", systemImage: "arrow.clockwise") { asksRestart = true }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("\(engine.name): restart its machine")
+                    .confirmationDialog("Restart \(engine.name)?", isPresented: $asksRestart) {
+                        Button("Restart \(engine.name)", role: .destructive) { startColima(colima, profile: profile, restart: true) }
+                    } message: {
+                        Text("Its machine is stopped and started again; its running containers stop. Images, volumes and their data stay.")
+                    }
+                }
+            }
             if engine?.isStudio == true {
                 Button { SettingsPage.docker.open(with: openSettings) } label: { Image(systemName: "gearshape") }
                     .buttonStyle(.borderless)
@@ -256,24 +279,35 @@ struct ContainersPage: View {
         return engine.socket.deletingLastPathComponent().lastPathComponent
     }
 
+    /// Starts Colima, or restarts it, as one would by hand when it hangs: `colima stop --force` first, then `colima start`.
+    /// Its machine can die under it (Virtualization: "no longer live") while its host agent lives on; then `colima
+    /// status` fails with "empty value", `colima restart` and `start` fail the same way, and only a forced stop clears
+    /// it (2026-12-11). The machine's disk — images, volumes, data — stays.
     private func startColima(_ colima: String, profile: String, restart: Bool = false) {
         startingEngine = true
         Task {
             let said = await Task.detached { () -> (Int32, String) in
-                let process = Process()
-                process.executableURL = URL(filePath: colima)
-                process.arguments = [restart ? "restart" : "start", "--profile", profile]
-                var environment = ProcessInfo.processInfo.environment
-                environment["PATH"] = MCPConnection.toolPath
-                process.environment = environment
-                let pipe = Pipe()
-                process.standardOutput = pipe
-                process.standardError = pipe
-                process.standardInput = FileHandle.nullDevice
-                do { try process.run() } catch { return (-1, error.localizedDescription) }
-                let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-                process.waitUntilExit()
-                return (process.terminationStatus, output)
+                func run(_ arguments: [String]) -> (Int32, String) {
+                    let process = Process()
+                    process.executableURL = URL(filePath: colima)
+                    process.arguments = arguments + ["--profile", profile]
+                    var environment = ProcessInfo.processInfo.environment
+                    environment["PATH"] = MCPConnection.toolPath
+                    process.environment = environment
+                    let pipe = Pipe()
+                    process.standardOutput = pipe
+                    process.standardError = pipe
+                    process.standardInput = FileHandle.nullDevice
+                    do { try process.run() } catch { return (-1, error.localizedDescription) }
+                    let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                    process.waitUntilExit()
+                    return (process.terminationStatus, output)
+                }
+                // A Start on a machine that is half there (its status fails) clears it first, as a Restart always does.
+                if restart || run(["status"]).0 != 0 {
+                    _ = run(["stop", "--force"])
+                }
+                return run(["start"])
             }.value
             startingEngine = false
             if said.0 != 0 { problem = said.1.split(separator: "\n").last.map(String.init) ?? problem }

@@ -44793,6 +44793,36 @@
           }
         }
       }
+    },
+    "Restart %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перезапустить %@…"
+          }
+        }
+      }
+    },
+    "%@: restart its machine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: перезапустить его машину"
+          }
+        }
+      }
+    },
+    "Its machine is stopped and started again; its running containers stop. Images, volumes and their data stay.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его машина будет остановлена и запущена снова; работающие контейнеры остановятся. Образы, тома и их данные останутся."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
