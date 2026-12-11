@@ -69,6 +69,7 @@ struct ToolsPage: View {
     @State private var place: Project.ID?
     /// Bumped when a permission is taken back, so the rows show it.
     @State private var grantsVersion = 0
+    @State private var editingSharedMCP = false
 
     /// `@lead`'s tools, described here: their real specs name the project's agents.
     private let leadTools: [ToolSpec] = [
@@ -91,14 +92,24 @@ struct ToolsPage: View {
         SectionPage(title: "Tools", subtitle: "What agents may do, and what asks you first") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Picker("Where", selection: $place) {
-                        Text("Chats on this Mac").tag(Project.ID?.none)
-                        ForEach(projects.projects) { project in
-                            Text(verbatim: project.name).tag(Optional(project.id))
+                    HStack {
+                        Picker("Where", selection: $place) {
+                            Text("Chats on this Mac").tag(Project.ID?.none)
+                            ForEach(projects.projects) { project in
+                                Text(verbatim: project.name).tag(Optional(project.id))
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .fixedSize()
+                        Spacer()
+                        // VS Code's user mcp.json: servers every project's agents get.
+                        Button {
+                            editingSharedMCP = true
+                        } label: {
+                            Label(SharedMCP.shared.servers.isEmpty ? "MCP Servers for All Projects…" : "MCP Servers for All Projects (\(SharedMCP.shared.servers.count))…",
+                                  systemImage: "server.rack")
                         }
                     }
-                    .pickerStyle(.menu)
-                    .fixedSize()
                     let grants = AgentGrants.everyone()
                     ForEach(groups) { group in
                         ToolGroup(title: group.title, subtitle: group.subtitle) {
@@ -117,7 +128,12 @@ struct ToolsPage: View {
                 .padding(20)
             }
         }
+        .sheet(isPresented: $editingSharedMCP) {
+            SharedMCPSheet { editingSharedMCP = false }
+        }
         #if DEBUG
+        // `-StudioSharedMCP YES` opens MCP Servers for All Projects, for screenshots.
+        .task { if UserDefaults.standard.bool(forKey: "StudioSharedMCP") { editingSharedMCP = true } }
         // `-StudioToolsProject <name>` shows that project's tools, its MCP servers' among them, for checks.
         .task {
             guard let name = UserDefaults.standard.string(forKey: "StudioToolsProject") else { return }

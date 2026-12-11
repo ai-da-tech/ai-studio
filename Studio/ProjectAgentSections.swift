@@ -1,3 +1,4 @@
+import AppKit
 import AgentKit
 import BuiltinTools
 import Environments
@@ -72,8 +73,28 @@ struct AgentsSection: View {
 struct MCPSection: View {
     @Bindable var draft: ProjectDraft
     let projectFolders: [URL]
+
+    var body: some View {
+        Section {
+            MCPServerList(servers: $draft.mcpServers, projectFolders: projectFolders,
+                          prefill: ["atlassian": AtlassianSetup.presetValues(from: draft.taskSources)])
+        } header: {
+            Text("MCP servers")
+        } footer: {
+            Text("The project’s agents get these servers’ tools, and the servers for all projects on the Tools page; the Tools page lists them once the project is open.")
+        }
+    }
+}
+
+/// A list of MCP servers to edit — a project's, or those for every project — with the ways to add one: the
+/// catalog, by hand, JSON pasted as VS Code's mcp.json has it, or imported from the configs found here.
+struct MCPServerList: View {
+    @Binding var servers: [MCPServerConfig]
+    var projectFolders: [URL] = []
+    var prefill: [String: [String: String]] = [:]
     @State private var editing: EditedServer?
     @State private var browsingCatalog = false
+    @State private var pasteProblem: LocalizedStringKey?
 
     private struct EditedServer: Identifiable {
         let id = UUID()
@@ -83,95 +104,125 @@ struct MCPSection: View {
     }
 
     var body: some View {
-        Section {
-            if draft.mcpServers.isEmpty {
-                Text("No MCP servers yet.")
-                    .foregroundStyle(.secondary)
+        if servers.isEmpty {
+            Text("No MCP servers yet.")
+                .foregroundStyle(.secondary)
+        }
+        ForEach(Array(servers.enumerated()), id: \.element.name) { index, server in
+            HStack(spacing: 10) {
+                Text(server.transport.kind.title)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(.quaternary.opacity(0.6), in: Capsule())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: server.name)
+                    Text(verbatim: server.transport.summary.isEmpty ? "—" : server.transport.summary)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer()
+                if !server.isComplete {
+                    Label("Incomplete", systemImage: "exclamationmark.triangle")
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(StudioColor.waiting)
+                        .help("Add a command or a URL")
+                }
+                if server.isComplete {
+                    MCPCheckButton(config: server, workingDirectory: projectFolders.first)
+                }
+                Button("Edit…") { editing = EditedServer(index: index, config: server) }
+                Button {
+                    servers.remove(at: index)
+                } label: {
+                    Image(systemName: "minus.circle")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Remove \(server.name)")
             }
-            ForEach(Array(draft.mcpServers.enumerated()), id: \.element.name) { index, server in
-                HStack(spacing: 10) {
-                    Text(server.transport.kind.title)
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(.quaternary.opacity(0.6), in: Capsule())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: server.name)
-                        Text(verbatim: server.transport.summary.isEmpty ? "—" : server.transport.summary)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    Spacer()
-                    if !server.isComplete {
-                        Label("Incomplete", systemImage: "exclamationmark.triangle")
-                            .labelStyle(.iconOnly)
-                            .foregroundStyle(StudioColor.waiting)
-                            .help("Add a command or a URL")
-                    }
-                    if server.isComplete {
-                        MCPCheckButton(config: server, workingDirectory: projectFolders.first)
-                    }
-                    Button("Edit…") { editing = EditedServer(index: index, config: server) }
+        }
+        HStack {
+            Button {
+                browsingCatalog = true
+            } label: {
+                Label("Add from Catalog…", systemImage: "square.grid.2x2")
+            }
+            Button {
+                editing = EditedServer(index: nil, config: MCPServerConfig(name: "", transport: .stdio(command: "", args: [], env: [:])))
+            } label: {
+                Label("Add Server…", systemImage: "plus")
+            }
+            Button {
+                paste()
+            } label: {
+                Label("Paste JSON", systemImage: "doc.on.clipboard")
+            }
+            .help("Adds the servers in JSON copied from a README or an mcp.json — VS Code’s “servers”, Claude’s “mcpServers”, or the entries alone")
+            let found = ProjectSetupCatalog.mcpServers(projectFolders: projectFolders)
+                .filter { entry in !servers.contains { $0.name == entry.config.name } }
+            Menu("Import") {
+                ForEach(found) { entry in
                     Button {
-                        draft.mcpServers.remove(at: index)
+                        servers.append(entry.config)
                     } label: {
-                        Image(systemName: "minus.circle")
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Remove \(server.name)")
-                }
-            }
-            HStack {
-                Button {
-                    browsingCatalog = true
-                } label: {
-                    Label("Add from Catalog…", systemImage: "square.grid.2x2")
-                }
-                Button {
-                    editing = EditedServer(index: nil, config: MCPServerConfig(name: "", transport: .stdio(command: "", args: [], env: [:])))
-                } label: {
-                    Label("Add Server…", systemImage: "plus")
-                }
-                let found = ProjectSetupCatalog.mcpServers(projectFolders: projectFolders)
-                    .filter { entry in !draft.mcpServers.contains { $0.name == entry.config.name } }
-                Menu("Import") {
-                    ForEach(found) { entry in
-                        Button {
-                            draft.mcpServers.append(entry.config)
-                        } label: {
-                            Text(verbatim: entry.config.name)
-                            switch entry.origin {
-                            case .project: Text("From the project’s config")
-                            case .claudeCode: Text("From Claude Code")
-                            case .vsCode: Text("From VS Code")
-                            }
+                        Text(verbatim: entry.config.name)
+                        switch entry.origin {
+                        case .project: Text("From the project’s config")
+                        case .claudeCode: Text("From Claude Code")
+                        case .vsCode: Text("From VS Code")
                         }
                     }
                 }
-                .fixedSize()
-                .disabled(found.isEmpty)
-                .help(found.isEmpty ? "No other servers in the project’s .mcp.json and .vscode/mcp.json, Claude Code’s settings or VS Code’s mcp.json" : "Servers from the project’s .mcp.json and .vscode/mcp.json, Claude Code’s settings and VS Code’s mcp.json — taken into the project, they reach every agent")
             }
-        } header: {
-            Text("MCP servers")
-        } footer: {
-            Text("The project’s agents get these servers’ tools; the Tools page lists them once the project is open.")
+            .fixedSize()
+            .disabled(found.isEmpty)
+            .help(found.isEmpty ? "No other servers in the project’s .mcp.json and .vscode/mcp.json, Claude Code’s settings or VS Code’s mcp.json" : "Servers from the project’s .mcp.json and .vscode/mcp.json, Claude Code’s settings and VS Code’s mcp.json")
         }
         .sheet(isPresented: $browsingCatalog) {
-            MCPCatalogSheet(takenNames: Set(draft.mcpServers.map(\.name)), prefill: ["atlassian": AtlassianSetup.presetValues(from: draft.taskSources)]) { server in
+            MCPCatalogSheet(takenNames: Set(servers.map(\.name)), prefill: prefill) { server in
                 browsingCatalog = false
-                if let server { draft.mcpServers.append(server) }
+                if let server { servers.append(server) }
             }
         }
         .sheet(item: $editing) { edited in
-            MCPServerEditor(config: edited.config, takenNames: Set(draft.mcpServers.map(\.name)).subtracting([edited.config.name])) { saved in
+            MCPServerEditor(config: edited.config, takenNames: Set(servers.map(\.name)).subtracting([edited.config.name])) { saved in
                 if let saved {
-                    if let index = edited.index { draft.mcpServers[index] = saved } else { draft.mcpServers.append(saved) }
+                    if let index = edited.index { servers[index] = saved } else { servers.append(saved) }
                 }
                 editing = nil
             }
+        }
+        if let pasteProblem {
+            Text(pasteProblem).font(.caption).foregroundStyle(StudioColor.failure)
+        }
+    }
+
+    /// The servers in the clipboard's JSON, each opened in the editor when it is one, added together when several;
+    /// a name already taken gets a number after it.
+    private func paste() {
+        let text = NSPasteboard.general.string(forType: .string) ?? ""
+        let pasted = MCPServerConfig.servers(inSnippet: text)
+        guard !pasted.isEmpty else {
+            pasteProblem = "The clipboard has no MCP server’s JSON: copy one from a README or an mcp.json."
+            return
+        }
+        pasteProblem = nil
+        var taken = Set(servers.map(\.name))
+        let named = pasted.map { server in
+            var server = server
+            var name = server.name
+            var number = 2
+            while taken.contains(name) { name = "\(server.name)-\(number)"; number += 1 }
+            server.name = name
+            taken.insert(name)
+            return server
+        }
+        if named.count == 1 {
+            editing = EditedServer(index: nil, config: named[0])
+        } else {
+            servers += named
         }
     }
 }

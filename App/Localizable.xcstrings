@@ -43465,6 +43465,96 @@
           }
         }
       }
+    },
+    "The project’s agents get these servers’ tools, and the servers for all projects on the Tools page; the Tools page lists them once the project is open.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты проекта получают инструменты этих серверов и серверов для всех проектов со страницы Tools; Tools показывает их, когда проект открыт."
+          }
+        }
+      }
+    },
+    "Paste JSON": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставить JSON"
+          }
+        }
+      }
+    },
+    "Adds the servers in JSON copied from a README or an mcp.json — VS Code’s “servers”, Claude’s “mcpServers”, or the entries alone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавляет серверы из JSON, скопированного из README или mcp.json: «servers» VS Code, «mcpServers» Claude или сами записи"
+          }
+        }
+      }
+    },
+    "The clipboard has no MCP server’s JSON: copy one from a README or an mcp.json.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В буфере обмена нет JSON MCP-сервера: скопируйте его из README или mcp.json."
+          }
+        }
+      }
+    },
+    "Servers from the project’s .mcp.json and .vscode/mcp.json, Claude Code’s settings and VS Code’s mcp.json": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Серверы из .mcp.json и .vscode/mcp.json проекта, настроек Claude Code и mcp.json VS Code"
+          }
+        }
+      }
+    },
+    "MCP Servers for All Projects…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP-серверы для всех проектов…"
+          }
+        }
+      }
+    },
+    "MCP Servers for All Projects (%lld)…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP-серверы для всех проектов (%lld)…"
+          }
+        }
+      }
+    },
+    "MCP Servers for All Projects": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP-серверы для всех проектов"
+          }
+        }
+      }
+    },
+    "Every project’s agents get these servers’ tools; a project’s own server with the same name is used instead. They are kept in AI Studio’s mcp.json, as VS Code keeps its own, with tokens and passwords in the Keychain.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты каждого проекта получают инструменты этих серверов; если у проекта есть свой сервер с тем же именем, используется он. Они хранятся в mcp.json AI Studio, как у VS Code, а токены и пароли — в Связке ключей."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

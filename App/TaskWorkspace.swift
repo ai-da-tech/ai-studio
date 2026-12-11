@@ -26,7 +26,7 @@ final class TaskWorkspace {
     var project: Project {
         didSet {
             #if !EDITOR_ONLY
-            mcp.update(servers: project.mcpServers, workingDirectory: project.localFolders.first)
+            mcp.update(servers: SharedMCP.shared.servers(for: project), workingDirectory: project.localFolders.first)
             if project.taskSources != oldValue.taskSources { syncSources() }
             #endif
             runs.terminalTarget(project, vault: vault)
@@ -102,7 +102,7 @@ final class TaskWorkspace {
         self.store = store
         self.usage = usage
         #if !EDITOR_ONLY
-        self.mcp = ProjectMCP(servers: project.mcpServers, workingDirectory: project.localFolders.first, vault: vault)
+        self.mcp = ProjectMCP(servers: SharedMCP.shared.servers(for: project), workingDirectory: project.localFolders.first, vault: vault)
         #endif
         self.runs = ProjectRuns(projectID: project.id)
         self.debugger = ProjectDebugger(projectID: project.id)
@@ -111,6 +111,11 @@ final class TaskWorkspace {
         self.vault = vault
         runs.terminalTarget(project, vault: vault)
         #if !EDITOR_ONLY
+        // The servers for every project, changed on the Tools page.
+        SharedMCP.shared.listen { [weak self] in
+            guard let self else { return }
+            mcp.update(servers: SharedMCP.shared.servers(for: project), workingDirectory: project.localFolders.first)
+        }
         Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }

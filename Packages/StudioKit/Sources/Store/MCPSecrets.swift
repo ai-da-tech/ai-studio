@@ -36,10 +36,15 @@ public enum MCPSecrets {
     /// The server with each secret value saved in `vault` under the project and the server, and replaced by
     /// a reference to it. Values already references stay as they are.
     public static func store(_ server: MCPServerConfig, of projectID: UUID, in vault: any SecretVault) throws -> MCPServerConfig {
+        try store(server, scope: projectID.uuidString.lowercased(), in: vault)
+    }
+
+    /// As above, under `scope` — a project's id, or `shared` for the servers every project gets.
+    public static func store(_ server: MCPServerConfig, scope: String, in vault: any SecretVault) throws -> MCPServerConfig {
         func keep(_ values: [String: String], kind: String) throws -> [String: String] {
             var kept = values
             for (name, value) in values where isSecret(name: name, value: value) && !isReference(value) && !value.isEmpty {
-                let account = "mcp.\(projectID.uuidString.lowercased()).\(server.name).\(kind).\(name)"
+                let account = "mcp.\(scope).\(server.name).\(kind).\(name)"
                 try vault.save(value, as: account)
                 kept[name] = prefix + account
             }

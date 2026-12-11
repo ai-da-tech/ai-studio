@@ -92,6 +92,49 @@ extension MCPServerConfig {
         }
     }
 
+    /// Servers in a piece of JSON pasted from somewhere — a whole config (`servers` or `mcpServers`), VS Code's
+    /// `"mcp": {"servers": …}` from its settings, the entries alone (`"github": {…}`), or one entry without its name,
+    /// named `name` then.
+    public static func servers(inSnippet text: String, name: String = "") -> [MCPServerConfig] {
+        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // `"github": {…}` copied out of a file, without the braces around it.
+        if trimmed.hasPrefix("\"") { trimmed = "{" + trimmed.trimmingCharacters(in: CharacterSet(charactersIn: ",")) + "}" }
+        guard let data = trimmed.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
+        func parse(_ entries: [String: Any]) -> [MCPServerConfig] {
+            guard let data = try? JSONSerialization.data(withJSONObject: ["servers": entries]) else { return [] }
+            return servers(inConfig: data)
+        }
+        if let mcp = root["mcp"] as? [String: Any] { return servers(inSnippet: String(decoding: (try? JSONSerialization.data(withJSONObject: mcp)) ?? Data(), as: UTF8.self), name: name) }
+        if root["servers"] is [String: Any] || root["mcpServers"] is [String: Any] { return servers(inConfig: data) }
+        if root["command"] != nil || root["url"] != nil { return parse([name.isEmpty ? "server" : name: root]) }
+        return parse(root)
+    }
+
+    /// The servers as VS Code's `mcp.json` keeps them, under `servers`.
+    public static func configJSON(_ servers: [MCPServerConfig]) -> Data {
+        var entries: [String: Any] = [:]
+        for server in servers {
+            switch server.transport {
+            case .stdio(let command, let args, let env):
+                var entry: [String: Any] = ["type": "stdio", "command": command, "args": args]
+                if !env.isEmpty { entry["env"] = env }
+                entries[server.name] = entry
+            case .http(let url, let headers), .sse(let url, let headers):
+                var entry: [String: Any] = ["type": server.transport.kind == .sse ? "sse" : "http", "url": url]
+                if !headers.isEmpty { entry["headers"] = headers }
+                entries[server.name] = entry
+            }
+        }
+        return (try? JSONSerialization.data(withJSONObject: ["servers": entries], options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()
+    }
+
+    /// The project's servers, then those for every project that the project doesn't have under the same name.
+    public static func merged(_ own: [MCPServerConfig], shared: [MCPServerConfig]) -> [MCPServerConfig] {
+        let names = Set(own.map(\.name))
+        return own + shared.filter { !names.contains($0.name) }
+    }
+
     private static func strings(_ value: Any?) -> [String: String] {
         guard let object = value as? [String: Any] else { return [:] }
         return object.mapValues { "\($0)" }

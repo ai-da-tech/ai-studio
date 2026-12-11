@@ -105,3 +105,36 @@ private let github = MCPServerConfig(name: "github", transport: .http(url: "http
     #expect(MCPCatalog.remotesAreOnGitHub("origin\thttps://github.com/a/b (push)\n"))
     #expect(!MCPCatalog.remotesAreOnGitHub("origin\tgit@gitlab.com:a/b.git (fetch)\n"))
 }
+
+@Test func sharedServersKeepVSCodesShapeAndTheirSecretsInTheKeychain() throws {
+    let vault = MemoryVault()
+    let file = FileManager.default.temporaryDirectory.appending(path: "mcp-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let saved = try SharedMCPServers.save([postgres, github], to: file, vault: vault)
+    let text = try String(contentsOf: file, encoding: .utf8)
+    #expect(text.contains("\"servers\"") && text.contains("\"type\" : \"http\"") && !text.contains("s3cret") && !text.contains("ghp_x"))
+    let loaded = SharedMCPServers.load(from: file)
+    #expect(loaded == saved)
+    #expect(try MCPSecrets.resolve(loaded[0], from: vault) == postgres)
+    #expect(try MCPSecrets.resolve(loaded[1], from: vault) == github)
+}
+
+@Test func projectsServersWinOverSharedOnesByName() {
+    let mine = MCPServerConfig(name: "github", transport: .stdio(command: "gh-mcp", args: [], env: [:]))
+    #expect(MCPServerConfig.merged([mine], shared: [github, postgres]).map(\.name) == ["github", "db"])
+    #expect(MCPServerConfig.merged([mine], shared: [github, postgres])[0] == mine)
+}
+
+@Test func serversArePastedInAnyShapeVSCodeShows() {
+    let whole = #"{"servers": {"gh": {"type": "http", "url": "https://api.githubcopilot.com/mcp/"}}}"#
+    let settings = #"{"mcp": {"servers": {"gh": {"type": "http", "url": "https://x.example/mcp"}}}}"#
+    let entries = #"{"fs": {"command": "fs-mcp", "args": ["~/Sources"]}, "old": {"type": "sse", "url": "https://y.example/sse"}}"#
+    let bare = #""gh": {"url": "https://x.example/mcp", "headers": {"Authorization": "Bearer t"}},"#
+    let one = #"{"type": "http", "url": "https://z.example/mcp"}"#
+    #expect(MCPServerConfig.servers(inSnippet: whole).map(\.name) == ["gh"])
+    #expect(MCPServerConfig.servers(inSnippet: settings).first?.transport == .http(url: "https://x.example/mcp", headers: [:]))
+    #expect(MCPServerConfig.servers(inSnippet: entries).map(\.transport.kind) == [.stdio, .sse])
+    #expect(MCPServerConfig.servers(inSnippet: bare).first?.transport == .http(url: "https://x.example/mcp", headers: ["Authorization": "Bearer t"]))
+    #expect(MCPServerConfig.servers(inSnippet: one, name: "z").map(\.name) == ["z"])
+    #expect(MCPServerConfig.servers(inSnippet: "not json").isEmpty)
+}
