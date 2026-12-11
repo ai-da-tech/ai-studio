@@ -40,6 +40,8 @@ enum DatabaseItem: Hashable {
     /// A PostgreSQL's or MySQL's replication.
     case sqlReplication(connection: String)
     case redis(connection: String)
+    /// A Redis's users, as its ACL keeps them.
+    case redisUsers(connection: String)
     /// A bucket of an S3 the page reaches with its server's key.
     case s3(connection: String, bucket: String)
     /// A RabbitMQ's queues or exchanges, through its management API.
@@ -56,7 +58,7 @@ enum DatabaseItem: Hashable {
     var server: String {
         switch self {
         case .console(let server), .table(let server, _), .collection(let server, _, _), .mongo(let server, _, _), .mongoShell(let server), .server(let server), .mongoUsers(let server), .mongoOplog(let server), .mongoProfiler(let server), .mongoSharding(let server), .mongoReplicaSet(let server),
-             .sqlConsole(let server), .sqlTable(let server, _, _), .sqlUsers(let server), .sqlReplication(let server), .redis(let server), .s3(let server, _), .rabbit(let server, _), .kafka(let server, _), .vault(let server, _): server
+             .sqlConsole(let server), .sqlTable(let server, _, _), .sqlUsers(let server), .sqlReplication(let server), .redis(let server), .redisUsers(let server), .s3(let server, _), .rabbit(let server, _), .kafka(let server, _), .vault(let server, _): server
         }
     }
 }
@@ -329,6 +331,7 @@ final class ProjectDatabases {
                 #if DEBUG
                 if UserDefaults.standard.string(forKey: "StudioDatabase") == browser.name { selection = .redis(connection: browser.name) }
                 if UserDefaults.standard.string(forKey: "StudioDatabase") == browser.name + "/overview" { selection = .server(connection: browser.name) }
+                if UserDefaults.standard.string(forKey: "StudioDatabase") == browser.name + "/users" { selection = .redisUsers(connection: browser.name) }
                 #endif
                 if selection == nil, browser.session != nil { selection = .redis(connection: browser.name) }
             }
@@ -594,6 +597,9 @@ struct DatabasesPage: View {
                     } else if case .sqlConsole(let name)? = model.selection, let browser = model.sqlBrowser(name) {
                         SQLConsolePage(browser: browser, state: browser.console)
                             .id(model.selection)
+                    } else if case .redisUsers(let name)? = model.selection, let browser = model.redisBrowser(name), let session = browser.session {
+                        RedisUsersPage(browser: browser, session: session)
+                            .id(model.selection)
                     } else if case .redis(let name)? = model.selection, let browser = model.redisBrowser(name) {
                         RedisPage(browser: browser)
                             .id(model.selection)
@@ -620,7 +626,7 @@ struct DatabasesPage: View {
                         case .collection(_, let database, let name):
                             CollectionView(server: server, database: database, collection: name, target: model.target(item))
                                 .id(item)
-                        case .mongo, .mongoShell, .server, .mongoUsers, .mongoOplog, .mongoProfiler, .mongoSharding, .mongoReplicaSet, .sqlConsole, .sqlTable, .sqlUsers, .sqlReplication, .vault, .redis, .s3, .rabbit, .kafka:
+                        case .mongo, .mongoShell, .server, .mongoUsers, .mongoOplog, .mongoProfiler, .mongoSharding, .mongoReplicaSet, .sqlConsole, .sqlTable, .sqlUsers, .sqlReplication, .vault, .redis, .redisUsers, .s3, .rabbit, .kafka:
                             EmptyView()
                         }
                     } else {

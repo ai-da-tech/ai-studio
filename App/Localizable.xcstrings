@@ -43555,6 +43555,536 @@
           }
         }
       }
+    },
+    "ACL file: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл ACL: %@"
+          }
+        }
+      }
+    },
+    "Almost everything": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Почти всё"
+          }
+        }
+      }
+    },
+    "Anyone may sign in as it, with any password or none.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти под ним может кто угодно, с любым паролем или без."
+          }
+        }
+      }
+    },
+    "Anyone may sign in as it, with any password or none": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти под ним может кто угодно, с любым паролем или без"
+          }
+        }
+      }
+    },
+    "Categories": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Категории"
+          }
+        }
+      }
+    },
+    "Channels": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каналы"
+          }
+        }
+      }
+    },
+    "Delete User…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить пользователя…"
+          }
+        }
+      }
+    },
+    "Delete the user “%@”? Clients signed in as it are disconnected.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить пользователя «%@»? Клиенты, вошедшие под ним, будут отключены."
+          }
+        }
+      }
+    },
+    "Empties the log of refused commands (ACL LOG RESET)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очищает журнал отказов (ACL LOG RESET)"
+          }
+        }
+      }
+    },
+    "Further sets of rules (Redis 7): a command is let in when any of them allows it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дополнительные наборы правил (Redis 7): команда проходит, если её разрешает любой из них."
+          }
+        }
+      }
+    },
+    "It replaces every password the user had.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Он заменит все пароли пользователя."
+          }
+        }
+      }
+    },
+    "Its rules can be changed once it is made.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила можно изменить после создания."
+          }
+        }
+      }
+    },
+    "Kept in redis.conf or in memory": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранятся в redis.conf или только в памяти"
+          }
+        }
+      }
+    },
+    "New User": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый пользователь"
+          }
+        }
+      }
+    },
+    "New User…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый пользователь…"
+          }
+        }
+      }
+    },
+    "New password": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый пароль"
+          }
+        }
+      }
+    },
+    "No password needed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без пароля"
+          }
+        }
+      }
+    },
+    "No password needed: anyone may sign in as it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароль не нужен: войти под ним может кто угодно"
+          }
+        }
+      }
+    },
+    "No password set: nobody can sign in as it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароль не задан: войти под ним нельзя"
+          }
+        }
+      }
+    },
+    "Nothing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего"
+          }
+        }
+      }
+    },
+    "Nothing refused: ACL LOG keeps commands, keys and channels a user wasn't let at, and failed sign-ins.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отказов нет: ACL LOG хранит команды, ключи и каналы, к которым пользователя не пустили, и неудачные входы."
+          }
+        }
+      }
+    },
+    "Off: it can't sign in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключен: войти нельзя"
+          }
+        }
+      }
+    },
+    "On: it may sign in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включён: может входить"
+          }
+        }
+      }
+    },
+    "Password of %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароль %@"
+          }
+        }
+      }
+    },
+    "Read and write, nothing dangerous": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтение и запись, без опасных команд"
+          }
+        }
+      }
+    },
+    "Read keys": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтение ключей"
+          }
+        }
+      }
+    },
+    "Reads": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читает"
+          }
+        }
+      }
+    },
+    "Refused": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отказы"
+          }
+        }
+      }
+    },
+    "Refused (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отказы (%lld)"
+          }
+        }
+      }
+    },
+    "Save Users": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить пользователей"
+          }
+        }
+      }
+    },
+    "Selectors": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Селекторы"
+          }
+        }
+      }
+    },
+    "Set": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задать"
+          }
+        }
+      }
+    },
+    "Set Password…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задать пароль…"
+          }
+        }
+      }
+    },
+    "Signing In": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход"
+          }
+        }
+      }
+    },
+    "Some commands": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Некоторые команды"
+          }
+        }
+      }
+    },
+    "The project's Redis server is read-only, so this page changes nothing either.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер Redis проекта только для чтения, поэтому и эта страница ничего не меняет."
+          }
+        }
+      }
+    },
+    "Times": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раз"
+          }
+        }
+      }
+    },
+    "What": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что"
+          }
+        }
+      }
+    },
+    "Without a password anyone may sign in as it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без пароля войти под ним может кто угодно."
+          }
+        }
+      }
+    },
+    "Writes the users into redis.conf (CONFIG REWRITE), so they outlive a restart": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записывает пользователей в redis.conf (CONFIG REWRITE), чтобы они пережили перезапуск"
+          }
+        }
+      }
+    },
+    "Writes the users to the ACL file (ACL SAVE), so they outlive a restart": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записывает пользователей в файл ACL (ACL SAVE), чтобы они пережили перезапуск"
+          }
+        }
+      }
+    },
+    "%lld passwords, kept as hashes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Паролей: %lld, хранятся хешами"
+          }
+        }
+      }
+    },
+    "%lld set": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "задано: %lld"
+          }
+        }
+      }
+    },
+    "channel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "канал"
+          }
+        }
+      }
+    },
+    "command": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "команда"
+          }
+        }
+      }
+    },
+    "none needed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не нужен"
+          }
+        }
+      }
+    },
+    "none set": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не задан"
+          }
+        }
+      }
+    },
+    "sign-in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "вход"
+          }
+        }
+      }
+    },
+    "Who may sign in, with which commands, keys and channels, and what was refused (Redis 6 and later)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто может входить, с какими командами, ключами и каналами, и что было отказано (Redis 6 и новее)"
+          }
+        }
+      }
+    },
+    "You are signed in as this user": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы вошли под этим пользователем"
+          }
+        }
+      }
+    },
+    "+@category or +command lets in, -… keeps out; ACL CAT lists the categories": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+@категория или +команда разрешают, -… запрещают; ACL CAT перечисляет категории"
+          }
+        }
+      }
+    },
+    "&pattern for the Pub/Sub channels it may use": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "&шаблон — каналы Pub/Sub, которыми можно пользоваться"
+          }
+        }
+      }
+    },
+    "~pattern for any access, %1$@ to read only, %2$@ to write only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~шаблон — любой доступ, %1$@ — только чтение, %2$@ — только запись"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

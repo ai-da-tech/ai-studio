@@ -237,6 +237,9 @@ struct RedisSidebarSection: View {
                             Image(systemName: "key")
                         }
                         .tag(DatabaseItem.redis(connection: browser.name))
+                        Label("Users", systemImage: "person.2")
+                            .tag(DatabaseItem.redisUsers(connection: browser.name))
+                            .help("Who may sign in, with which commands, keys and channels, and what was refused (Redis 6 and later)")
                     }
                 }
             }
