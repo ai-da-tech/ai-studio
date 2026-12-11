@@ -670,7 +670,7 @@ final class AgentSession {
         external = nil
         externalAgentID = nil
         // A `claude -p` session started again with another model goes on with the conversation it resumes.
-        externalAsked = claudeResume != nil
+        externalAsked = claudeResume != nil || acpResume != nil
         agentOptions = []
     }
 
@@ -951,6 +951,20 @@ final class AgentSession {
 
     /// The `claude -p` session to continue: one closed to start again with another model or effort.
     private var claudeResume: String?
+    /// An ACP agent's session closed by Stop, continued by the next one started (`ExternalAgentSession.continueSession`).
+    private var acpResume: String?
+
+    /// A new ACP session, or the one Stop closed taken up again; a new one when it can't be.
+    private func begin(_ session: ExternalAgentSession, tools: StudioToolsServer?) async throws {
+        let mcp = tools?.acp ?? .array([])
+        if let id = acpResume {
+            acpResume = nil
+            if await session.canContinue, (try? await session.continueSession(id, mcpServers: mcp, meta: tools?.acpMeta)) != nil { return }
+            // Not taken up: the role and the briefing go again with the next message.
+            externalAsked = false
+        }
+        try await session.startSession(mcpServers: mcp, meta: tools?.acpMeta)
+    }
 
     /// Claude Code's choices, named in the user's language.
     private static func claudeOptions(model: String?, effort: String?) -> [AgentConfigOption] {
@@ -978,7 +992,7 @@ final class AgentSession {
         try await session.connect()
         do {
             let tools = await studioTools(on: place.host)
-            try await session.startSession(mcpServers: tools?.acp ?? .array([]), meta: tools?.acpMeta)
+            try await begin(session, tools: tools)
         } catch let error as ACPConnection.RemoteError where error.needsAuthentication {
             await session.close()
             throw HostFailure(agent.service == nil
@@ -1000,7 +1014,7 @@ final class AgentSession {
         }
         do {
             let tools = await studioTools(on: place.host)
-            try await session.startSession(mcpServers: tools?.acp ?? .array([]), meta: tools?.acpMeta)
+            try await begin(session, tools: tools)
         } catch let error as ACPConnection.RemoteError where error.needsAuthentication {
             await session.close()
             throw HostFailure(String(localized: "\(agent.name) needs you to log in: open Agents, choose Check on its card and log in, or give it an API key."))
@@ -1089,6 +1103,23 @@ final class AgentSession {
                 self.closeExternal()
                 // The model and effort menu stays; the next session starts with them.
                 self.agentOptions = options
+            }
+        } else if let acp = external as? ExternalAgentSession {
+            // The same for an ACP agent that can take its session up again: closed whole, commands it left running
+            // with it; the next message continues the session. One that can't is closed only if it doesn't stop.
+            Task {
+                try? await acp.cancel()
+                try? await Task.sleep(for: .milliseconds(500))
+                guard self.external === acp, !self.isRunning else { return }
+                if await acp.canContinue, let id = await acp.sessionID {
+                    let options = self.agentOptions
+                    self.acpResume = id
+                    self.closeExternal()
+                    self.agentOptions = options
+                } else {
+                    try? await Task.sleep(for: .milliseconds(4_500))
+                    if self.external === acp, self.externalTurnOpen, !self.isRunning { self.closeExternal() }
+                }
             }
         } else if let external {
             let stopping = external

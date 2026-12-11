@@ -77,7 +77,16 @@ public actor ExternalAgentSession {
     private let connection: ACPConnection
     private let host: any ProjectHost
     private let folder: String
-    private var sessionID: String?
+    /// The session the agent works in; kept by the client to continue it after the process is closed.
+    public private(set) var sessionID: String?
+    /// Whether the agent can take up a session it had before: `session/resume`, or `session/load`, which replays it.
+    private var resumes = false
+    private var loads = false
+    /// While a loaded session's history is replayed: those updates are the past, not this turn.
+    private var replaying = false
+
+    /// Whether a session closed can be continued in a new process.
+    public var canContinue: Bool { resumes || loads }
     private var updates: AsyncStream<AgentUpdate>.Continuation?
     /// Notifications taken off the connection's stream and handled.
     private var handled = 0
@@ -136,6 +145,9 @@ public actor ExternalAgentSession {
             ]),
             "clientInfo": .object(["name": .string("ai-studio"), "title": .string("AI Studio"), "version": .string("0.1")]),
         ]))
+        let capabilities = result["agentCapabilities"]
+        loads = capabilities?["loadSession"] == .bool(true)
+        resumes = capabilities?["sessionCapabilities"]?["resume"] != nil
         if let info = result["agentInfo"] {
             agentInfo = [info["title"]?.stringValue ?? info["name"]?.stringValue, info["version"]?.stringValue].compactMap { $0 }.joined(separator: " ")
         }
@@ -165,6 +177,26 @@ public actor ExternalAgentSession {
         var options = AgentConfigOption.parse(result["configOptions"])
         if options.isEmpty, let modes = AgentConfigOption.modes(result["modes"]) { options = [modes] }
         setOptions(options)
+    }
+
+    /// Takes up session `id` of an earlier process of the same agent, in the same folder: `session/resume`, or
+    /// `session/load` with the history it replays left out. The conversation goes on where it was.
+    public func continueSession(_ id: String, mcpServers: JSONValue = .array([]), meta: JSONValue? = nil) async throws {
+        guard canContinue else { throw ACPConnection.RemoteError(code: -32601, message: "The agent can't continue a session.") }
+        var params: [String: JSONValue] = ["sessionId": .string(id), "cwd": .string(folder), "mcpServers": mcpServers]
+        if let meta { params["_meta"] = meta }
+        let result: JSONValue
+        if resumes {
+            result = try await connection.request("session/resume", .object(params))
+        } else {
+            replaying = true
+            defer { replaying = false }
+            result = try await connection.request("session/load", .object(params))
+        }
+        sessionID = id
+        var options = AgentConfigOption.parse(result["configOptions"])
+        if options.isEmpty, let modes = AgentConfigOption.modes(result["modes"]) { options = [modes] }
+        if !options.isEmpty { setOptions(options) }
     }
 
     /// Called with the session's options whenever they change: set by the client, or by the agent itself.
@@ -272,7 +304,8 @@ public actor ExternalAgentSession {
         default:
             break
         }
-        guard let updates else { return }
+        // A loaded session's history replayed: it was shown when it happened.
+        guard let updates, !replaying else { return }
         switch update["sessionUpdate"]?.stringValue {
         case "agent_message_chunk":
             if let text = update["content"]?["text"]?.stringValue { updates.yield(.message(text)) }

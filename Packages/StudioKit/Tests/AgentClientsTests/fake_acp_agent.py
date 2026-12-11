@@ -1,6 +1,6 @@
 # An ACP agent for tests: on a prompt it streams a message, reads a file, asks permission, runs a command in a
 # terminal, writes a file and reports what it saw. JSON-RPC 2.0, one message per line.
-import json, sys
+import json, os, sys
 
 next_id = 1000
 
@@ -24,11 +24,16 @@ def update(session, **fields):
 print("a login shell's greeting")
 sys.stdout.flush()
 cwd = None
+# FAKE_CONTINUE=resume or load: the agent can take up an earlier session that way.
+can = os.environ.get("FAKE_CONTINUE", "")
 for line in sys.stdin:
     message = json.loads(line)
     method, params, ident = message.get("method"), message.get("params", {}), message.get("id")
     if method == "initialize":
-        send({"jsonrpc": "2.0", "id": ident, "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": False},
+        capabilities = {"loadSession": can == "load"}
+        if can == "resume":
+            capabilities["sessionCapabilities"] = {"resume": {}}
+        send({"jsonrpc": "2.0", "id": ident, "result": {"protocolVersion": 1, "agentCapabilities": capabilities,
               "agentInfo": {"name": "fake", "title": "Fake Agent", "version": "1.0"},
               "authMethods": [{"id": "api-key", "name": "API key", "description": "FAKE_API_KEY"}]}})
     elif method == "authenticate":
@@ -36,6 +41,12 @@ for line in sys.stdin:
     elif method == "session/new":
         cwd = params["cwd"]
         send({"jsonrpc": "2.0", "id": ident, "result": {"sessionId": "sess_1"}})
+    elif method in ("session/resume", "session/load"):
+        cwd = params["cwd"]
+        if method == "session/load":
+            # The history replayed before the answer, as ACP has it.
+            update(params["sessionId"], sessionUpdate="agent_message_chunk", content={"type": "text", "text": "old answer"})
+        send({"jsonrpc": "2.0", "id": ident, "result": {"modes": {"currentModeId": method, "availableModes": [{"id": method, "name": method}]}}})
     elif method == "session/prompt":
         session = params["sessionId"]
         text = params["prompt"][0]["text"]

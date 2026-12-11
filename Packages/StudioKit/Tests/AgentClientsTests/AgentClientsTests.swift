@@ -7,6 +7,34 @@ import Testing
 @Suite struct ExternalAgentSessionTests {
     static let script = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "fake_acp_agent.py").path(percentEncoded: false)
 
+    /// The fake agent able to continue a session by `way` (resume, load, or not at all).
+    func continuing(_ way: String) async throws -> ExternalAgentSession {
+        let host = LocalHost()
+        let session = try ExternalAgentSession(
+            name: "Fake", launch: host.launch("env FAKE_CONTINUE=\(way) python3 -u '\(Self.script)'", in: "/tmp"), host: host, folder: "/tmp"
+        ) { _ in nil }
+        try await session.connect()
+        return session
+    }
+
+    /// A session Stop closed is taken up in the agent's next process: by `session/resume` where the agent has it,
+    /// else `session/load`, whose replayed history doesn't count as a new turn; an agent with neither can't.
+    @Test func aClosedSessionIsContinuedTheWayTheAgentCan() async throws {
+        for way in ["resume", "load"] {
+            let session = try await continuing(way)
+            #expect(await session.canContinue)
+            try await session.continueSession("sess_9")
+            #expect(await session.sessionID == "sess_9")
+            // The agent says which method took it up, as the mode it reports.
+            #expect(await session.configOptions.first?.currentValue == "session/\(way)")
+            await session.close()
+        }
+        let unable = try await continuing("")
+        #expect(await !unable.canContinue)
+        await #expect(throws: (any Error).self) { try await unable.continueSession("sess_9") }
+        await unable.close()
+    }
+
     func session(in folder: String, allow: Bool) throws -> ExternalAgentSession {
         let host = LocalHost()
         return try ExternalAgentSession(
