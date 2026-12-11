@@ -78,8 +78,13 @@ struct LocalModelsSettings: View {
                 // All three stay alive: switching only shows another, so the search's rows aren't laid out again.
                 ZStack {
                     page(.mine) {
-                        usageSection
-                        downloadedSection
+                        ForEach(EngineKind.allCases, id: \.self) { kind in engineSection(kind) }
+                        agentsSection
+                        if !jobs.isEmpty {
+                            Section("Downloading") {
+                                ForEach(jobs, id: \.id) { job in jobRow(job) }
+                            }
+                        }
                     }
                     page(.engines) {
                         LocalEngineSection(kind: engineTab, model: engineTab == .llamacpp ? "" : inUse,
@@ -163,84 +168,119 @@ struct LocalModelsSettings: View {
             .accessibilityHidden(tab != which)
     }
 
-    /// The models on this Mac, by engine, and what is coming down.
-    @ViewBuilder private var downloadedSection: some View {
-        if models.isEmpty && jobs.isEmpty {
-            Section {
-                HStack {
-                    Text("No models yet.").foregroundStyle(.secondary)
-                    Button("Find One…") { tab = .discover }
-                }
-            }
-        }
-        ForEach(EngineKind.allCases, id: \.self) { kind in
-            let mine = models.filter { $0.engine == kind }
-            if !mine.isEmpty {
-                Section {
-                    ForEach(mine) { model in
-                        modelRow(model)
-                        if expanded == model.id {
-                            if let local = specs[model.id] {
-                                ModelSpecView(spec: local.spec, formats: local.formats, disk: model.size)
-                            } else {
-                                Text("Its config.json can't be read.").foregroundStyle(.secondary)
-                            }
+    // MARK: My Models
+
+    /// One engine and the models it has here: which one it runs, whether it runs, and a Run on every other. Engine,
+    /// then its models, then pick one and run it — the earlier "In use" summary over a flat list said none of that
+    /// (the user, 2026-12-11).
+    @ViewBuilder private func engineSection(_ kind: EngineKind) -> some View {
+        let installed = (kind == .llamacpp ? ToolUpdates.llama : ToolUpdates.engine).installed != nil
+        let mine = models.filter { $0.engine == kind }
+        Section {
+            engineStatusRow(kind, installed: installed)
+            if installed {
+                ForEach(mine) { model in
+                    modelRow(model)
+                    if expanded == model.id {
+                        if let local = specs[model.id] {
+                            ModelSpecView(spec: local.spec, formats: local.formats, disk: model.size)
+                        } else {
+                            Text("Its config.json can't be read.").foregroundStyle(.secondary)
                         }
                     }
-                } header: {
-                    Text(verbatim: kind == .llamacpp ? "llama.cpp · GGUF" : "mistral.rs · safetensors")
                 }
-            }
-        }
-        if !jobs.isEmpty {
-            Section("Downloading") {
-                ForEach(jobs, id: \.id) { job in jobRow(job) }
-            }
-        }
-    }
-
-    // MARK: On this Mac
-
-    /// Which model each engine runs, and whether agents use one by default or only when one is set to it.
-    private var usageSection: some View {
-        Section {
-            ForEach(EngineKind.allCases, id: \.self) { kind in
-                LabeledContent {
-                    Text(verbatim: kind == .llamacpp ? llamaInUse : inUse).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                } label: {
-                    Text(verbatim: kind.name)
-                }
-            }
-            if ToolUpdates.engine.installed == nil && ToolUpdates.llama.installed == nil {
-                HStack {
-                    Label("Install an engine to run models here.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(StudioColor.waiting)
-                    Spacer()
-                    Button("Engines…") { tab = .engines }
-                }
-            }
-            LabeledContent("Agents") {
-                if let defaultEngine {
-                    Text("All use \(defaultEngine.name), as the default provider").foregroundStyle(.secondary)
-                } else {
-                    HStack(spacing: 8) {
-                        Text("Only those set to it on the Agents page")
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.trailing)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Menu("Make It the Default") {
-                            Button(EngineKind.mistralrs.name) { providerID = ProviderKind.localEngine.rawValue }
-                            Button(EngineKind.llamacpp.name) { providerID = ProviderKind.llamaCpp.rawValue }
+                // The model it is set to, when that one isn't downloaded yet: it comes down with the first request.
+                let current = kind == .llamacpp ? llamaInUse : inUse
+                if !mine.contains(where: { isUsed($0) }) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(StudioColor.accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: current).lineLimit(1).truncationMode(.middle)
+                            Text("Not downloaded yet: it downloads with the first run").font(.caption).foregroundStyle(.secondary)
                         }
-                        .fixedSize()
+                        Spacer()
+                        runButton(kind, model: current, selected: true)
+                    }
+                }
+                HStack {
+                    Text(kind == .llamacpp ? "Models in GGUF" : "Models in safetensors").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    if kind == .mistralrs {
+                        Button("Find More…") { tab = .discover }.buttonStyle(.borderless)
+                    } else {
+                        Button("Choose a Model…") { engineTab = kind; tab = .engines }.buttonStyle(.borderless)
                     }
                 }
             }
         } header: {
-            Text("In use")
-        } footer: {
-            Text("“Use” on a model runs it here. The default provider is also chosen in Settings → Providers; an agent can have its own on the Agents page.")
+            Text(verbatim: kind.name)
         }
+    }
+
+    /// Whether the engine is here and runs, what it holds in memory, and Start or Stop.
+    private func engineStatusRow(_ kind: EngineKind, installed: Bool) -> some View {
+        let engine = LocalEngine.engine(kind)
+        let (color, status): (Color, String) = switch engine.state {
+        case _ where !installed: (.secondary, String(localized: "Not installed"))
+        case .running: (StudioColor.success, String(localized: "Running \(engine.servedModel ?? "")"))
+        case .starting: (StudioColor.waiting, String(localized: "Starting…"))
+        case .failed(let message): (StudioColor.failure, message)
+        case .stopped: (.secondary, String(localized: "Stopped"))
+        }
+        return HStack(spacing: 10) {
+            Circle().fill(color).frame(width: 8, height: 8).frame(width: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: status).lineLimit(2).truncationMode(.middle)
+                Text(kind == .llamacpp ? "Runs GGUF models, quantized ahead" : "Runs safetensors models on the GPU, quantizing them as it loads")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if !installed {
+                Button("Install…") { engineTab = kind; tab = .engines }
+            } else {
+                if engine.state == .starting { ProgressView().controlSize(.small) }
+                if engine.state == .running || engine.state == .starting {
+                    Button("Stop") { engine.stop() }
+                }
+                Button("Settings…") { engineTab = kind; tab = .engines }.buttonStyle(.borderless)
+            }
+        }
+    }
+
+    /// Agents' engine: which of these, if any, every agent without a model of its own uses.
+    private var agentsSection: some View {
+        Section {
+            Picker("Agents use by default", selection: $providerID) {
+                if defaultEngine == nil {
+                    Text("A cloud model").tag(providerID)
+                }
+                Text(verbatim: EngineKind.mistralrs.name).tag(ProviderKind.localEngine.rawValue)
+                Text(verbatim: EngineKind.llamacpp.name).tag(ProviderKind.llamaCpp.rawValue)
+            }
+        } footer: {
+            Text("An agent with a model of its own keeps it: that is set on the Agents page. Only one model is in memory at a time; running one stops the other engine.")
+        }
+    }
+
+    /// Makes `model` the engine's model and starts the engine with it; Stop when it is the one running.
+    @ViewBuilder private func runButton(_ kind: EngineKind, model: String, selected: Bool) -> some View {
+        let engine = LocalEngine.engine(kind)
+        if selected, engine.state == .running {
+            Text("Running").font(.caption).foregroundStyle(StudioColor.success)
+            Button("Stop") { engine.stop() }
+        } else if selected, engine.state == .starting {
+            ProgressView().controlSize(.small)
+        } else {
+            Button("Run") { run(kind, model: model) }
+        }
+    }
+
+    private func run(_ kind: EngineKind, model: String) {
+        if kind == .llamacpp { llamaModel = model } else { engineModel = model }
+        let settings = kind == .llamacpp
+            ? EngineSettings(model: model, quantization: nil, contextLength: LocalEngineOptions.llamaContext)
+            : EngineSettings(model: model, quantization: LocalEngineOptions.quantization, contextLength: LocalEngineOptions.contextLength)
+        Task { _ = try? await LocalEngine.engine(kind).endpoint(for: settings) }
     }
 
     private func modelRow(_ model: LocalModel) -> some View {
@@ -249,23 +289,19 @@ struct LocalModelsSettings: View {
         // A GGUF is quantized already: its file is what loads.
         let fit = MemoryEstimate.fit(MemoryEstimate.bytes(weights: model.size, quantization: gguf ? nil : quantizationValue))
         return HStack(spacing: 10) {
-            Image(systemName: "cube.box").foregroundStyle(used ? StudioColor.accent : .secondary)
+            Image(systemName: used ? "checkmark.circle.fill" : "circle").foregroundStyle(used ? StudioColor.accent : .secondary)
+                .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(verbatim: model.name).fontWeight(used ? .semibold : .regular).lineLimit(1)
-                    if used {
-                        Text("In use").font(.caption2).foregroundStyle(StudioColor.accent)
-                            .padding(.horizontal, 5).background(Capsule().fill(StudioColor.accent.opacity(0.15)))
-                    }
                 }
                 HStack(spacing: 6) {
                     Text(verbatim: model.id)
                     Text(verbatim: "·")
                     Text(ByteCountFormatter.string(fromByteCount: model.size, countStyle: .file))
                     if let summary = specs[model.id]?.summary { Text(verbatim: "· " + summary) }
-                    if gguf {
-                        if let quantization = model.quantization { Text(verbatim: "· " + quantization) }
-                        Text(verbatim: "· GGUF · llama.cpp")
+                    if gguf, let quantization = model.quantization {
+                        Text(verbatim: "· " + quantization)
                     } else if model.isCached {
                         Text("· downloaded by the engine")
                     }
@@ -275,7 +311,6 @@ struct LocalModelsSettings: View {
                 .foregroundStyle(.secondary)
             }
             Spacer()
-            if used, LocalEngine.engine(model.engine).state == .running { Text("Running").font(.caption).foregroundStyle(StudioColor.success) }
             if !gguf {
                 Button {
                     withAnimation { expanded = expanded == model.id ? nil : model.id }
@@ -285,8 +320,7 @@ struct LocalModelsSettings: View {
                 .buttonStyle(.borderless)
                 .help("What the model is and what it needs")
             }
-            Button("Use") { use(model) }
-                .disabled(used)
+            runButton(model.engine, model: model.engineModel, selected: used)
             Menu {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.folder]) }
                 Button("Open on Hugging Face") { NSWorkspace.shared.open(ModelHub.site.appending(path: model.id)) }
@@ -385,9 +419,9 @@ struct LocalModelsSettings: View {
                 Text(onlyFitting && !results.isEmpty ? "None of these fit this Mac." : "Nothing found.").foregroundStyle(.secondary)
             }
         } header: {
-            Text("Find on Hugging Face")
+            Text("Find on Hugging Face · for mistral.rs")
         } footer: {
-            Text("Models that generate text, with weights in safetensors; models already quantized elsewhere (MLX, GGUF, AWQ, FP8…) are left out. The engine quantizes them as it loads them, so a 16-bit model of 8B parameters needs about 6 GB at 4 bits.")
+            Text("Every model found here is for mistral.rs: it generates text and has its weights in safetensors, which mistral.rs quantizes as it loads them — a 16-bit model of 8B parameters needs about 6 GB at 4 bits. Models quantized elsewhere (MLX, GGUF, AWQ, FP8…) are left out; llama.cpp's GGUF models are chosen on Engines → llama.cpp.")
         }
     }
 
@@ -416,6 +450,9 @@ struct LocalModelsSettings: View {
                         Text(verbatim: size).font(.caption.monospacedDigit().weight(.semibold))
                             .padding(.horizontal, 5).background(Capsule().fill(Color.primary.opacity(0.08)))
                     }
+                    Text(verbatim: EngineKind.mistralrs.name).font(.caption2)
+                        .padding(.horizontal, 5).background(Capsule().fill(StudioColor.accent.opacity(0.15)))
+                        .help("Runs on mistral.rs")
                     if model.isGated {
                         Label("Access asked", systemImage: "lock").font(.caption2).foregroundStyle(StudioColor.waiting)
                     }
@@ -630,12 +667,6 @@ struct LocalModelsSettings: View {
         Task {
             do { downloads.download(id, files: try await ModelHub.files(of: id)) } catch { searchProblem = error.localizedDescription }
         }
-    }
-
-    /// Runs it here; whether agents use it by default stays as it was.
-    private func use(_ model: LocalModel) {
-        if model.engine == .llamacpp { llamaModel = model.engineModel } else { engineModel = model.engineModel }
-        LocalEngine.engine(model.engine).stop()
     }
 
     private func remove(_ model: LocalModel) {

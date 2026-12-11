@@ -47,6 +47,11 @@ struct LocalEngineSection: View {
     @AppStorage(LocalEngineOptions.llamaContextKey) private var llamaContext = 0
     /// llama.cpp's model, typed or picked: a GGUF repository on Hugging Face or a `.gguf` file.
     @AppStorage(ProviderSettings.modelKey(for: .llamaCpp)) private var llamaModel = ""
+    @AppStorage(ProviderSettings.modelKey(for: .localEngine)) private var engineModel = ""
+    /// This engine's models on this Mac.
+    @State private var downloaded: [LocalModel] = []
+    /// A GGUF repository or file typed in, made the model on Return.
+    @State private var otherModel = ""
     @State private var checking = false
     @State private var check: ModelCheck?
     @State private var checkError: String?
@@ -87,30 +92,32 @@ struct LocalEngineSection: View {
             }
             if updates.installed != nil {
                 Section {
-                    if kind == .llamacpp {
-                        LabeledContent("Model") {
-                            HStack(spacing: 6) {
-                                TextField("Model", text: $llamaModel, prompt: Text(verbatim: EngineSettings.suggestedGGUF[0]))
-                                    .labelsHidden()
-                                    .multilineTextAlignment(.trailing)
-                                Menu {
-                                    ForEach(EngineSettings.suggestedGGUF, id: \.self) { id in
-                                        Button(id) { llamaModel = id }
-                                    }
-                                } label: {
-                                    Image(systemName: "chevron.down")
-                                }
-                                .menuStyle(.borderlessButton)
-                                .menuIndicator(.hidden)
-                                .fixedSize()
-                                .help("Mixture-of-experts models that run fast on a laptop")
+                    // The models this engine has here, then those suggested for it, which download with the first
+                    // run: one pop-up list, not a field with a menu beside it (the user, 2026-12-11).
+                    Picker("Model", selection: Binding(get: { runModel }, set: { if kind == .llamacpp { llamaModel = $0 } else { engineModel = $0 } })) {
+                        let here = downloaded.map(\.engineModel)
+                        if !here.isEmpty {
+                            Section("On this Mac") {
+                                ForEach(here, id: \.self) { Text(verbatim: $0).tag($0) }
                             }
                         }
-                        .help("A GGUF repository on Hugging Face, :Q4_K_M after it for one quantization, or the path of a .gguf file")
-                    } else {
-                        LabeledContent("Model") {
-                            Text(verbatim: model).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        let suggested = (kind == .llamacpp ? EngineSettings.suggestedGGUF : EngineSettings.suggestedModels).filter { !here.contains($0) }
+                        Section("Downloads with the first run") {
+                            ForEach(suggested, id: \.self) { Text(verbatim: $0).tag($0) }
                         }
+                        let current = runModel
+                        if !here.contains(current), !suggested.contains(current) {
+                            Text(verbatim: current).tag(current)
+                        }
+                    }
+                    if kind == .llamacpp {
+                        TextField("Other Model", text: $otherModel, prompt: Text("owner/name-GGUF, :Q4_K_M after it, or a .gguf file’s path"))
+                            .onSubmit {
+                                let typed = otherModel.trimmingCharacters(in: .whitespaces)
+                                if !typed.isEmpty { llamaModel = typed; otherModel = "" }
+                            }
+                            .help("A GGUF repository on Hugging Face, :Q4_K_M after it for one quantization, or the path of a .gguf file")
+                    } else {
                         Picker("Quantization", selection: $quantization) {
                             Text("4-bit").tag("4")
                             Text("8-bit").tag("8")
@@ -155,7 +162,11 @@ struct LocalEngineSection: View {
             // Not installed: what there is to install, from GitHub.
             if updates.installed == nil, updates.state == .idle { await updates.check(quietly: true) }
             await refreshModelsSize()
+            let kind = kind
+            downloaded = await Task.detached { ModelLibrary.models().filter { $0.engine == kind } }.value
         }
+        .onChange(of: engineModel) { if kind == .mistralrs { engine.stop() } }
+        .onChange(of: llamaModel) { if kind == .llamacpp { engine.stop() } }
         .onChange(of: quantization) { if kind == .mistralrs { engine.stop() } }
         .onChange(of: mistralContext) { if kind == .mistralrs { engine.stop() } }
         .onChange(of: llamaContext) { if kind == .llamacpp { engine.stop() } }
@@ -226,13 +237,13 @@ struct LocalEngineSection: View {
 
     /// The model this engine runs: the one in use for mistral.rs, the one typed here for llama.cpp.
     private var runModel: String {
-        kind == .llamacpp ? (llamaModel.isEmpty ? EngineSettings.suggestedGGUF[0] : llamaModel) : model
+        kind == .llamacpp ? (llamaModel.isEmpty ? EngineSettings.suggestedGGUF[0] : llamaModel) : (engineModel.isEmpty ? model : engineModel)
     }
 
     private var settings: EngineSettings {
         kind == .llamacpp
             ? EngineSettings(model: runModel, quantization: nil, contextLength: LocalEngineOptions.llamaContext)
-            : EngineSettings(model: model, quantization: LocalEngineOptions.quantization, contextLength: LocalEngineOptions.contextLength)
+            : EngineSettings(model: runModel, quantization: LocalEngineOptions.quantization, contextLength: LocalEngineOptions.contextLength)
     }
 
     private func runCheck() async {

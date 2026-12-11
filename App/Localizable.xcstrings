@@ -44823,6 +44823,176 @@
           }
         }
       }
+    },
+    "A cloud model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Облачная модель"
+          }
+        }
+      }
+    },
+    "Agents use by default": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты по умолчанию используют"
+          }
+        }
+      }
+    },
+    "An agent with a model of its own keeps it: that is set on the Agents page. Only one model is in memory at a time; running one stops the other engine.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент со своей моделью остаётся на ней — это задаётся на странице «Агенты». В памяти одновременно только одна модель: запуск одной останавливает другой движок."
+          }
+        }
+      }
+    },
+    "Choose a Model…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать модель…"
+          }
+        }
+      }
+    },
+    "Downloads with the first run": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачается при первом запуске"
+          }
+        }
+      }
+    },
+    "Every model found here is for mistral.rs: it generates text and has its weights in safetensors, which mistral.rs quantizes as it loads them — a 16-bit model of 8B parameters needs about 6 GB at 4 bits. Models quantized elsewhere (MLX, GGUF, AWQ, FP8…) are left out; llama.cpp's GGUF models are chosen on Engines → llama.cpp.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все найденные здесь модели — для mistral.rs: они генерируют текст и хранят веса в safetensors, которые mistral.rs квантует при загрузке — 16-битной модели на 8B параметров в 4 битах нужно около 6 ГБ. Уже квантованные модели (MLX, GGUF, AWQ, FP8…) не показываются; GGUF-модели для llama.cpp выбираются на вкладке «Движки» → llama.cpp."
+          }
+        }
+      }
+    },
+    "Find More…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти ещё…"
+          }
+        }
+      }
+    },
+    "Find on Hugging Face · for mistral.rs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск на Hugging Face · для mistral.rs"
+          }
+        }
+      }
+    },
+    "Models in GGUF": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели в GGUF"
+          }
+        }
+      }
+    },
+    "Models in safetensors": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели в safetensors"
+          }
+        }
+      }
+    },
+    "Not downloaded yet: it downloads with the first run": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё не скачана — скачается при первом запуске"
+          }
+        }
+      }
+    },
+    "Other Model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другая модель"
+          }
+        }
+      }
+    },
+    "Running %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает: %@"
+          }
+        }
+      }
+    },
+    "Runs GGUF models, quantized ahead": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускает GGUF-модели, квантованные заранее"
+          }
+        }
+      }
+    },
+    "Runs on mistral.rs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускается в mistral.rs"
+          }
+        }
+      }
+    },
+    "Runs safetensors models on the GPU, quantizing them as it loads": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускает модели safetensors на GPU, квантуя их при загрузке"
+          }
+        }
+      }
+    },
+    "owner/name-GGUF, :Q4_K_M after it, or a .gguf file’s path": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "owner/name-GGUF, после него :Q4_K_M, или путь к файлу .gguf"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
