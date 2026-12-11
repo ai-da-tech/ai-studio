@@ -517,7 +517,10 @@ private extension TaskSourceConfig {
 /// becoming the project's task sources.
 struct FoundIntegrationsSection: View {
     @Bindable var draft: ProjectDraft
-    @State private var remotes: [String] = []
+
+    /// Read as the section is drawn: read in the background, the list came a moment later and pushed down what was
+    /// already on.
+    private var remotes: [String] { Self.remotes(of: draft.repositories) }
 
     private struct GitLabPlace: Hashable {
         let server: String
@@ -561,7 +564,6 @@ struct FoundIntegrationsSection: View {
         } footer: {
             Text("What is turned on becomes tasks on the board, kept in step as it changes. The tokens go below.")
         }
-        .task(id: draft.repositories.map(\.id)) { remotes = await Self.remotes(of: draft.repositories) }
     }
 
     private func toggle(_ title: LocalizedStringKey, _ kind: TaskSourceConfig.Kind) -> some View {
@@ -578,27 +580,60 @@ struct FoundIntegrationsSection: View {
         .padding(.leading, 22)
     }
 
-    /// The clone URLs, and the `origin` of folders on this Mac, read with git; nothing is changed.
-    private static func remotes(of repositories: [ProjectRepository]) async -> [String] {
-        let sources = repositories.map(\.source)
-        return await Task.detached {
-            sources.compactMap { source -> String? in
-                switch source {
-                case .repository(let url): return url
-                case .folder(let path):
-                    let git = Process()
-                    git.executableURL = URL(filePath: "/usr/bin/git")
-                    git.arguments = ["-C", path, "remote", "get-url", "origin"]
-                    let pipe = Pipe()
-                    git.standardOutput = pipe
-                    git.standardError = FileHandle.nullDevice
-                    guard (try? git.run()) != nil else { return nil }
-                    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                    git.waitUntilExit()
-                    let url = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                    return git.terminationStatus == 0 && !url.isEmpty ? url : nil
+    /// The clone URLs, and the `origin` of folders on this Mac from their git config; nothing is changed.
+    private static func remotes(of repositories: [ProjectRepository]) -> [String] {
+        repositories.compactMap { repository -> String? in
+            switch repository.source {
+            case .repository(let url): url
+            case .folder(let path): origin(of: path)
+            }
+        }
+    }
+
+    /// Each folder's `origin`, kept: the section is drawn again with every toggle.
+    @MainActor private static var origins: [String: String?] = [:]
+
+    @MainActor private static func origin(of path: String) -> String? {
+        if let known = origins[path] { return known }
+        let found = GitConfig.origin(of: URL(filePath: path))
+        origins[path] = found
+        return found
+    }
+}
+
+/// A repository's `origin` as its config has it, read without running git: `.git` is a folder, or a file naming
+/// the folder of a worktree or submodule, whose `commondir` leads to the shared config.
+enum GitConfig {
+    static func origin(of folder: URL) -> String? {
+        let dotGit = folder.appending(path: ".git")
+        var gitDir = dotGit
+        if let text = try? String(contentsOf: dotGit, encoding: .utf8), text.hasPrefix("gitdir:") {
+            let named = text.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespacesAndNewlines)
+            gitDir = named.hasPrefix("/") ? URL(filePath: named) : folder.appending(path: named)
+            if let common = try? String(contentsOf: gitDir.appending(path: "commondir"), encoding: .utf8) {
+                let path = common.trimmingCharacters(in: .whitespacesAndNewlines)
+                gitDir = path.hasPrefix("/") ? URL(filePath: path) : gitDir.appending(path: path)
+            }
+        }
+        guard let config = try? String(contentsOf: gitDir.appending(path: "config"), encoding: .utf8) else { return nil }
+        return url(ofRemote: "origin", in: config)
+    }
+
+    /// The `url` of `[remote "<name>"]` in a git config.
+    static func url(ofRemote name: String, in config: String) -> String? {
+        var inside = false
+        for raw in config.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("[") {
+                inside = line.replacingOccurrences(of: " ", with: "") == "[remote\"\(name)\"]"
+            } else if inside, line.hasPrefix("url") {
+                let parts = line.split(separator: "=", maxSplits: 1)
+                if parts.count == 2, parts[0].trimmingCharacters(in: .whitespaces) == "url" {
+                    let url = parts[1].trimmingCharacters(in: .whitespaces)
+                    return url.isEmpty ? nil : url
                 }
             }
-        }.value
+        }
+        return nil
     }
 }
