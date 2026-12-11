@@ -26,8 +26,9 @@ public struct LocalEngineBackend: ModelBackend {
                     let endpoint = try await LocalEngine.engine(engine).endpoint(for: settings)
                     let backend = OpenAICompatibleBackend(server: .init(baseURL: endpoint.baseURL))
                     // The server names its one model its own way.
+                    // The effort too: gpt-oss and other thinking models read `reasoning_effort`.
                     let named = ModelRequest(model: endpoint.model, system: request.system, messages: request.messages,
-                                             tools: request.tools, maxTokens: request.maxTokens)
+                                             tools: request.tools, maxTokens: request.maxTokens, effort: request.effort)
                     for try await event in backend.stream(named) { continuation.yield(event) }
                     continuation.finish()
                 } catch {
@@ -71,7 +72,9 @@ public struct ModelCheck: Sendable, Equatable {
         }
         let end = clock.now
         let first = firstText ?? end
-        let writingSeconds = Self.seconds(end - first)
+        // Counted by the server, the tokens include a thinking model's reasoning, written before its first words:
+        // they are timed from the request. Estimated from the text, from the first words.
+        let writingSeconds = Self.seconds(end - (usage == nil ? first : start))
         let tokens = usage?.output ?? max(1, text.count / 4)
         let speed = writingSeconds > 0.05 ? Double(tokens) / writingSeconds : nil
 

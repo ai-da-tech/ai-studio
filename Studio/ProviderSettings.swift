@@ -82,7 +82,9 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .grok: ["low", "medium", "high", "xhigh"]
         case .deepSeek: ["none", "low", "high", "max"]
         case .ollama, .lmStudio: ["none", "low", "medium", "high"]
-        case .localEngine, .llamaCpp, .onDevice: []
+        // gpt-oss and other thinking models on llama.cpp read reasoning_effort.
+        case .llamaCpp: ["low", "medium", "high"]
+        case .localEngine, .onDevice: []
         }
     }
 
