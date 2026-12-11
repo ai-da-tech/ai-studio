@@ -430,14 +430,14 @@ struct AgentRow<Badge: View>: View {
                     }
                     summary.font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .layoutPriority(1)
                 Spacer(minLength: 12)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(verbatim: engine).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     Label { Text(mode.title) } icon: { Image(systemName: mode.symbol) }
                         .font(.caption).foregroundStyle(.tertiary).lineLimit(1)
                 }
-                .frame(maxWidth: 320, alignment: .trailing)
+                // As wide as what it runs on, never cut: the description gives way first.
+                .fixedSize(horizontal: true, vertical: false)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)

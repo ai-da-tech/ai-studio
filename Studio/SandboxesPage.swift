@@ -35,7 +35,12 @@ struct SandboxesPage: View {
                 ContentUnavailableView {
                     Label("The sbx daemon isn’t running", systemImage: "checkerboard.shield")
                 } description: {
-                    Text(verbatim: detail)
+                    // sbx says just "stopped" when nothing is wrong: what to do says more.
+                    if ["", "stopped"].contains(detail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
+                        Text("Start it to see the sandboxes and run agents in them.")
+                    } else {
+                        Text(verbatim: detail)
+                    }
                 } actions: {
                     Button("Start the Daemon") { Task { await model.startDaemon() } }
                         .buttonStyle(.borderedProminent)

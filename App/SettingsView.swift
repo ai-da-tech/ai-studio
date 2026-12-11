@@ -34,7 +34,7 @@ struct SettingsView: View {
             .overlay {
                 if found.isEmpty { Text("No settings match").foregroundStyle(.secondary) }
             }
-            .searchable(text: $search, placement: .sidebar, prompt: Text("Search settings"))
+            .searchable(text: $search, placement: .sidebar, prompt: Text("Search"))
             .onChange(of: search) {
                 // The first page that has it, unless the one shown does.
                 if !page.matches(search), let first = found.first { page = first }
@@ -267,8 +267,8 @@ private struct ModelSettings: View {
                 Text("Chats, automations and agents set to “As in Settings” use it; an agent can have its own on the Agents page or in a project’s team.")
             }
             Section {
-                LabeledContent("Models on this Mac") {
-                    Button("Open Models…") {
+                LabeledContent("Local Models") {
+                    Button("Open Local Models…") {
                         NotificationCenter.default.post(name: SidebarItem.openNotification, object: SidebarItem.models.rawValue)
                         // The window clicked in is Settings; it steps aside for the main window's section.
                         NSApp.keyWindow?.performClose(nil)

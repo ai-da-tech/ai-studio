@@ -26,16 +26,13 @@ final class ServersModel {
     private var browsers: [String: ServerBrowser] = [:]
 
     func servers(projects: [Project]) -> [ServerEntry] {
-        var found: [ServerEntry] = []
+        // This Mac first, always: its files and processes are as much the page's as a server's.
+        var found = [ServerEntry(name: ServerBrowser.thisMac, login: nil, project: nil)]
         #if DEBUG
         // A demo copy never lists, and so never reaches, the user's own hosts: made-up ones in their place.
         if UserDefaults.standard.bool(forKey: "StudioDemo") {
-            found = [ServerEntry(name: "staging", login: nil, project: nil, detail: "deploy@staging.invalid:22"),
-                     ServerEntry(name: "build-box", login: nil, project: nil, detail: "ci@build-box.invalid")]
-            if UserDefaults.standard.string(forKey: "StudioServer") == "local" {
-                found.insert(ServerEntry(name: ServerBrowser.thisMac, login: nil, project: nil), at: 0)
-            }
-            return found
+            return found + [ServerEntry(name: "staging", login: nil, project: nil, detail: "deploy@staging.invalid:22"),
+                            ServerEntry(name: "build-box", login: nil, project: nil, detail: "ci@build-box.invalid")]
         }
         #endif
         let config = ProjectSetupCatalog.sshHostDetails()
@@ -55,12 +52,6 @@ final class ServersModel {
         for host in ProjectSetupCatalog.sshHosts() where !found.contains(where: { $0.name == host }) {
             found.append(ServerEntry(name: host, login: nil, project: nil, detail: detail(host, user: nil, port: nil)))
         }
-        #if DEBUG
-        // `-StudioServer local` lists this Mac too, for screenshots without reaching any server.
-        if UserDefaults.standard.string(forKey: "StudioServer") == "local" {
-            found.insert(ServerEntry(name: ServerBrowser.thisMac, login: nil, project: nil), at: 0)
-        }
-        #endif
         return found
     }
 

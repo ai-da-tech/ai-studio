@@ -42865,6 +42865,26 @@
           }
         }
       }
+    },
+    "Open Local Models…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть локальные модели…"
+          }
+        }
+      }
+    },
+    "Start it to see the sandboxes and run agents in them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустите его, чтобы увидеть песочницы и запускать в них агентов."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -20,6 +20,9 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     /// Posted with a section's raw value to open it in the main window, from Settings for one.
     static let openNotification = Notification.Name("StudioOpenSidebarSection")
 
+    /// Posted with a task's ID to open it in the main window, from the menu bar menu; its project is found by it.
+    static let openTaskNotification = Notification.Name("StudioOpenTask")
+
     var title: LocalizedStringKey {
         switch self {
         case .inbox: "Inbox"
@@ -46,7 +49,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .automations: "Automations"
         case .agents: "Agents"
         case .tools: "Tools"
-        case .models: "Models on This Mac"
+        case .models: "Local Models"
         case .servers: "Servers"
         case .containers: "Containers"
         case .sandboxes: "Sandboxes"
@@ -258,6 +261,12 @@ struct MainWindow: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: SidebarItem.openNotification)) { note in
             if let section = (note.object as? String).flatMap(SidebarItem.init(rawValue:)) { selection = .section(section) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SidebarItem.openTaskNotification)) { note in
+            guard let id = note.object as? ProjectTask.ID,
+                  let item = AgentActivity.items(projects: projects, workspaces: workspaces).first(where: { $0.task.id == id })
+            else { selection = .section(.inbox); return }
+            selection = .task(item.project.id, id)
         }
         .onChange(of: projects.projects) {
             // A removed project's page has nothing left to show.
@@ -644,15 +653,11 @@ private struct GroupLabel: View {
     }
 }
 
-/// What runs now, at the foot of the sidebar: agents at work and tasks waiting for the user, across projects.
-private struct ActivityCard: View {
-    let projects: ProjectList
-    let workspaces: TaskWorkspaces
-    let openInbox: () -> Void
-    let openTask: (Project, ProjectTask) -> Void
-
-    /// Who works on what now, and what waits for the user, newest first.
-    private var active: [(project: Project, task: ProjectTask)] {
+/// Who works on what now, and what waits for the user, across projects: the sidebar's foot and the menu bar menu show it.
+@MainActor
+enum AgentActivity {
+    /// Waiting for the user first, then the newest.
+    static func items(projects: ProjectList, workspaces: TaskWorkspaces) -> [(project: Project, task: ProjectTask)] {
         var items: [(project: Project, task: ProjectTask)] = []
         for project in projects.projects {
             // Agents' work: a tracker's task a person has in progress, with no agent on it, isn't.
@@ -661,7 +666,7 @@ private struct ActivityCard: View {
                 items.append((project, task))
             }
         }
-        return items.sorted(by: Self.comesFirst)
+        return items.sorted(by: comesFirst)
     }
 
     /// Waiting for the user first, then the newest: by when a task was made, not when it last changed, so rows keep
@@ -672,8 +677,22 @@ private struct ActivityCard: View {
         return a.task.createdAt > b.task.createdAt
     }
 
+    /// One line for all of it: nothing, how many agents work, or that the rest waits for the user.
+    static func summary(_ items: [(project: Project, task: ProjectTask)]) -> LocalizedStringKey {
+        let running = items.filter { $0.task.status == .running }.count
+        return items.isEmpty ? "No agents running" : running > 0 ? "Working now: \(running)" : "Waiting for you"
+    }
+}
+
+/// What runs now, at the foot of the sidebar: agents at work and tasks waiting for the user, across projects.
+private struct ActivityCard: View {
+    let projects: ProjectList
+    let workspaces: TaskWorkspaces
+    let openInbox: () -> Void
+    let openTask: (Project, ProjectTask) -> Void
+
     var body: some View {
-        let items = active
+        let items = AgentActivity.items(projects: projects, workspaces: workspaces)
         let running = items.filter { $0.task.status == .running }.count
         VStack(alignment: .leading, spacing: 6) {
             Button(action: openInbox) {
@@ -681,7 +700,7 @@ private struct ActivityCard: View {
                     HaloMark(isThinking: running > 0)
                         .frame(width: 16, height: 16)
                         .opacity(running > 0 ? 1 : 0.5)
-                    Text(items.isEmpty ? "No agents running" : running > 0 ? "Working now: \(running)" : "Waiting for you")
+                    Text(AgentActivity.summary(items))
                         .foregroundStyle(items.isEmpty ? .secondary : .primary)
                     Spacer()
                 }

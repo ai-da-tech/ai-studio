@@ -114,8 +114,28 @@ private struct StatusMenu: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        // Stage 5 (docs/ROADMAP.md) fills this with running agents and the approval queue.
-        Text("No agents running")
+        // What the sidebar's foot shows: how many agents work, then the tasks, waiting for the user first.
+        if let app = AppDelegate.current {
+            let items = AgentActivity.items(projects: app.projects, workspaces: app.workspaces)
+            Text(AgentActivity.summary(items))
+            ForEach(items.prefix(6), id: \.task.id) { item in
+                Button {
+                    openWindow(id: "main")
+                    NSApp.activate()
+                    NotificationCenter.default.post(name: SidebarItem.openTaskNotification, object: item.task.id)
+                } label: {
+                    Text(verbatim: (item.task.status == .waiting ? "✋ " : "") + item.task.title
+                        + " — " + item.project.name + (item.task.assignee.map { " · @\($0)" } ?? ""))
+                }
+            }
+            if items.count > 6 {
+                Button("And \(items.count - 6) more") {
+                    openWindow(id: "main")
+                    NSApp.activate()
+                    NotificationCenter.default.post(name: SidebarItem.openNotification, object: SidebarItem.inbox.rawValue)
+                }
+            }
+        }
         Divider()
         if SidebarItem.showsCalls, let calls = AppDelegate.current?.calls {
             Button(calls.isRecording ? "Stop Recording the Call" : "Record a Call") {
