@@ -158,6 +158,9 @@ struct RunContainerSheet: View {
     @State private var environment: [EnvRow] = []
     @State private var mounts: [MountRow] = []
     @State private var restart = false
+    /// The image's own CPU, and the one to run it as.
+    @State private var built: String?
+    @State private var architecture = ""
     @State private var starting = false
     @State private var problem: String?
 
@@ -174,6 +177,14 @@ struct RunContainerSheet: View {
                     TextField("Name", text: $name, prompt: Text("Docker picks one"))
                     Toggle("Start again with the engine", isOn: $restart)
                         .help("Restart policy unless-stopped")
+                    Picker("Architecture", selection: $architecture) {
+                        Text("arm64 — this Mac’s").tag("arm64")
+                        Text("amd64 — Intel, through Rosetta").tag("amd64")
+                    }
+                } footer: {
+                    if !architecture.isEmpty, let built, built != architecture {
+                        Text("This image is built for \(built): its \(architecture) build is pulled first, and the tag names that one afterwards.")
+                    }
                 }
                 PortsEditor(rows: $rows)
                 Section {
@@ -232,6 +243,8 @@ struct RunContainerSheet: View {
         }
         .frame(width: 600, height: 620)
         .task {
+            built = try? await api.architecture(ofImage: image.id)
+            architecture = built == "amd64" ? "amd64" : "arm64"
             // The ports the image listens on, offered on the same number here.
             let exposed = (try? await api.exposedPorts(ofImage: image.id)) ?? []
             rows = exposed.map { PortRow(host: String($0.container), container: String($0.container), kind: $0.kind) }
@@ -245,10 +258,19 @@ struct RunContainerSheet: View {
         run.environment = environment.filter { !$0.key.trimmingCharacters(in: .whitespaces).isEmpty }.map { "\($0.key.trimmingCharacters(in: .whitespaces))=\($0.value)" }
         run.mounts = mounts.filter { !$0.source.isEmpty && !$0.target.isEmpty }.map { ($0.source.trimmingCharacters(in: .whitespaces), $0.target.trimmingCharacters(in: .whitespaces)) }
         run.restartUnlessStopped = restart
+        let other = !architecture.isEmpty && architecture != (built ?? "arm64")
+        if !architecture.isEmpty { run.platform = "linux/\(architecture)" }
         starting = true
         problem = nil
         Task {
             do {
+                if other {
+                    // A local image is one CPU's build: the other one comes from the registry, by its tag.
+                    guard let tag = image.tags.first else {
+                        throw EngineError(String(localized: "This image has no name to pull its \(architecture) build by."))
+                    }
+                    try await api.pull(tag, platform: run.platform)
+                }
                 try await api.run(run)
                 done()
                 dismiss()

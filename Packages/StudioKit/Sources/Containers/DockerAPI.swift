@@ -203,6 +203,9 @@ public struct DockerRun: Sendable {
     /// A named volume or a path on this Mac, and where it goes inside.
     public var mounts: [(source: String, target: String)] = []
     public var restartUnlessStopped = false
+    /// `linux/amd64` or `linux/arm64`, as `docker run --platform`; nil runs the image as it is. An amd64 image
+    /// runs on Apple silicon through Rosetta in the engine's machine.
+    public var platform: String?
 
     public init(image: String) { self.image = image }
 }
@@ -475,6 +478,11 @@ public struct DockerAPI: Sendable {
     }
 
     /// The ports an image says it listens on (`EXPOSE`), not published.
+    /// The CPU the image is built for, as Docker names it: `arm64`, `amd64`.
+    public func architecture(ofImage id: String) async throws -> String? {
+        (try await json("GET", "/images/\(Self.escaped(id))/json") as? [String: Any])?["Architecture"] as? String
+    }
+
     public func exposedPorts(ofImage id: String) async throws -> [DockerPort] {
         guard let object = try await json("GET", "/images/\(Self.escaped(id))/json") as? [String: Any] else { return [] }
         return Self.ports(inspected: ["Config": object["Config"] ?? [:]])
@@ -493,7 +501,8 @@ public struct DockerAPI: Sendable {
         if run.restartUnlessStopped { host["RestartPolicy"] = ["Name": "unless-stopped"] }
         let body: [String: Any] = ["Image": run.image, "Env": run.environment, "ExposedPorts": exposed, "HostConfig": host]
         let name = run.name.trimmingCharacters(in: .whitespaces)
-        let created = try await call("POST", "/containers/create" + (name.isEmpty ? "" : "?name=\(Self.query(name))"), body: try JSONSerialization.data(withJSONObject: body))
+        let query = [name.isEmpty ? nil : "name=\(Self.query(name))", run.platform.map { "platform=\(Self.query($0))" }].compactMap(\.self)
+        let created = try await call("POST", "/containers/create" + (query.isEmpty ? "" : "?" + query.joined(separator: "&")), body: try JSONSerialization.data(withJSONObject: body))
         guard let id = (try JSONSerialization.jsonObject(with: created) as? [String: Any])?["Id"] as? String else { throw EngineError("Docker didn't make the container.") }
         do {
             _ = try await call("POST", "/containers/\(Self.escaped(id))/start")
@@ -506,12 +515,13 @@ public struct DockerAPI: Sendable {
 
     static func query(_ text: String) -> String { text.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_."))) ?? text }
 
-    /// Pulls `image` (`name:tag`), waiting until it is done.
-    public func pull(_ image: String) async throws {
+    /// Pulls `image` (`name:tag`), waiting until it is done; with `platform` (`linux/amd64`) that CPU's build
+    /// of it, which the tag then names on this engine.
+    public func pull(_ image: String, platform: String? = nil) async throws {
         let parts = image.split(separator: ":", maxSplits: 1)
         let name = String(parts[0]).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? String(parts[0])
         let tag = parts.count > 1 ? String(parts[1]) : "latest"
-        let data = try await call("POST", "/images/create?fromImage=\(name)&tag=\(tag)")
+        let data = try await call("POST", "/images/create?fromImage=\(name)&tag=\(tag)" + (platform.map { "&platform=\(Self.query($0))" } ?? ""))
         // Pull's stream reports a failure as a line with an error, after a 200.
         for line in data.split(separator: 0x0A) {
             if let object = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any], let error = object["error"] as? String {

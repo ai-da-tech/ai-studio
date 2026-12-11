@@ -423,7 +423,9 @@ struct ContainersPage: View {
         }
     }
 
-    private func matches(_ texts: String?...) -> Bool {
+    private func matches(_ texts: String?...) -> Bool { matches(texts) }
+
+    private func matches(_ texts: [String?]) -> Bool {
         let query = search.trimmingCharacters(in: .whitespaces)
         return query.isEmpty || texts.contains { $0?.localizedCaseInsensitiveContains(query) == true }
     }
@@ -553,7 +555,7 @@ struct ContainersPage: View {
     }
 
     @ViewBuilder private var volumeTable: some View {
-        let shown = volumes.filter { matches($0.name, $0.project) }.sorted(using: volumeOrder)
+        let shown = volumes.filter { matches([$0.name, $0.project] + users(of: $0)) }.sorted(using: volumeOrder)
         if volumes.isEmpty {
             EmptyPage(symbol: "externaldrive", title: "No Volumes", message: "Volumes containers keep their data in show up here.")
         } else {
