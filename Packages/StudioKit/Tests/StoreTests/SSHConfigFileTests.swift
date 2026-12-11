@@ -52,3 +52,52 @@ import Testing
         #expect(try String(contentsOf: url.appendingPathExtension("ai-studio-backup"), encoding: .utf8).contains("Host a"))
     }
 }
+
+/// Editing a server changes only what the sheet shows; the user's other options and other hosts stay as written.
+@Test func editingAHostKeepsWhatTheSheetDoesntShow() {
+    let config = """
+    Host home
+        HostName host.local
+        User administrator
+        ProxyJump bastion
+        IdentityFile ~/.ssh/a
+        IdentityFile ~/.ssh/b
+
+    # build machine
+    Host build
+      HostName 10.0.0.5
+    """
+    let read = SSHConfigFile.host(named: "home", in: config)
+    #expect(read == SSHConfigFile.Host(name: "home", address: "host.local", user: "administrator", identityFile: "~/.ssh/a"))
+    var host = read!
+    host.user = "admin"
+    host.port = 2222
+    let edited = SSHConfigFile.editing("home", to: host, in: config)
+    #expect(edited == """
+    Host home
+        HostName host.local
+        User admin
+        ProxyJump bastion
+        IdentityFile ~/.ssh/a
+        IdentityFile ~/.ssh/b
+        Port 2222
+
+    # build machine
+    Host build
+      HostName 10.0.0.5
+    """)
+    host.name = "home2"
+    host.identityFile = ""
+    let renamed = SSHConfigFile.editing("home", to: host, in: config)
+    #expect(renamed.hasPrefix("Host home2\n    HostName host.local\n    User admin\n    ProxyJump bastion\n    Port 2222\n"))
+    #expect(!renamed.contains("IdentityFile ~/.ssh/a"))
+}
+
+/// A name sharing its Host line has no block of its own: it gets one, and the others keep theirs.
+@Test func editingAHostThatSharesALineGivesItABlock() {
+    let config = "Host a b\n  User x\n"
+    #expect(SSHConfigFile.host(named: "a", in: config) == nil)
+    let edited = SSHConfigFile.editing("a", to: SSHConfigFile.Host(name: "a", address: "1.2.3.4"), in: config)
+    #expect(edited.hasPrefix("Host b\n  User x\n"))
+    #expect(edited.hasSuffix("Host a\n  HostName 1.2.3.4\n"))
+}

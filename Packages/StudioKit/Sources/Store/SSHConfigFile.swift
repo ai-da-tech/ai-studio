@@ -88,6 +88,94 @@ public enum SSHConfigFile {
         return lines.joined(separator: "\n")
     }
 
+    private static func words(_ line: String) -> [String] {
+        line.trimmingCharacters(in: .whitespaces).split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "=" }).map(String.init)
+    }
+
+    private static func isBlockStart(_ line: String) -> Bool {
+        guard let first = words(line).first?.lowercased() else { return false }
+        return first == "host" || first == "match"
+    }
+
+    /// Where `name`'s own block is: its `Host` line names it alone. Nil when there is none, or the line names others too.
+    private static func block(of name: String, in lines: [String]) -> Range<Int>? {
+        guard let start = lines.firstIndex(where: { let parts = words($0); return parts.first?.lowercased() == "host" && Array(parts.dropFirst()) == [name] })
+        else { return nil }
+        var end = start + 1
+        while end < lines.count, !isBlockStart(lines[end]) { end += 1 }
+        return start..<end
+    }
+
+    /// `name` as its own block has it, to be edited; nil when it has no block of its own.
+    public static func host(named name: String, in config: String) -> Host? {
+        let lines = config.components(separatedBy: "\n")
+        guard let range = block(of: name, in: lines) else { return nil }
+        var host = Host(name: name, address: "")
+        var seen: Set<String> = []
+        for line in lines[range].dropFirst() {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.hasPrefix("#") else { continue }
+            let parts = trimmed.split(maxSplits: 1, whereSeparator: { $0 == " " || $0 == "\t" || $0 == "=" }).map(String.init)
+            guard parts.count == 2 else { continue }
+            let key = parts[0].lowercased(), value = parts[1].trimmingCharacters(in: CharacterSet(charactersIn: " \t=\""))
+            // As ssh reads them: the first value of a key counts.
+            guard seen.insert(key).inserted else { continue }
+            switch key {
+            case "hostname": host.address = value
+            case "user": host.user = value
+            case "port": host.port = Int(value)
+            case "identityfile": host.identityFile = value
+            default: break
+            }
+        }
+        return host
+    }
+
+    /// The config with `name` changed to `host`. In its own block only HostName, User, Port and IdentityFile change —
+    /// the rest of what the user wrote there stays; a name that shares its `Host` line leaves it for a block of its own.
+    public static func editing(_ name: String, to host: Host, in config: String) -> String {
+        var lines = config.components(separatedBy: "\n")
+        guard let range = block(of: name, in: lines) else { return adding(host, to: removing(name, from: config)) }
+        let indent = lines[range].dropFirst().first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            .map { String($0.prefix { $0 == " " || $0 == "\t" }) }.flatMap { $0.isEmpty ? nil : $0 } ?? "  "
+        let identity = host.identityFile.trimmingCharacters(in: .whitespaces)
+        let wanted: [(key: String, word: String, value: String?)] = [
+            ("hostname", "HostName", host.address.trimmingCharacters(in: .whitespaces).nilIfBlank),
+            ("user", "User", host.user.trimmingCharacters(in: .whitespaces).nilIfBlank),
+            ("port", "Port", host.port.map(String.init)),
+            ("identityfile", "IdentityFile", identity.nilIfBlank.map { $0.contains(" ") ? "\"\($0)\"" : $0 }),
+        ]
+        var body = Array(lines[range].dropFirst())
+        for item in wanted {
+            let first = body.firstIndex { words($0).first?.lowercased() == item.key }
+            if let value = item.value {
+                if let first {
+                    // An unchanged first value keeps its line as written, and any more of them (several keys).
+                    if firstValue(of: item.key, in: body) != value.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) {
+                        body[first] = "\(indent)\(item.word) \(value)"
+                    }
+                } else {
+                    // After the last option, before the blank lines and comments that belong to the next block.
+                    var at = body.count
+                    while at > 0, body[at - 1].trimmingCharacters(in: .whitespaces).isEmpty || body[at - 1].trimmingCharacters(in: .whitespaces).hasPrefix("#") { at -= 1 }
+                    body.insert("\(indent)\(item.word) \(value)", at: at)
+                }
+            } else {
+                body.removeAll { words($0).first?.lowercased() == item.key }
+            }
+        }
+        lines.replaceSubrange(range, with: ["Host \(host.name.trimmingCharacters(in: .whitespaces))"] + body)
+        return lines.joined(separator: "\n")
+    }
+
+    private static func firstValue(of key: String, in body: [String]) -> String? {
+        for line in body {
+            let parts = line.trimmingCharacters(in: .whitespaces).split(maxSplits: 1, whereSeparator: { $0 == " " || $0 == "\t" || $0 == "=" }).map(String.init)
+            if parts.count == 2, parts[0].lowercased() == key { return parts[1].trimmingCharacters(in: CharacterSet(charactersIn: " \t=\"")) }
+        }
+        return nil
+    }
+
     /// Changes the file: kept readable by the user alone, as ssh wants it, and its last version beside it.
     public static func change(_ edit: (String) -> String, at url: URL = url) throws {
         let fileManager = FileManager.default
@@ -100,4 +188,8 @@ public enum SSHConfigFile {
         try Data(edit(old).utf8).write(to: url, options: .atomic)
         try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path(percentEncoded: false))
     }
+}
+
+private extension String {
+    var nilIfBlank: String? { isEmpty ? nil : self }
 }

@@ -42885,6 +42885,106 @@
           }
         }
       }
+    },
+    "Edit Server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить сервер"
+          }
+        }
+      }
+    },
+    "Edit the server: address, user, port, key or password": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить сервер: адрес, пользователя, порт, ключ или пароль"
+          }
+        }
+      }
+    },
+    "A project's server is changed in Edit Project → Where It Runs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер проекта меняется в Edit Project → Where It Runs"
+          }
+        }
+      }
+    },
+    "Sign In With": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход"
+          }
+        }
+      }
+    },
+    "Saved in the Keychain": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранён в связке ключей"
+          }
+        }
+      }
+    },
+    "ssh signs in with this key, or with the keys of the SSH agent and ~/.ssh/config.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ssh входит с этим ключом или с ключами SSH-агента и ~/.ssh/config."
+          }
+        }
+      }
+    },
+    "The password is kept in AI Studio's keychain, never in ~/.ssh/config; ssh asks for it only through AI Studio.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароль хранится в связке ключей AI Studio, а не в ~/.ssh/config; ssh получает его только через AI Studio."
+          }
+        }
+      }
+    },
+    "Type the password.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите пароль."
+          }
+        }
+      }
+    },
+    "Add a Server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить сервер"
+          }
+        }
+      }
+    },
+    "Edit the Server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить сервер"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

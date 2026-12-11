@@ -50,10 +50,28 @@ final class ServersModel {
             }
         }
         for host in ProjectSetupCatalog.sshHosts() where !found.contains(where: { $0.name == host }) {
-            found.append(ServerEntry(name: host, login: nil, project: nil, detail: detail(host, user: nil, port: nil)))
+            found.append(ServerEntry(name: host, login: Self.login(of: host), project: nil, detail: detail(host, user: nil, port: nil)))
         }
         return found
     }
+
+    /// The hosts of `~/.ssh/config` signed in to with a password, which ssh's config can't say; the password is in
+    /// the keychain under the login's account.
+    static let passwordHostsKey = "ServerPasswordHosts"
+
+    /// How a Host of `~/.ssh/config` is signed in to: nil for ssh's own way (its config, keys and agent).
+    static func login(of host: String) -> SSHLogin? {
+        (UserDefaults.standard.stringArray(forKey: passwordHostsKey) ?? []).contains(host) ? SSHLogin(method: .password) : nil
+    }
+
+    static func setUsesPassword(_ uses: Bool, host: String) {
+        var hosts = Set(UserDefaults.standard.stringArray(forKey: passwordHostsKey) ?? [])
+        if uses { hosts.insert(host) } else { hosts.remove(host) }
+        UserDefaults.standard.set(hosts.sorted(), forKey: passwordHostsKey)
+    }
+
+    /// Drops what was opened of `name`, so it is reached again as it is set now.
+    func forget(_ name: String) { browsers[name] = nil }
 
     /// Whether AI Studio has reached this server since the page opened.
     func isOpen(_ name: String) -> Bool { browsers[name]?.home != nil }
@@ -227,6 +245,8 @@ struct ServersPage: View {
     let projects: ProjectList
     @State private var model = ServersModel()
     @State private var adding = false
+    /// The Host of `~/.ssh/config` being edited.
+    @State private var editing: SSHConfigFile.Host?
     @State private var removing: ServerEntry?
     @State private var configProblem: String?
     /// Bumped when `~/.ssh/config` changes here, so the list reads it again.
@@ -250,10 +270,62 @@ struct ServersPage: View {
         }
         .tag(server.name)
         .contextMenu {
+            if canEdit(server) {
+                Button("Edit…") { edit(server) }
+            }
             Button("Copy Address") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(server.detail ?? server.name, forType: .string)
             }
+        }
+    }
+
+    /// A Host of `~/.ssh/config` with a block of its own: a project's server is edited in its project, This Mac not at all.
+    private func canEdit(_ server: ServerEntry) -> Bool {
+        server.project == nil && server.name != ServerBrowser.thisMac && hostBlock(server.name) != nil
+    }
+
+    private func hostBlock(_ name: String) -> SSHConfigFile.Host? {
+        (try? String(contentsOf: SSHConfigFile.url, encoding: .utf8)).flatMap { SSHConfigFile.host(named: name, in: $0) }
+    }
+
+    private func edit(_ server: ServerEntry) {
+        editing = hostBlock(server.name)
+    }
+
+    /// Writes the host into `~/.ssh/config` — a new block, or `original`'s changed — and how it is signed in to.
+    private func save(_ host: SSHConfigFile.Host, replacing original: String?, password: ServerSheet.Password) {
+        do {
+            if let original {
+                try SSHConfigFile.change { SSHConfigFile.editing(original, to: host, in: $0) }
+            } else {
+                try SSHConfigFile.change { SSHConfigFile.adding(host, to: $0) }
+            }
+            let vault = KeychainVault()
+            let account = SSHLogin(method: .password).passwordAccount(host: host.name)
+            if let original, original != host.name {
+                // The password goes with the name, as the login does.
+                let old = SSHLogin(method: .password).passwordAccount(host: original)
+                if case .keep = password, let kept = try vault.read(old) { try vault.save(kept, as: account) }
+                try? vault.delete(old)
+                ServersModel.setUsesPassword(false, host: original)
+                model.forget(original)
+            }
+            switch password {
+            case .none:
+                ServersModel.setUsesPassword(false, host: host.name)
+                try? vault.delete(account)
+            case .keep:
+                ServersModel.setUsesPassword(true, host: host.name)
+            case .new(let value):
+                try vault.save(value, as: account)
+                ServersModel.setUsesPassword(true, host: host.name)
+            }
+            model.forget(host.name)
+            configVersion += 1
+            model.selection = host.name
+        } catch {
+            configProblem = error.localizedDescription
         }
     }
 
@@ -309,12 +381,22 @@ struct ServersPage: View {
                              removeHelp: chosen?.project != nil ? "A project's server goes with its project" : "Remove the server from ~/.ssh/config") {
                         ListFootAdd.button("Add a server to ~/.ssh/config") { adding = true }
                     } trailing: {
+                        Button {
+                            if let chosen { edit(chosen) }
+                        } label: {
+                            Image(systemName: "pencil").frame(width: 22, height: 20)
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(chosen.map(canEdit) != true)
+                        .help(chosen?.project != nil ? "A project's server is changed in Edit Project → Where It Runs" : "Edit the server: address, user, port, key or password")
+                        .accessibilityLabel("Edit Server")
                         Spacer()
                         Button {
                             NSWorkspace.shared.open(SSHConfigFile.url)
                         } label: {
-                            Image(systemName: "square.and.pencil").frame(width: 22, height: 20)
+                            Image(systemName: "doc.text").frame(width: 22, height: 20)
                         }
+                        .buttonStyle(.borderless)
                         .help("Open ~/.ssh/config")
                         .accessibilityLabel("Edit SSH Config")
                     }
@@ -323,14 +405,11 @@ struct ServersPage: View {
         }
         .navigationTitle("Servers")
         .sheet(isPresented: $adding) {
-            AddServerSheet { host in
-                do {
-                    try SSHConfigFile.change { SSHConfigFile.adding(host, to: $0) }
-                    configVersion += 1
-                    model.selection = host.name
-                } catch {
-                    configProblem = error.localizedDescription
-                }
+            ServerSheet(original: nil, usesPassword: false) { host, password in save(host, replacing: nil, password: password) }
+        }
+        .sheet(item: Binding(get: { editing.map(EditedHost.init) }, set: { editing = $0?.host })) { edited in
+            ServerSheet(original: edited.host, usesPassword: ServersModel.login(of: edited.host.name) != nil) { host, password in
+                save(host, replacing: edited.host.name, password: password)
             }
         }
         .confirmationDialog("Remove “\(removing?.name ?? "")” from ~/.ssh/config?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
@@ -338,6 +417,9 @@ struct ServersPage: View {
                 guard let name = removing?.name else { return }
                 do {
                     try SSHConfigFile.change { SSHConfigFile.removing(name, from: $0) }
+                    try? KeychainVault().delete(SSHLogin(method: .password).passwordAccount(host: name))
+                    ServersModel.setUsesPassword(false, host: name)
+                    model.forget(name)
                     if model.selection == name { model.selection = nil }
                     configVersion += 1
                 } catch {
@@ -356,6 +438,11 @@ struct ServersPage: View {
         .onAppear {
             #if DEBUG
             if UserDefaults.standard.string(forKey: "StudioServer") == "local" { model.selection = ServerBrowser.thisMac }
+            // `-StudioServerEdit YES` in a demo copy opens the edit sheet on a made-up host, for screenshots.
+            if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.bool(forKey: "StudioServerEdit") {
+                model.selection = "staging"
+                editing = SSHConfigFile.Host(name: "staging", address: "staging.invalid", user: "deploy", port: 22)
+            }
             #endif
         }
     }
@@ -712,35 +799,72 @@ private extension String {
 }
 
 /// A server for `~/.ssh/config`: its name in AI Studio and in `ssh <name>`, where it is, who logs in and with which key.
-private struct AddServerSheet: View {
-    let add: (SSHConfigFile.Host) -> Void
+private struct EditedHost: Identifiable {
+    let host: SSHConfigFile.Host
+    var id: String { host.name }
+}
+
+/// Adds a server to `~/.ssh/config` or changes one there, and how it is signed in to: ssh's own way — keys, the SSH
+/// agent — or a password, kept in the keychain.
+struct ServerSheet: View {
+    enum Password { case none, keep, new(String) }
+    enum Method: Hashable { case key, password }
+
+    let original: SSHConfigFile.Host?
+    let save: (SSHConfigFile.Host, Password) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var host = SSHConfigFile.Host(name: "", address: "")
-    @State private var port = ""
+    @State private var host: SSHConfigFile.Host
+    @State private var port: String
+    @State private var method: Method
+    @State private var password = ""
+    private let hadPassword: Bool
+
+    init(original: SSHConfigFile.Host?, usesPassword: Bool, save: @escaping (SSHConfigFile.Host, Password) -> Void) {
+        self.original = original
+        self.save = save
+        _host = State(initialValue: original ?? SSHConfigFile.Host(name: "", address: ""))
+        _port = State(initialValue: original?.port.map(String.init) ?? "")
+        _method = State(initialValue: usesPassword ? .password : .key)
+        hadPassword = usesPassword && original.map {
+            (try? KeychainVault().read(SSHLogin(method: .password).passwordAccount(host: $0.name))) ?? nil
+        } != nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            Text(original == nil ? "Add a Server" : "Edit the Server")
+                .font(.headline)
+                .padding([.horizontal, .top], 20)
             Form {
-                TextField("Name", text: $host.name, prompt: Text(verbatim: "staging"))
-                TextField("Address", text: $host.address, prompt: Text(verbatim: "10.0.0.5"))
-                TextField("User", text: $host.user, prompt: Text(verbatim: "root"))
-                TextField("Port", text: $port, prompt: Text(verbatim: "22"))
-                HStack {
-                    TextField("Key", text: $host.identityFile, prompt: Text("From the SSH agent"))
-                    Button("Choose…") {
-                        let panel = NSOpenPanel()
-                        panel.directoryURL = URL.homeDirectory.appending(path: ".ssh")
-                        panel.showsHiddenFiles = true
-                        if panel.runModal() == .OK, let url = panel.url {
-                            let path = url.path(percentEncoded: false)
-                            let home = URL.homeDirectory.path(percentEncoded: false)
-                            host.identityFile = path.hasPrefix(home) ? "~/" + path.dropFirst(home.count).drop { $0 == "/" } : path
-                        }
+                Section {
+                    TextField("Name", text: $host.name, prompt: Text(verbatim: "staging"))
+                    TextField("Address", text: $host.address, prompt: Text(verbatim: "10.0.0.5"))
+                    TextField("User", text: $host.user, prompt: Text(verbatim: "root"))
+                    TextField("Port", text: $port, prompt: Text(verbatim: "22"))
+                }
+                Section {
+                    Picker("Sign In With", selection: $method) {
+                        Text("Key").tag(Method.key)
+                        Text("Password").tag(Method.password)
                     }
+                    .pickerStyle(.segmented)
+                    switch method {
+                    case .key:
+                        HStack {
+                            TextField("Key", text: $host.identityFile, prompt: Text("From the SSH agent"))
+                            Button("Choose…") { chooseKey() }
+                        }
+                    case .password:
+                        SecureField("Password", text: $password, prompt: hadPassword ? Text("Saved in the Keychain") : Text("Required"))
+                    }
+                } footer: {
+                    Text(method == .key
+                         ? "ssh signs in with this key, or with the keys of the SSH agent and ~/.ssh/config."
+                         : "The password is kept in AI Studio's keychain, never in ~/.ssh/config; ssh asks for it only through AI Studio.")
                 }
             }
             .formStyle(.grouped)
-            if let problem = shown.problem, !host.name.isEmpty {
+            if let problem, !host.name.isEmpty {
                 Text(verbatim: problem)
                     .font(.callout)
                     .foregroundStyle(StudioColor.failure)
@@ -750,23 +874,48 @@ private struct AddServerSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Add") {
-                    add(shown)
+                Button(original == nil ? "Add" : "Save") {
+                    save(shown, passwordChange)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(shown.problem != nil)
+                .disabled(problem != nil)
             }
             .padding(20)
         }
-        .frame(width: 440)
+        .frame(width: 460)
     }
 
-    /// The host as typed: the address the name when none is given.
+    private func chooseKey() {
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL.homeDirectory.appending(path: ".ssh")
+        panel.showsHiddenFiles = true
+        if panel.runModal() == .OK, let url = panel.url {
+            let path = url.path(percentEncoded: false)
+            let home = URL.homeDirectory.path(percentEncoded: false)
+            host.identityFile = path.hasPrefix(home) ? "~/" + path.dropFirst(home.count).drop { $0 == "/" } : path
+        }
+    }
+
+    private var passwordChange: Password {
+        switch method {
+        case .key: .none
+        case .password: password.isEmpty ? .keep : .new(password)
+        }
+    }
+
+    private var problem: String? {
+        if let problem = shown.problem { return problem }
+        if method == .password, password.isEmpty, !hadPassword { return String(localized: "Type the password.") }
+        return nil
+    }
+
+    /// The host as typed: the address the name when none is given; a password sign-in names no key.
     private var shown: SSHConfigFile.Host {
         var shown = host
         shown.port = Int(port.trimmingCharacters(in: .whitespaces))
         if shown.address.trimmingCharacters(in: .whitespaces).isEmpty { shown.address = shown.name }
+        if method == .password { shown.identityFile = "" }
         return shown
     }
 }
