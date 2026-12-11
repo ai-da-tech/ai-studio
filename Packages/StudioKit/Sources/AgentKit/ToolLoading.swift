@@ -1,0 +1,77 @@
+import Foundation
+
+/// MCP servers' tools sent only when the agent needs them. Every step sends every tool's description, and a server
+/// such as GitHub's brings dozens with long schemas — some 22,000 tokens on every step of a project agent that never
+/// touches GitHub. Past `threshold` tokens the deferrable tools go as names with a line each in `load_tools`, and
+/// those the agent loads are sent whole from the next step. What is loaded is read from the conversation itself —
+/// `load_tools` calls and the tools called — so it holds across turns, and the tools stay the same bytes between
+/// loads for the prompt cache.
+public enum ToolLoading {
+    public static let name = "load_tools"
+    /// Deferrable tools at most this size, in tokens, are all sent as they are.
+    static let threshold = 4_000
+
+    /// The tools a step sends: the others, then `load_tools` and the deferrable ones loaded so far — or all as
+    /// they are when the deferrable ones are few.
+    public static func specs(_ tools: [any Tool], conversation: [ModelMessage]) -> [ToolSpec] {
+        let deferrable = tools.filter(\.deferrable)
+        guard size(deferrable.map(\.spec)) > threshold else { return tools.map(\.spec) }
+        let loaded = loadedNames(in: conversation)
+        return tools.filter { !$0.deferrable }.map(\.spec) + [spec(listing: deferrable.map(\.spec))]
+            + deferrable.map(\.spec).filter { loaded.contains($0.name) }
+    }
+
+    /// The names loaded or called in the conversation.
+    static func loadedNames(in conversation: [ModelMessage]) -> Set<String> {
+        var names: Set<String> = []
+        for message in conversation {
+            for part in message.parts {
+                guard case .toolCall(let call) = part else { continue }
+                if call.name == name { names.formUnion(requested(call.arguments)) } else { names.insert(call.name) }
+            }
+        }
+        return names
+    }
+
+    static func requested(_ arguments: JSONValue) -> [String] {
+        arguments["names"]?.arrayValue?.compactMap(\.stringValue) ?? []
+    }
+
+    /// `load_tools`, listing what it loads: each tool's name and the start of its description.
+    static func spec(listing tools: [ToolSpec]) -> ToolSpec {
+        let lines = tools.map { tool in
+            let about = tool.description.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+            return "- \(tool.name): \(about.count > 100 ? about.prefix(100) + "…" : about)"
+        }
+        return ToolSpec(
+            name: name,
+            description: """
+            Load tools of the project's MCP servers before using them; from the next step they are among your tools. \
+            Load only what the work needs. The tools:
+            \(lines.joined(separator: "\n"))
+            """,
+            inputSchema: .object([
+                "type": .string("object"),
+                "properties": .object(["names": .object(["type": .string("array"), "items": .object(["type": .string("string")]),
+                                                         "description": .string("The tools' names, as listed.")])]),
+                "required": .array([.string("names")]),
+            ]),
+            risk: .read
+        )
+    }
+
+    /// What a `load_tools` call answers.
+    static func result(_ arguments: JSONValue, among tools: [any Tool]) -> ToolResult {
+        let names = requested(arguments)
+        let known = Set(tools.filter(\.deferrable).map(\.spec.name))
+        let unknown = names.filter { !known.contains($0) }
+        guard unknown.isEmpty, !names.isEmpty else {
+            return ToolResult(names.isEmpty ? "Name the tools to load." : "No such tools: \(unknown.joined(separator: ", ")). Use the names load_tools lists.", isError: true)
+        }
+        return ToolResult("Loaded: \(names.joined(separator: ", ")). They are among your tools from the next step.")
+    }
+
+    static func size(_ specs: [ToolSpec]) -> Int {
+        specs.reduce(0) { $0 + ($1.name.utf8.count + $1.description.utf8.count + $1.inputSchema.json().count) / 3 }
+    }
+}

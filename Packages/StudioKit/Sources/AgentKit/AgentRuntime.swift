@@ -65,9 +65,10 @@ public struct AgentRuntime: Sendable {
         emit: @escaping @Sendable (AgentEvent) -> Void
     ) async throws -> [ModelMessage] {
         let available = tools.filter { profile.toolNames?.contains($0.spec.name) ?? true }
-        var transcript = try await compacted(messages, profile: profile, tools: available.map(\.spec), emit: emit)
+        let first = ToolLoading.specs(available, conversation: messages)
+        var transcript = try await compacted(messages, profile: profile, tools: first, emit: emit)
         // What the model sees: within the context, cut once for the run so its own turns stay valid.
-        var sent = ContextBudget.fit(transcript, system: profile.systemPrompt, tools: available.map(\.spec), limit: profile.budget)
+        var sent = ContextBudget.fit(transcript, system: profile.systemPrompt, tools: first, limit: profile.budget)
         for _ in 0..<profile.maxSteps {
             try Task.checkCancellation()
             // Old tool results cleared once they add up: what the model sees and what is kept alike.
@@ -77,7 +78,8 @@ public struct AgentRuntime: Sendable {
                 model: profile.model,
                 system: profile.systemPrompt,
                 messages: sent,
-                tools: available.map(\.spec),
+                // MCP servers' tools as the agent loaded them (ToolLoading), from the whole conversation.
+                tools: ToolLoading.specs(available, conversation: transcript),
                 maxTokens: profile.maxTokens,
                 effort: profile.effort,
                 context: profile.context
@@ -182,6 +184,13 @@ public struct AgentRuntime: Sendable {
     }
 
     private func execute(_ call: ToolCall, among available: [any Tool], emit: @escaping @Sendable (AgentEvent) -> Void) async -> ToolResult {
+        // Loading tools only changes what the next step is told: nothing to ask the user about.
+        if call.name == ToolLoading.name {
+            emit(.toolStarted(call))
+            let result = ToolLoading.result(call.arguments, among: available)
+            emit(.toolFinished(call, result))
+            return result
+        }
         guard let tool = available.first(where: { $0.spec.name == call.name }) else {
             return ToolResult("There is no tool named \(call.name).", isError: true)
         }

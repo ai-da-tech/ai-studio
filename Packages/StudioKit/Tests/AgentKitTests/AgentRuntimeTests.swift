@@ -265,3 +265,23 @@ struct PrintingTool: Tool {
     }
     #expect(printed == ["one\n", "one\ntwo\n"])
 }
+
+/// A server's tools past the threshold: the first step gets `load_tools`, the step after it the tool it loaded,
+/// and the tool answers when called.
+@Test func serverToolsLoadedByTheAgentReachTheNextStep() async throws {
+    let load = ToolCall(id: "1", name: "load_tools", arguments: .object(["names": .array([.string("tool_4")])]))
+    let use = ToolCall(id: "2", name: "tool_4", arguments: .object([:]))
+    let backend = ScriptedBackend([
+        [.finished(ModelTurn(parts: [.toolCall(load)], stopReason: .toolUse))],
+        [.finished(ModelTurn(parts: [.toolCall(use)], stopReason: .toolUse))],
+        reply("Done."),
+    ])
+    let tools: [any Tool] = [EchoTool()] + (0..<10).map { ToolLoadingTests.Server("tool_\($0)", size: 3_000) }
+    let runtime = AgentRuntime(backend: backend, tools: tools)
+    let events = try await collect(runtime.run(profile, messages: [.user("Look at an issue.")]))
+    let sent = backend.recorded.map { $0.tools.map(\.name) }
+    #expect(sent[0] == ["echo", "load_tools"])
+    #expect(sent[1] == ["echo", "load_tools", "tool_4"])
+    let answered = events.compactMap { event -> ToolResult? in if case .toolFinished(let call, let result) = event, call.id == "2" { result } else { nil } }
+    #expect(answered.first?.content == "ok")
+}

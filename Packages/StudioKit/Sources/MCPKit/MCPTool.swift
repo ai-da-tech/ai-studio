@@ -27,6 +27,9 @@ public struct MCPTool: AgentKit.Tool {
         try await connection.call(toolName, arguments: arguments)
     }
 
+    /// A server's tools are loaded when the agent needs them, once there are many.
+    public var deferrable: Bool { true }
+
     /// The risk a tool's annotations claim, read as MCP defines their defaults: a tool changes things unless
     /// it says it only reads, and reaches the outside world unless it says it doesn't.
     static func risk(of annotations: MCP.Tool.Annotations) -> ToolRisk {

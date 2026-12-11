@@ -60,8 +60,12 @@ public protocol Tool: Sendable {
     /// reading past the project's folders, raises it here. The tool's own `spec` by default.
     func spec(for arguments: JSONValue) -> ToolSpec
     func call(_ arguments: JSONValue) async throws -> ToolResult
+    /// Whether its full description may wait until the agent loads it (`ToolLoading`): an MCP server's tools,
+    /// which can be dozens with long schemas, sent with every step whether used or not.
+    var deferrable: Bool { get }
 }
 
 extension Tool {
     public func spec(for arguments: JSONValue) -> ToolSpec { spec }
+    public var deferrable: Bool { false }
 }
