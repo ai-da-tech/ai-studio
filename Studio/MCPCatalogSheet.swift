@@ -12,6 +12,8 @@ struct MCPCatalogSheet: View {
     var prefill: [String: [String: String]] = [:]
     /// The section the list opens on, such as Databases on the Databases page.
     var starting: MCPPreset.Category?
+    /// The servers offered: the whole catalog, or a page's own kinds — Databases offers only what it shows.
+    var presets: [MCPPreset] = MCPCatalog.presets
     let finish: (MCPServerConfig?) -> Void
     @State private var chosen = MCPCatalog.presets[0]
     @State private var values: [String: String] = [:]
@@ -26,10 +28,10 @@ struct MCPCatalogSheet: View {
             SheetHeader(title: "Add MCP Server", subtitle: "Ready-made servers for the systems agents work with")
             Divider()
             HStack(spacing: 0) {
-                List(selection: Binding(get: { chosen.id }, set: { id in if let preset = MCPCatalog.presets.first(where: { $0.id == id }) { choose(preset) } })) {
-                    ForEach(MCPPreset.Category.allCases, id: \.self) { category in
+                List(selection: Binding(get: { chosen.id }, set: { id in if let preset = presets.first(where: { $0.id == id }) { choose(preset) } })) {
+                    ForEach(MCPPreset.Category.allCases.filter { category in presets.contains { $0.category == category } }, id: \.self) { category in
                         Section(category.title) {
-                            ForEach(MCPCatalog.presets.filter { $0.category == category }) { preset in
+                            ForEach(presets.filter { $0.category == category }) { preset in
                                 Label(preset.name, systemImage: preset.symbol)
                                     .tag(preset.id)
                             }
@@ -139,7 +141,7 @@ struct MCPCatalogSheet: View {
                 return
             }
             #endif
-            choose(starting.flatMap { category in MCPCatalog.presets.first { $0.category == category } } ?? chosen)
+            choose(starting.flatMap { category in presets.first { $0.category == category } } ?? presets.first ?? chosen)
         }
     }
 

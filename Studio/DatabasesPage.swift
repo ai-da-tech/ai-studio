@@ -484,6 +484,10 @@ struct DatabasesPage: View {
     @State private var adding = false
     @State private var removing: String?
 
+    /// What the page's + offers: the servers it shows — databases, storage, brokers and Vault — not the whole
+    /// catalog; Figma, Jira and the rest are added in the project's settings and on Servers.
+    static let offered = MCPCatalog.presets.filter { [.databases, .storage, .streaming].contains($0.category) || $0.id == "vault" }
+
     var body: some View {
         // A MongoDB the page reaches itself isn't listed again through its MCP server.
         let reached = model.reachedByHelpers
@@ -625,7 +629,7 @@ struct DatabasesPage: View {
         // Adding and removing are the same here as in the project's settings: the catalog's form, the server's name.
         .environment(\.removeConnection, ConnectionRemoval { removing = $0 })
         .sheet(isPresented: $adding) {
-            MCPCatalogSheet(takenNames: Set(mcp.servers.map(\.name)), starting: .databases) { server in
+            MCPCatalogSheet(takenNames: Set(mcp.servers.map(\.name)), starting: .databases, presets: Self.offered) { server in
                 adding = false
                 if let server { addServer(server) }
             }
