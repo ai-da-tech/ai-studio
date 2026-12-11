@@ -80,3 +80,63 @@ import Testing
         #expect(ContainerRun.exposedPorts(inDockerfile: dockerfile) == [.init(host: 8040, container: 8040), .init(host: 8041, container: 8041, udp: true)])
     }
 }
+
+@Suite struct ComposeAndDependenciesTests {
+    let compose = """
+    # the shop
+    services:
+      mongo:
+        image: mongo:8
+        ports:
+          - "27017:27017"
+      api:
+        build: .
+        ports:
+          - 127.0.0.1:8080:8080
+          - "9229"
+          - target: 8081
+            published: 8081
+          - 5353:53/udp
+        depends_on: [mongo]
+    volumes:
+      data:
+    """
+
+    @Test func aComposeFileOffersItsStackAndEachService() {
+        #expect(ComposeFile.services(in: compose) == [.init(name: "mongo", ports: [27017]), .init(name: "api", ports: [8080, 8081])])
+        let offered = RunDiscovery.configurations(file: "compose.yaml", place: "deploy", folder: "/w/deploy", workspace: "/w", text: compose, siblings: [])
+        #expect(offered.map(\.name) == ["up · compose.yaml", "up mongo · compose.yaml", "up api · compose.yaml", "down · compose.yaml"])
+        #expect(offered[0].command == ComposeFile.check + "docker compose -f 'compose.yaml' up --build" && offered[0].readyPorts == [27017, 8080, 8081])
+        #expect(offered[2].readyPorts == [8080, 8081])
+    }
+
+    @Test func aContainerStartsWhatItDependsOnInTheBackgroundFirst() throws {
+        var mongo = ContainerRun(label: "mongo")
+        mongo.builds = false
+        mongo.image = "mongo:8"
+        mongo.containerName = "mongo"
+        mongo.ports = [.init(host: 27017, container: 27017)]
+        var api = ContainerRun(label: "api")
+        api.image = "api"
+        api.ports = [.init(host: 8080, container: 8080)]
+        api.dependsOn = ["mongo", "compose: cache"]
+        var text = try mongo.saved(into: nil)
+        text = try api.saved(into: text, composeServices: [(label: "compose: cache", file: "${workspaceFolder}/compose.yaml", service: "cache")])
+        #expect(ContainerRun.all(in: text).first { $0.label == "api" }?.dependsOn == ["mongo", "compose: cache"])
+
+        let run = try #require(VSCodeTasks.parse(text, workspace: "/w").first { $0.name == "api" })
+        #expect(run.steps.count == 4, "build, mongo, the compose service, then the container")
+        #expect(run.steps[1].command.hasPrefix("{ docker rm -f mongo >/dev/null 2>&1 || true; } && docker run --init -d --rm --name mongo -p 27017:27017 mongo:8 >/dev/null && { command -v nc"))
+        #expect(run.steps[1].command.contains("for port in 27017;"))
+        #expect(run.steps[2].command == ComposeFile.check + "docker compose -f /w/compose.yaml up --build -d --wait cache")
+        #expect(run.steps[3].command.contains("docker run --init --rm -p 8080:8080") && !run.steps[3].command.contains(" -d "), "the container itself in the foreground")
+        #expect(run.readyPorts == [8080])
+        // Run on its own, mongo is in the foreground.
+        #expect(VSCodeTasks.parse(text, workspace: "/w").first { $0.name == "mongo" }?.command.contains(" -d ") == false)
+    }
+
+    @Test func aPortCountsAsServedOnlyWhileTheConnectionStaysOpen() async throws {
+        // Nothing listens: not served.
+        #expect(await PortProbe.serves(1) == false)
+    }
+}

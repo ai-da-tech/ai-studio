@@ -5,7 +5,7 @@ import Foundation
 /// scripts, and the usual commands of the languages whose project files it has.
 public enum RunDiscovery {
     /// File names that say what can run where they are.
-    static let markers = ["Makefile", "makefile", "GNUmakefile", "package.json", "go.mod", "Cargo.toml", "pubspec.yaml", "Package.swift", "pyproject.toml", "requirements.txt", "*.csproj"]
+    static let markers = ["Makefile", "makefile", "GNUmakefile", "package.json", "go.mod", "Cargo.toml", "pubspec.yaml", "Package.swift", "pyproject.toml", "requirements.txt", "*.csproj"] + ComposeFile.names
     /// Folders not searched: dependencies and build output.
     static let skipped = ["node_modules", ".git", "build", ".build", ".dart_tool", "Pods", "vendor", "target", "dist", "DerivedData", ".venv", "venv", "__pycache__"]
 
@@ -22,7 +22,7 @@ public enum RunDiscovery {
                 let file = (path as NSString).lastPathComponent
                 let place = (path as NSString).deletingLastPathComponent
                 let full = place.isEmpty ? folder : (folder as NSString).appendingPathComponent(place)
-                let needsText = path == ".vscode/tasks.json" || ["Makefile", "makefile", "GNUmakefile", "package.json", "pubspec.yaml"].contains(file)
+                let needsText = path == ".vscode/tasks.json" || ["Makefile", "makefile", "GNUmakefile", "package.json", "pubspec.yaml"].contains(file) || ComposeFile.names.contains(file)
                 let text = needsText ? (try? await host.read((folder as NSString).appendingPathComponent(path))).map { String(decoding: $0, as: UTF8.self) } : nil
                 let siblings = Set(paths.filter { ($0 as NSString).deletingLastPathComponent == place }.map { ($0 as NSString).lastPathComponent })
                 all += configurations(file: file, place: place, folder: full, workspace: folder, text: text, siblings: siblings)
@@ -46,6 +46,8 @@ public enum RunDiscovery {
         switch file {
         case "tasks.json" where place == ".vscode":
             return text.map { VSCodeTasks.parse($0, workspace: workspace) } ?? []
+        case let name where ComposeFile.names.contains(name):
+            return text.map { ComposeFile.configurations(file: name, place: place, folder: folder, text: $0) } ?? []
         case "Makefile", "makefile", "GNUmakefile":
             let program = file == "GNUmakefile" ? "make -f GNUmakefile" : "make"
             return (text.map(Makefile.targets) ?? []).map { make("make \($0)", .make, "\(program) \($0)") }

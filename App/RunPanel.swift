@@ -116,6 +116,7 @@ struct RunControls: View {
 func symbol(_ source: RunConfiguration.Source?) -> String {
     switch source {
     case .vscode: "curlybraces.square"
+    case .compose: "shippingbox.and.arrow.backward"
     case .make: "hammer"
     case .npm: "shippingbox"
     case .go, .cargo, .dotnet, .swift, .python, .dart, .flutter, .java, .kotlin: "chevron.left.forwardslash.chevron.right"
@@ -157,6 +158,11 @@ struct RunPanel: View {
                 Spacer(minLength: 8)
                 }
                 if runs.panelTab == .run, let session = runs.shownSession {
+                    if session.ready, let port = session.configuration.readyPorts.first, let url = URL(string: "http://localhost:\(port)") {
+                        Link(destination: url) { Text(verbatim: "localhost:\(port)").font(.caption) }
+                            .help("Open in the browser")
+                            .padding(.trailing, 10)
+                    }
                     Button { session.clear() } label: { Image(systemName: "trash") }
                         .help("Clear the output")
                         .accessibilityLabel("Clear the output")
@@ -216,8 +222,9 @@ struct RunPanel: View {
         let shown = runs.shownSession?.id == session.id
         return HStack(spacing: 6) {
             Circle()
-                .fill(color(session.state))
+                .fill(color(session))
                 .frame(width: 7, height: 7)
+                .help(status(session))
             Text(verbatim: session.configuration.title)
                 .font(.caption)
                 .lineLimit(1)
@@ -239,9 +246,16 @@ struct RunPanel: View {
         .help(Text(verbatim: session.configuration.command))
     }
 
-    private func color(_ state: RunSession.State) -> Color {
-        switch state {
-        case .running: StudioColor.success
+    /// Running but not serving its ports yet: waiting; serving them, or with none to wait for: running.
+    private func status(_ session: RunSession) -> Text {
+        guard session.state == .running, !session.configuration.readyPorts.isEmpty else { return Text(verbatim: "") }
+        let ports = session.configuration.readyPorts.map { "localhost:\($0)" }.joined(separator: ", ")
+        return session.ready ? Text("Ready · \(ports)") : Text("Starting — waiting for \(ports)")
+    }
+
+    private func color(_ session: RunSession) -> Color {
+        switch session.state {
+        case .running: !session.configuration.readyPorts.isEmpty && !session.ready ? StudioColor.waiting : StudioColor.success
         case .exited(0): .secondary
         case .exited, .failed: StudioColor.failure
         case .stopped: .secondary

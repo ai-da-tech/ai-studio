@@ -8,37 +8,39 @@ enum VSCodeTasks {
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let tasks = root["tasks"] as? [[String: Any]] else { return [] }
         let shared = Options(root["options"] as? [String: Any], workspace: workspace)
-        var byLabel: [String: (task: [String: Any], step: RunConfiguration.Step?)] = [:]
+        var byLabel: [String: (task: [String: Any], options: Options)] = [:]
         var labels: [String] = []
         for task in tasks {
             let merged = merging(task, platform: task["osx"] as? [String: Any])
             guard let label = (merged["label"] ?? merged["taskName"]) as? String else { continue }
-            let options = Options(merged["options"] as? [String: Any], workspace: workspace, inheriting: shared)
-            let step = command(merged, workspace: workspace).map {
-                RunConfiguration.Step(command: $0, folder: options.cwd ?? workspace, environment: options.env)
-            }
-            byLabel[label] = (merged, step)
+            byLabel[label] = (merged, Options(merged["options"] as? [String: Any], workspace: workspace, inheriting: shared))
             labels.append(label)
         }
-        return labels.compactMap { label in
+        return labels.compactMap { root in
             var steps: [RunConfiguration.Step] = []
             var visiting: Set<String> = []
             func add(_ label: String) {
                 guard let entry = byLabel[label], visiting.insert(label).inserted else { return }
                 for dependency in dependencies(entry.task) { add(dependency) }
-                if let step = entry.step, !steps.contains(step) { steps.append(step) }
+                // A container a task depends on starts in the background and is waited for; the task itself
+                // runs in the foreground, its output in the run's tab.
+                guard let line = command(entry.task, workspace: workspace, background: label != root) else { return }
+                let step = RunConfiguration.Step(command: line, folder: entry.options.cwd ?? workspace, environment: entry.options.env)
+                if !steps.contains(step) { steps.append(step) }
             }
-            add(label)
-            return steps.isEmpty ? nil : RunConfiguration(name: label, source: .vscode, place: ".vscode", steps: steps)
+            add(root)
+            let ports = byLabel[root].map { ContainerRun.readyPorts(of: $0.task, workspace: workspace) } ?? []
+            return steps.isEmpty ? nil : RunConfiguration(name: root, source: .vscode, place: ".vscode", steps: steps, readyPorts: ports)
         }
     }
 
     /// The command line of a shell or process task; nil for tasks VS Code's extensions run, such as `npm` ones.
-    static func command(_ task: [String: Any], workspace: String) -> String? {
+    static func command(_ task: [String: Any], workspace: String, background: Bool = false) -> String? {
         let type = task["type"] as? String ?? "process"
-        // VS Code's container tools: their build and run tasks become `docker` command lines.
+        // VS Code's container tools: their build, run and compose tasks become `docker` command lines.
         if type == "docker-build" { return ContainerRun.buildCommand(task, workspace: workspace) }
-        if type == "docker-run" { return ContainerRun.runCommand(task, workspace: workspace) }
+        if type == "docker-run" { return ContainerRun.runCommand(task, workspace: workspace, background: background) }
+        if type == "docker-compose" { return ComposeFile.command(task, workspace: workspace, background: background) }
         guard type == "shell" || type == "process", let command = word(task["command"]) else { return nil }
         let expanded = Variables.expand(command, workspace: workspace)
         let args = (task["args"] as? [Any] ?? []).compactMap(word).map { Variables.expand($0, workspace: workspace) }

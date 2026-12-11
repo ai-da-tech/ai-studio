@@ -93,6 +93,24 @@ struct ContainerRunSheet: View {
                     Text("A port left empty on this Mac’s side gets one Docker picks.")
                 }
 
+                if !candidates.isEmpty {
+                    Section {
+                        ForEach(candidates, id: \.label) { candidate in
+                            Toggle(isOn: Binding(get: { run.dependsOn.contains(candidate.label) },
+                                                 set: { on in
+                                                     run.dependsOn.removeAll { $0 == candidate.label }
+                                                     if on { run.dependsOn.append(candidate.label) }
+                                                 })) {
+                                Text(verbatim: candidate.title)
+                            }
+                        }
+                    } header: {
+                        Text("Start first")
+                    } footer: {
+                        Text("Each starts in the background and is waited for until its ports answer, then this container starts. They keep running when it stops.")
+                    }
+                }
+
                 Section("Environment") {
                     pairs($environment, key: "KEY", value: "value")
                     Button("Add Variable", systemImage: "plus") { environment.append(PairRow()) }.buttonStyle(.borderless)
@@ -162,6 +180,16 @@ struct ContainerRunSheet: View {
                 }
             }
         }
+    }
+
+    /// What it can start first: other containers and compose tasks of tasks.json, and compose files' services.
+    private var candidates: [(label: String, title: String)] {
+        let own = [oldLabel, run.label].compactMap(\.self)
+        var list = runs.otherTasks.filter { !own.contains($0) }.map { (label: $0, title: $0) }
+        for service in runs.composeServices where !list.contains(where: { $0.label == service.label }) {
+            list.append((label: service.label, title: service.title))
+        }
+        return list
     }
 
     private var valid: Bool {

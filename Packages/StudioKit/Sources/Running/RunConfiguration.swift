@@ -4,11 +4,12 @@ import Foundation
 /// command such as `go run .` — found in the project's files, run on its host.
 public struct RunConfiguration: Identifiable, Hashable, Sendable {
     public enum Source: String, Sendable, CaseIterable {
-        case vscode, make, npm, go, cargo, flutter, dart, dotnet, swift, python, java, kotlin
+        case vscode, compose, make, npm, go, cargo, flutter, dart, dotnet, swift, python, java, kotlin
 
         public var title: String {
             switch self {
             case .vscode: "VS Code tasks"
+            case .compose: "Docker Compose"
             case .make: "Makefile"
             case .npm: "Package scripts"
             case .go: "Go"
@@ -43,12 +44,15 @@ public struct RunConfiguration: Identifiable, Hashable, Sendable {
     /// The folder of the file it came from, relative to the repository; empty for the repository itself.
     public var place: String
     public var steps: [Step]
+    /// Ports on localhost the run serves once it is up — a container's published ones — to tell when it is ready.
+    public var readyPorts: [Int]
 
-    public init(name: String, source: Source, place: String = "", steps: [Step]) {
+    public init(name: String, source: Source, place: String = "", steps: [Step], readyPorts: [Int] = []) {
         self.name = name
         self.source = source
         self.place = place
         self.steps = steps
+        self.readyPorts = readyPorts
     }
 
     public var id: String { "\(source.rawValue)|\(place)|\(name)" }

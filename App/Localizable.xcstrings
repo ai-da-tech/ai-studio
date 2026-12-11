@@ -46429,6 +46429,46 @@
           }
         }
       }
+    },
+    "Each starts in the background and is waited for until its ports answer, then this container starts. They keep running when it stops.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый запускается в фоне, и запуск ждёт, пока его порты не ответят, — потом стартует этот контейнер. После его остановки они продолжают работать."
+          }
+        }
+      }
+    },
+    "Ready · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готов · %@"
+          }
+        }
+      }
+    },
+    "Start first": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала запустить"
+          }
+        }
+      }
+    },
+    "Starting — waiting for %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускается — ждём %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -52,6 +52,9 @@ public struct ContainerRun: Hashable, Sendable {
     /// Options of the run task this editor doesn't show, kept as they were.
     public var runOptions = ""
     public var buildOptions = ""
+    /// Tasks to start first, by label — other containers, a compose service — besides its own build. A container
+    /// among them starts in the background and is waited for until its ports answer.
+    public var dependsOn: [String] = []
 
     public init(label: String) { self.label = label }
 
@@ -97,6 +100,8 @@ public struct ContainerRun: Hashable, Sendable {
         }
         (platform, runOptions) = Self.splitPlatform(run["customOptions"] as? String ?? "")
         dockerHost = ((task["options"] as? [String: Any])?["env"] as? [String: Any])?["DOCKER_HOST"] as? String ?? ""
+        let buildName = build?["label"] as? String
+        dependsOn = Self.dependencies(task).filter { $0 != buildName }
         if let build {
             builds = true
             let options = build["dockerBuild"] as? [String: Any] ?? [:]
@@ -150,7 +155,8 @@ public struct ContainerRun: Hashable, Sendable {
         if !command.isEmpty { run["command"] = command }
         if !options(runOptions).isEmpty { run["customOptions"] = options(runOptions) }
         var task: [String: Any] = ["label": label, "type": "docker-run", "dockerRun": run]
-        if builds { task["dependsOn"] = [buildLabel] }
+        let first = (builds ? [buildLabel] : []) + dependsOn.filter { $0 != label && $0 != buildLabel }
+        if !first.isEmpty { task["dependsOn"] = first }
         if let env { task["options"] = env }
         result.append(task)
         return result
@@ -159,7 +165,8 @@ public struct ContainerRun: Hashable, Sendable {
     /// `tasks.json` with this run in it: the tasks of `replacing` (its earlier label) or of this label taken
     /// out, this run's put where they were or at the end. Other tasks and settings stay; comments don't, since
     /// the file is written again as plain JSON.
-    public func saved(into text: String?, replacing old: String? = nil) throws -> String {
+    /// `composeServices` are compose services it depends on that `tasks.json` has no task for yet: each gets one.
+    public func saved(into text: String?, replacing old: String? = nil, composeServices: [(label: String, file: String, service: String)] = []) throws -> String {
         var root: [String: Any] = ["version": "2.0.0", "tasks": [[String: Any]]()]
         if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             guard let data = JSONC.plain(text).data(using: .utf8),
@@ -174,6 +181,9 @@ public struct ContainerRun: Hashable, Sendable {
         let before = tasks[..<at].filter { !labels.contains($0["label"] as? String ?? "") }
         let after = tasks[at...].filter { !labels.contains($0["label"] as? String ?? "") }
         tasks = Array(before) + self.tasks() + Array(after)
+        for service in composeServices where !tasks.contains(where: { $0["label"] as? String == service.label }) {
+            tasks.append(ComposeFile.task(label: service.label, file: service.file, service: service.service))
+        }
         root["tasks"] = tasks
         if root["version"] == nil { root["version"] = "2.0.0" }
         let data = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
@@ -191,7 +201,7 @@ public struct ContainerRun: Hashable, Sendable {
 
     // MARK: Helpers
 
-    static func taskList(_ text: String) -> [[String: Any]] {
+    public static func taskList(_ text: String) -> [[String: Any]] {
         guard let data = JSONC.plain(text).data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
         return root["tasks"] as? [[String: Any]] ?? []
@@ -253,11 +263,14 @@ public struct ContainerRun: Hashable, Sendable {
 
     /// `docker run` for a `docker-run` task — in the foreground, so its output shows in the run's tab and Stop
     /// stops the container; a container left with the same name is removed first.
-    static func runCommand(_ task: [String: Any], workspace: String) -> String? {
+    /// In the `background` (a container another task waits for) it starts detached, and the command ends once
+    /// its published ports answer.
+    static func runCommand(_ task: [String: Any], workspace: String, background: Bool = false) -> String? {
         let options = task["dockerRun"] as? [String: Any] ?? [:]
         guard let image = options["image"] as? String, !image.isEmpty else { return nil }
         func expand(_ value: String) -> String { Variables.expand(value, workspace: workspace) }
         var words = ["docker", "run", "--init"]
+        if background { words.append("-d") }
         if options["remove"] as? Bool == true { words.append("--rm") }
         var first = ""
         if let name = options["containerName"] as? String, !name.isEmpty {
@@ -288,7 +301,30 @@ public struct ContainerRun: Hashable, Sendable {
         if let custom = options["customOptions"] as? String, !custom.isEmpty { words.append(expand(custom)) }
         words.append(quote(image))
         if let command = options["command"] as? String, !command.isEmpty { words.append(expand(command)) }
-        return first + words.joined(separator: " ")
+        let wait = background ? waitCommand(readyPorts(of: task, workspace: workspace)) : nil
+        return first + words.joined(separator: " ") + (background ? " >/dev/null" : "") + (wait.map { " && " + $0 } ?? "")
+    }
+
+    /// The localhost ports a task's container publishes, for telling when it is up.
+    public static func readyPorts(of task: [String: Any], workspace: String) -> [Int] {
+        switch task["type"] as? String {
+        case "docker-run":
+            return ((task["dockerRun"] as? [String: Any])?["ports"] as? [[String: Any]] ?? []).compactMap {
+                $0["protocol"] as? String == "udp" ? nil : number($0["hostPort"])
+            }
+        case "docker-compose":
+            return ComposeFile.readyPorts(of: task, workspace: workspace)
+        default:
+            return []
+        }
+    }
+
+    /// Waits up to two minutes for each port to take a connection on localhost — through `nc`, which macOS
+    /// and most Linux hosts have; without it, it doesn't wait.
+    static func waitCommand(_ ports: [Int]) -> String? {
+        guard !ports.isEmpty else { return nil }
+        let list = ports.map(String.init).joined(separator: " ")
+        return "{ command -v nc >/dev/null 2>&1 || exit 0; for port in \(list); do n=0; until nc -z 127.0.0.1 $port >/dev/null 2>&1; do n=$((n+1)); [ $n -ge 120 ] && { echo \"Port $port didn’t open in two minutes.\" >&2; exit 1; }; sleep 1; done; echo \"localhost:$port answers.\"; done; }"
     }
 
     static func quote(_ word: String) -> String { RunConfiguration.isPlain(word) ? word : RunConfiguration.quote(word) }

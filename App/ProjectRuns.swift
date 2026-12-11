@@ -73,8 +73,41 @@ final class ProjectRuns {
         self.folders = folders
         isLoading = true
         configurations = await RunDiscovery.discover(on: host, folders: folders)
-        containerRuns = ContainerRun.all(in: await tasksText(in: tasksFolder) ?? "")
+        let tasks = await tasksText(in: tasksFolder) ?? ""
+        containerRuns = ContainerRun.all(in: tasks)
+        otherTasks = ContainerRun.taskList(tasks).compactMap { task in
+            guard let label = task["label"] as? String, ["docker-run", "docker-compose"].contains(task["type"] as? String ?? "") else { return nil }
+            return label
+        }
+        composeServices = await findComposeServices()
         isLoading = false
+    }
+
+    /// Labels of `tasks.json`'s container and compose tasks — what a container can start first.
+    private(set) var otherTasks: [String] = []
+    /// The services of the chosen repository's compose files, for a container to start first.
+    private(set) var composeServices: [ComposeChoice] = []
+
+    struct ComposeChoice: Hashable, Identifiable {
+        /// The file as `tasks.json` names it, with `${workspaceFolder}`.
+        let file: String
+        let service: String
+        var id: String { "\(file)|\(service)" }
+        var label: String { "compose: \(service)" }
+        var title: String { "\(service) · \(file.replacingOccurrences(of: "${workspaceFolder}/", with: ""))" }
+    }
+
+    private func findComposeServices() async -> [ComposeChoice] {
+        guard let folder = tasksFolder else { return [] }
+        var found: [ComposeChoice] = []
+        var seen: Set<String> = []
+        for configuration in configurations where configuration.source == .compose && RepositoryScope.contains(folder, configuration.folder) {
+            guard let file = configuration.name.components(separatedBy: " · ").last else { continue }
+            let relative = configuration.place.isEmpty ? file : "\(configuration.place)/\(file)"
+            guard seen.insert(relative).inserted, let text = await read((folder as NSString).appendingPathComponent(relative)) else { continue }
+            found += ComposeFile.services(in: text).map { ComposeChoice(file: "${workspaceFolder}/\(relative)", service: $0.name) }
+        }
+        return found
     }
 
     // MARK: Containers
@@ -101,7 +134,9 @@ final class ProjectRuns {
     /// Writes the run into `tasks.json` (taking out the tasks it had under `old`) and looks for configurations again.
     func save(_ run: ContainerRun, replacing old: String?) async throws {
         guard let folder = tasksFolder else { throw ContainerRunError("The project has no folder to keep the configuration in.") }
-        let text = try run.saved(into: await tasksText(in: folder), replacing: old)
+        let services = composeServices.filter { run.dependsOn.contains($0.label) && !otherTasks.contains($0.label) }
+            .map { (label: $0.label, file: $0.file, service: $0.service) }
+        let text = try run.saved(into: await tasksText(in: folder), replacing: old, composeServices: services)
         try await host.write(Data(text.utf8), to: (folder as NSString).appendingPathComponent(".vscode/tasks.json"))
         await reload(host: host, folders: folders)
         chosenID = configurations.first { $0.source == .vscode && $0.name == run.label }?.id ?? chosenID
@@ -203,6 +238,9 @@ final class RunSession: Identifiable {
     /// Counts the times the output was cleared or cut from the front, so a view showing it starts over.
     private(set) var resets = 0
     private(set) var state = State.running
+    /// Its ports on localhost serve: the container's program is up, not only started.
+    private(set) var ready = false
+    private var watching: Task<Void, Never>?
     private var command: RunningCommand?
     private var reading: Task<Void, Never>?
     private var stopping = false
@@ -222,6 +260,10 @@ final class RunSession: Identifiable {
         stopping = false
         let command = host.start(configuration.script, in: configuration.folder)
         self.command = command
+        ready = false
+        watching?.cancel()
+        // Ports on this Mac only: a remote host's localhost isn't this one's.
+        if host is LocalHost, !configuration.readyPorts.isEmpty { watching = Task { [weak self] in await self?.watch() } }
         reading = Task { [weak self] in
             for await event in command.events {
                 guard let self, !Task.isCancelled else { return }
@@ -229,6 +271,8 @@ final class RunSession: Identifiable {
                 case .output(let text):
                     append(Self.plain(text))
                 case .exited(let status):
+                    watching?.cancel()
+                    ready = false
                     state = stopping ? .stopped : .exited(status)
                     append(stopping ? "\n[stopped]\n" : "\n[exited with status \(status)]\n")
                 case .failed(let message):
@@ -242,7 +286,23 @@ final class RunSession: Identifiable {
     func stop() {
         guard state == .running else { return }
         stopping = true
+        watching?.cancel()
         command?.stop()
+    }
+
+    /// Waits for every ready port to serve, while it runs.
+    private func watch() async {
+        let ports = configuration.readyPorts
+        while state == .running, !Task.isCancelled {
+            var all = true
+            for port in ports where !(await PortProbe.serves(port)) { all = false; break }
+            if all, state == .running {
+                ready = true
+                append("\n[ready · \(ports.map { "localhost:\($0)" }.joined(separator: ", "))]\n")
+                return
+            }
+            try? await Task.sleep(for: .seconds(1))
+        }
     }
 
     func clear() {
