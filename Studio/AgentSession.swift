@@ -732,8 +732,9 @@ final class AgentSession {
             Task {
                 let id = await claude.sessionID
                 guard !self.isRunning, self.external === claude else { return }
-                self.closeExternal()
+                // Before closing: the resumed conversation has the role and the briefing already.
                 self.claudeResume = id
+                self.closeExternal()
                 self.agentOptions = options
             }
             return
@@ -902,10 +903,10 @@ final class AgentSession {
         }
     }
 
-    /// A shell line printing `yes` where the program is: Claude Code is looked for as it is started — on the PATH,
-    /// in `~/.local/bin`, in an editor's extension; the others on the PATH.
+    /// A shell line printing `yes` where the program is, looked for as it is started: on the PATH, where its
+    /// installer puts it, in an editor's extension.
     static func presence(of agent: CLIAgent) -> String {
-        agent == .claude ? SubscriptionBackend.presence(.claude) : "command -v \(agent.program) >/dev/null && echo yes || echo no"
+        agent.presence
     }
 
     /// A command-line agent where the project runs: started once, kept between turns.
@@ -917,8 +918,8 @@ final class AgentSession {
         }
         let found = try await place.host.run(Self.presence(of: agent), in: place.folder, timeout: .seconds(60))
         guard found.output.contains("yes") else {
-            if agent == .claude, place.host is LocalHost {
-                throw HostFailure(String(localized: "Claude Code isn’t on this Mac. Install it with the button under the message field, then sign in to it."))
+            if place.host is LocalHost {
+                throw HostFailure(String(localized: "\(agent.name) isn’t on this Mac. Install it with the button under the message field, then sign in to it."))
             }
             throw HostFailure(String(localized: "\(agent.name) isn’t on this host. It comes with Docker Sandbox projects; elsewhere install it yourself — AI Studio doesn’t install agents."))
         }
@@ -970,7 +971,7 @@ final class AgentSession {
     private func acpSession(_ agent: CLIAgent, command: String, place: (host: any ProjectHost, folder: String, freely: Bool)) async throws -> any CodingAgentSession {
         let handle = self.agent.id
         let freely = place.freely
-        let session = try ExternalAgentSession(name: agent.name, launch: place.host.launch(command, in: place.folder), host: place.host, folder: place.folder) { [weak self] request in
+        let session = try ExternalAgentSession(name: agent.name, launch: place.host.launch(agent.found(running: command), in: place.folder), host: place.host, folder: place.folder) { [weak self] request in
             if freely { return (request.options.first { $0.kind == "allow_once" } ?? request.options.first { $0.kind.hasPrefix("allow") })?.id }
             return await self?.decideExternal(request, handle: handle)
         }
@@ -1075,7 +1076,21 @@ final class AgentSession {
     /// Stops the agent's run; what it said so far stays. An external agent that hasn't ended its turn a few seconds
     /// after being asked to is closed, so the next question starts it again instead of waiting behind it.
     func stop() {
-        if let external {
+        if let claude = external as? ClaudeCodeSession {
+            // Claude Code's interrupt ends the turn and its foreground command, but a command it started in the
+            // background lives as long as the process: Stop closes it all. The next message resumes the conversation.
+            Task {
+                try? await claude.cancel()
+                try? await Task.sleep(for: .milliseconds(500))
+                let id = await claude.sessionID
+                guard self.external === claude, !self.isRunning else { return }
+                let options = self.agentOptions
+                self.claudeResume = id
+                self.closeExternal()
+                // The model and effort menu stays; the next session starts with them.
+                self.agentOptions = options
+            }
+        } else if let external {
             let stopping = external
             Task {
                 try? await stopping.cancel()

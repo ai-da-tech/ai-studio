@@ -50,7 +50,9 @@ public actor CodexSession: CodingAgentSession {
         updates = continuation
         answered = false
         failure = nil
-        let channel = try ProcessChannel(host.launch(Self.command(prompt: text, thread: threadID, skipApprovals: skipApprovals, program: program, tools: tools), in: folder))
+        let command = Self.command(prompt: text, thread: threadID, skipApprovals: skipApprovals, program: program, tools: tools)
+        // Codex where it is — on the PATH, in ~/.local/bin, in an editor's extension — not only on the PATH.
+        let channel = try ProcessChannel(host.launch(program == "codex" ? CLIAgent.codex.found(running: command) : command, in: folder))
         self.channel = channel
         turn += 1
         let current = turn

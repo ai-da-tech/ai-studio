@@ -20,6 +20,9 @@ public struct SubscriptionBackend: ModelBackend {
             }
         }
 
+        /// The agent the program is.
+        public var agent: CLIAgent { self == .claude ? .claude : .codex }
+
         /// How the user signs the program in.
         var signIn: String {
             switch self {
@@ -77,51 +80,11 @@ public struct SubscriptionBackend: ModelBackend {
             + " < " + quote(input) + #"; status=$?; rm -f "# + quote(input) + #"; cd / && rm -rf "$folder"; exit $status"#
     }
 
-    /// Where the program is, as `$program`: on the PATH, or else the newest copy inside an editor's extension —
-    /// Claude Code's and Codex's extensions for VS Code and Cursor carry the whole command line.
-    static func locate(_ program: Program) -> String {
-        let copies = switch program {
-        case .claude:
-            [#""$HOME"/.local/bin/claude"#, #""$HOME"/.claude/local/claude"#]
-                + extensionFolders.map { #""$HOME"/\#($0)/anthropic.claude-code-*/resources/native-binary/claude"# }
-        case .codex:
-            extensionFolders.map { #""$HOME"/\#($0)/openai.chatgpt-*/bin/macos-*/codex"# }
-        }
-        let name = program.rawValue
-        return #"program="$(command -v \#(name) 2>/dev/null || ls -d \#(copies.joined(separator: " ")) 2>/dev/null | sort -V | tail -n 1)"; "#
-            + #"[ -n "$program" ] || { echo "\#(name): command not found" >&2; exit 127; }"#
-    }
+    /// Where the program is, as `$program`: as its agent is looked for (`CLIAgent.locate`).
+    static func locate(_ program: Program) -> String { program.agent.locate }
 
-    /// `command`, which starts with the program's name, run with the program `locate` finds: on the PATH, in
-    /// `~/.local/bin` where Anthropic's installer puts Claude Code, or in an editor's extension. A host starts it
-    /// with `exec`, so it is one `sh -c`.
-    public static func found(_ program: Program, running command: String) -> String {
-        let arguments = command.hasPrefix(program.rawValue) ? String(command.dropFirst(program.rawValue.count)) : " " + command
-        return "/bin/sh -c " + quote(locate(program) + #"; exec "$program""# + arguments)
-    }
-
-    /// A shell line that prints `yes` where the program is found as `found` finds it, on any host.
-    public static func presence(_ program: Program) -> String {
-        "/bin/sh -c " + quote(locate(program) + #" && echo yes"#) + " 2>/dev/null || echo no"
-    }
-
-    /// Where Anthropic's installer is: it puts Claude Code's own binary in `~/.local/bin`, no Node needed.
-    public static let claudeInstaller = URL(string: "https://claude.ai/install.sh")!
-
-    /// Installs the program on this Mac with its vendor's installer; Claude Code only — Codex has no such one.
-    public static func install(_ program: Program) async throws {
-        guard program == .claude else { throw HostFailure("\(program.name) has no installer AI Studio runs.") }
-        let done = try await LocalHost().run("curl -fsSL \(claudeInstaller.absoluteString) | bash", in: NSHomeDirectory(), timeout: .seconds(900))
-        guard done.status == 0 else {
-            throw HostFailure(done.timedOut ? "Claude Code’s installer took too long." : String(done.output.suffix(600)))
-        }
-    }
-
-    /// Whether the program is on this Mac — on the PATH or in an editor's extension — as a run would find it.
-    public static func isInstalled(_ program: Program) async -> Bool {
-        let found = try? await LocalHost().run(locate(program) + #" && echo "found""#, in: NSHomeDirectory(), timeout: .seconds(15))
-        return found?.status == 0 && found?.output.contains("found") == true
-    }
+    /// Whether the program is on this Mac — on the PATH, where its installer puts it, or in an editor's extension.
+    public static func isInstalled(_ program: Program) async -> Bool { await program.agent.isInstalled() }
 
     static let extensionFolders = [".vscode/extensions", ".vscode-insiders/extensions", ".cursor/extensions", ".windsurf/extensions"]
 

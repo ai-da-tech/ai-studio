@@ -69,7 +69,7 @@ public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
             // Through `env`: hosts start a command with `exec`, which takes no assignments before it.
             let token = claudeToken.map { "env CLAUDE_CODE_OAUTH_TOKEN=\($0) " } ?? ""
             let command = ClaudeCodeSession.command(skipPermissions: freely, model: model, effort: effort, resume: resume, tools: tools)
-            return try ClaudeCodeSession(launch: host.launch(token + SubscriptionBackend.found(.claude, running: command), in: folder))
+            return try ClaudeCodeSession(launch: host.launch(token + CLIAgent.claude.found(running: command), in: folder))
         case .codex:
             return CodexSession(host: host, folder: folder, skipApprovals: freely, tools: tools)
         case .copilot, .opencode, .kiro, .cursor:

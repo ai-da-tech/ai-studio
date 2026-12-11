@@ -42646,42 +42646,42 @@
         }
       }
     },
-    "Claude Code isn’t on this Mac": {
+    "Install %@": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code нет на этом Mac"
+            "value": "Установить %@"
           }
         }
       }
     },
-    "Install Claude Code": {
+    "Runs %@’s own installer — the program goes to your home folder — then Terminal opens it to sign in": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Установить Claude Code"
+            "value": "Запускает собственный установщик %@ — программа ставится в домашнюю папку, — затем открывает её в Терминале, чтобы войти"
           }
         }
       }
     },
-    "Runs Anthropic’s installer (claude.ai/install.sh): Claude Code goes to ~/.local/bin, then Terminal opens it to sign in with /login": {
+    "Installed, but not found where it should be.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Запускает установщик Anthropic (claude.ai/install.sh): Claude Code ставится в ~/.local/bin, затем открывается в Терминале, чтобы войти командой /login"
+            "value": "Установлено, но не найдено там, где должно быть."
           }
         }
       }
     },
-    "Claude Code isn’t on this Mac. Install it with the button under the message field, then sign in to it.": {
+    "%@ isn’t on this Mac. Install it with the button under the message field, then sign in to it.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code нет на этом Mac. Установите его кнопкой под полем сообщения и войдите в него."
+            "value": "%@ нет на этом Mac. Установите его кнопкой под полем сообщения и войдите в него."
           }
         }
       }

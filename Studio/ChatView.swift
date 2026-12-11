@@ -784,23 +784,20 @@ private struct EngineCheckNote: View {
     var body: some View {
         let provider = session.policy(session.agent).provider
         problem
-            .task(id: provider) {
-                if let program = provider.subscription { programs.check(program) }
-                if needsClaude { programs.check(.claude) }
-            }
+            .task(id: provider) { if let needed { programs.check(needed) } }
     }
 
-    /// Whether the agent runs through Claude Code: Claude Code itself, or a role on Claude's subscription.
-    private var needsClaude: Bool {
-        ExternalAgents.shared.cliAgent(for: session.agent) == .claude || session.policy(session.agent).provider.subscription == .claude
+    /// The program the agent runs through: a command-line agent, or the one of the subscription it is on.
+    private var needed: CLIAgent? {
+        ExternalAgents.shared.cliAgent(for: session.agent) ?? session.policy(session.agent).provider.subscription?.agent
     }
 
     @ViewBuilder private var problem: some View {
         let policy = session.policy(session.agent)
         let provider = policy.provider
-        // Claude Code — the agent, or Claude's subscription — not on this Mac: one button installs it.
-        if session.runsOnThisMac, needsClaude, programs.installed[.claude] == false {
-            ClaudeCodeInstall(programs: programs)
+        // The agent's program — the agent itself, or its subscription's — not on this Mac: one button installs it.
+        if session.runsOnThisMac, let needed, programs.installed[needed] == false {
+            AgentProgramInstall(agent: needed, programs: programs)
         } else if ExternalAgents.shared.cliAgent(for: session.agent) != nil || ExternalAgents.shared.agent(for: session.agent) != nil {
             // External agents bring their own engine.
             EmptyView()
@@ -812,13 +809,6 @@ private struct EngineCheckNote: View {
             }
             .buttonStyle(.plain)
             .help("Agents on this provider can’t answer until its key is added in Settings → Providers")
-        } else if let program = provider.subscription, program == .codex, session.runsOnThisMac, programs.installed[program] == false {
-            // On this Mac Claude's subscription works through Claude Code's ACP adapter, which AI Studio fetches itself;
-            // Codex needs its own program.
-            Label("\(program.name) isn’t on this Mac", systemImage: "exclamationmark.triangle")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(StudioColor.failure)
-                .help("Install \(program.name) and log in to it, or pick another model for @\(session.agent.id)")
         } else if isUnknown(policy.model, on: provider) {
             Button {
                 // The model goes back to the provider's own from Settings, where it was chosen.
@@ -847,64 +837,68 @@ private struct EngineCheckNote: View {
     private func source(_ provider: ProviderKind) -> Bool { ![.onDevice, .localEngine].contains(provider) }
 }
 
-/// Whether each subscription's program is on this Mac, looked up once per run; Claude Code is installed from here.
+/// Whether each agent's program is on this Mac, looked up once per run; installed from here with its vendor's
+/// installer.
 @MainActor @Observable
 final class SubscriptionPrograms {
     static let shared = SubscriptionPrograms()
-    private(set) var installed: [SubscriptionBackend.Program: Bool] = [:]
-    private(set) var installing = false
-    private(set) var installProblem: String?
-    private var asked: Set<SubscriptionBackend.Program> = []
+    private(set) var installed: [CLIAgent: Bool] = [:]
+    private(set) var installing: CLIAgent?
+    private(set) var problems: [CLIAgent: String] = [:]
+    private var asked: Set<CLIAgent> = []
 
-    func check(_ program: SubscriptionBackend.Program) {
-        guard asked.insert(program).inserted else { return }
-        Task { installed[program] = await SubscriptionBackend.isInstalled(program) }
+    func check(_ agent: CLIAgent) {
+        guard asked.insert(agent).inserted else { return }
+        Task { installed[agent] = await agent.isInstalled() }
     }
 
-    /// Runs Anthropic's installer; once Claude Code is there, Terminal opens it to sign in.
-    func installClaude() {
-        guard !installing else { return }
-        installing = true
-        installProblem = nil
+    func check(_ program: SubscriptionBackend.Program) { check(program.agent) }
+
+    /// Runs the installer; once the program is there, Terminal opens it to sign in.
+    func install(_ agent: CLIAgent) {
+        guard installing == nil else { return }
+        installing = agent
+        problems[agent] = nil
         Task {
-            defer { installing = false }
+            defer { installing = nil }
             do {
-                try await SubscriptionBackend.install(.claude)
-                installed[.claude] = await SubscriptionBackend.isInstalled(.claude)
-                if installed[.claude] == true { signInToClaude() }
+                try await agent.install()
+                installed[agent] = await agent.isInstalled()
+                if installed[agent] == true { await signIn(agent) } else { problems[agent] = String(localized: "Installed, but not found where it should be.") }
             } catch {
-                installProblem = error.localizedDescription
+                problems[agent] = error.localizedDescription
             }
         }
     }
 
-    /// Claude Code in Terminal, where `/login` signs it in with the user's Claude account; AI Studio never sees it.
-    func signInToClaude() {
-        let claude = URL(filePath: NSHomeDirectory()).appending(path: ".local/bin/claude")
-        guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return }
+    /// The program in Terminal, where it signs in with the user's own account; AI Studio never sees it.
+    func signIn(_ agent: CLIAgent) async {
+        guard let path = await agent.path(), let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
-        NSWorkspace.shared.open([claude], withApplicationAt: terminal, configuration: configuration)
+        _ = try? await NSWorkspace.shared.open([URL(filePath: path)], withApplicationAt: terminal, configuration: configuration)
     }
 }
 
-/// Under the message field when Claude Code isn't on this Mac: install it with Anthropic's installer, no Node or
-/// editor needed, then sign in.
-private struct ClaudeCodeInstall: View {
+/// Under the message field when the agent's program isn't on this Mac: install it with its vendor's installer —
+/// no Node, no editor — then sign in.
+private struct AgentProgramInstall: View {
+    let agent: CLIAgent
     let programs: SubscriptionPrograms
 
     var body: some View {
         HStack(spacing: 8) {
-            Label("Claude Code isn’t on this Mac", systemImage: "exclamationmark.triangle")
+            Label("\(agent.name) isn’t on this Mac", systemImage: "exclamationmark.triangle")
                 .foregroundStyle(StudioColor.failure)
-            if programs.installing {
+            if programs.installing == agent {
                 ProgressView().controlSize(.small)
                 Text("Installing…").foregroundStyle(.secondary)
             } else {
-                Button("Install Claude Code") { programs.installClaude() }
-                    .help("Runs Anthropic’s installer (claude.ai/install.sh): Claude Code goes to ~/.local/bin, then Terminal opens it to sign in with /login")
+                Button("Install \(agent.name)") { programs.install(agent) }
+                    .disabled(programs.installing != nil)
+                    .help("Runs \(agent.name)’s own installer — the program goes to your home folder — then Terminal opens it to sign in")
             }
-            if let problem = programs.installProblem {
+            if let problem = programs.problems[agent] {
                 Text(verbatim: problem).foregroundStyle(StudioColor.failure).lineLimit(1).help(problem)
             }
         }

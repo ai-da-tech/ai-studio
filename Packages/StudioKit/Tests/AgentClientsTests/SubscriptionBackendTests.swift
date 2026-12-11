@@ -24,14 +24,20 @@ import Testing
             return String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         }
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        #expect(try run(SubscriptionBackend.presence(.claude)) == "no\n")
+        #expect(try run(CLIAgent.claude.presence) == "no\n")
         let bin = home.appending(path: ".local/bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let claude = bin.appending(path: "claude")
         try "#!/bin/sh\necho \"ran $*\"\n".write(to: claude, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path(percentEncoded: false))
-        #expect(try run(SubscriptionBackend.presence(.claude)) == "yes\n")
-        #expect(try run(SubscriptionBackend.found(.claude, running: "claude -p --verbose")) == "ran -p --verbose\n")
+        #expect(try run(CLIAgent.claude.presence) == "yes\n")
+        #expect(try run(CLIAgent.claude.found(running: "claude -p --verbose")) == "ran -p --verbose\n")
+        // OpenCode where its installer puts it; the others aren't there.
+        let opencode = home.appending(path: ".opencode/bin")
+        try FileManager.default.createDirectory(at: opencode, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: claude, to: opencode.appending(path: "opencode"))
+        #expect(try run(CLIAgent.opencode.found(running: "opencode acp")) == "ran acp\n")
+        #expect(try run(CLIAgent.cursor.presence) == "no\n")
     }
 
     @Test func claudeAnswersWithoutToolsInAnEmptyFolder() {
