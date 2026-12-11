@@ -44993,6 +44993,586 @@
           }
         }
       }
+    },
+    "A name that isn't a volume yet makes one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя, которого ещё нет среди томов, создаёт новый том."
+          }
+        }
+      }
+    },
+    "A published port opens on localhost; with Colima, it reaches the Mac by itself. An empty port on this Mac leaves it open only to other containers.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Опубликованный порт открывается на localhost; с Colima он доходит до Mac сам. Пустой порт на этом Mac оставляет его открытым только для других контейнеров."
+          }
+        }
+      }
+    },
+    "AI Studio's engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок AI Studio"
+          }
+        }
+      }
+    },
+    "AI Studio's own engine: its machine, for sandboxes and test services; the docker command doesn't see it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собственный движок AI Studio: своя машина для песочниц и тестовых сервисов; команда docker его не видит"
+          }
+        }
+      }
+    },
+    "Add Port": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить порт"
+          }
+        }
+      }
+    },
+    "Add Variable": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить переменную"
+          }
+        }
+      }
+    },
+    "Add Volume": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить том"
+          }
+        }
+      }
+    },
+    "Another engine on this Mac; the docker command in Terminal uses a different one": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другой движок на этом Mac; команда docker в Терминале использует не его"
+          }
+        }
+      }
+    },
+    "Containers that don't run": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неработающие контейнеры"
+          }
+        }
+      }
+    },
+    "Containers that don't run are deleted; their volumes stay.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неработающие контейнеры удаляются; их тома остаются."
+          }
+        }
+      }
+    },
+    "Deleted from this engine; an image a container uses can't be, until that container is removed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаляются из этого движка; образ, из которого сделан контейнер, удалить нельзя, пока не удалён контейнер."
+          }
+        }
+      }
+    },
+    "Docker engines on this Mac — each has its own containers, images and volumes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движки Docker на этом Mac — у каждого свои контейнеры, образы и тома"
+          }
+        }
+      }
+    },
+    "Docker picks one": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker выберет сам"
+          }
+        }
+      }
+    },
+    "Each volume is deleted with everything in it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый том удаляется со всем содержимым."
+          }
+        }
+      }
+    },
+    "Every image no container — running or stopped — is made from is deleted; they can be pulled again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаляются все образы, из которых не сделан ни один контейнер — ни работающий, ни остановленный; их можно скачать снова."
+          }
+        }
+      }
+    },
+    "Every volume no container mounts is deleted with its data — named ones too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаляются все тома, которые не подключены ни к одному контейнеру, вместе с данными — именованные тоже."
+          }
+        }
+      }
+    },
+    "Files in conflict on %@: settle each, then commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы с конфликтами в %@: разрешите каждый, потом закоммитьте"
+          }
+        }
+      }
+    },
+    "Images no container is made from": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Образы, из которых не сделан ни один контейнер"
+          }
+        }
+      }
+    },
+    "Inside": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внутри"
+          }
+        }
+      }
+    },
+    "It belongs to the compose project %@: put the ports in its compose file too, or the next docker compose up makes it again without them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Он из compose-проекта %@: впишите порты и в его compose-файл, иначе следующий docker compose up пересоздаст его без них."
+          }
+        }
+      }
+    },
+    "No Docker engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет движка Docker"
+          }
+        }
+      }
+    },
+    "No container": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни одного контейнера"
+          }
+        }
+      }
+    },
+    "No ports.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Портов нет."
+          }
+        }
+      }
+    },
+    "Not published": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не опубликован"
+          }
+        }
+      }
+    },
+    "Pick a volume": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать том"
+          }
+        }
+      }
+    },
+    "Ports · this Mac → inside": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порты · этот Mac → внутри"
+          }
+        }
+      }
+    },
+    "Ports…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порты…"
+          }
+        }
+      }
+    },
+    "Publish its ports on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Опубликовать его порты на этом Mac"
+          }
+        }
+      }
+    },
+    "Put the files in conflict back as they are in the last commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть файлы с конфликтами к последнему коммиту"
+          }
+        }
+      }
+    },
+    "Remove %lld Images…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить образы (%lld)…"
+          }
+        }
+      }
+    },
+    "Remove %lld Volumes…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить тома (%lld)…"
+          }
+        }
+      }
+    },
+    "Remove %lld containers?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить контейнеры (%lld)?"
+          }
+        }
+      }
+    },
+    "Remove %lld volumes?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить тома (%lld)?"
+          }
+        }
+      }
+    },
+    "Remove Unused…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить неиспользуемые…"
+          }
+        }
+      }
+    },
+    "Remove every image no container uses?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить все образы, которые не использует ни один контейнер?"
+          }
+        }
+      }
+    },
+    "Remove every stopped container?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить все остановленные контейнеры?"
+          }
+        }
+      }
+    },
+    "Remove every volume no container uses?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить все тома, которые не использует ни один контейнер?"
+          }
+        }
+      }
+    },
+    "Remove the port": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать порт"
+          }
+        }
+      }
+    },
+    "Removed %lld · %@ freed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалено: %1$lld · освобождено %2$@"
+          }
+        }
+      }
+    },
+    "Restart policy unless-stopped": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Политика перезапуска unless-stopped"
+          }
+        }
+      }
+    },
+    "Running ones stop; they are deleted, their volumes stay.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работающие останавливаются; контейнеры удаляются, их тома остаются."
+          }
+        }
+      }
+    },
+    "Run…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить…"
+          }
+        }
+      }
+    },
+    "Save and Restart": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить и перезапустить"
+          }
+        }
+      }
+    },
+    "Saving makes the container again with the same image, settings, volumes and networks, and these ports; it restarts. Files it wrote outside its volumes are lost.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При сохранении контейнер создаётся заново с тем же образом, настройками, томами и сетями и с этими портами; он перезапустится. Файлы, записанные вне томов, пропадут."
+          }
+        }
+      }
+    },
+    "Settle the files in conflict first: Git can't update over them": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала разрешите конфликты: поверх них Git обновить не может"
+          }
+        }
+      }
+    },
+    "Start again with the engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускать вместе с движком"
+          }
+        }
+      }
+    },
+    "The files in conflict go back to the last commit; what was merged into them is thrown away. A stash that was applied stays in the stash list.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы с конфликтами вернутся к последнему коммиту; то, что в них влилось, пропадёт. Применённый stash останется в списке."
+          }
+        }
+      }
+    },
+    "The one the docker command in Terminal uses": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его использует команда docker в Терминале"
+          }
+        }
+      }
+    },
+    "Undo": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
+          }
+        }
+      }
+    },
+    "Undo the Conflicts…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить конфликты…"
+          }
+        }
+      }
+    },
+    "Undo the conflicts?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить конфликты?"
+          }
+        }
+      }
+    },
+    "Undoing…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмена…"
+          }
+        }
+      }
+    },
+    "Used by": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используется"
+          }
+        }
+      }
+    },
+    "Volume name or /path on this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя тома или /путь на этом Mac"
+          }
+        }
+      }
+    },
+    "Volume or folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Том или папка"
+          }
+        }
+      }
+    },
+    "Volumes no container mounts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тома, не подключённые ни к одному контейнеру"
+          }
+        }
+      }
+    },
+    "localhost:%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "localhost:%@"
+          }
+        }
+      }
+    },
+    "not Terminal's": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не Терминала"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

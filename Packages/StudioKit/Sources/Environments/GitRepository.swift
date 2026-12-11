@@ -361,6 +361,15 @@ public struct GitRepository: Sendable {
         try await stoppable("\(operation.command) --skip")
     }
 
+    /// Files in conflict that no merge or rebase waits on — left by a stash applied over changes — put back as the
+    /// last commit has them; one the last commit hasn't is removed.
+    public func discardConflicts(_ paths: [String]) async throws {
+        for path in paths {
+            let quoted = Shell.quote(path)
+            _ = try await git(raw: "if git cat-file -e HEAD:\(quoted) 2>/dev/null; then git reset -q -- \(quoted) && git checkout HEAD -- \(quoted); else git rm -qf -- \(quoted); fi")
+        }
+    }
+
     public func abort(_ operation: GitOperation) async throws {
         _ = try await git("\(operation.command) --abort")
     }

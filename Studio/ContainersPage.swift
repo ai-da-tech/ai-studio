@@ -51,24 +51,41 @@ struct ContainersPage: View {
     @State private var removing: Removal?
     @Environment(\.openSettings) private var openSettings
 
-    /// Something to delete, asked about first.
+    /// Something to delete, asked about first: those picked, or every unused one of a kind.
     private enum Removal: Identifiable {
-        case container(DockerContainer), image(DockerImage), volume(DockerVolume)
+        case containers([DockerContainer]), images([DockerImage]), volumes([DockerVolume]), unused(Kind)
         var id: String {
             switch self {
-            case .container(let container): "c" + container.id
-            case .image(let image): "i" + image.id
-            case .volume(let volume): "v" + volume.name
+            case .containers(let list): "c" + list.map(\.id).joined()
+            case .images(let list): "i" + list.map(\.id).joined()
+            case .volumes(let list): "v" + list.map(\.name).joined()
+            case .unused(let kind): "u" + kind.rawValue
             }
         }
-        var name: String {
+        var title: String {
             switch self {
-            case .container(let container): container.name
-            case .image(let image): image.tags.first ?? String(image.id.dropFirst(7).prefix(12))
-            case .volume(let volume): volume.name
+            case .containers(let list) where list.count == 1: String(localized: "Remove \(list[0].name)?")
+            case .images(let list) where list.count == 1: String(localized: "Remove \(list[0].tags.first ?? String(list[0].id.dropFirst(7).prefix(12)))?")
+            case .volumes(let list) where list.count == 1: String(localized: "Remove \(list[0].name)?")
+            case .containers(let list): String(localized: "Remove \(list.count) containers?")
+            case .images(let list): String(localized: "Remove \(list.count) images?")
+            case .volumes(let list): String(localized: "Remove \(list.count) volumes?")
+            case .unused(.containers): String(localized: "Remove every stopped container?")
+            case .unused(.images): String(localized: "Remove every image no container uses?")
+            case .unused(.volumes): String(localized: "Remove every volume no container uses?")
             }
         }
     }
+
+    @State private var pickedImages: Set<DockerImage.ID> = []
+    @State private var pickedVolumes: Set<DockerVolume.ID> = []
+    /// Volumes' sizes, counted when Volumes opens and after a removal: the engine walks every volume for them.
+    @State private var volumeSizes: [String: Int64] = [:]
+    /// What the last clean-up freed, shown in the strip for a while.
+    @State private var cleaned: String?
+    /// The image a container is being made from, and the container whose ports are being changed.
+    @State private var running: DockerImage?
+    @State private var portsOf: DockerContainer?
 
     private var engine: DockerEndpoint? {
         endpoints.first { $0.id == chosenEngine } ?? endpoints.first { $0.id == answering } ?? endpoints.first
@@ -109,6 +126,10 @@ struct ContainersPage: View {
                 .sharedBackgroundVisibility(.hidden)
         }
         .task {
+            #if DEBUG
+            // `-StudioContainersKind images|volumes`, for screenshots.
+            if let wanted = UserDefaults.standard.string(forKey: "StudioContainersKind").flatMap(Kind.init(rawValue:)) { kind = wanted }
+            #endif
             await findEngines()
             await service.refresh()
         }
@@ -136,14 +157,23 @@ struct ContainersPage: View {
                 .padding(10)
             }
         }
-        .confirmationDialog("Remove \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { removal in
+        .confirmationDialog(removing?.title ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { removal in
             Button("Remove", role: .destructive) { remove(removal) }
         } message: { removal in
             switch removal {
-            case .container: Text("The container stops and is deleted; its volumes stay.")
-            case .image: Text("The image is deleted from this engine; containers made from it must be removed first.")
-            case .volume: Text("The volume and everything in it are deleted.")
+            case .containers: Text("Running ones stop; they are deleted, their volumes stay.")
+            case .images: Text("Deleted from this engine; an image a container uses can't be, until that container is removed.")
+            case .volumes: Text("Each volume is deleted with everything in it.")
+            case .unused(.containers): Text("Containers that don't run are deleted; their volumes stay.")
+            case .unused(.images): Text("Every image no container — running or stopped — is made from is deleted; they can be pulled again.")
+            case .unused(.volumes): Text("Every volume no container mounts is deleted with its data — named ones too.")
             }
+        }
+        .sheet(item: $running) { image in
+            if let api { RunContainerSheet(image: image, api: api, volumes: volumes.map(\.name)) { kind = .containers } }
+        }
+        .sheet(item: $portsOf) { container in
+            if let api { ContainerPortsSheet(container: container, api: api) { picked = nil } }
         }
     }
 
@@ -172,18 +202,39 @@ struct ContainersPage: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
+            if loaded, version != nil {
+                Button(kind == .containers ? "Remove Stopped…" : "Remove Unused…") { removing = .unused(kind) }
+                    .fixedSize()
+                    .help(kind == .containers ? "Containers that don't run" : kind == .images ? "Images no container is made from" : "Volumes no container mounts")
+            }
+            if let cleaned {
+                Text(verbatim: cleaned).foregroundStyle(.secondary).lineLimit(1)
+            }
             Spacer()
             TextField("Search", text: $search, prompt: Text("Search"))
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 220)
-            Picker("Engine", selection: Binding(get: { engine?.id ?? "" }, set: { chosenEngine = $0; picked = nil })) {
-                ForEach(endpoints) { endpoint in
-                    Text(verbatim: endpoint.isCurrent ? String(localized: "\(endpoint.name) — Terminal’s") : endpoint.name).tag(endpoint.id)
+            // Each engine is its own machine with its own containers, images and volumes: the menu says which is which
+            // ("Terminal's" and "AI Studio" side by side said nothing, the user, 2026-12-11).
+            Menu {
+                Section("Docker engines on this Mac — each has its own containers, images and volumes") {
+                    Picker("Engine", selection: Binding(get: { engine?.id ?? "" }, set: { chosenEngine = $0; picked = nil })) {
+                        ForEach(endpoints) { endpoint in
+                            Button {} label: {
+                                Text(verbatim: endpoint.name)
+                                Text(Self.role(of: endpoint))
+                            }
+                            .tag(endpoint.id)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 }
+            } label: {
+                Text(verbatim: engine.map { $0.isStudio ? String(localized: "AI Studio's engine") : "\($0.name) · \(String(localized: Self.shortRole(of: $0)))" } ?? String(localized: "No Docker engine"))
             }
-            .labelsHidden()
             .fixedSize()
-            .help("The Docker Engine shown; Terminal’s is the one the docker command uses")
+            .help(engine.map { Text(Self.role(of: $0)) } ?? Text("No Docker engine"))
             // Colima restarted from here, as `colima stop --force` and `colima start` would: a hung or dead machine
             // needn't take a trip to Terminal.
             if let engine, let colima = Self.colima, let profile = Self.colimaProfile(of: engine) {
@@ -213,6 +264,17 @@ struct ContainersPage: View {
                     .accessibilityLabel("Docker settings")
             }
         }
+    }
+
+    /// What an engine is to the user, under its name in the menu.
+    static func role(of endpoint: DockerEndpoint) -> LocalizedStringKey {
+        if endpoint.isStudio { return "AI Studio's own engine: its machine, for sandboxes and test services; the docker command doesn't see it" }
+        if endpoint.isCurrent { return "The one the docker command in Terminal uses" }
+        return "Another engine on this Mac; the docker command in Terminal uses a different one"
+    }
+
+    static func shortRole(of endpoint: DockerEndpoint) -> String.LocalizationValue {
+        endpoint.isCurrent ? "docker in Terminal" : "not Terminal's"
     }
 
     private var engineColor: Color {
@@ -348,7 +410,7 @@ struct ContainersPage: View {
                     if let container = containers.first(where: { $0.id == picked }), let api, let engine {
                         ContainerInspector(container: container, api: api, socket: engine.socket, busy: busy.contains(container.id),
                                            act: { act(on: container.id, $0) }, shell: { openShell(container) },
-                                           remove: { removing = .container(container) })
+                                           remove: { removing = .containers([container]) }, ports: { portsOf = container })
                             .id(container.id)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
@@ -432,10 +494,12 @@ struct ContainersPage: View {
             Button("Open localhost:\(port)") { NSWorkspace.shared.open(URL(string: "http://localhost:\(port)")!) }
         }
         Divider()
+        Button("Ports…") { portsOf = container }
+        Divider()
         Button("Copy ID") { copy(container.id) }
         Button("Copy Name") { copy(container.name) }
         Divider()
-        Button("Remove…", role: .destructive) { removing = .container(container) }
+        Button("Remove…", role: .destructive) { removing = .containers([container]) }
     }
 
     @ViewBuilder private var imageTable: some View {
@@ -443,7 +507,7 @@ struct ContainersPage: View {
         if images.isEmpty {
             EmptyPage(symbol: "square.stack.3d.up", title: "No Images", message: "Images pulled or built on this engine show up here.")
         } else {
-            Table(shown, sortOrder: $imageOrder) {
+            Table(shown, selection: $pickedImages, sortOrder: $imageOrder) {
                 TableColumn("Image", value: \.sortName) { image in
                     VStack(alignment: .leading, spacing: 1) {
                         Text(verbatim: image.tags.first ?? String(localized: "untagged")).lineLimit(1)
@@ -467,12 +531,23 @@ struct ContainersPage: View {
                     .width(min: 70, ideal: 90)
             }
             .contextMenu(forSelectionType: DockerImage.ID.self) { ids in
-                if let image = images.first(where: { ids.contains($0.id) }) {
+                let chosen = images.filter { ids.contains($0.id) }
+                if chosen.count == 1, let image = chosen.first {
+                    Button("Run…") { running = image }
+                    Divider()
                     Button("Copy ID") { copy(image.id) }
                     if let tag = image.tags.first { Button("Copy Name") { copy(tag) } }
                     Divider()
-                    Button("Remove…", role: .destructive) { removing = .image(image) }
                 }
+                if !chosen.isEmpty {
+                    Button(chosen.count == 1 ? "Remove…" : "Remove \(chosen.count) Images…", role: .destructive) { removing = .images(chosen) }
+                }
+            } primaryAction: { ids in
+                if ids.count == 1, let image = images.first(where: { ids.contains($0.id) }) { running = image }
+            }
+            .onDeleteCommand {
+                let chosen = images.filter { pickedImages.contains($0.id) }
+                if !chosen.isEmpty { removing = .images(chosen) }
             }
         }
     }
@@ -482,22 +557,44 @@ struct ContainersPage: View {
         if volumes.isEmpty {
             EmptyPage(symbol: "externaldrive", title: "No Volumes", message: "Volumes containers keep their data in show up here.")
         } else {
-            Table(shown, sortOrder: $volumeOrder) {
+            Table(shown, selection: $pickedVolumes, sortOrder: $volumeOrder) {
                 TableColumn("Name", value: \.name) { Text(verbatim: $0.name).lineLimit(1).truncationMode(.middle) }
-                    .width(min: 200, ideal: 360)
+                    .width(min: 200, ideal: 320)
+                TableColumn("Used by") { volume in
+                    let users = users(of: volume)
+                    Text(verbatim: users.isEmpty ? String(localized: "No container") : users.joined(separator: ", "))
+                        .foregroundStyle(users.isEmpty ? StudioColor.waiting : .secondary).lineLimit(1)
+                }
+                .width(min: 120, ideal: 200)
                 TableColumn("Compose project", value: \.projectName) { Text(verbatim: $0.project ?? "").foregroundStyle(.secondary) }
-                    .width(min: 100, ideal: 180)
+                    .width(min: 100, ideal: 140)
+                TableColumn("Size") { volume in
+                    Text(verbatim: volumeSizes[volume.name].map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "—").monospacedDigit()
+                }
+                .width(min: 70, ideal: 90)
                 TableColumn("Driver", value: \.driver) { Text(verbatim: $0.driver).foregroundStyle(.secondary) }
-                    .width(min: 60, ideal: 80)
+                    .width(min: 60, ideal: 70)
             }
             .contextMenu(forSelectionType: DockerVolume.ID.self) { ids in
-                if let volume = volumes.first(where: { ids.contains($0.id) }) {
+                let chosen = volumes.filter { ids.contains($0.id) }
+                if chosen.count == 1, let volume = chosen.first {
                     Button("Copy Name") { copy(volume.name) }
                     Divider()
-                    Button("Remove…", role: .destructive) { removing = .volume(volume) }
+                }
+                if !chosen.isEmpty {
+                    Button(chosen.count == 1 ? "Remove…" : "Remove \(chosen.count) Volumes…", role: .destructive) { removing = .volumes(chosen) }
                 }
             }
+            .onDeleteCommand {
+                let chosen = volumes.filter { pickedVolumes.contains($0.id) }
+                if !chosen.isEmpty { removing = .volumes(chosen) }
+            }
         }
+    }
+
+    /// The containers mounting the volume, running or not.
+    private func users(of volume: DockerVolume) -> [String] {
+        containers.filter { $0.volumes.contains(volume.name) }.map { $0.service ?? $0.name }
     }
 
     static func color(_ state: String) -> Color {
@@ -564,7 +661,11 @@ struct ContainersPage: View {
                 async let images = api.images()
                 async let containers = api.containers()
                 (self.images, self.containers) = try await (images, containers)
-            case .volumes: volumes = try await api.volumes()
+            case .volumes:
+                async let volumes = api.volumes()
+                async let containers = api.containers()
+                (self.volumes, self.containers) = try await (volumes, containers)
+                if volumeSizes.isEmpty, let sizes = try? await self.api?.volumeSizes() { volumeSizes = sizes }
             }
             problem = nil
             hung = false
@@ -595,12 +696,48 @@ struct ContainersPage: View {
     }
 
     private func remove(_ removal: Removal) {
-        switch removal {
-        case .container(let container):
-            if picked == container.id { picked = nil }
-            act(on: container.id) { try await $0.removeContainer(container.id) }
-        case .image(let image): act(on: image.id) { try await $0.removeImage(image.id) }
-        case .volume(let volume): act(on: volume.name) { try await $0.removeVolume(volume.name) }
+        guard let api else { return }
+        let key = removal.id
+        busy.insert(key)
+        Task {
+            var failures: [String] = []
+            var freed: DockerPruned?
+            switch removal {
+            case .containers(let list):
+                if let picked, list.contains(where: { $0.id == picked }) { self.picked = nil }
+                for container in list {
+                    do { try await api.removeContainer(container.id) } catch { failures.append("\(container.name): \(error.localizedDescription)") }
+                }
+            case .images(let list):
+                for image in list {
+                    do { try await api.removeImage(image.id) } catch { failures.append("\(image.tags.first ?? String(image.id.prefix(19))): \(error.localizedDescription)") }
+                }
+                pickedImages = []
+            case .volumes(let list):
+                for volume in list {
+                    do { try await api.removeVolume(volume.name) } catch { failures.append("\(volume.name): \(error.localizedDescription)") }
+                }
+                pickedVolumes = []
+            case .unused(let kind):
+                do {
+                    switch kind {
+                    case .containers: freed = try await api.pruneContainers()
+                    case .images: freed = try await api.pruneImages()
+                    case .volumes: freed = try await api.pruneVolumes()
+                    }
+                } catch {
+                    failures.append(error.localizedDescription)
+                }
+            }
+            problem = failures.isEmpty ? nil : failures.joined(separator: "\n")
+            if let freed {
+                cleaned = String(localized: "Removed \(freed.count) · \(ByteCountFormatter.string(fromByteCount: freed.reclaimed, countStyle: .file)) freed")
+            }
+            busy.remove(key)
+            volumeSizes = [:]
+            await load()
+            try? await Task.sleep(for: .seconds(8))
+            cleaned = nil
         }
     }
 
@@ -631,6 +768,7 @@ private struct ContainerInspector: View {
     let act: (@escaping (DockerAPI) async throws -> Void) -> Void
     let shell: () -> Void
     let remove: () -> Void
+    let ports: () -> Void
 
     private enum Tab: String, CaseIterable {
         case info, logs
@@ -682,6 +820,8 @@ private struct ContainerInspector: View {
                 } else {
                     Button { act { try await $0.start(container.id) } } label: { Label("Start", systemImage: "play.fill") }
                 }
+                Button(action: ports) { Label("Ports", systemImage: "point.3.connected.trianglepath.dotted") }
+                    .help("Publish its ports on this Mac")
                 Spacer()
                 Picker("View", selection: $tab) {
                     ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }

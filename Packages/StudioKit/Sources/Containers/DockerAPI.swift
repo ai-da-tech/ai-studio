@@ -114,6 +114,8 @@ public struct DockerContainer: Identifiable, Hashable, Sendable {
     public var created = Date(timeIntervalSince1970: 0)
     /// The command it runs, as `docker ps` shows it.
     public var command = ""
+    /// The named volumes it mounts.
+    public var volumes: [String] = []
 
     public var isRunning: Bool { state == "running" }
 
@@ -165,6 +167,44 @@ public struct DockerVolume: Identifiable, Hashable, Sendable {
     public let name: String
     public let driver: String
     public let project: String?
+    public var created: Date?
+}
+
+/// A port of a container, published on this Mac or only open inside: `8080` → `80/tcp`.
+public struct DockerPort: Hashable, Sendable {
+    /// The port on this Mac; nil when it isn't published.
+    public var host: Int?
+    public var container: Int
+    /// tcp or udp.
+    public var kind: String
+
+    public init(host: Int?, container: Int, kind: String = "tcp") {
+        self.host = host
+        self.container = container
+        self.kind = kind
+    }
+
+    var key: String { "\(container)/\(kind)" }
+}
+
+/// What a clean-up removed.
+public struct DockerPruned: Sendable, Equatable {
+    public let count: Int
+    public let reclaimed: Int64
+}
+
+/// What a new container is made with, as `docker run -d` would.
+public struct DockerRun: Sendable {
+    public var image: String
+    public var name = ""
+    public var ports: [DockerPort] = []
+    /// `KEY=value`.
+    public var environment: [String] = []
+    /// A named volume or a path on this Mac, and where it goes inside.
+    public var mounts: [(source: String, target: String)] = []
+    public var restartUnlessStopped = false
+
+    public init(image: String) { self.image = image }
 }
 
 /// The Docker Engine API (docs.docker.com/reference/api/engine), the part AI Studio uses, over the transport given.
@@ -214,7 +254,8 @@ public struct DockerAPI: Sendable {
                                status: object["Status"] as? String ?? "", project: labels["com.docker.compose.project"],
                                service: labels["com.docker.compose.service"], ports: Array(Set(ports)).sorted(),
                                created: Date(timeIntervalSince1970: (object["Created"] as? Double) ?? 0),
-                               command: object["Command"] as? String ?? "")
+                               command: object["Command"] as? String ?? "",
+                               volumes: (object["Mounts"] as? [[String: Any]] ?? []).compactMap { $0["Type"] as? String == "volume" ? $0["Name"] as? String : nil })
     }
 
     /// The container as `docker inspect` shows it.
@@ -271,7 +312,8 @@ public struct DockerAPI: Sendable {
         return list.compactMap { volume in
             guard let name = volume["Name"] as? String else { return nil }
             let labels = volume["Labels"] as? [String: String] ?? [:]
-            return DockerVolume(name: name, driver: volume["Driver"] as? String ?? "", project: labels["com.docker.compose.project"])
+            let created = (volume["CreatedAt"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
+            return DockerVolume(name: name, driver: volume["Driver"] as? String ?? "", project: labels["com.docker.compose.project"], created: created)
         }
     }
 
@@ -283,6 +325,186 @@ public struct DockerAPI: Sendable {
     public func removeContainer(_ id: String) async throws { _ = try await call("DELETE", "/containers/\(Self.escaped(id))?force=1&v=0") }
     public func removeImage(_ id: String) async throws { _ = try await call("DELETE", "/images/\(Self.escaped(id))") }
     public func removeVolume(_ name: String) async throws { _ = try await call("DELETE", "/volumes/\(Self.escaped(name))") }
+
+    // MARK: Clean-up and sizes
+
+    /// Images no container uses — not only untagged ones — as `docker image prune -a`.
+    public func pruneImages() async throws -> DockerPruned {
+        try Self.pruned(await json("POST", "/images/prune?filters=" + Self.filters(["dangling": ["false"]])), list: "ImagesDeleted")
+    }
+
+    /// Volumes no container mounts, named ones too, as `docker volume prune -a`.
+    public func pruneVolumes() async throws -> DockerPruned {
+        try Self.pruned(await json("POST", "/volumes/prune?filters=" + Self.filters(["all": ["true"]])), list: "VolumesDeleted")
+    }
+
+    /// Containers that don't run, as `docker container prune`.
+    public func pruneContainers() async throws -> DockerPruned {
+        try Self.pruned(await json("POST", "/containers/prune"), list: "ContainersDeleted")
+    }
+
+    static func filters(_ filters: [String: [String]]) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: filters, options: .sortedKeys)) ?? Data()
+        return String(decoding: data, as: UTF8.self).addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+    }
+
+    static func pruned(_ answer: Any, list: String) -> DockerPruned {
+        let object = answer as? [String: Any] ?? [:]
+        return DockerPruned(count: (object[list] as? [Any])?.count ?? 0, reclaimed: (object["SpaceReclaimed"] as? NSNumber)?.int64Value ?? 0)
+    }
+
+    /// Each volume's size on the engine's disk, as `docker system df -v` counts it; the engine walks the volumes,
+    /// so it takes a moment.
+    public func volumeSizes() async throws -> [String: Int64] {
+        let object = try await json("GET", "/system/df?type=volume") as? [String: Any]
+        var sizes: [String: Int64] = [:]
+        for volume in object?["Volumes"] as? [[String: Any]] ?? [] {
+            guard let name = volume["Name"] as? String, let size = ((volume["UsageData"] as? [String: Any])?["Size"] as? NSNumber)?.int64Value, size >= 0 else { continue }
+            sizes[name] = size
+        }
+        return sizes
+    }
+
+    // MARK: Ports and new containers
+
+    /// Every port of the container: those published on this Mac, and those its image opens that aren't.
+    public func ports(of id: String) async throws -> [DockerPort] {
+        guard let object = try await json("GET", "/containers/\(Self.escaped(id))/json") as? [String: Any] else { return [] }
+        return Self.ports(inspected: object)
+    }
+
+    static func ports(inspected object: [String: Any]) -> [DockerPort] {
+        let exposed = ((object["Config"] as? [String: Any])?["ExposedPorts"] as? [String: Any] ?? [:]).keys
+        let bindings = (object["HostConfig"] as? [String: Any])?["PortBindings"] as? [String: [[String: Any]]] ?? [:]
+        var ports: [DockerPort] = []
+        for key in Set(exposed).union(bindings.keys) {
+            let parts = key.split(separator: "/")
+            guard let inside = parts.first.flatMap({ Int($0) }) else { continue }
+            let kind = parts.count > 1 ? String(parts[1]) : "tcp"
+            let hosts = (bindings[key] ?? []).compactMap { ($0["HostPort"] as? String).flatMap(Int.init) }
+            if hosts.isEmpty { ports.append(DockerPort(host: nil, container: inside, kind: kind)) }
+            for host in Set(hosts) { ports.append(DockerPort(host: host, container: inside, kind: kind)) }
+        }
+        return ports.sorted { ($0.container, $0.host ?? 0) < ($1.container, $1.host ?? 0) }
+    }
+
+    /// The create request for the container `docker inspect` showed, with `ports` published instead of its own:
+    /// the body, the network it is created on and the others it is connected to afterwards.
+    /// `imagePorts` are those its image exposes: they stay open; a port taken out of `ports` otherwise goes.
+    static func recreation(of object: [String: Any], ports: [DockerPort], imagePorts: [DockerPort] = []) -> (body: [String: Any], others: [(String, [String: Any])]) {
+        var config = object["Config"] as? [String: Any] ?? [:]
+        var host = object["HostConfig"] as? [String: Any] ?? [:]
+        var exposed: [String: Any] = [:]
+        for port in imagePorts { exposed[port.key] = [String: Any]() }
+        // Its volumes — anonymous ones too, which a new container would get afresh, empty — are mounted again.
+        var binds = host["Binds"] as? [String] ?? []
+        let covered = Set(binds.compactMap { $0.split(separator: ":").dropFirst().first.map(String.init) })
+            .union((host["Mounts"] as? [[String: Any]] ?? []).compactMap { $0["Target"] as? String })
+        for mount in object["Mounts"] as? [[String: Any]] ?? [] where mount["Type"] as? String == "volume" {
+            guard let name = mount["Name"] as? String, let target = mount["Destination"] as? String, !covered.contains(target) else { continue }
+            binds.append("\(name):\(target)" + ((mount["RW"] as? Bool) == false ? ":ro" : ""))
+        }
+        if !binds.isEmpty { host["Binds"] = binds }
+        var bindings: [String: [[String: String]]] = [:]
+        for port in ports {
+            exposed[port.key] = [String: Any]()
+            if let outside = port.host { bindings[port.key, default: []].append(["HostIp": "", "HostPort": "\(outside)"]) }
+        }
+        config["ExposedPorts"] = exposed
+        host["PortBindings"] = bindings
+        // Its old ID was its hostname and an alias: the new one gets its own.
+        let oldID = String((object["Id"] as? String ?? "").prefix(12))
+        if config["Hostname"] as? String == oldID { config.removeValue(forKey: "Hostname") }
+        let networks = (object["NetworkSettings"] as? [String: Any])?["Networks"] as? [String: [String: Any]] ?? [:]
+        func endpoint(_ settings: [String: Any]) -> [String: Any] {
+            var endpoint: [String: Any] = [:]
+            if let aliases = (settings["Aliases"] as? [String])?.filter({ $0 != oldID }), !aliases.isEmpty { endpoint["Aliases"] = aliases }
+            if let ipam = settings["IPAMConfig"] as? [String: Any], !ipam.isEmpty { endpoint["IPAMConfig"] = ipam }
+            return endpoint
+        }
+        let mode = host["NetworkMode"] as? String ?? ""
+        let primary = networks[mode] != nil ? mode : networks.keys.sorted().first
+        var body = config
+        body["HostConfig"] = host
+        if let primary, let settings = networks[primary] {
+            body["NetworkingConfig"] = ["EndpointsConfig": [primary: endpoint(settings)]]
+        }
+        let others = networks.keys.sorted().filter { $0 != primary }.map { ($0, endpoint(networks[$0] ?? [:])) }
+        return (body, others)
+    }
+
+    /// The container made again as it was, with `ports` published: Docker can't change a container's ports, so
+    /// `docker run` again is how it is done by hand. The old one is set aside first and comes back if the new one
+    /// can't be made or started; its volumes stay, files written outside them don't. Returns the new one's ID.
+    @discardableResult
+    public func publish(_ id: String, ports: [DockerPort]) async throws -> String {
+        guard let object = try await json("GET", "/containers/\(Self.escaped(id))/json") as? [String: Any] else { throw EngineError("Docker's answer isn't an object.") }
+        let name = (object["Name"] as? String ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let running = ((object["State"] as? [String: Any])?["Running"] as? Bool) == true
+        let imagePorts = (try? await exposedPorts(ofImage: object["Image"] as? String ?? "")) ?? []
+        let (body, others) = Self.recreation(of: object, ports: ports, imagePorts: imagePorts)
+        let aside = "\(name)-replaced-\(Int(Date().timeIntervalSince1970))"
+        _ = try await call("POST", "/containers/\(Self.escaped(id))/rename?name=\(Self.query(aside))")
+        func putBack() async {
+            _ = try? await call("POST", "/containers/\(Self.escaped(id))/rename?name=\(Self.query(name))")
+            if running { _ = try? await call("POST", "/containers/\(Self.escaped(id))/start") }
+        }
+        if running { _ = try? await call("POST", "/containers/\(Self.escaped(id))/stop") }
+        let newID: String
+        do {
+            let created = try await call("POST", "/containers/create?name=\(Self.query(name))", body: try JSONSerialization.data(withJSONObject: body))
+            guard let made = (try JSONSerialization.jsonObject(with: created) as? [String: Any])?["Id"] as? String else { throw EngineError("Docker didn't make the container.") }
+            newID = made
+        } catch {
+            await putBack()
+            throw error
+        }
+        do {
+            for (network, endpoint) in others {
+                _ = try await call("POST", "/networks/\(Self.escaped(network))/connect",
+                                   body: try JSONSerialization.data(withJSONObject: ["Container": newID, "EndpointConfig": endpoint]))
+            }
+            if running { _ = try await call("POST", "/containers/\(Self.escaped(newID))/start") }
+        } catch {
+            _ = try? await call("DELETE", "/containers/\(Self.escaped(newID))?force=1&v=0")
+            await putBack()
+            throw error
+        }
+        _ = try? await call("DELETE", "/containers/\(Self.escaped(id))?force=1&v=0")
+        return newID
+    }
+
+    /// The ports an image says it listens on (`EXPOSE`), not published.
+    public func exposedPorts(ofImage id: String) async throws -> [DockerPort] {
+        guard let object = try await json("GET", "/images/\(Self.escaped(id))/json") as? [String: Any] else { return [] }
+        return Self.ports(inspected: ["Config": object["Config"] ?? [:]])
+    }
+
+    /// Makes and starts a container, as `docker run -d`; the image must be on the engine. Returns its ID.
+    @discardableResult
+    public func run(_ run: DockerRun) async throws -> String {
+        var exposed: [String: Any] = [:]
+        var bindings: [String: [[String: String]]] = [:]
+        for port in run.ports {
+            exposed[port.key] = [String: Any]()
+            if let outside = port.host { bindings[port.key, default: []].append(["HostIp": "", "HostPort": "\(outside)"]) }
+        }
+        var host: [String: Any] = ["PortBindings": bindings, "Binds": run.mounts.map { "\($0.source):\($0.target)" }]
+        if run.restartUnlessStopped { host["RestartPolicy"] = ["Name": "unless-stopped"] }
+        let body: [String: Any] = ["Image": run.image, "Env": run.environment, "ExposedPorts": exposed, "HostConfig": host]
+        let name = run.name.trimmingCharacters(in: .whitespaces)
+        let created = try await call("POST", "/containers/create" + (name.isEmpty ? "" : "?name=\(Self.query(name))"), body: try JSONSerialization.data(withJSONObject: body))
+        guard let id = (try JSONSerialization.jsonObject(with: created) as? [String: Any])?["Id"] as? String else { throw EngineError("Docker didn't make the container.") }
+        do {
+            _ = try await call("POST", "/containers/\(Self.escaped(id))/start")
+        } catch {
+            _ = try? await call("DELETE", "/containers/\(Self.escaped(id))?force=1&v=0")
+            throw error
+        }
+        return id
+    }
+
+    static func query(_ text: String) -> String { text.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_."))) ?? text }
 
     /// Pulls `image` (`name:tag`), waiting until it is done.
     public func pull(_ image: String) async throws {

@@ -85,11 +85,15 @@ struct GitPanel: View {
             .background(StudioColor.failure.opacity(0.08))
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
         }
-        if let operation = git.state.operation {
+        // A merge or rebase that stopped — or files left in conflict by none, as a stash applied over changes or a
+        // pull that ended leave them: then Update failed with git's "unmerged files" and nothing said what to do.
+        if git.state.operation != nil || !git.state.conflicts.isEmpty {
+            let operation = git.state.operation
             OperationBanner(git: git, operation: operation, open: { conflictPath = $0 }, askAgents: askAgents.map { askAgents in {
                 let files = git.state.conflicts.map { "- `\($0)`" }.joined(separator: "\n")
-                askAgents(String(localized: "Resolve the \(operation.title) conflicts"),
-                          String(localized: "Git stopped a \(operation.title) on conflicts in \(git.root ?? ""). Settle them keeping what each side meant, mark each file resolved with git add, and don't continue or abort the \(operation.title) — I do that.\n\n\(files)"))
+                let title = operation?.title ?? String(localized: "merge")
+                askAgents(String(localized: "Resolve the \(title) conflicts"),
+                          String(localized: "Git stopped a \(title) on conflicts in \(git.root ?? ""). Settle them keeping what each side meant, mark each file resolved with git add, and don't continue or abort the \(title) — I do that.\n\n\(files)"))
             } })
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
         }
@@ -170,7 +174,8 @@ struct GitPanel: View {
                 Button { git.perform(String(localized: "Updating…")) { try await $0.update() } } label: {
                     Label("Update", systemImage: "arrow.triangle.2.circlepath")
                 }
-                .help("Update Project: rebase the branch on its upstream, local changes put aside and back")
+                .help(git.state.conflicts.isEmpty ? "Update Project: rebase the branch on its upstream, local changes put aside and back" : "Settle the files in conflict first: Git can't update over them")
+                .disabled(!git.state.conflicts.isEmpty || git.state.operation != nil)
                 Button { git.showsPush = true } label: {
                     Label(currentBranch.map { $0.ahead > 0 ? String(localized: "Push \($0.ahead)") : String(localized: "Push") } ?? String(localized: "Push"),
                           systemImage: "arrow.up.circle")
@@ -261,7 +266,8 @@ extension GitOperation {
 /// A merge or rebase that stopped: what it is doing, its conflicted files with each side to take, and the way on.
 private struct OperationBanner: View {
     let git: ProjectGit
-    let operation: GitOperation
+    /// nil: files in conflict that no operation waits on.
+    let operation: GitOperation?
     let open: (String) -> Void
     let askAgents: (() -> Void)?
     @State private var confirmsAbort = false
@@ -277,13 +283,18 @@ private struct OperationBanner: View {
                     Button("Resolve with Agents", action: askAgents)
                         .help("Start a task for the agents to settle the conflicts")
                 }
-                Button("Continue") { git.perform(String(localized: "Continuing…")) { try await $0.continueOperation(operation) } }
-                    .disabled(!git.state.conflicts.isEmpty)
-                    .keyboardShortcut(.defaultAction)
-                if operation.canSkip {
-                    Button("Skip Commit") { git.perform(String(localized: "Skipping…")) { try await $0.skip(operation) } }
+                if let operation {
+                    Button("Continue") { git.perform(String(localized: "Continuing…")) { try await $0.continueOperation(operation) } }
+                        .disabled(!git.state.conflicts.isEmpty)
+                        .keyboardShortcut(.defaultAction)
+                    if operation.canSkip {
+                        Button("Skip Commit") { git.perform(String(localized: "Skipping…")) { try await $0.skip(operation) } }
+                    }
+                    Button("Abort…", role: .destructive) { confirmsAbort = true }
+                } else {
+                    Button("Undo the Conflicts…", role: .destructive) { confirmsAbort = true }
+                        .help("Put the files in conflict back as they are in the last commit")
                 }
-                Button("Abort…", role: .destructive) { confirmsAbort = true }
             }
             ForEach(git.state.conflicts, id: \.self) { path in
                 HStack(spacing: 8) {
@@ -300,16 +311,26 @@ private struct OperationBanner: View {
         .controlSize(.small)
         .padding(10)
         .background(StudioColor.accent.opacity(0.06))
-        .confirmationDialog("Abort the \(operation.title)?", isPresented: $confirmsAbort) {
-            Button("Abort", role: .destructive) { git.perform(String(localized: "Aborting…")) { try await $0.abort(operation) } }
+        .confirmationDialog(operation.map { String(localized: "Abort the \($0.title)?") } ?? String(localized: "Undo the conflicts?"), isPresented: $confirmsAbort) {
+            if let operation {
+                Button("Abort", role: .destructive) { git.perform(String(localized: "Aborting…")) { try await $0.abort(operation) } }
+            } else {
+                let files = git.state.conflicts
+                Button("Undo", role: .destructive) { git.perform(String(localized: "Undoing…")) { try await $0.discardConflicts(files) } }
+            }
         } message: {
-            Text("The branch goes back to how it was before; conflicts settled so far are thrown away.")
+            if operation != nil {
+                Text("The branch goes back to how it was before; conflicts settled so far are thrown away.")
+            } else {
+                Text("The files in conflict go back to the last commit; what was merged into them is thrown away. A stash that was applied stays in the stash list.")
+            }
         }
     }
 
     private var summary: String {
         let branch = git.state.branch ?? "HEAD"
         var text = switch operation {
+        case nil: String(localized: "Files in conflict on \(branch): settle each, then commit")
         case .rebase: String(localized: "Rebasing \(branch) onto \(git.state.incoming ?? "…")")
         case .merge: String(localized: "Merging \(git.state.incoming ?? "…") into \(branch)")
         case .cherryPick: String(localized: "Cherry-picking onto \(branch)")

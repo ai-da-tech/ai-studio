@@ -52,4 +52,44 @@ final class FakeDocker: DockerTransport {
         #expect(String(decoding: DockerAPI.demultiplexed(frames), as: UTF8.self) == "outerr\n")
         #expect(String(decoding: DockerAPI.demultiplexed(Data("plain tty\n".utf8)), as: UTF8.self) == "plain tty\n")
     }
+
+    @Test func readsPortsPublishedAndOnlyOpenInside() {
+        let object: [String: Any] = [
+            "Config": ["ExposedPorts": ["80/tcp": [:], "443/tcp": [:]]],
+            "HostConfig": ["PortBindings": ["80/tcp": [["HostIp": "", "HostPort": "8080"]]]],
+        ]
+        #expect(DockerAPI.ports(inspected: object) == [DockerPort(host: 8080, container: 80), DockerPort(host: nil, container: 443)])
+    }
+
+    @Test func recreatesWithTheNewPortsAndItsNetworks() throws {
+        let object: [String: Any] = [
+            "Id": "0123456789abcdef", "Name": "/web",
+            "Config": ["Image": "nginx", "Hostname": "0123456789ab", "ExposedPorts": ["80/tcp": [:]], "Labels": ["a": "b"]],
+            "HostConfig": ["NetworkMode": "shop_default", "PortBindings": ["80/tcp": [["HostPort": "8080"]]], "Binds": ["data:/data"]],
+            "Mounts": [["Type": "volume", "Name": "data", "Destination": "/data", "RW": true],
+                       ["Type": "volume", "Name": "f00d", "Destination": "/cache", "RW": true]],
+            "NetworkSettings": ["Networks": [
+                "shop_default": ["Aliases": ["web", "0123456789ab"]],
+                "other": [:],
+            ]],
+        ]
+        let (body, others) = DockerAPI.recreation(of: object, ports: [DockerPort(host: 9090, container: 80), DockerPort(host: 5353, container: 53, kind: "udp")],
+                                                imagePorts: [DockerPort(host: nil, container: 443)])
+        let host = try #require(body["HostConfig"] as? [String: Any])
+        let bindings = try #require(host["PortBindings"] as? [String: [[String: String]]])
+        #expect(bindings["80/tcp"]?.first?["HostPort"] == "9090" && bindings["53/udp"]?.first?["HostPort"] == "5353")
+        #expect((host["Binds"] as? [String]) == ["data:/data", "f00d:/cache"])
+        #expect(body["Hostname"] == nil && (body["Labels"] as? [String: String]) == ["a": "b"])
+        #expect((body["ExposedPorts"] as? [String: Any])?.keys.sorted() == ["443/tcp", "53/udp", "80/tcp"])
+        let endpoints = try #require((body["NetworkingConfig"] as? [String: Any])?["EndpointsConfig"] as? [String: [String: Any]])
+        #expect(Array(endpoints.keys) == ["shop_default"] && (endpoints["shop_default"]?["Aliases"] as? [String]) == ["web"])
+        #expect(others.map(\.0) == ["other"])
+    }
+
+    @Test func prunesWithTheFiltersDockerCliSends() async throws {
+        let api = DockerAPI(transport: FakeDocker([
+            "POST /volumes/prune?filters=%7B%22all%22%3A%5B%22true%22%5D%7D": (200, #"{"VolumesDeleted":["a","b"],"SpaceReclaimed":2048}"#),
+        ]))
+        #expect(try await api.pruneVolumes() == DockerPruned(count: 2, reclaimed: 2048))
+    }
 }

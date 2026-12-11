@@ -113,6 +113,21 @@ import Testing
         #expect(try await git.sh("cat a.txt") == "one\nFEATURE\nthree")
     }
 
+    /// A stash applied over a change leaves files in conflict that no merge waits on; undone, they are as committed.
+    @Test func conflictsWithoutAnOperationCanBeUndone() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.remove() }
+        try await fixture.sh("printf 'stashed\\n' > a.txt && git stash -q && printf 'committed\\n' > a.txt && git commit -qam other && git stash pop -q || true")
+        let repository = fixture.repository
+        let state = try await repository.state()
+        #expect(state.operation == nil && state.conflicts == ["a.txt"])
+        try await repository.discardConflicts(state.conflicts)
+        #expect(try await repository.state().conflicts.isEmpty)
+        #expect(try await fixture.sh("git status --porcelain") == "")
+        #expect(try await fixture.sh("cat a.txt") == "committed")
+        #expect(try await fixture.sh("git stash list").contains("stash@{0}"))
+    }
+
     @Test func inARebaseYoursIsTheCommitBeingReplayed() async throws {
         let git = try await Fixture()
         defer { git.remove() }

@@ -41,3 +41,24 @@ struct LiveDockerAPITests {
         print("containers:", try await api.containers().map { "\($0.name) \($0.state)" })
     }
 }
+
+/// Ports published again on a test container of ours, then put back:
+/// `STUDIO_LIVE_DOCKER_SOCKET=<socket> STUDIO_LIVE_DOCKER_CONTAINER=<name>`.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_LIVE_DOCKER_CONTAINER"] != nil))
+struct LiveDockerPortsTests {
+    @Test func publishesPortsAndPutsThemBack() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        let api = DockerAPI(socket: URL(fileURLWithPath: try #require(environment["STUDIO_LIVE_DOCKER_SOCKET"])))
+        let name = try #require(environment["STUDIO_LIVE_DOCKER_CONTAINER"])
+        let before = try #require(try await api.containers().first { $0.name == name })
+        let ports = try await api.ports(of: before.id).filter { $0.container != 39_999 }
+        let added = ports + [DockerPort(host: 39_999, container: 39_999)]
+        let id = try await api.publish(before.id, ports: added)
+        let after = try #require(try await api.containers().first { $0.name == name })
+        #expect(after.id == id && after.id != before.id && (after.isRunning == before.isRunning) && after.volumes == before.volumes)
+        #expect(Set(try await api.ports(of: id)) == Set(added))
+        #expect(try await api.containers().filter { $0.name.hasPrefix(name + "-replaced") }.isEmpty)
+        let back = try await api.publish(id, ports: ports)
+        #expect(Set(try await api.ports(of: back)) == Set(ports))
+    }
+}
