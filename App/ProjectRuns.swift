@@ -5,6 +5,7 @@ import Running
 import Secrets
 import Store
 import Terminals
+import Updates
 
 /// What a project can run and what is running: the configurations found in its files, and a session per run
 /// with its output. Kept with the project's workspace, so switching projects leaves servers running.
@@ -159,7 +160,22 @@ final class ProjectRuns {
         shownSessionID = session.id
         showsPanel = true
         panelTab = .run
-        session.start(on: host)
+        // Docker's plugins the run uses and docker lacks — compose, buildx — are installed first, on this Mac.
+        let missing = host is LocalHost ? DockerPlugins.needed(by: configuration.script).filter { DockerPlugins.found($0) == nil } : []
+        guard !missing.isEmpty else { session.start(on: host); return }
+        let host = self.host
+        session.preparing(String(localized: "Installing \(missing.map(\.title).joined(separator: ", ")) for docker…"))
+        Task {
+            var notes: [String] = []
+            for plugin in missing {
+                do {
+                    if let done = try await DockerPlugins.ensure(plugin) { notes.append(String(localized: "[\(done) installed into ~/.docker/cli-plugins]")) }
+                } catch {
+                    notes.append(String(localized: "[\(plugin.title) couldn’t be installed: \(error.localizedDescription)]"))
+                }
+            }
+            session.start(on: host, preface: notes.map { $0 + "\n" }.joined())
+        }
     }
 
     /// Shows the Git tab.
@@ -251,10 +267,18 @@ final class RunSession: Identifiable {
         self.configuration = configuration
     }
 
-    func start(on host: any ProjectHost) {
+    /// Shows what happens before it starts, such as a plugin being installed.
+    func preparing(_ note: String) {
+        clear()
+        state = .running
+        append(note + "\n")
+    }
+
+    func start(on host: any ProjectHost, preface: String = "") {
         command?.stop()
         reading?.cancel()
         clear()
+        append(preface)
         append("$ \(configuration.command)\n")
         state = .running
         stopping = false

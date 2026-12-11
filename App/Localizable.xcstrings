@@ -46469,6 +46469,36 @@
           }
         }
       }
+    },
+    "Installing %@ for docker…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устанавливаю %@ для docker…"
+          }
+        }
+      }
+    },
+    "[%@ installed into ~/.docker/cli-plugins]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[%@ установлен в ~/.docker/cli-plugins]"
+          }
+        }
+      }
+    },
+    "[%@ couldn’t be installed: %@]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[%@ не удалось установить: %@]"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

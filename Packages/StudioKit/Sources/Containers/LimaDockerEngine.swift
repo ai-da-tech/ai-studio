@@ -94,18 +94,3 @@ public struct LimaDockerEngine: ContainerEngine {
         return message.replacingOccurrences(of: "\\\"", with: "\"")
     }
 }
-
-/// Docker CLI's plugins from their GitHub releases, for `docker compose` and `docker buildx` without Docker Desktop.
-public enum DockerPlugins {
-    public static func compose(in folder: URL? = nil) -> ReleaseTool {
-        let name: @Sendable (String) -> String = { _ in "docker-compose-darwin-aarch64" }
-        if let folder { return ReleaseTool(repository: "docker/compose", command: "docker-compose", folder: folder, assetName: name) }
-        return ReleaseTool(repository: "docker/compose", command: "docker-compose", folder: "tools/docker-compose", assetName: name)
-    }
-
-    public static func buildx(in folder: URL? = nil) -> ReleaseTool {
-        let name: @Sendable (String) -> String = { tag in "buildx-\(tag).darwin-arm64" }
-        if let folder { return ReleaseTool(repository: "docker/buildx", command: "docker-buildx", folder: folder, assetName: name) }
-        return ReleaseTool(repository: "docker/buildx", command: "docker-buildx", folder: "tools/docker-buildx", assetName: name)
-    }
-}
