@@ -112,6 +112,7 @@ struct ChatView<History: View>: View {
                     .frame(maxWidth: PageWidth.reading.rawValue)
                     .padding(.horizontal, 24)
                     .padding(.bottom, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             composer
                 .onDrop(of: [.fileURL], isTargeted: $isDropTarget, perform: drop)
@@ -119,6 +120,8 @@ struct ChatView<History: View>: View {
                 .padding(.horizontal, 24)
                 .padding(.bottom, 16)
         }
+        // A question from the agent rises over the field and goes back down when answered.
+        .animation(.snappy, value: session.approval != nil)
         .onAppear {
             voice.watchFnKey()
             // The message field takes the keys unless a list has them: going through the sidebar's tasks with the
@@ -221,6 +224,7 @@ struct ChatView<History: View>: View {
                 }
             }
             .padding(.top, 4)
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
     }
 
@@ -228,6 +232,7 @@ struct ChatView<History: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
                 mentionList
+                    .animation(.snappy(duration: 0.2), value: mentionMatches.map(\.id))
                 if !attachments.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(spacing: 6) {

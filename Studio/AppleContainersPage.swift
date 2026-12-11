@@ -155,10 +155,16 @@ struct AppleContainersPage: View {
                 list
             }
             if !model.terminals.sessions.isEmpty, showsTerminals {
-                BottomPanelHandle(height: $terminalHeight)
-                terminals.frame(height: terminalHeight)
+                VStack(spacing: 0) {
+                    BottomPanelHandle(height: $terminalHeight)
+                    terminals.frame(height: terminalHeight)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .clipped()
+        // The terminals slide in and out as the project's run panel does, however they open or close.
+        .animation(.snappy, value: showsTerminals && !model.terminals.sessions.isEmpty)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 

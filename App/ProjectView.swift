@@ -572,9 +572,14 @@ struct ProjectView: View {
                     RunPanel(runs: workspace.runs, debugger: workspace.debugger)
                         .frame(maxHeight: maximized ? .infinity : height)
                         .frame(height: maximized ? nil : height)
-                        .transition(.move(edge: .bottom))
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
+            .clipped()
+            // However the panel opens or closes — ⌘J, a run, the debugger, its last session ending — it slides, as
+            // its own close button always made it.
+            .animation(.snappy, value: workspace.runs.showsPanel)
+            .animation(.snappy, value: maximized)
         }
     }
 
