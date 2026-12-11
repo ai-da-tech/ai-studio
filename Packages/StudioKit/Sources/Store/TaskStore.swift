@@ -87,6 +87,15 @@ public struct TaskStore: Sendable {
         }
     }
 
+    /// Moves an entry to the time it really happened: a tracker's comment read before its time was taken.
+    public func retime(_ id: TaskEntry.ID, at date: Date) throws {
+        try writer.write { db in
+            guard var entry = try TaskEntry.fetchOne(db, key: id) else { return }
+            entry.at = date
+            try entry.update(db)
+        }
+    }
+
     public func entries(of id: ProjectTask.ID) throws -> [TaskEntry] {
         try writer.read { db in try Self.entries(of: id).fetchAll(db) }
     }

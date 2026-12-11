@@ -8,11 +8,26 @@ public struct TrackerComment: Sendable, Equatable {
     public let id: String
     public let author: String
     public let body: String
+    /// When it was written, as the tracker says; the task's history shows that time, not when AI Studio read it.
+    public var created: Date?
 
-    public init(id: String, author: String, body: String) {
+    public init(id: String, author: String, body: String, created: Date? = nil) {
         self.id = id
         self.author = author
         self.body = body
+        self.created = created
+    }
+
+    /// A tracker's time: ISO 8601 with or without fractions, with `Z`, `+03:00` or Jira's `+0300`.
+    static func date(_ value: Any?) -> Date? {
+        guard var text = (value as? String)?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
+        // "2026-12-11 10:15:30" as some servers write it.
+        if text.count > 10, text[text.index(text.startIndex, offsetBy: 10)] == " " { text.replaceSubrange(text.index(text.startIndex, offsetBy: 10)...text.index(text.startIndex, offsetBy: 10), with: "T") }
+        // Jira writes the zone without a colon: +0300 → +03:00.
+        if let match = text.firstMatch(of: /([+-]\d{2})(\d{2})$/) { text = String(text[..<match.range.lowerBound]) + "\(match.1):\(match.2)" }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: text) ?? ISO8601DateFormatter().date(from: text)
     }
 
     /// AI Studio's own reports end so; they aren't brought back as the tracker's comments.
@@ -169,11 +184,18 @@ extension TaskSourceSync {
     static func syncComments(with reader: any ItemReader, source: TaskSourceConfig, project: Project.ID, tasks: TaskStore) async throws -> Int {
         var added = 0
         for (reference, task) in try tasks.tasks(from: source.id, in: project) where task.status != .done {
-            let known = Set(try tasks.entries(of: task.id).compactMap { entry -> String? in
-                if case .trackerComment(let id, _, _) = entry.kind { id } else { nil }
-            })
-            for comment in try await reader.comments(of: reference) where !known.contains(comment.id) && !comment.isOurs {
-                try tasks.append(TaskEntry(taskID: task.id, kind: .trackerComment(id: comment.id, author: comment.author, text: comment.body)))
+            var known: [String: TaskEntry] = [:]
+            for entry in try tasks.entries(of: task.id) {
+                if case .trackerComment(let id, _, _) = entry.kind { known[id] = entry }
+            }
+            for comment in try await reader.comments(of: reference) where !comment.isOurs {
+                if let entry = known[comment.id] {
+                    // Read before its time was taken: put at the tracker's time.
+                    if let created = comment.created, abs(entry.at.timeIntervalSince(created)) > 1 { try tasks.retime(entry.id, at: created) }
+                    continue
+                }
+                try tasks.append(TaskEntry(taskID: task.id, kind: .trackerComment(id: comment.id, author: comment.author, text: comment.body),
+                                           at: comment.created ?? .now))
                 added += 1
             }
         }
@@ -202,7 +224,8 @@ extension GitHubAPI {
         let list = try await get("repos/\(repository)/issues/\(number)/comments", query: [URLQueryItem(name: "per_page", value: "100")]) as? [[String: Any]] ?? []
         return list.compactMap { comment in
             guard let id = comment["id"] as? Int, let body = comment["body"] as? String else { return nil }
-            return TrackerComment(id: String(id), author: (comment["user"] as? [String: Any])?["login"] as? String ?? "", body: body)
+            return TrackerComment(id: String(id), author: (comment["user"] as? [String: Any])?["login"] as? String ?? "", body: body,
+                                  created: TrackerComment.date(comment["created_at"]))
         }
     }
 }
@@ -222,18 +245,20 @@ extension GitLabAPI {
         let list = try await client.get(path("\(kind)/\(iid)/notes"), query: [URLQueryItem(name: "sort", value: "asc"), URLQueryItem(name: "per_page", value: "100")]) as? [[String: Any]] ?? []
         return list.compactMap { note in
             guard note["system"] as? Bool != true, let id = note["id"] as? Int, let body = note["body"] as? String else { return nil }
-            return TrackerComment(id: String(id), author: (note["author"] as? [String: Any])?["username"] as? String ?? "", body: body)
+            return TrackerComment(id: String(id), author: (note["author"] as? [String: Any])?["username"] as? String ?? "", body: body,
+                                  created: TrackerComment.date(note["created_at"]))
         }
     }
 }
 
 extension LinearIssues {
     func comments(of reference: String) async throws -> [TrackerComment] {
-        let data = try await query("query($id: String!) { issue(id: $id) { comments(first: 100) { nodes { id body user { name } } } } }", ["id": reference])
+        let data = try await query("query($id: String!) { issue(id: $id) { comments(first: 100) { nodes { id body createdAt user { name } } } } }", ["id": reference])
         let nodes = (((data["issue"] as? [String: Any])?["comments"] as? [String: Any])?["nodes"] as? [[String: Any]]) ?? []
         return nodes.compactMap { node in
             guard let id = node["id"] as? String, let body = node["body"] as? String else { return nil }
-            return TrackerComment(id: id, author: (node["user"] as? [String: Any])?["name"] as? String ?? "", body: body)
+            return TrackerComment(id: id, author: (node["user"] as? [String: Any])?["name"] as? String ?? "", body: body,
+                                  created: TrackerComment.date(node["createdAt"]))
         }
     }
 }
@@ -244,7 +269,8 @@ extension JiraIssues {
         return (found?["comments"] as? [[String: Any]] ?? []).compactMap { comment in
             guard let id = comment["id"] as? String else { return nil }
             let author = (comment["author"] as? [String: Any])?["displayName"] as? String ?? ""
-            return TrackerComment(id: id, author: author, body: Self.plainText(comment["body"]).trimmingCharacters(in: .whitespacesAndNewlines))
+            return TrackerComment(id: id, author: author, body: Self.plainText(comment["body"]).trimmingCharacters(in: .whitespacesAndNewlines),
+                                  created: TrackerComment.date(comment["created"]))
         }
     }
 }
@@ -282,7 +308,8 @@ extension JiraMCPIssues {
         return (issue?["comments"] as? [[String: Any]] ?? []).compactMap { comment in
             guard let id = comment["id"] as? String, !id.isEmpty else { return nil }
             let author = (comment["author"] as? [String: Any])?["display_name"] as? String ?? ""
-            return TrackerComment(id: id, author: author, body: (comment["body"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+            return TrackerComment(id: id, author: author, body: (comment["body"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                                  created: TrackerComment.date(comment["created"]))
         }
     }
 }

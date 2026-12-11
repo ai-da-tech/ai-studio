@@ -66,7 +66,7 @@ private final class Routes: Sendable {
         let source = TaskSourceConfig(kind: .githubIssues(repository: "acme/app"))
         _ = try database.tasks.sync([SourceItem(reference: "acme/app#3", title: "Crash", details: "", url: "", isOpen: true)], from: source, in: project.id)
         let routes = Routes(["GET /repos/acme/app/issues/3/comments": [
-            ["id": 100, "body": "Still crashes on 26.1", "user": ["login": "ann"]],
+            ["id": 100, "body": "Still crashes on 26.1", "user": ["login": "ann"], "created_at": "2026-12-01T09:30:00Z"],
             ["id": 101, "body": "Fixed the start-up order.\n\n— AI Studio", "user": ["login": "bot"]],
         ]])
         let reader = GitHubIssues(repository: "acme/app", token: "t", transport: routes.transport)
@@ -78,6 +78,22 @@ private final class Routes: Sendable {
             if case .trackerComment(let id, let author, let text) = entry.kind { "\(id) \(author): \(text)" } else { nil }
         }
         #expect(comments == ["100 ann: Still crashes on 26.1"])
+        // Its time is the tracker's, not when it was read.
+        let entry = try #require(try database.tasks.entries(of: task.id).first { if case .trackerComment = $0.kind { true } else { false } })
+        #expect(entry.at == ISO8601DateFormatter().date(from: "2026-12-01T09:30:00Z"))
+        // One read before its time was taken moves to it on the next sync.
+        try database.tasks.retime(entry.id, at: .now)
+        _ = try await TaskSourceSync.syncComments(with: reader, source: source, project: project.id, tasks: database.tasks)
+        #expect(try database.tasks.entries(of: task.id).first { $0.id == entry.id }?.at == ISO8601DateFormatter().date(from: "2026-12-01T09:30:00Z"))
+    }
+
+    @Test func readsTrackersTimes() throws {
+        let utc = { (text: String) in ISO8601DateFormatter().date(from: text) }
+        let jira = try #require(TrackerComment.date("2026-12-11T10:15:30.123+0300"))
+        #expect(abs(jira.timeIntervalSince(utc("2026-12-11T07:15:30Z")!) - 0.123) < 0.001)
+        #expect(TrackerComment.date("2026-12-11T07:15:30Z") == utc("2026-12-11T07:15:30Z"))
+        #expect(TrackerComment.date("2026-12-11 10:15:30+03:00") == utc("2026-12-11T07:15:30Z"))
+        #expect(TrackerComment.date(nil) == nil && TrackerComment.date("soon") == nil)
     }
 
     @Test func gitLabLeavesItsSystemNotesOut() async throws {
