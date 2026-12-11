@@ -8,6 +8,8 @@ import Testing
 /// then reports the tool's result. It notes the tools each request offered and how many ran at once.
 private final class JobBackend: ModelBackend, Sendable {
     let offered = Mutex<[[String]]>([])
+    /// The model each job's first request asked, by the job's words.
+    let models = Mutex<[String: String]>([:])
     let running = Mutex(0)
     let mostAtOnce = Mutex(0)
 
@@ -16,6 +18,7 @@ private final class JobBackend: ModelBackend, Sendable {
             Task {
                 let names = request.tools.map(\.name)
                 offered.withLock { $0.append(names) }
+                if let job = request.messages.first?.text { models.withLock { $0[job] = $0[job] ?? request.model } }
                 let now = running.withLock { $0 += 1; return $0 }
                 mostAtOnce.withLock { $0 = max($0, now) }
                 try? await Task.sleep(for: .milliseconds(100))
@@ -54,15 +57,18 @@ private final class Recorder: Sendable {
 }
 
 @Suite struct SubagentToolTests {
-    private func tool(_ backend: JobBackend, allows: Bool = true, recorder: Recorder = Recorder()) -> SubagentTool {
+    private func tool(_ backend: JobBackend, allows: Bool = true, recorder: Recorder = Recorder(), fast: String? = nil) -> SubagentTool {
+        let profile = AgentProfile(id: "dev", displayName: "Dev", systemPrompt: "You code.", model: "m")
+        var cheap = profile
+        if let fast { cheap.model = fast }
         let setup = SubagentTool.Setup(
-            backend: backend, profile: AgentProfile(id: "dev", displayName: "Dev", systemPrompt: "You code.", model: "m"),
+            backend: backend, profile: profile,
             tools: [NamedTool("peek", .read), NamedTool("change", .write), NamedTool("ask_agent", .read), NamedTool("run_subagents", .read)],
-            gate: Gate(allows: allows)
+            gate: Gate(allows: allows), fast: fast == nil ? nil : cheap
         )
         return SubagentTool(setup, report: { event in
             if case .toolStarted(let call) = event { recorder.steps.withLock { $0.append(call.name) } }
-        }, onUsage: { usage in recorder.tokens.withLock { $0 += usage.input + usage.output } })
+        }, onUsage: { usage, _ in recorder.tokens.withLock { $0 += usage.input + usage.output } })
     }
 
     @Test func jobsRunSideBySideAndReportInOrder() async throws {
@@ -101,5 +107,26 @@ private final class Recorder: Sendable {
         let five = JSONValue.array((1...5).map { .object(["prompt": .string("job \($0)")]) })
         #expect(throws: (any Error).self) { try SubagentTool.jobs(in: .object(["jobs": five])) }
         #expect(try SubagentTool.jobs(in: .object(["jobs": .array([.object(["prompt": .string("a short job")])])])) == [SubagentTool.Job(title: "a short job", prompt: "a short job", writes: false)])
+    }
+
+    @Test func readingJobsRunOnTheCheaperModelUnlessTheAgentSaysSo() async throws {
+        let backend = JobBackend()
+        let spent = Mutex<[String]>([])
+        let setup = tool(backend, fast: "small")
+        let counting = SubagentTool(setup.setup, onUsage: { _, model in spent.withLock { $0.append(model) } })
+        #expect(counting.spec.description.contains("(small)"))
+        _ = try await counting.call(.object(["jobs": .array([
+            .object(["title": .string("Look"), "prompt": .string("look around")]),
+            .object(["title": .string("Edit"), "prompt": .string("change it"), "writes": .bool(true)]),
+            .object(["title": .string("Think"), "prompt": .string("weigh it"), "model": .string("same")]),
+            .object(["title": .string("Rename"), "prompt": .string("change a name"), "writes": .bool(true), "model": .string("fast")]),
+        ])]))
+        #expect(backend.models.withLock { $0 } == ["look around": "small", "change it": "m", "weigh it": "m", "change a name": "small"])
+        #expect(Set(spent.withLock { $0 }) == ["small", "m"])
+        // Without a cheaper model set, every job runs on the agent's own.
+        let plain = JobBackend()
+        _ = try await tool(plain).call(.object(["jobs": .array([.object(["title": .string("Look"), "prompt": .string("look again")])])]))
+        #expect(plain.models.withLock { $0 } == ["look again": "m"])
+        #expect(!tool(plain).spec.description.contains("cheaper"))
     }
 }

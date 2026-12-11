@@ -213,6 +213,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 private struct ModelSettings: View {
     @AppStorage(ProviderSettings.providerKey) private var providerID = ProviderKind.openAI.rawValue
     @State private var model = ""
+    /// The model its agents' subagents read on; empty takes the provider's cheaper one.
+    @State private var subagentModel = ""
     /// The provider's models, from its list; nil until loaded or where it has none.
     @State private var models: [ModelChoice]?
     @State private var loadingModels = false
@@ -242,6 +244,17 @@ private struct ModelSettings: View {
                         }
                     }
                     ModelOptionRows(provider: provider, model: chosenModel)
+                    LabeledContent("Subagents") {
+                        HStack(spacing: 6) {
+                            TextField("Subagents", text: $subagentModel, prompt: Text(verbatim: provider.subagentModel ?? String(localized: "The agent's own model")))
+                                .labelsHidden()
+                                .font(.body.monospaced())
+                                .multilineTextAlignment(.trailing)
+                                .onSubmit(saveSubagentModel)
+                            ModelMenu(models: models, loading: loadingModels, problem: nil) { subagentModel = $0 }
+                        }
+                    }
+                    .help("The cheaper model an agent's subagents run reading jobs on — searching, reading, gathering — as Claude Code's Explore runs on Haiku. Writing jobs run on the agent's own model; the agent may choose otherwise for a job.")
                 }
                 if !Self.isReady(provider) {
                     Text("\(provider.title) has no key yet: add it below, or pick another provider.")
@@ -275,6 +288,7 @@ private struct ModelSettings: View {
         .onAppear(perform: load)
         .onChange(of: providerID) { load() }
         .onChange(of: model) { saveModel() }
+        .onChange(of: subagentModel) { saveSubagentModel() }
         .task(id: "\(providerID) \(keysVersion)") { await loadModels() }
     }
 
@@ -313,6 +327,11 @@ private struct ModelSettings: View {
 
     private func load() {
         model = UserDefaults.standard.string(forKey: ProviderSettings.modelKey(for: provider)) ?? ""
+        subagentModel = UserDefaults.standard.string(forKey: ProviderSettings.subagentModelKey(for: provider)) ?? ""
+    }
+
+    private func saveSubagentModel() {
+        UserDefaults.standard.set(subagentModel.trimmingCharacters(in: .whitespaces), forKey: ProviderSettings.subagentModelKey(for: provider))
     }
 
     private func saveModel() {

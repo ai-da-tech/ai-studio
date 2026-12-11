@@ -57,6 +57,19 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The cheaper model its subagents' reading jobs run on, as Claude Code's Explore runs on Haiku; nil where AI Studio
+    /// knows none for sure, and they run on the agent's own. Settings → Providers → Subagents sets another.
+    var subagentModel: String? {
+        switch self {
+        case .anthropic: "claude-haiku-5-5"
+        case .openAI: "gpt-5-mini"
+        case .gemini: "gemini-flash-lite-latest"
+        // Its chat model, without thinking: what the reasoner would think over, a subagent's search doesn't need.
+        case .deepSeek: "deepseek-chat"
+        default: nil
+        }
+    }
+
     /// The efforts its models may take, in its API's words, as far as AI Studio knows without the model's own
     /// list; empty where it has no such setting.
     var efforts: [String] {
@@ -164,6 +177,25 @@ enum ProviderSettings {
     static func model(for provider: ProviderKind) -> String {
         let stored = UserDefaults.standard.string(forKey: modelKey(for: provider)) ?? ""
         return stored.isEmpty ? provider.defaultModel : stored
+    }
+
+    static func subagentModelKey(for provider: ProviderKind) -> String { "subagentModel.\(provider.rawValue)" }
+
+    /// The model subagents' reading jobs run on at this provider: the one set in Settings, else its cheaper model;
+    /// nil runs them on the agent's own.
+    static func subagentModel(for provider: ProviderKind) -> String? {
+        let stored = UserDefaults.standard.string(forKey: subagentModelKey(for: provider))?.trimmingCharacters(in: .whitespaces) ?? ""
+        return stored.isEmpty ? provider.subagentModel : stored
+    }
+
+    /// The agent's profile on its provider's subagent model, with the least effort the provider takes; nil when it
+    /// has none or it is the agent's own model at the same effort.
+    static func subagentProfile(_ profile: AgentProfile, provider: ProviderKind) -> AgentProfile? {
+        guard let model = subagentModel(for: provider) else { return nil }
+        var fast = profile
+        fast.model = model
+        fast.effort = ["none", "minimal", "low"].first { provider.efforts.contains($0) }
+        return fast.model == profile.model && fast.effort == profile.effort ? nil : fast
     }
 
     // MARK: Effort and context

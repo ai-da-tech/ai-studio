@@ -4,12 +4,19 @@ import Foundation
 /// Subagents for any agent on any model: hands self-contained jobs to fresh runs of the same agent — a clean
 /// context each, the agent's own tools, the same permission gate — side by side, and gives back only their final
 /// reports, so the agent's own context stays small. A subagent reads only, unless its job says it changes files;
-/// it can't start subagents of its own.
+/// it can't start subagents of its own. As Claude Code's Explore runs on Haiku, a job that only reads runs on the
+/// cheaper model set for subagents, when there is one; a writing job on the agent's own. The agent may choose
+/// otherwise for a job.
 public struct SubagentTool: Tool {
     public struct Job: Sendable, Equatable {
         public let title: String
         public let prompt: String
         public let writes: Bool
+        /// The agent's choice: true the cheaper model, false its own; nil leaves it to whether the job writes.
+        public var fast: Bool? = nil
+
+        /// Whether it runs on the cheaper model.
+        var runsFast: Bool { fast ?? !writes }
     }
 
     /// How a subagent runs: the model behind the agent, its profile, its tools and its gate.
@@ -18,12 +25,15 @@ public struct SubagentTool: Tool {
         public var profile: AgentProfile
         public var tools: [any Tool]
         public var gate: any PermissionGate
+        /// The agent's profile on the cheaper model, at the same provider; nil runs every job on the agent's own.
+        public var fast: AgentProfile?
 
-        public init(backend: any ModelBackend, profile: AgentProfile, tools: [any Tool], gate: any PermissionGate) {
+        public init(backend: any ModelBackend, profile: AgentProfile, tools: [any Tool], gate: any PermissionGate, fast: AgentProfile? = nil) {
             self.backend = backend
             self.profile = profile
             self.tools = tools
             self.gate = gate
+            self.fast = fast
         }
     }
 
@@ -35,9 +45,10 @@ public struct SubagentTool: Tool {
     let setup: Setup
     /// A subagent's steps, for the parent's transcript: each tool call named after its job.
     let report: @Sendable (AgentEvent) -> Void
-    let onUsage: @Sendable (TokenUsage) -> Void
+    /// Tokens spent, with the model that spent them.
+    let onUsage: @Sendable (TokenUsage, _ model: String) -> Void
 
-    public init(_ setup: Setup, report: @escaping @Sendable (AgentEvent) -> Void = { _ in }, onUsage: @escaping @Sendable (TokenUsage) -> Void = { _ in }) {
+    public init(_ setup: Setup, report: @escaping @Sendable (AgentEvent) -> Void = { _ in }, onUsage: @escaping @Sendable (TokenUsage, _ model: String) -> Void = { _, _ in }) {
         self.setup = setup
         self.report = report
         self.onUsage = onUsage
@@ -46,7 +57,7 @@ public struct SubagentTool: Tool {
     public var spec: ToolSpec {
         ToolSpec(
             name: "run_subagents",
-            description: "Hand up to \(Self.limit) self-contained jobs to subagents that work at the same time, each a fresh copy of you with your tools and a clean context, and get back only their final reports. Use it to look in several places at once, research a question broadly, or do independent pieces of work, keeping your own context small; not for one quick step. A subagent can't see this conversation, so each prompt must say everything it needs and what to report. Subagents only read unless a job sets writes; give writing jobs separate files.",
+            description: "Hand up to \(Self.limit) self-contained jobs to subagents that work at the same time, each a fresh copy of you with your tools and a clean context, and get back only their final reports. Use it to look in several places at once, research a question broadly, or do independent pieces of work, keeping your own context small; not for one quick step. A subagent can't see this conversation, so each prompt must say everything it needs and what to report. Subagents only read unless a job sets writes; give writing jobs separate files.\(setup.fast.map { " A job that only reads runs on a faster, cheaper model (\($0.model)) unless its model is same; a writing job on yours unless its model is fast. Keep jobs that need your judgement on yours." } ?? "")",
             inputSchema: .object([
                 "type": .string("object"),
                 "properties": .object([
@@ -59,6 +70,8 @@ public struct SubagentTool: Tool {
                                 "title": .object(["type": .string("string"), "description": .string("A few words naming the job, shown to the user.")]),
                                 "prompt": .object(["type": .string("string"), "description": .string("The whole job: what to do, where, and what to report.")]),
                                 "writes": .object(["type": .string("boolean"), "description": .string("It changes files or runs commands that do; false by default.")]),
+                                "model": .object(["type": .string("string"), "enum": .array([.string("fast"), .string("same")]),
+                                                  "description": .string("fast: the cheaper model; same: yours. By default reading jobs go fast, writing ones same.")]),
                             ]),
                             "required": .array([.string("title"), .string("prompt")]),
                         ]),
@@ -74,7 +87,9 @@ public struct SubagentTool: Tool {
         let jobs = (arguments["jobs"]?.arrayValue ?? []).compactMap { item -> Job? in
             guard let prompt = item["prompt"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !prompt.isEmpty else { return nil }
             let title = item["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return Job(title: title.isEmpty ? String(prompt.prefix(40)) : title, prompt: prompt, writes: item["writes"] == .bool(true))
+            let model = item["model"]?.stringValue
+            return Job(title: title.isEmpty ? String(prompt.prefix(40)) : title, prompt: prompt, writes: item["writes"] == .bool(true),
+                       fast: model == "fast" ? true : model == "same" ? false : nil)
         }
         guard !jobs.isEmpty else { throw SubagentFailure("Give at least one job with a prompt.") }
         guard jobs.count <= limit else { throw SubagentFailure("At most \(limit) jobs at a time; give the rest after these report.") }
@@ -100,7 +115,7 @@ public struct SubagentTool: Tool {
     /// One subagent to the end: its final words, or why it stopped.
     private func run(_ job: Job, number: Int) async -> (Int, String, Bool) {
         let tools = setup.tools.filter { !Self.held.contains($0.spec.name) && (job.writes || $0.spec.risk == .read) }
-        var profile = setup.profile
+        var profile = job.runsFast ? setup.fast ?? setup.profile : setup.profile
         profile.systemPrompt += """
 
 
@@ -118,7 +133,7 @@ public struct SubagentTool: Tool {
                 case .toolFinished(let call, let result): report(.toolFinished(Self.named(call, job, number), result))
                 case .toolDenied(let call): report(.toolDenied(Self.named(call, job, number)))
                 case .toolOutput(let id, let text): report(.toolOutput(id: "sub\(number)-\(id)", text: text))
-                case .usage(let usage): onUsage(usage)
+                case .usage(let usage): onUsage(usage, profile.model)
                 case .finished(let all):
                     // Paused at its step limit, the last message is AI Studio's note: the report is what came before.
                     let own = paused == nil ? all : Array(all.dropLast())

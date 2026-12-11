@@ -333,26 +333,30 @@ final class AgentSession {
             // Subagents for any model that calls tools: fresh copies of this agent, their steps in this turn's
             // transcript in the order they happen.
             let (subagentEvents, subagentSink) = AsyncStream.makeStream(of: AgentEvent.self)
+            let (subagentSpend, spendSink) = AsyncStream.makeStream(of: (TokenUsage, String).self)
             var subagents: [any Tool] = []
             if Self.offersSubagents(provider: provider, tools: tools) {
+                // Reading jobs on the provider's cheaper model, as Claude Code's Explore on Haiku.
+                var fast = ProviderSettings.subagentProfile(profile, provider: provider)
+                if let model = fast?.model { fast?.window = await ProviderSettings.window(for: provider, model: model) }
                 subagents.append(SubagentTool(
-                    SubagentTool.Setup(backend: backend, profile: profile, tools: tools, gate: gate),
+                    SubagentTool.Setup(backend: backend, profile: profile, tools: tools, gate: gate, fast: fast),
                     report: { subagentSink.yield($0) },
-                    onUsage: { subagentSink.yield(.usage($0)) }
+                    onUsage: { usage, model in spendSink.yield((usage, model)) }
                 ))
             }
             let profileID = profile.id
             Task {
-                for await event in subagentEvents {
-                    if case .usage(let usage) = event {
-                        onUsage(profileID, provider, model, usage)
-                        turns[index].usage = turns[index].usage + usage
-                    } else {
-                        turns[index].transcript.apply(event)
-                    }
+                for await event in subagentEvents { turns[index].transcript.apply(event) }
+            }
+            // Each subagent's tokens at the price of the model that spent them.
+            Task {
+                for await (usage, spentBy) in subagentSpend {
+                    onUsage(profileID, provider, spentBy, usage)
+                    turns[index].usage = turns[index].usage + usage
                 }
             }
-            defer { subagentSink.finish() }
+            defer { subagentSink.finish(); spendSink.finish() }
             let runtime = AgentRuntime(backend: backend, tools: tools + subagents + consulting, gate: gate, hooks: hooks())
             do {
                 for try await event in runtime.run(profile, messages: conversation) {
