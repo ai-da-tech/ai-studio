@@ -178,4 +178,9 @@ final class SubscriptionSessions: Sendable {
     }
 
     var count: Int { sessions.withLock { $0.count } }
+
+    /// Ends every kept run.
+    func closeAll() {
+        for session in sessions.withLock({ sessions in defer { sessions = [] }; return sessions }) { session.close() }
+    }
 }

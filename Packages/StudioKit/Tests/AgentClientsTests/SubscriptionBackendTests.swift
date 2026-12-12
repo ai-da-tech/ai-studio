@@ -403,6 +403,33 @@ private struct FakeProgramsHost: ProjectHost {
         #expect(next.contains(" turn 1 of "))
     }
 
+    /// Two turns on this Mac's Claude subscription in one kept run: `STUDIO_LIVE_KEPT=<model>`.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_LIVE_KEPT"] != nil), .timeLimit(.minutes(3)))
+    func aRealClaudeCodeKeepsTheConversation() async throws {
+        signal(SIGPIPE, SIG_IGN)
+        let model = ProcessInfo.processInfo.environment["STUDIO_LIVE_KEPT"]!
+        let sessions = SubscriptionSessions()
+        let backend = SubscriptionBackend(.claude, host: LocalHost(), sessions: sessions)
+        func turn(_ messages: [ModelMessage]) async throws -> ModelTurn {
+            let request = ModelRequest(model: model, system: "Answer in as few words as you can.", messages: messages, tools: [], maxTokens: 100)
+            var last: ModelTurn?
+            for try await event in backend.stream(request) { if case .finished(let turn) = event { last = turn } }
+            return try #require(last)
+        }
+        func text(_ turn: ModelTurn) -> String { turn.parts.compactMap { if case .text(let t) = $0 { t } else { nil } }.joined() }
+        let started = ContinuousClock.now
+        let first = try await turn([.user("Remember the word PLUM. Reply with OK only.")])
+        let firstTook = ContinuousClock.now - started
+        print("first:", text(first), first.usage as Any, firstTook)
+        let again = ContinuousClock.now
+        let second = try await turn([.user("Remember the word PLUM. Reply with OK only."), ModelMessage(role: .assistant, parts: [.text(text(first))]),
+                                     .user("Which word did I ask you to remember? Reply with the word only.")])
+        print("second:", text(second), second.usage as Any, ContinuousClock.now - again)
+        #expect(sessions.count == 1)
+        #expect(text(second).uppercased().contains("PLUM"))
+        sessions.closeAll()
+    }
+
     @Test func theKeptRunTakesItsQuestionsOnItsInput() {
         let script = SubscriptionBackend.script(.claude, model: "sonnet", system: "", input: nil)
         #expect(script.contains("'--input-format' 'stream-json'"))
