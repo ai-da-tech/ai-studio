@@ -455,7 +455,9 @@ private struct FakeProgramsHost: ProjectHost {
                     continue
                 said = "%d turn %d of %d · %s %s %s" % (os.getpid(), turns, len(text), thread.get("model"), params.get("effort"), thread.get("sandbox"))
                 send({"method": "item/agentMessage/delta", "params": {"threadId": "t1", "delta": said}})
-                send({"method": "thread/tokenUsage/updated", "params": {"threadId": "t1", "tokenUsage": {"last": {"inputTokens": 7, "cachedInputTokens": 1, "outputTokens": 1}, "total": {"inputTokens": 10 * turns, "cachedInputTokens": 4 * turns, "outputTokens": 2 * turns}}}})
+                # Two requests to the model in the turn, each counted as it ends.
+                send({"method": "thread/tokenUsage/updated", "params": {"threadId": "t1", "tokenUsage": {"last": {"inputTokens": 4, "cachedInputTokens": 2, "outputTokens": 1}, "total": {"inputTokens": 10 * turns - 6, "cachedInputTokens": 4 * turns - 2, "outputTokens": 2 * turns - 1}}}})
+                send({"method": "thread/tokenUsage/updated", "params": {"threadId": "t1", "tokenUsage": {"last": {"inputTokens": 6, "cachedInputTokens": 2, "outputTokens": 1}, "total": {"inputTokens": 10 * turns, "cachedInputTokens": 4 * turns, "outputTokens": 2 * turns}}}})
                 send({"method": "turn/completed", "params": {"threadId": "t1", "turn": {"id": "u%d" % turns, "status": "completed"}}})
             else: send({"id": ident, "result": {}})
         """#.write(to: fake, atomically: true, encoding: .utf8)
@@ -483,7 +485,7 @@ private struct FakeProgramsHost: ProjectHost {
         let conversation: [ModelMessage] = [.user("Hi"), ModelMessage(role: .assistant, parts: [.text(text(first))]), .user("And?")]
         let second = try await turn(conversation)
         #expect(text(second).hasPrefix("\(pid) turn 2 of 4 "))
-        // The turn's tokens: the thread's total less the first turn's, not the last request's.
+        // The turn's tokens: both its requests, from the thread's total, not the last request's alone.
         #expect(second.usage == TokenUsage(input: 10, output: 2, cached: 4))
         // A server that went away while waiting is noticed, and the next turn starts another with the conversation.
         kill(try #require(Int32(pid)), SIGTERM)

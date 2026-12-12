@@ -26,9 +26,8 @@ public actor CodexAppServerSession: CodingAgentSession {
     private var modelThread = false
     /// What went wrong in the last turn of a model thread.
     private(set) var lastError: String?
-    /// The thread's tokens so far, and as they were when the turn began: the turn's are the difference.
-    private var total: TokenUsage?
-    private var totalAtTurn: TokenUsage?
+    /// The thread's tokens so far: each update gives what was spent since the one before.
+    private var total = TokenUsage(input: 0, output: 0)
     /// Whether the app-server is gone, and who wants to know when it goes.
     private var gone = false
     private var onEnd: (@Sendable () -> Void)?
@@ -128,7 +127,6 @@ public actor CodexAppServerSession: CodingAgentSession {
         turnID = nil
         said = false
         lastError = nil
-        totalAtTurn = total
         Task {
             do {
                 var params: [String: JSONValue] = [
@@ -199,15 +197,15 @@ public actor CodexAppServerSession: CodingAgentSession {
             }
             outputs[id] = output
         case "thread/tokenUsage/updated":
-            // The turn's own count: the thread's total less what it was when the turn began — `last` is only the
-            // turn's last request to the model — or `last` where Codex gives no total.
+            // What was spent since the last update, which those who listen add up: the thread's total less what it
+            // was — `last`, the last request to the model, where Codex gives no total.
             func usage(_ count: JSONValue?) -> TokenUsage? {
                 guard let count, let output = count["outputTokens"]?.intValue else { return nil }
                 return TokenUsage(input: count["inputTokens"]?.intValue ?? 0, output: output, cached: count["cachedInputTokens"]?.intValue ?? 0)
             }
             if let now = usage(params["tokenUsage"]?["total"]) {
+                let before = total
                 total = now
-                let before = totalAtTurn ?? TokenUsage(input: 0, output: 0)
                 updates?.yield(.usage(TokenUsage(input: now.input - before.input, output: now.output - before.output, cached: now.cached - before.cached)))
             } else if let last = usage(params["tokenUsage"]?["last"]) {
                 updates?.yield(.usage(last))

@@ -97,7 +97,8 @@ final class SubscriptionSession: Sendable {
         case .thought(let text):
             return delta("thinking_delta", "thinking", text)
         case .usage(let used):
-            usage = used
+            // Each is what was spent since the last.
+            usage = usage.map { $0 + used } ?? used
             return nil
         case .finished(let reason):
             var result: [String: JSONValue] = ["type": .string("result")]
