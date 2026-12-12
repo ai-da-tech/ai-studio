@@ -18,6 +18,10 @@ import Testing
         #expect(map.local("/src/lib/Util.cs") == "/Users/me/shared/Util.cs", "the longer build path wins")
         // Only whole folders: /srcx isn't under /src.
         #expect(map.local("/srcx/A.cs") == "/srcx/A.cs" && map.remote("/Users/me/svcx/A.cs") == "/Users/me/svcx/A.cs")
+        // A program built at the root.
+        let root = SourceMap(.object(["sourceFileMap": .object(["/": .string("/Users/me/svc")])]), type: "coreclr")
+        #expect(root.remote("/Users/me/svc/Program.cs") == "/Program.cs")
+        #expect(root.local("/Program.cs") == "/Users/me/svc/Program.cs")
     }
 
     /// `${workspaceFolder}` may be `/tmp/…`, while a project on this Mac gives its breakpoints by the real path.

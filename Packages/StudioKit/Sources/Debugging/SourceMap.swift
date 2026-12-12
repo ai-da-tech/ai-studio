@@ -31,7 +31,7 @@ struct SourceMap: Sendable, Equatable {
     /// A path on this Mac as the program knows it.
     func remote(_ path: String) -> String {
         for pair in pairs.sorted(by: { $0.local.count > $1.local.count }) {
-            if let rest = Self.rest(of: path, under: pair.local) ?? Self.rest(of: path, under: pair.written) { return pair.remote + rest }
+            if let rest = Self.rest(of: path, under: pair.local) ?? Self.rest(of: path, under: pair.written) { return Self.joined(pair.remote, rest) }
         }
         return path
     }
@@ -39,9 +39,14 @@ struct SourceMap: Sendable, Equatable {
     /// A path the program gives as it is on this Mac.
     func local(_ path: String) -> String {
         for pair in pairs {
-            if let rest = Self.rest(of: path, under: pair.remote) { return pair.local + rest }
+            if let rest = Self.rest(of: path, under: pair.remote) { return Self.joined(pair.local, rest) }
         }
         return path
+    }
+
+    /// `rest` — "" or "/…" — under `folder`; under "/" it is the path itself.
+    private static func joined(_ folder: String, _ rest: String) -> String {
+        folder == "/" ? (rest.isEmpty ? "/" : rest) : folder + rest
     }
 
     /// The folder's path with its links resolved, nil when it isn't on this Mac.
