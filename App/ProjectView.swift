@@ -1013,7 +1013,7 @@ struct ProjectView: View {
         switch layout {
         case .unified:
             if showsSidePanel {
-                RememberedSplit(storageKey: "ProjectPanelFraction", minLeading: 420, minTrailing: 240) {
+                RememberedSplit(storageKey: "ProjectPanelFraction", minLeading: 420, minTrailing: 240, panel: .trailing) {
                     centerWithRuns
                 } trailing: {
                     sidePanel
@@ -1025,13 +1025,13 @@ struct ProjectView: View {
             centerWithRuns
         case .modes, .ide:
             if showsSidePanel, filesOnRight {
-                RememberedSplit(storageKey: "ProjectTreeFractionRight", minLeading: 560, minTrailing: 200, defaultFraction: 0.22) {
+                RememberedSplit(storageKey: "ProjectTreeFractionRight", minLeading: 560, minTrailing: 200, defaultFraction: 0.22, panel: .trailing) {
                     codeWithChat
                 } trailing: {
                     sidePanel
                 }
             } else if showsSidePanel {
-                RememberedSplit(storageKey: "ProjectTreeFraction", minLeading: 200, minTrailing: 560, defaultFraction: 0.8) {
+                RememberedSplit(storageKey: "ProjectTreeFraction", minLeading: 200, minTrailing: 560, defaultFraction: 0.8, panel: .leading) {
                     sidePanel
                 } trailing: {
                     codeWithChat
@@ -1669,9 +1669,16 @@ struct BottomPanelHandle: View {
 /// Two panes side by side — or, `vertical`, one above the other, the trailing one below as the terminal is — with a
 /// draggable divider; the trailing pane's share of the width (height) is remembered.
 struct RememberedSplit<Leading: View, Trailing: View>: View {
+    /// A side panel (docs/DESIGN.md): its width in points, 320 until dragged, kept between 260 and 480 whatever
+    /// the window's width, rather than a share of the window.
+    enum Panel { case leading, trailing }
+    static var panelWidths: ClosedRange<Double> { 260...480 }
+
     let minLeading: CGFloat
     let minTrailing: CGFloat
     @AppStorage private var fraction: Double
+    @AppStorage private var panelWidth: Double
+    private let panel: Panel?
     @State private var dragStart: Double?
     private let leading: Leading
     private let trailing: Trailing
@@ -1681,9 +1688,12 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
     private let vertical: Bool
 
     /// `defaultFraction`: the trailing pane's share until the user drags the divider.
-    init(storageKey: String, minLeading: CGFloat, minTrailing: CGFloat, defaultFraction: Double = 0.5, hidesLeading: Bool = false,
+    /// `panel`: which side is a side panel, whose width is kept in points.
+    init(storageKey: String, minLeading: CGFloat, minTrailing: CGFloat, defaultFraction: Double = 0.5, panel: Panel? = nil, hidesLeading: Bool = false,
          hidesTrailing: Bool = false, vertical: Bool = false, @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
         _fraction = AppStorage(wrappedValue: defaultFraction, storageKey)
+        _panelWidth = AppStorage(wrappedValue: 320, storageKey + "Width")
+        self.panel = panel
         self.minLeading = minLeading
         self.minTrailing = minTrailing
         self.hidesLeading = hidesLeading
@@ -1696,7 +1706,7 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
     var body: some View {
         GeometryReader { geometry in
             let length = vertical ? geometry.size.height : geometry.size.width
-            let open = clamped(fraction, length: length) * length
+            let open = clamped(share(length), length: length) * length
             let trailingLength = hidesTrailing ? 0 : hidesLeading ? length : open
             let leadingFull = max(length - open - 1, 0)
             let leadingLength = hidesLeading ? 0 : hidesTrailing ? length : leadingFull
@@ -1742,15 +1752,29 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
                     }
                     .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
                         .onChanged { drag in
-                            let start = dragStart ?? clamped(fraction, length: length)
+                            let start = dragStart ?? clamped(share(length), length: length)
                             dragStart = start
                             let moved = vertical ? drag.translation.height : drag.translation.width
-                            fraction = clamped(start - moved / length, length: length)
+                            keep(clamped(start - moved / length, length: length), length: length)
                         }
                         .onEnded { _ in dragStart = nil })
             }
             .frame(width: vertical ? nil : (folded ? 0 : 1), height: vertical ? (folded ? 0 : 1) : nil)
             .opacity(folded ? 0 : 1)
+    }
+
+    /// The trailing side's share of `length`: as kept, or from the side panel's width.
+    private func share(_ length: CGFloat) -> Double {
+        guard let panel, length > 0 else { return fraction }
+        let width = min(max(panelWidth, Self.panelWidths.lowerBound), Self.panelWidths.upperBound)
+        return panel == .trailing ? width / length : (length - width - 1) / length
+    }
+
+    private func keep(_ share: Double, length: CGFloat) {
+        guard let panel else { fraction = share; return }
+        let trailing = share * length
+        let width = panel == .trailing ? trailing : length - trailing - 1
+        panelWidth = min(max(width, Self.panelWidths.lowerBound), Self.panelWidths.upperBound)
     }
 
     private func clamped(_ value: Double, length: CGFloat) -> Double {

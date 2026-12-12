@@ -19,13 +19,13 @@ struct ProjectNavigatorSplit<Content: View, Navigator: View>: View {
         // Hidden, the navigator slides out as the window's sidebar does; the page keeps its views, so nothing jumps.
         let hidden = !alwaysShown && !(shown?.wrappedValue ?? showsPanel)
         if onRight {
-            RememberedSplit(storageKey: "ProjectTreeFractionRight", minLeading: 560, minTrailing: 200, defaultFraction: 0.22, hidesTrailing: hidden) {
+            RememberedSplit(storageKey: "ProjectTreeFractionRight", minLeading: 560, minTrailing: 200, defaultFraction: 0.22, panel: .trailing, hidesTrailing: hidden) {
                 content()
             } trailing: {
                 navigator()
             }
         } else {
-            RememberedSplit(storageKey: "ProjectTreeFraction", minLeading: 200, minTrailing: 560, defaultFraction: 0.8, hidesLeading: hidden) {
+            RememberedSplit(storageKey: "ProjectTreeFraction", minLeading: 200, minTrailing: 560, defaultFraction: 0.8, panel: .leading, hidesLeading: hidden) {
                 navigator()
             } trailing: {
                 content()

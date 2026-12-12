@@ -133,7 +133,7 @@ struct AppleContainersPage: View {
 
     @ViewBuilder private var content: some View {
         if showsInspector {
-            RememberedSplit(storageKey: "ContainerInspectorFraction", minLeading: 460, minTrailing: 260, defaultFraction: 0.26) {
+            RememberedSplit(storageKey: "ContainerInspectorFraction", minLeading: 460, minTrailing: 260, defaultFraction: 0.26, panel: .trailing) {
                 main
             } trailing: {
                 inspector

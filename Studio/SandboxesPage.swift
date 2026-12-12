@@ -118,7 +118,7 @@ struct SandboxesPage: View {
 
     @ViewBuilder private var content: some View {
         if showsInspector {
-            RememberedSplit(storageKey: "SandboxInspectorFraction", minLeading: 460, minTrailing: 260, defaultFraction: 0.24) {
+            RememberedSplit(storageKey: "SandboxInspectorFraction", minLeading: 460, minTrailing: 260, defaultFraction: 0.24, panel: .trailing) {
                 main
             } trailing: {
                 inspector
