@@ -24,6 +24,8 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
     public var engines: [String: AgentEngine]
     /// How its work is done: the branch a task goes on, commit messages, notes for every agent.
     public var rules: ProjectRules
+    /// The skills of its roles — a team's agents and the built-in ones — by handle, where they aren't every shared one.
+    public var roleSkills: [String: RoleSkills]
     public var createdAt: Date
 
     public init(
@@ -38,6 +40,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         hooks: [ToolHook] = [],
         engines: [String: AgentEngine] = [:],
         rules: ProjectRules = ProjectRules(),
+        roleSkills: [String: RoleSkills] = [:],
         createdAt: Date = .now
     ) {
         self.id = id
@@ -51,6 +54,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         self.hooks = hooks
         self.engines = engines
         self.rules = rules
+        self.roleSkills = roleSkills
         self.createdAt = createdAt
     }
 

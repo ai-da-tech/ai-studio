@@ -253,6 +253,20 @@ public final class StudioDatabase: Sendable {
                 table.primaryKey(["sourceID", "reference"])
             }
         }
+        migrator.registerMigration("v21: automations on a schedule") { db in
+            // Automations are scenarios on a schedule or from Shortcuts now (the user, 2026-12-11): commit and
+            // calendar triggers, the interval and the daily limit are gone.
+            try db.execute(sql: "DELETE FROM automation WHERE json_type(\"trigger\", '$.daily') IS NULL AND json_type(\"trigger\", '$.shortcut') IS NULL")
+            try db.alter(table: Automation.databaseTableName) { table in
+                table.drop(column: "dailyLimit")
+                table.drop(column: "lastCommit")
+            }
+        }
+        migrator.registerMigration("v22: role skills") { db in
+            try db.alter(table: Project.databaseTableName) { table in
+                table.add(column: "roleSkills", .jsonText).notNull().defaults(to: "{}")
+            }
+        }
         return migrator
     }
 }

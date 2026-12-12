@@ -30,7 +30,7 @@ flowchart LR
     Review["You review the diff"]
     Out["3 · Out: branch, commit,<br/>pull request"]
     Back["The answer and status<br/>go back to the tracker"]
-    Watch["4 · Agents keep watching<br/>CI, review comments,<br/>new commits"]
+    Watch["4 · Agents keep watching<br/>CI, review comments,<br/>morning scenarios"]
 
     Own --> Queue
     Trackers --> Queue
@@ -44,7 +44,7 @@ flowchart LR
 1. **Tasks come in.** You write them, or a project's task sources bring them: GitHub issues, pull requests waiting for review and failing CI, GitLab, Jira and Linear. A task made here can go to Jira too, assigned to a person there. Comments and status changes in the tracker keep arriving in the task's history.
 2. **Work happens in a sandbox.** A project can live in a Docker Sandbox or an Apple container: a virtual machine with its own clone of the repository, its own processes and a network that reaches only what its rules allow. Agents build, run, test, debug and open the app in a browser there — your Mac's files, keys and other projects are out of their reach. Everything they do is kept in the task's history.
 3. **Results come out with your consent.** Every action that writes or reaches outside waits for your approval with its tool, arguments and environment; you accept the diff, and only then it becomes a branch, a commit and a pull request. The answer and the new status go back to the tracker.
-4. **Agents keep watching.** Automations and task sources follow what happens next — CI failing on the branch, changes asked in a review, new commits to review — and bring it back to the queue as a task.
+4. **Agents keep watching.** Task sources follow what happens next — CI failing on the branch, changes asked in a review — and bring it back to the queue as a task; automations are scenarios an agent answers on a schedule, only reading, such as what fell over in a cluster overnight, their answers in the Feed. A task done in one project can be passed on to another, such as the code to the project that deploys it.
 
 > **Status:** early development; 0.2.0 is the latest build. The plan is in [docs/AI_STUDIO_PRODUCT_PLAN_RU.md](docs/AI_STUDIO_PRODUCT_PLAN_RU.md) (product, in Russian) and [docs/ROADMAP.md](docs/ROADMAP.md) (architecture and progress); a map of the screens is in [docs/SCREENS.md](docs/SCREENS.md).
 

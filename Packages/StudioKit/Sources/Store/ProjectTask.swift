@@ -67,6 +67,8 @@ public enum TaskSource: Hashable, Sendable, Codable {
     case item(source: UUID, reference: String, url: String)
     /// An automation's run made it.
     case automation(id: UUID, run: UUID)
+    /// Passed on from a task of another project, such as from the code to the project that deploys it.
+    case passed(project: UUID, task: UUID)
 
     /// The item's link, for a task from a source.
     public var url: URL? {
@@ -135,6 +137,9 @@ public struct TaskEntry: Identifiable, Hashable, Sendable, Codable {
         /// The project's files as they were before the next turn, to bring back: each repository's folder with the
         /// git tree its working copy was written as.
         case checkpoint(trees: [String: String])
+        /// The task was passed on to `project` as its task `task`, given to `agent` with `note`; `by` is the agent
+        /// that did it, nil for the user.
+        case passedOn(project: UUID, projectName: String, task: UUID, agent: String, note: String, by: String?)
     }
 
     public var id: UUID
@@ -198,6 +203,9 @@ extension ProjectTask {
                 history.append("- \(tracker) was told how the task ended" + (outcome.map { "; the item moved to \($0)." } ?? "."))
             case .published(let branch, let commit, let pullRequest):
                 history.append("- The accepted changes were committed (\(commit.prefix(7))) and pushed to the branch \(branch)" + (pullRequest.map { "; pull request \($0.absoluteString)." } ?? "."))
+            case .passedOn(_, let project, _, let agent, let note, let by):
+                let who = by.map { "@\($0) passed" } ?? "The user passed"
+                history.append("- \(who) the task on to @\(agent) in the project \(project)" + (note.isEmpty ? "." : ": \(Self.clip(note, 600))"))
             }
         }
         if !history.isEmpty {
@@ -215,6 +223,29 @@ extension ProjectTask {
         // The task is the job: a short or unclear message from the user ("go", a stray letter) is no reason to ask
         // whether to start.
         text += "\n\nThe task above is your job: work on it now with your tools. The user's message adds to it or steers it; if it is short or unclear, go on with the task rather than asking whether to start. Ask the user only for what you can't find out or decide yourself."
+        return text
+    }
+
+    /// The details of the task this one is passed on as, in another project: what it was, what was done on it —
+    /// commits and pull requests, the last answer — and the note saying what to do there. The other project sees
+    /// none of this project's files, so this is all it gets.
+    public func handover(projectName: String, entries: [TaskEntry], note: String) -> String {
+        var text = "Passed on from the project \(projectName), task “\(title)”."
+        let details = details.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !details.isEmpty { text += "\n\nThe task there:\n" + Self.clip(details, 3000) }
+        var done: [String] = []
+        for entry in entries {
+            if case .published(let branch, let commit, let pullRequest) = entry.kind {
+                done.append("- Commit \(commit) on the branch \(branch)" + (pullRequest.map { ", pull request \($0.absoluteString)" } ?? ""))
+            }
+        }
+        if !done.isEmpty { text += "\n\nWhat it produced:\n" + done.joined(separator: "\n") }
+        let last = entries.reversed().lazy.compactMap { entry -> (String, String)? in
+            if case .turn(let agent, _, let answer, _, nil, _) = entry.kind, !answer.isEmpty { (agent, answer) } else { nil }
+        }.first
+        if let (agent, answer) = last { text += "\n\n@\(agent)'s last word there:\n" + Self.clip(answer, 3000) }
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !note.isEmpty { text += "\n\nWhat to do here:\n" + note }
         return text
     }
 

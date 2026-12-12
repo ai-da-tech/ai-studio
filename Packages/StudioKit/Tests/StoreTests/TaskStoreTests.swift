@@ -219,3 +219,17 @@ private func project(in database: StudioDatabase) throws -> Project {
     #expect(again.created.map(\.title) == ["Alerts"])
     #expect(try database.tasks.tasks(in: owner.id).map(\.title).sorted() == ["Alerts", "Logs"])
 }
+
+/// A task passed on to another project keeps its link both ways in the database.
+@Test func aPassedOnTaskKeepsItsLinks() throws {
+    let database = try StudioDatabase()
+    let code = try project(in: database)
+    let deploy = try project(in: database)
+    let first = try database.tasks.add(ProjectTask(projectID: code.id, title: "Cache the price list"))
+    let second = try database.tasks.add(ProjectTask(projectID: deploy.id, title: "Cache the price list", source: .passed(project: code.id, task: first.id)))
+    try database.tasks.append(TaskEntry(taskID: first.id, kind: .passedOn(project: deploy.id, projectName: "deploy", task: second.id, agent: "ops", note: "Roll out to stage", by: "dev")))
+
+    #expect(try database.tasks.task(second.id)?.source == .passed(project: code.id, task: first.id))
+    let entry = try #require(try database.tasks.entries(of: first.id).last)
+    #expect(entry.kind == .passedOn(project: deploy.id, projectName: "deploy", task: second.id, agent: "ops", note: "Roll out to stage", by: "dev"))
+}

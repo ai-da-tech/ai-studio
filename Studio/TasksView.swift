@@ -97,6 +97,7 @@ struct TaskDetail: View {
 
     /// The Create in Tracker window.
     @State private var creatingInTracker = false
+    @State private var passingOn = false
 
     private var session: AgentSession { workspace.session(for: task) }
 
@@ -123,6 +124,8 @@ struct TaskDetail: View {
             if UserDefaults.standard.string(forKey: "StudioCreateInTracker") != nil { creatingInTracker = true }
             // `-StudioAgentMap YES` opens the agent map with made-up helpers.
             if UserDefaults.standard.bool(forKey: "StudioAgentMap") { session.showDemoHelpers(); showsMap = true }
+            // `-StudioPassOn YES` opens Pass to Another Project.
+            if UserDefaults.standard.bool(forKey: "StudioPassOn") { passingOn = true }
             #endif
         }
         .sheet(item: $handingOffTo) { agent in
@@ -144,6 +147,9 @@ struct TaskDetail: View {
         }
         .sheet(isPresented: $creatingInTracker) {
             CreateInTrackerSheet(task: task, workspace: workspace) { creatingInTracker = false }
+        }
+        .sheet(isPresented: $passingOn) {
+            PassToProjectSheet(task: task, workspace: workspace) { passingOn = false }
         }
         .sheet(isPresented: $addingSubtask) {
             NewTaskSheet(title: "", details: "") { title, details, files in
@@ -236,6 +242,16 @@ struct TaskDetail: View {
             if let key = task.source.label, key != "CI" {
                 TaskKeyChip(key: key, title: task.title, url: task.source.url)
             }
+            if case .passed(_, let fromTask) = task.source, let from = workspace.hub?.lookUp(fromTask) {
+                Label {
+                    Text("From \(Text(verbatim: from.project.name).fontWeight(.semibold))")
+                } icon: {
+                    Image(systemName: "arrow.right.to.line")
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .help(Text(verbatim: "\(from.project.name): \(from.task.title) — \(from.task.status.title)"))
+            }
             Spacer()
             TaskSpendChip(workspace: workspace, task: task)
             ControlGroupBox {
@@ -289,6 +305,9 @@ struct TaskDetail: View {
                     Button("Add Subtask…", systemImage: "list.bullet.indent") { addingSubtask = true }
                     if case .user = task.source, !workspace.creatingSources.isEmpty {
                         Button("Create in Tracker…", systemImage: "arrow.up.forward.square") { creatingInTracker = true }
+                    }
+                    if workspace.hub?.projects(besides: workspace.project).isEmpty == false {
+                        Button("Pass to Another Project…", systemImage: "arrow.right.to.line") { passingOn = true }
                     }
                     Divider()
                     Button("Delete Task", systemImage: "trash", role: .destructive) { workspace.remove(task) }
@@ -552,6 +571,22 @@ private struct TaskTimeline: View {
                         Text("\(Text(verbatim: author.isEmpty ? String(localized: "Someone") : author).fontWeight(.semibold)) commented in the tracker")
                     } note: {
                         ""
+                    }
+                case .passedOn(_, let project, let passed, let agent, let note, let by):
+                    EventRow(symbol: "arrow.right.to.line", tint: AgentLook.color(agent), at: entry.at) {
+                        HStack(spacing: 6) {
+                            if let by {
+                                Text("\(Text(verbatim: "@" + by).fontWeight(.semibold)) passed it on to \(Text(verbatim: "@" + agent).fontWeight(.semibold)) in \(Text(verbatim: project).fontWeight(.semibold))")
+                            } else {
+                                Text("Passed on to \(Text(verbatim: "@" + agent).fontWeight(.semibold)) in \(Text(verbatim: project).fontWeight(.semibold))")
+                            }
+                            if let status = workspace?.hub?.lookUp(passed)?.task.status {
+                                StatusDot(status: status)
+                                Text(status.title).foregroundStyle(.secondary)
+                            }
+                        }
+                    } note: {
+                        note
                     }
                 case .published(let branch, let commit, let pullRequest):
                     EventRow(symbol: "arrow.triangle.pull", tint: StudioColor.accent, at: entry.at) {

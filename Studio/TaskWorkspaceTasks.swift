@@ -24,7 +24,9 @@ extension TaskWorkspace {
 
     /// The project's agents: its team, coordinator first; or the built-in ones it picked, in the order AI Studio
     /// lists them; `@default` when it has none.
-    var agents: [AgentProfile] {
+    var agents: [AgentProfile] { Self.agents(of: project) }
+
+    static func agents(of project: Project) -> [AgentProfile] {
         if !project.team.isEmpty { return ProjectTeam.profiles(project.team) }
         let ids = Set(project.agentIDs.map(ExternalAgents.current))
         let chosen = (StudioAgents.own + ExternalAgents.shared.profiles).filter { ids.contains($0.id) }
@@ -277,11 +279,13 @@ extension TaskWorkspace {
             guard let self, let folder = ProjectHosts.folders(of: self.project).first else { return nil }
             return HookRunner(hooks: self.project.hooks, host: ProjectHosts.host(for: self.project), folder: folder)
         }
-        session.skills = { [weak self] in
+        session.skills = { [weak self] handle in
             guard let self else { return [] }
             let folders = ProjectHosts.folders(of: self.project)
-            return await Skills.inProject(folders, on: ProjectHosts.host(for: self.project)) + Skills.onMac()
+            let shared = await Skills.inProject(folders, on: ProjectHosts.host(for: self.project)) + Skills.onMac()
+            return Skills.forRole(handle, shared: shared, settings: self.project.roleSkills[handle])
         }
+        session.setsSkills = { [weak self] handle in self?.project.roleSkills[handle]?.isOverridden == true }
         session.place = { [weak self] in
             guard let self, let folder = ProjectHosts.folders(of: self.project).first else { return nil }
             return (ProjectHosts.host(for: self.project), folder)
@@ -314,7 +318,8 @@ extension TaskWorkspace {
             guard let self else { return [] }
             // The lead runs a goal with its task tools as well; everyone gets the task's diff and the project's MCP servers.
             let diff = TaskDiffTool { [weak self] in await self?.taskDiff(taskID) }
-            return (self.isLead(agent.id) ? self.leadTools(for: taskID) : []) + [diff] + BrowserTools.tools(self.browser) + self.mcp.tools
+            return (self.isLead(agent.id) ? self.leadTools(for: taskID) : []) + [diff] + self.passTools(for: taskID, by: agent.id)
+                + BrowserTools.tools(self.browser) + self.mcp.tools
         }
         sessions[task.id] = session
         #if DEBUG
@@ -336,12 +341,14 @@ extension TaskWorkspace {
         session.ask(question, files: files)
     }
 
-    /// Hands the task with its history to `agent` and sets it to work, with the note as its first instruction.
-    func handOff(_ task: ProjectTask, to agent: AgentProfile, note: String, byAgent: Bool = false) {
+    /// Hands the task with its history to `agent` and sets it to work, with the note as its first instruction;
+    /// `mode` overrides the agent's own for this conversation, as an automation's plan mode does.
+    func handOff(_ task: ProjectTask, to agent: AgentProfile, note: String, byAgent: Bool = false, mode: AgentMode? = nil) {
         if isLead(agent.id) { resetReports(of: task) }
         let session = session(for: task)
         perform { try $0.handOff(task.id, to: agent.id, note: note) }
         session.agent = agent
+        if let mode { session.mode = mode }
         session.startFresh()
         setStatus(.running, of: task)
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -419,7 +426,9 @@ extension TaskWorkspace {
                                                                          cost: TurnCost(engine: turn.engine ?? "", inputTokens: turn.usage.input, outputTokens: turn.usage.output, cachedTokens: turn.usage.cached)))) }
         guard let task = perform({ try $0.task(taskID) }) ?? nil else { return }
         if task.status == .running || task.status == .waiting {
-            setStatus(turn.errorMessage == nil ? .review : .waiting, of: task)
+            // An automation's answer is read in the Feed: done, not one more task to review in the Inbox.
+            let finished: TaskStatus = if case .automation = task.source { .done } else { .review }
+            setStatus(turn.errorMessage == nil ? finished : .waiting, of: task)
         }
         if isLead(turn.agentID) {
             // A goal stays at work while the tasks the lead gave out are.

@@ -205,10 +205,34 @@ final class AgentSession {
     private var lastAnswering: String?
     /// The instructions as read for this conversation; nil until its first question.
     private var loadedInstructions: String??
-    /// The skills found for this conversation, once.
-    private var loadedSkills: SkillBook?
-    /// Where skills are looked for: this Mac's, and a project's in its repositories.
-    var skills: () async -> [Skill] = { await Skills.onMac() }
+    /// The skills found for this conversation's agent, once for each agent that answers.
+    private var loadedSkills: (agent: String, book: SkillBook)?
+    /// The skills a role has: this Mac's and a project's in its repositories, as the project's settings for that
+    /// role give them — all, the picked ones, none, and its own.
+    var skills: (_ agent: String) async -> [Skill] = { _ in await Skills.onMac() }
+    /// Whether the project sets a role's skills; then an agent's own program — Claude Code, Codex — is given them too,
+    /// over the tool bridge, in place of only its own.
+    var setsSkills: (_ agent: String) -> Bool = { _ in false }
+
+    /// The answering agent's skills, found the first time it answers in this conversation.
+    private func skillBook() async -> SkillBook {
+        let handle = agent.id
+        if let loadedSkills, loadedSkills.agent == handle { return loadedSkills.book }
+        let generation = conversationGeneration
+        let book = SkillBook(await skills(handle))
+        if generation == conversationGeneration, agent.id == handle { loadedSkills = (handle, book) }
+        return book
+    }
+
+    /// What an agent's own program is told of its role's skills, when the project sets them.
+    private func engineSkills() async -> String? {
+        guard setsSkills(agent.id) else { return nil }
+        let book = await skillBook()
+        guard let list = book.prompt() else {
+            return "As @\(agent.id) in this project you have no skills: don't use your program's own skills."
+        }
+        return list + "\nuse_skill is one of AI Studio's tools. These are this role's skills in this project: of your program's own skills, use none that aren't listed here."
+    }
     /// The project's commands around tool calls; none outside projects.
     var hooks: () -> (any ToolHooks)? = { nil }
     /// Keeps the project's files as they are, to bring back later; awaited before each turn starts.
@@ -326,12 +350,8 @@ final class AgentSession {
                 if generation == conversationGeneration { loadedInstructions = .some(read) }
             }
             if case let text?? = loadedInstructions { profile.systemPrompt += "\n\n" + text }
-            if loadedSkills == nil {
-                let found = SkillBook(await skills())
-                if generation == conversationGeneration { loadedSkills = found }
-            }
             // An agent kept from tools gets no skills either: they would have it act.
-            let book = tools.isEmpty ? nil : loadedSkills
+            let book = tools.isEmpty ? nil : await skillBook()
             if let list = book?.prompt() { profile.systemPrompt += "\n\n" + list }
             let tools = tools + (book?.tools ?? [])
             profile.window = await ProviderSettings.window(for: provider, model: model)
@@ -883,6 +903,8 @@ final class AgentSession {
         let handle = agent.id
         preparing = Task {
             do {
+                // The bridged tools are listed as the program starts: the role's skills found first.
+                if setsSkills(handle) { _ = await skillBook() }
                 let session = try await start()
                 if agent.id == handle {
                     external = session
@@ -914,6 +936,8 @@ final class AgentSession {
                 await started?.value
                 if externalAgentID != self.agent.id { closeExternal() }
                 await checkpoint()
+                // Before the program starts: it lists the bridged tools, `use_skill` among them, as it does.
+                let skillsNote = externalAsked ? nil : await engineSkills()
                 let session = try await start()
                 if let problem = toolsProblem {
                     toolsProblem = nil
@@ -922,7 +946,7 @@ final class AgentSession {
                 external = session
                 externalAgentID = self.agent.id
                 // Its first question carries the briefing, a session started for its options included.
-                let opening = (externalAsked ? [] : [engineRole, briefing()].compactMap { $0 }) + [modeNote(presentsPlan: bridgeToken != nil)].compactMap { $0 }
+                let opening = (externalAsked ? [] : [engineRole, skillsNote, briefing()].compactMap { $0 }) + [modeNote(presentsPlan: bridgeToken != nil)].compactMap { $0 }
                 externalAsked = true
                 turns[index].engine = externalEngine
                 let prompt = opening.isEmpty ? question : (opening + [question]).joined(separator: "\n\n")
@@ -1334,6 +1358,9 @@ final class AgentSession {
     private func bridgedTools() -> [any AgentKit.Tool] {
         let rules = policy(agent)
         var tools = rules.allowed(extraTools(agent)) + consultingTools(rules)
+        if rules.tools != .none, setsSkills(agent.id), let loadedSkills, loadedSkills.agent == agent.id {
+            tools += loadedSkills.book.tools
+        }
         if mode == .plan {
             let handle = agent.id
             tools.append(PresentPlanTool { [weak self] plan in await self?.approveOwnPlan(plan, handle: handle) ?? false })

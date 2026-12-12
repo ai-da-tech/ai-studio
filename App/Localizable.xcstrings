@@ -47219,6 +47219,426 @@
           }
         }
       }
+    },
+    "%@ passed it on to %@ in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ передал её %@ в проекте %@"
+          }
+        }
+      }
+    },
+    "@%@’s Own Skills": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свои скиллы @%@"
+          }
+        }
+      }
+    },
+    "A new task is made there with this one’s description, commits, pull requests and last answer; this task stays here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Там появится новая задача с описанием этой, её коммитами, пул-реквестами и последним ответом; эта задача останется здесь"
+          }
+        }
+      }
+    },
+    "A scenario an agent runs on its own, only looking; its answer lands in the Feed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сценарий, который агент выполняет сам, только читая; ответ появится в Feed"
+          }
+        }
+      }
+    },
+    "A scenario is a question an agent answers on its own each morning — what fell over in a cluster, which tasks moved, what waits for your review.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сценарий — вопрос, на который агент сам отвечает каждое утро: что упало в кластере, какие задачи сдвинулись, что ждёт вашего ревью."
+          }
+        }
+      }
+    },
+    "A time missed while AI Studio was closed runs once when it opens. Any automation also runs from Shortcuts.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время, пропущенное, пока AI Studio была закрыта, выполняется один раз при её открытии. Любую автоматизацию можно запустить и из Команд."
+          }
+        }
+      }
+    },
+    "Add a Skill for @%@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить скилл для @%@…"
+          }
+        }
+      }
+    },
+    "Between projects": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Между проектами"
+          }
+        }
+      }
+    },
+    "Deploy the release-1.4 branch to stage with the site playbook; run --check first": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выкати ветку release-1.4 на stage плейбуком site; сначала запусти с --check"
+          }
+        }
+      }
+    },
+    "Kept in AI Studio with the project, not in the repository; only @%@ gets them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранятся в AI Studio вместе с проектом, не в репозитории; получает их только @%@."
+          }
+        }
+      }
+    },
+    "Looking for skills…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищем скиллы…"
+          }
+        }
+      }
+    },
+    "Morning: the cluster": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Утро: кластер"
+          }
+        }
+      }
+    },
+    "No shared skills found.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Общих скиллов не нашлось."
+          }
+        }
+      }
+    },
+    "Only from Shortcuts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только из Команд"
+          }
+        }
+      }
+    },
+    "Only the Picked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только отмеченные"
+          }
+        }
+      }
+    },
+    "Only this role gets it, in this project; a shared skill of the same name is replaced for it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получает только эта роль в этом проекте; общий скилл с тем же именем для неё заменяется"
+          }
+        }
+      }
+    },
+    "Pass On": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передать"
+          }
+        }
+      }
+    },
+    "Pass to Another Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передать в другой проект"
+          }
+        }
+      }
+    },
+    "Pass to Another Project…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передать в другой проект…"
+          }
+        }
+      }
+    },
+    "Passed on to %@ in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передана %@ в проекте %@"
+          }
+        }
+      }
+    },
+    "Passes the task on to another project — the code done, to the project that deploys it — as a new task given to one of its agents.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передаёт задачу в другой проект — готовый код в проект, который его деплоит, — новой задачей одному из его агентов."
+          }
+        }
+      }
+    },
+    "Remove this skill": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить этот скилл"
+          }
+        }
+      }
+    },
+    "Replaced by the role’s own skill.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменён своим скиллом роли."
+          }
+        }
+      }
+    },
+    "Replaces the shared skill of this name for @%@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменяет для @%@ общий скилл с этим именем."
+          }
+        }
+      }
+    },
+    "Rolling a change out to stage or production with Ansible": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выкатка изменений на stage или прод через Ansible"
+          }
+        }
+      }
+    },
+    "Scenarios agents look into on a schedule": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сценарии, которые агенты проверяют по расписанию"
+          }
+        }
+      }
+    },
+    "Scheduled automations wait; running one by hand or from Shortcuts still works.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматизации по расписанию ждут; запуск вручную или из Команд работает."
+          }
+        }
+      }
+    },
+    "Shared Skills @%@ Has": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Общие скиллы у @%@"
+          }
+        }
+      }
+    },
+    "Shared skills": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Общие скиллы"
+          }
+        }
+      }
+    },
+    "Shared skills are this Mac’s (~/.claude/skills, AI Studio’s folder), the repositories’ (.claude/skills, .ai-studio/skills) and AI Studio’s own. ● marks the roles set here. Claude Code and Codex get the role’s skills through AI Studio’s use_skill and are told to leave their others alone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Общие скиллы — это скиллы этого Mac (~/.claude/skills, папка AI Studio), репозиториев (.claude/skills, .ai-studio/skills) и самой AI Studio. ● отмечены роли, настроенные здесь. Claude Code и Codex получают скиллы роли через use_skill AI Studio, а свои прочие их просят не трогать."
+          }
+        }
+      }
+    },
+    "Skill for @%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скилл для @%@"
+          }
+        }
+      }
+    },
+    "Skills for Each Role": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скиллы для каждой роли"
+          }
+        }
+      }
+    },
+    "Take this task on: it is passed on from %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возьми эту задачу: её передали из проекта %@."
+          }
+        }
+      }
+    },
+    "The agent works in the plan mode: it reads with its tools — the project’s code, trackers, clusters, databases — and changes nothing. It is told when the scenario last ran, so “since then” means something.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент работает в режиме плана: читает своими инструментами — код проекта, трекеры, кластеры, базы — и ничего не меняет. Ему говорят, когда сценарий шёл в прошлый раз, так что «с тех пор» имеет смысл."
+          }
+        }
+      }
+    },
+    "The other project sees none of this one’s files: name the branch, commit, tag or version, and the environment.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другой проект не видит файлов этого: назовите ветку, коммит, тег или версию и окружение."
+          }
+        }
+      }
+    },
+    "The task couldn’t be made in %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось создать задачу в проекте %@."
+          }
+        }
+      }
+    },
+    "What fell over in the cluster overnight, and why?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что упало в кластере за ночь и почему?"
+          }
+        }
+      }
+    },
+    "What to do there": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что сделать там"
+          }
+        }
+      }
+    },
+    "What to look at": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На что смотреть"
+          }
+        }
+      }
+    },
+    "When to use it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда применять"
+          }
+        }
+      }
+    },
+    "Your scenarios’ answers show up here, newest first. Set one up in Automations, such as a morning summary of what changed overnight.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь появляются ответы ваших сценариев, новые сверху. Настройте сценарий в Automations — например, утреннюю сводку о том, что изменилось за ночь."
+          }
+        }
+      }
+    },
+    "when there is another project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "когда есть другой проект"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

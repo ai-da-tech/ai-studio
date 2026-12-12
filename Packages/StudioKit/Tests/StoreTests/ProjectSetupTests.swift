@@ -264,3 +264,17 @@ func notRepositoryAddresses(text: String) {
     #expect(found.first { $0.config.name == "figma" }?.origin == .claudeCode)
     #expect(found.first { $0.config.name == "notes" }?.origin == .claudeCode)
 }
+
+@Test func rolesKeepTheirSkillsInTheProject() throws {
+    let projects = try StudioDatabase().projects
+    var project = try projects.addLocal(folder: URL(filePath: "/tmp/role-skills-\(UUID().uuidString)"))
+    #expect(project.roleSkills.isEmpty)
+    project.roleSkills["ops"] = RoleSkills(shared: .picked, picked: ["debugging"],
+                                           own: [OwnSkill(name: "ansible-deploy", description: "Rolls out", instructions: "--check first")])
+    project.rules = ProjectRules(branch: "feat/{key}", notes: "Run the tests.")
+    try projects.update(project)
+    let stored = try #require(try projects.all().first { $0.id == project.id })
+    #expect(stored.roleSkills == project.roleSkills)
+    // Edited rules are kept too.
+    #expect(stored.rules == project.rules)
+}

@@ -81,9 +81,8 @@ enum SetupGroup: CaseIterable {
     /// The group's sections in their tabs' order; the first is the row's own.
     var items: [SidebarItem] {
         switch self {
-        // Automations are hidden until the section is worked out properly (the user, 2026-12-10); its page and
-        // what runs them stay.
-        case .agents: [.agents, .tools]
+        // Automations are back as scenarios on a schedule (the user, 2026-12-11).
+        case .agents: [.agents, .automations, .tools]
         }
     }
 
@@ -524,10 +523,15 @@ private struct ProjectTaskRows: View {
 
     static let shownCount = 5
 
+    static func isFinishedRun(_ task: ProjectTask) -> Bool {
+        if case .automation = task.source { task.status == .done } else { false }
+    }
+
     /// The top tasks shown: the newest five, and any older one that waits for the user.
     private var shownTop: (tasks: [ProjectTask], hidden: Int) {
         let ids = Set(workspace.tasks.map(\.id))
-        let top = workspace.tasks.filter { ($0.parentID.map { !ids.contains($0) } ?? true) && workspace.isShown($0) }
+        // An automation's finished run is read in the Feed; one waiting for the user still shows.
+        let top = workspace.tasks.filter { ($0.parentID.map { !ids.contains($0) } ?? true) && workspace.isShown($0) && !Self.isFinishedRun($0) }
             .sorted { $0.createdAt != $1.createdAt ? $0.createdAt > $1.createdAt : $0.id.uuidString < $1.id.uuidString }
         let shown = top.enumerated().filter { $0.offset < Self.shownCount || $0.element.status == .waiting }.map(\.element)
         return (shown, top.count - shown.count)

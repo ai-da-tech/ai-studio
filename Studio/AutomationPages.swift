@@ -14,7 +14,7 @@ struct FeedView: View {
     var body: some View {
         SectionPage(title: "Feed", subtitle: "What automations did, newest first") {
             if automations.runs.isEmpty {
-                EmptyPage(symbol: "list.bullet.rectangle", title: "Nothing yet", message: "Runs of your automations show up here with their results. Set one up in Automations, such as a review of new commits.")
+                EmptyPage(symbol: "list.bullet.rectangle", title: "Nothing yet", message: "Your scenarios’ answers show up here, newest first. Set one up in Automations, such as a morning summary of what changed overnight.")
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
@@ -103,10 +103,10 @@ struct AutomationsPage: View {
     @AppStorage("FocusPausesAutomations") private var pausedByFocus = false
 
     var body: some View {
-        SectionPage(title: "Automations", subtitle: "Work agents do on their own: on a schedule, when commits land, before an event or from Shortcuts") {
+        SectionPage(title: "Automations", subtitle: "Scenarios agents look into on a schedule") {
             VStack(spacing: 0) {
                 // Only when there is something to say: an error, or the Focus pausing them.
-                if let error = automations.errorMessage ?? automations.calendarError {
+                if let error = automations.errorMessage {
                     Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(StudioColor.failure)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 8)
                 } else if pausedByFocus {
@@ -116,7 +116,7 @@ struct AutomationsPage: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 8)
                 }
                 if automations.automations.isEmpty {
-                    EmptyPage(symbol: "clock.arrow.2.circlepath", title: "No automations", message: "An automation gives an agent work on a schedule or when new commits land, such as reviewing every push to main.")
+                    EmptyPage(symbol: "clock.arrow.2.circlepath", title: "No automations", message: "A scenario is a question an agent answers on its own each morning — what fell over in a cluster, which tasks moved, what waits for your review.")
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 10) {
@@ -132,15 +132,8 @@ struct AutomationsPage: View {
                 }
             }
         } accessory: {
-            Menu {
-                ForEach(projects.projects) { project in
-                    Button("Review New Commits in \(project.name)") { editing = .commitReview(projectID: project.id) }
-                }
-                Divider()
-                Button("New Automation…") {
-                    editing = Automation(name: "", trigger: .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]),
-                                         projectID: projects.projects.first?.id, agentID: "default", prompt: "")
-                }
+            Button {
+                editing = .morningSummary(projectID: projects.projects.first?.id)
             } label: {
                 Label("Add Automation", systemImage: "plus").labelStyle(.titleAndIcon)
             }
@@ -217,26 +210,16 @@ private struct AutomationCard: View {
 extension Automation.Trigger {
     var symbol: String {
         switch self {
-        case .every: "timer"
         case .daily: "calendar.badge.clock"
-        case .newCommits: "arrow.triangle.branch"
-        case .beforeEvent: "calendar"
         case .shortcut: "square.2.layers.3d"
         }
     }
 
     var summary: String {
         switch self {
-        case .every(let minutes):
-            minutes % 60 == 0 ? String(localized: "Every \(minutes / 60) h") : String(localized: "Every \(minutes) min")
         case .daily(let hour, let minute, let weekdays):
             String(format: "%02d:%02d", hour, minute) + (weekdays.isEmpty ? String(localized: " daily")
                 : " " + weekdays.sorted().map { Calendar.current.shortWeekdaySymbols[$0 - 1] }.joined(separator: ", "))
-        case .newCommits(let branch):
-            branch.isEmpty ? String(localized: "New commits on the current branch") : String(localized: "New commits on \(branch)")
-        case .beforeEvent(let minutes, let titleContains):
-            titleContains.isEmpty ? String(localized: "\(minutes) min before each event")
-                : String(localized: "\(minutes) min before “\(titleContains)”")
         case .shortcut:
             String(localized: "From Shortcuts")
         }
@@ -249,15 +232,15 @@ private struct AutomationSheet: View {
     let projects: ProjectList
     let finish: (Automation?) -> Void
 
-    private enum Kind: Hashable { case every, daily, commits, event, shortcut }
+    private enum Kind: Hashable { case daily, shortcut }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SheetHeader(title: "Automation", subtitle: "Work an agent does on its own; each run is a task in the project, or a chat")
+            SheetHeader(title: "Automation", subtitle: "A scenario an agent runs on its own, only looking; its answer lands in the Feed")
             Divider()
             Form {
                 Section {
-                    TextField("Name", text: $automation.name, prompt: Text("Review new commits"))
+                    TextField("Name", text: $automation.name, prompt: Text("Morning: the cluster"))
                     Picker("Where", selection: $automation.projectID) {
                         Text("A chat on this Mac").tag(UUID?.none)
                         ForEach(projects.projects) { Text(verbatim: $0.name).tag(Optional($0.id)) }
@@ -268,17 +251,10 @@ private struct AutomationSheet: View {
                 }
                 Section("When") {
                     Picker("Trigger", selection: kind) {
-                        Text("Every few minutes").tag(Kind.every)
                         Text("At a time of day").tag(Kind.daily)
-                        if automation.projectID != nil { Text("When new commits land").tag(Kind.commits) }
-                        Text("Before a calendar event").tag(Kind.event)
-                        Text("From Shortcuts").tag(Kind.shortcut)
+                        Text("Only from Shortcuts").tag(Kind.shortcut)
                     }
                     switch automation.trigger {
-                    case .every(let minutes):
-                        Stepper(value: Binding(get: { minutes }, set: { automation.trigger = .every(minutes: max(5, $0)) }), in: 5...1440, step: 5) {
-                            Text("Every \(minutes) min")
-                        }
                     case .daily(let hour, let minute, let weekdays):
                         DatePicker("Time", selection: Binding(
                             get: { Calendar.current.date(from: DateComponents(hour: hour, minute: minute)) ?? .now },
@@ -299,28 +275,21 @@ private struct AutomationSheet: View {
                             Spacer()
                             Text(weekdays.isEmpty ? "Every day" : "").font(.caption).foregroundStyle(.secondary)
                         }
-                    case .newCommits(let branch):
-                        TextField("Branch", text: Binding(get: { branch }, set: { automation.trigger = .newCommits(branch: $0.trimmingCharacters(in: .whitespaces)) }),
-                                  prompt: Text("The current branch when empty"))
-                    case .beforeEvent(let minutes, let titleContains):
-                        Stepper(value: Binding(get: { minutes }, set: { automation.trigger = .beforeEvent(minutes: $0, titleContains: titleContains) }), in: 0...240, step: 5) {
-                            Text("\(minutes) min before it starts")
-                        }
-                        TextField("Title contains", text: Binding(get: { titleContains }, set: { automation.trigger = .beforeEvent(minutes: minutes, titleContains: $0) }),
-                                  prompt: Text("Any event when empty"))
-                        Text("The agent gets the event: its title, time, place, notes and who is invited. All-day events are left out.")
-                            .font(.caption).foregroundStyle(.secondary)
                     case .shortcut:
                         Text("Runs when a shortcut runs it with the “Run Automation” action — in Shortcuts’ own automations too: when a Focus turns on, at a place, when an app opens.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    Stepper(value: $automation.dailyLimit, in: 1...200) {
-                        Text("At most \(automation.dailyLimit) runs a day")
-                    }
+                    Text("A time missed while AI Studio was closed runs once when it opens. Any automation also runs from Shortcuts.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                Section("What to do") {
-                    TextField("Prompt", text: $automation.prompt, prompt: Text("What the agent should do each time"), axis: .vertical)
+                Section {
+                    TextField("Prompt", text: $automation.prompt, prompt: Text("What fell over in the cluster overnight, and why?"), axis: .vertical)
                         .lineLimit(4...10)
+                } header: {
+                    Text("What to look at")
+                } footer: {
+                    Text("The agent works in the plan mode: it reads with its tools — the project’s code, trackers, clusters, databases — and changes nothing. It is told when the scenario last ran, so “since then” means something.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             .formStyle(.grouped)
@@ -337,7 +306,6 @@ private struct AutomationSheet: View {
         }
         .frame(width: 560, height: 640)
         .onChange(of: automation.projectID) {
-            if automation.projectID == nil, case .newCommits = automation.trigger { automation.trigger = .daily(hour: 9, minute: 0, weekdays: []) }
             if !agentIDs.contains(automation.agentID) { automation.agentID = agentIDs.first ?? "default" }
         }
     }
@@ -351,19 +319,13 @@ private struct AutomationSheet: View {
         Binding(
             get: {
                 switch automation.trigger {
-                case .every: .every
                 case .daily: .daily
-                case .newCommits: .commits
-                case .beforeEvent: .event
                 case .shortcut: .shortcut
                 }
             },
             set: { kind in
                 switch kind {
-                case .every: automation.trigger = .every(minutes: 60)
                 case .daily: automation.trigger = .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6])
-                case .commits: automation.trigger = .newCommits(branch: "")
-                case .event: automation.trigger = .beforeEvent(minutes: 10, titleContains: "")
                 case .shortcut: automation.trigger = .shortcut
                 }
             }

@@ -22,6 +22,8 @@ import Store
 final class TaskWorkspace {
     /// Saves the project when one of its pages changes it (the chat's model for a team member).
     var saveProject: ((Project) -> Bool)?
+    /// The other projects' workspaces, to pass a task on to one.
+    weak var hub: TaskWorkspaces?
     /// Kept current when the project is edited.
     var project: Project {
         didSet {
@@ -151,7 +153,7 @@ final class TaskWorkspace {
 @MainActor
 @Observable
 final class TaskWorkspaces {
-    private let store: TaskStore?
+    let store: TaskStore?
     private let usage: UsageStore?
     private var workspaces: [Project.ID: TaskWorkspace] = [:]
 
@@ -165,6 +167,8 @@ final class TaskWorkspaces {
 
     /// Saves a project changed from inside one of its pages, as the project list does; true when it was.
     var saveProject: ((Project) -> Bool)?
+    /// Every project, for passing a task on to another.
+    var projects: () -> [Project] = { [] }
 
     func workspace(for project: Project) -> TaskWorkspace {
         if let workspace = workspaces[project.id] {
@@ -173,6 +177,7 @@ final class TaskWorkspaces {
         }
         let workspace = TaskWorkspace(project: project, store: store, usage: usage, vault: vault)
         workspace.saveProject = { [weak self] in self?.saveProject?($0) ?? false }
+        workspace.hub = self
         workspaces[project.id] = workspace
         return workspace
     }

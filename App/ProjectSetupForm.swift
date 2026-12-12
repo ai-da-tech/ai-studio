@@ -37,6 +37,8 @@ final class ProjectDraft {
     var hooks: [ToolHook] = []
     /// The branch a task goes on, commit subjects, notes for agents.
     var rules = ProjectRules()
+    /// Each role's skills, by handle, where they aren't every shared one.
+    var roleSkills: [String: RoleSkills] = [:]
 
     init() {}
 
@@ -65,6 +67,7 @@ final class ProjectDraft {
         team = project.team
         hooks = project.hooks
         rules = project.rules
+        roleSkills = project.roleSkills
     }
 
     /// The environment as chosen; nil while SSH has no host.

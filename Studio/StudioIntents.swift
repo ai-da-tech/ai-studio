@@ -103,7 +103,7 @@ struct AutomationQuery: EntityQuery {
     }
 }
 
-/// Runs an automation now, as its trigger would: its task in the project, or its chat. Shortcuts' own
+/// Runs an automation now, as its time would: its task in the project, or its chat, in the plan mode. Shortcuts' own
 /// automations start it on a Focus, at a place or at a time.
 struct RunAutomationIntent: AppIntent {
     static let title: LocalizedStringResource = "Run Automation"

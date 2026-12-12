@@ -7,7 +7,7 @@ struct StudioFocusFilter: SetFocusFilterIntent {
     static let title: LocalizedStringResource = "Set AI Studio’s Focus"
     static let description: IntentDescription? = IntentDescription("Pause automations and quiet AI Studio’s notifications while this Focus is on.")
 
-    @Parameter(title: "Pause automations", description: "Scheduled, new-commit and calendar automations wait; running one by hand or from Shortcuts still works.", default: false)
+    @Parameter(title: "Pause automations", description: "Scheduled automations wait; running one by hand or from Shortcuts still works.", default: false)
     var pausesAutomations: Bool
 
     @Parameter(title: "Notifications", default: .all)

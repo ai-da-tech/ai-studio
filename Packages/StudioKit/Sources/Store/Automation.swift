@@ -1,20 +1,12 @@
 import Foundation
 import GRDB
 
-/// Work an agent does on its own when something happens: on a schedule, or when new commits land on a
-/// branch. Each run is a task in its project — or a chat when it has none — so it goes through the usual flow:
-/// approvals, the Inbox, the diff.
+/// A scenario an agent runs on a schedule — a morning summary of what the user cares about, in their words — or
+/// when Shortcuts runs it. It only looks: each run's answer lands in the Feed.
 public struct Automation: Identifiable, Hashable, Sendable, Codable {
     public enum Trigger: Hashable, Sendable, Codable {
-        /// Every so many minutes.
-        case every(minutes: Int)
         /// At a time of day, on some weekdays (1 = Sunday … 7 = Saturday, as `Calendar` counts); every day when empty.
         case daily(hour: Int, minute: Int, weekdays: Set<Int>)
-        /// New commits on a branch of the project's main repository (its current branch when empty).
-        case newCommits(branch: String)
-        /// `minutes` before a calendar event starts, of events whose title contains `titleContains` (any when
-        /// empty); all-day events are left out.
-        case beforeEvent(minutes: Int, titleContains: String)
         /// Only when Shortcuts runs it, or Run Now: Shortcuts' own automations start it on a Focus, a place, a time.
         case shortcut
     }
@@ -22,22 +14,19 @@ public struct Automation: Identifiable, Hashable, Sendable, Codable {
     public var id: UUID
     public var name: String
     public var trigger: Trigger
-    /// The project a run works in; nil runs it as a chat on this Mac.
+    /// The project a run looks at — its tools, host and sources; nil runs it as a chat on this Mac.
     public var projectID: UUID?
     /// The agent's handle, without `@`.
     public var agentID: String
-    /// What the agent is asked each time; a commit trigger adds the range.
+    /// What the agent is asked each time.
     public var prompt: String
     public var isEnabled: Bool
-    /// Runs a day at most.
-    public var dailyLimit: Int
     public var createdAt: Date
-    /// When it last ran, and the last commit — or calendar event — it saw, to know when it is due again.
+    /// When it last ran, to know when it is due again and to tell the agent what "since then" is.
     public var lastRunAt: Date?
-    public var lastCommit: String?
 
     public init(id: UUID = UUID(), name: String, trigger: Trigger, projectID: UUID?, agentID: String, prompt: String,
-                isEnabled: Bool = true, dailyLimit: Int = 24, createdAt: Date = .now) {
+                isEnabled: Bool = true, createdAt: Date = .now) {
         self.id = id
         self.name = name
         self.trigger = trigger
@@ -45,27 +34,26 @@ public struct Automation: Identifiable, Hashable, Sendable, Codable {
         self.agentID = agentID
         self.prompt = prompt
         self.isEnabled = isEnabled
-        self.dailyLimit = dailyLimit
         self.createdAt = createdAt
     }
 
-    /// The commit review AI Studio offers ready-made.
-    public static func commitReview(projectID: UUID, branch: String = "") -> Automation {
+    /// A morning summary on weekdays at 9:00, as the page offers it to start from.
+    public static func morningSummary(projectID: UUID?, agentID: String = "default") -> Automation {
         Automation(
-            name: "Review new commits", trigger: .newCommits(branch: branch), projectID: projectID, agentID: "review",
-            prompt: "Review the new commits: read their log and diff with git, and point out bugs, risky changes and missing tests. Say plainly if all is fine."
+            name: "", trigger: .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]), projectID: projectID, agentID: agentID,
+            prompt: ""
         )
     }
 }
 
-/// One run of an automation and where its work is.
+/// One run of an automation and where its answer is.
 public struct AutomationRun: Identifiable, Hashable, Sendable, Codable {
     public enum Outcome: String, Hashable, Sendable, Codable {
         /// The task or chat was started; its own status tells the rest.
         case started
-        /// It couldn't start, such as with no API key or a host that didn't answer.
+        /// It couldn't start, such as with no API key or a project that is gone.
         case failed
-        /// The daily limit was reached.
+        /// Kept for runs written before schedules were all there was.
         case skipped
     }
 
@@ -73,7 +61,7 @@ public struct AutomationRun: Identifiable, Hashable, Sendable, Codable {
     public var automationID: UUID
     public var startedAt: Date
     public var outcome: Outcome
-    /// What set it off, such as "3 new commits on main (a1b2c3d..e4f5a6b)".
+    /// What set it off: "Scheduled", "From Shortcuts", "Run now".
     public var reason: String
     public var taskID: UUID?
     public var chatID: UUID?
@@ -121,30 +109,14 @@ public struct AutomationStore: Sendable {
         try writer.read { db in try Automation.order(Column("createdAt")).fetchAll(db) }
     }
 
-    /// Keeps a run, and when it started, marks the automation as run then.
-    public func record(_ run: AutomationRun, lastCommit: String? = nil) throws {
+    /// Keeps a run and marks the automation as run then — a failed run too, so a broken scenario isn't tried
+    /// again every minute until its next time.
+    public func record(_ run: AutomationRun) throws {
         try writer.write { db in
             try run.insert(db)
             guard var automation = try Automation.fetchOne(db, key: run.automationID) else { return }
             if run.outcome != .skipped { automation.lastRunAt = run.startedAt }
-            if let lastCommit { automation.lastCommit = lastCommit }
             try automation.update(db)
-        }
-    }
-
-    /// Remembers the commit seen without running, as on the first look at a branch.
-    public func saw(_ commit: String, for id: Automation.ID) throws {
-        try writer.write { db in
-            guard var automation = try Automation.fetchOne(db, key: id) else { return }
-            automation.lastCommit = commit
-            try automation.update(db)
-        }
-    }
-
-    /// How many runs started since `date`, for the daily limit.
-    public func runCount(of id: Automation.ID, since date: Date) throws -> Int {
-        try writer.read { db in
-            try AutomationRun.filter(Column("automationID") == id && Column("startedAt") >= date && Column("outcome") == AutomationRun.Outcome.started.rawValue).fetchCount(db)
         }
     }
 
@@ -169,85 +141,24 @@ public struct AutomationStore: Sendable {
 }
 
 extension Automation.Trigger {
-    /// When a schedule is next due after `last` (or after `now` the first time); nil for commit triggers.
-    public func nextDate(after last: Date?, now: Date = .now, calendar: Calendar = .current) -> Date? {
-        switch self {
-        case .every(let minutes):
-            guard let last else { return now }
-            return last.addingTimeInterval(Double(max(minutes, 1)) * 60)
-        case .daily(let hour, let minute, let weekdays):
-            // The first matching time after the last run, or after the automation's first look.
-            var date = last ?? now.addingTimeInterval(-1)
-            for _ in 0..<8 {
-                guard let next = calendar.nextDate(after: date, matching: DateComponents(hour: hour, minute: minute), matchingPolicy: .nextTime) else { return nil }
-                if weekdays.isEmpty || weekdays.contains(calendar.component(.weekday, from: next)) { return next }
-                date = next
-            }
-            return nil
-        case .newCommits, .beforeEvent, .shortcut:
-            return nil
+    /// The first scheduled time after `date`; nil for Shortcuts.
+    public func nextDate(after date: Date, calendar: Calendar = .current) -> Date? {
+        guard case .daily(let hour, let minute, let weekdays) = self else { return nil }
+        var date = date
+        for _ in 0..<8 {
+            guard let next = calendar.nextDate(after: date, matching: DateComponents(hour: hour, minute: minute), matchingPolicy: .nextTime) else { return nil }
+            if weekdays.isEmpty || weekdays.contains(calendar.component(.weekday, from: next)) { return next }
+            date = next
         }
+        return nil
     }
 }
 
 extension Automation {
-    /// A calendar event as an event trigger sees it; `key` tells one occurrence of a repeating event from another.
-    public struct Upcoming: Sendable, Equatable {
-        public let key: String
-        public let title: String
-        public let start: Date
-
-        public init(key: String, title: String, start: Date) {
-            self.key = key
-            self.title = title
-            self.start = start
-        }
-    }
-
-    /// The event an event trigger runs for now: the earliest whose time has come (`minutes` before its start, not
-    /// yet started more than five minutes ago), whose title fits, other than the one it last ran for. Events seen
-    /// after they started — AI Studio opened late — are let go.
-    public func dueEvent(in events: [Upcoming], now: Date = .now, runsToday: Int) -> Upcoming? {
-        guard isEnabled, case .beforeEvent(let minutes, let titleContains) = trigger, runsToday < dailyLimit else { return nil }
-        let filter = titleContains.trimmingCharacters(in: .whitespaces)
-        return events
-            .filter { filter.isEmpty || $0.title.localizedCaseInsensitiveContains(filter) }
-            .filter { $0.key != lastCommit && $0.start.addingTimeInterval(-Double(max(minutes, 0)) * 60) <= now && now < $0.start.addingTimeInterval(5 * 60) }
-            // Not before the automation was made.
-            .filter { $0.start > createdAt }
-            .min { $0.start < $1.start }
-    }
-}
-
-extension Automation {
-    public enum Decision: Equatable, Sendable {
-        /// Nothing to do now.
-        case wait
-        /// Time to run; for commits, the branch's head to remember.
-        case run(commit: String?)
-        /// The first look at a branch: remember its head; the history before it isn't reviewed.
-        case remember(commit: String)
-    }
-
-    /// Whether to run now, given the runs started today and, for a commit trigger, the branch's head.
-    public func decide(now: Date = .now, runsToday: Int, head: String? = nil, calendar: Calendar = .current) -> Decision {
-        guard isEnabled else { return .wait }
-        switch trigger {
-        case .newCommits:
-            guard let head else { return .wait }
-            guard let lastCommit else { return .remember(commit: head) }
-            guard head != lastCommit, runsToday < dailyLimit else { return .wait }
-            return .run(commit: head)
-        case .every:
-            guard let next = trigger.nextDate(after: lastRunAt, now: now, calendar: calendar), next <= now, runsToday < dailyLimit else { return .wait }
-            return .run(commit: nil)
-        case .beforeEvent, .shortcut:
-            // Decided with the calendar's events (`dueEvent`), or only run from outside.
-            return .wait
-        case .daily:
-            // Never run yet: the first time after it was made, not one in the past.
-            guard let next = trigger.nextDate(after: lastRunAt ?? createdAt, now: now, calendar: calendar), next <= now, runsToday < dailyLimit else { return .wait }
-            return .run(commit: nil)
-        }
+    /// Whether its scheduled time has come since it last ran (or since it was made). A time missed while AI Studio
+    /// was closed runs once when it next looks, however many were missed.
+    public func isDue(now: Date = .now, calendar: Calendar = .current) -> Bool {
+        guard isEnabled, let next = trigger.nextDate(after: lastRunAt ?? createdAt, calendar: calendar) else { return false }
+        return next <= now
     }
 }

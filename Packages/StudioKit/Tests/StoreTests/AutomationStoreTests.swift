@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import Store
 import Testing
 
@@ -16,90 +17,84 @@ private func date(_ text: String) -> Date {
     return formatter.date(from: text)!
 }
 
-@Test func schedulesKnowWhenTheyAreDue() {
-    let every = Automation.Trigger.every(minutes: 30)
-    #expect(every.nextDate(after: nil, now: date("2026-11-30 10:00")) == date("2026-11-30 10:00"))
-    #expect(every.nextDate(after: date("2026-11-30 10:00")) == date("2026-11-30 10:30"))
-
+@Test func schedulesKnowTheirNextTime() {
     // 09:00 on weekdays; 2026-11-28 is a Saturday.
     let mornings = Automation.Trigger.daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6])
     #expect(mornings.nextDate(after: date("2026-11-27 09:00"), calendar: lisbon) == date("2026-11-30 09:00"))
-    #expect(mornings.nextDate(after: nil, now: date("2026-11-30 08:00"), calendar: lisbon) == date("2026-11-30 09:00"))
-    #expect(mornings.nextDate(after: nil, now: date("2026-11-30 09:30"), calendar: lisbon) == date("2026-12-01 09:00"))
-    #expect(Automation.Trigger.newCommits(branch: "main").nextDate(after: nil) == nil)
+    #expect(mornings.nextDate(after: date("2026-11-30 08:00"), calendar: lisbon) == date("2026-11-30 09:00"))
+    #expect(mornings.nextDate(after: date("2026-11-30 09:30"), calendar: lisbon) == date("2026-12-01 09:00"))
+    #expect(Automation.Trigger.daily(hour: 18, minute: 30, weekdays: []).nextDate(after: date("2026-11-28 19:00"), calendar: lisbon) == date("2026-11-29 18:30"))
+    #expect(Automation.Trigger.shortcut.nextDate(after: date("2026-11-30 08:00")) == nil)
 }
 
-@Test func runsAreKeptAndCountedForTheLimit() throws {
+@Test func aScenarioIsDueOnceItsTimeHasCome() {
+    var morning = Automation(name: "Morning", trigger: .daily(hour: 9, minute: 0, weekdays: []), projectID: nil, agentID: "default",
+                             prompt: "What changed overnight?", createdAt: date("2026-11-29 20:00"))
+    #expect(!morning.isDue(now: date("2026-11-30 08:59"), calendar: lisbon))
+    #expect(morning.isDue(now: date("2026-11-30 09:01"), calendar: lisbon))
+    morning.lastRunAt = date("2026-11-30 09:01")
+    #expect(!morning.isDue(now: date("2026-11-30 15:00"), calendar: lisbon))
+    // AI Studio closed for days: one run when it next looks, not one for each morning missed.
+    #expect(morning.isDue(now: date("2026-12-03 11:00"), calendar: lisbon))
+    morning.lastRunAt = date("2026-12-03 11:00")
+    #expect(!morning.isDue(now: date("2026-12-03 23:00"), calendar: lisbon))
+    // Made after today's time: not run for a morning before it existed.
+    let late = Automation(name: "Late", trigger: .daily(hour: 9, minute: 0, weekdays: []), projectID: nil, agentID: "default",
+                          prompt: "p", createdAt: date("2026-11-30 10:00"))
+    #expect(!late.isDue(now: date("2026-11-30 12:00"), calendar: lisbon))
+    morning.isEnabled = false
+    #expect(!morning.isDue(now: date("2026-12-10 11:00"), calendar: lisbon))
+    let shortcut = Automation(name: "S", trigger: .shortcut, projectID: nil, agentID: "default", prompt: "p", createdAt: date("2026-11-29 20:00"))
+    #expect(!shortcut.isDue(now: date("2026-12-10 11:00"), calendar: lisbon))
+}
+
+@Test func runsAreKept() throws {
     let database = try StudioDatabase()
     let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/automation-\(UUID().uuidString)"))
-    let automation = try database.automations.add(.commitReview(projectID: project.id))
-    #expect(automation.agentID == "review" && automation.trigger == .newCommits(branch: ""))
+    var summary = Automation.morningSummary(projectID: project.id)
+    summary.name = "Cluster"
+    summary.prompt = "What fell over in the cluster overnight?"
+    let automation = try database.automations.add(summary)
+    #expect(automation.trigger == .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]))
 
-    try database.automations.saw("aaa", for: automation.id)
-    let started = AutomationRun(automationID: automation.id, outcome: .started, reason: "2 new commits", taskID: UUID())
-    try database.automations.record(started, lastCommit: "bbb")
-    try database.automations.record(AutomationRun(automationID: automation.id, outcome: .skipped, reason: "limit"))
+    let started = AutomationRun(automationID: automation.id, outcome: .started, reason: "Scheduled", taskID: UUID())
+    try database.automations.record(started)
+    let failed = AutomationRun(automationID: automation.id, startedAt: .now.addingTimeInterval(1), outcome: .failed, reason: "Scheduled", error: "No key")
+    try database.automations.record(failed)
     let stored = try #require(try database.automations.all().first)
-    #expect(stored.lastCommit == "bbb")
-    // SQLite keeps milliseconds.
-    #expect(abs((stored.lastRunAt ?? .distantPast).timeIntervalSince(started.startedAt)) < 0.01)
-    #expect(try database.automations.runCount(of: automation.id, since: .now.addingTimeInterval(-60)) == 1)
-    #expect(try database.automations.runs().map(\.outcome) == [.skipped, .started])
+    // A failed run counts as run too, so it isn't tried every minute; SQLite keeps milliseconds.
+    #expect(abs((stored.lastRunAt ?? .distantPast).timeIntervalSince(failed.startedAt)) < 0.01)
+    #expect(try database.automations.runs().map(\.outcome) == [.failed, .started])
+    try database.automations.add(Automation(name: "S", trigger: .shortcut, projectID: nil, agentID: "default", prompt: "p"))
+    #expect(try database.automations.all().map(\.trigger).last == .shortcut)
 
     // A project's automations go with it.
     try database.projects.remove(project.id)
-    #expect(try database.automations.all().isEmpty)
+    #expect(try database.automations.all().map(\.name) == ["S"])
 }
 
-@Test func automationsDecideWhenToRun() {
-    var review = Automation.commitReview(projectID: UUID())
-    #expect(review.decide(runsToday: 0, head: nil) == .wait)
-    #expect(review.decide(runsToday: 0, head: "aaa") == .remember(commit: "aaa"))
-    review.lastCommit = "aaa"
-    #expect(review.decide(runsToday: 0, head: "aaa") == .wait)
-    #expect(review.decide(runsToday: 0, head: "bbb") == .run(commit: "bbb"))
-    #expect(review.decide(runsToday: review.dailyLimit, head: "bbb") == .wait)
-    review.isEnabled = false
-    #expect(review.decide(runsToday: 0, head: "bbb") == .wait)
-
-    var morning = Automation(name: "Plan the day", trigger: .daily(hour: 9, minute: 0, weekdays: []), projectID: nil, agentID: "default",
-                             prompt: "What is on today?", createdAt: date("2026-11-29 20:00"))
-    #expect(morning.decide(now: date("2026-11-30 08:59"), runsToday: 0, calendar: lisbon) == .wait)
-    #expect(morning.decide(now: date("2026-11-30 09:01"), runsToday: 0, calendar: lisbon) == .run(commit: nil))
-    morning.lastRunAt = date("2026-11-30 09:01")
-    #expect(morning.decide(now: date("2026-11-30 15:00"), runsToday: 1, calendar: lisbon) == .wait)
-}
-
-@Test func eventTriggersRunOnceBeforeEachFittingEvent() throws {
-    let made = date("2026-11-30 08:00")
-    var standUp = Automation(name: "Prepare", trigger: .beforeEvent(minutes: 10, titleContains: "stand-up"), projectID: nil,
-                             agentID: "default", prompt: "Prepare notes.", createdAt: made)
-    let events = [
-        Automation.Upcoming(key: "a@1", title: "Lunch", start: date("2026-11-30 12:00")),
-        Automation.Upcoming(key: "b@1", title: "Team Stand-up", start: date("2026-11-30 10:00")),
-        Automation.Upcoming(key: "b@2", title: "Team Stand-up", start: date("2026-12-01 10:00")),
-    ]
-    #expect(standUp.dueEvent(in: events, now: date("2026-11-30 09:49"), runsToday: 0) == nil)
-    #expect(standUp.dueEvent(in: events, now: date("2026-11-30 09:50"), runsToday: 0)?.key == "b@1")
-    standUp.lastCommit = "b@1"
-    #expect(standUp.dueEvent(in: events, now: date("2026-11-30 09:55"), runsToday: 1) == nil)
-    // Long after it started: let go.
-    standUp.lastCommit = nil
-    #expect(standUp.dueEvent(in: events, now: date("2026-11-30 10:30"), runsToday: 0) == nil)
-    #expect(standUp.dueEvent(in: events, now: date("2026-11-30 09:55"), runsToday: 24) == nil)
-    // Any title when empty; a schedule's decision leaves it to the calendar.
-    let any = Automation(name: "Any", trigger: .beforeEvent(minutes: 5, titleContains: ""), projectID: nil, agentID: "default", prompt: "", createdAt: made)
-    #expect(any.dueEvent(in: events, now: date("2026-11-30 11:56"), runsToday: 0)?.key == "a@1")
-    #expect(any.decide(now: date("2026-11-30 11:56"), runsToday: 0) == .wait)
-    let shortcut = Automation(name: "S", trigger: .shortcut, projectID: nil, agentID: "default", prompt: "", createdAt: made)
-    #expect(shortcut.decide(now: date("2026-11-30 11:56"), runsToday: 0) == .wait)
-    #expect(shortcut.dueEvent(in: events, now: date("2026-11-30 11:56"), runsToday: 0) == nil)
-}
-
-@Test func newTriggersAreKept() throws {
-    let database = try StudioDatabase()
-    let saved = try database.automations.add(Automation(name: "E", trigger: .beforeEvent(minutes: 15, titleContains: "Review"), projectID: nil, agentID: "default", prompt: "p"))
-    try database.automations.add(Automation(name: "S", trigger: .shortcut, projectID: nil, agentID: "default", prompt: "p"))
-    let all = try database.automations.all()
-    #expect(all.map(\.trigger) == [saved.trigger, .shortcut])
+@Test func commitAndCalendarAutomationsAreLetGo() throws {
+    let url = URL.temporaryDirectory.appending(path: "studio-\(UUID().uuidString)").appending(path: "studio.sqlite")
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    _ = try StudioDatabase(url: url)
+    // Back to the table as it was before the migration, with automations of every old kind.
+    let old = try DatabaseQueue(path: url.path)
+    try old.write { db in
+        try db.execute(sql: """
+            DELETE FROM grdb_migrations WHERE identifier = 'v21: automations on a schedule';
+            ALTER TABLE automation ADD COLUMN dailyLimit INTEGER NOT NULL DEFAULT 24;
+            ALTER TABLE automation ADD COLUMN lastCommit TEXT;
+            INSERT INTO automation (id, name, "trigger", agentID, prompt, isEnabled, createdAt, dailyLimit, lastCommit) VALUES
+              (randomblob(16), 'morning', '{"daily":{"hour":9,"minute":0,"weekdays":[2]}}', 'default', 'p', 1, '2026-11-23 15:00:00.000', 1, NULL),
+              (randomblob(16), 'focus', '{"shortcut":{}}', 'default', 'p', 1, '2026-11-23 15:00:01.000', 24, NULL),
+              (randomblob(16), 'review', '{"newCommits":{"branch":"main"}}', 'review', 'p', 1, '2026-11-23 15:00:02.000', 24, 'abc'),
+              (randomblob(16), 'standup', '{"beforeEvent":{"minutes":10,"titleContains":""}}', 'default', 'p', 1, '2026-11-23 15:00:03.000', 24, NULL),
+              (randomblob(16), 'often', '{"every":{"minutes":30}}', 'default', 'p', 1, '2026-11-23 15:00:04.000', 24, NULL);
+            """)
+    }
+    try old.close()
+    let kept = try StudioDatabase(url: url).automations.all()
+    #expect(kept.map(\.name) == ["morning", "focus"])
+    #expect(kept.map(\.trigger) == [.daily(hour: 9, minute: 0, weekdays: [2]), .shortcut])
 }

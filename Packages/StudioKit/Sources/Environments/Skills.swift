@@ -1,6 +1,7 @@
 import AgentKit
 import BuiltinTools
 import Foundation
+import Store
 
 /// A skill: instructions for one kind of work in a folder with a `SKILL.md` — Claude Code's format, so the
 /// skills a user already has work here. Its front matter gives a name and when to use it; agents see that list
@@ -108,6 +109,16 @@ public enum Skills {
         await find(in: macFolders, on: LocalHost()) { $0.replacingOccurrences(of: NSHomeDirectory(), with: "~") } + BuiltInSkills.enabled()
     }
 
+    /// What one role of a project has: its own skills first, then the shared ones its settings give it — all, the
+    /// picked ones or none — leaving out those its own replace. No settings: every shared skill.
+    public static func forRole(_ handle: String, shared: [Skill], settings: RoleSkills?) -> [Skill] {
+        guard let settings else { return shared }
+        let own = settings.own
+            .filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
+            .map { Skill(name: $0.name.trimmingCharacters(in: .whitespaces), description: $0.description, content: $0.instructions, origin: "@\(handle) in this project") }
+        return own + shared.filter { settings.gives(shared: $0.name) }
+    }
+
     /// A project's skills, in its repositories' folders of skills.
     public static func inProject(_ folders: [String], on host: any ProjectHost) async -> [Skill] {
         await find(in: folders.flatMap { folder in projectFolders.map { (folder as NSString).appendingPathComponent($0) } }, on: host) { root in
@@ -170,7 +181,8 @@ public struct SkillBook: Sendable {
                 return ToolResult("There is no skill named \(name). The skills: " + book.skills.map(\.name).joined(separator: ", "), isError: true)
             }
             if let content = skill.content {
-                return ToolResult("Skill \(skill.name), built into AI Studio.\n\n" + content)
+                let source = skill.origin == BuiltInSkills.origin ? "built into AI Studio" : "from \(skill.origin)"
+                return ToolResult("Skill \(skill.name), \(source).\n\n" + content)
             }
             let text = String(decoding: try await skill.host.read(skill.path), as: UTF8.self)
             let folder = (skill.path as NSString).deletingLastPathComponent

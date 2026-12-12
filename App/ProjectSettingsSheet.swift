@@ -17,7 +17,7 @@ struct ProjectSettingsSheet: View {
 
     /// The window's parts, listed on its left.
     enum Part: Hashable, CaseIterable, Identifiable {
-        case general, environment, agents, rules, mcp, sources, hooks
+        case general, environment, agents, rules, skills, mcp, sources, hooks
         var id: Self { self }
 
         /// The editor's projects have no agents, servers, task sources or hooks.
@@ -35,6 +35,7 @@ struct ProjectSettingsSheet: View {
             case .environment: "Where It Runs"
             case .agents: "Agents"
             case .rules: "Rules"
+            case .skills: "Skills"
             case .mcp: "MCP Servers"
             case .sources: "Task Sources"
             case .hooks: "Hooks"
@@ -47,6 +48,7 @@ struct ProjectSettingsSheet: View {
             case .environment: "desktopcomputer"
             case .agents: "person.2"
             case .rules: "list.bullet.clipboard"
+            case .skills: "graduationcap"
             case .mcp: "puzzlepiece.extension"
             case .sources: "tray.and.arrow.down"
             case .hooks: "arrow.triangle.branch"
@@ -61,6 +63,7 @@ struct ProjectSettingsSheet: View {
         case .environment: 0
         case .agents: draft.team.isEmpty ? draft.agentIDs.count : draft.team.count
         case .rules: 0
+        case .skills: draft.roleSkills.values.filter(\.isOverridden).count
         case .mcp: draft.mcpServers.count
         case .sources: draft.taskSources.count
         case .hooks: draft.hooks.count
@@ -119,6 +122,8 @@ struct ProjectSettingsSheet: View {
                         TeamSection(draft: draft)
                     case .rules:
                         ProjectRulesSection(draft: draft)
+                    case .skills:
+                        RoleSkillsSection(draft: draft, project: project)
                     case .mcp:
                         MCPSection(draft: draft, projectFolders: project.localFolders)
                     case .sources:
@@ -137,6 +142,7 @@ struct ProjectSettingsSheet: View {
                 if UserDefaults.standard.bool(forKey: "StudioEditSources") { part = .sources }
                 if UserDefaults.standard.bool(forKey: "StudioEditTeam") { part = .agents }
                 if UserDefaults.standard.bool(forKey: "StudioEditRules") { part = .rules }
+                if UserDefaults.standard.bool(forKey: "StudioEditSkills") { part = .skills }
             }
             #endif
             Divider()
@@ -194,6 +200,7 @@ struct ProjectSettingsSheet: View {
             edited.taskSources = draft.taskSources
             edited.team = draft.team
             edited.rules = draft.rules
+            edited.roleSkills = draft.roleSkills.filter { $0.value.isOverridden }
             edited.hooks = draft.hooks.filter { !$0.command.trimmingCharacters(in: .whitespaces).isEmpty }
             if projects.update(edited) {
                 #if !EDITOR_ONLY

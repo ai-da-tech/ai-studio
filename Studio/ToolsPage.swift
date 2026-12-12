@@ -79,10 +79,16 @@ struct ToolsPage: View {
         ToolSpec(name: "set_status", description: String(localized: "Marks a task done, waiting or queued."), risk: .write),
     ]
 
+    /// Every task's agent has it when there is another project.
+    private let taskTools: [ToolSpec] = [
+        ToolSpec(name: "pass_to_project", description: String(localized: "Passes the task on to another project — the code done, to the project that deploys it — as a new task given to one of its agents."), risk: .write),
+    ]
+
     private var groups: [ToolCatalogGroup] {
         if let place, let project = projects.project(place) {
             return workspaces.workspace(for: project).toolCatalog
-                + [ToolCatalogGroup(id: "lead", title: "@lead", subtitle: String(localized: "splits a goal into tasks"), specs: leadTools)]
+                + [ToolCatalogGroup(id: "lead", title: "@lead", subtitle: String(localized: "splits a goal into tasks"), specs: leadTools),
+                   ToolCatalogGroup(id: "tasks", title: String(localized: "Between projects"), subtitle: String(localized: "when there is another project"), specs: taskTools)]
         }
         return [ToolCatalogGroup(id: "mac", title: String(localized: "Chats on this Mac"), subtitle: String(localized: "files, shell, clipboard, screen, calendar"),
                                  specs: BuiltinTools.all().map(\.spec))]

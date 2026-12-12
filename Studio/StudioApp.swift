@@ -202,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             calls = CallRecorder(store: nil)
         }
         super.init()
+        workspaces.projects = { [weak projects] in projects?.projects ?? [] }
         Self.current = self
         workspaces.saveProject = { [projects] in projects.update($0) }
         // AI Studio's secrets are read once, here, off the main thread: views only ask whether one is saved.
@@ -309,6 +310,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let project = try database.projects.addLocal(folder: URL(filePath: (folder as NSString).expandingTildeInPath))
         var configured = project
         configured.agentIDs = ["default", "lead", "dev", "review"]
+        configured.roleSkills["default"] = RoleSkills(shared: .picked, picked: ["debugging", "committing"], own: [
+            OwnSkill(name: "committing", description: "Commits in this project: one commit per task, its key first.", instructions: "Write `KEY: what changed`."),
+            OwnSkill(name: "ansible-deploy", description: "Rolling a change out to stage with Ansible.", instructions: "Run `ansible-playbook site.yml --check --diff` first and show the diff."),
+        ])
         let editor = ((("~/Sources/ai-da/ai-editor") as NSString).expandingTildeInPath)
         if UserDefaults.standard.string(forKey: "StudioDemoFolder") == nil {
             configured.repositories.append(ProjectRepository(name: "ai-editor", source: .folder(path: editor), path: editor))
@@ -444,7 +449,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try database.tasks.handOff(settings.id, to: "review", note: "Check the settings screen.")
         try database.tasks.setStatus(.review, of: settings.id)
         try database.tasks.append(TaskEntry(taskID: goal.id, kind: .turn(agentID: "lead", prompt: "Plan it and see it through.", answer: "Split the goal into two tasks: the GitHub issues server for @dev, and the settings, now with @review.", steps: ["list_files Packages/StudioKit/Sources", "create_task GitHub issues MCP server", "create_task Task source settings"], error: nil)))
-        try database.tasks.add(ProjectTask(projectID: project.id, title: "Keep sessions in SQLite", details: "Store module: sessions and their turns."))
+        let sessions = try database.tasks.add(ProjectTask(projectID: project.id, title: "Keep sessions in SQLite", details: "Store module: sessions and their turns."))
+        // `-StudioDemoDeploy <folder>` adds a second project, the one that deploys, with a task passed on to it.
+        if let folder = UserDefaults.standard.string(forKey: "StudioDemoDeploy") {
+            var deploy = try database.projects.addLocal(folder: URL(filePath: (folder as NSString).expandingTildeInPath))
+            deploy.agentIDs = ["default", "dev"]
+            try database.projects.update(deploy)
+            let passed = try database.tasks.add(ProjectTask(
+                projectID: deploy.id, title: sessions.title,
+                details: sessions.handover(projectName: project.name, entries: [], note: "Deploy the sessions branch to stage with site.yml; run --check first."),
+                source: .passed(project: project.id, task: sessions.id)
+            ))
+            try database.tasks.handOff(passed.id, to: "dev", note: "")
+            try database.tasks.setStatus(.running, of: passed.id)
+            try database.tasks.append(TaskEntry(taskID: sessions.id, kind: .passedOn(project: deploy.id, projectName: deploy.name, task: passed.id, agent: "dev",
+                                                                                    note: "Deploy the sessions branch to stage with site.yml; run --check first.", by: "lead")))
+        }
         // `-StudioDemoSSH user@host` adds a project on that SSH host, its home folder as the repository.
         if let host = UserDefaults.standard.string(forKey: "StudioDemoSSH") {
             try database.projects.add(Project(
@@ -458,7 +478,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             answer: "For a Thunderbolt 5 enclosure, a PCIe 4.0 NVMe drive is the sweet spot: faster ones won’t show their speed through the cable. Two terabytes leave room for Xcode’s caches.",
             steps: ["web_search thunderbolt 5 nvme enclosure"]))
         try database.chats.add(Chat(title: "Russian for “pull request”", createdAt: .now.addingTimeInterval(-3600)))
-        let commits = try database.automations.add(.commitReview(projectID: project.id, branch: "main"))
+        let cluster = try database.automations.add(Automation(
+            name: "Morning: the cluster", trigger: .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]), projectID: project.id, agentID: "dev",
+            prompt: "What fell over in the cluster overnight — pods restarting, failed jobs, warnings — and why?"
+        ))
         let morning = try database.automations.add(Automation(
             name: "Plan the day", trigger: .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]), projectID: nil, agentID: "default",
             prompt: "Look at my calendar and reminders for today and say what to do first."
@@ -477,18 +500,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         summed.summary = "**In short**\nThe release build is green; shipping is planned for Friday.\n\n**Decisions**\n- Ship on Friday.\n\n**Action items**\n- Me: review the sandbox network page and comment by noon.\n\n**Open questions**\n- None."
         try database.meetings.update(summed)
         try database.automations.add(Automation(
-            name: "Prepare for the stand-up", trigger: .beforeEvent(minutes: 10, titleContains: "stand-up"), projectID: project.id, agentID: "dev",
-            prompt: "Say what changed in the project since yesterday's stand-up and what is blocked."
+            name: "Morning: my tasks", trigger: .daily(hour: 9, minute: 5, weekdays: [2, 3, 4, 5, 6]), projectID: project.id, agentID: "dev",
+            prompt: "Which of my tracker's tasks moved since then, and what waits for my review?"
         ))
         try database.automations.add(Automation(
             name: "Focus: deep work", trigger: .shortcut, projectID: nil, agentID: "default",
             prompt: "Mute what can wait and list the two most important things for the next two hours."
         ))
-        let review = try database.tasks.add(ProjectTask(projectID: project.id, title: "Review new commits · 3 new commits on main", details: "Review the new commits.", source: .automation(id: commits.id, run: UUID())))
-        try database.tasks.handOff(review.id, to: "review", note: "")
-        try database.tasks.append(TaskEntry(taskID: review.id, kind: .turn(agentID: "review", prompt: "Review the new commits.", answer: "Two of the three commits are fine. In “Diffs can be accepted”, revert() of a renamed file restores the old path but leaves the index entry of the new one when it was staged; add `git rm --cached` first.", steps: ["shell git log", "shell git diff"], error: nil)))
-        try database.tasks.setStatus(.review, of: review.id)
-        try database.automations.record(AutomationRun(automationID: commits.id, startedAt: .now.addingTimeInterval(-600), outcome: .started, reason: "3 new commits on main", taskID: review.id))
+        let night = try database.tasks.add(ProjectTask(projectID: project.id, title: "Morning: the cluster", details: "What fell over in the cluster overnight?", source: .automation(id: cluster.id, run: UUID())))
+        try database.tasks.handOff(night.id, to: "dev", note: "")
+        try database.tasks.append(TaskEntry(taskID: night.id, kind: .turn(agentID: "dev", prompt: "What fell over in the cluster overnight?", answer: "One thing: `billing-worker` restarted 14 times since 02:10 — OOMKilled at its 512 Mi limit while the nightly export ran. The rest is quiet: no failed jobs, two warnings about a slow volume mount on `node-3`.", steps: ["kube_pods billing", "kube_events billing", "kube_logs billing-worker"], error: nil)))
+        try database.tasks.setStatus(.done, of: night.id)
+        try database.automations.record(AutomationRun(automationID: cluster.id, startedAt: .now.addingTimeInterval(-600), outcome: .started, reason: "Scheduled", taskID: night.id))
         return database
     }
     #endif
