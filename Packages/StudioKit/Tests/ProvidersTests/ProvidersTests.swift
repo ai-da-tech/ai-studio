@@ -263,6 +263,13 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         #expect(OpenAICompatibleBackend.body(for: request, outputLimitField: .maxTokens, host: "api.deepseek.com")["prompt_cache_key"] == nil)
     }
 
+    @Test func aRefusalIsShownAndEndsTheTurnRefused() throws {
+        var decoder = OpenAIStreamDecoder()
+        #expect(try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"refusal":"No."}}]}"#)) == [.text("No.")])
+        _ = try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{},"finish_reason":"stop"}]}"#))
+        #expect(try decoder.finish() == [.finished(ModelTurn(parts: [.text("No.")], stopReason: .refusal))])
+    }
+
     @Test func aStreamWithoutDoneStillFinishes() throws {
         var decoder = OpenAIStreamDecoder()
         _ = try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"content":"Hi"},"finish_reason":"stop"}]}"#))

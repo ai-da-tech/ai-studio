@@ -50,18 +50,26 @@ public struct OpenAIResponsesBackend: ModelBackend {
     /// Reasoning models — GPT-5 and later, the o-series — take `reasoning` and give encrypted reasoning; the older
     /// GPT-4 and GPT-3.5 models and the chat snapshots (`gpt-5-chat-latest`, `chatgpt-4o-latest`) refuse both.
     static func reasons(_ model: String) -> Bool {
-        let name = model.lowercased()
+        let name = base(of: model)
         return !(name.hasPrefix("gpt-4") || name.hasPrefix("gpt-3") || name.hasPrefix("chatgpt") || name.contains("-chat"))
     }
 
     /// The least effort a model takes, for quick work (subagents, summaries): the first GPT-5 models start at
     /// `minimal`, GPT-5.1 and later at `none`, the o-series at `low`; nil for models without reasoning.
     public static func leastEffort(for model: String) -> String? {
-        let name = model.lowercased()
-        guard reasons(name) else { return nil }
-        if name.hasPrefix("o") { return "low" }
+        let name = base(of: model)
+        // The pro models take only their own effort, the codex ones start at low.
+        guard reasons(name), !name.contains("-pro") else { return nil }
+        if name.hasPrefix("o") || name.contains("codex") { return "low" }
         if name == "gpt-5" || name.hasPrefix("gpt-5-") { return "minimal" }
         return "none"
+    }
+
+    /// The model a fine-tuned one is built on (`ft:gpt-4.1-mini:org::id` → `gpt-4.1-mini`), lowercased.
+    static func base(of model: String) -> String {
+        let name = model.lowercased()
+        guard name.hasPrefix("ft:") else { return name }
+        return String(name.dropFirst(3).prefix { $0 != ":" })
     }
 
     static func body(for request: ModelRequest) -> JSONValue {
@@ -156,6 +164,11 @@ struct ResponsesStreamDecoder {
         case "response.output_text.delta":
             let delta = json["delta"]?.stringValue ?? ""
             return delta.isEmpty ? [] : [.text(delta)]
+        case "response.refusal.delta":
+            // Shown as it comes, as the answer; the turn ends refused.
+            refused = true
+            let delta = json["delta"]?.stringValue ?? ""
+            return delta.isEmpty ? [] : [.text(delta)]
         case "response.reasoning_summary_text.delta":
             let delta = json["delta"]?.stringValue ?? ""
             return delta.isEmpty ? [] : [.thinking(delta)]
@@ -196,7 +209,8 @@ struct ResponsesStreamDecoder {
             return []
         case "response.completed", "response.incomplete":
             let response = json["response"] ?? .null
-            let cutOff = response["incomplete_details"]?["reason"]?.stringValue == "max_output_tokens"
+            // Cut off by the output limit or a filter: a half-written call is reported, not run.
+            let cutOff = response["incomplete_details"]?["reason"]?.stringValue != nil
             for (index, call) in calls {
                 let arguments: JSONValue
                 if call.arguments.trimmingCharacters(in: .whitespaces).isEmpty {

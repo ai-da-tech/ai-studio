@@ -125,10 +125,12 @@ import Testing
 
     @Test func aRefusalIsShownAndEndsTheTurnRefused() throws {
         let events = try feed([
+            #"{"type":"response.refusal.delta","output_index":0,"content_index":0,"delta":"I can't help with that."}"#,
             #"{"type":"response.output_item.done","output_index":0,"item":{"type":"message","content":[{"type":"refusal","refusal":"I can't help with that."}]}}"#,
             #"{"type":"response.completed","response":{}}"#,
         ])
         guard case .finished(let turn) = events.last else { Issue.record("no turn"); return }
+        #expect(events.first == .text("I can't help with that."))
         #expect(turn.stopReason == .refusal && turn.parts == [.text("I can't help with that.")])
     }
 
@@ -153,6 +155,10 @@ import Testing
         #expect(OpenAIResponsesBackend.leastEffort(for: "gpt-5.1-mini") == "none")
         #expect(OpenAIResponsesBackend.leastEffort(for: "o4-mini") == "low")
         #expect(OpenAIResponsesBackend.leastEffort(for: "gpt-4.1-mini") == nil)
+        #expect(OpenAIResponsesBackend.leastEffort(for: "gpt-5.1-codex-mini") == "low")
+        #expect(OpenAIResponsesBackend.leastEffort(for: "gpt-5-pro") == nil)
+        #expect(!OpenAIResponsesBackend.reasons("ft:gpt-4.1-mini:acme::abc123"))
+        #expect(OpenAIResponsesBackend.reasons("ft:o4-mini:acme::abc123"))
         let tool = OpenAIResponsesBackend.body(for: ModelRequest(model: "gpt-5", system: "", messages: [], tools: [
             ToolSpec(name: "read_file", description: "Reads.", risk: .read)], maxTokens: 100))["tools"]?.arrayValue?.first
         #expect(tool?["strict"] == .bool(false))

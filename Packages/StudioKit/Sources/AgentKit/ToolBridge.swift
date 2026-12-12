@@ -120,13 +120,13 @@ public final class ToolBridge: Sendable {
                 let line = Data(buffer[buffer.startIndex..<end])
                 buffer = Data(buffer[buffer.index(after: end)...])
                 guard !line.isEmpty else { continue }
-                answering.add(Task {
+                answering.add {
                     guard let reply = await answer(line) else { return }
                     // Done once it has gone out, so closing after it doesn't drop it.
                     await withCheckedContinuation { (sent: CheckedContinuation<Void, Never>) in
                         connection.send(content: reply, completion: .contentProcessed { _ in sent.resume() })
                     }
-                })
+                }
             }
             if isComplete || error != nil {
                 // A client that stops writing still gets the answers to everything it asked on this connection.
@@ -140,16 +140,22 @@ public final class ToolBridge: Sendable {
         }
     }
 
-    /// The answers a connection still owes, kept across its reads.
+    /// The answers a connection still owes, kept across its reads; each leaves once it has gone out.
     final class Answering: Sendable {
-        private let tasks = Mutex<[Task<Void, Never>]>([])
+        private let tasks = Mutex<[UUID: Task<Void, Never>]>([:])
 
-        func add(_ task: Task<Void, Never>) {
-            tasks.withLock { $0.append(task) }
+        func add(_ work: @escaping @Sendable () async -> Void) {
+            let id = UUID()
+            tasks.withLock { tasks in
+                tasks[id] = Task { [weak self] in
+                    await work()
+                    _ = self?.tasks.withLock { $0.removeValue(forKey: id) }
+                }
+            }
         }
 
         func finish() async {
-            for task in tasks.withLock({ $0 }) { await task.value }
+            for task in tasks.withLock({ Array($0.values) }) { await task.value }
         }
     }
 }

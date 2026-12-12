@@ -179,6 +179,7 @@ struct OpenAIStreamDecoder {
     /// How much of each call's arguments was last told.
     private var told: [Int: Int] = [:]
     private var stopReason: StopReason = .endTurn
+    private var refused = false
     private var isFinished = false
     private var usage: TokenUsage?
 
@@ -209,6 +210,12 @@ struct OpenAIStreamDecoder {
             text += fragment
             events.append(.text(fragment))
         }
+        // OpenAI's refusal comes in a field of its own: shown as the answer, and the turn ends refused.
+        if let fragment = choice["delta"]?["refusal"]?.stringValue, !fragment.isEmpty {
+            refused = true
+            text += fragment
+            events.append(.text(fragment))
+        }
         for piece in choice["delta"]?["tool_calls"]?.arrayValue ?? [] {
             let index = piece["index"]?.intValue ?? 0
             var call = calls[index] ?? (id: "", name: "", arguments: "")
@@ -227,7 +234,7 @@ struct OpenAIStreamDecoder {
             case "tool_calls", "function_call": .toolUse
             case "length": .maxTokens
             case "content_filter": .refusal
-            default: .endTurn
+            default: refused ? .refusal : .endTurn
             }
         }
         return events
