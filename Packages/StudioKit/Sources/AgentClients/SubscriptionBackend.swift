@@ -203,43 +203,60 @@ public struct SubscriptionBackend: ModelBackend {
                 do {
                     let all = Self.said(request.messages)
                     let history = Array(all.dropLast())
-                    let question: String
-                    if let found = sessions.claim(key, after: history), let last = all.last, last.role == .user {
-                        session = found
-                        question = last.text
-                    } else {
-                        let command = Self.command(.claude, model: request.model, system: request.system, input: nil,
-                                                   effort: request.effort, context: request.context)
-                        let started = SubscriptionSession(key: key, channel: try ProcessChannel(host.launch(command, in: "/tmp")))
-                        _ = started.claim(after: [])
-                        sessions.keep(started)
-                        session = started
-                        question = Self.prompt(.claude, system: request.system, messages: request.messages)
-                    }
-                    guard let session else { return }
-                    current.set(session)
-                    var reader = SubscriptionReader(program: .claude)
-                    read: for await event in try session.ask(question) {
-                        for output in reader.handle(event) {
-                            switch output {
-                            case .text(let text): continuation.yield(.text(text))
-                            case .thinking(let text): continuation.yield(.thinking(text))
-                            case .finished: break read
-                            }
+                    // A kept run that ended a moment ago, before it was missed, gets one fresh try.
+                    for attempt in 0..<2 {
+                        let question: String
+                        let reused: Bool
+                        if attempt == 0, let last = all.last, last.role == .user, let found = sessions.claim(key, after: history) {
+                            session = found
+                            question = last.text
+                            reused = true
+                        } else {
+                            let command = Self.command(.claude, model: request.model, system: request.system, input: nil,
+                                                       effort: request.effort, context: request.context)
+                            let started = SubscriptionSession(key: key, channel: try ProcessChannel(host.launch(command, in: "/tmp")))
+                            _ = started.claim(after: [])
+                            sessions.keep(started)
+                            session = started
+                            question = Self.prompt(.claude, system: request.system, messages: request.messages)
+                            reused = false
                         }
+                        guard let session else { return }
+                        current.set(session)
+                        var reader = SubscriptionReader(program: .claude)
+                        var heard = false
+                        do {
+                            read: for await event in try session.ask(question) {
+                                heard = true
+                                for output in reader.handle(event) {
+                                    switch output {
+                                    case .text(let text): continuation.yield(.text(text))
+                                    case .thinking(let text): continuation.yield(.thinking(text))
+                                    case .finished: break read
+                                    }
+                                }
+                            }
+                        } catch where reused {
+                            // Its input is closed: it is gone.
+                        }
+                        if reused, !heard, !reader.finished, !Task.isCancelled {
+                            sessions.drop(session)
+                            continue
+                        }
+                        if let failure = reader.failure { throw SubscriptionError(failure) }
+                        guard reader.finished else {
+                            try Task.checkCancellation()
+                            // Its last words on standard error may come a moment after its output ends.
+                            if session.errors.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
+                            throw SubscriptionError(Self.unanswered(.claude, errors: session.errors))
+                        }
+                        let answer = reader.answer.trimmingCharacters(in: .whitespacesAndNewlines)
+                        session.answered(all + (answer.isEmpty ? [] : [SubscriptionSession.Said(role: .assistant, text: answer)]))
+                        sessions.endWhenIdle(session)
+                        continuation.yield(.finished(ModelTurn(parts: [.text(reader.answer)], stopReason: .endTurn, usage: reader.usage)))
+                        continuation.finish()
+                        return
                     }
-                    if let failure = reader.failure { throw SubscriptionError(failure) }
-                    guard reader.finished else {
-                        try Task.checkCancellation()
-                        // Its last words on standard error may come a moment after its output ends.
-                        if session.errors.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
-                        throw SubscriptionError(Self.unanswered(.claude, errors: session.errors))
-                    }
-                    let answer = reader.answer.trimmingCharacters(in: .whitespacesAndNewlines)
-                    session.answered(all + (answer.isEmpty ? [] : [SubscriptionSession.Said(role: .assistant, text: answer)]))
-                    sessions.endWhenIdle(session)
-                    continuation.yield(.finished(ModelTurn(parts: [.text(reader.answer)], stopReason: .endTurn, usage: reader.usage)))
-                    continuation.finish()
                 } catch {
                     // A run that failed or was stopped mid-answer isn't asked again.
                     if let session { sessions.drop(session) }

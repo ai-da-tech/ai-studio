@@ -59,6 +59,10 @@ final class SubscriptionSession: Sendable {
     }
 
     var said: [Said] { state.withLock { $0.said } }
+    var isBusy: Bool { state.withLock { $0.busy } }
+    /// Whether it has answered one question only — a summary, a call's question, a colleague's — and may well
+    /// never be asked again.
+    var isOneShot: Bool { state.withLock { $0.said.count <= 2 } }
     var isEnded: Bool { state.withLock { $0.ended } }
     var errors: String { state.withLock { $0.errors } }
     /// How long it has waited unused; none while it answers.
@@ -78,6 +82,8 @@ final class SubscriptionSession: Sendable {
         let (events, continuation) = AsyncStream.makeStream(of: JSONValue.self)
         let ended = state.withLock { state in
             state.turn = continuation
+            // What it says on standard error from here on is this turn's.
+            state.errors = ""
             return state.ended
         }
         if ended { continuation.finish() }
@@ -127,7 +133,7 @@ final class SubscriptionSessions: Sendable {
     /// A free run under `key` that has said `history`, taken for the turn; nil when there is none.
     func claim(_ key: String, after history: [SubscriptionSession.Said]) -> SubscriptionSession? {
         let (found, stale) = sessions.withLock { sessions -> (SubscriptionSession?, [SubscriptionSession]) in
-            let stale = sessions.filter { $0.isEnded || $0.idle > idleLimit }
+            let stale = sessions.filter { $0.isEnded || $0.idle > limit(for: $0) }
             sessions.removeAll { session in stale.contains { $0 === session } }
             return (sessions.first { $0.key == key && $0.claim(after: history) }, stale)
         }
@@ -135,13 +141,21 @@ final class SubscriptionSessions: Sendable {
         return found
     }
 
-    /// Keeps a new run, ending the least recently used past the limit.
+    /// How long a run may wait unused: a one-question run a few minutes, a conversation's the idle limit.
+    func limit(for session: SubscriptionSession) -> Duration {
+        session.isOneShot ? min(idleLimit, .seconds(180)) : idleLimit
+    }
+
+    /// Keeps a new run, ending free ones past the limit — one-question runs first, then the least recently used.
+    /// A run that is answering is never ended for another: past the limit with all busy, there are more for a while.
     func keep(_ session: SubscriptionSession) {
         let dropped = sessions.withLock { sessions -> [SubscriptionSession] in
             sessions.append(session)
             guard sessions.count > limit else { return [] }
-            let idle = sessions.filter { $0 !== session }.sorted { $0.idle > $1.idle }
-            let gone = Array(idle.prefix(sessions.count - limit))
+            let free = sessions.filter { $0 !== session && !$0.isBusy }.sorted { a, b in
+                a.isOneShot != b.isOneShot ? a.isOneShot : a.idle > b.idle
+            }
+            let gone = Array(free.prefix(sessions.count - limit))
             sessions.removeAll { session in gone.contains { $0 === session } }
             return gone
         }
@@ -155,11 +169,11 @@ final class SubscriptionSessions: Sendable {
 
     /// Ends a run left unused for the idle limit, so a conversation put aside holds no program.
     func endWhenIdle(_ session: SubscriptionSession) {
-        let idleLimit = idleLimit
+        let wait = limit(for: session)
         Task { [weak self, weak session] in
-            try? await Task.sleep(for: idleLimit + .seconds(1))
-            guard let session, session.idle >= idleLimit else { return }
-            self?.drop(session)
+            try? await Task.sleep(for: wait + .seconds(1))
+            guard let self, let session, session.idle >= self.limit(for: session) else { return }
+            self.drop(session)
         }
     }
 

@@ -309,8 +309,10 @@ private struct FakeProgramsHost: ProjectHost {
         while IFS= read -r line; do
           n=$((n + 1))
           case "$line" in *'"fail"'*) printf '{"type":"result","subtype":"success","is_error":true,"result":"It broke."}\\n'; continue ;; esac
+          case "$line" in *slow*) sleep 1 ;; esac
           printf '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"%s turn %s of %s"}}}\\n' "$$" "$n" "${#line}"
           printf '{"type":"result","subtype":"success","result":"","usage":{"input_tokens":3,"output_tokens":2}}\\n'
+          case "$line" in *'"bye"'*) exit 0 ;; esac
         done
         """.write(to: fake, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path(percentEncoded: false))
@@ -374,6 +376,31 @@ private struct FakeProgramsHost: ProjectHost {
         #expect(sessions.count == 2)
         try await Task.sleep(for: .milliseconds(2_000))
         #expect(sessions.count == 0)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aRunThatIsAnsweringIsNeverEndedForAnother() async throws {
+        signal(SIGPIPE, SIG_IGN)
+        let bin = try fakeClaude()
+        defer { try? FileManager.default.removeItem(at: bin) }
+        let sessions = SubscriptionSessions(limit: 1)
+        let backend = SubscriptionBackend(.claude, host: FakeProgramsHost(bin: bin.path(percentEncoded: false)), sessions: sessions)
+        async let slow = answer(backend, [.user("slow one")])
+        try await Task.sleep(for: .milliseconds(300))
+        let quick = try await answer(backend, [.user("quick one")])
+        #expect(quick.contains(" turn 1 of "))
+        #expect(try await slow.contains(" turn 1 of "))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aKeptRunThatEndedIsReplacedForTheNextTurn() async throws {
+        signal(SIGPIPE, SIG_IGN)
+        let bin = try fakeClaude()
+        defer { try? FileManager.default.removeItem(at: bin) }
+        let sessions = SubscriptionSessions()
+        let backend = SubscriptionBackend(.claude, host: FakeProgramsHost(bin: bin.path(percentEncoded: false)), sessions: sessions)
+        let first = try await answer(backend, [.user("bye")])
+        // Asked straight away, before the run's end may have been noticed.
+        let next = try await answer(backend, [.user("bye"), ModelMessage(role: .assistant, parts: [.text(first)]), .user("Still there?")])
+        #expect(next.contains(" turn 1 of "))
     }
 
     @Test func theKeptRunTakesItsQuestionsOnItsInput() {
