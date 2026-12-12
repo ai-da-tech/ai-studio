@@ -67,6 +67,10 @@ public struct RunTranscript: Sendable, Equatable {
     public private(set) var pausedAfter: Int?
     /// When anything last came — text, a step, its output: the clock of "working for…".
     public private(set) var lastActivity: Date?
+    /// Why the model turn is being asked again, until something of the new try comes.
+    public private(set) var restart: RestartReason?
+    /// The thoughts before the model turn under way: a restart takes back the ones after.
+    private var turnMark = 0
 
     public init() {}
 
@@ -78,15 +82,22 @@ public struct RunTranscript: Sendable, Equatable {
     public mutating func apply(_ event: AgentEvent, at now: Date = .now) {
         switch event {
         case .thinking(let fragment):
+            restart = nil
             think(fragment, at: now)
             return
-        case .usage, .toolOutput:
+        case .usage, .toolOutput, .restarted:
             break
         default:
             endThought(at: now)
         }
         lastActivity = now
+        if case .restarted = event {} else if case .usage = event {} else { restart = nil }
         switch event {
+        case .restarted(let reason):
+            // What streamed of the dropped try is no longer the answer, nor its thinking.
+            restart = reason
+            text = ""
+            if thoughts.count > turnMark { thoughts.removeSubrange(turnMark...) }
         case .text(let fragment):
             text += fragment
         case .thinking, .usage:
@@ -98,11 +109,13 @@ public struct RunTranscript: Sendable, Equatable {
             step.input = Self.input(of: call.arguments, subject: step.subject)
             step.changes = Self.changes(of: call)
             steps.append(step)
+            turnMark = thoughts.count
         case .toolFinished(let call, let result):
             if !result.content.isEmpty, let index = steps.lastIndex(where: { $0.id == call.id }) {
                 steps[index].output = Self.tail(result.content)
             }
             finish(call.id, as: result.isError ? .failed : .done, at: now)
+            turnMark = thoughts.count
         case .toolOutput(let id, let output):
             if let index = steps.lastIndex(where: { $0.id == id }), steps[index].state == .running {
                 steps[index].output = Self.tail(output)
@@ -112,6 +125,7 @@ public struct RunTranscript: Sendable, Equatable {
                 steps.append(Step(id: call.id, tool: call.name, subject: Self.subject(of: call.arguments), state: .denied, startedAt: now))
             }
             finish(call.id, as: .denied, at: now)
+            turnMark = thoughts.count
         case .refused:
             isRefused = true
         case .finished:

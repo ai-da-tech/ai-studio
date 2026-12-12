@@ -144,6 +144,16 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         #expect(AnthropicBackend.body(for: ModelRequest(model: "claude-haiku-5-5", system: "", messages: [], tools: [], maxTokens: 1))["fallbacks"] == nil)
     }
 
+    @Test func whichProviderErrorsAreWorthAnotherTry() {
+        #expect(ProviderError.http(status: 529, message: "Overloaded").isTransient)
+        #expect(ProviderError.http(status: 429, message: "Slow down", retryAfter: 12).retryAfter == 12)
+        #expect(ProviderError.api(type: "overloaded_error", message: "Overloaded").isTransient)
+        #expect(!ProviderError.http(status: 401, message: "invalid x-api-key").isTransient)
+        #expect(!ProviderError.http(status: 400, message: "prompt is too long").isTransient)
+        #expect(Retry.delay(for: ProviderError.http(status: 429, message: "", retryAfter: 600), attempt: 0) == 60)
+        #expect(Retry.delay(for: ProviderError.http(status: 404, message: ""), attempt: 0) == nil)
+    }
+
     @Test func thinkingIsAskedForAndStreamed() throws {
         let adaptive: JSONValue = .object(["type": .string("adaptive"), "display": .string("summarized")])
         for model in ["claude-opus-5-5", "claude-fable-5-2", "claude-sonnet-4-6", "claude-opus-4-7", "claude-haiku-5-5"] {

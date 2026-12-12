@@ -91,6 +91,13 @@ public enum ContextBudget {
         }
     }
 
+    /// Whether a provider refused the request for being longer than the model's context, as each says it.
+    public static func isOverflow(_ error: any Error) -> Bool {
+        let said = "\(error) \(error.localizedDescription)".lowercased()
+        return ["prompt is too long", "context_length_exceeded", "maximum context length", "context window", "too many tokens",
+                "model_context_window_exceeded"].contains { said.contains($0) }
+    }
+
     /// How a cleared tool result begins.
     static let clearedMark = "[Cleared by AI Studio to keep the conversation small"
 

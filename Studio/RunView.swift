@@ -22,7 +22,7 @@ struct RunView: View {
                         }
                     }
                     if transcript.isThinking {
-                        ThinkingRow(thought: transcript.currentThought, since: transcript.lastActivity)
+                        ThinkingRow(thought: transcript.currentThought, restart: transcript.restart, since: transcript.lastActivity)
                     }
                 }
                 .animation(.snappy, value: transcript.steps.map(\.state))
@@ -367,10 +367,32 @@ private struct ThoughtRow: View {
     }
 }
 
+extension ThinkingRow {
+    /// What happened and what AI Studio does about it: the provider's words, the next try and how soon.
+    @ViewBuilder
+    func restartLine(_ reason: RestartReason, quiet: TimeInterval) -> some View {
+        switch reason {
+        case .failed(let message, let attempt, let of, let after):
+            let left = max(Int((after - quiet).rounded(.up)), 0)
+            if left > 0 {
+                Text("\(message) — trying again in \(left)s (\(attempt) of \(of))")
+            } else {
+                Text("\(message) — trying again (\(attempt) of \(of))")
+            }
+        case .outputLimit(let tokens):
+            Text("Ran out of room mid-step — asking again with \(tokens.formatted()) tokens")
+        case .contextFull:
+            Text("The conversation outgrew the context — old tool results cleared, asking again")
+        }
+    }
+}
+
 /// Between steps: what the agent is thinking, or that it works out the next step, with how long since it last did
 /// anything — so a long think never looks like a hang, and a real silence says so.
 private struct ThinkingRow: View {
     let thought: String?
+    /// Why the turn is asked again, said in place of the thought until the new try answers.
+    let restart: RestartReason?
     let since: Date?
 
     var body: some View {
@@ -383,7 +405,11 @@ private struct ThinkingRow: View {
                 Text("thinking")
                     .foregroundStyle(StudioColor.identifier)
                     .fontWeight(.medium)
-                if let thought {
+                if let restart {
+                    restartLine(restart, quiet: quiet)
+                        .foregroundStyle(StudioColor.waiting)
+                        .truncationMode(.tail)
+                } else if let thought {
                     Text(verbatim: thought)
                         .foregroundStyle(.secondary)
                         .truncationMode(.head)

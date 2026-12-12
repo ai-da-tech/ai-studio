@@ -165,7 +165,7 @@ public struct SubagentTool: Tool {
                     answer = own.last(where: { $0.role == .assistant && !$0.text.isEmpty })?.text ?? ""
                     if let paused { answer = "Stopped at its limit of \(paused) steps before finishing. What it had so far:\n\n" + answer }
                 case .stepLimitReached(let steps): paused = steps
-                case .text, .thinking, .refused, .compacted: break
+                case .text, .thinking, .refused, .compacted, .restarted: break
                 }
             }
         } catch is CancellationError {

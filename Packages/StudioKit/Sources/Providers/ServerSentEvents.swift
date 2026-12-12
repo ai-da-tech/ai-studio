@@ -32,8 +32,8 @@ struct SSELineParser {
 }
 
 public enum ProviderError: Error, Equatable, LocalizedError {
-    /// The server answered with an HTTP error before streaming.
-    case http(status: Int, message: String)
+    /// The server answered with an HTTP error before streaming, with how long it asked to wait, if it did.
+    case http(status: Int, message: String, retryAfter: TimeInterval? = nil)
     /// The provider reported an error inside the stream.
     case api(type: String, message: String)
     /// The stream held something that is not what the provider documents.
@@ -41,10 +41,25 @@ public enum ProviderError: Error, Equatable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .http(let status, let message): "HTTP \(status): \(message)"
+        case .http(let status, let message, _): "HTTP \(status): \(message)"
         case .api(let type, let message): "\(type): \(message)"
         case .invalidResponse(let detail): "Unexpected response: \(detail)"
         }
+    }
+}
+
+extension ProviderError: TransientError {
+    /// Rate limits, overload and server errors pass; a bad request, a wrong key or a missing model don't.
+    public var isTransient: Bool {
+        switch self {
+        case .http(let status, _, _): [408, 409, 425, 429, 500, 502, 503, 504, 529].contains(status)
+        case .api(let type, _): ["overloaded_error", "rate_limit_error", "api_error", "timeout_error", "server_error"].contains(type)
+        case .invalidResponse: false
+        }
+    }
+
+    public var retryAfter: TimeInterval? {
+        if case .http(_, _, let after) = self { after } else { nil }
     }
 }
 
@@ -62,7 +77,8 @@ enum ServerSentEvents {
                             body.append(byte)
                             if body.count > 16_384 { break }
                         }
-                        throw ProviderError.http(status: status, message: errorMessage(in: body))
+                        let after = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "retry-after").flatMap(TimeInterval.init)
+                        throw ProviderError.http(status: status, message: errorMessage(in: body), retryAfter: after)
                     }
                     var parser = SSELineParser()
                     for try await line in bytes.lines {

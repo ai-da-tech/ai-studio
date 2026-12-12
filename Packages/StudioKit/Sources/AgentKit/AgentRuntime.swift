@@ -21,6 +21,17 @@ public enum AgentEvent: Sendable, Equatable {
     case compacted(String)
     /// The run used the agent's steps and paused with its work kept; asking again carries on.
     case stepLimitReached(Int)
+    /// The model turn so far was dropped and is asked again: what streamed of it is no longer the answer.
+    case restarted(RestartReason)
+}
+
+public enum RestartReason: Sendable, Equatable {
+    /// The provider failed in a way worth another try: what it said, the try that comes next of how many, after how long.
+    case failed(message: String, attempt: Int, of: Int, after: TimeInterval)
+    /// The turn ran out of output in the middle of a tool call: asked again with this output limit.
+    case outputLimit(Int)
+    /// The conversation no longer fitted the model's context: old tool results were cleared and it is asked again.
+    case contextFull
 }
 
 public enum AgentError: Error, Equatable {
@@ -37,6 +48,8 @@ public struct AgentRuntime: Sendable {
     public let tools: [any Tool]
     public let gate: any PermissionGate
     public let hooks: (any ToolHooks)?
+    /// How a retry waits; tests make it instant.
+    public var pause: @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
 
     public init(backend: any ModelBackend, tools: [any Tool], gate: any PermissionGate = RiskPolicy(), hooks: (any ToolHooks)? = nil) {
         self.backend = backend
@@ -71,29 +84,55 @@ public struct AgentRuntime: Sendable {
         var transcript = try await compacted(messages, profile: profile, tools: first, emit: emit)
         // What the model sees: within the context, cut once for the run so its own turns stay valid.
         var sent = ContextBudget.fit(transcript, system: profile.systemPrompt, tools: first, limit: profile.budget)
+        // How far the estimate is from the provider's own count, from the last step: tokens per estimated token.
+        var scale = 1.0
         for _ in 0..<profile.maxSteps {
             try Task.checkCancellation()
             // Old tool results cleared once they add up: what the model sees and what is kept alike.
             sent = ContextBudget.clearingOldResults(sent)
             transcript = ContextBudget.clearingOldResults(transcript)
+            let tools = ToolLoading.specs(available, conversation: transcript)
+            // A long run grows past the context between steps: all but the latest result cleared before it does.
+            let estimate = ContextBudget.size(sent, system: profile.systemPrompt, tools: tools)
+            if let budget = profile.budget, Double(estimate) * scale > Double(budget) * 0.9 {
+                sent = ContextBudget.clearingOldResults(sent, keep: 1, above: 0)
+                transcript = ContextBudget.clearingOldResults(transcript, keep: 1, above: 0)
+            }
             let request = ModelRequest(
                 model: profile.model,
                 system: profile.systemPrompt,
                 messages: sent,
                 // MCP servers' tools as the agent loaded them (ToolLoading), from the whole conversation.
-                tools: ToolLoading.specs(available, conversation: transcript),
+                tools: tools,
                 maxTokens: profile.maxTokens,
                 effort: profile.effort,
                 context: profile.context
             )
-            var turn = try await ask(request, emit: emit)
-            // Thinking counts toward the output limit, so a turn can run out in the middle of a tool call (a whole
-            // file being written). It is asked once more with room to finish; the cut-off turn isn't kept.
-            if turn.stopReason == .maxTokens, !turn.toolCalls.isEmpty, profile.maxTokens < Self.retryOutputLimit,
-               let retried = try? await ask(request.with(maxTokens: Self.retryOutputLimit), emit: emit) {
-                turn = retried
+            var turn: ModelTurn
+            do {
+                turn = try await ask(request, emit: emit)
+            } catch where ContextBudget.isOverflow(error) {
+                // Too long after all, the estimate being only one: asked once more with the old results cleared.
+                let cleared = ContextBudget.clearingOldResults(sent, keep: 1, above: 0)
+                guard cleared != sent else { throw error }
+                sent = cleared
+                transcript = ContextBudget.clearingOldResults(transcript, keep: 1, above: 0)
+                emit(.restarted(.contextFull))
+                turn = try await ask(ModelRequest(model: request.model, system: request.system, messages: sent, tools: tools,
+                                                  maxTokens: request.maxTokens, effort: request.effort, context: request.context), emit: emit)
             }
-            if let usage = turn.usage { emit(.usage(usage)) }
+            // Thinking counts toward the output limit, so a turn can run out in the middle of a tool call (a whole
+            // file being written). It is asked once more with room to finish; the cut-off turn isn't kept, but what
+            // it spent is counted, and what it streamed is taken back.
+            if turn.stopReason == .maxTokens, !turn.toolCalls.isEmpty, profile.maxTokens < Self.retryOutputLimit {
+                if let usage = turn.usage { emit(.usage(usage)) }
+                emit(.restarted(.outputLimit(Self.retryOutputLimit)))
+                turn = try await ask(request.with(maxTokens: Self.retryOutputLimit), emit: emit)
+            }
+            if let usage = turn.usage {
+                emit(.usage(usage))
+                if usage.input > 0, estimate > 0 { scale = max(1, Double(usage.input) / Double(estimate)) }
+            }
             let calls = turn.toolCalls
             switch turn.stopReason {
             case .refusal:
@@ -110,10 +149,21 @@ public struct AgentRuntime: Sendable {
             if calls.isEmpty { return transcript }
 
             var results: [MessagePart] = []
-            for call in calls {
+            var next = 0
+            while next < calls.count {
                 try Task.checkCancellation()
-                let result = await execute(call, among: available, emit: emit)
-                results.append(.toolResult(callID: call.id, result: result))
+                // Calls that only look, one after another, run together; anything that changes things runs alone.
+                var batch = [calls[next]]
+                if readsOnly(calls[next], among: available) {
+                    while next + batch.count < calls.count, batch.count < Self.parallelReads,
+                          readsOnly(calls[next + batch.count], among: available) {
+                        batch.append(calls[next + batch.count])
+                    }
+                }
+                for (call, result) in zip(batch, await execute(batch, among: available, emit: emit)) {
+                    results.append(.toolResult(callID: call.id, result: result))
+                }
+                next += batch.count
             }
             transcript.append(ModelMessage(role: .tool, parts: results))
             sent.append(ModelMessage(role: .tool, parts: results))
@@ -126,20 +176,57 @@ public struct AgentRuntime: Sendable {
         return transcript
     }
 
+    /// The most calls that only look run at once.
+    static let parallelReads = 8
+
+    /// Whether a call only looks and never needs the user to say yes each time: such calls may run together.
+    private func readsOnly(_ call: ToolCall, among available: [any Tool]) -> Bool {
+        guard call.name != ToolLoading.name, let tool = available.first(where: { $0.spec.name == call.name }) else { return false }
+        let spec = tool.spec(for: call.arguments)
+        return spec.risk == .read && !spec.alwaysAsks
+    }
+
+    /// The calls' results in their order: one alone, several together.
+    private func execute(_ calls: [ToolCall], among available: [any Tool], emit: @escaping @Sendable (AgentEvent) -> Void) async -> [ToolResult] {
+        guard calls.count > 1 else { return [await execute(calls[0], among: available, emit: emit)] }
+        return await withTaskGroup(of: (Int, ToolResult).self) { group in
+            for (index, call) in calls.enumerated() {
+                group.addTask { (index, await execute(call, among: available, emit: emit)) }
+            }
+            var results = [ToolResult?](repeating: nil, count: calls.count)
+            for await (index, result) in group { results[index] = result }
+            return results.map { $0 ?? ToolResult("The call didn’t run.", isError: true) }
+        }
+    }
+
     /// The output limit a turn cut off in a tool call is asked again with.
     static let retryOutputLimit = 64_000
 
-    private func ask(_ request: ModelRequest, emit: (AgentEvent) -> Void) async throws -> ModelTurn {
-        var turn: ModelTurn?
-        for try await event in backend.stream(request) {
-            switch event {
-            case .text(let fragment): emit(.text(fragment))
-            case .thinking(let fragment): emit(.thinking(fragment))
-            case .finished(let finished): turn = finished
+    /// One model turn, asked again after a failure worth another try (`Retry`): overloaded, rate-limited, a dropped
+    /// connection — waiting as the provider asks or longer each time, what streamed of the failed try taken back.
+    /// `show`: its text and thinking go out as events.
+    private func ask(_ request: ModelRequest, show: Bool = true, emit: (AgentEvent) -> Void) async throws -> ModelTurn {
+        var attempt = 0
+        while true {
+            do {
+                var turn: ModelTurn?
+                for try await event in backend.stream(request) {
+                    switch event {
+                    case .text(let fragment): if show { emit(.text(fragment)) }
+                    case .thinking(let fragment): if show { emit(.thinking(fragment)) }
+                    case .finished(let finished): turn = finished
+                    }
+                }
+                guard let turn else { throw AgentError.incompleteTurn }
+                return turn
+            } catch {
+                try Task.checkCancellation()
+                guard let delay = Retry.delay(for: error, attempt: attempt) else { throw error }
+                attempt += 1
+                emit(.restarted(.failed(message: error.localizedDescription, attempt: attempt, of: Retry.attempts, after: delay)))
+                try await pause(delay)
             }
         }
-        guard let turn else { throw AgentError.incompleteTurn }
-        return turn
     }
 
     /// The conversation, its earlier turns summed up by the model when it has grown past three quarters of the
@@ -166,11 +253,7 @@ public struct AgentRuntime: Sendable {
             effort: profile.effort,
             context: profile.context
         )
-        var turn: ModelTurn?
-        for try await event in backend.stream(request) {
-            if case .finished(let finished) = event { turn = finished }
-        }
-        guard let turn else { return messages }
+        let turn = try await ask(request, show: false, emit: emit)
         if let usage = turn.usage { emit(.usage(usage)) }
         let summary = turn.parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
         guard !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return messages }

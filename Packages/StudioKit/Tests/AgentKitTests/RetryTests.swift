@@ -1,0 +1,193 @@
+import Foundation
+import Synchronization
+import Testing
+@testable import AgentKit
+
+/// A provider error as a test makes it: transient or not, with a wait it asks for.
+private struct Flaky: TransientError, LocalizedError {
+    var isTransient = true
+    var retryAfter: TimeInterval?
+    var message = "overloaded"
+    var errorDescription: String? { message }
+}
+
+/// Plays one scripted try per request: its events, then an error if it has one.
+private final class TryingBackend: ModelBackend {
+    let tries: [(events: [ModelEvent], error: (any Error)?)]
+    let count = Mutex(0)
+
+    init(_ tries: [(events: [ModelEvent], error: (any Error)?)]) {
+        self.tries = tries
+    }
+
+    func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
+        let index = count.withLock { count in
+            defer { count += 1 }
+            return count
+        }
+        let attempt = tries[min(index, tries.count - 1)]
+        return AsyncThrowingStream { continuation in
+            attempt.events.forEach { continuation.yield($0) }
+            if let error = attempt.error { continuation.finish(throwing: error) } else { continuation.finish() }
+        }
+    }
+
+    var asked: Int { count.withLock { $0 } }
+}
+
+private let profile = AgentProfile(id: "test", displayName: "Test", systemPrompt: "Be brief.", model: "test-model")
+
+private func done(_ text: String) -> [ModelEvent] {
+    [.text(text), .finished(ModelTurn(parts: [.text(text)], stopReason: .endTurn, usage: TokenUsage(input: 10, output: 2)))]
+}
+
+private func collect(_ stream: AsyncThrowingStream<AgentEvent, any Error>) async throws -> [AgentEvent] {
+    var events: [AgentEvent] = []
+    for try await event in stream { events.append(event) }
+    return events
+}
+
+@Test func anOverloadedProviderIsAskedAgainAfterAWait() async throws {
+    let backend = TryingBackend([
+        ([.text("Half an ans")], Flaky(retryAfter: 7)),
+        ([], Flaky()),
+        (done("The answer."), nil),
+    ])
+    let waits = Mutex<[TimeInterval]>([])
+    var runtime = AgentRuntime(backend: backend, tools: [])
+    runtime.pause = { seconds in waits.withLock { $0.append(seconds) } }
+
+    let events = try await collect(runtime.run(profile, messages: [.user("Hi")]))
+
+    #expect(backend.asked == 3)
+    // As long as the provider asked first, then longer each time.
+    #expect(waits.withLock { $0 } == [7, 4])
+    #expect(events.contains(.restarted(.failed(message: "overloaded", attempt: 1, of: Retry.attempts, after: 7))))
+    var transcript = RunTranscript()
+    events.forEach { transcript.apply($0) }
+    // What the failed try streamed is taken back.
+    #expect(transcript.text == "The answer.")
+}
+
+@Test func anErrorNotWorthAnotherTryEndsTheRun() async {
+    let backend = TryingBackend([([], Flaky(isTransient: false, message: "invalid x-api-key"))])
+    var runtime = AgentRuntime(backend: backend, tools: [])
+    runtime.pause = { _ in Issue.record("waited for an error that won't pass") }
+
+    await #expect(throws: Flaky.self) { _ = try await collect(runtime.run(profile, messages: [.user("Hi")])) }
+    #expect(backend.asked == 1)
+}
+
+@Test func triesEndAfterTheirLimit() async {
+    let backend = TryingBackend([([], URLError(.networkConnectionLost))])
+    var runtime = AgentRuntime(backend: backend, tools: [])
+    runtime.pause = { _ in }
+
+    await #expect(throws: URLError.self) { _ = try await collect(runtime.run(profile, messages: [.user("Hi")])) }
+    #expect(backend.asked == Retry.attempts + 1)
+}
+
+@Test func aTurnCutOffByTheOutputLimitIsCountedAndTakenBack() async throws {
+    let cut = ModelTurn(parts: [.text("Writing it"), .toolCall(ToolCall(id: "0", name: "echo"))], stopReason: .maxTokens,
+                        usage: TokenUsage(input: 100, output: 32_000))
+    let backend = TryingBackend([([.text("Writing it"), .finished(cut)], nil), (done("Done."), nil)])
+    let runtime = AgentRuntime(backend: backend, tools: [])
+
+    let events = try await collect(runtime.run(profile, messages: [.user("Write it")]))
+
+    // What the cut-off turn spent counts too.
+    #expect(events.filter { if case .usage = $0 { true } else { false } }.count == 2)
+    #expect(events.contains(.restarted(.outputLimit(AgentRuntime.retryOutputLimit))))
+    var transcript = RunTranscript()
+    events.forEach { transcript.apply($0) }
+    #expect(transcript.text == "Done.")
+}
+
+@Test func aConversationTooLongIsAskedAgainWithOldResultsCleared() async throws {
+    let big = String(repeating: "line of a big file\n", count: 400)
+    let conversation: [ModelMessage] = [.user("Read them")]
+        + (0..<3).flatMap { index -> [ModelMessage] in [
+            ModelMessage(role: .assistant, parts: [.toolCall(ToolCall(id: "\(index)", name: "read"))]),
+            ModelMessage(role: .tool, parts: [.toolResult(callID: "\(index)", result: ToolResult(big))]),
+        ] }
+    struct TooLong: Error, CustomStringConvertible { var description: String { "invalid_request_error: prompt is too long" } }
+    let backend = TryingBackend([([], TooLong()), (done("Read."), nil)])
+    let runtime = AgentRuntime(backend: backend, tools: [])
+
+    let events = try await collect(runtime.run(profile, messages: conversation))
+
+    #expect(events.contains(.restarted(.contextFull)))
+    guard case .finished(let kept) = events.last else { Issue.record("no end"); return }
+    let results = kept.flatMap(\.parts).compactMap { if case .toolResult(_, let result) = $0 { result.content } else { nil } }
+    #expect(results.filter { $0.hasPrefix(ContextBudget.clearedMark) }.count == 2)
+    #expect(results.last == big)
+}
+
+@Test func aRestartTakesBackOnlyTheTurnUnderWay() {
+    var transcript = RunTranscript()
+    transcript.apply(.thinking("First, the file."))
+    transcript.apply(.text("Reading it."))
+    let read = ToolCall(id: "1", name: "read_file")
+    transcript.apply(.toolStarted(read))
+    transcript.apply(.toolFinished(read, ToolResult("…")))
+    transcript.apply(.thinking("Now the fix."))
+    transcript.apply(.text("The fix is"))
+    transcript.apply(.restarted(.failed(message: "overloaded", attempt: 1, of: 4, after: 2)))
+
+    #expect(transcript.restart != nil)
+    #expect(transcript.text.isEmpty)
+    #expect(transcript.thoughts.map(\.text) == ["First, the file.", "Reading it."])
+    transcript.apply(.text("The fix is one line."))
+    #expect(transcript.restart == nil)
+}
+
+/// Counts how many of its calls run at once.
+private final class Overlap: Sendable {
+    let running = Mutex(0)
+    let most = Mutex(0)
+
+    func run() async throws {
+        let now = running.withLock { $0 += 1; return $0 }
+        most.withLock { $0 = max($0, now) }
+        try await Task.sleep(for: .milliseconds(80))
+        running.withLock { $0 -= 1 }
+    }
+}
+
+private struct Look: Tool {
+    let overlap: Overlap
+    var spec = ToolSpec(name: "look", description: "", risk: .read)
+    func call(_ arguments: JSONValue) async throws -> ToolResult {
+        try await overlap.run()
+        return ToolResult("saw " + (arguments["at"]?.stringValue ?? ""))
+    }
+}
+
+private struct Change: Tool {
+    let overlap: Overlap
+    var spec = ToolSpec(name: "change", description: "", risk: .write)
+    func call(_ arguments: JSONValue) async throws -> ToolResult {
+        try await overlap.run()
+        return ToolResult("changed")
+    }
+}
+
+@Test func callsThatOnlyLookRunTogetherAndChangesAlone() async throws {
+    let looks = Overlap(), changes = Overlap()
+    let calls = ["a", "b", "c"].map { ToolCall(id: $0, name: "look", arguments: .object(["at": .string($0)])) }
+        + ["x", "y"].map { ToolCall(id: $0, name: "change") }
+    let backend = TryingBackend([
+        ([.finished(ModelTurn(parts: calls.map(MessagePart.toolCall), stopReason: .toolUse))], nil),
+        (done("Done."), nil),
+    ])
+    let runtime = AgentRuntime(backend: backend, tools: [Look(overlap: looks), Change(overlap: changes)], gate: RiskPolicy { _, _ in .allow })
+
+    let events = try await collect(runtime.run(profile, messages: [.user("Go")]))
+
+    #expect(looks.most.withLock { $0 } == 3)
+    #expect(changes.most.withLock { $0 } == 1)
+    guard case .finished(let kept) = events.last else { Issue.record("no end"); return }
+    // Results in the order the calls came, whatever order they finished in.
+    let results = kept.flatMap(\.parts).compactMap { if case .toolResult(let id, _) = $0 { id } else { nil } }
+    #expect(results == ["a", "b", "c", "x", "y"])
+}

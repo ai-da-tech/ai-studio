@@ -369,10 +369,19 @@ final class AgentSession {
             defer { subagentSink.finish(); spendSink.finish(); progressSink.finish() }
             let runtime = AgentRuntime(backend: backend, tools: tools + subagents + consulting, gate: gate, hooks: hooks())
             do {
+                // The text of the model turn under way: a restart takes it back from what was answered.
+                var turnText = ""
                 for try await event in runtime.run(profile, messages: conversation) {
                     turns[index].transcript.apply(event)
                     switch event {
-                    case .text(let fragment): answered += fragment
+                    case .text(let fragment):
+                        answered += fragment
+                        turnText += fragment
+                    case .toolStarted:
+                        turnText = ""
+                    case .restarted:
+                        answered.removeLast(min(turnText.count, answered.count))
+                        turnText = ""
                     case .usage(let usage):
                         onUsage(profile.id, provider, model, usage)
                         turns[index].usage = turns[index].usage + usage

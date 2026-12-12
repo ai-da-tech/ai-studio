@@ -47039,6 +47039,46 @@
           }
         }
       }
+    },
+    "%@ — trying again (%lld of %lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — пробую снова (%lld из %lld)"
+          }
+        }
+      }
+    },
+    "%@ — trying again in %llds (%lld of %lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — пробую снова через %lld с (%lld из %lld)"
+          }
+        }
+      }
+    },
+    "Ran out of room mid-step — asking again with %@ tokens": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не хватило места посреди шага — спрашиваю снова с запасом %@ токенов"
+          }
+        }
+      }
+    },
+    "The conversation outgrew the context — old tool results cleared, asking again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разговор перерос контекст — старые результаты инструментов убраны, спрашиваю снова"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
