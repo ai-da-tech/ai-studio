@@ -152,6 +152,8 @@ public struct ModelTurn: Sendable, Equatable {
 public enum ModelEvent: Sendable, Equatable {
     /// Answer text as it streams, for display. The turn's parts are what goes into the conversation.
     case text(String)
+    /// The model's thinking as it streams, for display only: what goes back to the provider is in the turn's parts.
+    case thinking(String)
     /// The last event of a turn.
     case finished(ModelTurn)
 }

@@ -91,6 +91,31 @@ import Testing
     #expect(transcript.currentThought == nil)
 }
 
+@Test func thoughtsStayWhereTheyCame() {
+    var transcript = RunTranscript()
+    let start = Date(timeIntervalSince1970: 0)
+    transcript.apply(.text(""), at: start)
+    transcript.apply(.thinking("Where is the "), at: start.addingTimeInterval(1))
+    transcript.apply(.thinking("config?"), at: start.addingTimeInterval(2))
+    #expect(transcript.openThought?.text == "Where is the config?")
+    transcript.apply(.text("Looking at it."), at: start.addingTimeInterval(5))
+    let read = ToolCall(id: "1", name: "read_file", arguments: .object(["path": .string("config.yaml")]))
+    transcript.apply(.toolStarted(read), at: start.addingTimeInterval(6))
+    transcript.apply(.toolFinished(read, ToolResult("mongo: …")), at: start.addingTimeInterval(7))
+    transcript.apply(.thinking("Mongo is local."), at: start.addingTimeInterval(9))
+    transcript.apply(.text("It needs Mongo."), at: start.addingTimeInterval(10))
+    transcript.apply(.finished([]), at: start.addingTimeInterval(11))
+
+    #expect(transcript.thoughts.map(\.kind) == [.thinking, .note, .thinking])
+    #expect(transcript.thoughts.map(\.afterSteps) == [0, 0, 1])
+    // Timed from when the agent last did anything, when the thinking began.
+    #expect(transcript.thoughts[0].duration == 5)
+    #expect(transcript.thoughts[1].text == "Looking at it.")
+    #expect(transcript.thoughts[2].duration == 3)
+    #expect(transcript.text == "It needs Mongo.")
+    #expect(transcript.openThought == nil)
+}
+
 @Test func outputLosesTheFenceAroundIt() {
     #expect(RunTranscript.unfenced("```console\n1\n2\n```") == "1\n2")
     #expect(RunTranscript.unfenced("plain") == "plain")

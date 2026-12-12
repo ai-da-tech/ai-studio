@@ -225,6 +225,7 @@ struct LiveLlamaTests {
             case .text(let chunk):
                 if first == nil, !chunk.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { first = clock.now }
                 text += chunk
+            case .thinking: break
             case .finished(let turn): usage = turn.usage
             }
         }

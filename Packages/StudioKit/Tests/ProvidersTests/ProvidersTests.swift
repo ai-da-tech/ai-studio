@@ -143,6 +143,25 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         #expect(haiku.value(forHTTPHeaderField: "anthropic-beta") == nil)
         #expect(AnthropicBackend.body(for: ModelRequest(model: "claude-haiku-5-5", system: "", messages: [], tools: [], maxTokens: 1))["fallbacks"] == nil)
     }
+
+    @Test func thinkingIsAskedForAndStreamed() throws {
+        let adaptive: JSONValue = .object(["type": .string("adaptive"), "display": .string("summarized")])
+        for model in ["claude-opus-5-5", "claude-fable-5-2", "claude-sonnet-4-6", "claude-opus-4-7", "claude-haiku-5-5"] {
+            #expect(AnthropicBackend.body(for: ModelRequest(model: model, system: "", messages: [], tools: [], maxTokens: 1))["thinking"] == adaptive)
+        }
+        for model in ["claude-haiku-4-5", "claude-sonnet-4-5-20250929", "claude-3-7-sonnet-latest", "gpt-5"] {
+            #expect(AnthropicBackend.body(for: ModelRequest(model: model, system: "", messages: [], tools: [], maxTokens: 1))["thinking"] == nil)
+        }
+        var decoder = AnthropicStreamDecoder()
+        _ = try decoder.consume(ServerSentEvent(name: nil, data: #"{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}"#))
+        #expect(try decoder.consume(ServerSentEvent(name: nil, data: #"{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"The tests "}}"#)) == [.thinking("The tests ")])
+        #expect(try decoder.consume(ServerSentEvent(name: nil, data: #"{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"fail."}}"#)) == [.thinking("fail.")])
+        #expect(try decoder.consume(ServerSentEvent(name: nil, data: #"{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"s"}}"#)) == [])
+        let finished = try decoder.consume(ServerSentEvent(name: nil, data: #"{"type":"message_stop"}"#))
+        #expect(finished == [.finished(ModelTurn(parts: [.opaque(provider: "anthropic", block: .object([
+            "type": .string("thinking"), "thinking": .string("The tests fail."), "signature": .string("s"),
+        ]))], stopReason: .endTurn))])
+    }
 }
 
 @Suite struct OpenAICompatibleTests {
@@ -168,6 +187,14 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         let finished = try #require(turn(events))
         #expect(finished.stopReason == .toolUse)
         #expect(finished.parts == [.text("Reading"), .toolCall(ToolCall(id: "call_1", name: "read_file", arguments: .object(["path": .string("a")])))])
+    }
+
+    @Test func reasoningComesAsThinking() throws {
+        var decoder = OpenAIStreamDecoder()
+        #expect(try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"reasoning_content":"Two plus two"}}]}"#)) == [.thinking("Two plus two")])
+        #expect(try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"reasoning":" is four."}}]}"#)) == [.thinking(" is four.")])
+        _ = try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"content":"4"},"finish_reason":"stop"}]}"#))
+        #expect(try decoder.finish() == [.finished(ModelTurn(parts: [.text("4")], stopReason: .endTurn))])
     }
 
     @Test func aStreamWithoutDoneStillFinishes() throws {

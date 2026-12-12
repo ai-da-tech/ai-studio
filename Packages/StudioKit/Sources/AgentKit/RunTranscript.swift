@@ -29,11 +29,34 @@ public struct RunTranscript: Sendable, Equatable {
         public var changes: [FileChange] = []
     }
 
+    /// What the agent thought, or said on its way, between steps — kept where it came, as Claude Code shows it.
+    public struct Thought: Sendable, Equatable, Identifiable {
+        public enum Kind: Sendable, Equatable {
+            /// The model's own thinking (Claude's thinking, a reasoning model's reasoning, an agent's thoughts).
+            case thinking
+            /// What it wrote before calling a tool: its words on the way, not the answer.
+            case note
+        }
+
+        public let id: Int
+        public let kind: Kind
+        /// The steps before it: it shows after them, before the next.
+        public let afterSteps: Int
+        public internal(set) var text: String
+        public let startedAt: Date
+        /// How long it went on; nil while it still streams.
+        public internal(set) var duration: TimeInterval?
+    }
+
     /// The most of a step's output kept: its end, where the outcome is.
     public static let outputLimit = 20_000
+    /// The most of one thought kept: its beginning, where the reasoning starts.
+    public static let thoughtLimit = 40_000
 
 
     public private(set) var steps: [Step] = []
+    /// Its thinking and the words it said on its way, in order, each placed after the steps before it.
+    public private(set) var thoughts: [Thought] = []
     public private(set) var text = ""
     public private(set) var isFinished = false
     /// The model declined to go on.
@@ -42,8 +65,6 @@ public struct RunTranscript: Sendable, Equatable {
     public private(set) var isCompacted = false
     /// The run paused after this many steps, its work kept.
     public private(set) var pausedAfter: Int?
-    /// What the agent last thought aloud, for the line that says what it's doing between steps.
-    public private(set) var thought = ""
     /// When anything last came — text, a step, its output: the clock of "working for…".
     public private(set) var lastActivity: Date?
 
@@ -55,14 +76,24 @@ public struct RunTranscript: Sendable, Equatable {
     }
 
     public mutating func apply(_ event: AgentEvent, at now: Date = .now) {
+        switch event {
+        case .thinking(let fragment):
+            think(fragment, at: now)
+            return
+        case .usage, .toolOutput:
+            break
+        default:
+            endThought(at: now)
+        }
         lastActivity = now
         switch event {
         case .text(let fragment):
             text += fragment
+        case .thinking, .usage:
+            break
         case .toolStarted(let call):
-            // Text before a tool call was the model thinking aloud; the answer comes after.
-            text = ""
-            thought = ""
+            // Text before a tool call was the model's words on its way, kept as a note; the answer comes after.
+            note(at: now)
             var step = Step(id: call.id, tool: call.name, subject: Self.subject(of: call.arguments), state: .running, startedAt: now)
             step.input = Self.input(of: call.arguments, subject: step.subject)
             step.changes = Self.changes(of: call)
@@ -89,8 +120,6 @@ public struct RunTranscript: Sendable, Equatable {
                 steps[index].state = .stopped
                 steps[index].duration = now.timeIntervalSince(steps[index].startedAt)
             }
-        case .usage:
-            break
         case .compacted:
             isCompacted = true
         case .stepLimitReached(let steps):
@@ -113,18 +142,45 @@ public struct RunTranscript: Sendable, Equatable {
         if !changes.isEmpty { steps[index].changes = changes }
     }
 
-    /// The agent thinking aloud between steps; only the latest thought is kept.
+    /// The agent thinking between steps: added to the thought it is in, or begun as a new one — from when it last
+    /// did anything, which is when it started thinking.
     public mutating func think(_ fragment: String, at now: Date = .now) {
-        lastActivity = now
-        thought += fragment
-        if thought.count > 2_000 { thought = String(thought.suffix(1_000)) }
+        defer { lastActivity = now }
+        guard !fragment.isEmpty else { return }
+        if let last = thoughts.indices.last, thoughts[last].kind == .thinking, thoughts[last].duration == nil {
+            if thoughts[last].text.count < Self.thoughtLimit { thoughts[last].text += fragment }
+        } else {
+            thoughts.append(Thought(id: thoughts.count, kind: .thinking, afterSteps: steps.count,
+                                    text: String(fragment.prefix(Self.thoughtLimit)), startedAt: lastActivity ?? now))
+        }
     }
 
-    /// The thought's last sentence or line, short enough for one line.
+    /// The thought still streaming, if any.
+    public var openThought: Thought? {
+        thoughts.last.flatMap { $0.duration == nil ? $0 : nil }
+    }
+
+    /// The streaming thought's last sentence or line, short enough for one line.
     public var currentThought: String? {
+        guard let thought = openThought?.text else { return nil }
         let lines = thought.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
         guard let last = lines.last(where: { !$0.isEmpty }) else { return nil }
         return last.count > 160 ? "…" + last.suffix(159) : last
+    }
+
+    /// The streaming thought ended: something else came.
+    private mutating func endThought(at now: Date) {
+        guard let last = thoughts.indices.last, thoughts[last].duration == nil else { return }
+        thoughts[last].duration = max(now.timeIntervalSince(thoughts[last].startedAt), 0)
+    }
+
+    /// The text so far kept as a note where it came, the answer starting again after it.
+    private mutating func note(at now: Date) {
+        let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        text = ""
+        guard !said.isEmpty else { return }
+        thoughts.append(Thought(id: thoughts.count, kind: .note, afterSteps: steps.count,
+                                text: String(said.prefix(Self.thoughtLimit)), startedAt: now, duration: 0))
     }
 
     private mutating func finish(_ id: String, as state: StepState, at now: Date) {

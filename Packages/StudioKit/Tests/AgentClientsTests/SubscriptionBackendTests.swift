@@ -121,6 +121,16 @@ import Testing
         #expect(reader.failure == "Not logged in · Please run /login")
     }
 
+    @Test func thinkingComesAsItStreamsOrWhole() throws {
+        var streaming = SubscriptionReader(program: .claude)
+        #expect(streaming.handle(try event(#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Hmm"}}}"#)) == [.thinking("Hmm")])
+        #expect(streaming.handle(try event(#"{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Hmm"},{"type":"text","text":"Hi"}]}}"#)) == [.text("Hi")])
+        var whole = SubscriptionReader(program: .claude)
+        #expect(whole.handle(try event(#"{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Hmm"},{"type":"text","text":"Hi"}]}}"#)) == [.thinking("Hmm"), .text("Hi")])
+        var codex = SubscriptionReader(program: .codex)
+        #expect(codex.handle(try event(#"{"type":"item.completed","item":{"id":"r","type":"reasoning","text":"Checking"}}"#)) == [.thinking("Checking")])
+    }
+
     @Test func codexsMessageAndTokens() throws {
         var reader = SubscriptionReader(program: .codex)
         _ = reader.handle(try event(#"{"type":"thread.started","thread_id":"t"}"#))
@@ -187,6 +197,7 @@ import Testing
         for try await event in backend.stream(request) {
             switch event {
             case .text(let text): streamed += text
+            case .thinking: break
             case .finished(let finished): turn = finished
             }
         }

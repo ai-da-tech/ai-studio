@@ -9,11 +9,17 @@ struct RunView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if !transcript.steps.isEmpty || transcript.isThinking {
+            if !entries.isEmpty || transcript.isThinking {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(transcript.steps) { step in
-                        StepRow(step: step)
-                            .transition(.opacity.combined(with: .move(edge: .leading)))
+                    ForEach(entries) { entry in
+                        switch entry {
+                        case .step(let step):
+                            StepRow(step: step)
+                                .transition(.opacity.combined(with: .move(edge: .leading)))
+                        case .thought(let thought):
+                            ThoughtRow(thought: thought)
+                                .transition(.opacity)
+                        }
                     }
                     if transcript.isThinking {
                         ThinkingRow(thought: transcript.currentThought, since: transcript.lastActivity)
@@ -21,6 +27,7 @@ struct RunView: View {
                 }
                 .animation(.snappy, value: transcript.steps.map(\.state))
                 .animation(.snappy, value: transcript.steps.count)
+                .animation(.snappy, value: transcript.thoughts.count)
             }
             if !transcript.text.isEmpty {
                 Text(answer)
@@ -33,6 +40,30 @@ struct RunView: View {
 }
 
 extension RunView {
+    /// A step or a thought, in the order they came.
+    enum Entry: Identifiable {
+        case step(RunTranscript.Step)
+        case thought(RunTranscript.Thought)
+
+        var id: String {
+            switch self {
+            case .step(let step): "step-" + step.id
+            case .thought(let thought): "thought-\(thought.id)"
+            }
+        }
+    }
+
+    /// The steps with the thoughts that came between them; one still streaming shows in the thinking line instead.
+    var entries: [Entry] {
+        let thoughts = transcript.thoughts.filter { $0.duration != nil }
+        var entries: [Entry] = []
+        for index in 0...transcript.steps.count {
+            entries += thoughts.filter { $0.afterSteps == index }.map(Entry.thought)
+            if index < transcript.steps.count { entries.append(.step(transcript.steps[index])) }
+        }
+        return entries
+    }
+
     /// The answer with a caret in the accent while it still streams.
     private var answer: AttributedString {
         var answer = AnswerText.attributed(transcript.text)
@@ -268,6 +299,74 @@ private struct DiffBlock: View {
     }
 }
 
+/// What the agent thought between steps, folded to how long, opened with a click — or the words it said on its way.
+private struct ThoughtRow: View {
+    let thought: RunTranscript.Thought
+    @State private var isOpen = false
+
+    var body: some View {
+        switch thought.kind {
+        case .thinking: thinking
+        case .note: note
+        }
+    }
+
+    private var thinking: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(.snappy) { isOpen.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "sparkle")
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 16)
+                    Text("Thought for \(Duration.seconds(max((thought.duration ?? 0).rounded(), 1)).formatted(.units(allowed: [.minutes, .seconds], width: .narrow)))")
+                        .foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 10)
+                    Spacer(minLength: 0)
+                }
+                .font(.code(-2))
+                .lineLimit(1)
+                .frame(height: 20)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isOpen ? Text("Hide the thinking") : Text("Show what the agent thought"))
+            if isOpen {
+                Text(verbatim: thought.text.trimmingCharacters(in: .whitespacesAndNewlines))
+                    .font(.callout)
+                    .italic()
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(2)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 24)
+                    .transition(.opacity)
+            }
+        }
+        .padding(.vertical, 3)
+    }
+
+    private var note: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "circle.fill")
+                .font(.system(size: 5))
+                .foregroundStyle(.tertiary)
+                .frame(width: 16)
+            Text(AnswerText.attributed(thought.text))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineSpacing(2)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
 /// Between steps: what the agent is thinking, or that it works out the next step, with how long since it last did
 /// anything — so a long think never looks like a hang, and a real silence says so.
 private struct ThinkingRow: View {
@@ -318,6 +417,10 @@ extension RunTranscript {
             (ToolCall(id: "3", name: "git.log", arguments: .object(["command": .string("-n 5 --oneline")])), 0.2, false)
         ]
         var clock = start
+        transcript.apply(.text(""), at: clock)
+        transcript.apply(.thinking("The user says the build fails. Building first shows where, then the file."), at: clock + 1)
+        clock += 4
+        transcript.apply(.text("Building to see where it fails."), at: clock)
         for (call, seconds, failed) in calls {
             transcript.apply(.toolStarted(call), at: clock)
             clock += seconds

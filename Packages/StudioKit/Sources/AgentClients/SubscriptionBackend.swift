@@ -138,6 +138,7 @@ public struct SubscriptionBackend: ModelBackend {
                             for output in reader.handle(event) {
                                 switch output {
                                 case .text(let text): continuation.yield(.text(text))
+                                case .thinking(let text): continuation.yield(.thinking(text))
                                 case .finished: break read
                                 }
                             }
@@ -178,6 +179,7 @@ public struct SubscriptionBackend: ModelBackend {
 struct SubscriptionReader {
     enum Output: Equatable {
         case text(String)
+        case thinking(String)
         case finished
     }
 
@@ -188,6 +190,8 @@ struct SubscriptionReader {
     private(set) var finished = false
     /// Claude's text came in pieces already, so its whole messages add nothing new.
     private var streamed = false
+    /// So did its thinking.
+    private var streamedThinking = false
     private var warning: String?
 
     init(program: SubscriptionBackend.Program) {
@@ -204,21 +208,35 @@ struct SubscriptionReader {
     private mutating func claude(_ event: JSONValue) -> [Output] {
         switch event["type"]?.stringValue {
         case "stream_event":
-            guard event["event"]?["type"]?.stringValue == "content_block_delta",
-                  event["event"]?["delta"]?["type"]?.stringValue == "text_delta",
-                  let text = event["event"]?["delta"]?["text"]?.stringValue, !text.isEmpty else { return [] }
-            streamed = true
-            answer += text
-            return [.text(text)]
+            guard event["event"]?["type"]?.stringValue == "content_block_delta", let delta = event["event"]?["delta"] else { return [] }
+            switch delta["type"]?.stringValue {
+            case "text_delta":
+                guard let text = delta["text"]?.stringValue, !text.isEmpty else { return [] }
+                streamed = true
+                answer += text
+                return [.text(text)]
+            case "thinking_delta":
+                guard let text = delta["thinking"]?.stringValue, !text.isEmpty else { return [] }
+                streamedThinking = true
+                return [.thinking(text)]
+            default:
+                return []
+            }
         case "assistant":
-            guard !streamed else { return [] }
-            let text = (event["message"]?["content"]?.arrayValue ?? [])
+            let content = event["message"]?["content"]?.arrayValue ?? []
+            var outputs: [Output] = []
+            if !streamedThinking {
+                let thinking = content.filter { $0["type"]?.stringValue == "thinking" }.compactMap { $0["thinking"]?.stringValue }.joined()
+                if !thinking.isEmpty { outputs.append(.thinking(thinking)) }
+            }
+            guard !streamed else { return outputs }
+            let text = content
                 .filter { $0["type"]?.stringValue == "text" }
                 .compactMap { $0["text"]?.stringValue }
                 .joined()
-            guard !text.isEmpty else { return [] }
+            guard !text.isEmpty else { return outputs }
             answer += text
-            return [.text(text)]
+            return outputs + [.text(text)]
         case "result":
             finished = true
             if event["is_error"] == .bool(true) || (event["subtype"]?.stringValue).map({ $0 != "success" }) == true {
@@ -249,6 +267,9 @@ struct SubscriptionReader {
                 let piece = answer.isEmpty ? text : "\n\n" + text
                 answer += piece
                 return [.text(piece)]
+            case "reasoning":
+                guard let text = item["text"]?.stringValue, !text.isEmpty else { return [] }
+                return [.thinking(text)]
             case "error":
                 warning = item["message"]?.stringValue
                 return []

@@ -165,6 +165,11 @@ struct OpenAIStreamDecoder {
         }
         guard let choice = json["choices"]?.arrayValue?.first else { return [] }
         var events: [ModelEvent] = []
+        // Reasoning as DeepSeek and llama.cpp send it (`reasoning_content`), or OpenRouter, Ollama and LM Studio
+        // (`reasoning`): shown as thinking, not part of the answer.
+        if let fragment = (choice["delta"]?["reasoning_content"] ?? choice["delta"]?["reasoning"])?.stringValue, !fragment.isEmpty {
+            events.append(.thinking(fragment))
+        }
         if let fragment = choice["delta"]?["content"]?.stringValue, !fragment.isEmpty {
             text += fragment
             events.append(.text(fragment))

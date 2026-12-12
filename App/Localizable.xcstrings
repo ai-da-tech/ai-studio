@@ -47009,6 +47009,36 @@
           }
         }
       }
+    },
+    "Thought for %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размышлял %@"
+          }
+        }
+      }
+    },
+    "Hide the thinking": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть размышления"
+          }
+        }
+      }
+    },
+    "Show what the agent thought": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать, о чём думал агент"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

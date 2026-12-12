@@ -3,6 +3,8 @@ import Foundation
 
 public enum AgentEvent: Sendable, Equatable {
     case text(String)
+    /// The model thinking before it answers or calls a tool, as it streams; shown, not kept in the conversation.
+    case thinking(String)
     case toolStarted(ToolCall)
     case toolFinished(ToolCall, ToolResult)
     /// What a running tool has printed so far — a command's output as it comes.
@@ -132,6 +134,7 @@ public struct AgentRuntime: Sendable {
         for try await event in backend.stream(request) {
             switch event {
             case .text(let fragment): emit(.text(fragment))
+            case .thinking(let fragment): emit(.thinking(fragment))
             case .finished(let finished): turn = finished
             }
         }

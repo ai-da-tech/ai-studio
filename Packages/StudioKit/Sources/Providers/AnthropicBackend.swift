@@ -73,7 +73,23 @@ public struct AnthropicBackend: ModelBackend {
         }
         if fallbackModels.contains(request.model) { body["fallbacks"] = .string("default") }
         if let effort = request.effort, !effort.isEmpty { body["output_config"] = .object(["effort": .string(effort)]) }
+        // Adaptive thinking, its summary shown: Claude 5 thinks by default but sends its thinking empty unless asked;
+        // Opus and Sonnet 4.6 to 4.8 think only when asked. Older models get no thinking field, which they'd refuse.
+        if thinksAdaptively(request.model) {
+            body["thinking"] = .object(["type": .string("adaptive"), "display": .string("summarized")])
+        }
         return .object(body)
+    }
+
+    /// Models that take `thinking: {type: "adaptive"}`: every Claude 5, and Opus and Sonnet from 4.6.
+    static func thinksAdaptively(_ model: String) -> Bool {
+        let words = model.split(separator: "-")
+        // claude-<family>-<major>[-<minor>][-<date>]; the old claude-3-7-sonnet order has no adaptive thinking.
+        guard words.count >= 3, words[0] == "claude", ["opus", "sonnet", "haiku", "fable", "mythos"].contains(words[1]),
+              let major = Int(words[2]) else { return false }
+        let minor = words.count > 3 ? Int(words[3]).flatMap { $0 < 100 ? $0 : nil } ?? 0 : 0
+        if major >= 5 { return true }
+        return major == 4 && minor >= 6 && ["opus", "sonnet"].contains(words[1])
     }
 
     static let cacheMark: JSONValue = .object(["type": .string("ephemeral")])
@@ -166,8 +182,10 @@ struct AnthropicStreamDecoder {
             case (.toolUse(let id, let name, let partial), "input_json_delta"):
                 blocks[index] = .toolUse(id: id, name: name, json: partial + (delta["partial_json"]?.stringValue ?? ""))
             case (.other(var fields), "thinking_delta"):
-                fields["thinking"] = .string((fields["thinking"]?.stringValue ?? "") + (delta["thinking"]?.stringValue ?? ""))
+                let fragment = delta["thinking"]?.stringValue ?? ""
+                fields["thinking"] = .string((fields["thinking"]?.stringValue ?? "") + fragment)
                 blocks[index] = .other(fields)
+                return fragment.isEmpty ? [] : [.thinking(fragment)]
             case (.other(var fields), "signature_delta"):
                 fields["signature"] = delta["signature"]
                 blocks[index] = .other(fields)
