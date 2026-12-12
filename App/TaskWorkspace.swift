@@ -155,7 +155,7 @@ final class TaskWorkspace {
 final class TaskWorkspaces {
     let store: TaskStore?
     private let usage: UsageStore?
-    private var workspaces: [Project.ID: TaskWorkspace] = [:]
+    private(set) var workspaces: [Project.ID: TaskWorkspace] = [:]
 
     let vault: any SecretVault
 

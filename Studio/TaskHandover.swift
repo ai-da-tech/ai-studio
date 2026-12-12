@@ -35,8 +35,13 @@ extension TaskWorkspaces {
         return (made, agent.id)
     }
 
-    /// A task wherever it is, with its project — for the link between a task and the one it was passed on as.
+    /// A task wherever it is, with its project — for the link between a task and the one it was passed on as. Read
+    /// from its project's workspace when one is open — every project's is, for the sidebar — so a view showing its
+    /// status follows it; from the database otherwise.
     func lookUp(_ taskID: ProjectTask.ID) -> (project: Project, task: ProjectTask)? {
+        for workspace in workspaces.values {
+            if let task = workspace.task(taskID) { return (workspace.project, task) }
+        }
         guard let task = try? store?.task(taskID),
               let project = projects().first(where: { $0.id == task.projectID }) else { return nil }
         return (project, task)

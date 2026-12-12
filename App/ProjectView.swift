@@ -1244,8 +1244,14 @@ struct ProjectView: View {
     /// Running and debugging belong to the code; Git, a database or a cluster has its own panel, which ⌥⌘0 shows.
     private var showsRunning: Bool { layout != .modes || mode == .editor }
     private var showsPanelToggle: Bool { layout != .modes || mode != .agents }
-    /// On Tasks with a task open, ⌥⌘0 is the task's panel.
-    private var showsTaskPanelToggle: Bool { !showsPanelToggle && taskID != nil }
+    /// On Tasks with a task open, ⌥⌘0 is the task's panel — not while the board shows, the task gone.
+    private var showsTaskPanelToggle: Bool {
+        #if EDITOR_ONLY
+        false
+        #else
+        !showsPanelToggle && taskID.flatMap(workspace.task) != nil
+        #endif
+    }
 
     /// A page the project no longer has (its server removed) goes back to where the project was.
     private func leaveMissingPage() {
