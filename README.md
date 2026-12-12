@@ -46,7 +46,7 @@ flowchart LR
 3. **Results come out with your consent.** Every action that writes or reaches outside waits for your approval with its tool, arguments and environment; you accept the diff, and only then it becomes a branch, a commit and a pull request. The answer and the new status go back to the tracker.
 4. **Agents keep watching.** Task sources follow what happens next — CI failing on the branch, changes asked in a review — and bring it back to the queue as a task; automations are scenarios an agent answers on a schedule, only reading, such as what fell over in a cluster overnight, their answers in the Feed. A task done in one project can be passed on to another, such as the code to the project that deploys it.
 
-> **Status:** early development; 0.2.0 is the latest build. The plan is in [docs/AI_STUDIO_PRODUCT_PLAN_RU.md](docs/AI_STUDIO_PRODUCT_PLAN_RU.md) (product, in Russian) and [docs/ROADMAP.md](docs/ROADMAP.md) (architecture and progress); a map of the screens is in [docs/SCREENS.md](docs/SCREENS.md).
+> **Status:** early development; 0.3.0 is the latest build. The plan is in [docs/AI_STUDIO_PRODUCT_PLAN_RU.md](docs/AI_STUDIO_PRODUCT_PLAN_RU.md) (product, in Russian) and [docs/ROADMAP.md](docs/ROADMAP.md) (architecture and progress); a map of the screens is in [docs/SCREENS.md](docs/SCREENS.md).
 
 ## A look
 
@@ -60,7 +60,7 @@ flowchart LR
 
 ## Install
 
-Download `AIStudio-<version>.dmg` from [Releases](https://github.com/ai-da-tech/ai-studio/releases/latest), open it and drag **AI Studio** to Applications. It needs macOS 26; the build runs on Apple silicon and Intel (local models want Apple silicon). The build is signed with a local certificate, not notarized: the first time macOS stops it, choose Open Anyway in System Settings → Privacy & Security. After that it updates itself from this repository's releases. To build the disk images yourself: `bash scripts/make-dmg.sh 0.2.0` puts `AIStudio-0.2.0.dmg` and `AIStudioCode-0.2.0.dmg` in `dist/0.2.0/`.
+Download `AIStudio-<version>.dmg` from [Releases](https://github.com/ai-da-tech/ai-studio/releases/latest), open it and drag **AI Studio** to Applications. It needs macOS 26; the build runs on Apple silicon and Intel (local models want Apple silicon). The build is signed with a local certificate, not notarized: the first time macOS stops it, choose Open Anyway in System Settings → Privacy & Security. After that it updates itself from this repository's releases. To build the disk images yourself: `bash scripts/make-dmg.sh 0.3.0` puts `AIStudio-0.3.0.dmg` and `AIStudioCode-0.3.0.dmg` in `dist/0.3.0/`.
 
 ## Who it is for
 
@@ -89,6 +89,10 @@ Done and checked live, details in the roadmap:
 
 - Databases and infrastructure on the project's own pages, and for its agents through MCP servers built into AI Studio (no Node.js): PostgreSQL, MySQL and MariaDB, SQL Server, ClickHouse, Redis, MongoDB, Kafka, RabbitMQ, S3, Vault and Kubernetes — data, structure, overview, users and roles, replication; read-only unless the project allows changes.
 - Containers and Docker engines on this Mac (AI Studio's own, Colima and others): containers, images, volumes, ports and clean-up; local models found on Hugging Face and run with llama.cpp or mistral.rs.
+- Updates from GitHub releases for both apps: found once a day and from the menu, checked against the release's SHA-256 and the copy's signature, installed when you say so. AI Studio Code's update from 0.2.0 to 0.3.0 was run against its real releases.
+- Light on memory: one native process. Measured on a Release build (2026-12-12): about 60 MB at rest and 115 MB with a project and a file open, plus a few MB for the language server; AI Studio Code alike. Agents' own programs (Claude Code, Codex) add what they take themselves.
+
+New, tested but not yet tried live with two agents at once: tasks of one project side by side, each in its own git worktree on its own branch, made where the project runs (Edit Project → General).
 
 Not there yet: a full end-to-end check from issue to pull request in the app's window, a security review.
 
