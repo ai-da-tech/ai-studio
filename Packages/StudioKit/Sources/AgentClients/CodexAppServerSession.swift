@@ -234,7 +234,8 @@ public actor CodexAppServerSession: CodingAgentSession {
                 if let message = turn["error"]?["message"]?.stringValue { failed(message) }
                 finishUpdates("error")
             default:
-                finishUpdates("end_turn")
+                // A model's turn that said nothing but an error failed, whatever its status.
+                finishUpdates(modelThread && !said && lastError != nil ? "error" : "end_turn")
             }
             turnID = nil
         default:

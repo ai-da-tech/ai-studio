@@ -46,8 +46,9 @@ final class SubscriptionSession: Sendable {
         self.run = run
         guard case .claude(let channel) = run else {
             if case .codex(let codex, _) = run {
-                // An app-server that went away while waiting isn't claimed for the next turn.
-                Task { [weak self] in await codex.whenEnded { [weak self] in self?.ended() } }
+                // An app-server that went away while waiting isn't claimed for the next turn. During a turn only
+                // that is marked: the turn's own task ends it once its last words are out.
+                Task { [weak self] in await codex.whenEnded { [weak self] in self?.serverGone() } }
             }
             return
         }
@@ -70,6 +71,15 @@ final class SubscriptionSession: Sendable {
                     state.errors = String((state.errors + chunk).suffix(4_000))
                 }
             }
+        }
+    }
+
+    private func serverGone() {
+        state.withLock { state in
+            state.ended = true
+            guard !state.busy else { return }
+            state.turn?.finish()
+            state.turn = nil
         }
     }
 
