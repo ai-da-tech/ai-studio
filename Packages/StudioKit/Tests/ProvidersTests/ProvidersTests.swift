@@ -268,6 +268,9 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         #expect(try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"refusal":"No."}}]}"#)) == [.text("No.")])
         _ = try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{},"finish_reason":"stop"}]}"#))
         #expect(try decoder.finish() == [.finished(ModelTurn(parts: [.text("No.")], stopReason: .refusal))])
+        var cut = OpenAIStreamDecoder()
+        _ = try cut.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"refusal":"No."}}]}"#))
+        #expect(try cut.finish() == [.finished(ModelTurn(parts: [.text("No.")], stopReason: .refusal))])
     }
 
     @Test func aStreamWithoutDoneStillFinishes() throws {

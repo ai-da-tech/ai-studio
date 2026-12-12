@@ -269,6 +269,8 @@ struct OpenAIStreamDecoder {
             let id = call.id.isEmpty ? "call_\(index)" : call.id
             parts.append(.toolCall(ToolCall(id: id, name: call.name, arguments: arguments)))
         }
-        return [.finished(ModelTurn(parts: parts, stopReason: stopReason, usage: usage))]
+        // A server that ends without a finish reason still ends a refused turn refused.
+        let stop = refused && stopReason == .endTurn ? .refusal : stopReason
+        return [.finished(ModelTurn(parts: parts, stopReason: stop, usage: usage))]
     }
 }
