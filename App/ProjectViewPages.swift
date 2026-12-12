@@ -1,0 +1,364 @@
+#if !EDITOR_ONLY
+import AgentKit
+import MCPKit
+import TaskSources
+#endif
+import AppKit
+import CodeEditing
+import Debugging
+import Environments
+import Running
+import LanguageServers
+import Store
+import StudioArt
+import SwiftUI
+
+/// The project page's middle: the open file, Go to File and Find in Files, the Git, Databases and Kubernetes pages, the runs under them.
+extension ProjectView {
+    @ViewBuilder
+    func navigationView(_ sheet: NavigationSheet) -> some View {
+        let languages = workspace.languages
+        let roots = fileRoots.map { $0.path(percentEncoded: false) }
+        let close = { navigationSheet = nil }
+        switch sheet.kind {
+        case .usages(let symbol, let url, let text, let at):
+            CodeUsagesSheet(title: symbol.isEmpty ? String(localized: "Usages") : String(localized: "Usages of \(symbol)"), roots: roots,
+                            load: { try await languages.usages(url, text: text, at: at) }, open: languages.go, close: close)
+        case .implementations(let symbol, let url, let text, let at):
+            CodeUsagesSheet(title: symbol.isEmpty ? String(localized: "Implementations") : String(localized: "Implementations of \(symbol)"), roots: roots,
+                            load: { try await languages.implementations(url, text: text, at: at) }, opensSingle: true, open: languages.go, close: close)
+        case .fileSymbols(let url, let text):
+            SymbolsSheet(title: "Go to Symbol in File", roots: roots, all: { await languages.symbols(url, text: text) }, search: nil,
+                         open: languages.go, close: close)
+        case .projectSymbols(let url):
+            SymbolsSheet(title: "Go to Symbol in Project", roots: roots, all: nil, search: { await languages.workspaceSymbols($0, near: url) },
+                         open: languages.go, close: close)
+        }
+    }
+
+    /// The Navigate menu for the file in front; Back and Forward wherever there is somewhere to go.
+    var codeNavigation: CodeNavigation? {
+        let languages = workspace.languages
+        var navigation = CodeNavigation()
+        if !languages.backStack.isEmpty { navigation.back = { languages.goBack() } }
+        if !languages.forwardStack.isEmpty { navigation.forward = { languages.goForward() } }
+        guard case .file(let url) = activeTab, let buffer = files.buffer(url) else {
+            return navigation.back == nil && navigation.forward == nil ? nil : navigation
+        }
+        let path = url.path(percentEncoded: false)
+        let marks = workspace.debugger.marks(for: path)
+        navigation.goToLine = {
+            guard let answer = TextPrompt.ask(String(localized: "Go to Line"), detail: String(localized: "A line, or line:column."), value: "") else { return }
+            let parts = answer.split(separator: ":").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            guard let line = parts.first, line > 0 else { return }
+            languages.go(to: EditorLocation(path: path, line: line - 1, character: max((parts.count > 1 ? parts[1] : 1) - 1, 0)))
+        }
+        guard languages.main(for: path) != nil else { return navigation }
+        let cursor = { marks.cursor ?? (0, 0) }
+        navigation.definition = {
+            Task {
+                if let first = await languages.definitions(url, text: buffer.text, at: cursor()).first { languages.go(to: first) }
+            }
+        }
+        navigation.usages = {
+            let at = cursor()
+            navigationSheet = NavigationSheet(kind: .usages(symbol: Self.word(in: buffer.text, at: at), url: url, text: buffer.text, at: at))
+        }
+        navigation.implementations = {
+            let at = cursor()
+            navigationSheet = NavigationSheet(kind: .implementations(symbol: Self.word(in: buffer.text, at: at), url: url, text: buffer.text, at: at))
+        }
+        navigation.fileSymbols = { navigationSheet = NavigationSheet(kind: .fileSymbols(url, text: buffer.text)) }
+        navigation.workspaceSymbols = { navigationSheet = NavigationSheet(kind: .projectSymbols(near: url)) }
+        return navigation
+    }
+
+    /// The identifier at a 0-based line and UTF-16 column, for the list's title.
+    static func word(in text: String, at position: (line: Int, character: Int)) -> String {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        guard lines.indices.contains(position.line) else { return "" }
+        let utf16 = Array(String(lines[position.line]).utf16)
+        func isWord(_ unit: UInt16) -> Bool {
+            guard let scalar = Unicode.Scalar(unit) else { return false }
+            return scalar == "_" || scalar == "$" || CharacterSet.alphanumerics.contains(scalar)
+        }
+        var start = min(max(position.character, 0), utf16.count)
+        var end = start
+        while start > 0, isWord(utf16[start - 1]) { start -= 1 }
+        while end < utf16.count, isWord(utf16[end]) { end += 1 }
+        return String(decoding: utf16[start..<end], as: UTF16.self)
+    }
+
+    /// Opens a file Go to File found, in the code.
+    func openFound(_ file: IndexedFile) {
+        let url = URL(filePath: file.root).appending(path: file.path)
+        files.open(url)
+        activeTab = .file(url)
+        if layout == .modes, mode != .editor { mode = .editor }
+    }
+
+    /// Opens the file of a line Find in Files found, at that line.
+    func openMatch(_ match: TextMatch) {
+        openFound(match.file)
+        let path = URL(filePath: match.root).appending(path: match.path).path(percentEncoded: false)
+        workspace.debugger.marks(for: path).reveal(line: match.line)
+    }
+
+    /// Closes a tab, asking first when its file has unsaved changes.
+    func close(_ url: URL) {
+        close([url])
+    }
+
+    /// Closes tabs; those with unsaved changes wait for one question about all of them.
+    func close(_ urls: [URL]) {
+        let dirty = urls.filter(files.isDirty)
+        for url in urls where !dirty.contains(url) { forceClose(url) }
+        closing = dirty
+    }
+
+    var closingTitle: Text {
+        closing.count == 1
+            ? Text("Save changes to \(closing[0].lastPathComponent)?")
+            : Text("Save changes to \(closing.count) files?")
+    }
+
+    /// The Databases page, or back to where the project was.
+    func toggleDatabases() { toggle(.databases) }
+
+    /// The Kubernetes page, or back to where the project was.
+    func toggleKubernetes() { toggle(.kubernetes) }
+
+    /// A page of its own — Git, Databases, Kubernetes — or back to where the project was before any of them.
+    func toggle(_ page: Mode) {
+        if mode == page {
+            mode = modeBeforeGit
+        } else {
+            if ![.git, .databases, .kubernetes].contains(mode) { modeBeforeGit = mode }
+            mode = page
+        }
+    }
+
+    /// ⌘9: Git — its log in the code's place, the branches and changes in the side panel; again, back to the tab before.
+    func toggleGit() {
+        if activeTab == .history, mode == .editor || layout != .modes {
+            closeHistory()
+        } else {
+            showHistory()
+        }
+    }
+
+    /// Opens the History tab, on the code's side, with the side panel on Git.
+    func showHistory() {
+        if layout == .modes || mode.isResource { mode = layout == .modes ? .editor : modeBeforeGit }
+        if mode.isResource { mode = Self.home }
+        if !showsHistory, activeTab != .history, activeTab != .diff { tabBeforeGit = activeTab }
+        showsHistory = true
+        activeTab = .history
+        panel = .changes
+        showsPanel = true
+    }
+
+    /// The file the code shows when it comes back: the one shown last while it is open, else the first.
+    var fileToShow: URL? {
+        if let lastFile, files.urls.contains(lastFile) { return lastFile }
+        return files.urls.first
+    }
+
+    func closeHistory() {
+        showsHistory = false
+        // The diff picked under the log goes with it.
+        if tabBeforeGit != .diff { workspace.changes.closeDiff() }
+        guard activeTab == .history || activeTab == .diff else { return }
+        if case .file(let url)? = tabBeforeGit, files.urls.contains(url) {
+            activeTab = .file(url)
+        } else if tabBeforeGit == .tasks, showsTasksTab {
+            activeTab = .tasks
+        } else {
+            activeTab = fileToShow.map { .file($0) } ?? .tasks
+        }
+        if panel == .changes { panel = .files }
+    }
+
+    func forceClose(_ url: URL) {
+        guard let index = files.urls.firstIndex(of: url) else { return }
+        files.close(url)
+        workspace.languages.closed(url)
+        if activeTab == .file(url) {
+            activeTab = files.urls.isEmpty ? .tasks : .file(files.urls[min(index, files.urls.count - 1)])
+        }
+        if treeSelection == url { treeSelection = nil }
+    }
+
+
+    /// The center with the run panel under it when it is shown.
+    var centerWithRuns: some View {
+        withRuns { middle }
+    }
+
+    /// A page with the run panel (runs, debugger, terminal) under it when it is shown: tasks and code, and Git,
+    /// Databases and Kubernetes too, so ⌘J works on every page.
+    func withRuns<Page: View>(@ViewBuilder _ page: () -> Page) -> some View {
+        let maximized = workspace.runs.showsPanel && workspace.runs.isMaximized
+        let page = page()
+        return GeometryReader { geometry in
+            let total = geometry.size.height
+            let height = min(max(runPanelShare * total, 90), max(total - 120, 90))
+            VStack(spacing: 0) {
+                // Kept while the panel fills the page, so the open task and files keep their state.
+                page
+                    .frame(maxHeight: maximized ? 0 : .infinity)
+                    .opacity(maximized ? 0 : 1)
+                    .allowsHitTesting(!maximized)
+                if workspace.runs.showsPanel {
+                    if !maximized {
+                        BottomPanelHandle(height: Binding(get: { height }, set: { runPanelShare = total > 0 ? $0 / total : runPanelShare }))
+                    }
+                    RunPanel(runs: workspace.runs, debugger: workspace.debugger)
+                        .frame(maxHeight: maximized ? .infinity : height)
+                        .frame(height: maximized ? nil : height)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .clipped()
+            // However the panel opens or closes — ⌘J, a run, the debugger, its last session ending — it slides, as
+            // its own close button always made it.
+            .animation(.snappy, value: workspace.runs.showsPanel)
+            .animation(.snappy, value: maximized)
+        }
+    }
+
+    /// The chosen task, or the way to one; and the open file over it.
+    var center: some View {
+        ZStack {
+            Group {
+                if layout == .modes, mode == .editor {
+                    EditorHome(hasFiles: !files.urls.isEmpty)
+                } else {
+                    tasksPage
+                }
+            }
+            .opacity(shownTab == .tasks ? 1 : 0)
+            .allowsHitTesting(shownTab == .tasks)
+            // The open tab's page stays while the Tasks side is shown, hidden: coming back finds the file where it
+            // was — scrolled, folded, selected — and the log or the diff as they were.
+            if case .file(let url) = activeTab {
+                FileViewer(
+                    url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url),
+                    editorTarget: EditorTarget(path: url.path(percentEncoded: false), line: workspace.debugger.marks(for: url.path(percentEncoded: false)).executionLine, environment: project.environment),
+                    entryActions: { entryActions(url, $0) }, flutter: workspace.flutter, languages: workspace.languages,
+                    openFile: { file in
+                        files.open(file)
+                        activeTab = .file(file)
+                    }
+                )
+                .opacity(shownTab == activeTab ? 1 : 0)
+                .allowsHitTesting(shownTab == activeTab)
+                .disabled(shownTab != activeTab)
+            }
+            if activeTab == .history {
+                GitPanel(git: workspace.git, changes: workspace.changes, localDiff: { workspace.changes.shown.map { AnyView(diffPage($0)) } }, askAgents: newTaskFromGit)
+                    .opacity(shownTab == activeTab ? 1 : 0)
+                    .allowsHitTesting(shownTab == activeTab)
+                    .disabled(shownTab != activeTab)
+            }
+            if activeTab == .diff, let shown = workspace.changes.shown {
+                diffPage(shown)
+                .opacity(shownTab == activeTab ? 1 : 0)
+                .allowsHitTesting(shownTab == activeTab)
+                .disabled(shownTab != activeTab)
+            }
+        }
+    }
+
+    /// A changed file's diff: on its own tab, or under the Git log's uncommitted changes.
+    func diffPage(_ shown: ProjectChanges.Shown) -> some View {
+        DiffView(shown: shown, editorTarget: shown.file.kind == .deleted ? nil : EditorTarget(
+            path: (shown.root as NSString).appendingPathComponent(shown.file.path),
+            line: shown.diff?.lines.first { $0.kind == .added }?.newNumber, environment: project.environment
+        ), open: shown.file.kind == .deleted ? nil : {
+            let url = URL(filePath: (shown.root as NSString).appendingPathComponent(shown.file.path))
+            files.open(url)
+            activeTab = .file(url)
+        }, changes: workspace.changes, sendBack: sendBack(for: shown))
+    }
+
+    /// The chosen task, or the board; AI Studio Code shows its code instead.
+    @ViewBuilder var tasksPage: some View {
+        #if EDITOR_ONLY
+        EditorHome(hasFiles: !files.urls.isEmpty)
+        #else
+        if layout != .ide, let id = taskID, let task = workspace.task(id) {
+            TaskDetail(task: task, workspace: workspace, open: { taskID = $0 }, showsPanel: showsTaskPanelToggle && showsTaskPanel)
+                .id(task.id)
+        } else if workspace.tasks.isEmpty {
+            NoTaskChosen(hasTasks: false, workspace: workspace, addSource: addSource, create: newTask)
+        } else {
+            TaskBoard(workspace: workspace, addSource: addSource, open: { taskID = $0 }, newTask: newTask)
+        }
+        #endif
+    }
+
+    /// A note about a changed file for the chosen task's agent, sent as the next message in the task.
+    func sendBack(for shown: ProjectChanges.Shown) -> ((String) -> Void)? {
+        #if EDITOR_ONLY
+        return nil
+        #else
+        guard let id = taskID, let task = workspace.task(id), !workspace.session(for: task).isRunning else { return nil }
+        return { note in
+            let path = shown.fullPath
+            workspace.ask(String(localized: "About \(path): \(note.trimmingCharacters(in: .whitespacesAndNewlines))"), about: task)
+            activeTab = .tasks
+        }
+        #endif
+    }
+
+    /// The editor's marks for a file, with Run, Debug, Release and Profile for the entry points it shows.
+    func marks(for url: URL) -> DebugMarks {
+        let path = url.path(percentEncoded: false)
+        let marks = workspace.debugger.marks(for: path)
+        marks.entryMenu = { line in
+            let text = files.buffer(url)?.text ?? ""
+            guard let entry = EntryPoints.find(fileName: url.lastPathComponent, text: text).first(where: { $0.line == line }) else { return nil }
+            let menu = NSMenu()
+            for action in entryActions(url, entry) {
+                menu.addItem(ActionMenuItem(action.title, symbol: action.symbol, handler: action.perform))
+            }
+            return menu.items.isEmpty ? nil : menu
+        }
+        return marks
+    }
+
+    /// What can be done with an entry point of a file: run it, debug it, run a release build, profile it.
+    func entryActions(_ url: URL, _ entry: EntryPoint) -> [EntryAction] {
+        let runs = workspace.runs
+        let debugger = workspace.debugger
+        let file = url.lastPathComponent
+        let folder = url.deletingLastPathComponent().path(percentEncoded: false)
+        var actions: [EntryAction] = []
+        // A Flutter app goes to the device chosen over the file; debugging needs one named when several are there.
+        let device = url.pathExtension == "dart" ? workspace.flutter.chosen : nil
+        func onDevice(_ run: RunConfiguration) -> RunConfiguration {
+            device.map { run.setting([FlutterDevices.deviceVariable: $0]) } ?? run
+        }
+        if let run = entry.runConfiguration(folder: folder, file: file).map(onDevice) {
+            actions.append(EntryAction(kind: .run, title: String(localized: "Run ‘\(entry.title)’"), symbol: "play.fill") { runs.run(run) })
+        }
+        if var debug = DebugConfiguration.entry(entry, folder: folder, file: file) {
+            if url.pathExtension == "dart", entry.kind == .main {
+                debug = debug.on(flutterDevice: device ?? (project.environment.kind == .local ? DebugConfiguration.defaultFlutterDevice(packageRoot: debug.workspace) : nil))
+            }
+            actions.append(EntryAction(kind: .debug, title: String(localized: "Debug ‘\(entry.title)’"), symbol: "ladybug.fill") {
+                runs.panelTab = .debug
+                runs.showsPanel = true
+                debugger.debug(debug)
+            })
+        }
+        if let release = entry.releaseConfiguration(folder: folder, file: file).map(onDevice) {
+            actions.append(EntryAction(kind: .release, title: String(localized: "Run Release ‘\(entry.title)’"), symbol: "bolt.fill") { runs.run(release) })
+        }
+        if let profile = entry.profileConfiguration(folder: folder, file: file).map(onDevice) {
+            actions.append(EntryAction(kind: .profile, title: String(localized: "Profile ‘\(entry.title)’"), symbol: "speedometer") { runs.run(profile) })
+        }
+        return actions
+    }
+}

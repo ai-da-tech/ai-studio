@@ -1,0 +1,117 @@
+import AgentClients
+import ImageIO
+import AgentKit
+import Orchestration
+import Store
+import StudioArt
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// A file going with the next message: its thumbnail or icon and name, and a button to take it off.
+struct AttachmentChip: View {
+    let file: URL
+    let remove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            FileThumbnail(file: file, side: 22)
+            Text(verbatim: file.lastPathComponent).lineLimit(1).truncationMode(.middle).frame(maxWidth: 180, alignment: .leading)
+            Button(action: remove) { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                .buttonStyle(.borderless)
+                .help("Remove")
+        }
+        .font(.caption)
+        .padding(.leading, 4)
+        .padding(.trailing, 6)
+        .padding(.vertical, 3)
+        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+/// A picture's thumbnail, or the file's icon. The picture is shrunk once, off the main thread, and kept: a
+/// screenshot decoded whole on every redraw of a streaming answer stopped the window.
+struct FileThumbnail: View {
+    let file: URL
+    var side: CGFloat = 22
+    @State private var image: NSImage?
+
+    var body: some View {
+        Image(nsImage: image ?? NSWorkspace.shared.icon(forFile: file.path(percentEncoded: false)))
+            .resizable()
+            .aspectRatio(contentMode: image == nil ? .fit : .fill)
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .task(id: file) {
+                guard MessageAttachments.isImage(file) else { return }
+                let pixels = Int(side * 3)
+                if let cached = Thumbnails.cache.object(forKey: "\(pixels) \(file.path)" as NSString) {
+                    image = cached
+                    return
+                }
+                let file = file
+                let made = await Task.detached(priority: .userInitiated) { Thumbnails.make(file, pixels: pixels) }.value
+                if let made {
+                    Thumbnails.cache.setObject(made, forKey: "\(pixels) \(file.path)" as NSString)
+                    image = made
+                }
+            }
+    }
+}
+
+/// Small pictures of attached images, made with ImageIO without decoding the whole picture.
+enum Thumbnails {
+    nonisolated(unsafe) static let cache = NSCache<NSString, NSImage>()
+
+    nonisolated static func make(_ file: URL, pixels: Int) -> NSImage? {
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: pixels,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+    }
+}
+
+/// What answered a turn and what it took: the engine, then the tokens read and written — tokens, never money.
+/// What answered a turn and the tokens it took, in its header — a kept turn's too.
+struct TurnEngineLabel: View {
+    let engine: String?
+    let usage: TokenUsage
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let engine, !engine.isEmpty {
+                Text(verbatim: engine)
+            }
+            if engine?.isEmpty == false, usage.input + usage.output > 0 {
+                Text(verbatim: "·")
+            }
+            if usage.input + usage.output > 0 {
+                if usage.cached > 0 {
+                    // Most of a long run's reading is the cache: shown apart, as it costs about a tenth.
+                    Text("\(usage.input - usage.cached, format: .number.notation(.compactName)) in + \(usage.cached, format: .number.notation(.compactName)) cached · \(usage.output, format: .number.notation(.compactName)) out")
+                        .monospacedDigit()
+                        .help(Text("Tokens the turn read and wrote, its teammates’ and subagents’ included: \(usage.input - usage.cached) read anew, \(usage.cached) read back from the prompt cache at about a tenth of the price, \(usage.output) written"))
+                } else {
+                    Text("\(usage.input, format: .number.notation(.compactName)) in · \(usage.output, format: .number.notation(.compactName)) out")
+                        .monospacedDigit()
+                        .help(Text("Tokens the turn read and wrote, its teammates’ and subagents’ included: \(usage.input) in, \(usage.output) out"))
+                }
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.tertiary)
+        .lineLimit(1)
+    }
+}
+
+/// Where the conversation is scrolled: the offset, to tell the reader's scroll up from content growing, and
+/// whether its end shows.
+struct ChatScroll: Equatable {
+    let offset: CGFloat
+    let atBottom: Bool
+    /// Scrolled past the end of a conversation taller than the window: it got shorter under a still offset.
+    var pastEnd = false
+}

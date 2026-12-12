@@ -41,3 +41,30 @@ import Testing
         try AppUpdater.verify(installed, signedLike: installed)
     }
 }
+
+/// AI Studio Code's update against its real GitHub releases, when `STUDIO_UPDATE_EDITOR_LIVE` names a folder
+/// with `installed/AIStudioCode.app`, an older release's copy: the newest release is found in ai-da-tech/editor
+/// without a token, downloaded, checked and swapped in, as the editor's Check for Updates does. Not opened.
+@Suite struct LiveEditorUpdateTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_UPDATE_EDITOR_LIVE"] != nil))
+    func theEditorUpdatesFromItsReleases() async throws {
+        let root = URL(filePath: ProcessInfo.processInfo.environment["STUDIO_UPDATE_EDITOR_LIVE"]!)
+        let installed = root.appending(path: "installed/AIStudioCode.app")
+        func shortVersion(of app: URL) -> String? {
+            (NSDictionary(contentsOf: app.appending(path: "Contents/Info.plist")))?["CFBundleShortVersionString"] as? String
+        }
+        let updater = AppUpdater(repository: "ai-da-tech/editor", product: "AIStudioCode", token: nil)
+        let current = try #require(AppVersion(shortVersion(of: installed) ?? ""))
+        let offered = try #require(try await updater.newer(than: current))
+        try AppUpdater.checkReplaceable(installed)
+        let app = try await updater.download(offered, matching: installed)
+        let gone = Process()
+        gone.executableURL = URL(filePath: "/usr/bin/true")
+        try gone.run()
+        gone.waitUntilExit()
+        let swap = try AppUpdater.install(app, replacing: installed, after: gone.processIdentifier, reopen: false)
+        swap.waitUntilExit()
+        #expect(shortVersion(of: installed) == offered.version.description)
+        try AppUpdater.verify(installed, signedLike: installed)
+    }
+}

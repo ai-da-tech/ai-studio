@@ -1,0 +1,244 @@
+import AgentClients
+import ImageIO
+import AgentKit
+import Orchestration
+import Store
+import StudioArt
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// A question, then the agent's steps and answer.
+struct TurnView: View {
+    let turn: AgentSession.Turn
+    /// The conversation's last turn, with nothing running: a paused run can be continued from it.
+    var isLast = false
+    var carryOn: () -> Void = {}
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !turn.files.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(turn.files, id: \.self) { file in
+                        Button { NSWorkspace.shared.open(file) } label: {
+                            VStack(spacing: 4) {
+                                FileThumbnail(file: file, side: 64)
+                                Text(verbatim: file.lastPathComponent).font(.caption2).lineLimit(1).truncationMode(.middle).frame(maxWidth: 80)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .help(file.lastPathComponent)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.leading, 80)
+            }
+            if !turn.question.isEmpty {
+                Text(verbatim: turn.question)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.leading, 80)
+            }
+            HStack(alignment: .top, spacing: 10) {
+            AgentAvatar(agentID: turn.agentID, size: 24)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text(verbatim: "@\(turn.agentID)")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(AgentLook.color(turn.agentID))
+                    if !turn.transcript.isFinished && turn.errorMessage == nil {
+                        HaloMark(isThinking: true)
+                            .frame(width: 14, height: 14)
+                    }
+                    TurnEngineLabel(engine: turn.engine, usage: turn.usage)
+                }
+                if turn.transcript.isCompacted {
+                    Label("The earlier conversation was summed up to keep within the model’s context.", systemImage: "rectangle.compress.vertical")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                RunView(transcript: turn.transcript)
+                if let steps = turn.transcript.pausedAfter {
+                    HStack(spacing: 10) {
+                        Label("Paused after \(steps) steps; the work so far is kept.", systemImage: "pause.circle")
+                            .font(.callout)
+                            .foregroundStyle(StudioColor.waiting)
+                        if isLast {
+                            Button("Continue", action: carryOn)
+                                .controlSize(.small)
+                        }
+                    }
+                }
+                if turn.transcript.isRefused {
+                    Text("The model declined to continue.")
+                        .foregroundStyle(StudioColor.waiting)
+                }
+                if let error = turn.errorMessage {
+                    Text(verbatim: error)
+                        .font(.callout)
+                        .foregroundStyle(StudioColor.failure)
+                        .textSelection(.enabled)
+                }
+            }
+            }
+        }
+    }
+}
+
+/// What the chat shows before the first question.
+struct EmptyChat: View {
+    let agents: [AgentProfile]
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HaloMark()
+                .frame(width: 44, height: 44)
+            Text("Ask the project’s agents")
+                .font(.title3.weight(.semibold))
+            Text("Type below or press Fn and speak. Agents work in the project and ask before they change anything.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: 420)
+            HStack(spacing: 6) {
+                ForEach(agents) { agent in
+                    Text(verbatim: "@\(agent.id)")
+                        .font(.caption)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3)
+                        .background(.quaternary.opacity(0.5), in: Capsule())
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 80)
+    }
+}
+
+/// The agent asks to run a tool: what it wants to do, and the user's three answers.
+struct ApprovalCard: View {
+    let approval: AgentSession.Approval
+    let agent: AgentProfile
+    let resolve: (AgentSession.Choice) -> Void
+
+    var body: some View {
+        if let plan = approval.call.arguments["plan"]?.stringValue { planCard(plan) } else { toolCard }
+    }
+
+    /// The agent leaves Plan with its plan: approving it lets it go on in Accept edits, or in Auto.
+    private func planCard(_ plan: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: AgentMode.plan.symbol)
+                    .foregroundStyle(AgentMode.plan.tint)
+                Text("Approve @\(agent.id)’s plan?")
+                    .font(.callout.weight(.semibold))
+            }
+            ScrollView {
+                Text((try? AttributedString(markdown: plan, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(plan))
+                    .font(.callout)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+            .frame(maxHeight: 280)
+            HStack(spacing: 8) {
+                Button("Approve") { resolve(.once) }
+                    .buttonStyle(.borderedProminent)
+                    .help("The agent carries the plan out, editing files without asking; commands still ask")
+                Button("Approve and Switch to Auto") { resolve(.everything) }
+                    .help("The agent carries the plan out and asks only before harmful commands")
+                Spacer()
+                Button("Keep Planning", role: .cancel) { resolve(.deny) }
+            }
+            .controlSize(.small)
+        }
+        .padding(14)
+        .background(AgentMode.plan.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(AgentMode.plan.tint.opacity(0.35)))
+    }
+
+    private var toolCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "hand.raised")
+                    .foregroundStyle(StudioColor.waiting)
+                Text("Run \(Text(verbatim: approval.spec.name).foregroundStyle(StudioColor.identifier))?")
+                    .font(.callout.weight(.semibold))
+            }
+            if !summary.isEmpty {
+                Text(verbatim: summary)
+                    .font(.code(-2))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(4)
+                    .textSelection(.enabled)
+            }
+            HStack(spacing: 8) {
+                Button("Allow once") { resolve(.once) }
+                    .buttonStyle(.borderedProminent)
+                if !approval.spec.alwaysAsks {
+                    Button("Allow for @\(agent.id)") { resolve(.forAgent) }
+                }
+                if !approval.spec.name.hasPrefix("ask_agent.@") {
+                    Button("Allow and Switch to Auto") { resolve(.everything) }
+                        .help("Runs this, and from now on edits and ordinary commands here without asking; harmful commands still ask. The mode is under the message field (⇧Tab).")
+                }
+                Spacer()
+                Button("Deny", role: .cancel) { resolve(.deny) }
+            }
+            .controlSize(.small)
+        }
+        .padding(14)
+        .background(StudioColor.waiting.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(StudioColor.waiting.opacity(0.35)))
+    }
+
+    /// The call's arguments as the user should see them: a command or path alone, otherwise the JSON.
+    private var summary: String {
+        let arguments = approval.call.arguments
+        for key in ["command", "target", "path", "text"] {
+            if let value = arguments[key]?.stringValue { return value }
+        }
+        if case .object(let fields) = arguments, fields.isEmpty { return "" }
+        return String(decoding: arguments.json(), as: UTF8.self)
+    }
+}
+
+/// Who answers in the composer: the agent's avatar and handle, and the model it runs on.
+struct ComposerAgentLabel: View {
+    let agentID: String
+    let model: String
+    let canChange: Bool
+    /// Where the model is set: a mark for this chat's or the project's own choice.
+    var source = EngineSource.common
+
+    var body: some View {
+        HStack(spacing: 6) {
+            AgentAvatar(agentID: agentID, size: 18)
+            Text(verbatim: agentID == "default" ? "AI Studio" : "@\(agentID)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.primary)
+            if source == .chat || source == .project {
+                Image(systemName: source == .chat ? "pin.fill" : "folder.fill")
+                    .font(.caption2)
+                    .foregroundStyle(StudioColor.accent)
+                    .accessibilityLabel(source == .chat ? Text("Set for this chat") : Text("Set for this project"))
+            }
+            if !model.isEmpty {
+                Text(verbatim: model)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            if canChange {
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.leading, 3)
+        .padding(.trailing, 9)
+        .padding(.vertical, 3)
+        .background(.quaternary, in: Capsule())
+    }
+}

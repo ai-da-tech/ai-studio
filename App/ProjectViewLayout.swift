@@ -1,0 +1,680 @@
+#if !EDITOR_ONLY
+import AgentKit
+import MCPKit
+import TaskSources
+#endif
+import AppKit
+import CodeEditing
+import Debugging
+import Environments
+import Running
+import LanguageServers
+import Store
+import StudioArt
+import SwiftUI
+
+/// The project page's layouts and side panels, and what it adds to the project: folders, servers, task sources.
+extension ProjectView {
+    /// Finds the repositories' folders on the project's host — `~` as the host's home — and checks that the
+    /// host answers, so the panel can say why when it doesn't.
+    func loadRoots() async {
+        let host = ProjectHosts.host(for: project)
+        files.host = host
+        let debugger = workspace.debugger
+        let languages = workspace.languages
+        languages.host = host
+        let changes = workspace.changes
+        files.saved = {
+            debugger.saved($0)
+            languages.saved($0)
+            changes.refresh(quietly: true)
+        }
+        files.beforeSave = { url, text in
+            let defaults = UserDefaults.standard
+            guard defaults.bool(forKey: EditorSettings.Key.formatOnSave) else { return nil }
+            let tab = defaults.object(forKey: EditorSettings.Key.tabWidth) as? Int ?? EditorSettings.Defaults.tabWidth
+            return await languages.format(url, text: text, tabSize: tab, insertSpaces: !defaults.bool(forKey: EditorSettings.Key.indentWithTabs))
+        }
+        var folders = ProjectHosts.folders(of: project)
+        guard !folders.isEmpty else {
+            fileRoots = []
+            rootsError = nil
+            return
+        }
+        loadingRoots = true
+        defer { loadingRoots = false }
+        do {
+            if folders.contains(where: { $0.hasPrefix("~") }) {
+                let home = try await host.run("printf %s \"$HOME\"", in: "/", timeout: .seconds(30)).output
+                folders = folders.map { $0.hasPrefix("~") ? home + $0.dropFirst() : $0 }
+            }
+            _ = try await host.list(folders[0])
+            // A clone made before its repository's ignored `.vscode/` was brought along.
+            if host is SandboxHost || host is ContainerHost {
+                await WorkspaceSettings.bring(folders, to: host)
+                // Go's private modules as this Mac downloaded them, in the background: the first build there needs them.
+                let repositories = folders
+                Task.detached {
+                    await GoPrivateModules.bring(to: host)
+                    await PubGitPackages.bring(repositories, to: host)
+                }
+            }
+            fileRoots = folders.map { URL(filePath: $0, directoryHint: .isDirectory) }
+            fileIndex = []
+            languages.folders = folders
+            rootsError = nil
+            workspace.changes.configure(host: host, roots: folders)
+            let changes = workspace.changes
+            workspace.git.changed = { [weak changes] in changes?.refresh() }
+            workspace.git.configure(host: host, roots: folders)
+            #if !EDITOR_ONLY
+            Task { await addGitHubServer(folders: folders, host: host) }
+            #endif
+            await workspace.runs.reload(host: host, folders: folders)
+            await workspace.debugger.reload(host: host, folders: folders, runs: workspace.runs.configurations)
+            workspace.runs.afterSave = { [weak debugger = workspace.debugger, weak runs = workspace.runs] in
+                guard let debugger, let runs else { return }
+                await debugger.reload(host: host, folders: folders, runs: runs.configurations)
+            }
+            #if DEBUG
+            // `-StudioRun <name>` runs that configuration once found, for screenshots.
+            if let name = UserDefaults.standard.string(forKey: "StudioRun"), let configuration = workspace.runs.configurations.first(where: { $0.name == name }) {
+                workspace.runs.run(configuration)
+            }
+            // `-StudioBreakpoint <file in the repository>:<line>` sets a breakpoint; `-StudioDebug <name>` starts
+            // that debug configuration.
+            if let mark = UserDefaults.standard.string(forKey: "StudioBreakpoint"), let colon = mark.lastIndex(of: ":"), let line = Int(mark[mark.index(after: colon)...]) {
+                let path = (folders[0] as NSString).appendingPathComponent(String(mark[..<colon]))
+                if workspace.debugger.breakpoints[path]?.contains(line) != true { workspace.debugger.toggleBreakpoint(path, line: line) }
+            }
+            if let name = UserDefaults.standard.string(forKey: "StudioDebug") {
+                workspace.runs.panelTab = .debug
+                workspace.runs.showsPanel = true
+                workspace.debugger.start(name, runs: workspace.runs)
+            }
+            // `-StudioSoak <rounds>`: each round opens a terminal that prints 50 000 lines and closes it, then debugs
+            // `-StudioSoakDebug <name>` to its end, for watching memory over a long session; "soaked" when done.
+            let soak = UserDefaults.standard.integer(forKey: "StudioSoak")
+            if soak > 0 {
+                Task {
+                    workspace.runs.showTerminal()
+                    for round in 1...soak {
+                        let terminal = workspace.runs.terminals.open(name: "soak \(round)", launch: ProcessLaunch(
+                            executable: "/bin/sh", arguments: ["-c", "seq 1 50000; sleep 1"], directory: folders.first))
+                        try? await Task.sleep(for: .seconds(4))
+                        workspace.runs.terminals.close(terminal)
+                        var debugged = "-"
+                        if let name = UserDefaults.standard.string(forKey: "StudioSoakDebug") {
+                            do {
+                                let run = try await workspace.debugger.launch(name, runs: workspace.runs)
+                                for _ in 0..<150 where run.isLive { try? await Task.sleep(for: .milliseconds(200)) }
+                                debugged = "\(run.state)"
+                            } catch {
+                                debugged = "failed: \(error.localizedDescription)"
+                            }
+                        }
+                        soakReport("round \(round): terminals \(workspace.runs.terminals.sessions.count), debug \(debugged)")
+                    }
+                    soakReport("soaked")
+                }
+            }
+            #endif
+        } catch {
+            fileRoots = []
+            rootsError = error.localizedDescription
+        }
+    }
+
+    // MARK: Layouts
+
+    /// What the middle shows: the open tab, but only tasks on the Tasks side of Tasks | Code.
+    var shownTab: Tab {
+        layout == .modes && mode == .agents ? .tasks : activeTab
+    }
+
+    /// The tab bar shows in every layout but the Tasks side of Tasks | Code.
+    var showsTabBar: Bool {
+        !mode.isResource && (layout != .modes || mode == .editor) && (showsTasksTab || !files.urls.isEmpty || workspace.changes.shown != nil)
+    }
+
+    /// The first tab: the task or the board in One Bar, the board in IDE; Tasks | Code keeps tasks to its Tasks side.
+    var showsTasksTab: Bool {
+        layout != .modes
+    }
+
+    /// The project: its tasks, or its code with the side panel; Git, a database or a cluster, picked at the
+    /// project's bottom, stands in the code's place with its own panel (docs/DESIGN.md).
+    var layoutBody: some View { projectLayout }
+
+    /// What the middle shows: Git, Databases or Kubernetes when one is picked, otherwise the tasks or the code.
+    @ViewBuilder var middle: some View {
+        switch mode {
+        #if !EDITOR_ONLY
+        case .databases:
+            DatabasesPage(model: workspace.databases, mcp: workspace.mcp, addServer: addServer, removeServer: removeServer(named:))
+        case .kubernetes:
+            KubernetesPage(model: workspace.kubernetes, mcp: workspace.mcp, editProject: edit, contextsChanged: allowKubeContexts)
+                // An ExternalSecret's keys open on the Vault page.
+                .environment(\.vaultLinks, VaultLinks(entries: workspace.mcp.vaultConnections()) { name, path in
+                    mode = .databases
+                    workspace.databases.revealVault(name, path: path)
+                })
+        #endif
+        default:
+            center
+        }
+    }
+
+    /// A task made from the Git page — a commit's or a branch's — opened on Tasks; AI Studio Code has none.
+    var newTaskFromGit: ((String, String) -> Void)? {
+        #if EDITOR_ONLY
+        nil
+        #else
+        { title, details in
+            if let task = workspace.create(title: title, details: details) {
+                taskID = task.id
+                mode = .agents
+            }
+        }
+        #endif
+    }
+
+    @ViewBuilder var projectLayout: some View {
+        switch layout {
+        case .unified:
+            if showsSidePanel {
+                RememberedSplit(storageKey: "ProjectPanelFraction", minLeading: 420, minTrailing: 240, panel: .trailing) {
+                    centerWithRuns
+                } trailing: {
+                    sidePanel
+                }
+            } else {
+                centerWithRuns
+            }
+        case .modes where mode == .agents:
+            centerWithRuns
+        case .modes, .ide:
+            if showsSidePanel, filesOnRight {
+                RememberedSplit(storageKey: "ProjectTreeFractionRight", minLeading: 560, minTrailing: 200, defaultFraction: 0.22, panel: .trailing) {
+                    codeWithChat
+                } trailing: {
+                    sidePanel
+                }
+            } else if showsSidePanel {
+                RememberedSplit(storageKey: "ProjectTreeFraction", minLeading: 200, minTrailing: 560, defaultFraction: 0.8, panel: .leading) {
+                    sidePanel
+                } trailing: {
+                    codeWithChat
+                }
+            } else {
+                codeWithChat
+            }
+        }
+    }
+
+    /// The editor with the runs under it, and the chosen task's chat beside it.
+    @ViewBuilder var codeWithChat: some View {
+        #if EDITOR_ONLY
+        centerWithRuns
+        #else
+        if showsChat, chosenTask != nil {
+            RememberedSplit(storageKey: "ProjectChatFraction", minLeading: 360, minTrailing: 300, defaultFraction: 0.34) {
+                centerWithRuns
+            } trailing: {
+                chatColumn
+            }
+        } else {
+            centerWithRuns
+        }
+        #endif
+    }
+
+    var chosenTask: ProjectTask? { (taskID ?? (mode == .editor ? codeTask : nil)).flatMap(chosenTask) }
+
+    func chosenTask(_ id: ProjectTask.ID) -> ProjectTask? {
+        #if EDITOR_ONLY
+        nil
+        #else
+        workspace.task(id)
+        #endif
+    }
+
+    #if !EDITOR_ONLY
+
+    /// Adds a task source to the project and saves it; the workspace reads it at once.
+    /// An Atlassian server knows the site, the account and the token: its Jira issues come in as tasks without
+    /// a second setup. A Jira source the user turned off stays off.
+    func addSuggestedJira() {
+        if let jira = TaskSourceSync.suggestedJira(from: project.mcpServers, besides: project.taskSources) { addSource(jira) }
+    }
+
+    /// A cluster made or deleted on the Kubernetes page: when the project's first Kubernetes server lists the
+    /// contexts it may use, the new one joins them and the deleted one leaves. With no list it sees them all already.
+    func allowKubeContexts(added: [String], removed: [String]) {
+        var edited = project
+        guard let index = edited.mcpServers.firstIndex(where: { server in
+            guard case .stdio(let command, _, let env) = server.transport else { return false }
+            return command.hasSuffix("k8s-mcp") || env.keys.contains { $0.hasPrefix("KUBE_") }
+        }), case .stdio(let command, let args, var env) = edited.mcpServers[index].transport else { return }
+        let allowed = (env["KUBE_CONTEXTS_ALLOWED"] ?? "").split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
+        // None listed allows every context but production ones: new ones join by themselves, and taking one out
+        // lists the rest — `added` then carries them.
+        guard !allowed.isEmpty || !removed.isEmpty else { return }
+        let next = allowed.filter { !removed.contains($0) } + added.filter { !allowed.contains($0) && !removed.contains($0) }
+        guard next != allowed else { return }
+        env["KUBE_CONTEXTS_ALLOWED"] = next.joined(separator: ", ")
+        edited.mcpServers[index].transport = .stdio(command: command, args: args, env: env)
+        _ = projects.update(edited)
+    }
+
+    /// A server added on a resource page, as Edit Project → MCP servers adds it; the workspace connects it at once.
+    func addServer(_ server: MCPServerConfig) {
+        var edited = project
+        edited.mcpServers.append(server)
+        _ = projects.update(edited)
+    }
+
+    /// A server taken out of the project on a resource page; what it reaches is left alone.
+    func removeServer(named name: String) {
+        var edited = project
+        edited.mcpServers.removeAll { $0.name == name }
+        _ = projects.update(edited)
+    }
+
+    func addSource(_ kind: TaskSourceConfig.Kind) {
+        var edited = project
+        edited.taskSources.append(TaskSourceConfig(kind: kind))
+        _ = projects.update(edited)
+    }
+    #endif
+
+    /// Adding a folder from the Files panel, where the project's files are on this Mac.
+    var folderAdding: (() -> Void)? {
+        project.environment == .local ? { addFolder() } : nil
+    }
+
+    /// A folder added from the Files panel, as the project's settings add it: a folder of several repositories
+    /// adds each of them.
+    func addFolder() {
+        guard let folder = projects.chooseFolder(prompt: String(localized: "Add")) else { return }
+        var edited = project
+        for repository in ProjectStore.repositories(in: folder)
+        where !edited.repositories.contains(where: { $0.source == repository.source }) {
+            edited.repositories.append(repository)
+        }
+        guard edited.repositories != project.repositories else { return }
+        _ = projects.update(edited)
+    }
+
+    /// A repository taken out of the project from the Files panel; its working copy stays.
+    func removeRepository(_ root: URL) {
+        var edited = project
+        edited.repositories.removeAll { FileTree.key(URL(filePath: $0.path, directoryHint: .isDirectory)) == FileTree.key(root) }
+        guard edited.repositories != project.repositories else { return }
+        _ = projects.update(edited)
+    }
+
+    /// The first Flutter app in the folders, three levels down at most (`apps/frontend`): a pubspec.yaml that
+    /// depends on the Flutter SDK, beside a lib/main.dart.
+    nonisolated static func flutterApp(in roots: [URL]) async -> URL? {
+        let skipped: Set<String> = ["node_modules", "build", "Pods", "ios", "android", "macos", "linux", "windows", "web"]
+        func search(_ folder: URL, depth: Int) -> URL? {
+            let pubspec = folder.appending(path: "pubspec.yaml")
+            if FileManager.default.fileExists(atPath: folder.appending(path: "lib/main.dart").path(percentEncoded: false)),
+               let text = try? String(contentsOf: pubspec, encoding: .utf8),
+               text.range(of: #"(?m)^\s+sdk:\s*flutter"#, options: .regularExpression) != nil {
+                return folder
+            }
+            guard depth > 0, let items = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return nil }
+            for item in items.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
+            where !skipped.contains(item.lastPathComponent) && (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                if let found = search(item, depth: depth - 1) { return found }
+            }
+            return nil
+        }
+        for root in roots { if let found = search(root, depth: 3) { return found } }
+        return nil
+    }
+
+    /// How many files each repository has changed, by its root.
+    var changeCounts: [String: Int] {
+        Dictionary(workspace.changes.repositories.map { ($0.root, $0.files.count) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    #if !EDITOR_ONLY
+    /// The chosen task's chat beside the code. Tasks are made and chosen in one place — Tasks — so without a
+    /// task chosen the column isn't there.
+    var chatColumn: some View {
+        VStack(spacing: 0) {
+            if let task = chosenTask {
+                HStack(spacing: 8) {
+                    Image(systemName: "checklist").foregroundStyle(.secondary)
+                    Text(verbatim: task.title).lineLimit(1).truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    Button { taskID = nil; codeTask = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.borderless)
+                        .help("Close the task’s chat")
+                        .accessibilityLabel("Close the task’s chat")
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                TaskDetail(task: task, workspace: workspace, open: { taskID = $0 })
+                    .id(task.id)
+            }
+        }
+        .frame(maxHeight: .infinity)
+    }
+    #endif
+
+    /// The terminal in the bottom panel, or the panel hidden when the terminal is what it shows.
+    func toggleTerminal() {
+        withAnimation(.snappy) {
+            if workspace.runs.showsPanel, workspace.runs.panelTab == .terminal {
+                workspace.runs.showsPanel = false
+            } else {
+                workspace.runs.showTerminal()
+            }
+        }
+    }
+
+    /// The pages this project has: Git where its folders are repositories, Databases where its MCP servers reach
+    /// a database, storage or a broker, Kubernetes where one reaches a cluster.
+    var hasGit: Bool { !workspace.git.summaries.isEmpty }
+    #if EDITOR_ONLY
+    var hasDatabases: Bool { false }
+    var hasKubernetes: Bool { false }
+    #else
+    var hasDatabases: Bool { workspace.mcp.reachesDatabases() }
+    var hasKubernetes: Bool { !workspace.mcp.kubeTargets().isEmpty }
+    #endif
+
+    /// The icons along the project's bottom: its tasks and its code, then Git where its folders are repositories,
+    /// Databases where its MCP servers reach a database, storage or a broker, Kubernetes where one reaches a cluster.
+    var dockItems: [ProjectDock.Item] {
+        var items: [ProjectDock.Item] = []
+        // The other layouts show the tasks and the code together: only what stands in their place.
+        if layout == .modes {
+            #if !EDITOR_ONLY
+            items.append(.init(mode: .agents, symbol: "checklist", title: "Tasks", detail: "The board and the tasks’ chats (⇧⌘B)"))
+            #endif
+            items.append(.init(mode: .editor, symbol: "chevron.left.forwardslash.chevron.right", title: "Code", detail: "Files, the editor, running and debugging"))
+        }
+        if hasGit { items.append(.init(mode: .git, symbol: "arrow.triangle.branch", title: "Git", detail: "The log, the branches and the uncommitted changes (⌘9)")) }
+        if hasDatabases { items.append(.init(mode: .databases, symbol: "cylinder.split.1x2", title: "Databases", detail: "As the project’s MCP servers reach them")) }
+        if hasKubernetes { items.append(.init(mode: .kubernetes, symbol: "helm", title: "Kubernetes", detail: "The project’s clusters")) }
+        return items
+    }
+
+    /// Git, Databases and Kubernetes have their own panel where the side panel stands; it comes back with the code.
+    var showsSidePanel: Bool { showsPanel && !mode.isResource }
+
+    /// Running and debugging belong to the code; Git, a database or a cluster has its own panel, which ⌥⌘0 shows.
+    var showsRunning: Bool { layout != .modes || mode == .editor }
+    var showsPanelToggle: Bool { layout != .modes || mode != .agents }
+    /// On Tasks with a task open, ⌥⌘0 is the task's panel — not while the board shows, the task gone.
+    var showsTaskPanelToggle: Bool {
+        #if EDITOR_ONLY
+        false
+        #else
+        !showsPanelToggle && taskID.flatMap(workspace.task) != nil
+        #endif
+    }
+
+    /// A page the project no longer has (its server removed) goes back to where the project was.
+    func leaveMissingPage() {
+        if showsHistory, !hasGit { closeHistory() }
+        let missing = mode == .git || (mode == .databases && !hasDatabases) || (mode == .kubernetes && !hasKubernetes)
+        if missing { mode = [.git, .databases, .kubernetes].contains(modeBeforeGit) ? Self.home : modeBeforeGit }
+    }
+
+    #if !EDITOR_ONLY
+    /// GitHub's MCP server for a project whose repository is on GitHub, with AI Studio's GitHub token: added
+    /// once, so a server the user removes stays removed.
+    func addGitHubServer(folders: [String], host: any ProjectHost) async {
+        let key = "GitHubServerAdded.\(project.id.uuidString)"
+        guard !UserDefaults.standard.bool(forKey: key), !project.mcpServers.contains(where: MCPCatalog.isGitHubServer),
+              let token = (try? workspace.vault.read(TaskSourceSync.gitHubTokenAccount)) ?? nil, !token.isEmpty else { return }
+        var onGitHub = false
+        for folder in folders {
+            if let remotes = try? await host.run("git remote -v", in: folder, timeout: .seconds(15)), MCPCatalog.remotesAreOnGitHub(remotes.output) {
+                onGitHub = true
+                break
+            }
+        }
+        guard onGitHub, !project.mcpServers.contains(where: MCPCatalog.isGitHubServer) else { return }
+        var updated = project
+        let name = updated.mcpServers.contains { $0.name == "github" } ? "github-hosted" : "github"
+        var server = MCPCatalog.gitHubServer(tokenAccount: TaskSourceSync.gitHubTokenAccount)
+        server.name = name
+        updated.mcpServers.append(server)
+        if projects.update(updated) { UserDefaults.standard.set(true, forKey: key) }
+    }
+    #endif
+
+    /// The task board: its own side in Tasks | Code, the first tab otherwise.
+    func showBoard() {
+        taskID = nil
+        if layout == .modes { mode = .agents }
+        activeTab = .tasks
+    }
+
+    // MARK: Toolbar
+
+    /// The project's bar, on the line of the window's buttons: the project and where it runs, then what to run and
+    /// debug, then the panels.
+    @ToolbarContentBuilder var projectToolbar: some ToolbarContent {
+        // The project where every page has its title, its views in the middle (docs/DESIGN.md).
+        ToolbarItem(placement: .navigation) {
+            // The project's summary under its title, where the project is named, not in the files' panel.
+            #if EDITOR_ONLY
+            // The editor opens folders: the folder's name, and where it is on its menu.
+            Text(verbatim: project.name)
+                .font(.headline)
+                .lineLimit(1)
+                .padding(.leading, 4)
+                .help(Text(verbatim: project.localFolders.map { ($0.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath }.joined(separator: ", ")))
+                .contextMenu {
+                    Button("Show in Finder", action: edit)
+                    Button("Copy Path") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(project.localFolders.first?.path(percentEncoded: false) ?? "", forType: .string)
+                    }
+                }
+            #else
+            Button { showsProjectInfo.toggle() } label: { ProjectTitle(project: project) }
+                .buttonStyle(.plain)
+                .padding(.leading, 4)
+                .help("The project: where it runs, its repositories, agents and servers")
+                .accessibilityLabel("Project Summary")
+                .contextMenu { Button("Edit Project…", action: edit) }
+                .popover(isPresented: $showsProjectInfo, arrowEdge: .bottom) { projectInfo }
+            #endif
+        }
+        .sharedBackgroundVisibility(.hidden)
+        // With no tabs in the middle, what runs and the panels keep to the right.
+        ToolbarSpacer(.flexible)
+        ToolbarItem(placement: .primaryAction) {
+            HStack(spacing: 8) {
+                // Where a Flutter app runs and debugs, beside Run and Debug as in VS Code's status bar.
+                // Running and debugging belong to the code: the Tasks side has none of it (docs/DESIGN.md).
+                if showsRunning, let flutterRoot {
+                    FlutterDeviceMenu(targets: workspace.flutter, folder: flutterRoot.path(percentEncoded: false), host: files.host, localRoot: flutterRoot)
+                }
+                if showsRunning {
+                    RunControls(runs: workspace.runs)
+                    DebugControls(debugger: workspace.debugger, runs: workspace.runs)
+                }
+                ControlGroupBox {
+                    // Tasks | Code has the board at its bottom; the other layouts here. Git, Databases and Kubernetes
+                    // are at the bottom in every layout.
+                    if layout != .modes {
+                        Button(action: showBoard) {
+                            Image(systemName: "rectangle.split.3x1")
+                                .foregroundStyle(taskID == nil && activeTab == .tasks ? StudioColor.accent : .secondary)
+                        }
+                        .help("Task board (⇧⌘B)")
+                        .accessibilityLabel("Task board")
+                    }
+                    Button {
+                        withAnimation(.snappy) { workspace.runs.showsPanel.toggle() }
+                    } label: {
+                        Image(systemName: "rectangle.bottomthird.inset.filled")
+                            .foregroundStyle(workspace.runs.showsPanel ? StudioColor.accent : .secondary)
+                    }
+                    .keyboardShortcut("j")
+                    .help("Show or hide the bottom panel: runs, debugger and terminal (⌘J)")
+                    .accessibilityLabel("Bottom panel")
+                    if chosenTask != nil, layout == .ide || (layout == .modes && mode == .editor) {
+                        Button {
+                            withAnimation(.snappy) { showsChat.toggle() }
+                        } label: {
+                            Image(systemName: "bubble.left.and.text.bubble.right")
+                                .foregroundStyle(showsChat ? StudioColor.accent : .secondary)
+                        }
+                        .keyboardShortcut("0", modifiers: [.command, .control])
+                        .help("Show or hide the task’s chat (⌃⌘0)")
+                        .accessibilityLabel("Task chat")
+                    }
+                    // The side panel's button is the last on the line, on every page (docs/DESIGN.md).
+                    if showsPanelToggle {
+                        Button {
+                            withAnimation(.snappy) { showsPanel.toggle() }
+                        } label: {
+                            Image(systemName: layout == .unified || filesOnRight ? "sidebar.right" : "sidebar.left")
+                                .foregroundStyle(showsPanel ? StudioColor.accent : .secondary)
+                        }
+                        .keyboardShortcut("0", modifiers: [.command, .option])
+                        .help("Show or hide the files panel (⌥⌘0)")
+                        .accessibilityLabel("Files panel")
+                    } else if showsTaskPanelToggle {
+                        #if !EDITOR_ONLY
+                        PanelToggle(side: .trailing, shown: $showsTaskPanel, help: "Show or hide who took part and what the task spent (⌥⌘0)")
+                        #endif
+                    }
+                }
+            }
+            // Shortcuts whose buttons the bar doesn't show: the board, the terminal and Git work in every layout.
+            .background {
+                Group {
+                    #if !EDITOR_ONLY
+                    Button("Task board", action: showBoard).keyboardShortcut("b", modifiers: [.command, .shift])
+                    #endif
+                    Button("Terminal", action: toggleTerminal).keyboardShortcut("`", modifiers: .control)
+                    if hasGit {
+                        Button("Git", action: toggleGit).keyboardShortcut("9", modifiers: .command)
+                    }
+                }
+                .hidden()
+            }
+        }
+        .sharedBackgroundVisibility(.hidden)
+    }
+
+    /// The project's summary, in the popover under its title: where it runs and its repositories, its agents,
+    /// servers, task sources and spend, and Edit Project….
+    var projectInfo: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    EnvironmentCard(project: project, projects: projects)
+                    #if !EDITOR_ONLY
+                    if project.environment.kind == .sandbox {
+                        SandboxPanel(project: project, waiting: workspace.network.approvals.count) { showsNetwork = true }
+                    }
+                    if project.environment.kind == .container {
+                        ContainerPanel(project: project)
+                    }
+                    ChipGroup(title: "Agents", items: project.team.isEmpty ? project.agentIDs.map { "@\($0)" } : project.team.map { "@\($0.handle)" + ($0.isCoordinator ? " ★" : "") }, empty: "No agents")
+                    MCPStatusList(servers: project.mcpServers, mcp: workspace.mcp)
+                    TaskSourcesStatus(workspace: workspace)
+                    ProjectSpendCard(workspace: workspace)
+                    #endif
+                }
+                .padding(12)
+            }
+            .frame(maxHeight: 520)
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            HStack {
+                Spacer()
+                Button("Edit Project…") {
+                    showsProjectInfo = false
+                    edit()
+                }
+            }
+            .padding(10)
+        }
+        .frame(width: 360)
+    }
+
+    var sidePanel: some View {
+        VStack(spacing: 0) {
+            // Files, or Git's branches while Git — picked at the project's bottom — is shown; no switch over them.
+            switch panel {
+            case .files:
+                if !fileRoots.isEmpty {
+                    FileTree(roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: $treeSelection,
+                             focused: $focusedRoot,
+                             summaries: workspace.git.summaries,
+                             changes: changeCounts,
+                             decorations: workspace.changes.decorations,
+                             showInGit: { root in
+                                 workspace.git.root = root
+                                 showHistory()
+                             },
+                             addFolder: folderAdding,
+                             editProject: edit,
+                             removeRoot: { removeRepository($0) })
+                    // Files change outside the editor too — agents, terminals, git — so the colours are read again
+                    // every 10 seconds while the tree shows and AI Studio is in front, and on coming back to it.
+                    .task {
+                        while !Task.isCancelled {
+                            if NSApp.isActive { workspace.changes.refresh(quietly: true) }
+                            try? await Task.sleep(for: .seconds(10))
+                        }
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                        workspace.changes.refresh(quietly: true)
+                    }
+                } else if loadingRoots {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    VStack(spacing: 10) {
+                        Image(systemName: project.environment.symbol)
+                            .font(.title)
+                            .foregroundStyle(.tertiary)
+                        if let rootsError {
+                            Text("The project’s files can’t be reached.")
+                                .font(.callout.weight(.medium))
+                            Text(verbatim: rootsError)
+                                .font(.code(-2))
+                                .foregroundStyle(StudioColor.failure)
+                                .lineLimit(6)
+                                .textSelection(.enabled)
+                            Button("Try Again") { Task { await loadRoots() } }
+                                .controlSize(.small)
+                        } else {
+                            note("The project has no repositories yet.")
+                            HStack {
+                                if project.environment == .local {
+                                    Button("Add Folder…", action: addFolder)
+                                }
+                                Button("Add Git Repository…", action: edit)
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            case .changes:
+                GitSideView(git: workspace.git, changeCounts: changeCounts, showHistory: showHistory)
+                    .onAppear { workspace.changes.refresh() }
+            }
+        }
+        .frame(maxHeight: .infinity)
+        .background(.quaternary.opacity(0.15))
+    }
+}
