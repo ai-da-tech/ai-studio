@@ -47119,6 +47119,106 @@
           }
         }
       }
+    },
+    "Show or hide who took part and what the task spent (⌥⌘0)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать или скрыть, кто работал над задачей и сколько она потратила (⌥⌘0)"
+          }
+        }
+      }
+    },
+    "Show or hide the hosts (⌥⌘0)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать или скрыть хосты (⌥⌘0)"
+          }
+        }
+      }
+    },
+    "Show or hide the chosen container’s details (⌥⌘0)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать или скрыть подробности выбранного контейнера (⌥⌘0)"
+          }
+        }
+      }
+    },
+    "Who took part": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто работал"
+          }
+        }
+      }
+    },
+    "No agent has worked on it yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Над ней ещё не работал ни один агент."
+          }
+        }
+      }
+    },
+    "As a helper · %@ tokens": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как помощник · токенов: %@"
+          }
+        }
+      }
+    },
+    "No turn yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ходов пока нет"
+          }
+        }
+      }
+    },
+    "Has the task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ведёт задачу"
+          }
+        }
+      }
+    },
+    "Turns: %lld · %@ tokens": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ходов: %lld · токенов: %@"
+          }
+        }
+      }
+    },
+    "Turns: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ходов: %lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

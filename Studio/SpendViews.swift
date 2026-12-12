@@ -43,6 +43,8 @@ struct TaskSpendChip: View {
 struct TaskSpendDetail: View {
     let workspace: TaskWorkspace
     let task: ProjectTask
+    /// The popover's width; nil in the task's panel, which it fills.
+    var width: CGFloat? = 420
 
     /// A model's tokens of one kind, for the bars.
     private struct Part: Identifiable {
@@ -135,7 +137,7 @@ struct TaskSpendDetail: View {
             }
         }
         .padding(16)
-        .frame(width: 420)
+        .frame(width: width)
     }
 
     /// Each model's running total after each of its turns, from nothing at the task's first turn.

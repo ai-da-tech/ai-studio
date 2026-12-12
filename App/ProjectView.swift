@@ -73,6 +73,8 @@ struct ProjectView: View {
     /// The project's files as Go to File read them last.
     @State private var fileIndex: [IndexedFile] = []
     @AppStorage("ShowsProjectPanel") private var showsPanel = true
+    /// The task's panel in Tasks | Code: who took part, what it spent.
+    @AppStorage("ShowsTaskPanel") private var showsTaskPanel = true
     /// The files panel on the code's right (the default) or its left; Settings → Editor → Layout.
     @AppStorage(EditorSettings.Key.filesOnRight) private var filesOnRight = true
     /// The bottom panel's share of the page's height; the Git diff's by default, so both open alike.
@@ -771,7 +773,7 @@ struct ProjectView: View {
         EditorHome(hasFiles: !files.urls.isEmpty)
         #else
         if layout != .ide, let id = taskID, let task = workspace.task(id) {
-            TaskDetail(task: task, workspace: workspace, open: { taskID = $0 })
+            TaskDetail(task: task, workspace: workspace, open: { taskID = $0 }, showsPanel: showsTaskPanelToggle && showsTaskPanel)
                 .id(task.id)
         } else if workspace.tasks.isEmpty {
             NoTaskChosen(hasTasks: false, workspace: workspace, addSource: addSource, create: newTask)
@@ -1242,6 +1244,8 @@ struct ProjectView: View {
     /// Running and debugging belong to the code; Git, a database or a cluster has its own panel, which ⌥⌘0 shows.
     private var showsRunning: Bool { layout != .modes || mode == .editor }
     private var showsPanelToggle: Bool { layout != .modes || mode != .agents }
+    /// On Tasks with a task open, ⌥⌘0 is the task's panel.
+    private var showsTaskPanelToggle: Bool { !showsPanelToggle && taskID != nil }
 
     /// A page the project no longer has (its server removed) goes back to where the project was.
     private func leaveMissingPage() {
@@ -1338,17 +1342,6 @@ struct ProjectView: View {
                         .help("Task board (⇧⌘B)")
                         .accessibilityLabel("Task board")
                     }
-                    if showsPanelToggle {
-                    Button {
-                        withAnimation(.snappy) { showsPanel.toggle() }
-                    } label: {
-                        Image(systemName: layout == .unified || filesOnRight ? "sidebar.right" : "sidebar.left")
-                            .foregroundStyle(showsPanel ? StudioColor.accent : .secondary)
-                    }
-                    .keyboardShortcut("0", modifiers: [.command, .option])
-                    .help("Show or hide the files panel (⌥⌘0)")
-                    .accessibilityLabel("Files panel")
-                    }
                     Button {
                         withAnimation(.snappy) { workspace.runs.showsPanel.toggle() }
                     } label: {
@@ -1368,6 +1361,22 @@ struct ProjectView: View {
                         .keyboardShortcut("0", modifiers: [.command, .control])
                         .help("Show or hide the task’s chat (⌃⌘0)")
                         .accessibilityLabel("Task chat")
+                    }
+                    // The side panel's button is the last on the line, on every page (docs/DESIGN.md).
+                    if showsPanelToggle {
+                        Button {
+                            withAnimation(.snappy) { showsPanel.toggle() }
+                        } label: {
+                            Image(systemName: layout == .unified || filesOnRight ? "sidebar.right" : "sidebar.left")
+                                .foregroundStyle(showsPanel ? StudioColor.accent : .secondary)
+                        }
+                        .keyboardShortcut("0", modifiers: [.command, .option])
+                        .help("Show or hide the files panel (⌥⌘0)")
+                        .accessibilityLabel("Files panel")
+                    } else if showsTaskPanelToggle {
+                        #if !EDITOR_ONLY
+                        PanelToggle(side: .trailing, shown: $showsTaskPanel, help: "Show or hide who took part and what the task spent (⌥⌘0)")
+                        #endif
                     }
                 }
             }

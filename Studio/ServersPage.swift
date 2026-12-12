@@ -254,6 +254,8 @@ struct ServersPage: View {
     let projects: ProjectList
     @State private var model = ServersModel()
     @State private var adding = false
+    /// The hosts' list, shown and hidden as every page's panel (⌥⌘0).
+    @AppStorage("ShowsServersPanel") private var showsHosts = true
     /// The Host of `~/.ssh/config` being edited.
     @State private var editing: SSHConfigFile.Host?
     @State private var removing: ServerEntry?
@@ -347,7 +349,7 @@ struct ServersPage: View {
         let chosen = servers.first { $0.name == model.selection }
         // As the project pages: the servers where Code has the file tree, what's on the chosen one in the middle.
         SectionPage(title: "Servers", subtitle: "This Mac and your SSH hosts: their files and processes") {
-            ProjectNavigatorSplit(alwaysShown: true) {
+            ProjectNavigatorSplit(shown: $showsHosts) {
                 Group {
                     if let name = model.selection, let server = servers.first(where: { $0.name == name }) {
                         ServerView(browser: model.browser(server), address: server.detail ?? server.name,
@@ -415,6 +417,8 @@ struct ServersPage: View {
                     }
                 }
             }
+        } accessory: {
+            PanelToggle(side: .navigator, shown: $showsHosts, help: "Show or hide the hosts (⌥⌘0)")
         }
         .navigationTitle("Servers")
         .sheet(isPresented: $adding) {

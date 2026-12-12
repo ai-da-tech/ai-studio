@@ -80,6 +80,8 @@ struct TaskDetail: View {
     let workspace: TaskWorkspace
     /// Opens another task of the project, such as a subtask.
     var open: (ProjectTask.ID) -> Void = { _ in }
+    /// Whether the task's panel — who took part, what it spent — stands at the right (Tasks | Code, ⌥⌘0).
+    var showsPanel = false
     @State private var addingSubtask = false
     /// Why creating the task in a tracker failed.
     @State private var handingOffTo: AgentProfile?
@@ -102,13 +104,10 @@ struct TaskDetail: View {
         VStack(spacing: 0) {
             header
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            ChatView(session: session, agents: workspace.agents, send: { workspace.ask($0, files: $1, about: task) }) {
-                // A turn answered in this session stays where it was drawn, not swapped for its kept entry.
-                let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.keptKey(prompt: $0.question, answer: $0.transcript.text) })
-                TaskTimeline(task: task, entries: (workspace.entries[task.id] ?? []).filter { entry in
-                    guard case .turn(_, let prompt, let answer, _, _, _) = entry.kind else { return true }
-                    return !live.contains(ChatList.keptKey(prompt: prompt, answer: answer))
-                }, subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace) { addingSubtask = true }
+            RememberedSplit(storageKey: "TaskPanelShare", minLeading: 420, minTrailing: 260, defaultFraction: 0.75, panel: .trailing, hidesTrailing: !showsPanel) {
+                conversation
+            } trailing: {
+                TaskPanel(task: task, workspace: workspace)
             }
         }
         .onChange(of: task.id, initial: true) { _, id in workspace.shownTask = id }
@@ -169,6 +168,18 @@ struct TaskDetail: View {
                     TaskAttachments.set(files, of: task.id)
                 }
             }
+        }
+    }
+
+    /// The task's conversation, under its history.
+    private var conversation: some View {
+        ChatView(session: session, agents: workspace.agents, send: { workspace.ask($0, files: $1, about: task) }) {
+            // A turn answered in this session stays where it was drawn, not swapped for its kept entry.
+            let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.keptKey(prompt: $0.question, answer: $0.transcript.text) })
+            TaskTimeline(task: task, entries: (workspace.entries[task.id] ?? []).filter { entry in
+                guard case .turn(_, let prompt, let answer, _, _, _) = entry.kind else { return true }
+                return !live.contains(ChatList.keptKey(prompt: prompt, answer: answer))
+            }, subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace) { addingSubtask = true }
         }
     }
 

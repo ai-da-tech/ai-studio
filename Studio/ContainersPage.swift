@@ -45,6 +45,8 @@ struct ContainersPage: View {
     @State private var startLine: String?
     @State private var search = ""
     @State private var picked: DockerContainer.ID?
+    /// The chosen container's details at the right, shown and hidden as every page's panel (⌥⌘0).
+    @AppStorage("ShowsContainerDetails") private var showsDetails = true
     @State private var order = [KeyPathComparator(\DockerContainer.name)]
     @State private var imageOrder = [KeyPathComparator(\DockerImage.created, order: .reverse)]
     @State private var volumeOrder = [KeyPathComparator(\DockerVolume.name)]
@@ -125,6 +127,14 @@ struct ContainersPage: View {
         .toolbar {
             ToolbarItem(placement: .navigation) { title }
                 .sharedBackgroundVisibility(.hidden)
+            // As Sandboxes: no panel to show while the engine is down or not read yet.
+            if kind == .containers, loaded, !studioEngineDown {
+                ToolbarSpacer(.flexible)
+                ToolbarItem(placement: .primaryAction) {
+                    PanelToggle(side: .trailing, shown: $showsDetails, help: "Show or hide the chosen container’s details (⌥⌘0)")
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
         }
         .task {
             #if DEBUG
@@ -408,7 +418,8 @@ struct ContainersPage: View {
             }
             switch kind {
             case .containers:
-                RememberedSplit(storageKey: "ContainerDetailsShare", minLeading: 360, minTrailing: 300, defaultFraction: 0.4, hidesTrailing: containers.first(where: { $0.id == picked }) == nil || api == nil || engine == nil) {
+                RememberedSplit(storageKey: "ContainerDetailsShare", minLeading: 360, minTrailing: 260, defaultFraction: 0.6, panel: .trailing,
+                                hidesTrailing: !showsDetails || containers.first(where: { $0.id == picked }) == nil || api == nil || engine == nil) {
                     containerTable
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } trailing: {
