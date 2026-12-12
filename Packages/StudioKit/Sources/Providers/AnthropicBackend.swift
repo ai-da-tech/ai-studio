@@ -271,7 +271,12 @@ struct AnthropicStreamDecoder {
                     do {
                         arguments = try JSONValue(json: Data(json.utf8))
                     } catch {
-                        throw ProviderError.invalidResponse("tool input for \(name) is not JSON")
+                        // A call cut off by the output limit is reported as such, as the OpenAI backends do: the
+                        // runtime asks again with room instead of running half a call.
+                        guard stopReason == .maxTokens else {
+                            throw ProviderError.invalidResponse("tool input for \(name) is not JSON")
+                        }
+                        arguments = .object([:])
                     }
                 }
                 parts.append(.toolCall(ToolCall(id: id, name: name, arguments: arguments)))

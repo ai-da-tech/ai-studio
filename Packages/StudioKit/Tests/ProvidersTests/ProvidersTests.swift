@@ -350,3 +350,35 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         #expect(OpenAICompatibleBackend.messages(.user("hi")).first?["content"]?.stringValue == "hi")
     }
 }
+
+/// A tool call the output limit cut off comes as a turn stopped by the limit — not as an error — so the runtime asks
+/// again with room (`AgentRuntime.retryOutputLimit`) instead of failing the run; a broken call otherwise is an error.
+@Suite struct AnthropicCutToolCallTests {
+    private func turn(stop: String) throws -> ModelTurn? {
+        var decoder = AnthropicStreamDecoder()
+        let lines = [
+            #"{"type":"message_start","message":{"usage":{"input_tokens":10,"output_tokens":1}}}"#,
+            #"{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"t1","name":"write_file","input":{}}}"#,
+            #"{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"path\":\"a.txt\",\"content\":\"hel"}}"#,
+            #"{"type":"message_delta","delta":{"stop_reason":"\#(stop)"},"usage":{"output_tokens":4096}}"#,
+            #"{"type":"message_stop"}"#,
+        ]
+        var turn: ModelTurn?
+        for line in lines {
+            for event in try decoder.consume(ServerSentEvent(name: nil, data: line)) {
+                if case .finished(let finished) = event { turn = finished }
+            }
+        }
+        return turn
+    }
+
+    @Test func aCallCutByTheOutputLimitIsATurnStoppedByIt() throws {
+        let cut = try #require(try turn(stop: "max_tokens"))
+        #expect(cut.stopReason == .maxTokens)
+        #expect(cut.toolCalls.map(\.name) == ["write_file"])
+    }
+
+    @Test func aBrokenCallOtherwiseIsAnError() {
+        #expect(throws: ProviderError.self) { try turn(stop: "tool_use") }
+    }
+}
