@@ -18,6 +18,7 @@ struct LiveLimaDockerEngineTests {
             try await engine.start(.standard) { print("lima:", $0) }
         }
         #expect(await engine.state() == .running)
+        if engine.hidesSME { #expect(try await engine.kernelHidesSME()) }
         let curl = Process()
         curl.executableURL = URL(filePath: "/usr/bin/curl")
         curl.arguments = ["-s", "--unix-socket", engine.socket.path(percentEncoded: false), "http://docker/version"]

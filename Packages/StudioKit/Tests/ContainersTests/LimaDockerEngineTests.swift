@@ -43,6 +43,39 @@ final class FakeRunner: CommandRunning {
         #expect(LimaDockerEngine.state(of: "docker", in: #"{"name":"docker","status":"Broken"}"#) == .failed("The machine is Broken."))
     }
 
+    /// On a Mac with SME but not SVE the machine's kernel starts without SME: set once, then started again.
+    @Test func aKernelWithSMEIsStartedAgainWithoutIt() async throws {
+        let (lima, root) = try Self.installedLima()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let hidden = Mutex(false)
+        let runner = FakeRunner { arguments in
+            switch arguments.first {
+            case "list": return (0, #"{"name":"docker","status":"Stopped"}"#)
+            case "shell" where arguments.contains("/proc/cmdline"): return (hidden.withLock { $0 } ? 0 : 1, "")
+            case "shell":
+                hidden.withLock { $0 = true }
+                return (0, "Generating grub configuration file ...")
+            default: return (0, "")
+            }
+        }
+        let engine = LimaDockerEngine(lima: lima, home: root.appending(path: "lima"), runner: runner, hidesSME: true)
+        let heard = Mutex<[String]>([])
+        let resources = EngineResources(cpus: 4, memoryGiB: 8, diskGiB: 100)
+        try await engine.start(resources) { line in heard.withLock { $0.append(line) } }
+        let calls = runner.calls.withLock { $0 }.filter { $0.first != "list" }
+        #expect(calls.map { $0.first ?? "" } == ["start", "shell", "shell", "stop", "start"])
+        #expect(calls[2] == ["shell", "docker", "--", "sudo", "sh", "-c", LimaDockerEngine.noSMEScript])
+        #expect(LimaDockerEngine.noSMEScript.contains(#"GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT arm64.nosme""#))
+        #expect(LimaDockerEngine.noSMEScript.hasSuffix("> /etc/default/grub.d/60-ai-studio-nosme.cfg && update-grub"))
+        #expect(heard.withLock { $0 }.contains { $0.hasPrefix("Turning SME off") })
+        // Once set, a start only looks.
+        runner.calls.withLock { $0 = [] }
+        try await engine.start(resources) { _ in }
+        #expect(runner.calls.withLock { $0 }.filter { $0.first != "list" }.map { $0.first ?? "" } == ["start", "shell"])
+        // An x86_64 machine has no SME to hide.
+        #expect(!LimaDockerEngine(lima: lima, home: root.appending(path: "lima"), machine: .intel, runner: runner, hidesSME: true).hidesSME)
+    }
+
     @Test func theFirstStartMakesTheMachineAndLaterOnesStartIt() async throws {
         let (lima, root) = try Self.installedLima()
         defer { try? FileManager.default.removeItem(at: root) }

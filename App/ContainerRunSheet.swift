@@ -289,8 +289,9 @@ struct ContainerRunSheet: View {
             return String(localized: "\(name) joins the Debug menu: the container runs the script with Node’s inspector, stopped before its first line until the debugger attaches and lets it go on. Sources map where the image has them.")
         case .dotnet:
             let about = String(localized: "\(name) joins the Debug menu: the container starts netcoredbg — mounted in — and the debugger tells it to start the assembly. Sources map where the build had them, as its PDBs say; build in Debug for every variable. netcoredbg needs an image on glibc: not Alpine’s.")
-            guard run.platform != "linux/amd64", engine != .intel, ContainerRun.Debug.Language.cpuHasSMEWithoutSVE else { return about }
-            return about + " " + String(localized: "On this Mac’s processor an arm64 .NET 9 program ends as soon as the debugger stops it — .NET 9 reads an SVE register the processor hasn’t; .NET 8 and 10 don’t. Debug it on .NET 8 or 10, or as amd64.")
+            // AI Studio's engines start their kernel without SME, which is what trips .NET 9 (`LimaDockerEngine.hidesSME`).
+            guard run.platform != "linux/amd64", engine != .intel, engine != .own, ContainerRun.Debug.Language.cpuHasSMEWithoutSVE else { return about }
+            return about + " " + String(localized: "On this Mac’s processor an arm64 .NET 9 program ends as soon as the debugger stops it on an engine whose kernel has SME — .NET 9 reads an SVE register the processor hasn’t; .NET 8 and 10 don’t. Debug it on AI Studio’s engine, on .NET 8 or 10, or as amd64.")
         }
     }
 

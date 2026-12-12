@@ -32,15 +32,37 @@ public struct LimaDockerEngine: ContainerEngine {
     let instance: String
     public let machine: Machine
     let runner: any CommandRunning
+    /// Whether the machine's kernel is to hide SME (`arm64.nosme`): on a Mac with SME but not SVE (Apple M4 and
+    /// later) arm64 Linux puts an SVE record in a signal's frame, and .NET 9's runtime, reading it when a debugger
+    /// stops the program, runs an SVE instruction the processor hasn't and dies of SIGILL. Without SME the record
+    /// isn't there; nothing else in the machine uses SME. Checked on an M4 Pro, 2026-12-12: .NET 9 under netcoredbg
+    /// stops at its breakpoints and runs to the end.
+    let hidesSME: Bool
 
     public init(lima: ReleaseTool = Self.tool(), home: URL = Self.defaultHome, machine: Machine = .appleSilicon,
-                runner: any CommandRunning = ProcessCommandRunner()) {
+                runner: any CommandRunning = ProcessCommandRunner(), hidesSME: Bool = Self.cpuHasSMEWithoutSVE) {
         self.lima = lima
         self.home = home
         self.machine = machine
         self.instance = machine.instance
         self.runner = runner
+        self.hidesSME = hidesSME && machine == .appleSilicon
     }
+
+    /// Whether this Mac's processor has SME but not SVE.
+    public static var cpuHasSMEWithoutSVE: Bool {
+        func has(_ name: String) -> Bool {
+            var value: Int32 = 0
+            var size = MemoryLayout<Int32>.size
+            return sysctlbyname(name, &value, &size, nil, 0) == 0 && value != 0
+        }
+        return has("hw.optional.arm.FEAT_SME") && !has("hw.optional.arm.FEAT_SVE")
+    }
+
+    /// The grub setting that adds `arm64.nosme` to the kernel's command line, in a file of its own.
+    static let noSMESetting = "/etc/default/grub.d/60-ai-studio-nosme.cfg"
+    static let noSMEScript = #"printf '%s\n' '# AI Studio: no SME, so .NET 9 on arm64 survives a debugger stop' "#
+        + #"'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT arm64.nosme"' > "# + noSMESetting + " && update-grub"
 
     /// QEMU's x86_64 emulator, which Lima runs an Intel machine with: Homebrew's (`brew install qemu`).
     public static var qemu: URL? {
@@ -165,6 +187,25 @@ public struct LimaDockerEngine: ContainerEngine {
             let last = result.output.split(separator: "\n").suffix(3).map { Self.plain(String($0)) }.joined(separator: "\n")
             throw EngineError(last.isEmpty ? "Lima couldn’t start the machine." : last)
         }
+        if hidesSME { try await hideSME(progress: progress) }
+    }
+
+    /// Whether the running machine's kernel was started with `arm64.nosme`.
+    func kernelHidesSME() async throws -> Bool {
+        try await limactl(["shell", instance, "--", "grep", "-qw", "arm64.nosme", "/proc/cmdline"]).status == 0
+    }
+
+    /// Starts the kernel without SME, once: a machine whose kernel has SME gets the setting and starts again.
+    func hideSME(progress: @escaping @Sendable (String) -> Void) async throws {
+        guard try await !kernelHidesSME() else { return }
+        progress("Turning SME off in the machine’s kernel, so debuggers can stop .NET 9…")
+        let set = try await limactl(["shell", instance, "--", "sudo", "sh", "-c", Self.noSMEScript])
+        guard set.status == 0 else {
+            throw EngineError("Couldn’t turn SME off in the machine’s kernel: " + (set.output.split(separator: "\n").last.map(String.init) ?? ""))
+        }
+        try await stop()
+        let again = try await limactl(Self.startArguments(instance: instance, creating: false, resources: EngineResources(cpus: 0, memoryGiB: 0, diskGiB: 0))) { line in progress(Self.plain(line)) }
+        guard again.status == 0 else { throw EngineError("Lima couldn’t start the machine again.") }
     }
 
     public func stop() async throws {
