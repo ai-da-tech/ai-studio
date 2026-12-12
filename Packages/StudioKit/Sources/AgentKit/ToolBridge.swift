@@ -112,29 +112,44 @@ public final class ToolBridge: Sendable {
 
     /// Reads newline-ended requests and answers each as it is done — a long call doesn't hold up a quick list —
     /// the request's id telling the client which answer is whose.
-    static func readLines(_ connection: NWConnection, buffer: Data = Data(), answer: @escaping @Sendable (Data) async -> Data?) {
+    static func readLines(_ connection: NWConnection, buffer: Data = Data(), answering: Answering = Answering(),
+                          answer: @escaping @Sendable (Data) async -> Data?) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
             var buffer = buffer + (data ?? Data())
-            var answering: [Task<Void, Never>] = []
             while let end = buffer.firstIndex(of: 0x0A) {
                 let line = Data(buffer[buffer.startIndex..<end])
                 buffer = Data(buffer[buffer.index(after: end)...])
                 guard !line.isEmpty else { continue }
-                answering.append(Task {
+                answering.add(Task {
                     guard let reply = await answer(line) else { return }
-                    connection.send(content: reply, completion: .contentProcessed { _ in })
+                    // Done once it has gone out, so closing after it doesn't drop it.
+                    await withCheckedContinuation { (sent: CheckedContinuation<Void, Never>) in
+                        connection.send(content: reply, completion: .contentProcessed { _ in sent.resume() })
+                    }
                 })
             }
             if isComplete || error != nil {
-                // A client that stops writing still gets the answers to what it asked.
-                let pending = answering
+                // A client that stops writing still gets the answers to everything it asked on this connection.
                 Task {
-                    for task in pending { await task.value }
+                    await answering.finish()
                     connection.cancel()
                 }
             } else {
-                readLines(connection, buffer: buffer, answer: answer)
+                readLines(connection, buffer: buffer, answering: answering, answer: answer)
             }
+        }
+    }
+
+    /// The answers a connection still owes, kept across its reads.
+    final class Answering: Sendable {
+        private let tasks = Mutex<[Task<Void, Never>]>([])
+
+        func add(_ task: Task<Void, Never>) {
+            tasks.withLock { $0.append(task) }
+        }
+
+        func finish() async {
+            for task in tasks.withLock({ $0 }) { await task.value }
         }
     }
 }

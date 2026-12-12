@@ -105,7 +105,56 @@ import Testing
 
     @Test func brokenToolArgumentsAreAnError() {
         #expect(throws: ProviderError.self) {
-            try feed([#"{"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","call_id":"c","name":"x","arguments":"{oops"}}"#])
+            try feed([
+                #"{"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","call_id":"c","name":"x","arguments":"{oops"}}"#,
+                #"{"type":"response.completed","response":{}}"#,
+            ])
         }
+    }
+
+    @Test func aCallCutOffByTheOutputLimitIsReportedSoItIsAskedAgain() throws {
+        let events = try feed([
+            #"{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","call_id":"c1","name":"write_file","arguments":""}}"#,
+            #"{"type":"response.function_call_arguments.delta","output_index":0,"delta":"{\"path\":\"a.txt\",\"content\":\"lo"}"#,
+            #"{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}"#,
+        ])
+        guard case .finished(let turn) = events.last else { Issue.record("no turn"); return }
+        #expect(turn.stopReason == .maxTokens)
+        #expect(turn.toolCalls == [ToolCall(id: "c1", name: "write_file", arguments: .object([:]))])
+    }
+
+    @Test func aRefusalIsShownAndEndsTheTurnRefused() throws {
+        let events = try feed([
+            #"{"type":"response.output_item.done","output_index":0,"item":{"type":"message","content":[{"type":"refusal","refusal":"I can't help with that."}]}}"#,
+            #"{"type":"response.completed","response":{}}"#,
+        ])
+        guard case .finished(let turn) = events.last else { Issue.record("no turn"); return }
+        #expect(turn.stopReason == .refusal && turn.parts == [.text("I can't help with that.")])
+    }
+
+    @Test func reasoningGoesOnlyWithWhatItLedToAndOnlyToAModelThatReasons() {
+        let thought = JSONValue.object(["type": .string("reasoning"), "id": .string("rs_1")])
+        let led = ModelMessage(role: .assistant, parts: [
+            .opaque(provider: OpenAIResponsesBackend.provider, block: thought), .text("Hi."),
+        ])
+        #expect(OpenAIResponsesBackend.items(led).count == 2)
+        #expect(OpenAIResponsesBackend.items(led, reasoning: false).count == 1)
+        // Cut off while thinking: nothing followed, so it stays out.
+        let alone = ModelMessage(role: .assistant, parts: [.opaque(provider: OpenAIResponsesBackend.provider, block: thought)])
+        #expect(OpenAIResponsesBackend.items(alone).isEmpty)
+        // An empty question is still a string, not an empty list.
+        #expect(OpenAIResponsesBackend.items(ModelMessage(role: .user, parts: [])).first?["content"] == .string(""))
+    }
+
+    @Test func whichModelsReasonAndHowLittle() {
+        #expect(OpenAIResponsesBackend.reasons("gpt-6.2-sol") && OpenAIResponsesBackend.reasons("o3") && OpenAIResponsesBackend.reasons("gpt-5-mini"))
+        #expect(!OpenAIResponsesBackend.reasons("gpt-5-chat-latest") && !OpenAIResponsesBackend.reasons("gpt-4.1") && !OpenAIResponsesBackend.reasons("chatgpt-4o-latest"))
+        #expect(OpenAIResponsesBackend.leastEffort(for: "gpt-5-mini") == "minimal")
+        #expect(OpenAIResponsesBackend.leastEffort(for: "gpt-5.1-mini") == "none")
+        #expect(OpenAIResponsesBackend.leastEffort(for: "o4-mini") == "low")
+        #expect(OpenAIResponsesBackend.leastEffort(for: "gpt-4.1-mini") == nil)
+        let tool = OpenAIResponsesBackend.body(for: ModelRequest(model: "gpt-5", system: "", messages: [], tools: [
+            ToolSpec(name: "read_file", description: "Reads.", risk: .read)], maxTokens: 100))["tools"]?.arrayValue?.first
+        #expect(tool?["strict"] == .bool(false))
     }
 }

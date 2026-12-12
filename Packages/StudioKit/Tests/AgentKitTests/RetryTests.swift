@@ -252,6 +252,14 @@ private struct Change: Tool {
     await #expect(throws: AgentError.outputLimitReached) { _ = try await collect(runtime.run(profile, messages: [.user("Go")])) }
 }
 
+@Test func anotherRefusalOnTheOutputLimitRetryIsToldAsItself() async {
+    let cut = ModelTurn(parts: [.toolCall(ToolCall(id: "0", name: "echo"))], stopReason: .maxTokens)
+    let revoked = Flaky(isTransient: false, message: "invalid x-api-key")
+    let backend = TryingBackend([([.finished(cut)], nil), ([], revoked)])
+    let runtime = AgentRuntime(backend: backend, tools: [])
+    await #expect(throws: Flaky.self) { _ = try await collect(runtime.run(profile, messages: [.user("Go")])) }
+}
+
 @Test func afterAContextRetryTheOutputLimitRetrySendsTheClearedConversation() async throws {
     let big = String(repeating: "line of a big file\n", count: 400)
     let conversation: [ModelMessage] = [.user("Read them")]

@@ -47,15 +47,27 @@ public struct OpenAIResponsesBackend: ModelBackend {
         return urlRequest
     }
 
-    /// Reasoning models — GPT-5 and the o-series — take `reasoning` and give encrypted reasoning; others refuse both.
+    /// Reasoning models — GPT-5 and later, the o-series — take `reasoning` and give encrypted reasoning; the older
+    /// GPT-4 and GPT-3.5 models and the chat snapshots (`gpt-5-chat-latest`, `chatgpt-4o-latest`) refuse both.
     static func reasons(_ model: String) -> Bool {
-        model.hasPrefix("gpt-5") || model.hasPrefix("o1") || model.hasPrefix("o3") || model.hasPrefix("o4")
+        let name = model.lowercased()
+        return !(name.hasPrefix("gpt-4") || name.hasPrefix("gpt-3") || name.hasPrefix("chatgpt") || name.contains("-chat"))
+    }
+
+    /// The least effort a model takes, for quick work (subagents, summaries): the first GPT-5 models start at
+    /// `minimal`, GPT-5.1 and later at `none`, the o-series at `low`; nil for models without reasoning.
+    public static func leastEffort(for model: String) -> String? {
+        let name = model.lowercased()
+        guard reasons(name) else { return nil }
+        if name.hasPrefix("o") { return "low" }
+        if name == "gpt-5" || name.hasPrefix("gpt-5-") { return "minimal" }
+        return "none"
     }
 
     static func body(for request: ModelRequest) -> JSONValue {
         var body: [String: JSONValue] = [
             "model": .string(request.model),
-            "input": .array(request.messages.flatMap(items)),
+            "input": .array(request.messages.flatMap { items($0, reasoning: reasons(request.model)) }),
             "stream": .bool(true),
             "store": .bool(false),
             "max_output_tokens": .number(Double(max(request.maxTokens, 16))),
@@ -73,38 +85,46 @@ public struct OpenAIResponsesBackend: ModelBackend {
         }
         if !request.tools.isEmpty {
             body["tools"] = .array(request.tools.map { tool in
+                // Not strict, as over Chat Completions: left out, the API would try to make optional parameters required.
                 .object(["type": .string("function"), "name": .string(tool.name), "description": .string(tool.description),
-                         "parameters": tool.inputSchema])
+                         "parameters": tool.inputSchema, "strict": .bool(false)])
             })
         }
         return .object(body)
     }
 
     /// One conversation turn as Responses input items, in the order they came: reasoning before the calls it led to.
-    static func items(_ message: ModelMessage) -> [JSONValue] {
+    /// Reasoning goes only to a model that reasons, and only followed by what it led to — the API refuses a reasoning
+    /// item left alone (a turn cut off while thinking, or one whose refused calls were dropped).
+    static func items(_ message: ModelMessage, reasoning: Bool = true) -> [JSONValue] {
         switch message.role {
         case .user:
             var content: [JSONValue] = message.text.isEmpty ? [] : [.object(["type": .string("input_text"), "text": .string(message.text)])]
             for case .image(let image) in message.parts {
                 content.append(.object(["type": .string("input_image"), "image_url": .string(image.dataURL)]))
             }
-            return [.object(["role": .string("user"), "content": .array(content)])]
+            return [.object(["role": .string("user"), "content": content.isEmpty ? .string("") : .array(content)])]
         case .assistant:
             var items: [JSONValue] = []
             var text = ""
+            var thought: [JSONValue] = []
             func flush() {
                 guard !text.isEmpty else { return }
+                items += thought
+                thought = []
                 items.append(.object(["role": .string("assistant"), "content": .string(text)]))
                 text = ""
             }
             for part in message.parts {
                 switch part {
                 case .text(let said): text += said
-                case .opaque(let provider, let item) where provider == Self.provider:
+                case .opaque(let provider, let item) where provider == Self.provider && reasoning:
                     flush()
-                    items.append(item)
+                    thought.append(item)
                 case .toolCall(let call):
                     flush()
+                    items += thought
+                    thought = []
                     items.append(.object([
                         "type": .string("function_call"), "call_id": .string(call.id), "name": .string(call.name),
                         "arguments": .string(String(decoding: call.arguments.json(), as: UTF8.self)),
@@ -128,6 +148,7 @@ public struct OpenAIResponsesBackend: ModelBackend {
 struct ResponsesStreamDecoder {
     private var items: [Int: MessagePart] = [:]
     private var calls: [Int: (id: String, name: String, arguments: String, told: Int)] = [:]
+    private var refused = false
 
     mutating func consume(_ event: ServerSentEvent) throws -> [ModelEvent] {
         let json = try JSONValue(json: Data(event.data.utf8))
@@ -158,32 +179,44 @@ struct ResponsesStreamDecoder {
                 // Kept whole — its id, summary and encrypted content — to go back with what it led to.
                 items[index] = .opaque(provider: OpenAIResponsesBackend.provider, block: item)
             case "message":
-                let text = (item["content"]?.arrayValue ?? []).compactMap { $0["type"]?.stringValue == "output_text" ? $0["text"]?.stringValue : nil }.joined()
-                if !text.isEmpty { items[index] = .text(text) }
+                let content = item["content"]?.arrayValue ?? []
+                let text = content.compactMap { $0["type"]?.stringValue == "output_text" ? $0["text"]?.stringValue : nil }.joined()
+                // A refusal comes as its own content: shown as the answer, and the turn ends refused.
+                let refusal = content.compactMap { $0["type"]?.stringValue == "refusal" ? $0["refusal"]?.stringValue : nil }.joined()
+                if !refusal.isEmpty { refused = true }
+                if !(text + refusal).isEmpty { items[index] = .text(text + refusal) }
             case "function_call":
-                let name = item["name"]?.stringValue ?? ""
-                let raw = item["arguments"]?.stringValue ?? calls[index]?.arguments ?? ""
-                let arguments: JSONValue
-                if raw.trimmingCharacters(in: .whitespaces).isEmpty {
-                    arguments = .object([:])
-                } else if let parsed = try? JSONValue(json: Data(raw.utf8)) {
-                    arguments = parsed
-                } else {
-                    throw ProviderError.invalidResponse("tool arguments for \(name) are not JSON")
-                }
-                items[index] = .toolCall(ToolCall(id: item["call_id"]?.stringValue ?? "call_\(index)", name: name, arguments: arguments))
+                // Parsed at the end, where a call cut off by the output limit is told from a broken one.
+                calls[index] = (item["call_id"]?.stringValue ?? calls[index]?.id ?? "call_\(index)",
+                                item["name"]?.stringValue ?? calls[index]?.name ?? "",
+                                item["arguments"]?.stringValue ?? calls[index]?.arguments ?? "", calls[index]?.told ?? 0)
             default:
                 break
             }
             return []
         case "response.completed", "response.incomplete":
             let response = json["response"] ?? .null
+            let cutOff = response["incomplete_details"]?["reason"]?.stringValue == "max_output_tokens"
+            for (index, call) in calls {
+                let arguments: JSONValue
+                if call.arguments.trimmingCharacters(in: .whitespaces).isEmpty {
+                    arguments = .object([:])
+                } else if let parsed = try? JSONValue(json: Data(call.arguments.utf8)) {
+                    arguments = parsed
+                } else if cutOff {
+                    // Reported as cut off, so the runtime asks again with room rather than running half a call.
+                    arguments = .object([:])
+                } else {
+                    throw ProviderError.invalidResponse("tool arguments for \(call.name) are not JSON")
+                }
+                items[index] = .toolCall(ToolCall(id: call.id, name: call.name, arguments: arguments))
+            }
             let parts = items.keys.sorted().compactMap { items[$0] }
             let hasCalls = parts.contains { if case .toolCall = $0 { true } else { false } }
             let stop: StopReason = switch response["incomplete_details"]?["reason"]?.stringValue {
             case "max_output_tokens": .maxTokens
             case "content_filter": .refusal
-            default: hasCalls ? .toolUse : .endTurn
+            default: refused ? .refusal : hasCalls ? .toolUse : .endTurn
             }
             var usage: TokenUsage?
             if let counts = response["usage"], let input = counts["input_tokens"]?.intValue {

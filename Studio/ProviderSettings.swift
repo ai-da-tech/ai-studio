@@ -203,7 +203,8 @@ enum ProviderSettings {
         guard let model = subagentModel(for: provider) else { return nil }
         var fast = profile
         fast.model = model
-        fast.effort = ["none", "minimal", "low"].first { provider.efforts.contains($0) }
+        fast.effort = provider == .openAI ? OpenAIResponsesBackend.leastEffort(for: model)
+            : ["none", "minimal", "low"].first { provider.efforts.contains($0) }
         return fast.model == profile.model && fast.effort == profile.effort ? nil : fast
     }
 

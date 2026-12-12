@@ -134,7 +134,7 @@ public struct AgentRuntime: Sendable {
                 emit(.restarted(.outputLimit(Self.retryOutputLimit)))
                 do {
                     turn = try await ask(request.with(maxTokens: Self.retryOutputLimit), emit: emit)
-                } catch let error as any TransientError where !error.isTransient {
+                } catch let error as any TransientError where !error.isTransient && Self.refusesOutputLimit(error) {
                     // A model whose output can't be that long refuses the request: the cut-off turn is what it was.
                     throw AgentError.outputLimitReached
                 }
@@ -210,6 +210,13 @@ public struct AgentRuntime: Sendable {
     }
 
     /// The output limit a turn cut off in a tool call is asked again with.
+    /// Whether a refused request was refused for asking more output than the model writes — any other refusal
+    /// (a revoked key, a broken answer) is told as itself.
+    static func refusesOutputLimit(_ error: any Error) -> Bool {
+        let said = "\(error)".lowercased()
+        return ["max_tokens", "max_output_tokens", "max_completion_tokens", "maximum output", "output tokens"].contains { said.contains($0) }
+    }
+
     static let retryOutputLimit = 64_000
 
     /// One model turn, asked again after a failure worth another try (`Retry`): overloaded, rate-limited, a dropped
