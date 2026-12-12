@@ -871,8 +871,9 @@ private struct EngineCheckNote: View {
             .task(id: provider) { if let needed { programs.check(needed) } }
     }
 
-    /// The program a role on a subscription answers through in text: `claude -p` or `codex exec`. Agents and roles
-    /// with tools run on this Mac through the adapters AI Studio fetches itself, so they need nothing installed.
+    /// The program a role on a subscription answers through in text: Claude Code reading questions on its input or
+    /// Codex's app-server, kept for the conversation. Agents and roles with tools run on this Mac through the adapters
+    /// AI Studio fetches itself, so they need nothing installed.
     private var needed: CLIAgent? {
         guard ExternalAgents.shared.cliAgent(for: session.agent) == nil, ExternalAgents.shared.agent(for: session.agent) == nil,
               session.engineProgram == nil else { return nil }

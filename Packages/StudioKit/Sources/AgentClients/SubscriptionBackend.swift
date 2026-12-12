@@ -49,44 +49,36 @@ public struct SubscriptionBackend: ModelBackend {
         self.sessions = sessions
     }
 
-    /// The command line: in a new empty folder on the host, so there is nothing of the user's for the program to
-    /// look at, with the file `input` — the prompt, written there before — on its input and removed after.
-    /// `script` is what the shell runs. Without `input`, Claude Code takes one question after another on its own
-    /// input and stays for the next (`SubscriptionSession`).
-    static func command(_ program: Program, model: String, system: String, input: String?, effort: String? = nil, context: Int? = nil) -> String {
+    /// Claude Code's command line, kept for a conversation (`SubscriptionSession`): it takes one question after
+    /// another on its input and answers each in stream-json, its tools, MCP servers and settings off.
+    static func command(model: String, system: String, effort: String? = nil, context: Int? = nil) -> String {
         // One program, as hosts start a command with `exec`.
-        "sh -c " + quote(script(program, model: model, system: system, input: input, effort: effort, context: context))
+        "sh -c " + quote(script(model: model, system: system, effort: effort, context: context))
     }
 
     /// Claude's 1M context window, asked for with a suffix on the model.
     public static let millionTokens = 1_000_000
 
-    static func script(_ program: Program, model: String, system: String, input: String?, effort: String? = nil, context: Int? = nil) -> String {
+    static func script(model: String, system: String, effort: String? = nil, context: Int? = nil) -> String {
         let model = model.trimmingCharacters(in: .whitespaces)
-        let chosen = model.isEmpty || model == defaultModel ? nil : model
         let effort = effort.flatMap { $0.isEmpty ? nil : $0 }
-        var words: [String]
-        switch program {
-        case .claude:
-            words = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+        var words = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                      "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--disable-slash-commands"]
-            if input == nil { words += ["--input-format", "stream-json"] }
-            if var chosen {
-                if let context, context >= millionTokens, !chosen.hasSuffix("[1m]") { chosen += "[1m]" }
-                words += ["--model", chosen]
-            }
-            if let effort { words += ["--effort", effort] }
-            if !system.isEmpty { words += ["--system-prompt", system] }
-        case .codex:
-            words = ["exec", "--json", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--color", "never"]
-            if let chosen { words += ["-m", chosen] }
-            if let effort { words += ["-c", "model_reasoning_effort=\"\(effort)\""] }
-            if let context { words += ["-c", "model_context_window=\(context)"] }
-            words.append("-")
+        if !model.isEmpty, model != defaultModel {
+            var chosen = model
+            if let context, context >= millionTokens, !chosen.hasSuffix("[1m]") { chosen += "[1m]" }
+            words += ["--model", chosen]
         }
-        let start = locate(program) + #" && folder="$(mktemp -d)" && cd "$folder" && "$program" "# + words.map(quote).joined(separator: " ")
-        guard let input else { return start + #"; status=$?; cd / && rm -rf "$folder"; exit $status"# }
-        return start + " < " + quote(input) + #"; status=$?; rm -f "# + quote(input) + #"; cd / && rm -rf "$folder"; exit $status"#
+        if let effort { words += ["--effort", effort] }
+        if !system.isEmpty { words += ["--system-prompt", system] }
+        return inEmptyFolder(.claude, words)
+    }
+
+    /// The program run with `words` in a new empty folder on the host, so there is nothing of the user's for it to
+    /// look at; the folder is removed when the shell ends, stopped too.
+    static func inEmptyFolder(_ program: Program, _ words: [String]) -> String {
+        locate(program) + #" && folder="$(mktemp -d)" && trap 'cd / && rm -rf "$folder"' EXIT && trap 'exit 143' TERM HUP"#
+            + #" && cd "$folder" && "$program" "# + words.map(quote).joined(separator: " ")
     }
 
     /// Where the program is, as `$program`: as its agent is looked for (`CLIAgent.locate`).
@@ -97,24 +89,20 @@ public struct SubscriptionBackend: ModelBackend {
 
     static let extensionFolders = [".vscode/extensions", ".vscode-insiders/extensions", ".cursor/extensions", ".windsurf/extensions"]
 
-    /// The conversation as one prompt: each turn is a new run, so the earlier turns go in as text. Codex has no
-    /// system prompt of its own to set, so the instructions lead its prompt. The oldest turns go first past
-    /// `limit` bytes — more than a 1M window takes; the agent sums the conversation up long before.
-    static func prompt(_ program: Program, system: String, messages: [ModelMessage], limit: Int = 4_000_000) -> String {
-        var sections: [String] = []
-        if program == .codex, !system.isEmpty { sections.append("Instructions:\n" + system) }
+    /// The conversation as one prompt, for a new run: the earlier turns go in as text, the oldest first left out past
+    /// `limit` bytes — more than a 1M window takes; the agent sums the conversation up long before. Both programs
+    /// take the instructions on their own, so they aren't in it.
+    static func prompt(messages: [ModelMessage], limit: Int = 4_000_000) -> String {
         var earlier = messages.dropLast().compactMap { message -> String? in
             let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty, message.role != .tool else { return nil }
             return (message.role == .user ? "User: " : "You: ") + text
         }
-        var size = earlier.reduce(0) { $0 + $1.utf8.count } + (messages.last?.text.utf8.count ?? 0) + (program == .codex ? system.utf8.count : 0)
+        var size = earlier.reduce(0) { $0 + $1.utf8.count } + (messages.last?.text.utf8.count ?? 0)
         while size > limit, !earlier.isEmpty { size -= earlier.removeFirst().utf8.count }
         let last = messages.last?.text ?? ""
-        if earlier.isEmpty, sections.isEmpty { return last }
-        if !earlier.isEmpty { sections.append("The conversation so far:\n" + earlier.joined(separator: "\n\n")) }
-        sections.append((earlier.isEmpty ? "" : "Now answer this:\n") + last)
-        return sections.joined(separator: "\n\n")
+        if earlier.isEmpty { return last }
+        return "The conversation so far:\n" + earlier.joined(separator: "\n\n") + "\n\nNow answer this:\n" + last
     }
 
     public func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
@@ -164,13 +152,12 @@ public struct SubscriptionBackend: ModelBackend {
                             _ = started.claim(after: [])
                             sessions.keep(started)
                             session = started
-                            // Both take the instructions on their own, so the retelling leaves them out.
-                            question = Self.prompt(.claude, system: request.system, messages: request.messages)
+                            question = Self.prompt(messages: request.messages)
                             reused = false
                         }
                         guard let session else { return }
                         current.set(session)
-                        var reader = SubscriptionReader(program: .claude)
+                        var reader = SubscriptionReader()
                         var heard = false
                         do {
                             read: for await event in try session.ask(question) {
@@ -223,11 +210,10 @@ public struct SubscriptionBackend: ModelBackend {
     static func start(_ program: Program, _ request: ModelRequest, key: String, host: any ProjectHost) async throws -> SubscriptionSession {
         switch program {
         case .claude:
-            let command = Self.command(.claude, model: request.model, system: request.system, input: nil,
-                                       effort: request.effort, context: request.context)
+            let command = Self.command(model: request.model, system: request.system, effort: request.effort, context: request.context)
             return SubscriptionSession(key: key, channel: try ProcessChannel(host.launch(command, in: "/tmp")))
         case .codex:
-            let script = locate(.codex) + #" && folder="$(mktemp -d)" && cd "$folder" && "$program" app-server; status=$?; cd / && rm -rf "$folder"; exit $status"#
+            let script = inEmptyFolder(.codex, ["app-server"])
             let codex = try CodexAppServerSession(launch: host.launch("sh -c " + quote(script), in: "/tmp"), folder: "/tmp") { _ in nil }
             do {
                 try await codex.connect()
@@ -242,7 +228,10 @@ public struct SubscriptionBackend: ModelBackend {
                 throw error
             } catch {
                 await codex.close()
-                throw SubscriptionError(unanswered(.codex, errors: error.localizedDescription))
+                // A server that never answered is most often one that isn't there.
+                let found = try? await host.run(Program.codex.agent.presence, in: "/tmp", timeout: .seconds(15))
+                let missing = found.map { !$0.output.contains("yes") } ?? false
+                throw SubscriptionError(unanswered(.codex, errors: missing ? "codex: command not found" : error.localizedDescription))
             }
             let effort = request.effort.flatMap { $0.isEmpty ? nil : $0 }
             return SubscriptionSession(key: key, run: .codex(codex, effort: effort))
@@ -260,7 +249,8 @@ public struct SubscriptionBackend: ModelBackend {
     }
 }
 
-/// Reads a run's JSON lines: the answer as it streams, the whole answer, the tokens, and a failure.
+/// Reads a turn's events in Claude Code's stream-json (Codex's told in them too): the answer as it streams, the
+/// whole answer, the tokens, and a failure.
 struct SubscriptionReader {
     enum Output: Equatable {
         case text(String)
@@ -268,7 +258,6 @@ struct SubscriptionReader {
         case finished
     }
 
-    let program: SubscriptionBackend.Program
     private(set) var answer = ""
     private(set) var usage: TokenUsage?
     private(set) var failure: String?
@@ -277,20 +266,8 @@ struct SubscriptionReader {
     private var streamed = false
     /// So did its thinking.
     private var streamedThinking = false
-    private var warning: String?
-
-    init(program: SubscriptionBackend.Program) {
-        self.program = program
-    }
 
     mutating func handle(_ event: JSONValue) -> [Output] {
-        switch program {
-        case .claude: claude(event)
-        case .codex: codex(event)
-        }
-    }
-
-    private mutating func claude(_ event: JSONValue) -> [Output] {
         switch event["type"]?.stringValue {
         case "stream_event":
             guard event["event"]?["type"]?.stringValue == "content_block_delta", let delta = event["event"]?["delta"] else { return [] }
@@ -337,44 +314,6 @@ struct SubscriptionReader {
                                    cached: Int(used["cache_read_input_tokens"]?.numberValue ?? 0))
             }
             return [.finished]
-        default:
-            return []
-        }
-    }
-
-    private mutating func codex(_ event: JSONValue) -> [Output] {
-        switch event["type"]?.stringValue {
-        case "item.completed":
-            let item = event["item"] ?? .null
-            switch item["type"]?.stringValue {
-            case "agent_message":
-                guard let text = item["text"]?.stringValue, !text.isEmpty else { return [] }
-                let piece = answer.isEmpty ? text : "\n\n" + text
-                answer += piece
-                return [.text(piece)]
-            case "reasoning":
-                guard let text = item["text"]?.stringValue, !text.isEmpty else { return [] }
-                return [.thinking(text)]
-            case "error":
-                warning = item["message"]?.stringValue
-                return []
-            default:
-                return []
-            }
-        case "turn.completed":
-            finished = true
-            if let used = event["usage"] {
-                usage = TokenUsage(input: Int(used["input_tokens"]?.numberValue ?? 0), output: Int(used["output_tokens"]?.numberValue ?? 0))
-            }
-            return [.finished]
-        case "turn.failed":
-            finished = true
-            failure = event["error"]?["message"]?.stringValue ?? warning ?? "Codex failed."
-            return [.finished]
-        case "error":
-            // Retries say so here; the last word comes with turn.failed.
-            warning = event["message"]?.stringValue
-            return []
         default:
             return []
         }

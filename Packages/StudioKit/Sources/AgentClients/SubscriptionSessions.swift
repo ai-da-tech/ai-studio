@@ -44,7 +44,13 @@ final class SubscriptionSession: Sendable {
     init(key: String, run: Run) {
         self.key = key
         self.run = run
-        guard case .claude(let channel) = run else { return }
+        guard case .claude(let channel) = run else {
+            if case .codex(let codex, _) = run {
+                // An app-server that went away while waiting isn't claimed for the next turn.
+                Task { [weak self] in await codex.whenEnded { [weak self] in self?.ended() } }
+            }
+            return
+        }
         Task { [weak self, channel] in
             var buffer = Data()
             for await chunk in channel.incoming {
@@ -76,8 +82,8 @@ final class SubscriptionSession: Sendable {
     }
 
     /// Codex's updates of a turn in Claude Code's words: its message and reasoning as they come, then the result
-    /// with the turn's tokens — or what went wrong.
-    static func claudeEvents(_ update: AgentUpdate, usage: inout TokenUsage?, said: inout String) -> JSONValue? {
+    /// with the turn's tokens — or what went wrong: `failure`, else what it said before it stopped.
+    static func claudeEvents(_ update: AgentUpdate, usage: inout TokenUsage?, said: inout String, failure: String? = nil) -> JSONValue? {
         func delta(_ kind: String, _ field: String, _ text: String) -> JSONValue {
             .object(["type": .string("stream_event"), "event": .object([
                 "type": .string("content_block_delta"),
@@ -100,7 +106,7 @@ final class SubscriptionSession: Sendable {
             } else {
                 result["subtype"] = .string("error")
                 result["is_error"] = .bool(true)
-                let words = said.trimmingCharacters(in: .whitespacesAndNewlines)
+                let words = (failure ?? said).trimmingCharacters(in: .whitespacesAndNewlines)
                 result["result"] = .string(words.isEmpty ? "Codex ended the turn: \(reason)." : words)
             }
             if let usage {
@@ -156,7 +162,9 @@ final class SubscriptionSession: Sendable {
                 var said = ""
                 do {
                     for await update in try await codex.prompt(text, effort: effort) {
-                        if let event = Self.claudeEvents(update, usage: &usage, said: &said) {
+                        var failure: String?
+                        if case .finished(let reason) = update, reason != "end_turn" { failure = await codex.lastError }
+                        if let event = Self.claudeEvents(update, usage: &usage, said: &said, failure: failure) {
                             _ = self?.state.withLock { $0.turn?.yield(event) }
                         }
                         // Its server went away: the run is over.

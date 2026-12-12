@@ -21,6 +21,17 @@ public actor CodexAppServerSession: CodingAgentSession {
     /// What each running command printed so far, and when it last went out.
     private var outputs: [String: (text: String, shownAt: ContinuousClock.Instant?)] = [:]
     public private(set) var version: String?
+    /// A thread answering as a model (`startModelThread`): what goes wrong isn't part of its answer but
+    /// `lastError`.
+    private var modelThread = false
+    /// What went wrong in the last turn of a model thread.
+    private(set) var lastError: String?
+    /// The thread's tokens so far, and as they were when the turn began: the turn's are the difference.
+    private var total: TokenUsage?
+    private var totalAtTurn: TokenUsage?
+    /// Whether the app-server is gone, and who wants to know when it goes.
+    private var gone = false
+    private var onEnd: (@Sendable () -> Void)?
 
     /// Starts `launch` (a `codex app-server`) in `folder`. `permission` answers each request to act with an option
     /// id — `accept`, `acceptForSession` — or nil to decline it.
@@ -41,6 +52,7 @@ public actor CodexAppServerSession: CodingAgentSession {
                 self.received(notification.method, notification.params)
             }
             self.finishUpdates("ended")
+            self.serverEnded()
         }
         let result = try await connection.request("initialize", .object([
             "clientInfo": .object(["name": .string("ai_studio"), "title": .string("AI Studio"), "version": .string("0.1")]),
@@ -89,6 +101,18 @@ public actor CodexAppServerSession: CodingAgentSession {
         let result = try await connection.request("thread/start", .object(params))
         guard let id = result["thread"]?["id"]?.stringValue else { throw ACPConnection.RemoteError(code: -32603, message: "Codex started no thread.") }
         threadID = id
+        modelThread = true
+    }
+
+    /// Calls `action` once the app-server has gone — now, if it has.
+    func whenEnded(_ action: @escaping @Sendable () -> Void) {
+        if gone { action() } else { onEnd = action }
+    }
+
+    private func serverEnded() {
+        gone = true
+        onEnd?()
+        onEnd = nil
     }
 
     public func prompt(_ text: String) throws -> AsyncStream<AgentUpdate> {
@@ -103,6 +127,8 @@ public actor CodexAppServerSession: CodingAgentSession {
         updates = continuation
         turnID = nil
         said = false
+        lastError = nil
+        totalAtTurn = total
         Task {
             do {
                 var params: [String: JSONValue] = [
@@ -113,7 +139,7 @@ public actor CodexAppServerSession: CodingAgentSession {
                 let result = try await connection.request("turn/start", .object(params))
                 started(result["turn"]?["id"]?.stringValue)
             } catch {
-                updates?.yield(.message("\n\(error.localizedDescription)"))
+                failed(error.localizedDescription)
                 finishUpdates("error")
             }
         }
@@ -131,6 +157,11 @@ public actor CodexAppServerSession: CodingAgentSession {
 
     private func started(_ id: String?) {
         if turnID == nil { turnID = id }
+    }
+
+    /// What went wrong: told in the turn's words to an agent's user, kept aside in a model's thread.
+    private func failed(_ message: String) {
+        if modelThread { lastError = message } else { updates?.yield(.message("\n\(message)")) }
     }
 
     private func finishUpdates(_ reason: String) {
@@ -168,9 +199,18 @@ public actor CodexAppServerSession: CodingAgentSession {
             }
             outputs[id] = output
         case "thread/tokenUsage/updated":
-            // The turn's own count, where Codex gives one.
-            if let last = params["tokenUsage"]?["last"], let output = last["outputTokens"]?.intValue {
-                updates?.yield(.usage(TokenUsage(input: last["inputTokens"]?.intValue ?? 0, output: output, cached: last["cachedInputTokens"]?.intValue ?? 0)))
+            // The turn's own count: the thread's total less what it was when the turn began — `last` is only the
+            // turn's last request to the model — or `last` where Codex gives no total.
+            func usage(_ count: JSONValue?) -> TokenUsage? {
+                guard let count, let output = count["outputTokens"]?.intValue else { return nil }
+                return TokenUsage(input: count["inputTokens"]?.intValue ?? 0, output: output, cached: count["cachedInputTokens"]?.intValue ?? 0)
+            }
+            if let now = usage(params["tokenUsage"]?["total"]) {
+                total = now
+                let before = totalAtTurn ?? TokenUsage(input: 0, output: 0)
+                updates?.yield(.usage(TokenUsage(input: now.input - before.input, output: now.output - before.output, cached: now.cached - before.cached)))
+            } else if let last = usage(params["tokenUsage"]?["last"]) {
+                updates?.yield(.usage(last))
             }
         case "turn/plan/updated":
             let steps = (params["plan"]?.arrayValue ?? []).map { step in
@@ -184,7 +224,7 @@ public actor CodexAppServerSession: CodingAgentSession {
             updates?.yield(.plan(steps))
         case "error":
             if params["willRetry"] != .bool(true), let message = params["error"]?["message"]?.stringValue {
-                updates?.yield(.message("\n\(message)"))
+                failed(message)
             }
         case "turn/completed":
             let turn = params["turn"] ?? .null
@@ -193,7 +233,7 @@ public actor CodexAppServerSession: CodingAgentSession {
             case "interrupted":
                 finishUpdates("cancelled")
             case "failed":
-                if let message = turn["error"]?["message"]?.stringValue { updates?.yield(.message("\n\(message)")) }
+                if let message = turn["error"]?["message"]?.stringValue { failed(message) }
                 finishUpdates("error")
             default:
                 finishUpdates("end_turn")

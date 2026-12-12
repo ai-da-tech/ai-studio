@@ -47,34 +47,22 @@ import Testing
     }
 
     @Test func claudeAnswersWithoutToolsInAnEmptyFolder() {
-        let script = SubscriptionBackend.script(.claude, model: "sonnet", system: "Be brief.", input: "/tmp/It's in")
+        let script = SubscriptionBackend.script(model: "sonnet", system: "Be brief.")
         #expect(script.hasPrefix(#"program="$(command -v claude 2>/dev/null || { ls -d "$HOME"/.local/bin/claude 2>/dev/null | sort -V | tail -n 1; "#))
-        #expect(script.contains(#" && folder="$(mktemp -d)" && cd "$folder" && "$program" '-p'"#))
-        #expect(script.contains(#" < '/tmp/It'\''s in'; status=$?; rm -f '/tmp/It'\''s in'; cd /"#))
+        #expect(script.contains(#" && folder="$(mktemp -d)" && trap 'cd / && rm -rf "$folder"' EXIT && trap 'exit 143' TERM HUP && cd "$folder" && "$program" '-p' '--input-format' 'stream-json'"#))
         #expect(script.contains("'--tools' ''"))
         #expect(script.contains("'--model' 'sonnet'"))
-        #expect(script.contains("'--system-prompt' 'Be brief.'"))
-        #expect(script.hasSuffix(#"; cd / && rm -rf "$folder"; exit $status"#))
-        #expect(!SubscriptionBackend.script(.claude, model: SubscriptionBackend.defaultModel, system: "", input: "/tmp/p").contains("--model"))
-        #expect(SubscriptionBackend.command(.claude, model: "", system: "", input: "/tmp/p").hasPrefix("sh -c 'program="))
-    }
-
-    @Test func codexReadsOnlyAndTakesThePromptFromItsInput() {
-        let script = SubscriptionBackend.script(.codex, model: "default", system: "Be brief.", input: "/tmp/p")
-        #expect(script.contains(#""$program" 'exec' '--json' '--skip-git-repo-check' '--ephemeral' '--sandbox' 'read-only'"#))
-        #expect(script.contains("'-' < '/tmp/p'; status"))
-        #expect(!script.contains("'-m'"))
-        #expect(SubscriptionBackend.script(.codex, model: "gpt-5.5", system: "", input: "/tmp/p").contains("'-m' 'gpt-5.5'"))
+        #expect(script.hasSuffix("'--system-prompt' 'Be brief.'"))
+        #expect(!SubscriptionBackend.script(model: SubscriptionBackend.defaultModel, system: "").contains("--model"))
+        #expect(SubscriptionBackend.command(model: "", system: "").hasPrefix("sh -c 'program="))
     }
 
     @Test func effortAndContextBecomeTheProgramsOwnOptions() {
-        let claude = SubscriptionBackend.script(.claude, model: "opus", system: "", input: "/tmp/p", effort: "xhigh", context: 1_000_000)
-        #expect(claude.contains("'--model' 'opus[1m]' '--effort' 'xhigh'"))
-        #expect(SubscriptionBackend.script(.claude, model: "opus", system: "", input: "/tmp/p", context: 200_000).contains("'--model' 'opus' < "))
+        let claude = SubscriptionBackend.script(model: "opus", system: "", effort: "xhigh", context: 1_000_000)
+        #expect(claude.hasSuffix("'--model' 'opus[1m]' '--effort' 'xhigh'"))
+        #expect(SubscriptionBackend.script(model: "opus", system: "", context: 200_000).hasSuffix("'--model' 'opus'"))
         // Without a model of its own there is nothing to ask the larger window for.
-        #expect(!SubscriptionBackend.script(.claude, model: "default", system: "", input: "/tmp/p", context: 1_000_000).contains("[1m]"))
-        let codex = SubscriptionBackend.script(.codex, model: "gpt-6.2-sol", system: "", input: "/tmp/p", effort: "high", context: 500_000)
-        #expect(codex.contains(#"'-m' 'gpt-6.2-sol' '-c' 'model_reasoning_effort="high"' '-c' 'model_context_window=500000' '-' < "#))
+        #expect(!SubscriptionBackend.script(model: "default", system: "", context: 1_000_000).contains("[1m]"))
     }
 
     @Test func theProgramIsFoundInAnEditorsExtensionWhenNotOnThePath() async throws {
@@ -96,15 +84,14 @@ import Testing
 
     @Test func theConversationGoesInAsText() {
         let messages: [ModelMessage] = [.user("What is 2+2?"), ModelMessage(role: .assistant, parts: [.text("4")]), .user("And times 3?")]
-        #expect(SubscriptionBackend.prompt(.claude, system: "S", messages: [.user("Hi")]) == "Hi")
-        #expect(SubscriptionBackend.prompt(.claude, system: "S", messages: messages) == "The conversation so far:\nUser: What is 2+2?\n\nYou: 4\n\nNow answer this:\nAnd times 3?")
-        #expect(SubscriptionBackend.prompt(.codex, system: "S", messages: [.user("Hi")]) == "Instructions:\nS\n\nHi")
-        let long = SubscriptionBackend.prompt(.claude, system: "", messages: messages, limit: 20)
+        #expect(SubscriptionBackend.prompt(messages: [.user("Hi")]) == "Hi")
+        #expect(SubscriptionBackend.prompt(messages: messages) == "The conversation so far:\nUser: What is 2+2?\n\nYou: 4\n\nNow answer this:\nAnd times 3?")
+        let long = SubscriptionBackend.prompt(messages: messages, limit: 20)
         #expect(!long.contains("2+2") && long.contains("You: 4") && long.hasSuffix("And times 3?"))
     }
 
     @Test func claudesPiecesThenItsResult() throws {
-        var reader = SubscriptionReader(program: .claude)
+        var reader = SubscriptionReader()
         #expect(reader.handle(try event(#"{"type":"system","subtype":"init","model":"claude-sonnet-5-5"}"#)) == [])
         #expect(reader.handle(try event(#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hel"}}}"#)) == [.text("Hel")])
         #expect(reader.handle(try event(#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"lo"}}}"#)) == [.text("lo")])
@@ -115,35 +102,18 @@ import Testing
     }
 
     @Test func claudeNotSignedInIsTheFailure() throws {
-        var reader = SubscriptionReader(program: .claude)
+        var reader = SubscriptionReader()
         _ = reader.handle(try event(#"{"type":"assistant","message":{"content":[{"type":"text","text":"Not logged in · Please run /login"}]}}"#))
         _ = reader.handle(try event(#"{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}"#))
         #expect(reader.failure == "Not logged in · Please run /login")
     }
 
     @Test func thinkingComesAsItStreamsOrWhole() throws {
-        var streaming = SubscriptionReader(program: .claude)
+        var streaming = SubscriptionReader()
         #expect(streaming.handle(try event(#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Hmm"}}}"#)) == [.thinking("Hmm")])
         #expect(streaming.handle(try event(#"{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Hmm"},{"type":"text","text":"Hi"}]}}"#)) == [.text("Hi")])
-        var whole = SubscriptionReader(program: .claude)
+        var whole = SubscriptionReader()
         #expect(whole.handle(try event(#"{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Hmm"},{"type":"text","text":"Hi"}]}}"#)) == [.thinking("Hmm"), .text("Hi")])
-        var codex = SubscriptionReader(program: .codex)
-        #expect(codex.handle(try event(#"{"type":"item.completed","item":{"id":"r","type":"reasoning","text":"Checking"}}"#)) == [.thinking("Checking")])
-    }
-
-    @Test func codexsMessageAndTokens() throws {
-        var reader = SubscriptionReader(program: .codex)
-        _ = reader.handle(try event(#"{"type":"thread.started","thread_id":"t"}"#))
-        #expect(reader.handle(try event(#"{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Hi!"}}"#)) == [.text("Hi!")])
-        #expect(reader.handle(try event(#"{"type":"turn.completed","usage":{"input_tokens":14240,"cached_input_tokens":0,"output_tokens":6}}"#)) == [.finished])
-        #expect(reader.answer == "Hi!" && reader.usage == TokenUsage(input: 14240, output: 6))
-    }
-
-    @Test func codexsFailureSaysWhy() throws {
-        var reader = SubscriptionReader(program: .codex)
-        _ = reader.handle(try event(#"{"type":"error","message":"Reconnecting… 1/5"}"#))
-        _ = reader.handle(try event(#"{"type":"turn.failed","error":{"message":"The 'gpt-5' model is not supported when using Codex with a ChatGPT account."}}"#))
-        #expect(reader.failure == "The 'gpt-5' model is not supported when using Codex with a ChatGPT account.")
     }
 
     @Test func aMissingProgramIsNamed() {
@@ -151,37 +121,56 @@ import Testing
         #expect(SubscriptionBackend.unanswered(.claude, errors: "") == "Claude Code ended without an answer.")
     }
 
-    /// The command as a shell runs it, with stand-ins for the programs: the prompt arrives whole on their input,
-    /// in an empty folder that is gone afterwards.
-    @Test func theCommandRunsInAShell() throws {
+    /// The command as a shell runs it, with a stand-in for the program: it runs in an empty folder that is gone
+    /// afterwards — when the program ends, and when it is stopped as a kept run is, its whole tree sent SIGTERM.
+    @Test(.timeLimit(.minutes(1))) func theProgramRunsInAnEmptyFolderGoneAfter() async throws {
         let bin = FileManager.default.temporaryDirectory.appending(path: "subscription-bin-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: bin) }
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let fake = bin.appending(path: "codex")
         try """
         #!/bin/sh
-        input="$(cat)"
-        printf '{"type":"item.completed","item":{"id":"i","type":"agent_message","text":"%s in %s with %s"}}\\n' "$input" "$(ls -A | wc -l | tr -d ' ')" "$*"
         printf '%s' "$PWD" > "\(bin.path(percentEncoded: false))/pwd"
+        [ "$1" = wait ] && exec sleep 30
+        read line
+        printf '%s in %s with %s\\n' "$line" "$(ls -A | wc -l | tr -d ' ')" "$*"
         """.write(to: fake, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path(percentEncoded: false))
 
-        let process = Process()
-        process.executableURL = URL(filePath: "/bin/sh")
-        let input = bin.appending(path: "prompt").path(percentEncoded: false)
-        try Data(#"it's "quoted""#.utf8).write(to: URL(filePath: input))
-        process.arguments = ["-c", SubscriptionBackend.command(.codex, model: "default", system: "", input: input)]
-        process.environment = ["PATH": bin.path(percentEncoded: false) + ":/usr/bin:/bin"]
-        let output = Pipe()
-        process.standardOutput = output
-        try process.run()
-        process.waitUntilExit()
+        func start(_ word: String) throws -> (Process, Pipe, Pipe) {
+            try? FileManager.default.removeItem(at: bin.appending(path: "pwd"))
+            let process = Process()
+            process.executableURL = URL(filePath: "/bin/sh")
+            process.arguments = ["-c", SubscriptionBackend.inEmptyFolder(.codex, [word])]
+            process.environment = ["PATH": bin.path(percentEncoded: false) + ":/usr/bin:/bin"]
+            let (input, output) = (Pipe(), Pipe())
+            process.standardInput = input
+            process.standardOutput = output
+            try process.run()
+            return (process, input, output)
+        }
+        func folder() async throws -> String {
+            for _ in 0..<100 {
+                if let folder = try? String(contentsOf: bin.appending(path: "pwd"), encoding: .utf8), !folder.isEmpty { return folder }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            throw SubscriptionError("The program never started.")
+        }
+
+        let (answering, input, output) = try start("app-server")
+        try input.fileHandleForWriting.write(contentsOf: Data(#"it's "quoted""#.utf8 + [0x0A]))
+        answering.waitUntilExit()
         let line = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        #expect(process.terminationStatus == 0)
-        #expect(line.contains(#"it's "quoted" in 0 with exec --json"#), "\(line)")
-        #expect(!FileManager.default.fileExists(atPath: input))
-        let folder = try String(contentsOf: bin.appending(path: "pwd"), encoding: .utf8)
-        #expect(!FileManager.default.fileExists(atPath: folder))
+        #expect(answering.terminationStatus == 0)
+        #expect(line == #"it's "quoted" in 0 with app-server"# + "\n", "\(line)")
+        #expect(!FileManager.default.fileExists(atPath: try await folder()))
+
+        let (waiting, _, _) = try start("wait")
+        let kept = try await folder()
+        #expect(FileManager.default.fileExists(atPath: kept))
+        ProcessTree.end(waiting)
+        waiting.waitUntilExit()
+        #expect(!FileManager.default.fileExists(atPath: kept))
     }
 
     /// A real subscription in a Docker Sandbox whose kit is signed in:
@@ -282,15 +271,16 @@ private struct FakeProgramsHost: ProjectHost {
     let bin: String
     let local = LocalHost()
 
+    /// With only the stand-ins on the PATH and the home, as `launch` has it.
     func run(_ command: String, in folder: String, timeout: Duration) async throws -> CommandOutput {
-        try await local.run(command, in: folder, timeout: timeout)
+        try await local.run("export HOME='\(bin)' PATH='\(bin):/usr/bin:/bin'; " + command, in: folder, timeout: timeout)
     }
     func read(_ path: String) async throws -> Data { try await local.read(path) }
     func write(_ data: Data, to path: String) async throws { try await local.write(data, to: path) }
     func list(_ folder: String) async throws -> [String] { try await local.list(folder) }
     func start(_ script: String, in folder: String) -> RunningCommand { local.start(script, in: folder) }
     func launch(_ command: String, in folder: String) -> ProcessLaunch {
-        ProcessLaunch(executable: "/bin/sh", arguments: ["-c", command], environment: ["PATH": bin + ":/usr/bin:/bin"], directory: folder)
+        ProcessLaunch(executable: "/bin/sh", arguments: ["-c", command], environment: ["PATH": bin + ":/usr/bin:/bin", "HOME": bin], directory: folder)
     }
     func tunnel(to address: String, port: Int) -> ProcessLaunch? { nil }
 }
@@ -459,11 +449,13 @@ private struct FakeProgramsHost: ProjectHost {
                 text = params["input"][0]["text"]
                 send({"id": ident, "result": {"turn": {"id": "u%d" % turns}}})
                 if "fail" in text:
+                    send({"method": "item/agentMessage/delta", "params": {"threadId": "t1", "delta": "Half an answer"}})
+                    send({"method": "error", "params": {"threadId": "t1", "willRetry": False, "error": {"message": "It broke."}}})
                     send({"method": "turn/completed", "params": {"threadId": "t1", "turn": {"id": "u%d" % turns, "status": "failed", "error": {"message": "It broke."}}}})
                     continue
                 said = "%d turn %d of %d · %s %s %s" % (os.getpid(), turns, len(text), thread.get("model"), params.get("effort"), thread.get("sandbox"))
                 send({"method": "item/agentMessage/delta", "params": {"threadId": "t1", "delta": said}})
-                send({"method": "thread/tokenUsage/updated", "params": {"threadId": "t1", "tokenUsage": {"last": {"inputTokens": 10, "cachedInputTokens": 4, "outputTokens": 2}}}})
+                send({"method": "thread/tokenUsage/updated", "params": {"threadId": "t1", "tokenUsage": {"last": {"inputTokens": 7, "cachedInputTokens": 1, "outputTokens": 1}, "total": {"inputTokens": 10 * turns, "cachedInputTokens": 4 * turns, "outputTokens": 2 * turns}}}})
                 send({"method": "turn/completed", "params": {"threadId": "t1", "turn": {"id": "u%d" % turns, "status": "completed"}}})
             else: send({"id": ident, "result": {}})
         """#.write(to: fake, atomically: true, encoding: .utf8)
@@ -491,19 +483,37 @@ private struct FakeProgramsHost: ProjectHost {
         let conversation: [ModelMessage] = [.user("Hi"), ModelMessage(role: .assistant, parts: [.text(text(first))]), .user("And?")]
         let second = try await turn(conversation)
         #expect(text(second).hasPrefix("\(pid) turn 2 of 4 "))
-        // A failed turn is told as Codex said it, and its run ends.
-        await #expect(throws: SubscriptionError.self) {
-            _ = try await turn(conversation + [ModelMessage(role: .assistant, parts: [.text(text(second))]), .user("fail")])
+        // The turn's tokens: the thread's total less the first turn's, not the last request's.
+        #expect(second.usage == TokenUsage(input: 10, output: 2, cached: 4))
+        // A server that went away while waiting is noticed, and the next turn starts another with the conversation.
+        kill(try #require(Int32(pid)), SIGTERM)
+        try await Task.sleep(for: .milliseconds(500))
+        let afterward = conversation + [ModelMessage(role: .assistant, parts: [.text(text(second))])]
+        let third = try await turn(afterward + [.user("Still there?")])
+        #expect(!text(third).hasPrefix("\(pid) ") && text(third).contains(" turn 1 of "), "\(text(third))")
+        // A failed turn is told as Codex said why, not with what it said before, and its run ends.
+        do {
+            _ = try await turn(afterward + [.user("Still there?"), ModelMessage(role: .assistant, parts: [.text(text(third))]), .user("fail")])
+            Issue.record("The failed turn answered.")
+        } catch {
+            #expect(error.localizedDescription == "It broke.")
         }
         #expect(sessions.count == 0)
         sessions.closeAll()
     }
 
-    @Test func theKeptRunTakesItsQuestionsOnItsInput() {
-        let script = SubscriptionBackend.script(.claude, model: "sonnet", system: "", input: nil)
-        #expect(script.contains("'--input-format' 'stream-json'"))
-        #expect(!script.contains(" < "))
-        #expect(script.hasSuffix(#"; status=$?; cd / && rm -rf "$folder"; exit $status"#))
-        #expect(!SubscriptionBackend.script(.claude, model: "sonnet", system: "", input: "/tmp/p").contains("--input-format"))
+    @Test(.timeLimit(.minutes(1))) func aMissingCodexIsSaidToBe() async throws {
+        let bin = FileManager.default.temporaryDirectory.appending(path: "kept-none-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: bin) }
+        let sessions = SubscriptionSessions()
+        let backend = SubscriptionBackend(.codex, host: FakeProgramsHost(bin: bin.path(percentEncoded: false)), sessions: sessions)
+        do {
+            for try await _ in backend.stream(ModelRequest(model: "default", system: "", messages: [.user("Hi")], tools: [], maxTokens: 100)) {}
+            Issue.record("A missing Codex answered.")
+        } catch {
+            #expect(error.localizedDescription.hasPrefix("Codex isn’t installed on this Mac."), "\(error.localizedDescription)")
+        }
+        #expect(sessions.count == 0)
     }
 }
