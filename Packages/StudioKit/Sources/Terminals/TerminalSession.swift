@@ -58,9 +58,13 @@ public final class TerminalSession: Identifiable {
 
     /// The terminal's text, a row the terminal wrapped — one that fills every column — joined to the next.
     public func screenText() -> String {
-        let rows = String(decoding: view.getBufferAsData(), as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
+        Self.joined(String(decoding: view.getBufferAsData(), as: UTF8.self), columns: columns)
+    }
+
+    /// The buffer's rows with each wrapped row — one that fills every column — joined to the next.
+    nonisolated static func joined(_ buffer: String, columns: Int) -> String {
         var text = ""
-        for row in rows {
+        for row in buffer.split(separator: "\n", omittingEmptySubsequences: false) {
             text += row
             if columns == 0 || row.count < columns { text += "\n" }
         }
@@ -100,19 +104,28 @@ public final class TerminalSession: Identifiable {
 
     private func start(in view: LocalProcessTerminalView? = nil) {
         let view = view ?? self.view
-        var environment = Terminal.getEnvironmentVariables(termName: "xterm-256color", trueColor: true)
-        environment.append("TERM_PROGRAM=AIStudio")
-        let inherited = ProcessInfo.processInfo.environment
+        let environment = Terminal.getEnvironmentVariables(termName: "xterm-256color", trueColor: true)
+            + Self.environment(for: launch, inherited: ProcessInfo.processInfo.environment)
+        state = .running
+        let execName = Self.execName(for: launch)
+        view.startProcess(executable: launch.executable, args: execName == nil ? launch.arguments : [], environment: environment,
+                          execName: execName, currentDirectory: launch.directory)
+    }
+
+    /// What the shell gets besides the terminal's own variables: AI Studio's name, this process's PATH unless the
+    /// launch has one, the SSH agent and the temporary folder, then the launch's own, which win.
+    nonisolated static func environment(for launch: ProcessLaunch, inherited: [String: String]) -> [String] {
+        var environment = ["TERM_PROGRAM=AIStudio"]
         if launch.environment["PATH"] == nil, let path = inherited["PATH"] { environment.append("PATH=\(path)") }
         for name in ["SSH_AUTH_SOCK", "TMPDIR", "__CF_USER_TEXT_ENCODING"] {
             if let value = inherited[name] { environment.append("\(name)=\(value)") }
         }
-        environment += launch.environment.map { "\($0.key)=\($0.value)" }
-        state = .running
-        // A login shell's name starts with a dash, as Terminal starts it.
-        let execName = launch.arguments == ["-l"] ? "-" + (launch.executable as NSString).lastPathComponent : nil
-        view.startProcess(executable: launch.executable, args: execName == nil ? launch.arguments : [], environment: environment,
-                          execName: execName, currentDirectory: launch.directory)
+        return environment + launch.environment.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+    }
+
+    /// A login shell's name starts with a dash, as Terminal starts it; nil for anything else.
+    nonisolated static func execName(for launch: ProcessLaunch) -> String? {
+        launch.arguments == ["-l"] ? "-" + (launch.executable as NSString).lastPathComponent : nil
     }
 
     fileprivate func ended(_ code: Int32?) {

@@ -115,6 +115,8 @@ let package = Package(
         .testTarget(name: "S3Tests", dependencies: ["S3"]),
         .testTarget(name: "RabbitMQTests", dependencies: ["RabbitMQ"]),
         .testTarget(name: "KafkaTests", dependencies: ["Kafka", "Secrets"]),
+        .testTarget(name: "SecretsTests", dependencies: ["Secrets"]),
+        .testTarget(name: "TerminalsTests", dependencies: ["Terminals", "Environments"]),
         .testTarget(name: "VaultTests", dependencies: ["Vault", "Secrets"]),
         .testTarget(name: "StudioServersTests", dependencies: ["StudioServers", "Kafka", "Databases", "Vault", "Secrets", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "MCPKitTests", dependencies: ["MCPKit", "AgentKit", "Store", "Secrets", .product(name: "MCP", package: "swift-sdk")]),

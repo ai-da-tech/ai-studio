@@ -69,7 +69,12 @@ final class SecretStore: Sendable {
     }
 
     private let state = Mutex(State())
-    private let item = KeychainItem(service: KeychainSecret.defaultService, account: SecretStore.account)
+    /// AI Studio's items in the keychain; memory in tests.
+    private let items: any SecretItems
+
+    init(items: any SecretItems = KeychainItems(service: KeychainSecret.defaultService)) {
+        self.items = items
+    }
 
     func read(_ account: String) throws -> String? {
         try state.withLock { state in
@@ -77,7 +82,7 @@ final class SecretStore: Sendable {
             guard !state.looked.contains(account) else { return nil }
             // Saved by an earlier version as an item of its own: moved in, read from here from now on. Looked for
             // once only when the keychain answered: access refused this time is asked for again on the next read.
-            let own = try KeychainItem(service: KeychainSecret.defaultService, account: account).read()
+            let own = try items.read(account)
             state.looked.insert(account)
             guard let value = own else { return nil }
             try change(&state) { $0[account] = value }
@@ -108,7 +113,7 @@ final class SecretStore: Sendable {
             state.looked.insert(account)
             try change(&state) { $0[account] = nil }
             // An item of its own from an earlier version goes too, or it would come back on the next launch.
-            try? KeychainItem(service: KeychainSecret.defaultService, account: account).delete()
+            try? items.delete(account)
         }
     }
 
@@ -120,7 +125,7 @@ final class SecretStore: Sendable {
     }
 
     private func stored() throws -> [String: String] {
-        guard let json = try item.read() else { return [:] }
+        guard let json = try items.read(Self.account) else { return [:] }
         return (try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))) ?? [:]
     }
 
@@ -132,9 +137,25 @@ final class SecretStore: Sendable {
         apply(&secrets)
         guard secrets != before else { return }
         let data = try JSONEncoder().encode(secrets)
-        try item.save(String(decoding: data, as: UTF8.self))
+        try items.save(String(decoding: data, as: UTF8.self), as: Self.account)
         state.secrets = secrets
     }
+}
+
+/// Generic passwords of one service, by account: the login keychain's, or memory's in tests.
+protocol SecretItems: Sendable {
+    func read(_ account: String) throws -> String?
+    func save(_ value: String, as account: String) throws
+    func delete(_ account: String) throws
+}
+
+/// A service's generic passwords in the login keychain.
+struct KeychainItems: SecretItems {
+    let service: String
+
+    func read(_ account: String) throws -> String? { try KeychainItem(service: service, account: account).read() }
+    func save(_ value: String, as account: String) throws { try KeychainItem(service: service, account: account).save(value) }
+    func delete(_ account: String) throws { try KeychainItem(service: service, account: account).delete() }
 }
 
 /// One generic password in the login keychain.
