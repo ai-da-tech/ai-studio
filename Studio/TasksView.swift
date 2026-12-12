@@ -566,6 +566,16 @@ private struct TaskTimeline: View {
                     if let workspace {
                         CheckpointRow(trees: trees, at: entry.at, workspace: workspace)
                     }
+                case .worktree(let branch, let folders):
+                    EventRow(symbol: "arrow.triangle.branch", tint: .secondary, at: entry.at) {
+                        if folders.isEmpty {
+                            Text("Its own working copy was removed; the branch \(Text(verbatim: branch).fontWeight(.semibold)) keeps its commits")
+                        } else {
+                            Text("Works in its own copy on the branch \(Text(verbatim: branch).fontWeight(.semibold))")
+                        }
+                    } note: {
+                        folders.values.sorted().joined(separator: "\n")
+                    }
                 case .trackerComment(_, let author, let text):
                     EventRow(symbol: "text.bubble", tint: .secondary, at: entry.at, content: AnyView(TrackerText(text: text, task: task.id))) {
                         Text("\(Text(verbatim: author.isEmpty ? String(localized: "Someone") : author).fontWeight(.semibold)) commented in the tracker")

@@ -39,6 +39,8 @@ final class ProjectDraft {
     var rules = ProjectRules()
     /// Each role's skills, by handle, where they aren't every shared one.
     var roleSkills: [String: RoleSkills] = [:]
+    /// Each task in its own git worktree.
+    var worktrees = false
 
     init() {}
 
@@ -68,6 +70,7 @@ final class ProjectDraft {
         hooks = project.hooks
         rules = project.rules
         roleSkills = project.roleSkills
+        worktrees = project.worktrees
     }
 
     /// The environment as chosen; nil while SSH has no host.

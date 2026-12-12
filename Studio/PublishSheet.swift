@@ -61,7 +61,9 @@ extension TaskWorkspace {
     /// result in the task's history.
     func publish(_ task: ProjectTask, plan: GitPublish.Plan, review: ReviewRequest?,
                  progress: @escaping @MainActor (String) -> Void) async throws -> URL? {
-        guard let place = publishPlace else { throw HostFailure(String(localized: "This project’s changes can’t be published from here.")) }
+        guard let place = publishPlace(for: task.id) else { throw HostFailure(String(localized: "This project’s changes can’t be published from here.")) }
+        // In the task's own worktree everything is the task's: all of it goes in.
+        if place.ownCopy { try await GitPublish.acceptAll(in: place.folder, on: place.host) }
         let report: @Sendable (GitPublish.Step) async -> Void = { step in
             let next = switch step {
             case .branched: String(localized: "Committing…")
@@ -262,11 +264,13 @@ struct PublishSheet: View {
     }
 
     private func load() async {
-        guard let place = workspace.publishPlace else {
+        guard let place = workspace.publishPlace(for: task.id) else {
             errorMessage = String(localized: "The project has no repository.")
             return
         }
         do {
+            // The task's own worktree holds only its work: all of it is what goes in.
+            if place.ownCopy { try await GitPublish.acceptAll(in: place.folder, on: place.host) }
             var state = try await GitPublish.state(of: place.folder, on: place.host)
             // A sandbox's clone has no GitHub remote of its own; the Mac's repository says where it goes.
             if let home = workspace.sandboxHome {

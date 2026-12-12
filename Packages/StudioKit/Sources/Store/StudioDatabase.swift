@@ -267,6 +267,11 @@ public final class StudioDatabase: Sendable {
                 table.add(column: "roleSkills", .jsonText).notNull().defaults(to: "{}")
             }
         }
+        migrator.registerMigration("v23: tasks in worktrees") { db in
+            try db.alter(table: Project.databaseTableName) { table in
+                table.add(column: "worktrees", .boolean).notNull().defaults(to: false)
+            }
+        }
         return migrator
     }
 }

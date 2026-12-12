@@ -1,0 +1,128 @@
+import AgentClients
+import AgentKit
+import Containers
+import BuiltinTools
+import Environments
+import Foundation
+import Observation
+import Orchestration
+import Store
+
+/// AI Studio's tools for agents' own programs, over the tool bridge and, for a host elsewhere, its relay.
+extension AgentSession {
+    /// AI Studio's tools as an MCP server for the agent's program — Claude Code, Codex, any ACP agent — so each works by
+    /// the same scenario: the project's tasks and MCP servers, `present_plan` in Plan, every call through this
+    /// conversation's mode and permission gate. On this Mac the program starts `AIStudio mcp tools` itself; on an SSH
+    /// host, in a Docker Sandbox or an Apple container it reaches one here through `HostSocketRelay`.
+    func studioTools(on host: any ProjectHost) async -> StudioToolsServer? {
+        guard let executable = Bundle.main.executablePath else { return nil }
+        if bridgeToken == nil {
+            bridgeToken = try? ToolBridge.shared.register(.init(
+                tools: { [weak self] in await self?.bridgedTools().map(\.spec) ?? [] },
+                call: { [weak self] name, arguments in
+                    await self?.bridgedCall(name, arguments) ?? ToolResult("The conversation is gone.", isError: true)
+                }
+            ))
+        }
+        guard let bridgeToken else { return nil }
+        let local = StudioToolsServer(executable: executable, environment: ToolBridge.shared.environment(token: bridgeToken))
+        if host is LocalHost { return local }
+        toolsRelay?.stop()
+        let relay = HostSocketRelay(host: host, serve: ProcessLaunch(executable: executable, arguments: local.arguments, environment: local.environment))
+        do {
+            let connect = try await relay.start()
+            toolsRelay = relay
+            return StudioToolsServer(executable: connect.executable, arguments: connect.arguments, environment: [:])
+        } catch {
+            toolsProblem = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// What the program gets: the agent's extra tools its rules allow — @lead's tasks, the task's diff, the project's MCP
+    /// servers — passing the task on and asking another agent, and in Plan the way to present its plan.
+    func bridgedTools() -> [any AgentKit.Tool] {
+        let rules = policy(agent)
+        var tools = rules.allowed(extraTools(agent)) + consultingTools(rules)
+        if rules.tools != .none, setsSkills(agent.id), let loadedSkills, loadedSkills.agent == agent.id {
+            tools += loadedSkills.book.tools
+        }
+        if mode == .plan {
+            let handle = agent.id
+            tools.append(PresentPlanTool { [weak self] plan in await self?.approveOwnPlan(plan, handle: handle) ?? false })
+        }
+        return tools
+    }
+
+    func bridgedCall(_ name: String, _ arguments: JSONValue) async -> ToolResult {
+        guard let tool = bridgedTools().first(where: { $0.spec.name == name }) else {
+            return ToolResult("There is no tool named \(name) here.", isError: true)
+        }
+        let call = ToolCall(id: UUID().uuidString, name: name, arguments: arguments)
+        switch await decide(call, spec: tool.spec(for: arguments)) {
+        case .allow: break
+        case .deny: return ToolResult("The user declined this action.", isError: true)
+        case .refuse(let reason): return ToolResult(reason, isError: true)
+        }
+        do {
+            return try await tool.call(arguments)
+        } catch {
+            return ToolResult("The tool failed: \(error.localizedDescription)", isError: true)
+        }
+    }
+
+    /// The plan of one of AI Studio's own agents, shown as an ACP agent's is; approved, the conversation goes on in
+    /// Accept edits — or Auto, if chosen — so what the plan does next runs.
+    func approveOwnPlan(_ plan: String, handle: String) async -> Bool {
+        let name = "\(handle).present_plan"
+        let call = ToolCall(id: UUID().uuidString, name: name, arguments: .object(["plan": .string(plan)]))
+        let spec = ToolSpec(name: name, description: "Approve the plan", risk: .write, alwaysAsks: true)
+        let decision = await withCheckedContinuation { continuation in
+            queue(Approval(call: call, spec: spec, reply: continuation))
+        }
+        guard decision == .allow else { return false }
+        if mode == .plan { chosenMode = .acceptEdits }
+        lastMode = mode
+        return true
+    }
+
+    /// What the agent is told of its mode with the question: Plan's rules — with `present_plan` when it has it — or
+    /// that the plan is approved once it's left.
+    func modeNote(presentsPlan: Bool = false) -> String? {
+        defer { lastMode = mode }
+        if mode == .plan { return presentsPlan ? AgentMode.planToolInstructions : AgentMode.planInstructions }
+        if lastMode == .plan { return "Plan mode is over: the user approved going ahead. Carry out the plan." }
+        return nil
+    }
+
+    /// How much harm an ACP agent's kind of request can do: looking reads, editing writes, the rest reaches out.
+    static func risk(ofACPKind kind: String?) -> ToolRisk {
+        switch kind {
+        case "read", "search", "think": .read
+        case "edit", "move", "delete": .write
+        default: .external
+        }
+    }
+
+    /// A new session's mode, set before its first question: Claude Code's adapter starts in its own Auto, where it
+    /// decides itself what to run.
+    func applyMode(to session: ExternalAgentSession) async {
+        guard let index = agentOptions.firstIndex(where: { $0.category == "mode" || $0.id == AgentConfigOption.modesID }),
+              let wanted = mode.agentNames.first(where: { name in agentOptions[index].choices.contains { $0.value == name } }),
+              wanted != agentOptions[index].currentValue else { return }
+        agentOptions[index].currentValue = wanted
+        try? await session.setOption(agentOptions[index].id, to: wanted)
+    }
+
+    /// Sets the external agent's own mode to the nearest of this one's, where it offers modes.
+    /// Not remembered as the agent's option: the mode is the conversation's.
+    func applyModeToExternal() {
+        guard let session = external as? ExternalAgentSession,
+              let index = agentOptions.firstIndex(where: { $0.category == "mode" || $0.id == AgentConfigOption.modesID }),
+              let wanted = mode.agentNames.first(where: { name in agentOptions[index].choices.contains { $0.value == name } }),
+              wanted != agentOptions[index].currentValue else { return }
+        let id = agentOptions[index].id
+        agentOptions[index].currentValue = wanted
+        Task { try? await session.setOption(id, to: wanted) }
+    }
+}

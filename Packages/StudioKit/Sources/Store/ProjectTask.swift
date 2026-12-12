@@ -140,6 +140,9 @@ public struct TaskEntry: Identifiable, Hashable, Sendable, Codable {
         /// The task was passed on to `project` as its task `task`, given to `agent` with `note`; `by` is the agent
         /// that did it, nil for the user.
         case passedOn(project: UUID, projectName: String, task: UUID, agent: String, note: String, by: String?)
+        /// The task works in its own git worktrees on `branch`: each repository's folder with its worktree's; none
+        /// once they are removed.
+        case worktree(branch: String, folders: [String: String])
     }
 
     public var id: UUID
@@ -197,7 +200,7 @@ extension ProjectTask {
                 history.append("- The item was closed in \(tracker), and the task became done.")
             case .createdInTracker(let tracker, let reference, let assignee):
                 history.append("- The task was created in \(tracker) as \(reference)" + (assignee.map { ", assigned to \($0)." } ?? "."))
-            case .checkpoint:
+            case .checkpoint, .worktree:
                 break
             case .reported(let tracker, let outcome):
                 history.append("- \(tracker) was told how the task ended" + (outcome.map { "; the item moved to \($0)." } ?? "."))
@@ -252,5 +255,16 @@ extension ProjectTask {
     private static func clip(_ text: String, _ limit: Int) -> String {
         let flat = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return flat.count > limit ? String(flat.prefix(limit)) + "…" : flat
+    }
+}
+
+extension Array where Element == TaskEntry {
+    /// The task's own worktrees, as the latest worktree entry left them: each repository's folder with its
+    /// worktree's, and their branch; nil when it has none, or no longer.
+    public var worktree: (branch: String, folders: [String: String])? {
+        for entry in reversed() {
+            if case .worktree(let branch, let folders) = entry.kind { return folders.isEmpty ? nil : (branch, folders) }
+        }
+        return nil
     }
 }

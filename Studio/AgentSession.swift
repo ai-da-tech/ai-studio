@@ -18,7 +18,7 @@ final class AgentSession {
         let id = UUID()
         let call: ToolCall
         let spec: ToolSpec
-        fileprivate let reply: CheckedContinuation<PermissionDecision, Never>
+        let reply: CheckedContinuation<PermissionDecision, Never>
     }
 
     enum Choice {
@@ -47,6 +47,12 @@ final class AgentSession {
 
     /// Where the project is and how to work there, for the agent's instructions; nil outside projects.
     var workplace: () -> String? = { nil }
+    /// Whether the task is to get its own working copy before its next turn, and making it: nil when made, else
+    /// why not (see TaskOwnCopies).
+    var needsOwnCopy: () -> Bool = { false }
+    var makeOwnCopy: () async -> String? = { nil }
+    /// Making the task's own working copy before a turn.
+    private(set) var isMakingOwnCopy = false
     /// The project's instructions for agents (its repositories' `AGENTS.md`), read once per conversation.
     var instructions: () async -> String? = { nil }
     /// The project's rules for one agent, by its handle (Edit Project → Rules); nil when it has none.
@@ -122,9 +128,9 @@ final class AgentSession {
     /// agent just takes the next turn here. A task records it in its history instead.
     var onHandOff: ((AgentProfile, String) -> Void)?
     /// A hand-off asked for during the running turn.
-    private var pendingHandOff: (agent: String, note: String)?
+    var pendingHandOff: (agent: String, note: String)?
     /// Hand-offs in a row since the user last wrote, to stop agents passing it round for ever.
-    private var handOffsInARow = 0
+    var handOffsInARow = 0
     static let handOffLimit = 6
     /// The agent's tools before any of its own: the built-in ones, or those of the project's host.
     var baseTools: () -> [any Tool] = { BuiltinTools.all() }
@@ -133,7 +139,7 @@ final class AgentSession {
         didSet { if oldValue.id != agent.id { chosenMode = nil } }
     }
     /// The mode picked for this conversation; nil while it is the agent's own.
-    private var chosenMode: AgentMode?
+    var chosenMode: AgentMode?
     /// How freely the agent acts here: Manual, Accept edits, Plan or Auto. Switched with ⇧Tab under the message field.
     var mode: AgentMode {
         get { chosenMode ?? defaultMode }
@@ -171,7 +177,7 @@ final class AgentSession {
     }
 
     /// The mode the last question was asked in, so leaving Plan tells the agent to go ahead.
-    private var lastMode: AgentMode?
+    var lastMode: AgentMode?
     /// What the agent should know before its first question in this conversation, such as a task's history;
     /// added to its instructions.
     var briefing: () -> String? = { nil }
@@ -186,11 +192,11 @@ final class AgentSession {
     }
     /// Called when a turn ends — answered, failed or stopped — so it can be kept.
     var onTurnFinished: (Turn) -> Void = { _ in }
-    private(set) var turns: [Turn] = []
+    var turns: [Turn] = []
     /// The subagents the agent started and the colleagues it asked in this conversation, for the agent map.
     private(set) var helpers: [AgentHelper] = []
-    private(set) var isRunning = false
-    private(set) var approval: Approval? {
+    var isRunning = false
+    var approval: Approval? {
         didSet { if (oldValue == nil) != (approval == nil) { onApprovalChanged(approval != nil) } }
     }
     /// Where this conversation's permissions are set: its project, or the chats.
@@ -198,15 +204,15 @@ final class AgentSession {
     /// Called when the agent starts or stops waiting for the user's answer, whether or not anyone looks.
     var onApprovalChanged: (Bool) -> Void = { _ in }
     /// The conversation so far as the model sees it, so a follow-up continues it.
-    private var messages: [ModelMessage] = []
+    var messages: [ModelMessage] = []
     /// Bumped when the conversation starts over, so a stopped turn finishing late leaves the new one alone.
-    private var conversationGeneration = 0
+    var conversationGeneration = 0
     /// Who answered last in this conversation, so the next agent learns the earlier answers weren't its own.
-    private var lastAnswering: String?
+    var lastAnswering: String?
     /// The instructions as read for this conversation; nil until its first question.
-    private var loadedInstructions: String??
+    var loadedInstructions: String??
     /// The skills found for this conversation's agent, once for each agent that answers.
-    private var loadedSkills: (agent: String, book: SkillBook)?
+    var loadedSkills: (agent: String, book: SkillBook)?
     /// The skills a role has: this Mac's and a project's in its repositories, as the project's settings for that
     /// role give them — all, the picked ones, none, and its own.
     var skills: (_ agent: String) async -> [Skill] = { _ in await Skills.onMac() }
@@ -215,7 +221,7 @@ final class AgentSession {
     var setsSkills: (_ agent: String) -> Bool = { _ in false }
 
     /// The answering agent's skills, found the first time it answers in this conversation.
-    private func skillBook() async -> SkillBook {
+    func skillBook() async -> SkillBook {
         let handle = agent.id
         if let loadedSkills, loadedSkills.agent == handle { return loadedSkills.book }
         let generation = conversationGeneration
@@ -225,7 +231,7 @@ final class AgentSession {
     }
 
     /// What an agent's own program is told of its role's skills, when the project sets them.
-    private func engineSkills() async -> String? {
+    func engineSkills() async -> String? {
         guard setsSkills(agent.id) else { return nil }
         let book = await skillBook()
         guard let list = book.prompt() else {
@@ -237,16 +243,16 @@ final class AgentSession {
     var hooks: () -> (any ToolHooks)? = { nil }
     /// Keeps the project's files as they are, to bring back later; awaited before each turn starts.
     var checkpoint: () async -> Void = {}
-    private var task: Task<Void, Never>?
+    var task: Task<Void, Never>?
     /// The external agent's ACP session, kept between turns so it remembers them.
-    private var external: (any CodingAgentSession)?
-    private var externalAgentID: String?
+    var external: (any CodingAgentSession)?
+    var externalAgentID: String?
     /// Whether the external session has had a question yet.
-    private var externalAsked = false
+    var externalAsked = false
     /// Whether the external agent's turn is still going: the stream of its updates hasn't ended.
-    private var externalTurnOpen = false
+    var externalTurnOpen = false
     /// What the external agent lets the user choose for its session — model, mode, thinking — once it has started.
-    private(set) var agentOptions: [AgentConfigOption] = [] {
+    var agentOptions: [AgentConfigOption] = [] {
         didSet {
             guard modeAfterPlan, let current = agentOptions.first(where: { $0.category == "mode" || $0.id == AgentConfigOption.modesID })?.currentValue,
                   !AgentMode.plan.agentNames.contains(current) else { return }
@@ -255,17 +261,17 @@ final class AgentSession {
         }
     }
     /// An approved plan's mode waits for the agent to leave its own plan mode.
-    private var modeAfterPlan = false
+    var modeAfterPlan = false
 
     /// The Docker Engine's tools while AI Studio's engine runs: containers, logs, start and stop, exec.
-    private var dockerTools: [any Tool] {
+    var dockerTools: [any Tool] {
         let service = ContainerService.shared
         guard service.state == .running else { return [] }
         return DockerTools(api: DockerAPI(socket: service.engine.socket)).tools
     }
 
     /// The agent's memory here: the notes for everywhere and, in a project, the project's.
-    private func memory(for agent: AgentProfile) -> AgentMemory? {
+    func memory(for agent: AgentProfile) -> AgentMemory? {
         guard let store = MemoryBook.store else { return nil }
         let project: UUID? = if case .project(let id) = scope { id } else { nil }
         return AgentMemory(store: store, projectID: project, agentID: agent.id)
@@ -279,7 +285,21 @@ final class AgentSession {
     /// `files` are copied into AI Studio's attachments first, so the turn keeps them as they were.
     func ask(_ question: String, files: [URL] = [], byAgent: Bool = false) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isRunning, !question.isEmpty || !files.isEmpty else { return }
+        guard !isRunning, !isMakingOwnCopy, !question.isEmpty || !files.isEmpty else { return }
+        // A task that works in its own worktree gets it first: the tools, the instructions and the agent's program
+        // are all made for where it works.
+        if needsOwnCopy() {
+            isMakingOwnCopy = true
+            Task {
+                let failure = await makeOwnCopy()
+                isMakingOwnCopy = false
+                guard let failure else { return ask(question, files: files, byAgent: byAgent) }
+                var turn = Turn(agentID: agent.id, question: question, files: files)
+                turn.errorMessage = failure
+                turns.append(turn)
+            }
+            return
+        }
         if !byAgent { handOffsInARow = 0 }
         var files = files
         if !files.isEmpty {
@@ -434,7 +454,7 @@ final class AgentSession {
     /// `hand_off` and `ask_agent` for whichever engine answers — AI Studio's own runtime or an agent's program over the
     /// tool bridge. `@lead` runs goals with task tools, so it isn't one to ask; nor are ACP agents, which keep to their
     /// own sessions. Command-line agents answer a question too, reading the project.
-    private func consultingTools(_ rules: AgentPolicy) -> [any AgentKit.Tool] {
+    func consultingTools(_ rules: AgentPolicy) -> [any AgentKit.Tool] {
         let others = consultants().filter { $0.id != agent.id && $0.id != "lead" && !$0.model.hasPrefix("acp:") }
         guard !others.isEmpty, rules.canConsult else { return [] }
         var tools: [any AgentKit.Tool] = []
@@ -471,7 +491,7 @@ final class AgentSession {
     #endif
 
     /// `ask_agent`, kept on the agent map: who was asked what, its steps and tokens as it answers, the answer.
-    private func askColleague(_ handle: String, _ question: String) async throws -> String {
+    func askColleague(_ handle: String, _ question: String) async throws -> String {
         let id = UUID()
         let engine = consultants().first { $0.id == handle }.map { policy($0).summary } ?? ""
         helpers.append(AgentHelper(id: id, kind: .colleague, title: handle, prompt: question, model: engine, startedAt: .now))
@@ -486,7 +506,7 @@ final class AgentSession {
     }
 
     /// Once a turn has ended, passes the conversation to the agent it was handed to — if it ended well.
-    private func passOn(finished: Bool) {
+    func passOn(finished: Bool) {
         defer { pendingHandOff = nil }
         guard let handOff = pendingHandOff, finished, let next = consultants().first(where: { $0.id == handOff.agent }) else { return }
         pendingHandOff = nil
@@ -499,7 +519,7 @@ final class AgentSession {
     /// as when the task passes to another agent. What was shown stays.
     /// Runs another built-in agent on a question to the end, for `ask_agent`: its own model, the same tools
     /// and the same permission gate, without this conversation. Its answer is all that comes back.
-    private func consult(_ handle: String, _ question: String) async throws -> String {
+    func consult(_ handle: String, _ question: String) async throws -> String {
         guard let other = consultants().first(where: { $0.id == handle }) else { throw HostFailure("No agent @\(handle).") }
         let rules = policy(other)
         let (provider, model) = (rules.provider, rules.model)
@@ -563,7 +583,7 @@ final class AgentSession {
 
     /// `ask_agent` answered by Claude Code or Codex in a session of its own on the project's host: it looks at the
     /// code itself, and only reads — in a sandbox project too, so a colleague's look changes nothing.
-    private func consultReading(_ program: CLIAgent, other: AgentProfile, question: String) async throws -> String {
+    func consultReading(_ program: CLIAgent, other: AgentProfile, question: String) async throws -> String {
         let place = try await cliPlace(program) { _ in }
         let found = try await place.host.run(Self.presence(of: program), in: place.folder, timeout: .seconds(60))
         guard found.output.contains("yes") else {
@@ -617,7 +637,7 @@ final class AgentSession {
 
     /// A teammate's steps, as it works on what it was asked, in the turn that asked it: under its name, so the
     /// user sees what it does rather than one long `ask_agent`.
-    private func showTeammate(_ handle: String, _ event: AgentEvent) {
+    func showTeammate(_ handle: String, _ event: AgentEvent) {
         func marked(_ call: ToolCall) -> ToolCall {
             ToolCall(id: "@\(handle)·" + call.id, name: "@\(handle) ↳ \(call.name)", arguments: call.arguments)
         }
@@ -637,17 +657,17 @@ final class AgentSession {
     }
 
     /// Changes the transcript of the turn under way, if one is.
-    private func runningTranscript(_ change: (inout RunTranscript) -> Void) {
+    func runningTranscript(_ change: (inout RunTranscript) -> Void) {
         runningTurn { change(&$0.transcript) }
     }
 
-    private func runningTurn(_ change: (inout Turn) -> Void) {
+    func runningTurn(_ change: (inout Turn) -> Void) {
         guard isRunning, !turns.isEmpty else { return }
         change(&turns[turns.count - 1])
     }
 
     /// An external agent's engine as the turn shows it: the program, and its model as it says.
-    private var externalEngine: String {
+    var externalEngine: String {
         let program = ExternalAgents.shared.cliAgent(for: agent)?.name ?? ExternalAgents.shared.agent(for: agent)?.name ?? engineProgram?.name
         let option = agentOptions.first { $0.category == "model" }
         let model = option.flatMap { option in option.choices.first { $0.value == option.currentValue }?.name ?? option.currentValue }
@@ -656,7 +676,7 @@ final class AgentSession {
     }
 
     /// A paid teammate is called only with the user's yes, and not past its daily limit.
-    private func approvePaidCall(to other: AgentProfile, rules: AgentPolicy, question: String) async throws {
+    func approvePaidCall(to other: AgentProfile, rules: AgentPolicy, question: String) async throws {
         let key = "PaidCalls.\(other.id).\(Date.now.formatted(.iso8601.year().month().day()))"
         let made = UserDefaults.standard.integer(forKey: key)
         guard rules.dailyLimit <= 0 || made < rules.dailyLimit else {
@@ -696,7 +716,7 @@ final class AgentSession {
     }
 
     /// Claude Code takes `/compact` as a message, by `claude -p` and through its ACP adapter alike.
-    private var compactsExternally: Bool {
+    var compactsExternally: Bool {
         external is ClaudeCodeSession || externalEngine.localizedCaseInsensitiveContains("claude")
     }
 
@@ -758,7 +778,7 @@ final class AgentSession {
         closeExternal()
     }
 
-    private func closeExternal() {
+    func closeExternal() {
         if let external { Task { await external.close() } }
         toolsRelay?.stop()
         toolsRelay = nil
@@ -773,7 +793,7 @@ final class AgentSession {
     static func optionKey(agent: String, option: String) -> String { "AgentOption.\(agent).\(option)" }
 
     /// Takes a new ACP session's options: the user's earlier choices set again, then followed as they change.
-    private func adopt(_ session: ExternalAgentSession) async {
+    func adopt(_ session: ExternalAgentSession) async {
         let agentID = agent.id
         if engineProgram != nil {
             // A role's engine names its model and effort: the agent's nearest choices are set.
@@ -847,596 +867,19 @@ final class AgentSession {
     /// Why the agent didn't take an option, shown once under the field.
     var optionError: String?
 
-    // MARK: External agents
-
-    /// What starts the external agent this session's agent stands for; nil for AI Studio's own agents. `index` is
-    /// the turn whose transcript shows how starting goes.
-    private func externalStart(turn index: Int) -> (@MainActor () async throws -> any CodingAgentSession)? {
-        if let agent = ExternalAgents.shared.agent(for: self.agent) {
-            return { try await self.externalSession(agent) }
-        }
-        guard let agent = ExternalAgents.shared.cliAgent(for: self.agent) ?? engineProgram else { return nil }
-        // In a Docker Sandbox project it works in a sandbox of its own; on this Mac, an SSH host or an Apple
-        // container through its ACP adapter, which asks before it changes anything.
-        if agent == .codex, let place = place(), !(place.host is SandboxHost) {
-            return { try await self.codexSession(place, turn: index) }
-        } else if let place = place(), !(place.host is SandboxHost), let adapter = ExternalAgents.shared.adapter(for: agent) {
-            return { try await self.externalSession(adapter) }
-        }
-        return { try await self.cliSession(agent, turn: index) }
-    }
-
-    /// The program an AI Studio agent (built-in or a team's) acts through when its engine is a subscription:
-    /// Claude Code or Codex as an agent, with their own tools, asking before they change anything — a subscription
-    /// reached as a bare model answers in text only and couldn't read a file. Its AI Studio tools — @lead's tasks
-    /// and the project's MCP servers among them — reach the program through `AIStudio mcp tools`, wherever it runs.
-    /// Nil for every other agent.
-    var engineProgram: CLIAgent? {
-        guard ExternalAgents.shared.cliAgent(for: agent) == nil, ExternalAgents.shared.agent(for: agent) == nil else { return nil }
-        let rules = policy(agent)
-        guard rules.tools != .none, let program = rules.provider.subscription else { return nil }
-        return program == .claude ? .claude : .codex
-    }
-
-    /// The role's instructions, for the program that acts for it.
-    private var engineRole: String? {
-        guard engineProgram != nil else { return nil }
-        let instructions = agent.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        var text = "You work as @\(agent.id) in AI Studio."
-        if !instructions.isEmpty { text += " Your instructions:\n" + instructions }
-        if let own = roleRules(agent.id) { text += "\n\n" + own }
-        if policy(agent).tools == .readOnly { text += "\nYou may only read: don't change files or run commands that change anything." }
-        return text
-    }
-
     /// Whether an external agent is being started without a question, for its options.
-    private(set) var isPreparing = false
-    private var preparing: Task<Void, Never>?
-
-    /// Starts the external agent without a question, so its model, mode and effort can be chosen before the first one.
-    func prepareExternal() {
-        guard !isRunning, !isPreparing, externalAgentID != agent.id || external == nil,
-              let start = externalStart(turn: -1) else { return }
-        closeExternal()
-        isPreparing = true
-        optionError = nil
-        let handle = agent.id
-        preparing = Task {
-            do {
-                // The bridged tools are listed as the program starts: the role's skills found first.
-                if setsSkills(handle) { _ = await skillBook() }
-                let session = try await start()
-                if agent.id == handle {
-                    external = session
-                    externalAgentID = handle
-                } else {
-                    await session.close()
-                }
-            } catch {
-                optionError = error.localizedDescription
-            }
-            isPreparing = false
-            preparing = nil
-        }
-    }
-
-    /// A turn of an external agent over ACP: started on the project's host the first time, it keeps its
-    /// session; its messages and tool calls fill the transcript, its requests to act come to the approval bar.
-    private func askExternal(_ question: String, files: [URL] = [], start: @escaping @MainActor () async throws -> any CodingAgentSession) {
-        let turn = Turn(agentID: self.agent.id, question: question, files: files)
-        let question = MessageAttachments.prompt(question, files: files.map(TaskAttachments.forAgent))
-        turns.append(turn)
-        let index = turns.count - 1
-        isRunning = true
-        let started = preparing
-        if started == nil, externalAgentID != self.agent.id { closeExternal() }
-        task = Task {
-            do {
-                // An agent being started for its options is waited for, then used.
-                await started?.value
-                if externalAgentID != self.agent.id { closeExternal() }
-                await checkpoint()
-                // Before the program starts: it lists the bridged tools, `use_skill` among them, as it does.
-                let skillsNote = externalAsked ? nil : await engineSkills()
-                let session = try await start()
-                if let problem = toolsProblem {
-                    toolsProblem = nil
-                    turns[index].transcript.apply(.text(String(localized: "Without AI Studio’s tools here: \(problem)") + "\n\n"))
-                }
-                external = session
-                externalAgentID = self.agent.id
-                // Its first question carries the briefing, a session started for its options included.
-                let opening = (externalAsked ? [] : [engineRole, skillsNote, briefing()].compactMap { $0 }) + [modeNote(presentsPlan: bridgeToken != nil)].compactMap { $0 }
-                externalAsked = true
-                turns[index].engine = externalEngine
-                let prompt = opening.isEmpty ? question : (opening + [question]).joined(separator: "\n\n")
-                var calls: [String: ToolCall] = [:]
-                externalTurnOpen = true
-                defer { externalTurnOpen = false }
-                pendingHandOff = nil
-                for await update in try await session.prompt(prompt) {
-                    switch update {
-                    case .message(let text):
-                        turns[index].transcript.apply(.text(text))
-                    case .thought(let text):
-                        turns[index].transcript.think(text)
-                    case .toolDetail(let id, let input, let output, let changes):
-                        turns[index].transcript.detail(id, input: input, output: output, changes: changes)
-                    case .tool(let id, let title, let kind, let status):
-                        if calls[id] == nil {
-                            let call = ToolCall(id: id, name: kind ?? "tool", arguments: .object(["name": .string(title ?? "")]))
-                            calls[id] = call
-                            turns[index].transcript.apply(.toolStarted(call))
-                        } else if let title, !title.isEmpty, !Self.genericTitles.contains(title) {
-                            // The first word is often only "Terminal" or "Read": the command or file comes after.
-                            turns[index].transcript.describe(id, as: title)
-                        }
-                        if let call = calls[id], status == "completed" || status == "failed" {
-                            turns[index].transcript.apply(.toolFinished(call, ToolResult("", isError: status == "failed")))
-                        }
-                    case .plan:
-                        break
-                    case .usage(let usage):
-                        turns[index].usage = turns[index].usage + usage
-                        // A role on a subscription counts toward the project's spend as its API turns do.
-                        if engineProgram != nil {
-                            let rules = policy(agent)
-                            onUsage(agent.id, rules.provider, rules.model, usage)
-                        }
-                    case .finished(let reason):
-                        turns[index].engine = externalEngine
-                        if reason == "refusal" { turns[index].transcript.apply(.refused) }
-                        turns[index].transcript.apply(.finished([]))
-                    }
-                }
-            } catch is CancellationError {
-                pendingHandOff = nil
-            } catch {
-                turns[index].errorMessage = error.localizedDescription
-                pendingHandOff = nil
-                closeExternal()
-            }
-            isRunning = false
-            onTurnFinished(turns[index])
-            // A program handed the task on through the bridge: the next agent takes it, as after AI Studio's own turn.
-            passOn(finished: !Task.isCancelled)
-        }
-    }
-
-    /// A shell line printing `yes` where the program is, looked for as it is started: on the PATH, where its
-    /// installer puts it, in an editor's extension.
-    static func presence(of agent: CLIAgent) -> String {
-        agent.presence
-    }
-
-    /// A command-line agent where the project runs: started once, kept between turns.
-    private func cliSession(_ agent: CLIAgent, turn index: Int) async throws -> any CodingAgentSession {
-        if let external { return external }
-        let place = try await cliPlace(agent) { [weak self] note in
-            guard let self, self.turns.indices.contains(index) else { return }
-            self.turns[index].transcript.apply(.text(note + "\n"))
-        }
-        let found = try await place.host.run(Self.presence(of: agent), in: place.folder, timeout: .seconds(60))
-        guard found.output.contains("yes") else {
-            if place.host is LocalHost {
-                throw HostFailure(String(localized: "\(agent.name) isn’t on this Mac. Install it with the button under the message field, then sign in to it."))
-            }
-            throw HostFailure(String(localized: "\(agent.name) isn’t on this host. It comes with Docker Sandbox projects; elsewhere install it yourself — AI Studio doesn’t install agents."))
-        }
-        if turns.indices.contains(index) { turns[index].transcript = RunTranscript() }
-        if let command = agent.acpCommand(freely: place.freely) {
-            return try await acpSession(agent, command: command, place: place)
-        }
-        var token: String?
-        if agent == .claude, place.host is SandboxHost, await DockerSandboxes.hasClaudeToken() {
-            token = DockerSandboxes.claudeTokenPlaceholder
-        }
-        var model: String?, effort: String?
-        if agent == .claude, engineProgram != nil {
-            // A role on Claude's subscription: the model and effort its engine names.
-            let rules = policy(self.agent)
-            model = rules.model == SubscriptionBackend.defaultModel ? nil : rules.model
-            effort = rules.effort ?? ProviderSettings.effort(for: rules.provider)
-        } else if agent == .claude {
-            // `claude -p` lists nothing itself: its model and effort are offered as an ACP agent's would be.
-            model = UserDefaults.standard.string(forKey: Self.optionKey(agent: self.agent.id, option: ClaudeCodeSession.modelOption))
-            effort = UserDefaults.standard.string(forKey: Self.optionKey(agent: self.agent.id, option: ClaudeCodeSession.effortOption))
-            agentOptions = Self.claudeOptions(model: model, effort: effort)
-        }
-        let resume = claudeResume
-        claudeResume = nil
-        return try agent.session(on: place.host, in: place.folder, freely: place.freely, claudeToken: token,
-                                 model: model, effort: effort, resume: resume, tools: await studioTools(on: place.host))
-    }
-
+    var isPreparing = false
+    var preparing: Task<Void, Never>?
     /// The `claude -p` session to continue: one closed to start again with another model or effort.
-    private var claudeResume: String?
+    var claudeResume: String?
     /// An ACP agent's session closed by Stop, continued by the next one started (`ExternalAgentSession.continueSession`).
-    private var acpResume: String?
-
-    /// A new ACP session, or the one Stop closed taken up again; a new one when it can't be.
-    private func begin(_ session: ExternalAgentSession, tools: StudioToolsServer?) async throws {
-        let mcp = tools?.acp ?? .array([])
-        if let id = acpResume {
-            acpResume = nil
-            if await session.canContinue, (try? await session.continueSession(id, mcpServers: mcp, meta: tools?.acpMeta)) != nil { return }
-            // Not taken up: the role and the briefing go again with the next message.
-            externalAsked = false
-        }
-        try await session.startSession(mcpServers: mcp, meta: tools?.acpMeta)
-    }
-
-    /// Claude Code's choices, named in the user's language.
-    private static func claudeOptions(model: String?, effort: String?) -> [AgentConfigOption] {
-        ClaudeCodeSession.options(model: model, effort: effort).map { option in
-            AgentConfigOption(
-                id: option.id,
-                name: option.id == ClaudeCodeSession.modelOption ? String(localized: "Model") : String(localized: "Effort"),
-                category: option.category, currentValue: option.currentValue,
-                choices: option.choices.map { choice in
-                    choice.value == ClaudeCodeSession.defaultChoice
-                        ? AgentConfigOption.Choice(value: choice.value, name: String(localized: "Claude’s Default")) : choice
-                })
-        }
-    }
-
-    /// Copilot, OpenCode, Kiro or Cursor from its sbx kit, over its own ACP mode: in its sandbox it acts freely,
-    /// so what it asks is allowed; elsewhere it asks the user as an external agent does.
-    private func acpSession(_ agent: CLIAgent, command: String, place: (host: any ProjectHost, folder: String, freely: Bool)) async throws -> any CodingAgentSession {
-        let handle = self.agent.id
-        let freely = place.freely
-        let session = try ExternalAgentSession(name: agent.name, launch: place.host.launch(agent.found(running: command), in: place.folder), host: place.host, folder: place.folder) { [weak self] request in
-            if freely { return (request.options.first { $0.kind == "allow_once" } ?? request.options.first { $0.kind.hasPrefix("allow") })?.id }
-            return await self?.decideExternal(request, handle: handle)
-        }
-        try await session.connect()
-        do {
-            let tools = await studioTools(on: place.host)
-            try await begin(session, tools: tools)
-        } catch let error as ACPConnection.RemoteError where error.needsAuthentication {
-            await session.close()
-            throw HostFailure(agent.service == nil
-                ? String(localized: "\(agent.name) needs you to log in: open a terminal in its sandbox (Sandboxes) and run \(agent.program) login.")
-                : String(localized: "\(agent.name) needs you to log in: open Agents and log it in for sandboxes."))
-        }
-        await adopt(session)
-        external = session
-        externalAgentID = handle
-        return session
-    }
-
-    private func externalSession(_ agent: ExternalAgent) async throws -> any CodingAgentSession {
-        if let external { return external }
-        guard let place = place() else { throw HostFailure(String(localized: "External agents work in a project.")) }
-        let handle = self.agent.id
-        let session = try await ExternalAgents.shared.start(agent, on: place.host, in: place.folder) { [weak self] request in
-            await self?.decideExternal(request, handle: handle)
-        }
-        do {
-            let tools = await studioTools(on: place.host)
-            try await begin(session, tools: tools)
-        } catch let error as ACPConnection.RemoteError where error.needsAuthentication {
-            await session.close()
-            throw HostFailure(String(localized: "\(agent.name) needs you to log in: open Agents, choose Check on its card and log in, or give it an API key."))
-        }
-        await adopt(session)
-        external = session
-        externalAgentID = handle
-        return session
-    }
-
-    /// Codex through its own app-server where the project runs: it asks before it runs or changes anything, as the
-    /// ACP agents do. Logged in on its host already, or here with the OpenAI key given for it.
-    private func codexSession(_ place: (host: any ProjectHost, folder: String), turn index: Int) async throws -> any CodingAgentSession {
-        if let external { return external }
-        let handle = self.agent.id
-        let session = try await ExternalAgents.shared.startCodex(on: place.host, in: place.folder, tools: await studioTools(on: place.host), progress: { [weak self] note in
-            guard let self, self.turns.indices.contains(index) else { return }
-            self.turns[index].transcript.apply(.text(note + "\n"))
-        }) { [weak self] request in
-            await self?.decideExternal(request, handle: handle)
-        }
-        do {
-            if try await !session.isLoggedIn() {
-                guard place.host is LocalHost, let key = ExternalAgents.shared.codexKey else {
-                    throw HostFailure(String(localized: "Codex needs you to log in: run codex login where the project is, or on this Mac give it an OpenAI key in Agents."))
-                }
-                try await session.logIn(apiKey: key)
-            }
-            try await session.startSession()
-        } catch {
-            await session.close()
-            throw error
-        }
-        if turns.indices.contains(index) { turns[index].transcript = RunTranscript() }
-        external = session
-        externalAgentID = handle
-        return session
-    }
-
-    /// The approval bar for an external agent's request; "for this agent" picks its always-allow option.
-    private func decideExternal(_ request: AgentPermissionRequest, handle: String) async -> String? {
-        let name = "\(handle).\(request.kind ?? "act")"
-        let spec = ToolSpec(name: name, description: request.title, risk: Self.risk(ofACPKind: request.kind))
-        // The agent's input is JSON: its command, file or what it says it does, shown and judged as such.
-        let input = try? JSONValue(json: Data(request.detail.utf8))
-        let command = input?["command"]?.stringValue ?? input?["file_path"]?.stringValue ?? request.detail
-        var arguments: [String: JSONValue] = ["name": .string(request.title), "command": .string(command)]
-        if let description = input?["description"]?.stringValue { arguments["text"] = .string(description) }
-        let call = ToolCall(id: UUID().uuidString, name: name, arguments: .object(arguments))
-        let allowOnce = request.options.first { $0.kind == "allow_once" } ?? request.options.first { $0.kind.hasPrefix("allow") }
-        let allowAlways = request.options.first { $0.kind == "allow_always" }
-        if request.kind == "switch_mode" { return await approvePlan(request, handle: handle) }
-        // AI Studio's own tools are judged where they run, on the bridge.
-        if request.callsAIStudio, let allowOnce { return allowOnce.id }
-        // A command is judged as the shell's is.
-        let judged = request.kind == "execute" ? ToolCall(id: call.id, name: "shell", arguments: .object(["command": .string(command)])) : call
-        switch mode.verdict(for: judged, spec: request.kind == "execute" ? ToolSpec(name: "shell", description: request.title, risk: .external, alwaysAsks: true) : spec) {
-        case .allow: return allowOnce?.id
-        case .refuse: return nil
-        case .ask: break
-        }
-        if AgentGrants.tools(for: handle).contains(name) { return (allowAlways ?? allowOnce)?.id }
-        let decision = await withCheckedContinuation { continuation in
-            queue(Approval(call: call, spec: spec, reply: continuation))
-        }
-        guard decision == .allow else { return nil }
-        return (AgentGrants.tools(for: handle).contains(name) ? (allowAlways ?? allowOnce) : allowOnce)?.id
-    }
-
-    /// Titles an agent gives a tool call before it says what the call does.
-    static let genericTitles: Set<String> = ["Terminal", "Read", "Write", "Edit", "Preparing file…", "Search", "Fetch"]
-
-    /// Stops the agent's run; what it said so far stays. An external agent that hasn't ended its turn a few seconds
-    /// after being asked to is closed, so the next question starts it again instead of waiting behind it.
-    func stop() {
-        if let claude = external as? ClaudeCodeSession {
-            // Claude Code's interrupt ends the turn and its foreground command, but a command it started in the
-            // background lives as long as the process: Stop closes it all. The next message resumes the conversation.
-            Task {
-                try? await claude.cancel()
-                try? await Task.sleep(for: .milliseconds(500))
-                let id = await claude.sessionID
-                guard self.external === claude, !self.isRunning else { return }
-                let options = self.agentOptions
-                self.claudeResume = id
-                self.closeExternal()
-                // The model and effort menu stays; the next session starts with them.
-                self.agentOptions = options
-            }
-        } else if let acp = external as? ExternalAgentSession {
-            // The same for an ACP agent that can take its session up again: closed whole, commands it left running
-            // with it; the next message continues the session. One that can't is closed only if it doesn't stop.
-            Task {
-                try? await acp.cancel()
-                try? await Task.sleep(for: .milliseconds(500))
-                guard self.external === acp, !self.isRunning else { return }
-                if await acp.canContinue, let id = await acp.sessionID {
-                    let options = self.agentOptions
-                    self.acpResume = id
-                    self.closeExternal()
-                    self.agentOptions = options
-                } else {
-                    try? await Task.sleep(for: .milliseconds(4_500))
-                    if self.external === acp, self.externalTurnOpen, !self.isRunning { self.closeExternal() }
-                }
-            }
-        } else if let external {
-            let stopping = external
-            Task {
-                try? await stopping.cancel()
-                try? await Task.sleep(for: .seconds(5))
-                if self.external === stopping, self.externalTurnOpen, !self.isRunning { self.closeExternal() }
-            }
-        }
-        task?.cancel()
-        task = nil
-        // The turn ends here, not when the agent says so: its running steps show as stopped, not spinning on.
-        if let index = turns.indices.last, !turns[index].transcript.isFinished {
-            turns[index].transcript.apply(.finished([]))
-        }
-        // Not running first, so the denied request doesn't read as the agent going on.
-        isRunning = false
-        while approval != nil { resolve(.deny) }
-    }
-
+    var acpResume: String?
     /// Requests that come while one is shown — subagents working side by side — wait their turn.
-    private var waitingApprovals: [Approval] = []
-
-    private func queue(_ request: Approval) {
-        if approval == nil { approval = request } else { waitingApprovals.append(request) }
-    }
-
-    func resolve(_ choice: Choice) {
-        guard let approval else { return }
-        self.approval = waitingApprovals.isEmpty ? nil : waitingApprovals.removeFirst()
-        switch choice {
-        case .once:
-            approval.reply.resume(returning: .allow)
-        case .forAgent:
-            AgentGrants.allow(approval.spec.name, for: agent.id)
-            approval.reply.resume(returning: .allow)
-        case .everything:
-            approval.reply.resume(returning: .allow)
-            // Not for a paid call: switching to Auto doesn't spend money unasked.
-            if !approval.spec.name.hasPrefix("ask_agent.@") { mode = .auto }
-            return
-        case .deny:
-            approval.reply.resume(returning: .deny)
-        }
-        // What waits and is now allowed — the same tool for this agent, or everything — goes on without asking.
-        guard choice != .deny, let next = self.approval, !next.spec.alwaysAsks, !next.spec.name.hasPrefix("ask_agent.@") else { return }
-        if mode.verdict(for: next.call, spec: next.spec) == .allow || AgentGrants.tools(for: agent.id).contains(next.spec.name) { resolve(.once) }
-    }
-
-    /// Stops the run and forgets the conversation.
-    func reset() {
-        stop()
-        messages = []
-        turns = []
-        closeExternal()
-    }
-
-    /// `evenIfAllowed` asks whatever the mode: a paid call costs money.
-    private func decide(_ call: ToolCall, spec: ToolSpec, evenIfAllowed: Bool = false) async -> PermissionDecision {
-        if !evenIfAllowed {
-            switch mode.verdict(for: call, spec: spec) {
-            case .allow: return .allow
-            case .refuse(let reason): return .refuse(reason)
-            case .ask: break
-            }
-        }
-        if !spec.alwaysAsks, AgentGrants.tools(for: agent.id).contains(spec.name) { return .allow }
-        return await withCheckedContinuation { continuation in
-            queue(Approval(call: call, spec: spec, reply: continuation))
-        }
-    }
-
-    /// The agent asks to leave its plan mode with a plan: always the user's to approve, whatever the mode. Approved,
-    /// the conversation goes on in Accept edits — or Auto, if chosen — and the agent leaves its plan mode for the
-    /// matching one; refused, it keeps planning.
-    private func approvePlan(_ request: AgentPermissionRequest, handle: String) async -> String? {
-        let detail = try? JSONValue(json: Data(request.detail.utf8))
-        let plan = detail?["plan"]?.stringValue ?? request.detail
-        let name = "\(handle).switch_mode"
-        let call = ToolCall(id: UUID().uuidString, name: name, arguments: .object(["plan": .string(plan)]))
-        let spec = ToolSpec(name: name, description: request.title, risk: .write, alwaysAsks: true)
-        let decision = await withCheckedContinuation { continuation in
-            queue(Approval(call: call, spec: spec, reply: continuation))
-        }
-        guard decision == .allow else { return request.options.first { $0.kind.hasPrefix("reject") }?.id }
-        let auto = mode == .auto
-        // Set here, and on the agent once it has left its plan mode: before, leaving would undo it.
-        if !auto { chosenMode = .acceptEdits }
-        modeAfterPlan = true
-        let allowing = request.options.filter { $0.kind.hasPrefix("allow") }
-        let wanted = auto ? allowing.first { $0.id.contains("auto") } : allowing.first { $0.kind == "allow_once" }
-        return (wanted ?? allowing.first)?.id
-    }
-
-    // MARK: AI Studio's tools for agents' own programs
-
+    var waitingApprovals: [Approval] = []
     /// This conversation's place on the tool bridge, once an agent's program was given AI Studio's tools.
-    private var bridgeToken: String?
-
+    var bridgeToken: String?
     /// The relay carrying AI Studio's tools to a project's host elsewhere, kept while the agent's program runs there.
-    private var toolsRelay: HostSocketRelay?
+    var toolsRelay: HostSocketRelay?
     /// Why the program on the project's host was started without AI Studio's tools, to say in its turn.
-    private var toolsProblem: String?
-
-    /// AI Studio's tools as an MCP server for the agent's program — Claude Code, Codex, any ACP agent — so each works by
-    /// the same scenario: the project's tasks and MCP servers, `present_plan` in Plan, every call through this
-    /// conversation's mode and permission gate. On this Mac the program starts `AIStudio mcp tools` itself; on an SSH
-    /// host, in a Docker Sandbox or an Apple container it reaches one here through `HostSocketRelay`.
-    func studioTools(on host: any ProjectHost) async -> StudioToolsServer? {
-        guard let executable = Bundle.main.executablePath else { return nil }
-        if bridgeToken == nil {
-            bridgeToken = try? ToolBridge.shared.register(.init(
-                tools: { [weak self] in await self?.bridgedTools().map(\.spec) ?? [] },
-                call: { [weak self] name, arguments in
-                    await self?.bridgedCall(name, arguments) ?? ToolResult("The conversation is gone.", isError: true)
-                }
-            ))
-        }
-        guard let bridgeToken else { return nil }
-        let local = StudioToolsServer(executable: executable, environment: ToolBridge.shared.environment(token: bridgeToken))
-        if host is LocalHost { return local }
-        toolsRelay?.stop()
-        let relay = HostSocketRelay(host: host, serve: ProcessLaunch(executable: executable, arguments: local.arguments, environment: local.environment))
-        do {
-            let connect = try await relay.start()
-            toolsRelay = relay
-            return StudioToolsServer(executable: connect.executable, arguments: connect.arguments, environment: [:])
-        } catch {
-            toolsProblem = error.localizedDescription
-            return nil
-        }
-    }
-
-    /// What the program gets: the agent's extra tools its rules allow — @lead's tasks, the task's diff, the project's MCP
-    /// servers — passing the task on and asking another agent, and in Plan the way to present its plan.
-    private func bridgedTools() -> [any AgentKit.Tool] {
-        let rules = policy(agent)
-        var tools = rules.allowed(extraTools(agent)) + consultingTools(rules)
-        if rules.tools != .none, setsSkills(agent.id), let loadedSkills, loadedSkills.agent == agent.id {
-            tools += loadedSkills.book.tools
-        }
-        if mode == .plan {
-            let handle = agent.id
-            tools.append(PresentPlanTool { [weak self] plan in await self?.approveOwnPlan(plan, handle: handle) ?? false })
-        }
-        return tools
-    }
-
-    private func bridgedCall(_ name: String, _ arguments: JSONValue) async -> ToolResult {
-        guard let tool = bridgedTools().first(where: { $0.spec.name == name }) else {
-            return ToolResult("There is no tool named \(name) here.", isError: true)
-        }
-        let call = ToolCall(id: UUID().uuidString, name: name, arguments: arguments)
-        switch await decide(call, spec: tool.spec(for: arguments)) {
-        case .allow: break
-        case .deny: return ToolResult("The user declined this action.", isError: true)
-        case .refuse(let reason): return ToolResult(reason, isError: true)
-        }
-        do {
-            return try await tool.call(arguments)
-        } catch {
-            return ToolResult("The tool failed: \(error.localizedDescription)", isError: true)
-        }
-    }
-
-    /// The plan of one of AI Studio's own agents, shown as an ACP agent's is; approved, the conversation goes on in
-    /// Accept edits — or Auto, if chosen — so what the plan does next runs.
-    private func approveOwnPlan(_ plan: String, handle: String) async -> Bool {
-        let name = "\(handle).present_plan"
-        let call = ToolCall(id: UUID().uuidString, name: name, arguments: .object(["plan": .string(plan)]))
-        let spec = ToolSpec(name: name, description: "Approve the plan", risk: .write, alwaysAsks: true)
-        let decision = await withCheckedContinuation { continuation in
-            queue(Approval(call: call, spec: spec, reply: continuation))
-        }
-        guard decision == .allow else { return false }
-        if mode == .plan { chosenMode = .acceptEdits }
-        lastMode = mode
-        return true
-    }
-
-    /// What the agent is told of its mode with the question: Plan's rules — with `present_plan` when it has it — or
-    /// that the plan is approved once it's left.
-    private func modeNote(presentsPlan: Bool = false) -> String? {
-        defer { lastMode = mode }
-        if mode == .plan { return presentsPlan ? AgentMode.planToolInstructions : AgentMode.planInstructions }
-        if lastMode == .plan { return "Plan mode is over: the user approved going ahead. Carry out the plan." }
-        return nil
-    }
-
-    /// How much harm an ACP agent's kind of request can do: looking reads, editing writes, the rest reaches out.
-    static func risk(ofACPKind kind: String?) -> ToolRisk {
-        switch kind {
-        case "read", "search", "think": .read
-        case "edit", "move", "delete": .write
-        default: .external
-        }
-    }
-
-    /// A new session's mode, set before its first question: Claude Code's adapter starts in its own Auto, where it
-    /// decides itself what to run.
-    private func applyMode(to session: ExternalAgentSession) async {
-        guard let index = agentOptions.firstIndex(where: { $0.category == "mode" || $0.id == AgentConfigOption.modesID }),
-              let wanted = mode.agentNames.first(where: { name in agentOptions[index].choices.contains { $0.value == name } }),
-              wanted != agentOptions[index].currentValue else { return }
-        agentOptions[index].currentValue = wanted
-        try? await session.setOption(agentOptions[index].id, to: wanted)
-    }
-
-    /// Sets the external agent's own mode to the nearest of this one's, where it offers modes.
-    /// Not remembered as the agent's option: the mode is the conversation's.
-    private func applyModeToExternal() {
-        guard let session = external as? ExternalAgentSession,
-              let index = agentOptions.firstIndex(where: { $0.category == "mode" || $0.id == AgentConfigOption.modesID }),
-              let wanted = mode.agentNames.first(where: { name in agentOptions[index].choices.contains { $0.value == name } }),
-              wanted != agentOptions[index].currentValue else { return }
-        let id = agentOptions[index].id
-        agentOptions[index].currentValue = wanted
-        Task { try? await session.setOption(id, to: wanted) }
-    }
+    var toolsProblem: String?
 }

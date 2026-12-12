@@ -154,6 +154,11 @@ public enum GitPublish {
         return try await output("git rev-parse HEAD", in: repository, on: host)
     }
 
+    /// Accepts every change in the working copy — new files too — as a task's own worktree has only its work.
+    public static func acceptAll(in repository: String, on host: any ProjectHost) async throws {
+        try await run("git add -A", in: repository, on: host)
+    }
+
     /// Pushes the branch to `origin`, tracking it.
     public static func push(_ branch: String, in repository: String, on host: any ProjectHost) async throws {
         try await run("git push -u origin \(Shell.quote(branch))", in: repository, on: host, timeout: .seconds(180))

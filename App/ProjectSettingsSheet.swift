@@ -110,6 +110,11 @@ struct ProjectSettingsSheet: View {
                         } footer: {
                             Text("“Done” first shows the accepted changes, the branch and the pull request; nothing is pushed until you confirm.")
                         }
+                        Section {
+                            Toggle("Run tasks side by side, each in its own git worktree", isOn: $draft.worktrees)
+                        } footer: {
+                            Text("Each task gets its own working copy on its own branch before its first turn, where the project runs, so agents on different tasks don’t touch each other’s files or yours. It starts from the last commit: changes not committed in the main copy aren’t in it. Commit & Pull Request takes everything in it. A done task’s copy is removed unless something in it is left uncommitted.")
+                        }
                         #endif
                     case .environment:
                         EnvironmentSection(draft: draft, projects: projects)
@@ -201,6 +206,7 @@ struct ProjectSettingsSheet: View {
             edited.team = draft.team
             edited.rules = draft.rules
             edited.roleSkills = draft.roleSkills.filter { $0.value.isOverridden }
+            edited.worktrees = draft.worktrees
             edited.hooks = draft.hooks.filter { !$0.command.trimmingCharacters(in: .whitespaces).isEmpty }
             if projects.update(edited) {
                 #if !EDITOR_ONLY

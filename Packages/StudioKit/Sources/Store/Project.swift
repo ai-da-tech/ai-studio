@@ -26,6 +26,9 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
     public var rules: ProjectRules
     /// The skills of its roles — a team's agents and the built-in ones — by handle, where they aren't every shared one.
     public var roleSkills: [String: RoleSkills]
+    /// Whether each task works in its own git worktree, on its own branch, so tasks run side by side without
+    /// touching each other's files or the main working copy.
+    public var worktrees: Bool
     public var createdAt: Date
 
     public init(
@@ -41,6 +44,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         engines: [String: AgentEngine] = [:],
         rules: ProjectRules = ProjectRules(),
         roleSkills: [String: RoleSkills] = [:],
+        worktrees: Bool = false,
         createdAt: Date = .now
     ) {
         self.id = id
@@ -55,6 +59,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         self.engines = engines
         self.rules = rules
         self.roleSkills = roleSkills
+        self.worktrees = worktrees
         self.createdAt = createdAt
     }
 

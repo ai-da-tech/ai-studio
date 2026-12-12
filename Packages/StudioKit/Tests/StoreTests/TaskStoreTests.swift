@@ -233,3 +233,21 @@ private func project(in database: StudioDatabase) throws -> Project {
     let entry = try #require(try database.tasks.entries(of: first.id).last)
     #expect(entry.kind == .passedOn(project: deploy.id, projectName: "deploy", task: second.id, agent: "ops", note: "Roll out to stage", by: "dev"))
 }
+
+/// A task's own worktrees are its latest worktree entry's, gone once an entry says they were removed.
+@Test func aTasksWorktreesAreItsLatestEntrys() throws {
+    let database = try StudioDatabase()
+    var project = try project(in: database)
+    #expect(!project.worktrees)
+    project.worktrees = true
+    try database.projects.update(project)
+    #expect(try database.projects.all().first { $0.id == project.id }?.worktrees == true)
+
+    let task = try database.tasks.add(ProjectTask(projectID: project.id, title: "Cache prices"))
+    #expect(try database.tasks.entries(of: task.id).worktree == nil)
+    try database.tasks.append(TaskEntry(taskID: task.id, kind: .worktree(branch: "ai/1-cache", folders: ["/repo": "/repo/.git/ai-studio-worktrees/1"])))
+    let kept = try #require(try database.tasks.entries(of: task.id).worktree)
+    #expect(kept.branch == "ai/1-cache" && kept.folders == ["/repo": "/repo/.git/ai-studio-worktrees/1"])
+    try database.tasks.append(TaskEntry(taskID: task.id, kind: .worktree(branch: "ai/1-cache", folders: [:])))
+    #expect(try database.tasks.entries(of: task.id).worktree == nil)
+}

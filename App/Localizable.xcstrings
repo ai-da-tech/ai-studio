@@ -47639,6 +47639,56 @@
           }
         }
       }
+    },
+    "Run tasks side by side, each in its own git worktree": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вести задачи параллельно, каждую в своём git worktree"
+          }
+        }
+      }
+    },
+    "Each task gets its own working copy on its own branch before its first turn, where the project runs, so agents on different tasks don’t touch each other’s files or yours. It starts from the last commit: changes not committed in the main copy aren’t in it. Commit & Pull Request takes everything in it. A done task’s copy is removed unless something in it is left uncommitted.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перед первым ходом каждая задача получает свою рабочую копию на своей ветке там, где работает проект, поэтому агенты разных задач не трогают файлы друг друга и ваши. Копия начинается с последнего коммита: незакоммиченных изменений основной копии в ней нет. «Коммит и пул-реквест» берёт из неё всё. Копия выполненной задачи удаляется, если в ней не осталось незакоммиченного."
+          }
+        }
+      }
+    },
+    "Its own working copy was removed; the branch %@ keeps its commits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Её рабочая копия удалена; коммиты остались на ветке %@"
+          }
+        }
+      }
+    },
+    "Works in its own copy on the branch %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает в своей копии на ветке %@"
+          }
+        }
+      }
+    },
+    "The task’s own working copy couldn’t be made in %@: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось создать рабочую копию задачи в %@: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

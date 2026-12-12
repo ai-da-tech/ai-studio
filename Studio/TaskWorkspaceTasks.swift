@@ -149,6 +149,7 @@ extension TaskWorkspace {
         let changed = (self.task(task.id)?.status ?? task.status) != status
         perform { try $0.setStatus(status, of: task.id) }
         guard changed else { return }
+        if status == .done { Task { await releaseOwnCopy(task.id) } }
         statusChanges[task.id, default: 0] += 1
         if inTracker { pushStatus(status, of: task) }
     }
@@ -208,6 +209,11 @@ extension TaskWorkspace {
     func remove(_ task: ProjectTask) {
         sessions[task.id]?.stop()
         sessions[task.id] = nil
+        // Its worktrees go with it, unless work is left uncommitted in them.
+        if let own = ownCopy(of: task.id) {
+            let host = ProjectHosts.host(for: project)
+            Task { for (folder, worktree) in own.folders { await TaskWorktrees.remove(worktree, of: folder, branch: own.branch, on: host) } }
+        }
         perform { try $0.remove(task.id) }
         TaskAttachments.removeAll(of: task.id)
     }
@@ -249,7 +255,9 @@ extension TaskWorkspace {
         let session = AgentSession(agent: agent)
         session.scope = .project(project.id)
         session.baseTools = { [weak self] in self?.hostTools(for: self?.task(task.id) ?? task) ?? BuiltinTools.all() }
-        session.workplace = { [weak self] in self?.workplaceText() }
+        session.workplace = { [weak self] in self?.workplaceText(for: task.id) }
+        session.needsOwnCopy = { [weak self] in self?.needsOwnCopy(task.id) ?? false }
+        session.makeOwnCopy = { [weak self] in await self?.makeOwnCopy(task.id) }
         session.consultants = { [weak self] in self?.agents ?? [] }
         session.basePolicy = { [weak self] agent in self?.policy(for: agent) ?? .standard(agent) }
         session.projectEngine = { [weak self] agentID in self?.project.engines[agentID] }
@@ -270,29 +278,29 @@ extension TaskWorkspace {
         }
         session.instructions = { [weak self] in
             guard let self else { return nil }
-            let folders = ProjectHosts.folders(of: self.project)
+            let folders = self.folders(for: task.id)
             guard !folders.isEmpty else { return nil }
             return await ProjectInstructions.load(from: ProjectHosts.host(for: self.project), folders: folders)
         }
         session.roleRules = { [weak self] agent in self?.project.rules.agentRules(for: agent) }
         session.hooks = { [weak self] in
-            guard let self, let folder = ProjectHosts.folders(of: self.project).first else { return nil }
+            guard let self, let folder = self.folders(for: task.id).first else { return nil }
             return HookRunner(hooks: self.project.hooks, host: ProjectHosts.host(for: self.project), folder: folder)
         }
         session.skills = { [weak self] handle in
             guard let self else { return [] }
-            let folders = ProjectHosts.folders(of: self.project)
+            let folders = self.folders(for: task.id)
             let shared = await Skills.inProject(folders, on: ProjectHosts.host(for: self.project)) + Skills.onMac()
             return Skills.forRole(handle, shared: shared, settings: self.project.roleSkills[handle])
         }
         session.setsSkills = { [weak self] handle in self?.project.roleSkills[handle]?.isOverridden == true }
         session.place = { [weak self] in
-            guard let self, let folder = ProjectHosts.folders(of: self.project).first else { return nil }
+            guard let self, let folder = self.folders(for: task.id).first else { return nil }
             return (ProjectHosts.host(for: self.project), folder)
         }
         session.cliPlace = { [weak self] agent, note in
             guard let self else { throw HostFailure("Gone.") }
-            return try await self.cliPlace(agent, note: note)
+            return try await self.cliPlace(agent, task: task.id, note: note)
         }
         let taskID = task.id
         session.checkpoint = { [weak self] in await self?.checkpoint(taskID) }
@@ -371,7 +379,7 @@ extension TaskWorkspace {
     func checkpoint(_ taskID: ProjectTask.ID) async {
         let host = ProjectHosts.host(for: project)
         var trees: [String: String] = [:]
-        for folder in ProjectHosts.folders(of: project) {
+        for folder in folders(for: taskID) {
             if let tree = await Checkpoints.snapshot(folder, on: host) { trees[folder] = tree }
         }
         guard !trees.isEmpty else { return }
@@ -446,8 +454,8 @@ extension TaskWorkspace {
     /// A command-line agent's place: in a sandbox project its own sandbox of its kit over the same
     /// repositories, made the first time; in an Apple container the container itself, if the agent is installed
     /// there; elsewhere the project's host, where it only reads.
-    func cliPlace(_ agent: CLIAgent, note: @escaping @MainActor (String) -> Void) async throws -> (host: any ProjectHost, folder: String, freely: Bool) {
-        guard let folder = ProjectHosts.folders(of: project).first else { throw HostFailure(String(localized: "The project has no repository.")) }
+    func cliPlace(_ agent: CLIAgent, task taskID: ProjectTask.ID, note: @escaping @MainActor (String) -> Void) async throws -> (host: any ProjectHost, folder: String, freely: Bool) {
+        guard let folder = folders(for: taskID).first else { throw HostFailure(String(localized: "The project has no repository.")) }
         if project.environment.kind == .container { return (ProjectHosts.host(for: project), folder, true) }
         guard project.environment.kind == .sandbox else { return (ProjectHosts.host(for: project), folder, false) }
         let sandbox = ProjectSandbox(project: project, agentKit: agent.kit)
@@ -466,18 +474,20 @@ extension TaskWorkspace {
         case .ssh: .ssh
         case .sandbox, .container: .sandbox
         }
-        let host = HostTools(host: ProjectHosts.host(for: project), place: place, folders: ProjectHosts.folders(of: project))
+        // A task in its own worktrees works there; the project's runs stay with the main working copy.
+        let folders = task.map { self.folders(for: $0.id) } ?? ProjectHosts.folders(of: project)
+        let host = HostTools(host: ProjectHosts.host(for: project), place: place, folders: folders)
         let runTools = RunTools(controller: AgentRunController(runs: runs), isSandbox: place == .sandbox)
         let debugTools = DebugTools(
             controller: AgentDebugController(debugger: debugger, runs: runs),
-            root: ProjectHosts.folders(of: project).first ?? "/", isSandbox: place == .sandbox
+            root: folders.first ?? "/", isSandbox: place == .sandbox
         )
         // Simulators are on this Mac whatever the project's place, for apps built here or through Xcode.
         // Builds go into the task's own DerivedData; a project elsewhere is built from a copy on this Mac.
         // Each tool's description goes with every request: Apple's and Android's only to a project that builds for them.
         let platforms = platforms()
         let key = task.map { XcodeTools.TaskKey(id: "\($0.id)", title: $0.title) }
-        let xcode = XcodeTools(task: key, root: project.environment.kind == .local ? ProjectHosts.folders(of: project).first : nil)
+        let xcode = XcodeTools(task: key, root: project.environment.kind == .local ? folders.first : nil)
         let simulators = SimulatorTools.isAvailable && platforms.apple
             ? SimulatorTools(axe: ToolUpdates.axe.installed?.executable).all + DeviceTools().all + xcode.all : []
         let android = platforms.android ? AndroidTools.available()?.all ?? [] : []
@@ -513,8 +523,8 @@ extension TaskWorkspace {
     }
 
     /// Where the project is, for the agent's instructions.
-    func workplaceText() -> String? {
-        let folders = ProjectHosts.folders(of: project)
+    func workplaceText(for taskID: ProjectTask.ID? = nil) -> String? {
+        let folders = taskID.map(folders(for:)) ?? ProjectHosts.folders(of: project)
         guard !folders.isEmpty else { return nil }
         let place = switch project.environment {
         case .local: "on this Mac"
@@ -522,11 +532,15 @@ extension TaskWorkspace {
         case .sandbox: "in a Docker Sandbox; your file and shell tools work inside it, and only its copy changes"
         case .container: "in an Apple container, a Linux VM of its own; your file and shell tools work inside it, and only its copy changes"
         }
+        // A task's own worktrees are named by the task; the repositories keep their own names in the list.
+        let own = taskID.flatMap(ownCopy(of:))
+        let note = own.map { " This task has its own git worktree on the branch \($0.branch), apart from the project's main working copy and its other tasks: work only there, and leave the main copy alone." } ?? ""
         if folders.count == 1 {
-            return "The project is \(place), in \(folders[0]). Work there unless asked otherwise."
+            return "The project is \(place), in \(folders[0]). Work there unless asked otherwise." + note
         }
-        let list = folders.map { "- \(($0 as NSString).lastPathComponent): \($0)" }.joined(separator: "\n")
-        return "The project is \(place) and spans these repositories; the first is the main one, where relative paths start:\n\(list)"
+        let names = ProjectHosts.folders(of: project).map { ($0 as NSString).lastPathComponent }
+        let list = zip(names, folders).map { "- \($0): \($1)" }.joined(separator: "\n")
+        return "The project is \(place) and spans these repositories; the first is the main one, where relative paths start:\n\(list)" + note
     }
 
     // MARK: @lead
