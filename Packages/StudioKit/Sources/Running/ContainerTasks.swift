@@ -85,6 +85,18 @@ public struct ContainerRun: Hashable, Sendable {
             /// don't work under Rosetta; debugpy and Node's inspector do.
             public var needsX86Machine: Bool { self == .go || self == .dotnet }
 
+            /// Whether this Mac's processor has SME but not SVE (Apple M4 and later): arm64 Linux then puts an SVE
+            /// record in a signal's frame, and .NET 9's runtime, reading it under a debugger, runs an SVE instruction
+            /// the processor hasn't and ends (SIGILL in `rdvl`); .NET 8 and 10 don't. Checked on an M4 Pro, 2026-12-12.
+            public static var cpuHasSMEWithoutSVE: Bool {
+                func has(_ name: String) -> Bool {
+                    var value: Int32 = 0
+                    var size = MemoryLayout<Int32>.size
+                    return sysctlbyname(name, &value, &size, nil, 0) == 0 && value != 0
+                }
+                return has("hw.optional.arm.FEAT_SME") && !has("hw.optional.arm.FEAT_SVE")
+            }
+
             /// The launch.json configuration type that attaches to it.
             var launchType: String {
                 switch self {

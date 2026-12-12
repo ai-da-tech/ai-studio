@@ -210,8 +210,7 @@ struct ContainerRunSheet: View {
                     Text("Go · Delve").tag(ContainerRun.Debug.Language.go)
                     Text("Python · debugpy").tag(ContainerRun.Debug.Language.python)
                     Text("Node.js · inspector").tag(ContainerRun.Debug.Language.node)
-                    // .NET waits: netcoredbg's Linux builds start no program inside a container yet (it exits at
-                    // once with code 1, on arm64 and x86_64, .NET 9 and 10), though its tasks are there.
+                    Text(".NET · netcoredbg").tag(ContainerRun.Debug.Language.dotnet)
                 }
                 HStack {
                     TextField(programTitle, text: $program, prompt: Text(verbatim: programPrompt)).font(.code())
@@ -289,7 +288,9 @@ struct ContainerRunSheet: View {
         case .node:
             return String(localized: "\(name) joins the Debug menu: the container runs the script with Node’s inspector, stopped before its first line until the debugger attaches and lets it go on. Sources map where the image has them.")
         case .dotnet:
-            return String(localized: "\(name) joins the Debug menu: the container starts netcoredbg — mounted in — and the debugger tells it to start the assembly. Sources map where the build had them, as its PDBs say; build in Debug for every variable. netcoredbg needs an image on glibc: not Alpine’s.")
+            let about = String(localized: "\(name) joins the Debug menu: the container starts netcoredbg — mounted in — and the debugger tells it to start the assembly. Sources map where the build had them, as its PDBs say; build in Debug for every variable. netcoredbg needs an image on glibc: not Alpine’s.")
+            guard run.platform != "linux/amd64", engine != .intel, ContainerRun.Debug.Language.cpuHasSMEWithoutSVE else { return about }
+            return about + " " + String(localized: "On this Mac’s processor an arm64 .NET 9 program ends as soon as the debugger stops it — .NET 9 reads an SVE register the processor hasn’t; .NET 8 and 10 don’t. Debug it on .NET 8 or 10, or as amd64.")
         }
     }
 
@@ -304,10 +305,6 @@ struct ContainerRunSheet: View {
         }
         problem = nil
         let guess = ContainerRun.debugGuess(dockerfile: text, context: run.context)
-        if guess.language == .dotnet {
-            problem = String(localized: "AI Studio can’t debug .NET in a container yet: netcoredbg starts no program there.")
-            return
-        }
         if guess.language != language {
             if Int(debugPort) == language.standardPort || debugPort.isEmpty { debugPort = String(guess.language.standardPort) }
             language = guess.language

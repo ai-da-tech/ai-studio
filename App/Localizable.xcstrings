@@ -47109,6 +47109,16 @@
           }
         }
       }
+    },
+    "On this Mac’s processor an arm64 .NET 9 program ends as soon as the debugger stops it — .NET 9 reads an SVE register the processor hasn’t; .NET 8 and 10 don’t. Debug it on .NET 8 or 10, or as amd64.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На процессоре этого Mac программа .NET 9 для arm64 завершается, как только отладчик её останавливает: .NET 9 читает регистр SVE, которого у процессора нет; у .NET 8 и 10 этой ошибки нет. Отлаживайте её на .NET 8 или 10 либо как amd64."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
