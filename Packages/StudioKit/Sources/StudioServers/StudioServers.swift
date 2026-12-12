@@ -1,6 +1,7 @@
 import AgentKit
 import Databases
 import Foundation
+import Synchronization
 import Kafka
 import MCP
 import Vault
@@ -19,12 +20,23 @@ public enum StudioServers {
             guard let client = ToolBridgeClient(environment: environment) else { return fail("Started by AI Studio for an agent only.") }
             let specs: [AgentKit.ToolSpec]
             do { specs = try await client.tools() } catch { return fail(error.localizedDescription) }
-            let tools = specs.map { spec in
-                MCP.Tool(name: spec.name, description: spec.description,
-                     inputSchema: (try? JSONDecoder().decode(Value.self, from: JSONEncoder().encode(spec.inputSchema))) ?? .object([:]))
-            }
+            let tools = Mutex(Self.mcpTools(specs))
+            // The conversation's tools change as it goes — Plan mode adds present_plan, a project its servers — so
+            // AI Studio is asked again every two seconds and the agent told when they did.
             let result = await serve("tools", instructions: "AI Studio's tools for this conversation: the project's tasks and servers. Each call goes through AI Studio, which may ask the user first.",
-                                     tools: tools) { name, arguments in
+                                     tools: { tools.withLock { $0 } },
+                                     watch: { server in
+                                         while !Task.isCancelled {
+                                             try? await Task.sleep(for: .seconds(2))
+                                             guard let specs = try? await client.tools() else { continue }
+                                             let now = Self.mcpTools(specs)
+                                             let changed = tools.withLock { old in
+                                                 defer { old = now }
+                                                 return old.map { [$0.name, $0.description ?? ""] } != now.map { [$0.name, $0.description ?? ""] }
+                                             }
+                                             if changed { try? await server.notify(ToolListChangedNotification.message()) }
+                                         }
+                                     }) { name, arguments in
                 let given = (try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(arguments))) ?? .object([:])
                 do {
                     let result = try await client.call(name, arguments: given)
@@ -113,14 +125,32 @@ public enum StudioServers {
         }
     }
 
+    /// AI Studio's tool specs as MCP lists them.
+    private static func mcpTools(_ specs: [AgentKit.ToolSpec]) -> [MCP.Tool] {
+        specs.map { spec in
+            MCP.Tool(name: spec.name, description: spec.description,
+                     inputSchema: (try? JSONDecoder().decode(Value.self, from: JSONEncoder().encode(spec.inputSchema))) ?? .object([:]))
+        }
+    }
+
     private static func serve(_ name: String, instructions: String, tools: [MCP.Tool],
                               call: @escaping @Sendable (String, [String: Value]) async -> CallTool.Result) async -> Int32 {
-        let server = Server(name: "ai-studio-\(name)", version: "1.0", instructions: instructions, capabilities: .init(tools: .init(listChanged: false)))
-        await server.withMethodHandler(ListTools.self) { _ in ListTools.Result(tools: tools) }
+        await serve(name, instructions: instructions, tools: { tools }, watch: nil, call: call)
+    }
+
+    /// `watch`: runs beside the server while it serves, to tell the agent the tools changed; their list is `tools`'s.
+    private static func serve(_ name: String, instructions: String, tools: @escaping @Sendable () -> [MCP.Tool],
+                              watch: (@Sendable (Server) async -> Void)?,
+                              call: @escaping @Sendable (String, [String: Value]) async -> CallTool.Result) async -> Int32 {
+        let server = Server(name: "ai-studio-\(name)", version: "1.0", instructions: instructions,
+                            capabilities: .init(tools: .init(listChanged: watch != nil)))
+        await server.withMethodHandler(ListTools.self) { _ in ListTools.Result(tools: tools()) }
         await server.withMethodHandler(CallTool.self) { params in await call(params.name, params.arguments ?? [:]) }
         do {
             try await server.start(transport: StdioTransport())
+            let watching = watch.map { watch in Task { await watch(server) } }
             await server.waitUntilCompleted()
+            watching?.cancel()
         } catch {
             FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
             return 1

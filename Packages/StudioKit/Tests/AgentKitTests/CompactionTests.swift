@@ -32,6 +32,29 @@ import Testing
         #expect(events.filter { if case .usage = $0 { true } else { false } }.count == 2)
     }
 
+    @Test func theSummaryIsWrittenByTheCheaperModelWhenItFits() async throws {
+        let backend = ScriptedBackend([answer("- Summary."), answer("Third answer.")])
+        var profile = AgentProfile(id: "dev", displayName: "Dev", systemPrompt: "", model: "opus")
+        profile.window = 800
+        profile.effort = "high"
+        profile.summaryModel = "haiku"
+        profile.summaryEffort = "low"
+        profile.summaryWindow = 200_000
+        var events: [AgentEvent] = []
+        for try await event in AgentRuntime(backend: backend, tools: []).run(profile, messages: long) { events.append(event) }
+        let requests = backend.recorded
+        #expect(requests.map(\.model) == ["haiku", "opus"])
+        #expect(requests[0].effort == "low")
+        // Its tokens at its price.
+        #expect(events.contains(.usageOf(model: "haiku", TokenUsage(input: 10, output: 5))))
+
+        // A part to fold too big for its window goes to the agent's own model.
+        profile.summaryWindow = 100
+        let again = ScriptedBackend([answer("- Summary."), answer("Third answer.")])
+        for try await _ in AgentRuntime(backend: again, tools: []).run(profile, messages: long) {}
+        #expect(again.recorded.map(\.model) == ["opus", "opus"])
+    }
+
     @Test func withinItOrWithoutABudgetNothingIsSummedUp() async throws {
         let backend = ScriptedBackend([answer("Done.")])
         var profile = AgentProfile(id: "dev", displayName: "Dev", systemPrompt: "", model: "m")

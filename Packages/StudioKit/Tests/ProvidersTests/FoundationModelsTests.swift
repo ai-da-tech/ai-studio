@@ -20,7 +20,7 @@ func theOnDeviceModelAnswers() async throws {
     for try await event in FoundationModelsBackend().stream(request) {
         switch event {
         case .text(let text): streamed += text
-        case .thinking: break
+        case .thinking, .toolCall: break
         case .finished(let finished): turn = finished
         }
     }

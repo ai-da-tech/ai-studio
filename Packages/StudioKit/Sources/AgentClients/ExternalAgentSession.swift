@@ -90,6 +90,8 @@ public actor ExternalAgentSession {
     private var updates: AsyncStream<AgentUpdate>.Continuation?
     /// Notifications taken off the connection's stream and handled.
     private var handled = 0
+    /// Who waits for a count of handled notifications: woken when it's reached, or after two seconds.
+    private var waitingFor: [UUID: (count: Int, wake: CheckedContinuation<Void, Never>)] = [:]
     private var terminals: [String: Terminal] = [:]
     /// Which tool call shows each terminal, as the agent said in the call's content.
     private var terminalTools: [String: String] = [:]
@@ -267,7 +269,13 @@ public actor ExternalAgentSession {
         connection.close()
     }
 
-    private func countHandled() { handled += 1 }
+    private func countHandled() {
+        handled += 1
+        for (id, waiter) in waitingFor where waiter.count <= handled {
+            waitingFor[id] = nil
+            waiter.wake.resume()
+        }
+    }
 
     /// A turn's tokens as ACP puts them in the prompt's answer, where the agent gives them.
     static func usage(_ value: JSONValue?) -> TokenUsage? {
@@ -276,12 +284,23 @@ public actor ExternalAgentSession {
         return TokenUsage(input: input, output: output, cached: value["cachedReadTokens"]?.intValue ?? 0)
     }
 
-    /// Waits until `count` notifications have been handled, two seconds at most.
+    /// Waits until `count` notifications have been handled, two seconds at most — woken by the one that reaches
+    /// it rather than looking every few milliseconds.
     private func handled(_ count: Int) async {
-        let deadline = ContinuousClock.now + .seconds(2)
-        while handled < count, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(2))
+        guard handled < count else { return }
+        let id = UUID()
+        let timeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            await self?.giveUp(id)
         }
+        await withCheckedContinuation { continuation in
+            waitingFor[id] = (count, continuation)
+        }
+        timeout.cancel()
+    }
+
+    private func giveUp(_ id: UUID) {
+        waitingFor.removeValue(forKey: id)?.wake.resume()
     }
 
     private func finishUpdates(_ reason: String) {

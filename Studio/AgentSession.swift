@@ -335,6 +335,7 @@ final class AgentSession {
             if let list = book?.prompt() { profile.systemPrompt += "\n\n" + list }
             let tools = tools + (book?.tools ?? [])
             profile.window = await ProviderSettings.window(for: provider, model: model)
+            await ProviderSettings.summarizing(&profile, provider: provider)
             // Subagents for any model that calls tools: fresh copies of this agent, their steps in this turn's
             // transcript in the order they happen.
             let (subagentEvents, subagentSink) = AsyncStream.makeStream(of: AgentEvent.self)
@@ -384,6 +385,9 @@ final class AgentSession {
                         turnText = ""
                     case .usage(let usage):
                         onUsage(profile.id, provider, model, usage)
+                        turns[index].usage = turns[index].usage + usage
+                    case .usageOf(let spentBy, let usage):
+                        onUsage(profile.id, provider, spentBy, usage)
                         turns[index].usage = turns[index].usage + usage
                     case .finished(let all): messages = all; finished = true
                     default: break
@@ -698,6 +702,7 @@ final class AgentSession {
         let earlier = messages
         task = Task {
             profile.window = await ProviderSettings.window(for: provider, model: model)
+            await ProviderSettings.summarizing(&profile, provider: provider)
             let runtime = AgentRuntime(backend: provider.backend(apiKey: apiKey), tools: [])
             do {
                 let (compacted, events) = try await runtime.compact(earlier, profile: profile)
@@ -707,6 +712,10 @@ final class AgentSession {
                     if case .compacted(let summary) = event { turns[index].transcript.apply(.text(summary)) }
                     if case .usage(let usage) = event {
                         onUsage(profile.id, provider, model, usage)
+                        turns[index].usage = turns[index].usage + usage
+                    }
+                    if case .usageOf(let spentBy, let usage) = event {
+                        onUsage(profile.id, provider, spentBy, usage)
                         turns[index].usage = turns[index].usage + usage
                     }
                 }

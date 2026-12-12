@@ -176,6 +176,8 @@ struct OpenAIStreamDecoder {
     private var reasoning = ""
     private var reasoningField = "reasoning_content"
     private var calls: [Int: (id: String, name: String, arguments: String)] = [:]
+    /// How much of each call's arguments was last told.
+    private var told: [Int: Int] = [:]
     private var stopReason: StopReason = .endTurn
     private var isFinished = false
     private var usage: TokenUsage?
@@ -214,6 +216,11 @@ struct OpenAIStreamDecoder {
             if let name = piece["function"]?["name"]?.stringValue { call.name += name }
             if let arguments = piece["function"]?["arguments"]?.stringValue { call.arguments += arguments }
             calls[index] = call
+            // Told when its id and name have come, then every couple of kilobytes of its arguments.
+            if !call.id.isEmpty, !call.name.isEmpty, told[index] == nil || call.arguments.utf8.count - told[index]! >= 2_048 {
+                told[index] = call.arguments.utf8.count
+                events.append(.toolCall(id: call.id, name: call.name, inputSoFar: call.arguments.utf8.count))
+            }
         }
         if let reason = choice["finish_reason"]?.stringValue {
             stopReason = switch reason {

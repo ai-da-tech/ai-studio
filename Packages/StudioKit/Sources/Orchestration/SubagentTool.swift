@@ -119,7 +119,7 @@ public struct SubagentTool: Tool {
             return reports
         }
         let text = zip(jobs, reports).map { job, report in
-            "## \(job.title)\(report.1 ? " (failed)" : "")\n\(report.0)"
+            "## \(job.title)\(report.1 ? " (failed)" : "")\n\(ContextBudget.report(report.0))"
         }.joined(separator: "\n\n")
         return ToolResult(text, isError: reports.allSatisfy(\.1))
     }
@@ -165,7 +165,10 @@ public struct SubagentTool: Tool {
                     answer = own.last(where: { $0.role == .assistant && !$0.text.isEmpty })?.text ?? ""
                     if let paused { answer = "Stopped at its limit of \(paused) steps before finishing. What it had so far:\n\n" + answer }
                 case .stepLimitReached(let steps): paused = steps
-                case .text, .thinking, .refused, .compacted, .restarted: break
+                case .usageOf(let model, let usage):
+                    onUsage(usage, model)
+                    progress(.spent(id: id, usage))
+                case .text, .thinking, .refused, .compacted, .restarted, .toolPreparing: break
                 }
             }
         } catch is CancellationError {

@@ -67,7 +67,7 @@ public struct ModelCheck: Sendable, Equatable {
             case .text(let chunk):
                 if firstText == nil, !chunk.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { firstText = clock.now }
                 text += chunk
-            case .thinking:
+            case .thinking, .toolCall:
                 break
             case .finished(let turn):
                 usage = turn.usage

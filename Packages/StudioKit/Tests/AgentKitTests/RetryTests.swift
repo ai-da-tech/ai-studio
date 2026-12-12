@@ -198,3 +198,31 @@ private struct Change: Tool {
     let cut = ContextBudget.withoutOwnBlocks([ModelMessage(role: .assistant, parts: [reasoning, thinking, .text("A")]), .user("And now?")])
     #expect(cut[0].parts == [reasoning, .text("A")])
 }
+
+@Test func aLongReportKeepsItsBeginningAndEnd() {
+    let report = "FINDINGS " + String(repeating: "x", count: 50_000) + " CONCLUSION"
+    let short = ContextBudget.report(report, limit: 3_000)
+    #expect(short.hasPrefix("FINDINGS") && short.hasSuffix("CONCLUSION"))
+    #expect(short.count < 3_200 && short.contains("characters of the report left out"))
+    #expect(ContextBudget.report("short") == "short")
+}
+
+@Test func aToolCallShowsWhileTheModelWritesIt() {
+    var transcript = RunTranscript()
+    transcript.apply(.text("Writing the file."))
+    transcript.apply(.toolPreparing(id: "w", name: "write_file", inputSoFar: 0))
+    #expect(transcript.steps.first?.isPreparing == true)
+    #expect(transcript.thoughts.map(\.text) == ["Writing the file."])
+    transcript.apply(.toolPreparing(id: "w", name: "write_file", inputSoFar: 4_096))
+    #expect(transcript.steps.count == 1 && transcript.steps[0].inputSoFar == 4_096)
+    let call = ToolCall(id: "w", name: "write_file", arguments: .object(["path": .string("a.swift"), "content": .string("let a = 1")]))
+    transcript.apply(.toolStarted(call))
+    #expect(transcript.steps.count == 1)
+    #expect(transcript.steps[0].isPreparing == false && transcript.steps[0].subject == "a.swift")
+    #expect(transcript.steps[0].changes.count == 1)
+    // A restart takes back a call still being written.
+    transcript.apply(.toolFinished(call, ToolResult("ok")))
+    transcript.apply(.toolPreparing(id: "x", name: "write_file", inputSoFar: 0))
+    transcript.apply(.restarted(.outputLimit(64_000)))
+    #expect(transcript.steps.map(\.id) == ["w"])
+}

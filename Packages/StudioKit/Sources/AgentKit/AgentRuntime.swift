@@ -5,6 +5,8 @@ public enum AgentEvent: Sendable, Equatable {
     case text(String)
     /// The model thinking before it answers or calls a tool, as it streams; shown, not kept in the conversation.
     case thinking(String)
+    /// A tool call the model is still writing, with how much of its input has come; `toolStarted` follows when it runs.
+    case toolPreparing(id: String, name: String, inputSoFar: Int)
     case toolStarted(ToolCall)
     case toolFinished(ToolCall, ToolResult)
     /// What a running tool has printed so far — a command's output as it comes.
@@ -17,6 +19,8 @@ public enum AgentEvent: Sendable, Equatable {
     case finished([ModelMessage])
     /// The tokens one model turn took, after it; counted for spend.
     case usage(TokenUsage)
+    /// Tokens another model than the agent's took for it — the summary's cheaper model: counted at its price.
+    case usageOf(model: String, TokenUsage)
     /// The conversation grew past most of its context, so its earlier turns were replaced by this summary.
     case compacted(String)
     /// The run used the agent's steps and paused with its work kept; asking again carries on.
@@ -214,6 +218,7 @@ public struct AgentRuntime: Sendable {
                     switch event {
                     case .text(let fragment): if show { emit(.text(fragment)) }
                     case .thinking(let fragment): if show { emit(.thinking(fragment)) }
+                    case .toolCall(let id, let name, let size): if show { emit(.toolPreparing(id: id, name: name, inputSoFar: size)) }
                     case .finished(let finished): turn = finished
                     }
                 }
@@ -237,8 +242,13 @@ public struct AgentRuntime: Sendable {
         let budget = profile.budget ?? (force ? 200_000 : 0)
         guard budget > 0, force || ContextBudget.size(messages, system: profile.systemPrompt, tools: tools) > budget * 3 / 4,
               let cut = ContextBudget.compactionCut(messages, keep: force ? 0 : budget / 4) else { return messages }
+        // On the cheaper model when the part to fold fits its window with room to spare, else the agent's own.
+        let folded = ContextBudget.size(Array(messages[..<cut]), system: "", tools: [])
+        let cheaper = profile.summaryModel.flatMap { model in
+            folded <= (profile.summaryWindow ?? 0) * 3 / 4 ? model : nil
+        }
         let request = ModelRequest(
-            model: profile.model,
+            model: cheaper ?? profile.model,
             system: """
             You write the summary that replaces the earlier part of a conversation between a user and an AI assistant \
             that has tools, so the assistant can carry on without it. Keep what the work needs: what the user wants and \
@@ -250,11 +260,11 @@ public struct AgentRuntime: Sendable {
                              + "\n\nWrite the summary.")],
             tools: [],
             maxTokens: min(8_000, max(1_000, budget / 10)),
-            effort: profile.effort,
-            context: profile.context
+            effort: cheaper == nil ? profile.effort : profile.summaryEffort,
+            context: cheaper == nil ? profile.context : nil
         )
         let turn = try await ask(request, show: false, emit: emit)
-        if let usage = turn.usage { emit(.usage(usage)) }
+        if let usage = turn.usage { emit(cheaper.map { .usageOf(model: $0, usage) } ?? .usage(usage)) }
         let summary = turn.parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
         guard !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return messages }
         emit(.compacted(summary))

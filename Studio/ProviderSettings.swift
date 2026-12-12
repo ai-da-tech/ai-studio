@@ -207,6 +207,15 @@ enum ProviderSettings {
         return fast.model == profile.model && fast.effort == profile.effort ? nil : fast
     }
 
+    /// The subagents' cheaper model also sums a long conversation up, where Settings has one for the provider:
+    /// the summary is reading work, as their jobs are.
+    static func summarizing(_ profile: inout AgentProfile, provider: ProviderKind) async {
+        guard let fast = subagentProfile(profile, provider: provider), fast.model != profile.model else { return }
+        profile.summaryModel = fast.model
+        profile.summaryEffort = fast.effort
+        profile.summaryWindow = await window(for: provider, model: fast.model)
+    }
+
     // MARK: Effort and context
 
     static func effortKey(for provider: ProviderKind) -> String { "effort.\(provider.rawValue)" }

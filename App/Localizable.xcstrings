@@ -47079,6 +47079,36 @@
           }
         }
       }
+    },
+    "The cheaper model an agent's subagents run reading jobs on — searching, reading, gathering — as Claude Code's Explore runs on Haiku — and that sums a long conversation up. Writing jobs run on the agent's own model; the agent may choose otherwise for a job.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Более дешёвая модель для читающих задач субагентов — поиск, чтение, сбор сведений, — как Explore в Claude Code работает на Haiku, — она же пересказывает разговор, когда он стал слишком длинным. Пишущие задачи идут на модели самого агента; агент может выбрать иначе для отдельной задачи."
+          }
+        }
+      }
+    },
+    "writing its input… %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "пишет ввод… %@"
+          }
+        }
+      }
+    },
+    "writing its input…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "пишет ввод…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

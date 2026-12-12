@@ -15,7 +15,7 @@ struct LiveProviderTests {
         for try await event in backend.stream(request) {
             switch event {
             case .text(let fragment): text += fragment
-            case .thinking: break
+            case .thinking, .toolCall: break
             case .finished(let turn): finished = turn
             }
         }

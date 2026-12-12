@@ -17,6 +17,11 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
     public var context: Int?
     /// The model's own window, when known: the conversation is summed up and cut to fit it when no context was chosen.
     public var window: Int?
+    /// The cheaper model that sums the conversation up when it grows too long — the subagents' model set in
+    /// Settings — with its effort and window; nil sums it up on the agent's own model.
+    public var summaryModel: String?
+    public var summaryEffort: String?
+    public var summaryWindow: Int?
 
     /// The tokens the conversation keeps within: the context chosen, else the model's window.
     public var budget: Int? { context ?? window }

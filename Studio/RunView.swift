@@ -128,7 +128,17 @@ private struct StepRow: View {
                 Text(verbatim: step.tool)
                     .foregroundStyle(StudioColor.identifier)
                     .fontWeight(.medium)
-                if !subjectIsInput, !step.subject.isEmpty {
+                if step.isPreparing {
+                    // The model still writes the call: how much of its input has come, a whole file growing.
+                    Group {
+                        if step.inputSoFar > 0 {
+                            Text("writing its input… \(step.inputSoFar.formatted(.byteCount(style: .file)))")
+                        } else {
+                            Text("writing its input…")
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                } else if !subjectIsInput, !step.subject.isEmpty {
                     Text(verbatim: step.subject)
                         .foregroundStyle(.secondary)
                         .truncationMode(.middle)

@@ -72,13 +72,29 @@ public struct AnthropicBackend: ModelBackend {
             })
         }
         if fallbackModels.contains(request.model) { body["fallbacks"] = .string("default") }
-        if let effort = request.effort, !effort.isEmpty { body["output_config"] = .object(["effort": .string(effort)]) }
+        if let effort = effort(request.effort, for: request.model) { body["output_config"] = .object(["effort": .string(effort)]) }
         // Adaptive thinking, its summary shown: Claude 5 thinks by default but sends its thinking empty unless asked;
         // Opus and Sonnet 4.6 to 4.8 think only when asked. Older models get no thinking field, which they'd refuse.
         if thinksAdaptively(request.model) {
             body["thinking"] = .object(["type": .string("adaptive"), "display": .string("summarized")])
         }
         return .object(body)
+    }
+
+    /// The effort a model takes: none for models without it (Haiku and Sonnet 4.5, Opus 4.1, Claude 3), and a level
+    /// it doesn't know lowered to `high` — `xhigh` came with Opus 4.7, `max` with 4.6, Opus 4.5 has neither.
+    static func effort(_ asked: String?, for model: String) -> String? {
+        guard let asked, !asked.isEmpty else { return nil }
+        let words = model.split(separator: "-")
+        let isOpus45 = words.count >= 4 && words[1] == "opus" && words[2] == "4" && words[3] == "5"
+        guard thinksAdaptively(model) || isOpus45 else { return nil }
+        let isFour = words.count >= 3 && words[2] == "4"
+        let minor = words.count > 3 ? Int(words[3]) ?? 0 : 0
+        switch asked {
+        case "xhigh" where isFour && minor < 7: return "high"
+        case "max" where isOpus45: return "high"
+        default: return asked
+        }
     }
 
     /// Models that take `thinking: {type: "adaptive"}`: every Claude 5, and Opus and Sonnet from 4.6.
@@ -160,6 +176,8 @@ struct AnthropicStreamDecoder {
     }
 
     private var blocks: [Int: Block] = [:]
+    /// How much of each tool call's input was last told, so it's told again every couple of kilobytes, not per piece.
+    private var told: [Int: Int] = [:]
     private var stopReason: StopReason = .endTurn
     private var usage = TokenUsage(input: 0, output: 0)
     private var hasUsage = false
@@ -175,7 +193,10 @@ struct AnthropicStreamDecoder {
                 blocks[index] = .text(text)
                 return text.isEmpty ? [] : [.text(text)]
             case "tool_use":
-                blocks[index] = .toolUse(id: block["id"]?.stringValue ?? "", name: block["name"]?.stringValue ?? "", json: "")
+                let id = block["id"]?.stringValue ?? "", name = block["name"]?.stringValue ?? ""
+                blocks[index] = .toolUse(id: id, name: name, json: "")
+                told[index] = 0
+                return id.isEmpty ? [] : [.toolCall(id: id, name: name, inputSoFar: 0)]
             default:
                 blocks[index] = .other(block)
             }
@@ -188,7 +209,12 @@ struct AnthropicStreamDecoder {
                 blocks[index] = .text(text + fragment)
                 return [.text(fragment)]
             case (.toolUse(let id, let name, let partial), "input_json_delta"):
-                blocks[index] = .toolUse(id: id, name: name, json: partial + (delta["partial_json"]?.stringValue ?? ""))
+                let json = partial + (delta["partial_json"]?.stringValue ?? "")
+                blocks[index] = .toolUse(id: id, name: name, json: json)
+                if !id.isEmpty, json.utf8.count - (told[index] ?? 0) >= 2_048 {
+                    told[index] = json.utf8.count
+                    return [.toolCall(id: id, name: name, inputSoFar: json.utf8.count)]
+                }
             case (.other(var fields), "thinking_delta"):
                 let fragment = delta["thinking"]?.stringValue ?? ""
                 fields["thinking"] = .string((fields["thinking"]?.stringValue ?? "") + fragment)

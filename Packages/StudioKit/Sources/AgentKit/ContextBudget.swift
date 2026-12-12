@@ -98,6 +98,15 @@ public enum ContextBudget {
                 "model_context_window_exceeded"].contains { said.contains($0) }
     }
 
+    /// Another agent's report as the asking agent reads it: whole up to `limit` characters, else its beginning and
+    /// its end — where the findings and the conclusion are — with how much was left out between them. A subagent or
+    /// colleague that pastes whole files would otherwise fill the asker's context on every step after.
+    public static func report(_ text: String, limit: Int = 24_000) -> String {
+        guard text.count > limit else { return text }
+        let head = text.prefix(limit * 2 / 3), tail = text.suffix(limit / 3)
+        return head + "\n\n[… \(text.count - head.count - tail.count) characters of the report left out by AI Studio …]\n\n" + tail
+    }
+
     /// How a cleared tool result begins.
     static let clearedMark = "[Cleared by AI Studio to keep the conversation small"
 

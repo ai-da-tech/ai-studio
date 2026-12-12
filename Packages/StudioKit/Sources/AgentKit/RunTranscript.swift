@@ -27,6 +27,9 @@ public struct RunTranscript: Sendable, Equatable {
         public var output = ""
         /// Files it wrote or edited, with their text before and after.
         public var changes: [FileChange] = []
+        /// The model is still writing the call: how much of its input has come.
+        public var isPreparing = false
+        public var inputSoFar = 0
     }
 
     /// What the agent thought, or said on its way, between steps — kept where it came, as Claude Code shows it.
@@ -85,23 +88,45 @@ public struct RunTranscript: Sendable, Equatable {
             restart = nil
             think(fragment, at: now)
             return
-        case .usage, .toolOutput, .restarted:
+        case .usage, .usageOf, .toolOutput, .restarted, .toolPreparing:
             break
         default:
             endThought(at: now)
         }
         lastActivity = now
-        if case .restarted = event {} else if case .usage = event {} else { restart = nil }
+        switch event {
+        case .restarted, .usage, .usageOf: break
+        default: restart = nil
+        }
         switch event {
         case .restarted(let reason):
             // What streamed of the dropped try is no longer the answer, nor its thinking.
             restart = reason
             text = ""
             if thoughts.count > turnMark { thoughts.removeSubrange(turnMark...) }
+            steps.removeAll(where: \.isPreparing)
         case .text(let fragment):
             text += fragment
-        case .thinking, .usage:
+        case .thinking, .usage, .usageOf:
             break
+        case .toolPreparing(let id, let name, let size):
+            if let index = steps.lastIndex(where: { $0.id == id }) {
+                steps[index].inputSoFar = size
+            } else {
+                note(at: now)
+                var step = Step(id: id, tool: name, subject: "", state: .running, startedAt: now)
+                step.isPreparing = true
+                step.inputSoFar = size
+                steps.append(step)
+                turnMark = thoughts.count
+            }
+        case .toolStarted(let call) where steps.contains(where: { $0.id == call.id && $0.isPreparing }):
+            // The call it was writing now runs: the same line, told what it is about.
+            let index = steps.lastIndex { $0.id == call.id }!
+            steps[index].isPreparing = false
+            steps[index].subject = Self.subject(of: call.arguments)
+            steps[index].input = Self.input(of: call.arguments, subject: steps[index].subject)
+            steps[index].changes = Self.changes(of: call)
         case .toolStarted(let call):
             // Text before a tool call was the model's words on its way, kept as a note; the answer comes after.
             note(at: now)
@@ -199,6 +224,7 @@ public struct RunTranscript: Sendable, Equatable {
 
     private mutating func finish(_ id: String, as state: StepState, at now: Date) {
         guard let index = steps.lastIndex(where: { $0.id == id }) else { return }
+        steps[index].isPreparing = false
         steps[index].state = state
         steps[index].duration = now.timeIntervalSince(steps[index].startedAt)
     }

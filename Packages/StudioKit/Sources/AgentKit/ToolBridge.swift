@@ -77,13 +77,19 @@ public final class ToolBridge: Sendable {
         }
     }
 
-    /// One request, one answer: `{"token", "op": "list"}` → `{"tools": [...]}`;
-    /// `{"token", "op": "call", "name", "arguments"}` → `{"content", "isError"}`.
+    /// One request, one answer, the request's `id` in it: `{"id", "token", "op": "list"}` → `{"id", "tools": [...]}`;
+    /// `{"id", "token", "op": "call", "name", "arguments"}` → `{"id", "content", "isError"}`.
     private func answer(_ line: Data) async -> Data {
-        guard let request = try? JSONDecoder().decode(JSONValue.self, from: line),
-              let token = request["token"]?.stringValue,
+        let request = try? JSONDecoder().decode(JSONValue.self, from: line)
+        guard case .object(var reply) = await answer(request) else { return Self.encode(.object([:])) }
+        if let id = request?["id"] { reply["id"] = id }
+        return Self.encode(.object(reply))
+    }
+
+    private func answer(_ request: JSONValue?) async -> JSONValue {
+        guard let request, let token = request["token"]?.stringValue,
               let registration = registrations.withLock({ $0[token] }) else {
-            return Self.encode(.object(["error": .string("This conversation is gone; ask again in AI Studio.")]))
+            return .object(["error": .string("This conversation is gone; ask again in AI Studio.")])
         }
         switch request["op"]?.stringValue {
         case "list":
@@ -91,12 +97,12 @@ public final class ToolBridge: Sendable {
             let tools = specs.map { spec in
                 JSONValue.object(["name": .string(spec.name), "description": .string(spec.description), "inputSchema": spec.inputSchema])
             }
-            return Self.encode(.object(["tools": .array(tools)]))
+            return .object(["tools": .array(tools)])
         case "call":
             let result = await registration.call(request["name"]?.stringValue ?? "", request["arguments"] ?? .object([:]))
-            return Self.encode(.object(["content": .string(result.content), "isError": .bool(result.isError)]))
+            return .object(["content": .string(result.content), "isError": .bool(result.isError)])
         default:
-            return Self.encode(.object(["error": .string("Unknown request.")]))
+            return .object(["error": .string("Unknown request.")])
         }
     }
 
@@ -104,35 +110,39 @@ public final class ToolBridge: Sendable {
         ((try? JSONEncoder().encode(value)) ?? Data("{}".utf8)) + Data("\n".utf8)
     }
 
-    /// Reads newline-ended requests one after another and writes each answer back.
+    /// Reads newline-ended requests and answers each as it is done — a long call doesn't hold up a quick list —
+    /// the request's id telling the client which answer is whose.
     static func readLines(_ connection: NWConnection, buffer: Data = Data(), answer: @escaping @Sendable (Data) async -> Data?) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
             var buffer = buffer + (data ?? Data())
-            var lines: [Data] = []
             while let end = buffer.firstIndex(of: 0x0A) {
-                lines.append(buffer[buffer.startIndex..<end])
+                let line = Data(buffer[buffer.startIndex..<end])
                 buffer = Data(buffer[buffer.index(after: end)...])
-            }
-            Task {
-                for line in lines where !line.isEmpty {
-                    guard let reply = await answer(Data(line)) else { continue }
+                guard !line.isEmpty else { continue }
+                Task {
+                    guard let reply = await answer(line) else { return }
                     connection.send(content: reply, completion: .contentProcessed { _ in })
                 }
-                if isComplete || error != nil {
-                    connection.cancel()
-                } else {
-                    readLines(connection, buffer: buffer, answer: answer)
-                }
+            }
+            if isComplete || error != nil {
+                connection.cancel()
+            } else {
+                readLines(connection, buffer: buffer, answer: answer)
             }
         }
     }
 }
 
-/// The MCP server's side of the bridge: asks the app over its socket.
+/// The MCP server's side of the bridge: asks the app over its socket. Calls may overlap — an agent runs tools in
+/// parallel — so each request has an id, one reader takes the answers off the connection, and each goes to whoever
+/// asked with that id.
 public actor ToolBridgeClient {
     private let connection: NWConnection
     private let token: String
     private var buffer = Data()
+    private var waiting: [Int: CheckedContinuation<JSONValue, any Error>] = [:]
+    private var lastID = 0
+    private var reading = false
 
     public init?(environment: [String: String]) {
         guard let path = environment[ToolBridge.socketVariable], let token = environment[ToolBridge.tokenVariable] else { return nil }
@@ -158,27 +168,59 @@ public actor ToolBridgeClient {
     }
 
     private func ask(_ request: JSONValue) async throws -> JSONValue {
-        let data = ToolBridge.encode(request)
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+        guard case .object(var fields) = request else { throw BridgeFailure(message: "Not a request.") }
+        lastID += 1
+        let id = lastID
+        fields["id"] = .number(Double(id))
+        let data = ToolBridge.encode(.object(fields))
+        if !reading {
+            reading = true
+            Task { await read() }
+        }
+        return try await withCheckedThrowingContinuation { continuation in
+            waiting[id] = continuation
             connection.send(content: data, completion: .contentProcessed { error in
-                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+                guard let error else { return }
+                Task { await self.fail(id, error) }
             })
         }
+    }
+
+    private func fail(_ id: Int, _ error: any Error) {
+        waiting.removeValue(forKey: id)?.resume(throwing: error)
+    }
+
+    /// Takes answers off the connection while anyone waits, each to its asker; an answer without an id (an older
+    /// AI Studio) to the one who asked first.
+    private func read() async {
+        defer { reading = false }
         while true {
-            if let end = buffer.firstIndex(of: 0x0A) {
-                let line = buffer[buffer.startIndex..<end]
+            while let end = buffer.firstIndex(of: 0x0A) {
+                let line = Data(buffer[buffer.startIndex..<end])
                 buffer = Data(buffer[buffer.index(after: end)...])
-                return try JSONDecoder().decode(JSONValue.self, from: Data(line))
+                guard let reply = try? JSONDecoder().decode(JSONValue.self, from: line) else { continue }
+                let id = reply["id"]?.intValue ?? waiting.keys.min()
+                if let id { waiting.removeValue(forKey: id)?.resume(returning: reply) }
             }
-            let chunk: Data = try await withCheckedThrowingContinuation { continuation in
-                connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
-                    if let error { continuation.resume(throwing: error) }
-                    else if let data, !data.isEmpty { continuation.resume(returning: data) }
-                    else if isComplete { continuation.resume(throwing: BridgeFailure(message: "AI Studio closed the connection.")) }
-                    else { continuation.resume(returning: Data()) }
-                }
+            if waiting.isEmpty { return }
+            do {
+                buffer += try await receive()
+            } catch {
+                for continuation in waiting.values { continuation.resume(throwing: error) }
+                waiting.removeAll()
+                return
             }
-            buffer += chunk
+        }
+    }
+
+    private func receive() async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
+                if let error { continuation.resume(throwing: error) }
+                else if let data, !data.isEmpty { continuation.resume(returning: data) }
+                else if isComplete { continuation.resume(throwing: BridgeFailure(message: "AI Studio closed the connection.")) }
+                else { continuation.resume(returning: Data()) }
+            }
         }
     }
 

@@ -154,6 +154,32 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         #expect(Retry.delay(for: ProviderError.http(status: 404, message: ""), attempt: 0) == nil)
     }
 
+    @Test func toolCallsAreToldAsTheyAreWritten() throws {
+        var decoder = AnthropicStreamDecoder()
+        #expect(try decoder.consume(ServerSentEvent(name: nil, data: #"{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"t1","name":"write_file","input":{}}}"#))
+                == [.toolCall(id: "t1", name: "write_file", inputSoFar: 0)])
+        let piece = String(repeating: "a", count: 1_500)
+        let delta = #"{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\#(piece)"}}"#
+        #expect(try decoder.consume(ServerSentEvent(name: nil, data: delta)) == [])
+        #expect(try decoder.consume(ServerSentEvent(name: nil, data: delta)) == [.toolCall(id: "t1", name: "write_file", inputSoFar: 3_000)])
+
+        var openAI = OpenAIStreamDecoder()
+        #expect(try openAI.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"read","arguments":""}}]}}]}"#))
+                == [.toolCall(id: "c1", name: "read", inputSoFar: 0)])
+        #expect(try openAI.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{}"}}]}}]}"#)) == [])
+    }
+
+    @Test func effortGoesOnlyToModelsThatTakeIt() {
+        #expect(AnthropicBackend.effort("xhigh", for: "claude-opus-5-5") == "xhigh")
+        #expect(AnthropicBackend.effort("xhigh", for: "claude-opus-4-7") == "xhigh")
+        #expect(AnthropicBackend.effort("xhigh", for: "claude-sonnet-4-6") == "high")
+        #expect(AnthropicBackend.effort("max", for: "claude-sonnet-4-6") == "max")
+        #expect(AnthropicBackend.effort("max", for: "claude-opus-4-5-20251101") == "high")
+        #expect(AnthropicBackend.effort("low", for: "claude-haiku-4-5") == nil)
+        #expect(AnthropicBackend.effort("low", for: "claude-sonnet-4-5") == nil)
+        #expect(AnthropicBackend.effort("", for: "claude-opus-5-5") == nil)
+    }
+
     @Test func thinkingIsAskedForAndStreamed() throws {
         let adaptive: JSONValue = .object(["type": .string("adaptive"), "display": .string("summarized")])
         for model in ["claude-opus-5-5", "claude-fable-5-2", "claude-sonnet-4-6", "claude-opus-4-7", "claude-haiku-5-5"] {

@@ -254,7 +254,7 @@ private struct ModelSettings: View {
                             ModelMenu(models: models, loading: loadingModels, problem: nil) { subagentModel = $0 }
                         }
                     }
-                    .help("The cheaper model an agent's subagents run reading jobs on — searching, reading, gathering — as Claude Code's Explore runs on Haiku. Writing jobs run on the agent's own model; the agent may choose otherwise for a job.")
+                    .help("The cheaper model an agent's subagents run reading jobs on — searching, reading, gathering — as Claude Code's Explore runs on Haiku — and that sums a long conversation up. Writing jobs run on the agent's own model; the agent may choose otherwise for a job.")
                 }
                 if !Self.isReady(provider) {
                     Text("\(provider.title) has no key yet: add it below, or pick another provider.")

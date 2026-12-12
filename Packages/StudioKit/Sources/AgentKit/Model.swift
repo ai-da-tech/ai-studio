@@ -164,6 +164,9 @@ public enum ModelEvent: Sendable, Equatable {
     case text(String)
     /// The model's thinking as it streams, for display only: what goes back to the provider is in the turn's parts.
     case thinking(String)
+    /// A tool call the model has begun writing, and how many characters of its input have come: shown as it comes,
+    /// so a whole file being written doesn't look like a hang. The call itself is in the finished turn.
+    case toolCall(id: String, name: String, inputSoFar: Int)
     /// The last event of a turn.
     case finished(ModelTurn)
 }

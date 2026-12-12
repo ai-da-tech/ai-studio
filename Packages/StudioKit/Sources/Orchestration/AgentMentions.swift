@@ -54,7 +54,7 @@ public struct AskAgentTool: Tool {
         }
         do {
             let answer = try await ask(agent, question)
-            return ToolResult(answer.isEmpty ? "@\(agent) gave no answer." : "@\(agent) answered:\n\(answer)")
+            return ToolResult(answer.isEmpty ? "@\(agent) gave no answer." : "@\(agent) answered:\n\(ContextBudget.report(answer))")
         } catch is CancellationError {
             throw CancellationError()
         } catch {
