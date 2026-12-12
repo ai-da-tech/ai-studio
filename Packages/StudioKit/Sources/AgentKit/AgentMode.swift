@@ -104,28 +104,60 @@ public enum ShellRisk {
         "gh": ["status"],
     ]
 
+    /// Shells and interpreters: harmless only running a file of the project, not code given on the command line or
+    /// read from a pipe.
+    static let interpreters: Set<String> = ["sh", "bash", "zsh", "fish", "dash", "ksh", "csh", "tcsh", "python", "python2", "python3",
+                                            "perl", "ruby", "node", "deno", "bun", "php", "lua", "tclsh", "pwsh", "swift"]
+    /// Interpreters' flags that take the code itself.
+    static let inlineCode: Set<String> = ["-c", "-e", "-E", "--eval", "-p", "--print", "-r", "--command"]
+    /// Commands that write where their last arguments point: harmless only within the folder.
+    static let copying: Set<String> = ["cp", "mv", "ln", "install", "tee", "touch", "mkdir"]
+    /// git's options before its subcommand that take a value.
+    static let gitOptionsWithValue: Set<String> = ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"]
+
     public static func isHarmless(_ line: String) -> Bool {
-        // Redirections to files outside the folder, command substitution and backgrounding aren't judged: they ask.
-        if line.contains("`") || line.contains("$(") || line.contains(">/") || line.contains("> /") || line.contains("> ~") || line.contains(">~") { return false }
+        // Redirections to files outside the folder, command and process substitution aren't judged: they ask.
+        for sign in ["`", "$(", "<(", ">(", ">/", "> /", "> ~", ">~", ">\"", "> \"", ">..", "> .."] where line.contains(sign) { return false }
         let separators = CharacterSet(charactersIn: ";|&\n")
         for part in line.components(separatedBy: separators) {
-            var words = part.split(whereSeparator: \.isWhitespace).map(String.init)
+            // Quotes, a leading backslash (`\rm`) and subshell or group brackets don't change the command.
+            var words = part.split(whereSeparator: \.isWhitespace).map { word in
+                String(word).trimmingCharacters(in: CharacterSet(charactersIn: "\"'(){}\\"))
+            }.filter { !$0.isEmpty }
             // Environment assignments before the command, and `env`/`time`/`command` in front of it.
-            while let first = words.first, first.contains("=") && !first.hasPrefix("-") || ["env", "time", "command", "nice"].contains(first) {
+            while let first = words.first, first.contains("=") && !first.hasPrefix("-") || ["env", "time", "command", "nice", "nohup", "builtin"].contains(first) {
                 words.removeFirst()
             }
             guard let first = words.first else { continue }
             let command = first.split(separator: "/").last.map(String.init) ?? first
+            let arguments = Array(words.dropFirst())
             if command == "git" {
-                let sub = words.dropFirst().first { !$0.hasPrefix("-") } ?? ""
+                // The subcommand comes after git's own options, some of which take a value (`git -C dir push`).
+                var index = 0
+                while index < arguments.count, arguments[index].hasPrefix("-") {
+                    index += gitOptionsWithValue.contains(arguments[index]) ? 2 : 1
+                }
+                let sub = index < arguments.count ? arguments[index] : ""
                 if harmfulGit.contains(sub) { return false }
                 // Deleting a branch or a tag, or dropping what was stashed, can't be undone.
                 if ["branch", "tag"].contains(sub), words.contains(where: { ["-d", "-D", "--delete", "-f", "--force"].contains($0) }) { return false }
                 if sub == "stash", words.contains(where: { ["drop", "clear"].contains($0) }) { return false }
                 continue
             }
+            if interpreters.contains(command) || command.hasPrefix("python") {
+                // Code on the command line, or none at all — then it reads its code from a pipe.
+                if arguments.contains(where: inlineCode.contains) || !arguments.contains(where: { !$0.hasPrefix("-") }) { return false }
+                continue
+            }
+            if command == "find", arguments.contains(where: { ["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls"].contains($0) }) {
+                return false
+            }
+            // A copy, move or link to a place outside the folder.
+            if copying.contains(command), arguments.contains(where: { $0.hasPrefix("/") || $0.hasPrefix("~") || $0.hasPrefix("..") || $0.contains("/../") }) {
+                return false
+            }
             if harmful.contains(command) {
-                let sub = words.dropFirst().first { !$0.hasPrefix("-") } ?? words.dropFirst().first ?? ""
+                let sub = arguments.first { !$0.hasPrefix("-") } ?? arguments.first ?? ""
                 if harmlessTools[command]?.contains(sub) == true { continue }
                 return false
             }

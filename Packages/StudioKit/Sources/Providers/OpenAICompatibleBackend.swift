@@ -151,7 +151,10 @@ public struct OpenAICompatibleBackend: ModelBackend {
                     "function": .object(["name": .string(call.name), "arguments": .string(String(decoding: call.arguments.json(), as: UTF8.self))])
                 ])
             }
-            var assistant: [String: JSONValue] = ["role": .string("assistant"), "content": message.text.isEmpty ? .null : .string(message.text)]
+            // Content may be null only beside tool calls: a turn with neither (a reasoning turn cut off, a refused one
+            // whose calls were taken out, a Claude turn of thinking only) goes as empty text, which servers take.
+            var assistant: [String: JSONValue] = ["role": .string("assistant"),
+                                                  "content": message.text.isEmpty && !calls.isEmpty ? .null : .string(message.text)]
             if !calls.isEmpty { assistant["tool_calls"] = .array(calls) }
             for part in message.parts {
                 guard case .opaque(MessagePart.reasoningProvider, let block) = part, let host, block["server"]?.stringValue == host,
@@ -181,13 +184,26 @@ struct OpenAIStreamDecoder {
     private var stopReason: StopReason = .endTurn
     private var refused = false
     private var isFinished = false
+    /// Whether the stream said how the turn ended (`finish_reason`) or that it is done (`[DONE]`): a stream closed
+    /// with neither was cut off, not finished.
+    private var ended = false
+    /// The slot of the tool call pieces without an `index` go to, as some servers send them.
+    private var lastCall: Int?
     private var usage: TokenUsage?
 
     mutating func consume(_ event: ServerSentEvent) throws -> [ModelEvent] {
-        if event.data == "[DONE]" { return try finish() }
+        if event.data == "[DONE]" {
+            ended = true
+            return try finish()
+        }
         let json = try JSONValue(json: Data(event.data.utf8))
-        if let error = json["error"] {
-            throw ProviderError.api(type: error["type"]?.stringValue ?? "error", message: error["message"]?.stringValue ?? event.data)
+        if let error = json["error"], error != .null {
+            let message = error["message"]?.stringValue ?? event.data
+            // OpenRouter's error in the stream has a `code` and no `type`: an HTTP status, or a word such as
+            // server_error — told as such, so an upstream hiccup is asked again.
+            if let type = error["type"]?.stringValue { throw ProviderError.api(type: type, message: message) }
+            if let status = error["code"]?.intValue { throw ProviderError.http(status: status, message: message, retryAfter: nil) }
+            throw ProviderError.api(type: error["code"]?.stringValue ?? "error", message: message)
         }
         // With include_usage the counts come in a last chunk of their own.
         if let counts = json["usage"], let input = counts["prompt_tokens"]?.intValue {
@@ -217,10 +233,20 @@ struct OpenAIStreamDecoder {
             events.append(.text(fragment))
         }
         for piece in choice["delta"]?["tool_calls"]?.arrayValue ?? [] {
-            let index = piece["index"]?.intValue ?? 0
+            // Without an `index`, a piece with a new id starts a call of its own; the others go on the last one.
+            let index: Int
+            if let given = piece["index"]?.intValue {
+                index = given
+            } else if let id = piece["id"]?.stringValue, !id.isEmpty, let last = lastCall, let current = calls[last], !current.id.isEmpty, current.id != id {
+                index = (calls.keys.max() ?? -1) + 1
+            } else {
+                index = lastCall ?? 0
+            }
+            lastCall = index
             var call = calls[index] ?? (id: "", name: "", arguments: "")
-            if let id = piece["id"]?.stringValue { call.id = id }
-            if let name = piece["function"]?["name"]?.stringValue { call.name += name }
+            if let id = piece["id"]?.stringValue, !id.isEmpty { call.id = id }
+            // Some servers send the name again with every piece: it is taken once, not run together.
+            if let name = piece["function"]?["name"]?.stringValue, name != call.name { call.name += name }
             if let arguments = piece["function"]?["arguments"]?.stringValue { call.arguments += arguments }
             calls[index] = call
             // Told when its id and name have come, then every couple of kilobytes of its arguments.
@@ -230,6 +256,7 @@ struct OpenAIStreamDecoder {
             }
         }
         if let reason = choice["finish_reason"]?.stringValue {
+            ended = true
             stopReason = switch reason {
             case "tool_calls", "function_call": .toolUse
             case "length": .maxTokens
@@ -240,9 +267,12 @@ struct OpenAIStreamDecoder {
         return events
     }
 
-    /// The whole turn, once: at `[DONE]` or when the stream ends.
+    /// The whole turn, once: at `[DONE]` or when the stream ends. A stream that closed without a finish reason or
+    /// `[DONE]` was cut off — a proxy's timeout, a server that fell over — and its turn is asked again.
     mutating func finish() throws -> [ModelEvent] {
         guard !isFinished else { return [] }
+        // A refusal is whole as it is: some servers end it without a reason.
+        guard ended || refused else { throw AgentError.incompleteTurn }
         isFinished = true
         var parts: [MessagePart] = text.isEmpty ? [] : [.text(text)]
         if !reasoning.isEmpty, let host {

@@ -179,6 +179,18 @@ private let profile = AgentProfile(id: "test", displayName: "Test", systemPrompt
     #expect(transcript.last?.parts == [.text("I can't")])
 }
 
+@Test func aRefusalWithNothingSaidStillLeavesAMessage() async throws {
+    let call = ToolCall(id: "1", name: "echo")
+    let backend = ScriptedBackend([[.finished(ModelTurn(parts: [.toolCall(call)], stopReason: .refusal))]])
+    let runtime = AgentRuntime(backend: backend, tools: [EchoTool()])
+
+    let events = try await collect(runtime.run(profile, messages: [.user("Go")]))
+
+    guard case .finished(let transcript) = events.last else { Issue.record("No finished event"); return }
+    #expect(transcript.last?.role == .assistant)
+    #expect(transcript.last?.parts == [.text("[The model declined to go on.]")])
+}
+
 @Test func aToolCallCutOffByTheOutputLimitDoesNotRun() async throws {
     let call = ToolCall(id: "1", name: "echo")
     let backend = ScriptedBackend([[.finished(ModelTurn(parts: [.toolCall(call)], stopReason: .maxTokens))]])

@@ -57,6 +57,14 @@ private func setUp() throws -> (TaskStore, ProjectTask, Dispatches, [String: any
     await #expect(throws: (any Error).self) { try await tools["create_task"]!.call(.object(["title": .string("X"), "agent": .string("ghost")])) }
 }
 
+@Test func anEmptyAgentLeavesTheTaskQueued() async throws {
+    let (store, goal, dispatches, tools) = try setUp()
+    _ = try await tools["create_task"]!.call(.object(["title": .string("A"), "agent": .string("")]))
+    _ = try await tools["create_task"]!.call(.object(["title": .string("B"), "agent": .string(" @ ")]))
+    #expect(try store.subtasks(of: goal.id).map(\.title) == ["A", "B"])
+    #expect(await dispatches.calls.isEmpty)
+}
+
 @Test func reportsSayWhoFinishedWhat() {
     let task = ProjectTask(projectID: UUID(), title: "GitHub source")
     let report = task.report(agent: "dev", answer: "Done, tests pass.", error: nil)

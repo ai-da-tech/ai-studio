@@ -35,20 +35,26 @@ public struct SubagentTool: Tool {
         public var gate: any PermissionGate
         /// The agent's profile on the cheaper model, at the same provider; nil runs every job on the agent's own.
         public var fast: AgentProfile?
+        /// The user's hooks, as the agent's own calls go through them: a subagent's calls are no exception.
+        public var hooks: (any ToolHooks)?
 
-        public init(backend: any ModelBackend, profile: AgentProfile, tools: [any Tool], gate: any PermissionGate, fast: AgentProfile? = nil) {
+        public init(backend: any ModelBackend, profile: AgentProfile, tools: [any Tool], gate: any PermissionGate, fast: AgentProfile? = nil,
+                    hooks: (any ToolHooks)? = nil) {
             self.backend = backend
             self.profile = profile
             self.tools = tools
             self.gate = gate
             self.fast = fast
+            self.hooks = hooks
         }
     }
 
     /// At most this many jobs in one call.
     public static let limit = 4
     /// Tools a subagent never gets: no subagents of its own, no talking to the team.
-    static let held: Set<String> = ["run_subagents", "ask_agent", "hand_off", "hand_off_task", "create_task", "set_status", "present_plan"]
+    /// Nor passing work to another project, nor changing the agent's memory: those are the agent's to decide.
+    static let held: Set<String> = ["run_subagents", "ask_agent", "hand_off", "hand_off_task", "create_task", "set_status", "present_plan",
+                                    "pass_to_project", "remember", "forget"]
 
     let setup: Setup
     /// A subagent's steps, for the parent's transcript: each tool call named after its job.
@@ -149,7 +155,8 @@ public struct SubagentTool: Tool {
         tools, then report what you found or did — concise, specific, with paths and lines where they help. \
         \(job.writes ? "You may change files for this job; keep to what it asks." : "Only read: don't change anything.")
         """
-        let runtime = AgentRuntime(backend: setup.backend, tools: tools, gate: setup.gate)
+        let runtime = AgentRuntime(backend: setup.backend, tools: tools, gate: setup.gate, hooks: setup.hooks)
+        var finished = false
         var answer = ""
         var paused: Int?
         do {
@@ -165,6 +172,7 @@ public struct SubagentTool: Tool {
                     onUsage(usage, profile.model)
                     progress(.spent(id: id, usage))
                 case .finished(let all):
+                    finished = true
                     // Paused at its step limit, the last message is AI Studio's note: the report is what came before.
                     let own = paused == nil ? all : Array(all.dropLast())
                     answer = own.last(where: { $0.role == .assistant && !$0.text.isEmpty })?.text ?? ""
@@ -181,6 +189,8 @@ public struct SubagentTool: Tool {
         } catch {
             return (number, "Stopped: \(error.localizedDescription)" + (answer.isEmpty ? "" : "\n\n" + answer), true)
         }
+        // A stream stopped by cancelling ends without throwing: the job was stopped, not done.
+        if Task.isCancelled || !finished { return (number, "Stopped." + (answer.isEmpty ? "" : "\n\n" + answer), true) }
         let trimmed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         return (number, trimmed.isEmpty ? "No report." : trimmed, false)
     }

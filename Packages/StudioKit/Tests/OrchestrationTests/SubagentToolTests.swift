@@ -129,4 +129,18 @@ private final class Recorder: Sendable {
         #expect(plain.models.withLock { $0 } == ["look again": "m"])
         #expect(!tool(plain).spec.description.contains("cheaper"))
     }
+
+    @Test func aSubagentsCallsGoThroughTheUsersHooks() async throws {
+        struct Block: ToolHooks {
+            func before(_ call: ToolCall) async -> String? { call.name == "change" ? "Blocked by a hook." : nil }
+            func after(_ call: ToolCall, result: ToolResult) async -> ToolResult { result }
+        }
+        let backend = JobBackend()
+        var setup = tool(backend).setup
+        setup.hooks = Block()
+        let result = try await SubagentTool(setup).call(.object(["jobs": .array([
+            .object(["title": .string("Fix"), "prompt": .string("change main.go"), "writes": .bool(true)]),
+        ])]))
+        #expect(result.content.contains("Blocked by a hook."))
+    }
 }

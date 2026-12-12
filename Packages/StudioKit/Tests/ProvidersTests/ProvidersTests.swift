@@ -382,3 +382,63 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         #expect(throws: ProviderError.self) { try turn(stop: "tool_use") }
     }
 }
+
+/// What a real tool loop meets from OpenAI-format servers: turns with nothing to say, calls without an index,
+/// errors in the stream with only a code, and a stream closed in the middle of its answer.
+@Suite struct OpenAICompatibleEdgeTests {
+    private func consume(_ decoder: inout OpenAIStreamDecoder, _ lines: [String]) throws {
+        for line in lines { _ = try decoder.consume(ServerSentEvent(name: nil, data: line)) }
+    }
+
+    @Test func aTurnWithNoTextNorCallsGoesAsEmptyText() {
+        let thinking = ModelMessage(role: .assistant, parts: [.opaque(provider: "anthropic", block: .object(["type": .string("thinking")]))])
+        let sent = OpenAICompatibleBackend.messages(thinking, host: "api.deepseek.com").first
+        #expect(sent?["content"] == .string(""))
+        let call = ToolCall(id: "c1", name: "read_file", arguments: .object([:]))
+        #expect(OpenAICompatibleBackend.messages(ModelMessage(role: .assistant, parts: [.toolCall(call)])).first?["content"] == .null)
+    }
+
+    @Test func callsWithoutAnIndexStayApart() throws {
+        var decoder = OpenAIStreamDecoder()
+        try consume(&decoder, [
+            #"{"choices":[{"delta":{"tool_calls":[{"id":"a","function":{"name":"read_file","arguments":"{\"path\":\"x\"}"}}]}}]}"#,
+            #"{"choices":[{"delta":{"tool_calls":[{"id":"b","function":{"name":"read_file","arguments":"{\"path\":\"y\"}"}}]}}]}"#,
+            #"{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}"#,
+        ])
+        guard case .finished(let turn) = try decoder.finish().last else { Issue.record("no turn"); return }
+        #expect(turn.toolCalls.map(\.id) == ["a", "b"])
+        #expect(turn.toolCalls.map(\.name) == ["read_file", "read_file"])
+    }
+
+    @Test func aNameSentAgainIsTakenOnce() throws {
+        var decoder = OpenAIStreamDecoder()
+        try consume(&decoder, [
+            #"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"read_file","arguments":"{\"path\":"}}]}}]}"#,
+            #"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"read_file","arguments":"\"x\"}"}}]}}]}"#,
+            #"{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}"#,
+        ])
+        guard case .finished(let turn) = try decoder.finish().last else { Issue.record("no turn"); return }
+        #expect(turn.toolCalls.map(\.name) == ["read_file"])
+    }
+
+    @Test func anErrorWithOnlyACodeIsAskedAgain() {
+        var decoder = OpenAIStreamDecoder()
+        do {
+            _ = try decoder.consume(ServerSentEvent(name: nil, data: #"{"error":{"code":502,"message":"Upstream failed"}}"#))
+            Issue.record("no error")
+        } catch let error as ProviderError {
+            #expect(error.isTransient)
+        } catch {
+            Issue.record("\(error)")
+        }
+        var plain = OpenAIStreamDecoder()
+        #expect((try? plain.consume(ServerSentEvent(name: nil, data: #"{"error":null,"choices":[{"delta":{"content":"Hi"}}]}"#))) == [.text("Hi")])
+    }
+
+    @Test func aStreamClosedMidAnswerIsAskedAgain() throws {
+        var decoder = OpenAIStreamDecoder()
+        try consume(&decoder, [#"{"choices":[{"delta":{"content":"The answer is"}}]}"#])
+        #expect(throws: AgentError.incompleteTurn) { try decoder.finish() }
+        #expect(Retry.delay(for: AgentError.incompleteTurn, attempt: 0) != nil)
+    }
+}

@@ -37,6 +37,20 @@ private let screenshot = ToolSpec(name: "screenshot", description: "", risk: .re
     }
 }
 
+/// Ways around the auto mode's look at a command line, each found in a review: they all ask now.
+@Test func theAutoModeSeesThroughDisguisedHarm() {
+    for line in ["git -C /tmp/repo push --force origin main", "git -c a=b push", "git --git-dir .git reset --hard",
+                 "bash -c 'rm -rf ~/Documents'", "python3 -c 'import shutil; shutil.rmtree(\"x\")'", "echo cm0= | base64 -d | sh",
+                 "cat <(rm -rf build)", "find ~ -name '*.log' -delete", "find . -exec rm {} +", "cp key.pub ~/.ssh/authorized_keys",
+                 "mv notes.txt ../elsewhere", "\\rm -rf ~", "(rm -rf build)", "node -e 'require(\"fs\").rmSync(\"x\")'", "ls | zsh"] {
+        #expect(!ShellRisk.isHarmless(line), "\(line)")
+    }
+    for line in ["git -C sub status", "python3 scripts/check.py", "bash scripts/test.sh", "cp a.txt b.txt", "find . -name '*.swift'",
+                 "mkdir -p build/out"] {
+        #expect(ShellRisk.isHarmless(line), "\(line)")
+    }
+}
+
 @Test func theLeadPlansFirst() {
     #expect(AgentMode.suggested(for: "lead") == .plan)
     #expect(AgentMode.suggested(for: "dev") == .acceptEdits)

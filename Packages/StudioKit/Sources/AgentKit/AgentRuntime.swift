@@ -147,7 +147,10 @@ public struct AgentRuntime: Sendable {
             switch turn.stopReason {
             case .refusal:
                 // Tool calls without results would break the next request, so the turn goes in without them.
-                transcript.append(ModelMessage(role: .assistant, parts: turn.parts.filter { if case .toolCall = $0 { false } else { true } }))
+                // A turn left with nothing to show still says so: an empty assistant message breaks strict servers.
+                let kept = turn.parts.filter { if case .toolCall = $0 { false } else { true } }
+                let shown = kept.contains { if case .text(let text) = $0 { !text.isEmpty } else { false } }
+                transcript.append(ModelMessage(role: .assistant, parts: shown ? kept : kept + [.text("[The model declined to go on.]")]))
                 emit(.refused)
                 return transcript
             case .maxTokens where !calls.isEmpty:

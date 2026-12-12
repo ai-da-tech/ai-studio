@@ -108,7 +108,9 @@ private struct CreateTask: Tool {
             throw LeadFailure("Missing argument: title.")
         }
         let details = arguments["details"]?.stringValue ?? ""
-        let agent = try arguments["agent"]?.stringValue.map(lead.checkAgent)
+        // Models often send an empty string for a field they leave out: that keeps the task queued too.
+        let named = arguments["agent"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        let agent = try named.flatMap { $0.isEmpty ? nil : $0 }.map(lead.checkAgent)
         let task = try lead.store.add(ProjectTask(projectID: lead.goal.projectID, title: title, details: details, parentID: lead.goal.id))
         guard let agent else { return ToolResult("Created \(LeadTools.line(task)).") }
         if let error = await lead.dispatch(task.id, agent, details) { return ToolResult(error, isError: true) }

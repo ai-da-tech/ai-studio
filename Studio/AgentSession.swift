@@ -387,7 +387,7 @@ final class AgentSession {
                 var fast = ProviderSettings.subagentProfile(profile, provider: provider)
                 if let model = fast?.model { fast?.window = await ProviderSettings.window(for: provider, model: model) }
                 subagents.append(SubagentTool(
-                    SubagentTool.Setup(backend: backend, profile: profile, tools: tools, gate: gate, fast: fast),
+                    SubagentTool.Setup(backend: backend, profile: profile, tools: tools, gate: gate, fast: fast, hooks: hooks()),
                     report: { subagentSink.yield($0) },
                     onUsage: { usage, model in spendSink.yield((usage, model)) },
                     progress: { progressSink.yield($0) }
