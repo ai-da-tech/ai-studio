@@ -3,12 +3,14 @@ import Environments
 import Foundation
 import Synchronization
 
-/// Claude Code kept running for a conversation used as a model by subscription: a run takes its questions one
-/// after another on its input (`--input-format stream-json`), so a turn starts no program and Claude keeps the
-/// conversation as real turns — its prompt cache reaching all of it — instead of a flattened retelling.
+/// Claude Code or Codex kept running for a conversation used as a model by subscription: Claude Code takes its
+/// questions one after another on its input (`--input-format stream-json`), Codex in one thread of its
+/// `app-server`, so a turn starts no program and the model keeps the conversation as real turns — its prompt cache
+/// reaching all of it — instead of a flattened retelling.
 /// A conversation is known by what was said in it: a request whose earlier turns are exactly those a kept run
 /// answered goes to that run with its new question only; anything else (an edited, summed-up or new conversation,
 /// another model or instructions) starts a run of its own with the conversation retold, as a per-turn run does.
+/// A turn's events are told in Claude Code's stream-json words, which `SubscriptionReader` reads, Codex's too.
 final class SubscriptionSession: Sendable {
     /// A turn's text as it went: who said it and what.
     struct Said: Equatable, Sendable {
@@ -16,8 +18,14 @@ final class SubscriptionSession: Sendable {
         let text: String
     }
 
+    /// What the run is: Claude Code's standard input and output, or a Codex app-server's thread.
+    enum Run: Sendable {
+        case claude(ProcessChannel)
+        case codex(CodexAppServerSession, effort: String?)
+    }
+
     let key: String
-    let channel: ProcessChannel
+    let run: Run
     private let state = Mutex(State())
 
     private struct State {
@@ -29,9 +37,14 @@ final class SubscriptionSession: Sendable {
         var errors = ""
     }
 
-    init(key: String, channel: ProcessChannel) {
+    convenience init(key: String, channel: ProcessChannel) {
+        self.init(key: key, run: .claude(channel))
+    }
+
+    init(key: String, run: Run) {
         self.key = key
-        self.channel = channel
+        self.run = run
+        guard case .claude(let channel) = run else { return }
         Task { [weak self, channel] in
             var buffer = Data()
             for await chunk in channel.incoming {
@@ -43,11 +56,7 @@ final class SubscriptionSession: Sendable {
                     _ = self?.state.withLock { $0.turn?.yield(event) }
                 }
             }
-            self?.state.withLock { state in
-                state.ended = true
-                state.turn?.finish()
-                state.turn = nil
-            }
+            self?.ended()
         }
         Task { [weak self, channel] in
             for await chunk in channel.diagnostics {
@@ -55,6 +64,53 @@ final class SubscriptionSession: Sendable {
                     state.errors = String((state.errors + chunk).suffix(4_000))
                 }
             }
+        }
+    }
+
+    private func ended() {
+        state.withLock { state in
+            state.ended = true
+            state.turn?.finish()
+            state.turn = nil
+        }
+    }
+
+    /// Codex's updates of a turn in Claude Code's words: its message and reasoning as they come, then the result
+    /// with the turn's tokens — or what went wrong.
+    static func claudeEvents(_ update: AgentUpdate, usage: inout TokenUsage?, said: inout String) -> JSONValue? {
+        func delta(_ kind: String, _ field: String, _ text: String) -> JSONValue {
+            .object(["type": .string("stream_event"), "event": .object([
+                "type": .string("content_block_delta"),
+                "delta": .object(["type": .string(kind), .init(field): .string(text)]),
+            ])])
+        }
+        switch update {
+        case .message(let text):
+            said += text
+            return delta("text_delta", "text", text)
+        case .thought(let text):
+            return delta("thinking_delta", "thinking", text)
+        case .usage(let used):
+            usage = used
+            return nil
+        case .finished(let reason):
+            var result: [String: JSONValue] = ["type": .string("result")]
+            if reason == "end_turn" {
+                result["subtype"] = .string("success")
+            } else {
+                result["subtype"] = .string("error")
+                result["is_error"] = .bool(true)
+                let words = said.trimmingCharacters(in: .whitespacesAndNewlines)
+                result["result"] = .string(words.isEmpty ? "Codex ended the turn: \(reason)." : words)
+            }
+            if let usage {
+                result["usage"] = .object(["input_tokens": .number(Double(usage.input - usage.cached)),
+                                           "cache_read_input_tokens": .number(Double(usage.cached)),
+                                           "output_tokens": .number(Double(usage.output))])
+            }
+            return .object(result)
+        default:
+            return nil
         }
     }
 
@@ -87,11 +143,30 @@ final class SubscriptionSession: Sendable {
             return state.ended
         }
         if ended { continuation.finish() }
-        let line = JSONValue.object([
-            "type": .string("user"),
-            "message": .object(["role": .string("user"), "content": .string(text)]),
-        ])
-        try channel.send(line.json() + Data("\n".utf8))
+        switch run {
+        case .claude(let channel):
+            let line = JSONValue.object([
+                "type": .string("user"),
+                "message": .object(["role": .string("user"), "content": .string(text)]),
+            ])
+            try channel.send(line.json() + Data("\n".utf8))
+        case .codex(let codex, let effort):
+            Task { [weak self] in
+                var usage: TokenUsage?
+                var said = ""
+                do {
+                    for await update in try await codex.prompt(text, effort: effort) {
+                        if let event = Self.claudeEvents(update, usage: &usage, said: &said) {
+                            _ = self?.state.withLock { $0.turn?.yield(event) }
+                        }
+                        // Its server went away: the run is over.
+                        if case .finished("ended") = update { self?.ended() }
+                    }
+                } catch {
+                    self?.ended()
+                }
+            }
+        }
         return events
     }
 
@@ -107,12 +182,11 @@ final class SubscriptionSession: Sendable {
     }
 
     func close() {
-        state.withLock { state in
-            state.ended = true
-            state.turn?.finish()
-            state.turn = nil
+        ended()
+        switch run {
+        case .claude(let channel): channel.close()
+        case .codex(let codex, _): Task { await codex.close() }
         }
-        channel.close()
     }
 }
 

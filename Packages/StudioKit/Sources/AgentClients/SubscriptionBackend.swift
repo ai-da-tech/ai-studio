@@ -118,60 +118,7 @@ public struct SubscriptionBackend: ModelBackend {
     }
 
     public func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
-        if program == .claude { return kept(request) }
-        let program = program
-        let host = host
-        return AsyncThrowingStream { continuation in
-            let channel = Locked<ProcessChannel?>(nil)
-            let task = Task {
-                do {
-                    let prompt = Self.prompt(program, system: request.system, messages: request.messages)
-                    let input = "/tmp/ai-studio-prompt-\(UUID().uuidString)"
-                    try await host.write(Data(prompt.utf8), to: input)
-                    let command = Self.command(program, model: request.model, system: request.system, input: input,
-                                               effort: request.effort, context: request.context)
-                    let process = try ProcessChannel(host.launch(command, in: "/tmp"))
-                    channel.set(process)
-                    let errors = Task {
-                        var text = ""
-                        for await chunk in process.diagnostics where text.count < 4_000 { text += chunk }
-                        return text
-                    }
-                    var reader = SubscriptionReader(program: program)
-                    var buffer = Data()
-                    read: for await chunk in process.incoming {
-                        buffer.append(chunk)
-                        while let newline = buffer.firstIndex(of: 0x0A) {
-                            let line = Data(buffer[buffer.startIndex..<newline])
-                            buffer = Data(buffer[buffer.index(after: newline)...])
-                            guard line.first == UInt8(ascii: "{"), let event = try? JSONValue(json: line) else { continue }
-                            for output in reader.handle(event) {
-                                switch output {
-                                case .text(let text): continuation.yield(.text(text))
-                                case .thinking(let text): continuation.yield(.thinking(text))
-                                case .finished: break read
-                                }
-                            }
-                        }
-                    }
-                    process.close()
-                    if let failure = reader.failure { throw SubscriptionError(failure) }
-                    if reader.finished {
-                        continuation.yield(.finished(ModelTurn(parts: [.text(reader.answer)], stopReason: .endTurn, usage: reader.usage)))
-                        continuation.finish()
-                        return
-                    }
-                    try Task.checkCancellation()
-                    throw SubscriptionError(Self.unanswered(program, errors: await errors.value))
-                } catch {
-                    continuation.finish(throwing: error)
-                }
-            }
-            continuation.onTermination = { _ in
-                task.cancel()
-                channel.value?.close()
-            }
-        }
+        kept(request)
     }
 
     /// What a conversation's turns said, in the words a kept run compares: tool turns and empty ones left out.
@@ -190,9 +137,10 @@ public struct SubscriptionBackend: ModelBackend {
                 place.executable, place.arguments.joined(separator: " ")].joined(separator: "\u{1F}")
     }
 
-    /// A turn on a kept Claude Code: the run that answered the conversation so far gets only the new question;
-    /// without one a new run gets the conversation retold, and stays for the next turn.
+    /// A turn on a kept Claude Code or Codex: the run that answered the conversation so far gets only the new
+    /// question; without one a new run gets the conversation retold, and stays for the next turn.
     private func kept(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
+        let program = program
         let host = host
         let sessions = sessions
         let key = sessionKey(request)
@@ -212,12 +160,11 @@ public struct SubscriptionBackend: ModelBackend {
                             question = last.text
                             reused = true
                         } else {
-                            let command = Self.command(.claude, model: request.model, system: request.system, input: nil,
-                                                       effort: request.effort, context: request.context)
-                            let started = SubscriptionSession(key: key, channel: try ProcessChannel(host.launch(command, in: "/tmp")))
+                            let started = try await Self.start(program, request, key: key, host: host)
                             _ = started.claim(after: [])
                             sessions.keep(started)
                             session = started
+                            // Both take the instructions on their own, so the retelling leaves them out.
                             question = Self.prompt(.claude, system: request.system, messages: request.messages)
                             reused = false
                         }
@@ -248,7 +195,7 @@ public struct SubscriptionBackend: ModelBackend {
                             try Task.checkCancellation()
                             // Its last words on standard error may come a moment after its output ends.
                             if session.errors.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
-                            throw SubscriptionError(Self.unanswered(.claude, errors: session.errors))
+                            throw SubscriptionError(Self.unanswered(program, errors: session.errors))
                         }
                         let answer = reader.answer.trimmingCharacters(in: .whitespacesAndNewlines)
                         session.answered(all + (answer.isEmpty ? [] : [SubscriptionSession.Said(role: .assistant, text: answer)]))
@@ -268,6 +215,37 @@ public struct SubscriptionBackend: ModelBackend {
                 task.cancel()
                 if let session = current.value { sessions.drop(session) }
             }
+        }
+    }
+
+    /// A new run: Claude Code reading questions on its input, or Codex's app-server with a thread for the model —
+    /// each in a new empty folder, removed when it ends.
+    static func start(_ program: Program, _ request: ModelRequest, key: String, host: any ProjectHost) async throws -> SubscriptionSession {
+        switch program {
+        case .claude:
+            let command = Self.command(.claude, model: request.model, system: request.system, input: nil,
+                                       effort: request.effort, context: request.context)
+            return SubscriptionSession(key: key, channel: try ProcessChannel(host.launch(command, in: "/tmp")))
+        case .codex:
+            let script = locate(.codex) + #" && folder="$(mktemp -d)" && cd "$folder" && "$program" app-server; status=$?; cd / && rm -rf "$folder"; exit $status"#
+            let codex = try CodexAppServerSession(launch: host.launch("sh -c " + quote(script), in: "/tmp"), folder: "/tmp") { _ in nil }
+            do {
+                try await codex.connect()
+                guard try await codex.isLoggedIn() else {
+                    throw SubscriptionError("Codex isn’t signed in on this Mac. Sign in with “\(Program.codex.signIn)” and try again.")
+                }
+                let model = request.model.trimmingCharacters(in: .whitespaces)
+                try await codex.startModelThread(model: model.isEmpty || model == defaultModel ? nil : model,
+                                                 instructions: request.system, context: request.context)
+            } catch let error as SubscriptionError {
+                await codex.close()
+                throw error
+            } catch {
+                await codex.close()
+                throw SubscriptionError(unanswered(.codex, errors: error.localizedDescription))
+            }
+            let effort = request.effort.flatMap { $0.isEmpty ? nil : $0 }
+            return SubscriptionSession(key: key, run: .codex(codex, effort: effort))
         }
     }
 

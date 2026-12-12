@@ -403,13 +403,16 @@ private struct FakeProgramsHost: ProjectHost {
         #expect(next.contains(" turn 1 of "))
     }
 
-    /// Two turns on this Mac's Claude subscription in one kept run: `STUDIO_LIVE_KEPT=<model>`.
+    /// Two turns on this Mac's subscription in one kept run: `STUDIO_LIVE_KEPT=<model>` for Claude,
+    /// `STUDIO_LIVE_KEPT=codex:<model>` for ChatGPT through Codex (`default` for the program's own).
     @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_LIVE_KEPT"] != nil), .timeLimit(.minutes(3)))
-    func aRealClaudeCodeKeepsTheConversation() async throws {
+    func aRealSubscriptionKeepsTheConversation() async throws {
         signal(SIGPIPE, SIG_IGN)
-        let model = ProcessInfo.processInfo.environment["STUDIO_LIVE_KEPT"]!
+        let spec = ProcessInfo.processInfo.environment["STUDIO_LIVE_KEPT"]!
+        let codex = spec.hasPrefix("codex:")
+        let model = codex ? String(spec.dropFirst(6)) : spec
         let sessions = SubscriptionSessions()
-        let backend = SubscriptionBackend(.claude, host: LocalHost(), sessions: sessions)
+        let backend = SubscriptionBackend(codex ? .codex : .claude, host: LocalHost(), sessions: sessions)
         func turn(_ messages: [ModelMessage]) async throws -> ModelTurn {
             let request = ModelRequest(model: model, system: "Answer in as few words as you can.", messages: messages, tools: [], maxTokens: 100)
             var last: ModelTurn?
@@ -427,6 +430,72 @@ private struct FakeProgramsHost: ProjectHost {
         print("second:", text(second), second.usage as Any, ContinuousClock.now - again)
         #expect(sessions.count == 1)
         #expect(text(second).uppercased().contains("PLUM"))
+        sessions.closeAll()
+    }
+
+    /// A Codex app-server that answers each turn with its process id, the turn's number, the question's length and
+    /// what the thread and turn were started with.
+    private func fakeCodex() throws -> URL {
+        let bin = FileManager.default.temporaryDirectory.appending(path: "kept-codex-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let fake = bin.appending(path: "codex")
+        try #"""
+        #!/usr/bin/python3
+        import json, os, sys
+        if sys.argv[1:] != ["app-server"]: sys.exit(2)
+        thread, turns = {}, 0
+        def send(message): sys.stdout.write(json.dumps(message) + "\n"); sys.stdout.flush()
+        for line in sys.stdin:
+            message = json.loads(line)
+            method, params, ident = message.get("method"), message.get("params") or {}, message.get("id")
+            if ident is None: continue
+            if method == "initialize": send({"id": ident, "result": {"userAgent": "fake"}})
+            elif method == "account/read": send({"id": ident, "result": {"account": {"type": "chatgpt"}}})
+            elif method == "thread/start":
+                thread = params
+                send({"id": ident, "result": {"thread": {"id": "t1"}}})
+            elif method == "turn/start":
+                turns += 1
+                text = params["input"][0]["text"]
+                send({"id": ident, "result": {"turn": {"id": "u%d" % turns}}})
+                if "fail" in text:
+                    send({"method": "turn/completed", "params": {"threadId": "t1", "turn": {"id": "u%d" % turns, "status": "failed", "error": {"message": "It broke."}}}})
+                    continue
+                said = "%d turn %d of %d · %s %s %s" % (os.getpid(), turns, len(text), thread.get("model"), params.get("effort"), thread.get("sandbox"))
+                send({"method": "item/agentMessage/delta", "params": {"threadId": "t1", "delta": said}})
+                send({"method": "thread/tokenUsage/updated", "params": {"threadId": "t1", "tokenUsage": {"last": {"inputTokens": 10, "cachedInputTokens": 4, "outputTokens": 2}}}})
+                send({"method": "turn/completed", "params": {"threadId": "t1", "turn": {"id": "u%d" % turns, "status": "completed"}}})
+            else: send({"id": ident, "result": {}})
+        """#.write(to: fake, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path(percentEncoded: false))
+        return bin
+    }
+
+    @Test(.timeLimit(.minutes(1))) func codexKeepsOneAppServerThreadForAConversation() async throws {
+        signal(SIGPIPE, SIG_IGN)
+        let bin = try fakeCodex()
+        defer { try? FileManager.default.removeItem(at: bin) }
+        let sessions = SubscriptionSessions()
+        let backend = SubscriptionBackend(.codex, host: FakeProgramsHost(bin: bin.path(percentEncoded: false)), sessions: sessions)
+        func turn(_ messages: [ModelMessage]) async throws -> ModelTurn {
+            let request = ModelRequest(model: "gpt-6-luna", system: "Be brief.", messages: messages, tools: [], maxTokens: 100, effort: "low")
+            var last: ModelTurn?
+            for try await event in backend.stream(request) { if case .finished(let turn) = event { last = turn } }
+            return try #require(last)
+        }
+        func text(_ turn: ModelTurn) -> String { turn.parts.compactMap { if case .text(let t) = $0 { t } else { nil } }.joined() }
+        let first = try await turn([.user("Hi")])
+        let pid = try #require(text(first).split(separator: " ").first.map(String.init))
+        #expect(text(first).hasPrefix("\(pid) turn 1 of 2 · gpt-6-luna low read-only"))
+        #expect(first.usage == TokenUsage(input: 10, output: 2, cached: 4))
+        let conversation: [ModelMessage] = [.user("Hi"), ModelMessage(role: .assistant, parts: [.text(text(first))]), .user("And?")]
+        let second = try await turn(conversation)
+        #expect(text(second).hasPrefix("\(pid) turn 2 of 4 "))
+        // A failed turn is told as Codex said it, and its run ends.
+        await #expect(throws: SubscriptionError.self) {
+            _ = try await turn(conversation + [ModelMessage(role: .assistant, parts: [.text(text(second))]), .user("fail")])
+        }
+        #expect(sessions.count == 0)
         sessions.closeAll()
     }
 

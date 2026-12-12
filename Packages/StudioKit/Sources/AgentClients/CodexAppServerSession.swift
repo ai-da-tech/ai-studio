@@ -74,7 +74,29 @@ public actor CodexAppServerSession: CodingAgentSession {
         threadID = id
     }
 
+    /// A thread for answering in words only, as a model by subscription: nothing it runs may write (`read-only`)
+    /// and nothing is asked (`never`), the instructions its developer's, the thread not kept on the host.
+    func startModelThread(model: String?, instructions: String, context: Int?) async throws {
+        var params: [String: JSONValue] = [
+            "approvalPolicy": .string("never"),
+            "sandbox": .string("read-only"),
+            "ephemeral": .bool(true),
+            "serviceName": .string("ai_studio"),
+        ]
+        if let model { params["model"] = .string(model) }
+        if !instructions.isEmpty { params["developerInstructions"] = .string(instructions) }
+        if let context { params["config"] = .object(["model_context_window": .number(Double(context))]) }
+        let result = try await connection.request("thread/start", .object(params))
+        guard let id = result["thread"]?["id"]?.stringValue else { throw ACPConnection.RemoteError(code: -32603, message: "Codex started no thread.") }
+        threadID = id
+    }
+
     public func prompt(_ text: String) throws -> AsyncStream<AgentUpdate> {
+        try prompt(text, effort: nil)
+    }
+
+    /// A turn, at `effort` where given (it stays for the turns after).
+    func prompt(_ text: String, effort: String?) throws -> AsyncStream<AgentUpdate> {
         guard let threadID else { throw ACPConnection.RemoteError(code: -32603, message: "No thread yet.") }
         let (stream, continuation) = AsyncStream.makeStream(of: AgentUpdate.self)
         updates?.finish()
@@ -83,10 +105,12 @@ public actor CodexAppServerSession: CodingAgentSession {
         said = false
         Task {
             do {
-                let result = try await connection.request("turn/start", .object([
+                var params: [String: JSONValue] = [
                     "threadId": .string(threadID),
                     "input": .array([.object(["type": .string("text"), "text": .string(text)])]),
-                ]))
+                ]
+                if let effort { params["effort"] = .string(effort) }
+                let result = try await connection.request("turn/start", .object(params))
                 started(result["turn"]?["id"]?.stringValue)
             } catch {
                 updates?.yield(.message("\n\(error.localizedDescription)"))
