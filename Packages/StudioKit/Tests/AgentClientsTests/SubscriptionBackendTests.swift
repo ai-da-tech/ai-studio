@@ -276,3 +276,111 @@ struct LiveSubscriptionModelsTests {
         #expect(answer.uppercased().contains("OK"))
     }
 }
+
+/// This Mac, with a folder of fake programs first on the path.
+private struct FakeProgramsHost: ProjectHost {
+    let bin: String
+    let local = LocalHost()
+
+    func run(_ command: String, in folder: String, timeout: Duration) async throws -> CommandOutput {
+        try await local.run(command, in: folder, timeout: timeout)
+    }
+    func read(_ path: String) async throws -> Data { try await local.read(path) }
+    func write(_ data: Data, to path: String) async throws { try await local.write(data, to: path) }
+    func list(_ folder: String) async throws -> [String] { try await local.list(folder) }
+    func start(_ script: String, in folder: String) -> RunningCommand { local.start(script, in: folder) }
+    func launch(_ command: String, in folder: String) -> ProcessLaunch {
+        ProcessLaunch(executable: "/bin/sh", arguments: ["-c", command], environment: ["PATH": bin + ":/usr/bin:/bin"], directory: folder)
+    }
+    func tunnel(to address: String, port: Int) -> ProcessLaunch? { nil }
+}
+
+@Suite struct KeptSubscriptionTests {
+    /// A Claude Code that answers each question on its input with its process id, the turn's number and how long
+    /// the question was, and stays for the next.
+    private func fakeClaude() throws -> URL {
+        let bin = FileManager.default.temporaryDirectory.appending(path: "kept-bin-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let fake = bin.appending(path: "claude")
+        try """
+        #!/bin/sh
+        case " $* " in *" --input-format stream-json "*) ;; *) echo "not kept" >&2; exit 2 ;; esac
+        n=0
+        while IFS= read -r line; do
+          n=$((n + 1))
+          case "$line" in *'"fail"'*) printf '{"type":"result","subtype":"success","is_error":true,"result":"It broke."}\\n'; continue ;; esac
+          printf '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"%s turn %s of %s"}}}\\n' "$$" "$n" "${#line}"
+          printf '{"type":"result","subtype":"success","result":"","usage":{"input_tokens":3,"output_tokens":2}}\\n'
+        done
+        """.write(to: fake, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path(percentEncoded: false))
+        return bin
+    }
+
+    private func answer(_ backend: SubscriptionBackend, _ messages: [ModelMessage], system: String = "S") async throws -> String {
+        var answer = ""
+        let request = ModelRequest(model: "sonnet", system: system, messages: messages, tools: [], maxTokens: 100)
+        for try await event in backend.stream(request) {
+            if case .finished(let turn) = event { answer = turn.parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined() }
+        }
+        return answer
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aConversationKeepsOneRunAndSendsOnlyTheNewQuestion() async throws {
+        signal(SIGPIPE, SIG_IGN)
+        let bin = try fakeClaude()
+        defer { try? FileManager.default.removeItem(at: bin) }
+        let sessions = SubscriptionSessions()
+        let backend = SubscriptionBackend(.claude, host: FakeProgramsHost(bin: bin.path(percentEncoded: false)), sessions: sessions)
+
+        let first = try await answer(backend, [.user("Hi")])
+        let pid = try #require(first.split(separator: " ").first.map(String.init))
+        #expect(first.hasPrefix("\(pid) turn 1 of "))
+        // The same run, sent only the new question.
+        let conversation: [ModelMessage] = [.user("Hi"), ModelMessage(role: .assistant, parts: [.text(first)]), .user("And?")]
+        let second = try await answer(backend, conversation)
+        #expect(second.hasPrefix("\(pid) turn 2 of "))
+        let sentLength = Int(second.split(separator: " ").last ?? "") ?? 0
+        #expect(sentLength < 100)
+        #expect(sessions.count == 1)
+
+        // A conversation told differently (summed up, edited) gets a run of its own with it all retold.
+        let other = try await answer(backend, [.user("Something else"), ModelMessage(role: .assistant, parts: [.text("Earlier.")]), .user("And?")])
+        #expect(!other.hasPrefix("\(pid) ") && other.contains(" turn 1 of "))
+        // Other instructions too.
+        let instructed = try await answer(backend, conversation + [ModelMessage(role: .assistant, parts: [.text(second)]), .user("More")], system: "T")
+        #expect(instructed.contains(" turn 1 of "))
+        // The first run still goes on with its conversation.
+        let third = try await answer(backend, conversation + [ModelMessage(role: .assistant, parts: [.text(second)]), .user("More")])
+        #expect(third.hasPrefix("\(pid) turn 3 of "))
+
+        // A failed turn ends its run: the next starts afresh.
+        let sofar = conversation + [ModelMessage(role: .assistant, parts: [.text(second)]), .user("More"),
+                                    ModelMessage(role: .assistant, parts: [.text(third)])]
+        await #expect(throws: SubscriptionError.self) { _ = try await answer(backend, sofar + [.user("fail")]) }
+        let after = try await answer(backend, sofar + [.user("Again")])
+        #expect(!after.hasPrefix("\(pid) ") && after.contains(" turn 1 of "))
+        let kept = sessions.count
+        #expect(kept <= sessions.limit)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func runsPastTheLimitOrLeftUnusedEnd() async throws {
+        signal(SIGPIPE, SIG_IGN)
+        let bin = try fakeClaude()
+        defer { try? FileManager.default.removeItem(at: bin) }
+        let sessions = SubscriptionSessions(limit: 2, idleLimit: .milliseconds(300))
+        let backend = SubscriptionBackend(.claude, host: FakeProgramsHost(bin: bin.path(percentEncoded: false)), sessions: sessions)
+        for index in 0..<3 { _ = try await answer(backend, [.user("Conversation \(index)")]) }
+        #expect(sessions.count == 2)
+        try await Task.sleep(for: .milliseconds(2_000))
+        #expect(sessions.count == 0)
+    }
+
+    @Test func theKeptRunTakesItsQuestionsOnItsInput() {
+        let script = SubscriptionBackend.script(.claude, model: "sonnet", system: "", input: nil)
+        #expect(script.contains("'--input-format' 'stream-json'"))
+        #expect(!script.contains(" < "))
+        #expect(script.hasSuffix(#"; status=$?; cd / && rm -rf "$folder"; exit $status"#))
+        #expect(!SubscriptionBackend.script(.claude, model: "sonnet", system: "", input: "/tmp/p").contains("--input-format"))
+    }
+}

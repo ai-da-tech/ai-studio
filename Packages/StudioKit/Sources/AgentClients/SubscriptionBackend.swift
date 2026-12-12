@@ -37,16 +37,23 @@ public struct SubscriptionBackend: ModelBackend {
 
     public let program: Program
     private let host: any ProjectHost
+    private let sessions: SubscriptionSessions
 
     public init(_ program: Program, host: any ProjectHost = LocalHost()) {
+        self.init(program, host: host, sessions: .shared)
+    }
+
+    init(_ program: Program, host: any ProjectHost, sessions: SubscriptionSessions) {
         self.program = program
         self.host = host
+        self.sessions = sessions
     }
 
     /// The command line: in a new empty folder on the host, so there is nothing of the user's for the program to
     /// look at, with the file `input` — the prompt, written there before — on its input and removed after.
-    /// `script` is what the shell runs.
-    static func command(_ program: Program, model: String, system: String, input: String, effort: String? = nil, context: Int? = nil) -> String {
+    /// `script` is what the shell runs. Without `input`, Claude Code takes one question after another on its own
+    /// input and stays for the next (`SubscriptionSession`).
+    static func command(_ program: Program, model: String, system: String, input: String?, effort: String? = nil, context: Int? = nil) -> String {
         // One program, as hosts start a command with `exec`.
         "sh -c " + quote(script(program, model: model, system: system, input: input, effort: effort, context: context))
     }
@@ -54,7 +61,7 @@ public struct SubscriptionBackend: ModelBackend {
     /// Claude's 1M context window, asked for with a suffix on the model.
     public static let millionTokens = 1_000_000
 
-    static func script(_ program: Program, model: String, system: String, input: String, effort: String? = nil, context: Int? = nil) -> String {
+    static func script(_ program: Program, model: String, system: String, input: String?, effort: String? = nil, context: Int? = nil) -> String {
         let model = model.trimmingCharacters(in: .whitespaces)
         let chosen = model.isEmpty || model == defaultModel ? nil : model
         let effort = effort.flatMap { $0.isEmpty ? nil : $0 }
@@ -63,6 +70,7 @@ public struct SubscriptionBackend: ModelBackend {
         case .claude:
             words = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                      "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--disable-slash-commands"]
+            if input == nil { words += ["--input-format", "stream-json"] }
             if var chosen {
                 if let context, context >= millionTokens, !chosen.hasSuffix("[1m]") { chosen += "[1m]" }
                 words += ["--model", chosen]
@@ -76,8 +84,9 @@ public struct SubscriptionBackend: ModelBackend {
             if let context { words += ["-c", "model_context_window=\(context)"] }
             words.append("-")
         }
-        return locate(program) + #" && folder="$(mktemp -d)" && cd "$folder" && "$program" "# + words.map(quote).joined(separator: " ")
-            + " < " + quote(input) + #"; status=$?; rm -f "# + quote(input) + #"; cd / && rm -rf "$folder"; exit $status"#
+        let start = locate(program) + #" && folder="$(mktemp -d)" && cd "$folder" && "$program" "# + words.map(quote).joined(separator: " ")
+        guard let input else { return start + #"; status=$?; cd / && rm -rf "$folder"; exit $status"# }
+        return start + " < " + quote(input) + #"; status=$?; rm -f "# + quote(input) + #"; cd / && rm -rf "$folder"; exit $status"#
     }
 
     /// Where the program is, as `$program`: as its agent is looked for (`CLIAgent.locate`).
@@ -109,6 +118,7 @@ public struct SubscriptionBackend: ModelBackend {
     }
 
     public func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
+        if program == .claude { return kept(request) }
         let program = program
         let host = host
         return AsyncThrowingStream { continuation in
@@ -160,6 +170,86 @@ public struct SubscriptionBackend: ModelBackend {
             continuation.onTermination = { _ in
                 task.cancel()
                 channel.value?.close()
+            }
+        }
+    }
+
+    /// What a conversation's turns said, in the words a kept run compares: tool turns and empty ones left out.
+    static func said(_ messages: [ModelMessage]) -> [SubscriptionSession.Said] {
+        messages.compactMap { message in
+            let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty, message.role != .tool else { return nil }
+            return SubscriptionSession.Said(role: message.role, text: text)
+        }
+    }
+
+    /// Which kept runs may answer a request: the same program and options on the same host.
+    func sessionKey(_ request: ModelRequest) -> String {
+        let place = host.launch("true", in: "/")
+        return [program.rawValue, request.model, request.effort ?? "", request.context.map(String.init) ?? "", request.system,
+                place.executable, place.arguments.joined(separator: " ")].joined(separator: "\u{1F}")
+    }
+
+    /// A turn on a kept Claude Code: the run that answered the conversation so far gets only the new question;
+    /// without one a new run gets the conversation retold, and stays for the next turn.
+    private func kept(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
+        let host = host
+        let sessions = sessions
+        let key = sessionKey(request)
+        return AsyncThrowingStream { continuation in
+            let current = Locked<SubscriptionSession?>(nil)
+            let task = Task {
+                var session: SubscriptionSession?
+                do {
+                    let all = Self.said(request.messages)
+                    let history = Array(all.dropLast())
+                    let question: String
+                    if let found = sessions.claim(key, after: history), let last = all.last, last.role == .user {
+                        session = found
+                        question = last.text
+                    } else {
+                        let command = Self.command(.claude, model: request.model, system: request.system, input: nil,
+                                                   effort: request.effort, context: request.context)
+                        let started = SubscriptionSession(key: key, channel: try ProcessChannel(host.launch(command, in: "/tmp")))
+                        _ = started.claim(after: [])
+                        sessions.keep(started)
+                        session = started
+                        question = Self.prompt(.claude, system: request.system, messages: request.messages)
+                    }
+                    guard let session else { return }
+                    current.set(session)
+                    var reader = SubscriptionReader(program: .claude)
+                    read: for await event in try session.ask(question) {
+                        for output in reader.handle(event) {
+                            switch output {
+                            case .text(let text): continuation.yield(.text(text))
+                            case .thinking(let text): continuation.yield(.thinking(text))
+                            case .finished: break read
+                            }
+                        }
+                    }
+                    if let failure = reader.failure { throw SubscriptionError(failure) }
+                    guard reader.finished else {
+                        try Task.checkCancellation()
+                        // Its last words on standard error may come a moment after its output ends.
+                        if session.errors.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
+                        throw SubscriptionError(Self.unanswered(.claude, errors: session.errors))
+                    }
+                    let answer = reader.answer.trimmingCharacters(in: .whitespacesAndNewlines)
+                    session.answered(all + (answer.isEmpty ? [] : [SubscriptionSession.Said(role: .assistant, text: answer)]))
+                    sessions.endWhenIdle(session)
+                    continuation.yield(.finished(ModelTurn(parts: [.text(reader.answer)], stopReason: .endTurn, usage: reader.usage)))
+                    continuation.finish()
+                } catch {
+                    // A run that failed or was stopped mid-answer isn't asked again.
+                    if let session { sessions.drop(session) }
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { termination in
+                guard case .cancelled = termination else { return }
+                task.cancel()
+                if let session = current.value { sessions.drop(session) }
             }
         }
     }

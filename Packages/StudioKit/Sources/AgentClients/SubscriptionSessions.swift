@@ -1,0 +1,167 @@
+import AgentKit
+import Environments
+import Foundation
+import Synchronization
+
+/// Claude Code kept running for a conversation used as a model by subscription: a run takes its questions one
+/// after another on its input (`--input-format stream-json`), so a turn starts no program and Claude keeps the
+/// conversation as real turns — its prompt cache reaching all of it — instead of a flattened retelling.
+/// A conversation is known by what was said in it: a request whose earlier turns are exactly those a kept run
+/// answered goes to that run with its new question only; anything else (an edited, summed-up or new conversation,
+/// another model or instructions) starts a run of its own with the conversation retold, as a per-turn run does.
+final class SubscriptionSession: Sendable {
+    /// A turn's text as it went: who said it and what.
+    struct Said: Equatable, Sendable {
+        let role: ModelMessage.Role
+        let text: String
+    }
+
+    let key: String
+    let channel: ProcessChannel
+    private let state = Mutex(State())
+
+    private struct State {
+        var said: [Said] = []
+        var turn: AsyncStream<JSONValue>.Continuation?
+        var busy = false
+        var ended = false
+        var lastUsed = ContinuousClock.now
+        var errors = ""
+    }
+
+    init(key: String, channel: ProcessChannel) {
+        self.key = key
+        self.channel = channel
+        Task { [weak self, channel] in
+            var buffer = Data()
+            for await chunk in channel.incoming {
+                buffer.append(chunk)
+                while let newline = buffer.firstIndex(of: 0x0A) {
+                    let line = Data(buffer[buffer.startIndex..<newline])
+                    buffer = Data(buffer[buffer.index(after: newline)...])
+                    guard line.first == UInt8(ascii: "{"), let event = try? JSONValue(json: line) else { continue }
+                    _ = self?.state.withLock { $0.turn?.yield(event) }
+                }
+            }
+            self?.state.withLock { state in
+                state.ended = true
+                state.turn?.finish()
+                state.turn = nil
+            }
+        }
+        Task { [weak self, channel] in
+            for await chunk in channel.diagnostics {
+                self?.state.withLock { state in
+                    state.errors = String((state.errors + chunk).suffix(4_000))
+                }
+            }
+        }
+    }
+
+    var said: [Said] { state.withLock { $0.said } }
+    var isEnded: Bool { state.withLock { $0.ended } }
+    var errors: String { state.withLock { $0.errors } }
+    /// How long it has waited unused; none while it answers.
+    var idle: Duration { state.withLock { $0.busy ? .zero : ContinuousClock.now - $0.lastUsed } }
+
+    /// Takes the run for a turn when it is free, still running and has said exactly `history`.
+    func claim(after history: [Said]) -> Bool {
+        state.withLock { state in
+            guard !state.busy, !state.ended, state.said == history else { return false }
+            state.busy = true
+            return true
+        }
+    }
+
+    /// Sends one question and gives the run's events until it ends or the turn is let go.
+    func ask(_ text: String) throws -> AsyncStream<JSONValue> {
+        let (events, continuation) = AsyncStream.makeStream(of: JSONValue.self)
+        let ended = state.withLock { state in
+            state.turn = continuation
+            return state.ended
+        }
+        if ended { continuation.finish() }
+        let line = JSONValue.object([
+            "type": .string("user"),
+            "message": .object(["role": .string("user"), "content": .string(text)]),
+        ])
+        try channel.send(line.json() + Data("\n".utf8))
+        return events
+    }
+
+    /// The turn is over and answered: the run now holds `said` and is free for the next.
+    func answered(_ said: [Said]) {
+        state.withLock { state in
+            state.turn?.finish()
+            state.turn = nil
+            state.said = said
+            state.busy = false
+            state.lastUsed = .now
+        }
+    }
+
+    func close() {
+        state.withLock { state in
+            state.ended = true
+            state.turn?.finish()
+            state.turn = nil
+        }
+        channel.close()
+    }
+}
+
+/// The kept runs: a few, each ended after a while unused.
+final class SubscriptionSessions: Sendable {
+    static let shared = SubscriptionSessions()
+
+    /// How many runs are kept at once — about one per conversation in use — and how long one waits unused.
+    let limit: Int
+    let idleLimit: Duration
+    private let sessions = Mutex<[SubscriptionSession]>([])
+
+    init(limit: Int = 4, idleLimit: Duration = .seconds(600)) {
+        self.limit = limit
+        self.idleLimit = idleLimit
+    }
+
+    /// A free run under `key` that has said `history`, taken for the turn; nil when there is none.
+    func claim(_ key: String, after history: [SubscriptionSession.Said]) -> SubscriptionSession? {
+        let (found, stale) = sessions.withLock { sessions -> (SubscriptionSession?, [SubscriptionSession]) in
+            let stale = sessions.filter { $0.isEnded || $0.idle > idleLimit }
+            sessions.removeAll { session in stale.contains { $0 === session } }
+            return (sessions.first { $0.key == key && $0.claim(after: history) }, stale)
+        }
+        for session in stale { session.close() }
+        return found
+    }
+
+    /// Keeps a new run, ending the least recently used past the limit.
+    func keep(_ session: SubscriptionSession) {
+        let dropped = sessions.withLock { sessions -> [SubscriptionSession] in
+            sessions.append(session)
+            guard sessions.count > limit else { return [] }
+            let idle = sessions.filter { $0 !== session }.sorted { $0.idle > $1.idle }
+            let gone = Array(idle.prefix(sessions.count - limit))
+            sessions.removeAll { session in gone.contains { $0 === session } }
+            return gone
+        }
+        for session in dropped { session.close() }
+    }
+
+    func drop(_ session: SubscriptionSession) {
+        sessions.withLock { $0.removeAll { $0 === session } }
+        session.close()
+    }
+
+    /// Ends a run left unused for the idle limit, so a conversation put aside holds no program.
+    func endWhenIdle(_ session: SubscriptionSession) {
+        let idleLimit = idleLimit
+        Task { [weak self, weak session] in
+            try? await Task.sleep(for: idleLimit + .seconds(1))
+            guard let session, session.idle >= idleLimit else { return }
+            self?.drop(session)
+        }
+    }
+
+    var count: Int { sessions.withLock { $0.count } }
+}
