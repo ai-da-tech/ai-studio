@@ -84,6 +84,8 @@ public actor DebugSession {
     private let reconnect: (@Sendable () async throws -> any DAPChannel)?
     private var server: RunningCommand?
     private var capabilities: JSONValue = .null
+    /// Paths as the program knows them, for an adapter that doesn't map them itself.
+    private let sourceMap: SourceMap
     private var breakpoints: [String: [SourceBreakpoint]] = [:]
     /// The exception filters turned on; nil until the user picks, which leaves the adapter's defaults.
     private var exceptions: [String]?
@@ -107,6 +109,7 @@ public actor DebugSession {
     private init(configuration: DebugConfiguration, channel: any DAPChannel, server: RunningCommand?,
                  reconnect: (@Sendable () async throws -> any DAPChannel)?) {
         self.configuration = configuration
+        sourceMap = SourceMap(configuration.arguments, type: configuration.type)
         self.channel = channel
         self.server = server
         self.reconnect = reconnect
@@ -447,7 +450,7 @@ public actor DebugSession {
             return .object(item)
         }
         let body = try await client.request("setBreakpoints", .object([
-            "source": .object(["path": .string(path), "name": .string((path as NSString).lastPathComponent)]),
+            "source": .object(["path": .string(sourceMap.remote(path)), "name": .string((path as NSString).lastPathComponent)]),
             "breakpoints": .array(items),
             "lines": .array(list.map { .number(Double($0.line)) }),
         ]))
@@ -501,7 +504,7 @@ public actor DebugSession {
         return (body["stackFrames"]?.arrayValue ?? []).compactMap { item in
             guard let id = item["id"]?.intValue else { return nil }
             return DebugFrame(
-                id: id, name: item["name"]?.stringValue ?? "", path: item["source"]?["path"]?.stringValue,
+                id: id, name: item["name"]?.stringValue ?? "", path: item["source"]?["path"]?.stringValue.map(sourceMap.local),
                 line: item["line"]?.intValue ?? 0, column: item["column"]?.intValue ?? 0
             )
         }
