@@ -87,7 +87,7 @@ public enum ContextBudget {
         let last = messages.lastIndex { $0.role == .user } ?? 0
         return messages.enumerated().map { index, message in
             guard index < last else { return message }
-            return ModelMessage(role: message.role, parts: message.parts.filter { if case .opaque = $0 { false } else { true } })
+            return ModelMessage(role: message.role, parts: message.parts.filter { !$0.isOwnBlock })
         }
     }
 
@@ -109,7 +109,7 @@ public enum ContextBudget {
     /// only after the history they were written on.
     public static func clearingOldResults(_ messages: [ModelMessage], keep: Int = 4, above: Int = 20_000) -> [ModelMessage] {
         let lastUser = messages.lastIndex { $0.role == .user } ?? 0
-        let lastOwnBlock = messages.lastIndex { $0.parts.contains { if case .opaque = $0 { true } else { false } } } ?? -1
+        let lastOwnBlock = messages.lastIndex { $0.parts.contains(where: \.isOwnBlock) } ?? -1
         var places: [(message: Int, part: Int, tokens: Int)] = []
         for (m, message) in messages.enumerated() {
             for (p, part) in message.parts.enumerated() {

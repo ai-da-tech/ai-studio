@@ -94,15 +94,23 @@ public struct AnthropicBackend: ModelBackend {
 
     static let cacheMark: JSONValue = .object(["type": .string("ephemeral")])
 
-    /// The messages with a cache mark on the last one's last block, where the API takes one.
+    /// The messages with a cache mark on the last one's last block, where the API takes one — and on the first one's,
+    /// the opening question with its briefing: when old tool results are cleared in between, the prefix up to there
+    /// is still read back from the cache. With the instructions' mark that makes three of the four the API allows.
     static func cached(_ messages: [JSONValue]) -> [JSONValue] {
-        guard var last = messages.last?.objectValue, var content = last["content"]?.arrayValue,
-              var block = content.last?.objectValue,
-              ["text", "tool_result", "tool_use", "image"].contains(block["type"]?.stringValue ?? "") else { return messages }
-        block["cache_control"] = cacheMark
-        content[content.count - 1] = .object(block)
-        last["content"] = .array(content)
-        return messages.dropLast() + [.object(last)]
+        var messages = messages
+        var indices = [messages.count - 1]
+        if messages.count >= 3 { indices.append(0) }
+        for index in indices where messages.indices.contains(index) {
+            guard var message = messages[index].objectValue, var content = message["content"]?.arrayValue,
+                  var block = content.last?.objectValue,
+                  ["text", "tool_result", "tool_use", "image"].contains(block["type"]?.stringValue ?? "") else { continue }
+            block["cache_control"] = cacheMark
+            content[content.count - 1] = .object(block)
+            message["content"] = .array(content)
+            messages[index] = .object(message)
+        }
+        return messages
     }
 
     /// Claude's messages: tool results go in a user turn, and turns of the same role are joined,

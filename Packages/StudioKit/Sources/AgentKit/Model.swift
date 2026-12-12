@@ -38,6 +38,16 @@ public enum MessagePart: Sendable, Equatable, Codable {
     /// A block only its provider understands, such as a Claude thinking block, kept exactly as it came
     /// so the backend can send it back unchanged. Other backends leave it out.
     case opaque(provider: String, block: JSONValue)
+
+    /// The `provider` of a reasoning model's reasoning kept as plain text (DeepSeek, OpenRouter, llama.cpp): its
+    /// `field`, `text` and the `server` it came from, sent back to that server only. Unlike Claude's thinking it stays
+    /// valid however the history around it changes, so cutting the conversation keeps it.
+    public static let reasoningProvider = "reasoning"
+
+    /// A provider's block that is valid only after the very history it was written on, as Claude's thinking is.
+    public var isOwnBlock: Bool {
+        if case .opaque(let provider, _) = self { provider != Self.reasoningProvider } else { false }
+    }
 }
 
 /// One turn of a conversation in a provider-neutral form; each backend turns it into its own wire format.

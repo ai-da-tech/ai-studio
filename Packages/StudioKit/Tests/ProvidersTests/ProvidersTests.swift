@@ -117,7 +117,7 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
             maxTokens: 64000
         )
         let body = AnthropicBackend.body(for: request)
-        // The instructions and the last message carry the prompt cache's marks, and nothing else does.
+        // The instructions, the opening question and the last message carry the prompt cache's marks, nothing else.
         let mark = JSONValue.object(["type": .string("ephemeral")])
         #expect(body["system"] == .array([.object(["type": .string("text"), "text": .string("Be brief."), "cache_control": mark])]))
         #expect(body["fallbacks"] == .string("default"))
@@ -129,7 +129,7 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
             .object(["type": .string("tool_result"), "tool_use_id": .string("toolu_1"), "content": .string("no such file"), "is_error": .bool(true)]),
             .object(["type": .string("text"), "text": .string("Try b"), "cache_control": mark])
         ]))
-        #expect(messages[0]["content"] == .array([.object(["type": .string("text"), "text": .string("Read a")])]))
+        #expect(messages[0]["content"] == .array([.object(["type": .string("text"), "text": .string("Read a"), "cache_control": mark])]))
     }
 
     @Test func headersAndFallbacksDependOnTheModel() {
@@ -205,6 +205,36 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         #expect(try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"reasoning":" is four."}}]}"#)) == [.thinking(" is four.")])
         _ = try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"content":"4"},"finish_reason":"stop"}]}"#))
         #expect(try decoder.finish() == [.finished(ModelTurn(parts: [.text("4")], stopReason: .endTurn))])
+    }
+
+    @Test func reasoningIsKeptAndGoesBackToItsServerOnly() throws {
+        var decoder = OpenAIStreamDecoder(host: "api.deepseek.com")
+        _ = try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"reasoning_content":"Need the file."}}]}"#))
+        _ = try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"read","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}"#))
+        guard case .finished(let turn)? = try decoder.finish().last else { Issue.record("no turn"); return }
+        let reasoning = MessagePart.opaque(provider: MessagePart.reasoningProvider, block: .object([
+            "field": .string("reasoning_content"), "text": .string("Need the file."), "server": .string("api.deepseek.com"),
+        ]))
+        #expect(turn.parts.first == reasoning)
+        #expect(!reasoning.isOwnBlock)
+
+        let message = ModelMessage(role: .assistant, parts: turn.parts)
+        let back = OpenAICompatibleBackend.messages(message, host: "api.deepseek.com")
+        #expect(back.first?["reasoning_content"] == .string("Need the file."))
+        #expect(OpenAICompatibleBackend.messages(message, host: "api.openai.com").first?["reasoning_content"] == nil)
+    }
+
+    @Test func cacheFieldsFitTheServer() {
+        let request = ModelRequest(model: "anthropic/claude-opus-5-5", system: "Be brief.", messages: [.user("Hi")], tools: [], maxTokens: 10)
+        let openRouter = OpenAICompatibleBackend.body(for: request, outputLimitField: .maxTokens, host: "openrouter.ai")
+        #expect(openRouter["cache_control"] == .object(["type": .string("ephemeral")]))
+        #expect(OpenAICompatibleBackend.body(for: ModelRequest(model: "openai/gpt-5", system: "S", messages: [], tools: [], maxTokens: 1),
+                                             outputLimitField: .maxTokens, host: "openrouter.ai")["cache_control"] == nil)
+        let openAI = OpenAICompatibleBackend.body(for: request, outputLimitField: .maxCompletionTokens, host: "api.openai.com")
+        let key = openAI["prompt_cache_key"]?.stringValue
+        #expect(key?.hasPrefix("ai-studio-") == true && key == OpenAICompatibleBackend.body(
+            for: request, outputLimitField: .maxCompletionTokens, host: "api.openai.com")["prompt_cache_key"]?.stringValue)
+        #expect(OpenAICompatibleBackend.body(for: request, outputLimitField: .maxTokens, host: "api.deepseek.com")["prompt_cache_key"] == nil)
     }
 
     @Test func aStreamWithoutDoneStillFinishes() throws {

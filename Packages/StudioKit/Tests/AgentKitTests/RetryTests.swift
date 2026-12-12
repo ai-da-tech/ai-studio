@@ -191,3 +191,10 @@ private struct Change: Tool {
     let results = kept.flatMap(\.parts).compactMap { if case .toolResult(let id, _) = $0 { id } else { nil } }
     #expect(results == ["a", "b", "c", "x", "y"])
 }
+
+@Test func cuttingTheConversationKeepsReasoningButNotClaudesThinking() {
+    let reasoning = MessagePart.opaque(provider: MessagePart.reasoningProvider, block: .object(["text": .string("Hmm")]))
+    let thinking = MessagePart.opaque(provider: "anthropic", block: .object(["type": .string("thinking")]))
+    let cut = ContextBudget.withoutOwnBlocks([ModelMessage(role: .assistant, parts: [reasoning, thinking, .text("A")]), .user("And now?")])
+    #expect(cut[0].parts == [reasoning, .text("A")])
+}

@@ -1,4 +1,5 @@
 import AgentKit
+import CryptoKit
 import Foundation
 
 /// Any server that speaks OpenAI's streamed Chat Completions: OpenAI itself, DeepSeek, OpenRouter,
@@ -52,10 +53,11 @@ public struct OpenAICompatibleBackend: ModelBackend {
     public func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
         let urlRequest = makeURLRequest(request)
         let session = session
+        let host = server.baseURL.host()
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    var decoder = OpenAIStreamDecoder()
+                    var decoder = OpenAIStreamDecoder(host: host)
                     for try await event in ServerSentEvents.stream(urlRequest, session: session) {
                         for output in try decoder.consume(event) { continuation.yield(output) }
                     }
@@ -77,7 +79,8 @@ public struct OpenAICompatibleBackend: ModelBackend {
         if let apiKey, !apiKey.isEmpty {
             urlRequest.setValue("Bearer \(apiKey)", forHTTPHeaderField: "authorization")
         }
-        var body = Self.body(for: request, outputLimitField: server.outputLimitField, reportsUsage: server.reportsUsage)
+        var body = Self.body(for: request, outputLimitField: server.outputLimitField, reportsUsage: server.reportsUsage,
+                             host: server.baseURL.host())
         if !extra.isEmpty, case .object(var fields) = body {
             fields.merge(extra) { _, added in added }
             body = .object(fields)
@@ -86,12 +89,14 @@ public struct OpenAICompatibleBackend: ModelBackend {
         return urlRequest
     }
 
-    static func body(for request: ModelRequest, outputLimitField: OutputLimitField, reportsUsage: Bool = false) -> JSONValue {
+    /// `host`: the server's, so reasoning it sent comes back to it alone and the cache fields fit it.
+    static func body(for request: ModelRequest, outputLimitField: OutputLimitField, reportsUsage: Bool = false,
+                     host: String? = nil) -> JSONValue {
         var messages: [JSONValue] = []
         if !request.system.isEmpty {
             messages.append(.object(["role": .string("system"), "content": .string(request.system)]))
         }
-        messages += request.messages.flatMap(Self.messages)
+        messages += request.messages.flatMap { Self.messages($0, host: host) }
         var body: [String: JSONValue] = [
             "model": .string(request.model),
             "stream": .bool(true),
@@ -99,6 +104,14 @@ public struct OpenAICompatibleBackend: ModelBackend {
             outputLimitField.rawValue: .number(Double(request.maxTokens))
         ]
         if reportsUsage { body["stream_options"] = .object(["include_usage": .bool(true)]) }
+        // The prompt cache. OpenRouter caches Claude only when asked: a top-level mark lets it place the breakpoint
+        // itself. OpenAI routes requests with one key to the machines that have their prefix cached.
+        if host == "openrouter.ai", request.model.hasPrefix("anthropic/") {
+            body["cache_control"] = .object(["type": .string("ephemeral")])
+        }
+        if host == "api.openai.com", !request.system.isEmpty {
+            body["prompt_cache_key"] = .string("ai-studio-" + Self.digest(request.system))
+        }
         // OpenAI, Gemini, xAI, DeepSeek, OpenRouter, Ollama and LM Studio all read it here; the levels are the model's.
         if let effort = request.effort, !effort.isEmpty { body["reasoning_effort"] = .string(effort) }
         if !request.tools.isEmpty {
@@ -112,8 +125,15 @@ public struct OpenAICompatibleBackend: ModelBackend {
         return .object(body)
     }
 
+    /// A short stable name for a text, for a cache key.
+    static func digest(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
     /// One conversation turn as Chat Completions messages: a tool turn becomes one `tool` message per result.
-    static func messages(_ message: ModelMessage) -> [JSONValue] {
+    /// Reasoning goes back in the field it came in, to the server it came from (`host`): DeepSeek wants every earlier
+    /// turn's back once tools are in play, OpenRouter keeps a model's reasoning across tool calls with it.
+    static func messages(_ message: ModelMessage, host: String? = nil) -> [JSONValue] {
         switch message.role {
         case .user:
             let images = message.parts.compactMap { if case .image(let image) = $0 { image } else { nil } }
@@ -133,6 +153,11 @@ public struct OpenAICompatibleBackend: ModelBackend {
             }
             var assistant: [String: JSONValue] = ["role": .string("assistant"), "content": message.text.isEmpty ? .null : .string(message.text)]
             if !calls.isEmpty { assistant["tool_calls"] = .array(calls) }
+            for part in message.parts {
+                guard case .opaque(MessagePart.reasoningProvider, let block) = part, let host, block["server"]?.stringValue == host,
+                      let field = block["field"]?.stringValue, let text = block["text"]?.stringValue, !text.isEmpty else { continue }
+                assistant[field] = .string(text)
+            }
             return [.object(assistant)]
         case .tool:
             return message.parts.compactMap { part in
@@ -145,7 +170,11 @@ public struct OpenAICompatibleBackend: ModelBackend {
 
 /// Folds Chat Completions chunks into `ModelEvent`s. Tool calls arrive in pieces keyed by index.
 struct OpenAIStreamDecoder {
+    /// The server, named in the reasoning kept so it goes back there only.
+    var host: String?
     private var text = ""
+    private var reasoning = ""
+    private var reasoningField = "reasoning_content"
     private var calls: [Int: (id: String, name: String, arguments: String)] = [:]
     private var stopReason: StopReason = .endTurn
     private var isFinished = false
@@ -167,8 +196,12 @@ struct OpenAIStreamDecoder {
         var events: [ModelEvent] = []
         // Reasoning as DeepSeek and llama.cpp send it (`reasoning_content`), or OpenRouter, Ollama and LM Studio
         // (`reasoning`): shown as thinking, not part of the answer.
-        if let fragment = (choice["delta"]?["reasoning_content"] ?? choice["delta"]?["reasoning"])?.stringValue, !fragment.isEmpty {
+        for field in ["reasoning_content", "reasoning"] {
+            guard let fragment = choice["delta"]?[field]?.stringValue, !fragment.isEmpty else { continue }
+            reasoning += fragment
+            reasoningField = field
             events.append(.thinking(fragment))
+            break
         }
         if let fragment = choice["delta"]?["content"]?.stringValue, !fragment.isEmpty {
             text += fragment
@@ -198,6 +231,11 @@ struct OpenAIStreamDecoder {
         guard !isFinished else { return [] }
         isFinished = true
         var parts: [MessagePart] = text.isEmpty ? [] : [.text(text)]
+        if !reasoning.isEmpty, let host {
+            parts.insert(.opaque(provider: MessagePart.reasoningProvider, block: .object([
+                "field": .string(reasoningField), "text": .string(reasoning), "server": .string(host),
+            ])), at: 0)
+        }
         for index in calls.keys.sorted() {
             let call = calls[index]!
             let arguments: JSONValue
