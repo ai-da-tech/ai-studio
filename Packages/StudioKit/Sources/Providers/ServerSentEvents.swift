@@ -53,7 +53,8 @@ extension ProviderError: TransientError {
     public var isTransient: Bool {
         switch self {
         case .http(let status, _, _): [408, 409, 425, 429, 500, 502, 503, 504, 529].contains(status)
-        case .api(let type, _): ["overloaded_error", "rate_limit_error", "api_error", "timeout_error", "server_error"].contains(type)
+        case .api(let type, _): ["overloaded_error", "rate_limit_error", "api_error", "timeout_error", "server_error",
+                                 "rate_limit_exceeded"].contains(type)
         case .invalidResponse: false
         }
     }

@@ -63,9 +63,13 @@ public protocol Tool: Sendable {
     /// Whether its full description may wait until the agent loads it (`ToolLoading`): an MCP server's tools,
     /// which can be dozens with long schemas, sent with every step whether used or not.
     var deferrable: Bool { get }
+    /// Whether this call must not run beside others even though its risk is `read`: subagents with writing jobs,
+    /// whose own tools change files.
+    func runsAlone(_ arguments: JSONValue) -> Bool
 }
 
 extension Tool {
     public func spec(for arguments: JSONValue) -> ToolSpec { spec }
     public var deferrable: Bool { false }
+    public func runsAlone(_ arguments: JSONValue) -> Bool { false }
 }

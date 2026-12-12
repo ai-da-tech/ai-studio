@@ -154,7 +154,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
     func backend(apiKey: String?) -> any ModelBackend {
         switch self {
         case .anthropic: AnthropicBackend(apiKey: apiKey ?? "")
-        case .openAI: OpenAICompatibleBackend(server: .openAI, apiKey: apiKey)
+        case .openAI: OpenAIResponsesBackend(apiKey: apiKey)
         case .gemini: OpenAICompatibleBackend(server: .gemini, apiKey: apiKey)
         case .grok: OpenAICompatibleBackend(server: .xAI, apiKey: apiKey)
         case .deepSeek: OpenAICompatibleBackend(server: .deepSeek, apiKey: apiKey)

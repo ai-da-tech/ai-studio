@@ -115,17 +115,23 @@ public final class ToolBridge: Sendable {
     static func readLines(_ connection: NWConnection, buffer: Data = Data(), answer: @escaping @Sendable (Data) async -> Data?) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
             var buffer = buffer + (data ?? Data())
+            var answering: [Task<Void, Never>] = []
             while let end = buffer.firstIndex(of: 0x0A) {
                 let line = Data(buffer[buffer.startIndex..<end])
                 buffer = Data(buffer[buffer.index(after: end)...])
                 guard !line.isEmpty else { continue }
-                Task {
+                answering.append(Task {
                     guard let reply = await answer(line) else { return }
                     connection.send(content: reply, completion: .contentProcessed { _ in })
-                }
+                })
             }
             if isComplete || error != nil {
-                connection.cancel()
+                // A client that stops writing still gets the answers to what it asked.
+                let pending = answering
+                Task {
+                    for task in pending { await task.value }
+                    connection.cancel()
+                }
             } else {
                 readLines(connection, buffer: buffer, answer: answer)
             }

@@ -102,7 +102,7 @@ public struct AgentRuntime: Sendable {
                 sent = ContextBudget.clearingOldResults(sent, keep: 1, above: 0)
                 transcript = ContextBudget.clearingOldResults(transcript, keep: 1, above: 0)
             }
-            let request = ModelRequest(
+            var request = ModelRequest(
                 model: profile.model,
                 system: profile.systemPrompt,
                 messages: sent,
@@ -122,8 +122,9 @@ public struct AgentRuntime: Sendable {
                 sent = cleared
                 transcript = ContextBudget.clearingOldResults(transcript, keep: 1, above: 0)
                 emit(.restarted(.contextFull))
-                turn = try await ask(ModelRequest(model: request.model, system: request.system, messages: sent, tools: tools,
-                                                  maxTokens: request.maxTokens, effort: request.effort, context: request.context), emit: emit)
+                request = ModelRequest(model: request.model, system: request.system, messages: sent, tools: tools,
+                                       maxTokens: request.maxTokens, effort: request.effort, context: request.context)
+                turn = try await ask(request, emit: emit)
             }
             // Thinking counts toward the output limit, so a turn can run out in the middle of a tool call (a whole
             // file being written). It is asked once more with room to finish; the cut-off turn isn't kept, but what
@@ -131,7 +132,12 @@ public struct AgentRuntime: Sendable {
             if turn.stopReason == .maxTokens, !turn.toolCalls.isEmpty, profile.maxTokens < Self.retryOutputLimit {
                 if let usage = turn.usage { emit(.usage(usage)) }
                 emit(.restarted(.outputLimit(Self.retryOutputLimit)))
-                turn = try await ask(request.with(maxTokens: Self.retryOutputLimit), emit: emit)
+                do {
+                    turn = try await ask(request.with(maxTokens: Self.retryOutputLimit), emit: emit)
+                } catch let error as any TransientError where !error.isTransient {
+                    // A model whose output can't be that long refuses the request: the cut-off turn is what it was.
+                    throw AgentError.outputLimitReached
+                }
             }
             if let usage = turn.usage {
                 emit(.usage(usage))
@@ -187,7 +193,7 @@ public struct AgentRuntime: Sendable {
     private func readsOnly(_ call: ToolCall, among available: [any Tool]) -> Bool {
         guard call.name != ToolLoading.name, let tool = available.first(where: { $0.spec.name == call.name }) else { return false }
         let spec = tool.spec(for: call.arguments)
-        return spec.risk == .read && !spec.alwaysAsks
+        return spec.risk == .read && !spec.alwaysAsks && !tool.runsAlone(call.arguments)
     }
 
     /// The calls' results in their order: one alone, several together.
@@ -212,8 +218,8 @@ public struct AgentRuntime: Sendable {
     private func ask(_ request: ModelRequest, show: Bool = true, emit: (AgentEvent) -> Void) async throws -> ModelTurn {
         var attempt = 0
         while true {
+            var turn: ModelTurn?
             do {
-                var turn: ModelTurn?
                 for try await event in backend.stream(request) {
                     switch event {
                     case .text(let fragment): if show { emit(.text(fragment)) }
@@ -226,6 +232,8 @@ public struct AgentRuntime: Sendable {
                 return turn
             } catch {
                 try Task.checkCancellation()
+                // The turn had come whole before the connection dropped: it stands, already paid for.
+                if let turn { return turn }
                 guard let delay = Retry.delay(for: error, attempt: attempt) else { throw error }
                 attempt += 1
                 emit(.restarted(.failed(message: error.localizedDescription, attempt: attempt, of: Retry.attempts, after: delay)))
@@ -244,8 +252,9 @@ public struct AgentRuntime: Sendable {
               let cut = ContextBudget.compactionCut(messages, keep: force ? 0 : budget / 4) else { return messages }
         // On the cheaper model when the part to fold fits its window with room to spare, else the agent's own.
         let folded = ContextBudget.size(Array(messages[..<cut]), system: "", tools: [])
+        // A window not known is taken as 128K, which today's cheaper models all have.
         let cheaper = profile.summaryModel.flatMap { model in
-            folded <= (profile.summaryWindow ?? 0) * 3 / 4 ? model : nil
+            folded <= (profile.summaryWindow ?? 128_000) * 3 / 4 ? model : nil
         }
         let request = ModelRequest(
             model: cheaper ?? profile.model,
@@ -288,7 +297,10 @@ public struct AgentRuntime: Sendable {
             return result
         }
         guard let tool = available.first(where: { $0.spec.name == call.name }) else {
-            return ToolResult("There is no tool named \(call.name).", isError: true)
+            let missing = ToolResult("There is no tool named \(call.name).", isError: true)
+            emit(.toolStarted(call))
+            emit(.toolFinished(call, missing))
+            return missing
         }
         switch await gate.decide(call, spec: tool.spec(for: call.arguments)) {
         case .allow: break

@@ -118,7 +118,6 @@ public struct RunTranscript: Sendable, Equatable {
                 step.isPreparing = true
                 step.inputSoFar = size
                 steps.append(step)
-                turnMark = thoughts.count
             }
         case .toolStarted(let call) where steps.contains(where: { $0.id == call.id && $0.isPreparing }):
             // The call it was writing now runs: the same line, told what it is about.
@@ -127,6 +126,7 @@ public struct RunTranscript: Sendable, Equatable {
             steps[index].subject = Self.subject(of: call.arguments)
             steps[index].input = Self.input(of: call.arguments, subject: steps[index].subject)
             steps[index].changes = Self.changes(of: call)
+            turnMark = thoughts.count
         case .toolStarted(let call):
             // Text before a tool call was the model's words on its way, kept as a note; the answer comes after.
             note(at: now)

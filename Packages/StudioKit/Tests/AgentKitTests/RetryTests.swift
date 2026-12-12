@@ -226,3 +226,76 @@ private struct Change: Tool {
     transcript.apply(.restarted(.outputLimit(64_000)))
     #expect(transcript.steps.map(\.id) == ["w"])
 }
+
+@Test func aRestartWhileACallIsWrittenTakesBackItsNoteToo() {
+    var transcript = RunTranscript()
+    transcript.apply(.thinking("Plan it."))
+    transcript.apply(.text("I'll write the file."))
+    transcript.apply(.toolPreparing(id: "w", name: "write_file", inputSoFar: 0))
+    transcript.apply(.restarted(.failed(message: "overloaded", attempt: 1, of: 4, after: 2)))
+    #expect(transcript.thoughts.isEmpty && transcript.steps.isEmpty)
+}
+
+@Test func aTurnThatCameWholeIsntAskedAgainWhenTheConnectionDropsAfter() async throws {
+    let backend = TryingBackend([(done("Done."), URLError(.networkConnectionLost))])
+    var runtime = AgentRuntime(backend: backend, tools: [])
+    runtime.pause = { _ in Issue.record("asked again") }
+    let events = try await collect(runtime.run(profile, messages: [.user("Hi")]))
+    #expect(backend.asked == 1)
+    #expect(events.filter { if case .usage = $0 { true } else { false } }.count == 1)
+}
+
+@Test func aModelThatCantWriteLongerEndsAtTheOutputLimit() async {
+    let cut = ModelTurn(parts: [.toolCall(ToolCall(id: "0", name: "echo"))], stopReason: .maxTokens)
+    let backend = TryingBackend([([.finished(cut)], nil), ([], Flaky(isTransient: false, message: "max_tokens: 64000 > 32000"))])
+    let runtime = AgentRuntime(backend: backend, tools: [])
+    await #expect(throws: AgentError.outputLimitReached) { _ = try await collect(runtime.run(profile, messages: [.user("Go")])) }
+}
+
+@Test func afterAContextRetryTheOutputLimitRetrySendsTheClearedConversation() async throws {
+    let big = String(repeating: "line of a big file\n", count: 400)
+    let conversation: [ModelMessage] = [.user("Read them")]
+        + (0..<3).flatMap { index -> [ModelMessage] in [
+            ModelMessage(role: .assistant, parts: [.toolCall(ToolCall(id: "\(index)", name: "read"))]),
+            ModelMessage(role: .tool, parts: [.toolResult(callID: "\(index)", result: ToolResult(big))]),
+        ] }
+    struct TooLong: Error, CustomStringConvertible { var description: String { "prompt is too long" } }
+    let cut = ModelTurn(parts: [.toolCall(ToolCall(id: "9", name: "echo"))], stopReason: .maxTokens)
+    final class Recording: ModelBackend {
+        let inner: TryingBackend
+        let sizes = Mutex<[Int]>([])
+        init(_ inner: TryingBackend) { self.inner = inner }
+        func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
+            sizes.withLock { $0.append(ContextBudget.size(request.messages, system: "", tools: [])) }
+            return inner.stream(request)
+        }
+    }
+    let backend = Recording(TryingBackend([([], TooLong()), ([.finished(cut)], nil), (done("Done."), nil)]))
+    let runtime = AgentRuntime(backend: backend, tools: [])
+    _ = try await collect(runtime.run(profile, messages: conversation))
+    let sizes = backend.sizes.withLock { $0 }
+    #expect(sizes.count == 3)
+    #expect(sizes[2] == sizes[1] && sizes[1] < sizes[0])
+}
+
+private struct Writers: Tool {
+    let overlap: Overlap
+    var spec = ToolSpec(name: "run_subagents", description: "", risk: .read)
+    func runsAlone(_ arguments: JSONValue) -> Bool { arguments["writes"] == .bool(true) }
+    func call(_ arguments: JSONValue) async throws -> ToolResult {
+        try await overlap.run()
+        return ToolResult("done")
+    }
+}
+
+@Test func callsThatRunAloneDoEvenWhenTheyOnlyRead() async throws {
+    let overlap = Overlap()
+    let calls = ["a", "b"].map { ToolCall(id: $0, name: "run_subagents", arguments: .object(["writes": .bool(true)])) }
+    let backend = TryingBackend([
+        ([.finished(ModelTurn(parts: calls.map(MessagePart.toolCall), stopReason: .toolUse))], nil),
+        (done("Done."), nil),
+    ])
+    let runtime = AgentRuntime(backend: backend, tools: [Writers(overlap: overlap)], gate: RiskPolicy { _, _ in .allow })
+    _ = try await collect(runtime.run(profile, messages: [.user("Go")]))
+    #expect(overlap.most.withLock { $0 } == 1)
+}

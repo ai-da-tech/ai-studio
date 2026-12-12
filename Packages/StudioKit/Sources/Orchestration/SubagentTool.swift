@@ -108,6 +108,11 @@ public struct SubagentTool: Tool {
         return jobs
     }
 
+    /// Jobs that write change files: such a call doesn't run beside another.
+    public func runsAlone(_ arguments: JSONValue) -> Bool {
+        (arguments["jobs"]?.arrayValue ?? []).contains { $0["writes"] == .bool(true) }
+    }
+
     public func call(_ arguments: JSONValue) async throws -> ToolResult {
         let jobs = try Self.jobs(in: arguments)
         let reports = await withTaskGroup(of: (Int, String, Bool).self) { group in
