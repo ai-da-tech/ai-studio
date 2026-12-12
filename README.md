@@ -10,6 +10,8 @@
 
 AI Studio is not another chat window. It lets agents work on real projects — their code, runs, debugger, terminals, and the places those projects live (this Mac, an SSH host, a Docker Sandbox, an Apple container) — while you keep control: every action that writes or reaches outside is shown with its tool, arguments and environment and waits for your approval, and everything agents do is kept in the task's history.
 
+<p align="center"><img src="docs/images/at-a-glance.png" alt="At a glance: one native process; about 60 MB at rest and 115 MB with a project open; a 72 MB download; four places to run, two of them VMs; three risk levels behind one permission gate"></p>
+
 ## How a task goes
 
 ```mermaid
@@ -46,7 +48,7 @@ flowchart LR
 3. **Results come out with your consent.** Every action that writes or reaches outside waits for your approval with its tool, arguments and environment; you accept the diff, and only then it becomes a branch, a commit and a pull request. The answer and the new status go back to the tracker.
 4. **Agents keep watching.** Task sources follow what happens next — CI failing on the branch, changes asked in a review — and bring it back to the queue as a task; automations are scenarios an agent answers on a schedule, only reading, such as what fell over in a cluster overnight, their answers in the Feed. A task done in one project can be passed on to another, such as the code to the project that deploys it.
 
-> **Status:** early development; 0.3.0 is the latest build. The plan is in [docs/AI_STUDIO_PRODUCT_PLAN_RU.md](docs/AI_STUDIO_PRODUCT_PLAN_RU.md) (product, in Russian) and [docs/ROADMAP.md](docs/ROADMAP.md) (architecture and progress); a map of the screens is in [docs/SCREENS.md](docs/SCREENS.md).
+> **Status:** early development; 0.4.0 is the latest build. The plan is in [docs/AI_STUDIO_PRODUCT_PLAN_RU.md](docs/AI_STUDIO_PRODUCT_PLAN_RU.md) (product, in Russian) and [docs/ROADMAP.md](docs/ROADMAP.md) (architecture and progress); a map of the screens is in [docs/SCREENS.md](docs/SCREENS.md).
 
 ## A look
 
@@ -60,7 +62,7 @@ flowchart LR
 
 ## Install
 
-Download `AIStudio-<version>.dmg` from [Releases](https://github.com/ai-da-tech/ai-studio/releases/latest), open it and drag **AI Studio** to Applications. It needs macOS 26; the build runs on Apple silicon and Intel (local models want Apple silicon). The build is signed with a local certificate, not notarized: the first time macOS stops it, choose Open Anyway in System Settings → Privacy & Security. After that it updates itself from this repository's releases. To build the disk images yourself: `bash scripts/make-dmg.sh 0.3.0` puts `AIStudio-0.3.0.dmg` and `AIStudioCode-0.3.0.dmg` in `dist/0.3.0/`.
+Download `AIStudio-<version>.dmg` from [Releases](https://github.com/ai-da-tech/ai-studio/releases/latest), open it and drag **AI Studio** to Applications. It needs macOS 26; the build runs on Apple silicon and Intel (local models want Apple silicon). The build is signed with a local certificate, not notarized: the first time macOS stops it, choose Open Anyway in System Settings → Privacy & Security. After that it updates itself from this repository's releases. To build the disk images yourself: `bash scripts/make-dmg.sh 0.4.0` puts `AIStudio-0.4.0.dmg` and `AIStudioCode-0.4.0.dmg` in `dist/0.4.0/`.
 
 ## Who it is for
 
@@ -73,6 +75,12 @@ macOS developers and tech leads, and small teams without a platform team, who us
 - **Read first, act with consent.** Every tool declares a risk (`read` / `write` / `external`); anything above `read` goes through the permission gate.
 - **The project is the context.** Its repositories, environment, agents and team, MCP servers and task sources live together.
 - **History over magic.** Actions, approvals, commands, results and costs are kept.
+
+## Where agents work, and what they can reach
+
+![How AI Studio works: the outside world, the AI Studio app on the Mac with the keychain, the permission gate and the container gateway, and the four places agents work — this Mac with no isolation, an SSH host, a Docker Sandbox microVM and an Apple container VM — with what an agent can reach in each](docs/images/how-it-works.png)
+
+Keys and decisions stay on the Mac: built-in agents call their models from AI Studio, a sandbox gets placeholders instead of keys, and code leaves only through your push from the Mac. In a Docker Sandbox or an Apple container the agent works on a private clone of the repository inside a VM of its own, behind the sandbox's network rules or AI Studio's gateway; on this Mac and on an SSH host the permission gate is what stands between it and everything else.
 
 ## What works today
 
