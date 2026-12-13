@@ -190,6 +190,8 @@ struct OpenAIStreamDecoder {
     /// The slot of the tool call pieces without an `index` go to, as some servers send them.
     private var lastCall: Int?
     private var usage: TokenUsage?
+    /// Thinking some servers leave in the answer itself, between `<think>` tags.
+    private var tags = ThinkTags()
 
     mutating func consume(_ event: ServerSentEvent) throws -> [ModelEvent] {
         if event.data == "[DONE]" {
@@ -223,8 +225,10 @@ struct OpenAIStreamDecoder {
             break
         }
         if let fragment = choice["delta"]?["content"]?.stringValue, !fragment.isEmpty {
-            text += fragment
-            events.append(.text(fragment))
+            for event in tags.split(fragment) {
+                if case .text(let shown) = event { text += shown }
+                events.append(event)
+            }
         }
         // OpenAI's refusal comes in a field of its own: shown as the answer, and the turn ends refused.
         if let fragment = choice["delta"]?["refusal"]?.stringValue, !fragment.isEmpty {
@@ -274,6 +278,8 @@ struct OpenAIStreamDecoder {
         // A refusal is whole as it is: some servers end it without a reason.
         guard ended || refused else { throw AgentError.incompleteTurn }
         isFinished = true
+        let held = tags.flush()
+        for case .text(let shown) in held { text += shown }
         var parts: [MessagePart] = text.isEmpty ? [] : [.text(text)]
         if !reasoning.isEmpty, let host {
             parts.insert(.opaque(provider: MessagePart.reasoningProvider, block: .object([
@@ -301,6 +307,61 @@ struct OpenAIStreamDecoder {
         }
         // A server that ends without a finish reason still ends a refused turn refused.
         let stop = refused && stopReason == .endTurn ? .refusal : stopReason
-        return [.finished(ModelTurn(parts: parts, stopReason: stop, usage: usage))]
+        return held + [.finished(ModelTurn(parts: parts, stopReason: stop, usage: usage))]
+    }
+}
+
+/// Splits thinking a model writes into its answer — `<think>…</think>` (Qwen, DeepSeek-R1 and others on LM Studio,
+/// Ollama or a local engine) or `<thought>…</thought>` — at the start of the answer, from the answer, as it
+/// streams: a tag cut across chunks is held back until it is whole.
+struct ThinkTags {
+    private static let tags = [("<think>", "</think>"), ("<thought>", "</thought>")]
+    private var pending = ""
+    private var decided = false
+    private var closing: String?
+
+    mutating func split(_ fragment: String) -> [ModelEvent] {
+        pending += fragment
+        var events: [ModelEvent] = []
+        while !pending.isEmpty {
+            if !decided {
+                let start = pending.drop { $0.isWhitespace }
+                if let tag = Self.tags.first(where: { start.hasPrefix($0.0) }) {
+                    decided = true
+                    closing = tag.1
+                    pending = String(start.dropFirst(tag.0.count))
+                    continue
+                }
+                // Still possibly the start of a tag: wait for more.
+                if Self.tags.contains(where: { $0.0.hasPrefix(start) }) { break }
+                decided = true
+                continue
+            }
+            if let closing {
+                if let end = pending.range(of: closing) {
+                    let thought = String(pending[..<end.lowerBound])
+                    if !thought.isEmpty { events.append(.thinking(thought)) }
+                    pending = String(pending[end.upperBound...].drop { $0.isNewline })
+                    self.closing = nil
+                    continue
+                }
+                // All but what could be the start of the closing tag.
+                let keep = (1..<closing.count).reversed().first { pending.hasSuffix(closing.prefix($0)) } ?? 0
+                let thought = String(pending.dropLast(keep))
+                if !thought.isEmpty { events.append(.thinking(thought)) }
+                pending = String(pending.suffix(keep))
+                break
+            }
+            events.append(.text(pending))
+            pending = ""
+        }
+        return events
+    }
+
+    /// What was held back when the answer ends.
+    mutating func flush() -> [ModelEvent] {
+        defer { pending = "" }
+        guard !pending.isEmpty else { return [] }
+        return [closing != nil ? .thinking(pending) : .text(pending)]
     }
 }

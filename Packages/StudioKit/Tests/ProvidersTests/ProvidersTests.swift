@@ -233,6 +233,32 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         #expect(try decoder.finish() == [.finished(ModelTurn(parts: [.text("4")], stopReason: .endTurn))])
     }
 
+    @Test func thinkTagsInTheAnswerComeAsThinkingAcrossChunks() throws {
+        var decoder = OpenAIStreamDecoder()
+        var events: [ModelEvent] = []
+        for piece in ["\n<thi", "nk>Two plus", " two</th", "ink>\n\n", "It is 4."] {
+            let chunk = ##"{"choices":[{"delta":{"content":""## + piece.replacingOccurrences(of: "\n", with: "\\n") + ##""}}]}"##
+            events += try decoder.consume(ServerSentEvent(name: nil, data: chunk))
+        }
+        _ = try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{},"finish_reason":"stop"}]}"#))
+        events += try decoder.finish()
+        let thought = events.compactMap { if case .thinking(let text) = $0 { text } else { nil } }.joined()
+        let shown = events.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
+        #expect(thought == "Two plus two")
+        #expect(shown == "It is 4.")
+        #expect(turn(events)?.parts == [.text("It is 4.")])
+    }
+
+    @Test func anAnswerWithoutThinkTagsIsLeftAsItIs() {
+        var tags = ThinkTags()
+        #expect(tags.split("<") == [])
+        #expect(tags.split("b>Bold</b> <think>") == [.text("<b>Bold</b> <think>")])
+        #expect(tags.flush() == [])
+        var open = ThinkTags()
+        #expect(open.split("<thought>cut off") == [.thinking("cut off")])
+        #expect(open.flush() == [])
+    }
+
     @Test func reasoningIsKeptAndGoesBackToItsServerOnly() throws {
         var decoder = OpenAIStreamDecoder(host: "api.deepseek.com")
         _ = try decoder.consume(ServerSentEvent(name: nil, data: #"{"choices":[{"delta":{"reasoning_content":"Need the file."}}]}"#))
