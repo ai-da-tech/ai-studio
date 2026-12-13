@@ -41,40 +41,40 @@ for file in "${files[@]}"; do [ -f "$file" ] || fail "$file wasn't made."; done
 
 # What a release page says about installing an app; GitHub's list of changes follows it on AIStudio's.
 install_notes() {
-    local app="$1"
+    local app="$1" name="$2"
     cat <<NOTES
-## Install $app $version
+## Install $name $version
 
 Needs macOS 26 (Apple silicon or Intel).
 
 1. Download \`$app-$version.dmg\` and open it.
-2. Double-click **Install.command**: it copies $app to Applications, takes it out of quarantine and opens it.
+2. Double-click **Install.command**: it copies $name to Applications, takes it out of quarantine and opens it.
    If macOS won't open the script itself, run it in Terminal instead:
    \`\`\`
    bash /Volumes/$app-$version/Install.command
    \`\`\`
-   It asks for an administrator's password only if you can't write to Applications. Quit $app first if it's running.
+   It asks for an administrator's password only if you can't write to Applications. Quit $name first if it's running.
 
-Or drag **$app** to Applications yourself and take it out of quarantine in Terminal:
+Or drag **$name** to Applications yourself and take it out of quarantine in Terminal:
 \`\`\`
-xattr -dr com.apple.quarantine /Applications/$app.app
+xattr -dr com.apple.quarantine "/Applications/$name.app"
 \`\`\`
 — or, the first time macOS stops it, choose **Open Anyway** in System Settings → Privacy & Security.
 
 Why quarantine: the build is signed on its maker's Mac with a local certificate, not notarized by Apple, so macOS stops
-any downloaded copy until it's let through. After the first install $app updates itself from these releases
+any downloaded copy until it's let through. After the first install $name updates itself from these releases
 (\`$app-$version.zip\` is what its updater takes). Each file's SHA-256 is in its \`.sha256\`.
 
-The apps are named **AIStudio** and **AIStudioCode**, without spaces, from 0.4.6 on.
+The apps are named **AIStudio** and **AIStudio Code**.
 NOTES
 }
 
 # Each app in its own repository, which is where its updater looks: AI Studio here, AI Studio Code in ai-da-tech/editor.
 gh release create "$tag" --target "$(git rev-parse HEAD)" --title "AIStudio $version" --generate-notes \
-    --notes "$(install_notes AIStudio)" \
+    --notes "$(install_notes AIStudio AIStudio)" \
     "$out/AIStudio-$version.dmg" "$out/AIStudio-$version.dmg.sha256" "$out/AIStudio-$version.zip" "$out/AIStudio-$version.zip.sha256"
-gh release create "$tag" -R ai-da-tech/editor --target main --title "AIStudioCode $version" \
-    --notes "$(install_notes AIStudioCode)
+gh release create "$tag" -R ai-da-tech/editor --target main --title "AIStudio Code $version" \
+    --notes "$(install_notes AIStudioCode "AIStudio Code")
 
-AIStudioCode $version is built from ai-da-tech/ai-studio $(git rev-parse --short HEAD): the editor alone — code, Git, terminal, runs, debugger." \
+AIStudio Code $version is built from ai-da-tech/ai-studio $(git rev-parse --short HEAD): the editor alone — code, Git, terminal, runs, debugger." \
     "$out/AIStudioCode-$version.dmg" "$out/AIStudioCode-$version.dmg.sha256" "$out/AIStudioCode-$version.zip" "$out/AIStudioCode-$version.zip.sha256"

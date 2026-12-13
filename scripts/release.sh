@@ -20,8 +20,10 @@ rm -rf "$out"
 mkdir -p "$out"
 
 # The disk image's Install.command for an app: copies it to Applications, takes it out of quarantine, opens it.
+# Its name is the bundle's ("AIStudio Code"), its program the executable's (AIStudioCode), which also named the bundle
+# before 0.4.7: a copy under that name goes, so Applications doesn't hold the editor twice.
 install_script() {
-    local name="$1" volume="$2"
+    local name="$1" program="$2" volume="$3"
     cat <<SCRIPT
 #!/bin/bash
 # Installs $name from this disk image: copies $name.app to Applications, takes it out of quarantine (this build is
@@ -29,16 +31,21 @@ install_script() {
 # Double-click it in Finder, or run it in Terminal: bash /Volumes/$volume/Install.command
 set -euo pipefail
 app="$name.app"
+earlier="/Applications/$program.app"
 here="\$(cd "\$(dirname "\$0")" && pwd)"
 dest="/Applications/\$app"
 # Applications needs an administrator's password only where this user can't write to it.
 as_needed() { if [ -w /Applications ]; then "\$@"; else sudo "\$@"; fi; }
-if pgrep -xq "$name"; then
+if pgrep -xq "$program"; then
     echo "$name is running: quit it (⌘Q) and run this again."
     exit 1
 fi
-echo "Copying \$app to Applications…"
+echo "Copying \${app} to Applications…"
 as_needed rm -rf "\$dest"
+if [ "\$earlier" != "\$dest" ] && [ -d "\$earlier" ]; then
+    echo "Removing the copy under its earlier name, \${earlier}…"
+    as_needed rm -rf "\$earlier"
+fi
 as_needed ditto "\$here/\$app" "\$dest"
 echo "Taking it out of quarantine…"
 as_needed xattr -dr com.apple.quarantine "\$dest"
@@ -50,7 +57,7 @@ SCRIPT
 # One release carries both apps at one version: AI Studio and AI Studio Code, the editor alone, each with its zip
 # (what its updater takes) and its disk image.
 release() {
-    local scheme="$1"
+    local scheme="$1" name="$2"
     xcodebuild \
         -project AIStudio.xcodeproj \
         -scheme "$scheme" \
@@ -75,8 +82,13 @@ release() {
         exit 1
     fi
 
+    # The bundle under the app's name, spaces and all; the files keep the scheme's, so their links have none.
+    local named="$out/named/$name.app"
+    rm -rf "$out/named"
+    mkdir -p "$out/named"
+    ditto "$app" "$named"
     local zip="$out/$scheme-$version.zip"
-    ditto -c -k --keepParent "$app" "$zip"
+    ditto -c -k --keepParent "$named" "$zip"
     (cd "$out" && shasum -a 256 "$scheme-$version.zip" > "$scheme-$version.zip.sha256")
 
     # The disk image: the app beside a link to Applications and Install.command, which copies it there and takes it
@@ -84,18 +96,18 @@ release() {
     # spaces, so the script runs from Terminal as typed: bash /Volumes/<app>-<version>/Install.command
     local staging="$out/dmg"
     mkdir -p "$staging"
-    ditto "$app" "$staging/$scheme.app"
+    ditto "$named" "$staging/$name.app"
     ln -s /Applications "$staging/Applications"
     local volume="$scheme-$version"
-    install_script "$scheme" "$volume" > "$staging/Install.command"
+    install_script "$name" "$scheme" "$volume" > "$staging/Install.command"
     chmod 755 "$staging/Install.command"
     local dmg="$out/$scheme-$version.dmg"
     hdiutil create -quiet -volname "$volume" -srcfolder "$staging" -fs APFS -format ULFO -ov "$dmg"
-    rm -rf "$staging"
+    rm -rf "$staging" "$out/named"
     hdiutil verify -quiet "$dmg"
     (cd "$out" && shasum -a 256 "$scheme-$version.dmg" > "$scheme-$version.dmg.sha256")
     printf '\n%s\n%s\n%s\n%s\n' "$zip" "$zip.sha256" "$dmg" "$dmg.sha256"
 }
 
-release AIStudio
-release AIStudioCode
+release AIStudio AIStudio
+release AIStudioCode "AIStudio Code"
