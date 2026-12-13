@@ -52,8 +52,9 @@ struct GitLogTable: NSViewRepresentable {
             column.resizingMask = .userResizingMask
             table.addTableColumn(column)
         }
-        // A new name: widths saved under the old one were the broken ones.
-        table.autosaveName = "GitLogColumnWidths"
+        // A new name: widths saved under the old ones were the broken ones (the author grew whenever the subject
+        // was fitted narrower).
+        table.autosaveName = "GitLogColumnWidths3"
         table.autosaveTableColumns = true
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
@@ -111,7 +112,7 @@ struct GitLogTable: NSViewRepresentable {
         func tableViewColumnDidResize(_ notification: Notification) {
             guard !resizing, let table, let column = notification.userInfo?["NSTableColumn"] as? NSTableColumn,
                   let old = notification.userInfo?["NSOldWidth"] as? CGFloat,
-                  let scroll = table.enclosingScrollView as? FittingScrollView else { return }
+                  let scroll = table.enclosingScrollView as? FittingScrollView, !scroll.isFitting else { return }
             resizing = true
             defer { resizing = false }
             if column === table.tableColumns.first, table.tableColumns.count > 1 {
@@ -336,6 +337,9 @@ enum GitRefLook {
 /// when the width changes — fitting on every layout took back each drag of the subject's edge.
 final class FittingScrollView: NSScrollView {
     private var fittedWidth: CGFloat = 0
+    /// Set while the subject is fitted from here: that is no drag, so the author mustn't take what the subject gave
+    /// up — it did, and a commit's details opening left the subject at its least and the author half the log.
+    private(set) var isFitting = false
 
     override func tile() {
         super.tile()
@@ -347,6 +351,15 @@ final class FittingScrollView: NSScrollView {
     /// The subject's width made what the other columns leave.
     func fit() {
         guard let table = documentView as? NSTableView, let subject = table.tableColumns.first else { return }
+        isFitting = true
+        defer { isFitting = false }
+        // Narrow, the author gives up its room before the subject goes below twice its least width.
+        if table.tableColumns.count > 1 {
+            let author = table.tableColumns[1]
+            let others = table.tableColumns.dropFirst().reduce(0) { $0 + $1.width + table.intercellSpacing.width }
+            let short = subject.minWidth * 2 - (contentView.bounds.width - others - table.intercellSpacing.width)
+            if short > 0, author.width > 140 { author.width = max(140, author.width - short) }
+        }
         let others = table.tableColumns.dropFirst().reduce(0) { $0 + $1.width + table.intercellSpacing.width }
         let width = max(contentView.bounds.width - others - table.intercellSpacing.width, subject.minWidth)
         if abs(subject.width - width) > 0.5 { subject.width = width }

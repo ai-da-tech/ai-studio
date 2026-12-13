@@ -22,7 +22,9 @@ struct GitCommitReview: View {
         VStack(spacing: 0) {
             bar
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            HSplitView {
+            // The files at a width of their own, kept as dragged: an HSplitView gave the list a sliver with the
+            // letters only, the names cut away.
+            RememberedSplit(storageKey: "GitReviewFiles", minLeading: 220, minTrailing: 420, panel: .leading) {
                 List(files, selection: $file) { changed in
                     HStack(spacing: 6) {
                         FileIcon(fileName: (changed.path as NSString).lastPathComponent)
@@ -38,7 +40,7 @@ struct GitCommitReview: View {
                     .help(Text(verbatim: changed.path))
                 }
                 .listStyle(.sidebar)
-                .frame(minWidth: 200, idealWidth: 260, maxWidth: 360)
+            } trailing: {
                 diffPane
                     .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
             }
