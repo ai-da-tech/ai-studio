@@ -472,7 +472,14 @@ extension RunTranscript {
         let shell = ToolCall(id: "5", name: "shell", arguments: .object(["command": .string("swift test --filter AgentRuntimeTests 2>&1 | tail -20")]))
         transcript.apply(.toolStarted(shell), at: .now - 7)
         transcript.detail("5", output: "Building for debugging...\n[1/12] Compiling AgentKit\n[2/12] Compiling AgentRuntime.swift")
-        transcript.apply(.text("The build fails at AgentRuntime.swift:57: the closure captures self from another actor"))
+        transcript.apply(.text("""
+        **What fails.** The build stops at `AgentRuntime.swift:57`:
+        - the closure captures `self` from another actor;
+        - `run()` is now `async`, so its callers need `await`.
+          - two of them are in tests.
+
+        **What I'll change.** Mark the closure `@Sendable` and await `run()` in its callers
+        """))
         return transcript
     }
 }
@@ -484,20 +491,32 @@ extension RunTranscript {
 }
 #endif
 
-/// An agent's answer as written in Markdown: bold, italics, code and links drawn, headings in bold, the lines and
-/// lists kept as they came — a model answering in Markdown shouldn't show its asterisks.
+/// An agent's answer as written in Markdown: bold, italics, code and links drawn, headings in bold, list items with
+/// bullets, the lines kept as they came — a model answering in Markdown shouldn't show its asterisks and dashes.
+/// A blank line between paragraphs is a small gap rather than a whole empty line.
 enum AnswerText {
     static func attributed(_ text: String) -> AttributedString {
         var result = AttributedString()
         var inCode = false
-        let lines = text.components(separatedBy: "\n")
-        for (index, line) in lines.enumerated() {
-            if index > 0 { result += AttributedString("\n") }
+        var first = true
+        var gapWanted = false
+        for line in text.components(separatedBy: "\n") {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("```") {
                 inCode.toggle()
                 continue
             }
+            if !inCode, trimmed.isEmpty {
+                // Blank lines run together into one gap, and none at the start or the end.
+                gapWanted = !first
+                continue
+            }
+            if !first {
+                result += AttributedString("\n")
+                if gapWanted { result += gap }
+            }
+            first = false
+            gapWanted = false
             if inCode {
                 var code = AttributedString(line)
                 code.font = .code()
@@ -510,9 +529,29 @@ enum AnswerText {
                 result += part
                 continue
             }
+            if trimmed.firstMatch(of: /^([-*_])(\s*\1){2,}$/) != nil {
+                var rule = AttributedString(String(repeating: "─", count: 24))
+                rule.foregroundColor = .secondary
+                result += rule
+                continue
+            }
+            if let item = line.firstMatch(of: /^(\s*)[-*+]\s+(.*)$/) {
+                // Two spaces of the source a level, each level indented by a bullet's width.
+                let level = item.1.count / 2
+                result += AttributedString(String(repeating: "\u{2003}", count: level) + (level == 0 ? "•\u{2002}" : "◦\u{2002}"))
+                result += inline(String(item.2))
+                continue
+            }
             result += inline(line)
         }
         return result
+    }
+
+    /// The gap a blank line leaves: an empty line in a small font.
+    private static var gap: AttributedString {
+        var gap = AttributedString("\n")
+        gap.font = .system(size: 5)
+        return gap
     }
 
     private static func inline(_ line: String) -> AttributedString {
