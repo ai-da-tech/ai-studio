@@ -45,7 +45,7 @@ private func run(_ backend: any ModelBackend, model: String, messages: [ModelMes
     return (answer, calls)
 }
 
-@Suite(.enabled(if: environment["DEEPSEEK_API_KEY"] != nil), .serialized)
+@Suite(.enabled(if: !(environment["DEEPSEEK_API_KEY"] ?? "").isEmpty), .serialized)
 struct LiveDeepSeekHarnessTests {
     let backend = OpenAICompatibleBackend(server: .deepSeek, apiKey: environment["DEEPSEEK_API_KEY"])
 
@@ -63,7 +63,7 @@ struct LiveDeepSeekHarnessTests {
     }
 }
 
-@Suite(.enabled(if: environment["ANTHROPIC_API_KEY"] != nil), .serialized)
+@Suite(.enabled(if: !(environment["ANTHROPIC_API_KEY"] ?? "").isEmpty), .serialized)
 struct LiveAnthropicHarnessTests {
     let backend = AnthropicBackend(apiKey: environment["ANTHROPIC_API_KEY"] ?? "")
 
@@ -87,7 +87,7 @@ struct LiveAnthropicHarnessTests {
     }
 }
 
-@Suite(.enabled(if: environment["OPENROUTER_API_KEY"] != nil), .serialized)
+@Suite(.enabled(if: !(environment["OPENROUTER_API_KEY"] ?? "").isEmpty), .serialized)
 struct LiveOpenRouterHarnessTests {
     let backend = OpenAICompatibleBackend(server: .openRouter, apiKey: environment["OPENROUTER_API_KEY"])
 
