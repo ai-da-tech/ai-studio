@@ -20,7 +20,7 @@ struct TabBar: View {
     let task: ProjectTask?
     /// The tasks tab is the Agents mode's; the Editor mode shows files only.
     var showsTasks = true
-    /// Git's tab — the log, the uncommitted changes and their diffs — open beside the files.
+    /// Git's log tab, open beside the files and the diff.
     var showsGit = false
     let diff: ProjectChanges.Shown?
     @Binding var active: ProjectView.Tab
@@ -59,7 +59,7 @@ struct TabBar: View {
         }
     }
 
-    /// Git's tab: the log with the uncommitted changes first; ⌘9 opens and closes it, as the side panel's Git does.
+    /// Git's tab: the log of commits; ⌘9 opens and closes it, the side panel's Git and its Log button open it.
     private var gitTab: some View {
         let isActive = active == .history
         return HStack(spacing: 6) {
@@ -89,7 +89,7 @@ struct TabBar: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { active = .history }
-        .help("The log, the branches and the uncommitted changes (⌘9)")
+        .help("The log of commits (⌘9)")
     }
 
     /// The diff's tab, in italics as a preview.

@@ -137,9 +137,9 @@ struct ProjectView: View {
     private var page: some View {
         VStack(spacing: 0) {
             if showsTabBar {
-                TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, showsGit: showsHistory, diff: showsHistory ? nil : workspace.changes.shown, active: $activeTab, close: close) {
+                TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, showsGit: showsHistory, diff: workspace.changes.shown, active: $activeTab, close: close) {
                     workspace.changes.closeDiff()
-                    if activeTab == .diff { activeTab = .tasks }
+                    if activeTab == .diff { activeTab = showsTasksTab ? .tasks : fallbackTab }
                 } closeHistory: {
                     closeHistory()
                 }
@@ -419,18 +419,20 @@ struct ProjectView: View {
             workspace.runs.repository = path
             workspace.debugger.repository = path
         }
-        // Git isn't a file: it is shown while Git is chosen in the side panel, and choosing Files or Project brings
-        // back the tab that was open before.
-        // Files picked leaves the Git tab open beside the files: the two are one place now.
-        .onChange(of: panel) { _, panel in
-            if panel == .changes, hasGit, !showsHistory { showHistory() }
-        }
         .onChange(of: activeTab) { _, tab in
             if case .file(let url) = tab { lastFile = url }
         }
-        // A changed file's diff is a tab of its own, but under the log while Git's tab is open.
+        // A changed file's diff is a tab of its own beside the files and the log.
         .onChange(of: workspace.changes.shown?.file.path) { _, path in
-            if path != nil { activeTab = showsHistory ? .history : .diff }
+            if path != nil { activeTab = .diff }
+        }
+        // The middle never stands empty while there are tabs: in Code the Tasks tab isn't there, so a tab that
+        // closes or a page that resets to it lands on one that is open.
+        .onChange(of: activeTab) { _, tab in
+            if tab == .tasks, layout == .modes, mode == .editor, !showsTasksTab { activeTab = fallbackTab }
+        }
+        .onChange(of: mode) { _, mode in
+            if activeTab == .tasks, layout == .modes, mode == .editor, !showsTasksTab { activeTab = fallbackTab }
         }
         .task(id: project.id) {
             #if !EDITOR_ONLY

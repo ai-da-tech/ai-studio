@@ -685,7 +685,7 @@ extension ProjectView {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             case .changes:
-                GitSideView(git: workspace.git, changeCounts: changeCounts, showHistory: showHistory)
+                GitSideView(git: workspace.git, changes: workspace.changes, changeCounts: changeCounts, showHistory: showHistory)
                     .onAppear { workspace.changes.refresh() }
             }
         }

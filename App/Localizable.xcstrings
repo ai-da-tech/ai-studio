@@ -49875,6 +49875,26 @@
           }
         }
       }
+    },
+    "The log of commits, as a tab beside the files (⌘9)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лог коммитов — вкладкой рядом с файлами (⌘9)"
+          }
+        }
+      }
+    },
+    "The log of commits (⌘9)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лог коммитов (⌘9)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

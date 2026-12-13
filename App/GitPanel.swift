@@ -8,10 +8,8 @@ import SwiftUI
 /// branches and the changes with the commit are in the code's side panel (GitSideView).
 struct GitPanel: View {
     let git: ProjectGit
-    /// The working copy's changes, the log's first row.
+    /// The working copy's changes, read again after what Git does here.
     let changes: ProjectChanges
-    /// The diff of a changed file, as the code's diff page shows it.
-    let localDiff: () -> AnyView?
     /// Starts a task for the agents with a title and what it is about; nil in AI Studio Code, which has no agents.
     let askAgents: ((String, String) -> Void)?
     @State private var search = ""
@@ -111,8 +109,7 @@ struct GitPanel: View {
         } else {
             GitLogView(git: git, search: search,
                        newBranch: { git.naming = GitNaming(kind: .newBranch(from: $0)) },
-                       rebaseInteractively: { git.interactiveBase = $0 },
-                       changes: changes, localDiff: localDiff)
+                       rebaseInteractively: { git.interactiveBase = $0 })
         }
     }
 

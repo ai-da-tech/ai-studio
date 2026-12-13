@@ -710,14 +710,17 @@ struct DiffView: View {
                         .textSelection(.enabled)
                     }
                 } else {
-                    ScrollView([.vertical, .horizontal]) {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(diff.lines.enumerated()), id: \.offset) { _, line in
-                                DiffRow(line: line, runs: runs(for: line, in: shown))
+                    GeometryReader { proxy in
+                        let width = max(proxy.size.width, DiffRow.contentWidth(of: diff.lines))
+                        ScrollView([.vertical, .horizontal]) {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(Array(diff.lines.enumerated()), id: \.offset) { _, line in
+                                    DiffRow(line: line, runs: runs(for: line, in: shown), width: width)
+                                }
                             }
+                            .padding(.vertical, 6)
+                            .textSelection(.enabled)
                         }
-                        .padding(.vertical, 6)
-                        .textSelection(.enabled)
                     }
                 }
             }
@@ -773,6 +776,17 @@ struct DiffRow: View {
     let runs: [SyntaxRun]?
     /// Long lines wrap within the pane instead of running on.
     var wraps = false
+    /// The width every row of the diff takes, so a line's colour runs as a band to the right edge however short
+    /// the line is: the widest line's, at least the pane's. Nil leaves the row its own width.
+    var width: CGFloat?
+
+    /// The width of the widest of these lines as rows draw them, numbers and marker included. The font is
+    /// monospaced, so the line with the most characters is the widest; tabs count as four.
+    static func contentWidth(of lines: [DiffLine]) -> CGFloat {
+        guard let longest = lines.max(by: { $0.text.utf16.count < $1.text.utf16.count }) else { return 0 }
+        let text = longest.text.replacingOccurrences(of: "\t", with: "    ") as NSString
+        return ceil(text.size(withAttributes: [.font: CodeFont.ns(0)]).width) + 2 * (44 + 6) + 18 + 12
+    }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
@@ -793,6 +807,7 @@ struct DiffRow: View {
         }
         .font(.code())
         .padding(.vertical, 1)
+        .frame(minWidth: width, alignment: .leading)
         .background(line.kind.background)
     }
 }

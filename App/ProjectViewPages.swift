@@ -151,7 +151,7 @@ extension ProjectView {
     func showHistory() {
         if layout == .modes || mode.isResource { mode = layout == .modes ? .editor : modeBeforeGit }
         if mode.isResource { mode = Self.home }
-        if !showsHistory, activeTab != .history, activeTab != .diff { tabBeforeGit = activeTab }
+        if !showsHistory, activeTab != .history { tabBeforeGit = activeTab }
         showsHistory = true
         activeTab = .history
         panel = .changes
@@ -166,17 +166,24 @@ extension ProjectView {
 
     func closeHistory() {
         showsHistory = false
-        // The diff picked under the log goes with it.
-        if tabBeforeGit != .diff { workspace.changes.closeDiff() }
-        guard activeTab == .history || activeTab == .diff else { return }
+        guard activeTab == .history else { return }
         if case .file(let url)? = tabBeforeGit, files.urls.contains(url) {
             activeTab = .file(url)
+        } else if tabBeforeGit == .diff, workspace.changes.shown != nil {
+            activeTab = .diff
         } else if tabBeforeGit == .tasks, showsTasksTab {
             activeTab = .tasks
         } else {
-            activeTab = fileToShow.map { .file($0) } ?? .tasks
+            activeTab = fallbackTab
         }
-        if panel == .changes { panel = .files }
+    }
+
+    /// The tab shown when the one in front goes and Tasks isn't one: a file, else the diff, else the log.
+    var fallbackTab: Tab {
+        if let fileToShow { return .file(fileToShow) }
+        if workspace.changes.shown != nil { return .diff }
+        if showsHistory { return .history }
+        return .tasks
     }
 
     func forceClose(_ url: URL) {
@@ -184,7 +191,7 @@ extension ProjectView {
         files.close(url)
         workspace.languages.closed(url)
         if activeTab == .file(url) {
-            activeTab = files.urls.isEmpty ? .tasks : .file(files.urls[min(index, files.urls.count - 1)])
+            activeTab = files.urls.isEmpty ? fallbackTab : .file(files.urls[min(index, files.urls.count - 1)])
         }
         if treeSelection == url { treeSelection = nil }
     }
@@ -255,22 +262,23 @@ extension ProjectView {
                 .allowsHitTesting(shownTab == activeTab)
                 .disabled(shownTab != activeTab)
             }
-            if activeTab == .history {
-                GitPanel(git: workspace.git, changes: workspace.changes, localDiff: { workspace.changes.shown.map { AnyView(diffPage($0)) } }, askAgents: newTaskFromGit)
-                    .opacity(shownTab == activeTab ? 1 : 0)
-                    .allowsHitTesting(shownTab == activeTab)
-                    .disabled(shownTab != activeTab)
+            // Kept while its tab is open, hidden behind another: the commit chosen and the log's scroll stay.
+            if showsHistory {
+                GitPanel(git: workspace.git, changes: workspace.changes, askAgents: newTaskFromGit)
+                    .opacity(shownTab == .history ? 1 : 0)
+                    .allowsHitTesting(shownTab == .history)
+                    .disabled(shownTab != .history)
             }
-            if activeTab == .diff, let shown = workspace.changes.shown {
+            if let shown = workspace.changes.shown {
                 diffPage(shown)
-                .opacity(shownTab == activeTab ? 1 : 0)
-                .allowsHitTesting(shownTab == activeTab)
-                .disabled(shownTab != activeTab)
+                    .opacity(shownTab == .diff ? 1 : 0)
+                    .allowsHitTesting(shownTab == .diff)
+                    .disabled(shownTab != .diff)
             }
         }
     }
 
-    /// A changed file's diff: on its own tab, or under the Git log's uncommitted changes.
+    /// A changed file's diff, on its own tab beside the files.
     func diffPage(_ shown: ProjectChanges.Shown) -> some View {
         DiffView(shown: shown, editorTarget: shown.file.kind == .deleted ? nil : EditorTarget(
             path: (shown.root as NSString).appendingPathComponent(shown.file.path),
