@@ -114,6 +114,7 @@ final class ChatList {
         if let session = sessions[chat.id] { return session }
         let agent = Self.agents.first { $0.id == chat.agentID } ?? .general
         let session = AgentSession(agent: agent)
+        session.keptSessionsKey = "chat." + chat.id.uuidString
         session.consultants = { StudioAgents.own }
         // @claude, @codex and the agents added on the Agents page work on this Mac, in a folder of the chat's own:
         // they read and write there and ask before anything else.

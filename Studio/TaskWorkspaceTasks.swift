@@ -262,6 +262,7 @@ extension TaskWorkspace {
         // A team's tasks start with its coordinator.
         let agent = agents.first { $0.id == task.assignee } ?? (project.team.isEmpty ? agents.first(where: { $0.id == "dev" }) : nil) ?? agents[0]
         let session = AgentSession(agent: agent)
+        session.keptSessionsKey = "task." + task.id.uuidString
         session.scope = .project(project.id)
         session.baseTools = { [weak self] in self?.hostTools(for: self?.task(task.id) ?? task) ?? BuiltinTools.all() }
         session.workplace = { [weak self] in self?.workplaceText(for: task.id) }

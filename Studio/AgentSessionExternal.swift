@@ -148,11 +148,15 @@ extension AgentSession {
                         turns[index].transcript.apply(.finished([]))
                     }
                 }
+                // Kept, so the next launch goes on with this session rather than starting over from a summary.
+                if let claude = session as? ClaudeCodeSession, let id = await claude.sessionID { keptSession = id }
             } catch is CancellationError {
                 pendingHandOff = nil
             } catch {
                 turns[index].errorMessage = error.localizedDescription
                 pendingHandOff = nil
+                // A kept Claude Code session that is gone: the next turn starts a new one with the briefing.
+                if error.localizedDescription.localizedCaseInsensitiveContains("no conversation found") { keptSession = nil }
                 closeExternal()
             }
             isRunning = false
@@ -202,8 +206,10 @@ extension AgentSession {
             effort = UserDefaults.standard.string(forKey: Self.optionKey(agent: self.agent.id, option: ClaudeCodeSession.effortOption))
             agentOptions = Self.claudeOptions(model: model, effort: effort)
         }
-        let resume = claudeResume
+        let resume = claudeResume ?? keptSession
         claudeResume = nil
+        // Going on with its session, it has the briefing and everything it found already.
+        if resume != nil { externalAsked = true }
         return try agent.session(on: place.host, in: place.folder, freely: place.freely, claudeToken: token,
                                  model: model, effort: effort, resume: resume, tools: await studioTools(on: place.host))
     }
@@ -212,14 +218,41 @@ extension AgentSession {
     /// A new ACP session, or the one Stop closed taken up again; a new one when it can't be.
     func begin(_ session: ExternalAgentSession, tools: StudioToolsServer?) async throws {
         let mcp = tools?.acp ?? .array([])
-        if let id = acpResume {
+        // Stop's session, else the one this conversation last had — before AI Studio was relaunched, or a turn failed.
+        if let id = acpResume ?? keptSession {
             acpResume = nil
-            if await session.canContinue, (try? await session.continueSession(id, mcpServers: mcp, meta: tools?.acpMeta)) != nil { return }
+            if await session.canContinue, (try? await session.continueSession(id, mcpServers: mcp, meta: tools?.acpMeta)) != nil {
+                externalAsked = true
+                keptSession = id
+                return
+            }
             // Not taken up: the role and the briefing go again with the next message.
+            keptSession = nil
             externalAsked = false
         }
         try await session.startSession(mcpServers: mcp, meta: tools?.acpMeta)
+        keptSession = await session.sessionID
     }
+
+    private static let keptSessionsDefaults = "ExternalAgentSessions"
+
+    /// The external agent's session this conversation last had, kept across launches: going on with it, the agent
+    /// still has what it read and found, where a new one gets only the briefing's summary and looks it all up again.
+    var keptSession: String? {
+        get {
+            guard let slot = keptSessionSlot else { return nil }
+            return (UserDefaults.standard.dictionary(forKey: Self.keptSessionsDefaults) as? [String: String])?[slot]
+        }
+        set {
+            guard let slot = keptSessionSlot else { return }
+            var all = UserDefaults.standard.dictionary(forKey: Self.keptSessionsDefaults) as? [String: String] ?? [:]
+            all[slot] = newValue
+            UserDefaults.standard.set(all, forKey: Self.keptSessionsDefaults)
+        }
+    }
+
+    /// The conversation and the agent in it: each agent its own session.
+    private var keptSessionSlot: String? { keptSessionsKey.map { "\($0)|\(agent.id)" } }
 
     /// Claude Code's choices, named in the user's language.
     static func claudeOptions(model: String?, effort: String?) -> [AgentConfigOption] {
@@ -432,6 +465,7 @@ extension AgentSession {
         stop()
         messages = []
         turns = []
+        keptSession = nil
         closeExternal()
     }
 

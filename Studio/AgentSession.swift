@@ -783,6 +783,10 @@ final class AgentSession {
         conversationGeneration += 1
         loadedInstructions = nil
         loadedSkills = nil
+        // A fresh start: the agent's kept session isn't taken up again.
+        keptSession = nil
+        claudeResume = nil
+        acpResume = nil
         closeExternal()
     }
 
@@ -882,6 +886,8 @@ final class AgentSession {
     var claudeResume: String?
     /// An ACP agent's session closed by Stop, continued by the next one started (`ExternalAgentSession.continueSession`).
     var acpResume: String?
+    /// The task's or chat's id, under which its external agents' sessions are kept between launches; nil keeps none.
+    var keptSessionsKey: String?
     /// Requests that come while one is shown — subagents working side by side — wait their turn.
     var waitingApprovals: [Approval] = []
     /// This conversation's place on the tool bridge, once an agent's program was given AI Studio's tools.
