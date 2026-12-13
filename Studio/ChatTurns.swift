@@ -82,6 +82,7 @@ struct TurnView: View {
                         .textSelection(.enabled)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

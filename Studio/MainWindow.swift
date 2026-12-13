@@ -206,6 +206,18 @@ struct MainWindow: View {
             if defaults.bool(forKey: "StudioSimulator") { openWindow(id: "simulator") }
             // `-StudioOpenAbout YES` opens the About window, for screenshots.
             if defaults.bool(forKey: "StudioOpenAbout") { openWindow(id: "about") }
+            // `-StudioSidebarCycle <n>` hides and shows the sidebar n times, 1.5 s apart, as its button does: for
+            // sampling what the animation costs.
+            let cycles = defaults.integer(forKey: "StudioSidebarCycle")
+            if cycles > 0 {
+                Task {
+                    try? await Task.sleep(for: .seconds(6))
+                    for _ in 0..<cycles * 2 {
+                        withAnimation(.snappy) { columns = columns == .detailOnly ? .all : .detailOnly }
+                        try? await Task.sleep(for: .seconds(1.5))
+                    }
+                }
+            }
             guard defaults.bool(forKey: "StudioComponents") || (!isScreenshotCopy && ComponentSetup.shared.needsFirstRun) else { return }
             #else
             guard ComponentSetup.shared.needsFirstRun else { return }

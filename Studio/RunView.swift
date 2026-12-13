@@ -34,6 +34,8 @@ struct RunView: View {
                     .font(.body)
                     .lineSpacing(3)
                     .textSelection(.enabled)
+                    // Measured as placed, as the steps' blocks are.
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -230,6 +232,10 @@ private struct CodeBlock: View {
                 .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.primary))
                 .lineLimit(lineLimit)
                 .textSelection(.enabled)
+                // Its height for the width it gets, measured and placed alike: without it a step's input was
+                // measured on two lines and drawn on one, and a turn of many steps ended in empty space under the
+                // answer — 13 points a step, 250 under nineteen.
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 8)

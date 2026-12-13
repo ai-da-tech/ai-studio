@@ -710,6 +710,12 @@ final class AgentSession {
 
     #if DEBUG
     func showDemoRun() {
+        // `-StudioDemoRun live`: a turn played as an agent's comes — thinking, steps with their output streaming, the
+        // answer in pieces, the end — to see the chat follow it and settle.
+        if UserDefaults.standard.string(forKey: "StudioDemoRun") == "live" {
+            playDemoRun()
+            return
+        }
         var transcript = RunTranscript.preview
         // `-StudioDemoRun finished`: the run has ended, as an answered turn looks.
         if UserDefaults.standard.string(forKey: "StudioDemoRun") == "finished" { transcript.apply(.finished([])) }
@@ -721,6 +727,39 @@ final class AgentSession {
                           engine: "Anthropic · claude-opus-5-5 · high", usage: TokenUsage(input: 182_400, output: 9_300)))
     }
     #endif
+
+    private func playDemoRun() {
+        turns.append(Turn(agentID: agent.id, question: "Why does the build fail?", transcript: RunTranscript(),
+                          engine: "Claude Code · Opus 5.5"))
+        let index = turns.count - 1
+        let file = UserDefaults.standard.string(forKey: "StudioDemoAnswer")
+        let answer = file.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? "The build fails because the test target doesn't link the module."
+        Task { @MainActor in
+            @MainActor func apply(_ event: AgentEvent) { turns[index].transcript.apply(event) }
+            let steps = max(UserDefaults.standard.integer(forKey: "StudioDemoSteps"), 1)
+            for step in 0..<steps {
+                apply(.thinking("Looking at step \(step): the adapter and its tests"))
+                try? await Task.sleep(for: .milliseconds(300))
+                let call = ToolCall(id: "demo\(step)", name: "Bash", arguments: .object(["command": .string("go test ./...\ncd Csi.BT && go vet ./...")]))
+                apply(.toolStarted(call))
+                var output = ""
+                for line in 0..<(UserDefaults.standard.bool(forKey: "StudioDemoNoOutput") ? 0 : 12) {
+                    output += "ok   pos-receipt/case\(line)  0.\(line)s\n"
+                    apply(.toolOutput(id: call.id, text: output))
+                    try? await Task.sleep(for: .milliseconds(60))
+                }
+                apply(.toolFinished(call, ToolResult(output)))
+            }
+            var rest = Substring(answer)
+            let chunk = UserDefaults.standard.integer(forKey: "StudioDemoChunk")
+            while !rest.isEmpty {
+                apply(.text(String(rest.prefix(chunk > 0 ? chunk : 120))))
+                rest = rest.dropFirst(chunk > 0 ? chunk : 120)
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            apply(.finished([]))
+        }
+    }
 
     /// Whether Compact has something to sum up: AI Studio's own conversation past its first turn, or a Claude Code
     /// session that has been asked something.
