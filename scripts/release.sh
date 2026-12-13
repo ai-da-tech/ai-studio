@@ -19,10 +19,38 @@ out="$build_dir/release"
 rm -rf "$out"
 mkdir -p "$out"
 
+# The disk image's Install.command for an app: copies it to Applications, takes it out of quarantine, opens it.
+install_script() {
+    local name="$1" volume="$2"
+    cat <<SCRIPT
+#!/bin/bash
+# Installs $name from this disk image: copies $name.app to Applications, takes it out of quarantine (this build is
+# signed on its maker's Mac, not notarized by Apple, so macOS would stop it), and opens it.
+# Double-click it in Finder, or run it in Terminal: bash /Volumes/$volume/Install.command
+set -euo pipefail
+app="$name.app"
+here="\$(cd "\$(dirname "\$0")" && pwd)"
+dest="/Applications/\$app"
+# Applications needs an administrator's password only where this user can't write to it.
+as_needed() { if [ -w /Applications ]; then "\$@"; else sudo "\$@"; fi; }
+if pgrep -xq "$name"; then
+    echo "$name is running: quit it (⌘Q) and run this again."
+    exit 1
+fi
+echo "Copying \$app to Applications…"
+as_needed rm -rf "\$dest"
+as_needed ditto "\$here/\$app" "\$dest"
+echo "Taking it out of quarantine…"
+as_needed xattr -dr com.apple.quarantine "\$dest"
+echo "Done: opening $name."
+open "\$dest"
+SCRIPT
+}
+
 # One release carries both apps at one version: AI Studio and AI Studio Code, the editor alone, each with its zip
 # (what its updater takes) and its disk image.
 release() {
-    local scheme="$1" title="$2"
+    local scheme="$1"
     xcodebuild \
         -project AIStudio.xcodeproj \
         -scheme "$scheme" \
@@ -51,18 +79,23 @@ release() {
     ditto -c -k --keepParent "$app" "$zip"
     (cd "$out" && shasum -a 256 "$scheme-$version.zip" > "$scheme-$version.zip.sha256")
 
-    # The disk image: the app beside a link to Applications, compressed.
+    # The disk image: the app beside a link to Applications and Install.command, which copies it there and takes it
+    # out of quarantine — the build isn't notarized, so macOS would stop it otherwise. The volume's name has no
+    # spaces, so the script runs from Terminal as typed: bash /Volumes/<app>-<version>/Install.command
     local staging="$out/dmg"
     mkdir -p "$staging"
     ditto "$app" "$staging/$scheme.app"
     ln -s /Applications "$staging/Applications"
+    local volume="$scheme-$version"
+    install_script "$scheme" "$volume" > "$staging/Install.command"
+    chmod 755 "$staging/Install.command"
     local dmg="$out/$scheme-$version.dmg"
-    hdiutil create -quiet -volname "$title $version" -srcfolder "$staging" -fs APFS -format ULFO -ov "$dmg"
+    hdiutil create -quiet -volname "$volume" -srcfolder "$staging" -fs APFS -format ULFO -ov "$dmg"
     rm -rf "$staging"
     hdiutil verify -quiet "$dmg"
     (cd "$out" && shasum -a 256 "$scheme-$version.dmg" > "$scheme-$version.dmg.sha256")
     printf '\n%s\n%s\n%s\n%s\n' "$zip" "$zip.sha256" "$dmg" "$dmg.sha256"
 }
 
-release AIStudio "AI Studio"
-release AIStudioCode "AI Studio Code"
+release AIStudio
+release AIStudioCode

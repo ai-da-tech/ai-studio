@@ -4,11 +4,11 @@
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleLocalizations</key><array><string>en</string><string>ru</string></array>
-    <key>CFBundleDisplayName</key><string>AI Studio Code</string>
+    <key>CFBundleDisplayName</key><string>AIStudioCode</string>
     <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-    <key>CFBundleName</key><string>AI Studio Code</string>
+    <key>CFBundleName</key><string>AIStudioCode</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
     <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
@@ -16,7 +16,7 @@
     <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
-    <!-- Folders open as projects: dropped on the Dock icon, Open With in Finder, open -a "AI Studio Code" <folder>.
+    <!-- Folders open as projects: dropped on the Dock icon, Open With in Finder, open -a AIStudioCode <folder>.
          Alternate, so Finder stays what opens folders. -->
     <key>CFBundleDocumentTypes</key>
     <array>

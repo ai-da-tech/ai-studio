@@ -26,7 +26,7 @@ struct EditorWindow: View {
                 welcome
             }
         }
-        .navigationTitle(folder?.lastPathComponent ?? "AI Studio Code")
+        .navigationTitle(folder?.lastPathComponent ?? "AIStudioCode")
         .toolbar(removing: .title)
         .frame(minWidth: 760, minHeight: 480)
         .focusedSceneValue(\.fileActions, FileActions(addProject: chooseFolder, openProject: chooseFolder))
@@ -47,7 +47,7 @@ struct EditorWindow: View {
         VStack(spacing: 22) {
             VStack(spacing: 6) {
                 Image(systemName: "chevron.left.forwardslash.chevron.right").font(.system(size: 40)).foregroundStyle(.secondary)
-                Text("AI Studio Code").font(.title.weight(.semibold))
+                Text(verbatim: "AIStudioCode").font(.title.weight(.semibold))
                 Text("Open a folder to edit, run and debug its code, with Git and a terminal.").foregroundStyle(.secondary)
             }
             Button("Open Folder…", action: chooseFolder)

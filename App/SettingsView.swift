@@ -108,7 +108,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
         var title: LocalizedStringKey {
             switch self {
-            case .app: "AI Studio"
+            case .app: "AIStudio"
             case .agents: "Agents"
             case .code: "Code"
             case .connections: "Connections"

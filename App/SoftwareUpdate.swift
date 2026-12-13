@@ -27,9 +27,9 @@ final class SoftwareUpdate {
     static let automaticKey = "updates.automatic"
     private static let lastCheckKey = "updates.lastCheck"
 
-    /// This app's name, as its updates are spoken of: AI Studio or AI Studio Code.
+    /// This app's name, as its updates are spoken of: AIStudio or AIStudioCode.
     static var appName: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "AI Studio"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "AIStudio"
     }
 
     static var current: AppVersion? {

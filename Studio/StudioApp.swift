@@ -33,7 +33,7 @@ struct StudioApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        Window("AI Studio", id: "main") {
+        Window(Text(verbatim: "AIStudio"), id: "main") {
             MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces, chats: appDelegate.chats, automations: appDelegate.automations, calls: appDelegate.calls)
         }
         .defaultSize(width: 1240, height: 780)
@@ -79,7 +79,7 @@ struct StudioApp: App {
             StatusMenu()
         } label: {
             Image(nsImage: StudioGlyph.menuBar)
-                .accessibilityLabel("AI Studio")
+                .accessibilityLabel(Text(verbatim: "AIStudio"))
         }
     }
 }

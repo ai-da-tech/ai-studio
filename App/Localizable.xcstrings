@@ -48711,6 +48711,16 @@
           }
         }
       }
+    },
+    "AIStudio": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AIStudio"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

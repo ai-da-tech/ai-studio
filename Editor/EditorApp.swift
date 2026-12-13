@@ -10,7 +10,7 @@ struct EditorApp: App {
 
     var body: some Scene {
         // A window for each folder, as VS Code has them; restored as they were left.
-        WindowGroup("AI Studio Code", id: "main", for: URL.self) { $folder in
+        WindowGroup(Text(verbatim: "AIStudioCode"), id: "main", for: URL.self) { $folder in
             EditorWindow(folder: $folder, projects: delegate.projects, workspaces: delegate.workspaces, opened: delegate.opened)
         }
         .defaultSize(width: 1240, height: 780)
