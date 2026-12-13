@@ -59,14 +59,14 @@ struct TabBar: View {
         }
     }
 
-    /// Git's tab: the log of commits; ⌘9 opens and closes it, the side panel's Git and its Log button open it.
+    /// Git's History tab: branches and the log; ⌘9 opens and closes it, as History under the side panel opens it.
     private var gitTab: some View {
         let isActive = active == .history
         return HStack(spacing: 6) {
             Image(systemName: "arrow.triangle.branch")
                 .font(.caption)
                 .foregroundStyle(isActive ? StudioColor.accent : .secondary)
-            Text("Git")
+            Text("History")
                 .font(.callout)
                 .foregroundStyle(isActive ? .primary : .secondary)
                 .lineLimit(1)
@@ -77,7 +77,7 @@ struct TabBar: View {
                     .frame(width: 12, height: 12)
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("Close Git")
+            .accessibilityLabel("Close History")
         }
         .padding(.horizontal, 12)
         .frame(maxHeight: .infinity)
@@ -89,7 +89,7 @@ struct TabBar: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { active = .history }
-        .help("The log of commits (⌘9)")
+        .help("The repository’s branches and commits (⌘9)")
     }
 
     /// The diff's tab, in italics as a preview.

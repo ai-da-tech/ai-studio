@@ -25,7 +25,6 @@ struct ProjectView: View {
     @Binding var taskID: ProjectTask.ID?
     let edit: () -> Void
     let newTask: () -> Void
-    @State var panel = Panel.files
     /// The repository the files show alone; nil for all. Run and Debug offer its configurations only.
     @State var focusedRoot: URL?
 
@@ -107,8 +106,6 @@ struct ProjectView: View {
         nonmutating set { if layout == .ide { showsIDEChat = newValue } else { showsCodeChat = newValue } }
     }
 
-    /// What the side panel holds: the files, or Git's branches while Git is shown.
-    enum Panel: Hashable { case files, changes }
     /// The project's summary — where it runs, its repositories, agents, servers, spend — under its title.
     @State var showsProjectInfo = false
 
@@ -200,8 +197,8 @@ struct ProjectView: View {
             // Tasks is the project's page; the code, Git, databases and clusters are icons along its bottom.
             if dockItems.count > (layout == .modes ? 1 : 0) {
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                // Git is no page of its own (the user, 2026-12-13): it is the code's — its tab beside the files, its
-                // branches in the side panel's Git — so the code and Git are one place.
+                // Git is no page of its own (the user, 2026-12-13): it is the code's — the changes and the commit
+                // under the files, the history a tab beside them — so the code and Git are one screen.
                 ProjectDock(items: dockItems, chosen: mode) { page in
                     // Tasks and Code are switched between, never toggled: Code picked while shown stays Code.
                     // Databases or Kubernetes picked again goes back home.
@@ -326,8 +323,6 @@ struct ProjectView: View {
                 findQuery = text
                 showsFindInFiles = true
             }
-            // `-StudioPanel changes` opens the side panel on Changes.
-            if UserDefaults.standard.string(forKey: "StudioPanel") == "changes" { panel = .changes }
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = fileRoots.first {
                 treeSelection = root.appending(path: path)
                 // `-StudioCursor <line>:<column>` puts the cursor there (1-based); `-StudioNavigate definition|usages|
@@ -380,13 +375,9 @@ struct ProjectView: View {
                     debugger.setEnabled(false, file, line: 8)
                 }
             }
-            // `-StudioPanel changes|project` picks the side panel; `-StudioDiff <path in the main repository>`
+            // `-StudioPanel project` shows the project's summary; `-StudioDiff <path in the main repository>`
             // shows that file's diff.
-            switch UserDefaults.standard.string(forKey: "StudioPanel") {
-            case "changes": panel = .changes
-            case "project": showsProjectInfo = true
-            default: break
-            }
+            if UserDefaults.standard.string(forKey: "StudioPanel") == "project" { showsProjectInfo = true }
             if let path = UserDefaults.standard.string(forKey: "StudioDiff") {
                 try? await Task.sleep(for: .seconds(1.5))
                 if let repository = workspace.changes.repositories.first, let file = repository.files.first(where: { $0.path == path }) {
@@ -421,6 +412,12 @@ struct ProjectView: View {
         }
         .onChange(of: activeTab) { _, tab in
             if case .file(let url) = tab { lastFile = url }
+            // Git follows the repository being worked in: the file in front's, the diff's.
+            switch tab {
+            case .file(let url): followRepository(of: url.path(percentEncoded: false))
+            case .diff: if let root = workspace.changes.shown?.root { followRepository(of: root) }
+            default: break
+            }
         }
         // A changed file's diff is a tab of its own beside the files and the log.
         .onChange(of: workspace.changes.shown?.file.path) { _, path in
@@ -485,6 +482,8 @@ struct ProjectView: View {
             if case .file(let url) = tab, treeSelection != url { treeSelection = url }
         }
         .onChange(of: treeSelection) { _, url in
+            // A folder or file picked in the tree takes Git to its repository too.
+            if let url { followRepository(of: url.path(percentEncoded: false)) }
             // Folders open in the tree, not as tabs.
             guard let url, !url.hasDirectoryPath, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true else { return }
             files.open(url)

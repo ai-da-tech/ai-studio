@@ -4,8 +4,8 @@ import StudioArt
 import SwiftUI
 
 /// The project's Git history, a tab beside the code's files, after JetBrains' Git log: the log of what is chosen in
-/// the branches with its graph, the chosen commit beside it; Commit, Fetch, Update and Push in the bar above. The
-/// branches and the changes with the commit are in the code's side panel (GitSideView).
+/// the branches on its left with its graph, the chosen commit beside it; Commit, Fetch, Update and Push in the bar
+/// above. The changes with the commit are under the files in the side panel; GitStatusLine opens this.
 struct GitPanel: View {
     let git: ProjectGit
     /// The working copy's changes, read again after what Git does here.
@@ -20,12 +20,16 @@ struct GitPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // The Git tab beside the code's files: its own bar — branch, search, actions — over the log; the
-            // branches and the changes are in the code's side panel (GitSideView).
+            // The History tab beside the code's files: its own bar — branch, search, actions — over the branches
+            // and the log, as JetBrains' Log has them; the changes and the commit are under the files.
             bar
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             banners
-            log
+            RememberedSplit(storageKey: "GitHistoryBranches", minLeading: 200, minTrailing: 520, defaultFraction: 0.22, panel: .leading) {
+                GitBranchesView(git: git, changes: changeCounts, open: {})
+            } trailing: {
+                log
+            }
         }
         .task {
             changes.refresh()
@@ -101,6 +105,11 @@ struct GitPanel: View {
             } })
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
         }
+    }
+
+    /// How many files each repository has changed, by its root.
+    private var changeCounts: [String: Int] {
+        Dictionary(changes.repositories.map { ($0.root, $0.files.count) }, uniquingKeysWith: +)
     }
 
     @ViewBuilder private var log: some View {

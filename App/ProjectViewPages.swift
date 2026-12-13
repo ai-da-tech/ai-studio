@@ -138,7 +138,7 @@ extension ProjectView {
         }
     }
 
-    /// ⌘9: Git — its log in the code's place, the branches and changes in the side panel; again, back to the tab before.
+    /// ⌘9: Git's history — branches and log — as a tab beside the files; again, back to the tab before.
     func toggleGit() {
         if activeTab == .history, mode == .editor || layout != .modes {
             closeHistory()
@@ -147,14 +147,21 @@ extension ProjectView {
         }
     }
 
-    /// Opens the History tab, on the code's side, with the side panel on Git.
+    /// Git's repository: the one holding `path`, the innermost when repositories nest; the same one stays.
+    func followRepository(of path: String) {
+        let git = workspace.git
+        guard let root = git.roots.filter({ path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }).max(by: { $0.count < $1.count }),
+              root != git.root else { return }
+        git.root = root
+    }
+
+    /// Opens the History tab beside the files, with the side panel shown.
     func showHistory() {
         if layout == .modes || mode.isResource { mode = layout == .modes ? .editor : modeBeforeGit }
         if mode.isResource { mode = Self.home }
         if !showsHistory, activeTab != .history { tabBeforeGit = activeTab }
         showsHistory = true
         activeTab = .history
-        panel = .changes
         showsPanel = true
     }
 

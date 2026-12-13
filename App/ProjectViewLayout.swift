@@ -606,90 +606,89 @@ extension ProjectView {
         .frame(width: 360)
     }
 
-    /// The project's uncommitted files, across its repositories: Git's count in the side panel's switch.
+    /// The project's uncommitted files, across its repositories.
     var changedFiles: Int { changeCounts.values.reduce(0, +) }
 
+    /// The side panel: the files, and under them — on one screen, nothing to switch (the user, 2026-12-13) — what
+    /// is changed with the commit, and a line with the repository's branch and the way to its history.
     var sidePanel: some View {
         VStack(spacing: 0) {
-            // Files or Git, switched at the panel's top as VS Code's activity bar switches its views: the code and
-            // Git are one place (the user, 2026-12-13), Git no page of its own at the project's bottom.
             if hasGit {
-                Picker("Side panel", selection: $panel) {
-                    Text("Files").tag(Panel.files)
-                    Text(changedFiles > 0 ? "Git · \(changedFiles)" : "Git").tag(Panel.changes)
+                RememberedVSplit(storageKey: "ProjectChangesShare", minTop: 160, minBottom: 150, defaultFraction: 0.42) {
+                    filesPanel
+                } bottom: {
+                    if changedFiles > 0 {
+                        ChangesPanel(changes: workspace.changes, commit: { workspace.git.showCommit(in: $0) }, summaries: workspace.git.summaries, git: workspace.git)
+                            .padding(.top, 6)
+                    }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            }
-            switch panel {
-            case .files:
-                if !fileRoots.isEmpty {
-                    FileTree(roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: $treeSelection,
-                             focused: $focusedRoot,
-                             summaries: workspace.git.summaries,
-                             changes: changeCounts,
-                             decorations: workspace.changes.decorations,
-                             showInGit: { root in
-                                 workspace.git.root = root
-                                 showHistory()
-                             },
-                             addFolder: folderAdding,
-                             editProject: edit,
-                             removeRoot: { removeRepository($0) })
-                    // Files change outside the editor too — agents, terminals, git — so the colours are read again
-                    // every 10 seconds while the tree shows and AI Studio is in front, and on coming back to it.
-                    .task {
-                        while !Task.isCancelled {
-                            if NSApp.isActive { workspace.changes.refresh(quietly: true) }
-                            try? await Task.sleep(for: .seconds(10))
-                        }
-                    }
-                    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                        workspace.changes.refresh(quietly: true)
-                    }
-                } else if loadingRoots {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    VStack(spacing: 10) {
-                        Image(systemName: project.environment.symbol)
-                            .font(.title)
-                            .foregroundStyle(.tertiary)
-                        if let rootsError {
-                            Text("The project’s files can’t be reached.")
-                                .font(.callout.weight(.medium))
-                            Text(verbatim: rootsError)
-                                .font(.code(-2))
-                                .foregroundStyle(StudioColor.failure)
-                                .lineLimit(6)
-                                .textSelection(.enabled)
-                            Button("Try Again") { Task { await loadRoots() } }
-                                .controlSize(.small)
-                        } else {
-                            note("The project has no repositories yet.")
-                            HStack {
-                                if project.environment == .local {
-                                    Button("Add Folder…", action: addFolder)
-                                }
-                                Button("Add Git Repository…", action: edit)
-                            }
-                            .controlSize(.small)
-                        }
-                    }
-                    .multilineTextAlignment(.center)
-                    .padding(24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            case .changes:
-                GitSideView(git: workspace.git, changes: workspace.changes, changeCounts: changeCounts, showHistory: showHistory)
-                    .onAppear { workspace.changes.refresh() }
+                GitStatusLine(git: workspace.git, showHistory: showHistory)
+            } else {
+                filesPanel
             }
         }
         .frame(maxHeight: .infinity)
         .background(.quaternary.opacity(0.15))
+    }
+
+    @ViewBuilder var filesPanel: some View {
+        if !fileRoots.isEmpty {
+            FileTree(roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: $treeSelection,
+                     focused: $focusedRoot,
+                     summaries: workspace.git.summaries,
+                     changes: changeCounts,
+                     decorations: workspace.changes.decorations,
+                     showInGit: { root in
+                         workspace.git.root = root
+                         showHistory()
+                     },
+                     addFolder: folderAdding,
+                     editProject: edit,
+                     removeRoot: { removeRepository($0) })
+            // Files change outside the editor too — agents, terminals, git — so the colours are read again
+            // every 10 seconds while the tree shows and AI Studio is in front, and on coming back to it.
+            .task {
+                while !Task.isCancelled {
+                    if NSApp.isActive { workspace.changes.refresh(quietly: true) }
+                    try? await Task.sleep(for: .seconds(10))
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                workspace.changes.refresh(quietly: true)
+            }
+        } else if loadingRoots {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            VStack(spacing: 10) {
+                Image(systemName: project.environment.symbol)
+                    .font(.title)
+                    .foregroundStyle(.tertiary)
+                if let rootsError {
+                    Text("The project’s files can’t be reached.")
+                        .font(.callout.weight(.medium))
+                    Text(verbatim: rootsError)
+                        .font(.code(-2))
+                        .foregroundStyle(StudioColor.failure)
+                        .lineLimit(6)
+                        .textSelection(.enabled)
+                    Button("Try Again") { Task { await loadRoots() } }
+                        .controlSize(.small)
+                } else {
+                    note("The project has no repositories yet.")
+                    HStack {
+                        if project.environment == .local {
+                            Button("Add Folder…", action: addFolder)
+                        }
+                        Button("Add Git Repository…", action: edit)
+                    }
+                    .controlSize(.small)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 }
