@@ -212,10 +212,17 @@ struct MainWindow: View {
             if cycles > 0 {
                 Task {
                     try? await Task.sleep(for: .seconds(6))
+                    // The frames while the sidebar moves, timed by the window's display link and written to
+                    // `-StudioSoakReport`: how many came late, by how much.
+                    let meter = FrameMeter(view: NSApp.windows.first { $0.canBecomeMain }?.contentView)
                     for _ in 0..<cycles * 2 {
+                        meter.measuring = true
                         withAnimation(.snappy) { columns = columns == .detailOnly ? .all : .detailOnly }
-                        try? await Task.sleep(for: .seconds(1.5))
+                        try? await Task.sleep(for: .seconds(0.6))
+                        meter.measuring = false
+                        try? await Task.sleep(for: .seconds(0.9))
                     }
+                    soakReport(meter.summary)
                 }
             }
             guard defaults.bool(forKey: "StudioComponents") || (!isScreenshotCopy && ComponentSetup.shared.needsFirstRun) else { return }
@@ -798,3 +805,48 @@ private struct ActivityCard: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(StudioColor.hairline))
     }
 }
+
+#if DEBUG
+/// Times frames by the window's display link while `measuring`: a frame later than one and a half refresh periods
+/// counts as a hitch, its time past the period as lost.
+@MainActor final class FrameMeter: NSObject {
+    var measuring = false { didSet { if measuring { last = nil; index = 0; started = CACurrentMediaTime() } } }
+    private var index = 0
+    private var started: CFTimeInterval = 0
+    private var lateAt: [String] = []
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval?
+    private var frames = 0
+    private var late = 0
+    private var lost: CFTimeInterval = 0
+    private var worst: CFTimeInterval = 0
+    private var period: CFTimeInterval = 1.0 / 60
+
+    init(view: NSView?) {
+        super.init()
+        link = view?.displayLink(target: self, selector: #selector(tick(_:)))
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        period = max(link.duration, 1.0 / 240)
+        guard measuring else { return }
+        defer { last = link.timestamp }
+        guard let last else { return }
+        let delta = link.timestamp - last
+        frames += 1
+        worst = max(worst, delta)
+        index += 1
+        if delta > period * 1.5 {
+            lateAt.append(String(format: "#%d@%.0fms:%.0f", index, (link.timestamp - started) * 1000, delta * 1000))
+            late += 1
+            lost += delta - period
+        }
+    }
+
+    var summary: String {
+        String(format: "frames=%d late=%d lost=%.0fms worst=%.1fms period=%.1fms", frames, late, lost * 1000, worst * 1000, period * 1000) + " " + lateAt.joined(separator: " ")
+    }
+}
+#endif
+
