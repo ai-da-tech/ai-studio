@@ -84,7 +84,7 @@ xattr -dr com.apple.quarantine "/Applications/AIStudio Code.app"
 xattr -r /Applications/AIStudio.app "/Applications/AIStudio Code.app" | grep quarantine
 ```
 
-Before 0.4.7 the editor was `AIStudioCode.app`; Install.command removes that copy, and if you drag the app in yourself, delete it: `rm -rf /Applications/AIStudioCode.app`. After the first install both apps update themselves from this repository's releases.
+Before 0.4.7 the editor was `AIStudioCode.app`; Install.command removes that copy, and if you drag the app in yourself, delete it: `rm -rf /Applications/AIStudioCode.app`. After the first install each app updates itself from its releases (AIStudio Code from ai-da-tech/editor).
 
 To build the disk images yourself: `bash scripts/make-dmg.sh 0.4.8` puts `AIStudio-0.4.8.dmg` and `AIStudioCode-0.4.8.dmg` in `dist/0.4.8/`.
 
