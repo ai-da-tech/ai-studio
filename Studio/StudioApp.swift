@@ -40,7 +40,9 @@ struct StudioApp: App {
         .defaultSize(width: 1240, height: 780)
         .windowResizability(.contentMinSize)
         .commands {
-            CommandGroup(after: .appInfo) {
+            CommandGroup(replacing: .appInfo) {
+                AboutButton()
+                Divider()
                 CheckForUpdatesButton()
                 ComponentsButton()
             }
@@ -53,6 +55,12 @@ struct StudioApp: App {
             ProjectLayoutCommands()
             TreeCommands()
         }
+
+        Window("About", id: "about") {
+            AboutView()
+        }
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
 
         Window("Software Update", id: "updates") {
             SoftwareUpdateView(update: appDelegate.softwareUpdate)
@@ -290,11 +298,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if defaults.bool(forKey: "StudioDemo") || defaults.string(forKey: "StudioSection") != nil { return .terminateNow }
         #endif
         // The sandboxes', containers' and Docker Engine's VMs would keep their memory after AI Studio is gone.
+        // Quitting never waits on them for long: a check that hangs kept AI Studio open, and an update waiting.
+        let quit = QuitReply()
         Task {
             if stopsSandboxes { await IsolatedPlaces.stopAll() }
             if stopsDocker { await ContainerService.shared.stopForQuit() }
             if stopsIntel { await ContainerService.intel.stopForQuit() }
-            NSApp.reply(toApplicationShouldTerminate: true)
+            quit.send()
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(20))
+            quit.send()
         }
         return .terminateLater
     }
@@ -500,4 +514,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return database
     }
     #endif
+}
+
+/// Answers `applicationShouldTerminate` once, whichever comes first: everything stopped, or the time to wait is up.
+@MainActor
+private final class QuitReply {
+    private var sent = false
+
+    func send() {
+        guard !sent else { return }
+        sent = true
+        NSApp.reply(toApplicationShouldTerminate: true)
+    }
 }
