@@ -40,8 +40,15 @@
   переносятся с отступом и групповой чекбокс показывает «частично», «Этот Mac» на странице Серверов, провайдер
   агента «Как в Настройках» без обрезки, на первом шаге New Project — место, куда бросить папки, в New Task Files
   на одной линии с Title, в Create in Tracker и Pass On текст слева, Add Port отдельно от EXPOSE, пустой список
-  Sandbox Network говорит, что не прочитался, пути меню в русском тексте по-русски. Осталось: у 31 листа нет флага
-  для снимка; листы баз, Kubernetes и Vault — только с настоящим подключением, не сняты.
+  Sandbox Network говорит, что не прочитался, пути меню в русском тексте по-русски. Флаг `-StudioSheet <имя>` (DEBUG)
+  открывает ещё 22 листа для снимков: palette, glossary, automation, handOff, subtask, editTask, stash, cleanUp,
+  rebase, conflict, naming, fileHistory, annotate, projectSymbols, messenger, builtInSkill, ownSkill, mcpCatalog,
+  mcpServer, newCluster, sandboxImages, sandboxNetwork. По снимкам поправлено: «1 sandbox» в английском, пустой
+  Clean Up объясняет, почему пуст, Prompt автоматизации слева, дифф в Annotate на всю ширину, колонки образов
+  песочниц по-русски не режутся, подвал Sandbox Network. Без флага остались листы, которым нужен живой движок,
+  учётка или кластер: оболочка, запуск и порты контейнеров, вход агента в песочнице, добавление кластеров и
+  масштабирование в Kubernetes, задание и добавление в Базах; листы баз, Kubernetes и Vault не сняты. Мелочи:
+  подсказки нового MCP-сервера яркие, как значения; у Xcode в каталоге значок базы данных.
 - [x] Карта агентов вживую (2026-12-13): демо-копия на DeepSeek (`-StudioTaskAsk`, `-StudioTaskAskMode auto`,
   `-StudioTaskMap`; ключ — переменной `STUDIO_SECRET_api-key.deepSeek`, демо Связку ключей не трогает). @lead
   разложил работу подзадачами @dev, карта их показала «Running». Не проверено: доведение этих подзадач в демо (у

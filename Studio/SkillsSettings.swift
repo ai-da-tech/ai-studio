@@ -73,6 +73,10 @@ struct SkillsSettings: View {
         }
         .formStyle(.grouped)
         .task { await load() }
+        #if DEBUG
+        // `-StudioSheet builtInSkill` shows the first built-in skill's instructions, for screenshots.
+        .onAppear { if DebugSheet.wants("builtInSkill") { shown = BuiltInSkills.all.first.map(BuiltInSkill.init) } }
+        #endif
         .sheet(item: $shown) { shown in
             VStack(alignment: .leading, spacing: 12) {
                 Text(verbatim: shown.skill.name).font(.headline)

@@ -78,6 +78,9 @@ struct SandboxesPage: View {
                 if first, let name = UserDefaults.standard.string(forKey: "StudioSandbox") { selection = name }
                 if first, let name = UserDefaults.standard.string(forKey: "StudioSandboxTerminal") { openTerminal(name) }
                 if first { Self.snapshot() }
+                // `-StudioSheet sandboxImages|sandboxNetwork` opens the images or the first sandbox's network.
+                if first, DebugSheet.wants("sandboxImages") { showsImages = true }
+                if first, DebugSheet.wants("sandboxNetwork") { network = model.sandboxes.first?.name ?? "demo" }
                 #endif
                 first = false
                 try? await Task.sleep(for: .seconds(10))
@@ -574,7 +577,7 @@ private struct SandboxImagesSheet: View {
                 TableColumn("Own Size") { image in
                     Text(bytes(image.uniqueSize)).monospacedDigit()
                 }
-                .width(80)
+                .width(min: 80, ideal: 110)
                 TableColumn("Used By") { image in
                     Text(image.isUnused ? String(localized: "nothing") : String(localized: "\(image.containers) sandboxes"))
                         .foregroundStyle(image.isUnused ? .secondary : .primary)
@@ -583,7 +586,7 @@ private struct SandboxImagesSheet: View {
                 TableColumn("Created") { image in
                     if let created = image.createdAt { Text(created, format: .relative(presentation: .named)) }
                 }
-                .width(100)
+                .width(min: 100, ideal: 130)
             }
             .frame(minHeight: 320)
             Divider()

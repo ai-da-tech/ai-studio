@@ -49,6 +49,12 @@ struct GitPanel: View {
             if UserDefaults.standard.bool(forKey: "StudioGitCommitWindow") { git.showsCommit = true }
             // `-StudioBranchAcross <name>` opens Branch in Repositories with the name.
             if UserDefaults.standard.string(forKey: "StudioBranchAcross") != nil { showsBranchAcross = true }
+            // `-StudioSheet stash|cleanUp|rebase|conflict|naming` opens that sheet; conflict on a file in no conflict.
+            if DebugSheet.wants("stash") { git.showsStashSheet = true }
+            if DebugSheet.wants("cleanUp") { showsCleanUp = true }
+            if DebugSheet.wants("rebase") { git.interactiveBase = "HEAD~5" }
+            if DebugSheet.wants("conflict") { conflictPath = "README.md" }
+            if DebugSheet.wants("naming") { git.naming = GitNaming(kind: .rename(currentBranch?.name ?? "main")) }
         }
         #endif
         .sheet(isPresented: $showsBranchAcross) { BranchAcrossSheet(git: git) { showsBranchAcross = false } }
@@ -479,6 +485,10 @@ private struct CleanUpSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             List {
                 Section("Local") {
+                    if git.removable.isEmpty {
+                        Text("Nothing to clean up: no local branch is merged or has lost its remote branch.")
+                            .foregroundStyle(.secondary)
+                    }
                     ForEach(git.removable) { branch in
                         Toggle(isOn: binding(branch.name, in: $chosen)) {
                             HStack {

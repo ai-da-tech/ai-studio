@@ -139,6 +139,12 @@ struct AutomationsPage: View {
             }
             .fixedSize()
         }
+        #if DEBUG
+        // `-StudioSheet automation` opens the first automation, or a new morning summary, for screenshots.
+        .onAppear {
+            if DebugSheet.wants("automation") { editing = automations.automations.first ?? .morningSummary(projectID: projects.projects.first?.id) }
+        }
+        #endif
         .sheet(item: $editing) { automation in
             AutomationSheet(automation: automation, projects: projects) { saved in
                 if let saved { automations.save(saved) }
@@ -283,8 +289,10 @@ private struct AutomationSheet: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section {
+                    // Under its header, from the left: a long prompt beside a label read right-aligned.
                     TextField("Prompt", text: $automation.prompt, prompt: Text("What fell over in the cluster overnight, and why?"), axis: .vertical)
                         .lineLimit(4...10)
+                        .labelsHidden()
                 } header: {
                     Text("What to look at")
                 } footer: {

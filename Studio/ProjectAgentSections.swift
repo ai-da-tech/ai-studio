@@ -180,6 +180,16 @@ struct MCPServerList: View {
             .disabled(found.isEmpty)
             .help(found.isEmpty ? "No other servers in the project’s .mcp.json and .vscode/mcp.json, Claude Code’s settings or VS Code’s mcp.json" : "Servers from the project’s .mcp.json and .vscode/mcp.json, Claude Code’s settings and VS Code’s mcp.json")
         }
+        #if DEBUG
+        // `-StudioSheet mcpCatalog|mcpServer` opens the catalog or a new server's form, for screenshots.
+        .onAppear {
+            if DebugSheet.wants("mcpCatalog") { browsingCatalog = true }
+            if DebugSheet.wants("mcpServer") {
+                editing = servers.indices.first.map { EditedServer(index: $0, config: servers[$0]) }
+                    ?? EditedServer(index: nil, config: MCPServerConfig(name: "", transport: .stdio(command: "", args: [], env: [:])))
+            }
+        }
+        #endif
         .sheet(isPresented: $browsingCatalog) {
             MCPCatalogSheet(takenNames: Set(servers.map(\.name)), prefill: prefill) { server in
                 browsingCatalog = false

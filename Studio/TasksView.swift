@@ -126,6 +126,10 @@ struct TaskDetail: View {
             if UserDefaults.standard.bool(forKey: "StudioAgentMap") { session.showDemoHelpers(); showsMap = true }
             // `-StudioPassOn YES` opens Pass to Another Project.
             if UserDefaults.standard.bool(forKey: "StudioPassOn") { passingOn = true }
+            // `-StudioSheet handOff|subtask|editTask` opens Hand Off to the first other agent, Add Subtask or Edit.
+            if DebugSheet.wants("handOff") { handingOffTo = workspace.agents.first { $0.id != task.assignee } }
+            if DebugSheet.wants("subtask") { addingSubtask = true }
+            if DebugSheet.wants("editTask") { editing = true }
             // `-StudioTaskAsk <text>` asks it in the task opened, for watching a real run, in the mode
             // `-StudioTaskAskMode <manual|acceptEdits|plan|auto>` when given; `-StudioTaskMap <seconds>` opens the
             // agent map that long after.

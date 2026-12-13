@@ -101,6 +101,10 @@ private struct RecordBar: View {
             }
         }
         .sheet(isPresented: $editsGlossary) { GlossaryEditor(calls: calls) }
+        #if DEBUG
+        // `-StudioSheet glossary` opens the glossary, for screenshots.
+        .onAppear { if DebugSheet.wants("glossary") { editsGlossary = true } }
+        #endif
         .onChange(of: offers) {
             if offers { AppDelegate.current?.callWatcher?.start() } else { AppDelegate.current?.callWatcher?.stopWatching() }
         }

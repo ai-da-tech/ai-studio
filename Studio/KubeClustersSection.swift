@@ -42,6 +42,10 @@ struct KubeClustersSection: View {
         } footer: {
             Text("Another kubeconfig’s clusters join \(kubeconfig.path(percentEncoded: false)); a copy of it is kept first, and names it has already get a number.")
         }
+        #if DEBUG
+        // `-StudioSheet newCluster` (in the catalog's Kubernetes) opens Connect a Managed Cluster, for screenshots.
+        .onAppear { if DebugSheet.wants("newCluster") { makingCluster = .cloud } }
+        #endif
         .sheet(item: $makingCluster) { making in
             KubeClusterMakingSheet(making: making, kubeconfig: kubeconfig, added: { report($0) }, deleted: deleted) { makingCluster = nil }
         }

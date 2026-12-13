@@ -45,6 +45,10 @@ struct MessengersSettings: View {
             }
         }
         .formStyle(.grouped)
+        #if DEBUG
+        // `-StudioSheet messenger` opens a made-up Telegram bot, kept only in memory, for screenshots.
+        .onAppear { if DebugSheet.wants("messenger") { editing = MessengerConnection(kind: .telegram, name: "Team bot", chats: ["123456789"]) } }
+        #endif
         .sheet(item: $editing) { connection in
             MessengerEditor(connection: connection, service: service) { editing = nil }
         }

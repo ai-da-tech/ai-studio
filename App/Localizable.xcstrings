@@ -8343,16 +8343,6 @@
         }
       }
     },
-    "Rules match the host a connection names. A rule added here applies to this sandbox only.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Правила сравниваются с хостом, к которому идёт соединение. Правило, добавленное здесь, действует только для этой песочницы."
-          }
-        }
-      }
-    },
     "Sandbox Network": {
       "localizations": {
         "ru": {
@@ -9460,6 +9450,24 @@
             "state": "translated",
             "value": "Песочниц: %lld"
           }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sandbox"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sandboxes"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -9469,6 +9477,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "Песочниц: %lld · запущено: %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@sandboxes@ · %2$lld running"
+          },
+          "substitutions": {
+            "sandboxes": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg sandbox"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg sandboxes"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -48652,6 +48688,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не удалось прочитать запросы песочницы."
+          }
+        }
+      }
+    },
+    "Rules match the host a connection goes to. A rule added here applies to this sandbox only.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила сравниваются с хостом, к которому идёт соединение. Правило, добавленное здесь, действует только для этой песочницы."
+          }
+        }
+      }
+    },
+    "Nothing to clean up: no local branch is merged or has lost its remote branch.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалять нечего: ни одна локальная ветка не слита и не потеряла ветку на сервере."
           }
         }
       }

@@ -98,6 +98,12 @@ struct RoleSkillsSection: View {
             let folders = ProjectHosts.folders(of: project)
             shared = SkillBook(await Skills.inProject(folders, on: ProjectHosts.host(for: project)) + Skills.onMac()).skills
         }
+        #if DEBUG
+        // `-StudioSheet ownSkill` (with `-StudioEditSkills YES`) opens the role's first own skill, for screenshots.
+        .onAppear {
+            if DebugSheet.wants("ownSkill") { editing = settings.wrappedValue.own.first ?? OwnSkill(name: "", description: "", instructions: "") }
+        }
+        #endif
         .sheet(item: $editing) { skill in
             OwnSkillSheet(skill: skill, role: shown) { saved in
                 editing = nil

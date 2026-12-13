@@ -233,6 +233,8 @@ struct ProjectView: View {
             if UserDefaults.standard.bool(forKey: "StudioGit") { showHistory() }
             // `-StudioNetwork YES` opens the sandbox's network window.
             if UserDefaults.standard.bool(forKey: "StudioNetwork") { showsNetwork = true }
+            // `-StudioSheet projectSymbols` opens Go to Symbol in Project, empty, so no language server is asked.
+            if DebugSheet.wants("projectSymbols") { navigationSheet = NavigationSheet(kind: .projectSymbols(near: nil)) }
             // `-StudioCycle <rounds>` goes through the project's modes and its repositories' logs that many times, a
             // second each, then writes "cycled" to the log: for watching memory across many switches.
             let rounds = UserDefaults.standard.integer(forKey: "StudioCycle")

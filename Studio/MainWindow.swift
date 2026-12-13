@@ -203,6 +203,8 @@ struct MainWindow: View {
             if UserDefaults.standard.string(forKey: "StudioShowNewProject") != nil { showsNewProject = true }
             // `-StudioShowMCPCatalog YES` opens the MCP server catalog, for screenshots.
             if UserDefaults.standard.bool(forKey: "StudioShowMCPCatalog") { showsMCPCatalog = true }
+            // `-StudioSheet palette` opens the command palette.
+            if DebugSheet.wants("palette") { showsPalette = true }
             // `-StudioSection inbox|agents|tools` opens that section.
             if let section = UserDefaults.standard.string(forKey: "StudioSection").flatMap(SidebarItem.init(rawValue:)) { selection = .section(section) }
             // `-StudioNewTask YES` opens New Task on the first project.
@@ -247,7 +249,10 @@ struct MainWindow: View {
             ProjectSettingsSheet(project: project, projects: projects) { editedProject = nil }
         }
         #if DEBUG
-        .sheet(isPresented: $showsMCPCatalog) { MCPCatalogSheet(takenNames: []) { _ in showsMCPCatalog = false } }
+        // With `-StudioSheet newCluster` the Kubernetes preset's kubeconfig is a made-up path, so the sheet reads none.
+        .sheet(isPresented: $showsMCPCatalog) {
+            MCPCatalogSheet(takenNames: [], prefill: DebugSheet.wants("newCluster") ? ["kubernetes": ["KUBECONFIG": "/tmp/ai-studio-demo/kubeconfig"]] : [:]) { _ in showsMCPCatalog = false }
+        }
         #endif
         .sheet(item: $newTaskProject) { project in
             NewTaskSheet { title, details, files in

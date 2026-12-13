@@ -131,7 +131,7 @@ struct SandboxNetworkSheet: View {
             .frame(maxHeight: .infinity, alignment: .top)
             Divider()
             HStack {
-                Text("Rules match the host a connection names. A rule added here applies to this sandbox only.")
+                Text("Rules match the host a connection goes to. A rule added here applies to this sandbox only.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()

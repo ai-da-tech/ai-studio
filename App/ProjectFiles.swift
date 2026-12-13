@@ -356,6 +356,11 @@ struct FileTree: View {
             if let focused, !roots.contains(focused) { self.focused = nil }
             children = [:]
             for root in roots { load(root) }
+            #if DEBUG
+            // `-StudioSheet fileHistory|annotate` opens README.md's history or annotations, for screenshots.
+            if let root = roots.first, DebugSheet.wants("fileHistory") { history = root.appending(path: "README.md") }
+            if let root = roots.first, DebugSheet.wants("annotate") { annotated = root.appending(path: "README.md") }
+            #endif
         }
     }
 

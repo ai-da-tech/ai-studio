@@ -125,10 +125,11 @@ struct AnnotateSheet: View {
                 .padding(.horizontal, 12)
                 .frame(height: 32)
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                ScrollView([.vertical, .horizontal]) {
+                // Lines wrap, so each row's colour reaches across the strip, not only as far as its text.
+                ScrollView(.vertical) {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array((diff?.lines ?? []).enumerated()), id: \.offset) { _, line in
-                            DiffRow(line: line, runs: nil)
+                            DiffRow(line: line, runs: nil, wraps: true)
                         }
                     }
                     .padding(.vertical, 6)

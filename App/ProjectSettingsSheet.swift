@@ -148,6 +148,8 @@ struct ProjectSettingsSheet: View {
                 if UserDefaults.standard.bool(forKey: "StudioEditTeam") { part = .agents }
                 if UserDefaults.standard.bool(forKey: "StudioEditRules") { part = .rules }
                 if UserDefaults.standard.bool(forKey: "StudioEditSkills") { part = .skills }
+                // `-StudioSheet mcpCatalog|mcpServer` opens the MCP servers part with that sheet.
+                if DebugSheet.wants("mcpCatalog") || DebugSheet.wants("mcpServer") { part = .mcp }
             }
             #endif
             Divider()
