@@ -79,7 +79,12 @@ struct CreateInTrackerSheet: View {
                 Section("What goes there") {
                     LabeledContent("Title") { Text(verbatim: task.title).lineLimit(2) }
                     if !task.details.isEmpty {
-                        LabeledContent("Description") { Text(verbatim: task.details).lineLimit(4).foregroundStyle(.secondary) }
+                        // Lines from the left, under the label: beside it, several lines read right-aligned.
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Description")
+                            Text(verbatim: task.details).lineLimit(4).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
             }

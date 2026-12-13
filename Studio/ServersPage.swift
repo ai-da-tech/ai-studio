@@ -99,6 +99,8 @@ final class ServersModel {
 final class ServerBrowser {
     enum Tab: String { case files, processes }
     static let thisMac = "This Mac"
+    /// A server's name as shown: this Mac's in the user's language, a host's as it is.
+    static func title(_ name: String) -> String { name == thisMac ? String(localized: "This Mac") : name }
 
     let entry: ServerEntry
     let host: any ProjectHost
@@ -267,7 +269,7 @@ struct ServersPage: View {
         Label {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
-                    Text(verbatim: server.name).lineLimit(1)
+                    Text(verbatim: ServerBrowser.title(server.name)).lineLimit(1)
                     if model.isOpen(server.name) {
                         Circle().fill(StudioColor.success).frame(width: 6, height: 6).help("Connected")
                     }
@@ -481,7 +483,7 @@ private struct ServerView: View {
             case .processes: ServerProcessesView(browser: browser)
             }
         }
-        .navigationTitle(browser.entry.name)
+        .navigationTitle(ServerBrowser.title(browser.entry.name))
         .navigationSubtitle(browser.entry.detail ?? "")
         .toolbar {
             ToolbarItem(placement: .principal) {

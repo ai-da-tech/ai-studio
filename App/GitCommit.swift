@@ -57,6 +57,18 @@ struct CommitSheet: View {
     private func keys(_ root: String) -> [Key] { (files[root] ?? []).map { Key(root: root, path: $0.path) } }
     private var allKeys: [Key] { roots.flatMap(keys) }
     private var chosenCount: Int { allKeys.count { check($0) != .none } }
+    /// Whether all these go in whole: some do, or part of one, shows as mixed on the group's checkbox.
+    private func groupState(_ keys: [Key]) -> (any: Bool, all: Bool) {
+        let checks = keys.map(check)
+        return (checks.contains { $0 != .none }, !checks.isEmpty && checks.allSatisfy { $0 == .whole })
+    }
+    /// Checks or clears these whole, dropping any hunks picked in them.
+    private func choose(_ keys: [Key], _ on: Bool) {
+        for key in keys {
+            partial[key] = nil
+            if on { included.insert(key) } else { included.remove(key) }
+        }
+    }
     /// The repositories with something checked.
     private var chosenRoots: [String] { roots.filter { root in keys(root).contains { check($0) != .none } } }
     private var canAmend: Bool { chosenRoots.count <= 1 }
@@ -116,11 +128,9 @@ struct CommitSheet: View {
     private var fileList: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Toggle(isOn: Binding(get: { !allKeys.isEmpty && chosenCount == allKeys.count },
-                                     set: { all in included = all ? Set(allKeys) : []; partial = [:] })) {
+                GroupCheckbox(state: groupState(allKeys), set: { all in included = all ? Set(allKeys) : []; partial = [:] }) {
                     Text("\(chosenCount) of \(allKeys.count) files").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 }
-                .toggleStyle(.checkbox)
                 Spacer()
                 Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless)
@@ -183,12 +193,7 @@ struct CommitSheet: View {
         let all = keys(root)
         let chosen = all.count { check($0) != .none }
         return HStack(spacing: 6) {
-            Toggle(isOn: Binding(get: { !all.isEmpty && chosen == all.count }, set: { on in
-                for key in all {
-                    partial[key] = nil
-                    if on { included.insert(key) } else { included.remove(key) }
-                }
-            })) {
+            GroupCheckbox(state: groupState(all), set: { choose(all, $0) }) {
                 HStack(spacing: 5) {
                     Image(systemName: "shippingbox").foregroundStyle(StudioColor.accent)
                     Text(verbatim: name(root)).fontWeight(.semibold)
@@ -197,7 +202,6 @@ struct CommitSheet: View {
                     }
                 }
             }
-            .toggleStyle(.checkbox)
             .disabled(all.isEmpty)
             Spacer()
             Text(verbatim: "\(chosen)/\(all.count)").font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
@@ -246,18 +250,11 @@ struct CommitSheet: View {
 
     private func listHeader(_ name: String, files: [ChangedFile], in root: String) -> some View {
         let keys = files.map { Key(root: root, path: $0.path) }
-        let chosen = keys.count { check($0) != .none }
         let lists = changelists[root] ?? GitChangelists()
         return HStack(spacing: 6) {
-            Toggle(isOn: Binding(get: { !keys.isEmpty && chosen == keys.count }, set: { on in
-                for key in keys {
-                    partial[key] = nil
-                    if on { included.insert(key) } else { included.remove(key) }
-                }
-            })) {
+            GroupCheckbox(state: groupState(keys), set: { choose(keys, $0) }) {
                 Text(verbatim: name).fontWeight(.semibold)
             }
-            .toggleStyle(.checkbox)
             .disabled(keys.isEmpty)
             if lists.active == name {
                 Text("active").font(.caption2).foregroundStyle(StudioColor.accent)
@@ -313,12 +310,14 @@ struct CommitSheet: View {
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    ScrollView([.vertical, .horizontal]) {
+                    // Long lines wrap: the pane is narrow, and a line running past its edge reads as cut off.
+                    ScrollView(.vertical) {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(patch.hunks) { hunk in
                                 hunkView(hunk, key: key, patch: patch)
                             }
                         }
+                        .padding(.trailing, 10)
                         .padding(.bottom, 8)
                     }
                 }
@@ -344,7 +343,7 @@ struct CommitSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(StudioColor.accent.opacity(chosen ? 0.10 : 0.03))
             ForEach(Array(hunk.lines.dropFirst().enumerated()), id: \.offset) { _, line in
-                DiffRow(line: line, runs: nil)
+                DiffRow(line: line, runs: nil, wraps: true)
             }
             .opacity(chosen ? 1 : 0.45)
         }
@@ -539,5 +538,20 @@ struct CommitSheet: View {
             error = failures.joined(separator: "\n")
             await load()
         }
+    }
+}
+
+/// A checkbox for a group: checked when all of it is chosen, a dash when some is, empty when none. Clicking it
+/// chooses all, or none when all was.
+private struct GroupCheckbox<Label: View>: View {
+    let state: (any: Bool, all: Bool)
+    let set: @MainActor (Bool) -> Void
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        // A toggle over two sources shows mixed when they differ: "some is chosen" and "all is".
+        let sources = [Binding(get: { state.any }, set: set), Binding(get: { state.all }, set: set)]
+        Toggle(sources: sources, isOn: \.self, label: label)
+            .toggleStyle(.checkbox)
     }
 }

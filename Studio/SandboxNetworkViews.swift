@@ -221,6 +221,10 @@ struct SandboxNetworkSheet: View {
                 if loaded && shown.isEmpty {
                     Text(blockedOnly ? "Nothing was blocked." : "No requests yet.")
                         .foregroundStyle(.secondary)
+                } else if !loaded && error != nil {
+                    // The reason is under the list, as sbx gave it.
+                    Text("Couldn’t read the sandbox’s requests.")
+                        .foregroundStyle(.secondary)
                 }
             }
         }

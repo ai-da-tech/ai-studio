@@ -100,9 +100,13 @@ struct PassToProjectSheet: View {
                         Text(verbatim: "@\(agent.id)").tag(agent.id)
                     }
                 }
+                // The note under its own header, its lines from the left: beside a label they ran to the right edge.
                 Section {
                     TextField("What to do there", text: $note, prompt: Text("Deploy the release-1.4 branch to stage with the site playbook; run --check first"), axis: .vertical)
                         .lineLimit(3...8)
+                        .labelsHidden()
+                } header: {
+                    Text("What to do there")
                 } footer: {
                     Text("The other project sees none of this one’s files: name the branch, commit, tag or version, and the environment.")
                         .font(.caption).foregroundStyle(.secondary)

@@ -793,11 +793,13 @@ struct EngineRows: View {
             if let inherited {
                 Text(verbatim: inherited).tag("")
             } else {
-                Text("As in Settings: \(ProviderSettings.provider.title)").tag("")
+                // Short, as Effort's beside it: the narrow panel cut "As in Settings: …" off; the provider is in the help.
+                Text("As in Settings").tag("")
             }
             Divider()
             ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
         }
+        .help(provider.isEmpty && inherited == nil ? Text("As in Settings: \(ProviderSettings.provider.title)") : Text(verbatim: ""))
         if let kind, kind != .onDevice {
             ModelField(provider: kind, model: $model, labeled: true)
         }

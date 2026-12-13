@@ -903,8 +903,10 @@ struct NewTaskSheet: View {
                         .font(.callout)
                     }
                 }
-                .padding(4)
-                .background(dropping ? StudioColor.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                // The drop highlight reaches past the rows instead of pushing them in from Title's and Details' edge.
+                .background {
+                    RoundedRectangle(cornerRadius: 6).fill(dropping ? StudioColor.accent.opacity(0.12) : .clear).padding(-4)
+                }
             }
             .formStyle(.grouped)
             .dropDestination(for: URL.self) { urls, _ in

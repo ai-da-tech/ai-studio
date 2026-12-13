@@ -94,9 +94,13 @@ struct ContainerRunSheet: View {
                             remove { ports.removeAll { $0.id == row.id } }
                         }
                     }
+                    // Two actions apart: side by side as plain text they read as one phrase.
                     HStack {
                         Button("Add Port", systemImage: "plus") { ports.append(PortRow()) }
-                        if run.builds { Button("From the Dockerfile’s EXPOSE") { Task { await exposed() } } }
+                        Spacer()
+                        if run.builds {
+                            Button("From the Dockerfile’s EXPOSE", systemImage: "doc.text.magnifyingglass") { Task { await exposed() } }
+                        }
                     }
                     .buttonStyle(.borderless)
                 } header: {

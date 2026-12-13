@@ -15,6 +15,7 @@ struct NewProjectSheet: View {
     @State private var step = Step.repositories
     @State private var draft = ProjectDraft()
     @State private var progress: String?
+    @State private var droppingFolders = false
     @State private var errorMessage: String?
 
     init(projects: ProjectList, finish: @escaping (Project?) -> Void) {
@@ -43,6 +44,18 @@ struct NewProjectSheet: View {
         #endif
     }
 
+    /// Folders dropped on the first step join as Add Folder… adds them: a folder of several repositories adds each.
+    private func addDropped(_ urls: [URL]) -> Bool {
+        let folders = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+        for folder in folders {
+            for repository in ProjectStore.repositories(in: folder)
+            where !draft.repositories.contains(where: { $0.source == repository.source }) {
+                draft.repositories.append(repository)
+            }
+        }
+        return !folders.isEmpty
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SheetHeader(
@@ -60,7 +73,14 @@ struct NewProjectSheet: View {
                         } footer: {
                             Text("Named after the main repository unless you name it.")
                         }
+                        // The step's room below, while there's nothing yet, as a place to drop folders.
+                        if draft.repositories.isEmpty {
+                            FolderDropZone(isTargeted: droppingFolders)
+                        }
                     }
+                    .dropDestination(for: URL.self) { urls, _ in
+                        addDropped(urls)
+                    } isTargeted: { droppingFolders = $0 }
                 case .setup:
                     Form {
                         EnvironmentSection(draft: draft, projects: projects)
@@ -185,6 +205,32 @@ struct NewProjectSheet: View {
     }
 }
 
+/// Room to drop a project's folders in, on New Project's first step while it has none.
+private struct FolderDropZone: View {
+    let isTargeted: Bool
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "folder.badge.plus")
+                .font(.system(size: 34, weight: .light))
+                .foregroundStyle(isTargeted ? StudioColor.accent : .secondary)
+            Text("Drop project folders here")
+                .font(.headline)
+            Text("A folder of several repositories adds each of them.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 220)
+        .background {
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                .foregroundStyle(isTargeted ? StudioColor.accent : Color.secondary.opacity(0.5))
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
+    }
+}
+
 /// The halo, a title and what the window is for.
 struct SheetHeader: View {
     let title: LocalizedStringKey
@@ -201,6 +247,8 @@ struct SheetHeader: View {
                     .foregroundStyle(.secondary)
             }
         }
+        // From the left, as other sheets' titles: in a sheet's VStack it would sit in the middle.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
     }
 }
