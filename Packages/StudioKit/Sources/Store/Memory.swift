@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 /// One thing an agent keeps between conversations: about the user, how they like to work, or a project's
-/// decisions. Everywhere when it has no project; the user reads, edits and deletes them in Settings → Memory.
+/// decisions. Everywhere when it has no project; the user reads, edits and deletes them in Agents → Rules, Skills & Templates → Memory.
 public struct MemoryNote: Identifiable, Hashable, Sendable, Codable {
     public var id: UUID
     /// The project it is about; nil for everywhere.

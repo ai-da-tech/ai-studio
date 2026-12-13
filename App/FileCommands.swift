@@ -8,6 +8,10 @@ struct FileActions {
     let openProject: () -> Void
     /// AI Studio's chats; the editor has none.
     var newChat: (() -> Void)?
+    /// The editor's Open…, New File… and Clone Git Repository…: a file or a folder, as VS Code has them.
+    var openAnything: (() -> Void)?
+    var newFile: (() -> Void)?
+    var clone: (() -> Void)?
 }
 
 /// What the File menu asks of the project shown, such as Go to File.
@@ -45,10 +49,19 @@ struct FileCommands: Commands {
             // Folders, as VS Code opens them: no projects in the editor.
             Button("New Window") { openWindow(id: "main") }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("New File…") {
+                if let newFile = actions?.newFile { newFile() } else { openWindow(id: "main") }
+            }
+            .keyboardShortcut("n", modifiers: .command)
+            Button("Open…") {
+                if let open = actions?.openAnything { open() } else { openWindow(id: "main") }
+            }
+            .keyboardShortcut("o", modifiers: .command)
             Button("Open Folder…") {
                 if let actions { actions.openProject() } else { openWindow(id: "main") }
             }
-            .keyboardShortcut("o", modifiers: .command)
+            Button("Clone Git Repository…") { actions?.clone?() }
+                .disabled(actions?.clone == nil)
             Menu("Open Recent") {
                 ForEach(RecentFolders.shared.folders, id: \.self) { folder in
                     Button(folder.lastPathComponent) { openWindow(value: folder) }

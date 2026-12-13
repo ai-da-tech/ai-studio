@@ -28,7 +28,7 @@ public enum EngineSource: String, Codable, Hashable, Sendable, CaseIterable {
     case project
     /// The agent's own, for every project.
     case agent
-    /// Settings → Providers, for every agent.
+    /// Agents → Providers, for every agent.
     case common
 }
 

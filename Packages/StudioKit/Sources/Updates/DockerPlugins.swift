@@ -35,7 +35,7 @@ public enum DockerPlugins {
         }
     }
 
-    /// AI Studio's copy of each, as Settings → Docker shows and updates it.
+    /// AI Studio's copy of each, as Containers → AI Studio's Engine shows and updates it.
     public static func compose(in folder: URL? = nil) -> ReleaseTool { Plugin.compose.tool(folder: folder) }
     public static func buildx(in folder: URL? = nil) -> ReleaseTool { Plugin.buildx.tool(folder: folder) }
 

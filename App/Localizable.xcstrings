@@ -5439,16 +5439,6 @@
         }
       }
     },
-    "As in Settings": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Как в Настройках"
-          }
-        }
-      }
-    },
     "When to call": {
       "localizations": {
         "ru": {
@@ -6723,16 +6713,6 @@
         }
       }
     },
-    "Add an API key for %@ in Settings → Providers.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Добавьте API-ключ для %@ в Настройки → Провайдеры."
-          }
-        }
-      }
-    },
     "All tools, the project’s MCP servers (such as Kubernetes) included": {
       "localizations": {
         "ru": {
@@ -6789,16 +6769,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Чаты на этом Mac"
-          }
-        }
-      }
-    },
-    "Chats, automations and agents set to “As in Settings” use it; an agent can have its own on the Agents page or in a project’s team.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "На ней работают чаты, автоматизации и агенты с моделью «Как в Настройках»; свою модель агенту можно задать на странице «Агенты» или в команде проекта."
           }
         }
       }
@@ -7089,36 +7059,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ширина боковой панели"
-          }
-        }
-      }
-    },
-    "No key for %@ — Settings…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Нет ключа для %@ — Настройки…"
-          }
-        }
-      }
-    },
-    "Agents on this provider can’t answer until its key is added in Settings → Providers": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Агенты на этом провайдере не ответят, пока его ключ не добавлен в Настройки → Провайдеры"
-          }
-        }
-      }
-    },
-    "Add an API key for %@ in Settings → Providers, or pick another provider there.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Добавьте API-ключ для %@ в Настройки → Провайдеры или выберите там другого провайдера."
           }
         }
       }
@@ -12840,16 +12780,6 @@
         }
       }
     },
-    "Docker settings": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Настройки Docker"
-          }
-        }
-      }
-    },
     "Running · %lld of %lld containers up": {
       "localizations": {
         "ru": {
@@ -14066,26 +13996,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Остановлено после %lld шагов; сделанное сохранено."
-          }
-        }
-      }
-    },
-    "replaced by yours": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "заменён вашим"
-          }
-        }
-      }
-    },
-    "Show Instructions": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Показать инструкции"
           }
         }
       }
@@ -15880,16 +15790,6 @@
         }
       }
     },
-    "As in Settings: %@": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Как в Настройках: %@"
-          }
-        }
-      }
-    },
     "How hard the agent's model thinks before it answers": {
       "localizations": {
         "ru": {
@@ -16670,16 +16570,6 @@
         }
       }
     },
-    "On a network that reaches only this Mac: it goes out through AI Studio’s gateway, under Settings → Sandboxes’ hosts": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "В сети, которая ведёт только к этому Маку: наружу ходит через шлюз AI Studio, по хостам из «Настройки → Песочницы»"
-          }
-        }
-      }
-    },
     "Open network": {
       "localizations": {
         "ru": {
@@ -16766,16 +16656,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Запросов через него пока не было."
-          }
-        }
-      }
-    },
-    "Hosts in Settings…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Хосты в настройках…"
           }
         }
       }
@@ -23220,16 +23100,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Какой Docker Engine показан; «как в Терминале» — тот, с которым работает команда docker"
-          }
-        }
-      }
-    },
-    "AI Studio’s Docker Engine: resources, start and stop": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Docker Engine AI Studio: ресурсы, запуск и остановка"
           }
         }
       }
@@ -38854,16 +38724,6 @@
         }
       }
     },
-    "Every agent asks the provider, model and effort chosen in Settings → Providers": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Все агенты обращаются к провайдеру, модели и усилию, выбранным в Настройки → Провайдеры"
-          }
-        }
-      }
-    },
     "If it is reached through a VPN, connect it first.": {
       "localizations": {
         "ru": {
@@ -38910,16 +38770,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Выбрать из списка"
-          }
-        }
-      }
-    },
-    "The model it asks at this provider; As in Settings takes the provider's model from Settings → Providers": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Модель, к которой он обращается у этого провайдера; «Как в Настройках» — модель провайдера из Настройки → Провайдеры"
           }
         }
       }
@@ -40434,16 +40284,6 @@
         }
       }
     },
-    "Settings → Providers": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Настройки → Провайдеры"
-          }
-        }
-      }
-    },
     "As Below": {
       "localizations": {
         "ru": {
@@ -40560,16 +40400,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Команды проектов %lld"
-          }
-        }
-      }
-    },
-    "External %lld": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Внешние %lld"
           }
         }
       }
@@ -40754,52 +40584,12 @@
         }
       }
     },
-    "Back to Settings for All": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Всем — как в Настройках"
-          }
-        }
-      }
-    },
-    "Back to the Agents’ Own": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вернуть собственные настройки агентов"
-          }
-        }
-      }
-    },
-    "Only in a Project": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Только в проекте"
-          }
-        }
-      }
-    },
     "Preset": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Состав"
-          }
-        }
-      }
-    },
-    "Set every built-in agent’s model and effort at once: strong where thinking pays, cheap for routine": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Задать модель и effort всем встроенным агентам сразу: сильные там, где важно думать, дешёвые для рутины"
           }
         }
       }
@@ -42808,16 +42598,6 @@
         }
       }
     },
-    "A template fills the rules below; change them after as this project needs. Your templates are Markdown files in ~/.ai-studio/rules — to share with the team or keep in a repository.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Шаблон заполняет правила ниже; потом меняйте их под проект. Ваши шаблоны — Markdown-файлы в ~/.ai-studio/rules: их можно передать команде или хранить в репозитории."
-          }
-        }
-      }
-    },
     "Replace the project’s rules with “%@”?": {
       "localizations": {
         "ru": {
@@ -42904,16 +42684,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Скрыть подробности"
-          }
-        }
-      }
-    },
-    "Open Local Models…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Открыть локальные модели…"
           }
         }
       }
@@ -43064,16 +42834,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Создать своего агента: имя, что он делает, инструкции и инструменты"
-          }
-        }
-      }
-    },
-    "AI Studio’s own agents and yours, in every chat and in the projects that pick them. One without a model of its own uses the one chosen in Settings → Providers; a cheap model is enough for @review.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Агенты AI Studio и ваши — в каждом чате и в проектах, которые их выбрали. Агент без своей модели работает на выбранной в Настройках → Провайдеры; для @review хватит дешёвой."
           }
         }
       }
@@ -46776,16 +46536,6 @@
         }
       }
     },
-    "AI Studio’s x86_64 engine isn’t running: start it in Settings → Docker or on the Containers page.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "x86_64-движок AI Studio не запущен: запустите его в Настройках → Docker или на странице «Контейнеры»."
-          }
-        }
-      }
-    },
     "Built at the first debug run": {
       "localizations": {
         "ru": {
@@ -46832,16 +46582,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "x86_64-движок эмулируется и во много раз медленнее: кластер стартует там долго, а его узлы — amd64, как на Intel-серверах."
-          }
-        }
-      }
-    },
-    "%@ can’t stop an amd64 program running through Rosetta, so %@ builds and runs it on AI Studio’s x86_64 engine (QEMU) instead — many times slower, but its breakpoints stop. Set that engine up in Settings → Docker.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ не может остановить amd64-программу под Rosetta, поэтому %@ собирает и запускает её на x86_64-движке AI Studio (QEMU) — во много раз медленнее, зато точки останова срабатывают. Настройте этот движок в Настройках → Docker."
           }
         }
       }
@@ -47536,16 +47276,6 @@
         }
       }
     },
-    "Shared skills are this Mac’s (~/.claude/skills, AI Studio’s folder), the repositories’ (.claude/skills, .ai-studio/skills) and AI Studio’s own. ● marks the roles set here. Claude Code and Codex get the role’s skills through AI Studio’s use_skill and are told to leave their others alone.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Общие скиллы — это скиллы этого Mac (~/.claude/skills, папка AI Studio), репозиториев (.claude/skills, .ai-studio/skills) и самой AI Studio. ● отмечены роли, настроенные здесь. Claude Code и Codex получают скиллы роли через use_skill AI Studio, а свои прочие их просят не трогать."
-          }
-        }
-      }
-    },
     "Skill for @%@": {
       "localizations": {
         "ru": {
@@ -47722,26 +47452,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Запуск останавливается после стольких шагов и продолжается по просьбе; ответ — не длиннее стольких токенов. У агента могут быть свои значения на странице Agents."
-          }
-        }
-      }
-    },
-    "As in Settings (%@)": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Как в Настройках (%@)"
-          }
-        }
-      }
-    },
-    "As in Settings (%lld)": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Как в Настройках (%lld)"
           }
         }
       }
@@ -48758,6 +48468,1320 @@
           "stringUnit": {
             "state": "translated",
             "value": "Скачиваю %1$@ %2$@ — в первый раз это займёт несколько минут…"
+          }
+        }
+      }
+    },
+    "No model on this Mac yet: find one on Hugging Face, or type a GGUF below.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом Маке пока нет моделей: найдите модель на Hugging Face или впишите GGUF ниже."
+          }
+        }
+      }
+    },
+    "%@ · not downloaded yet: it downloads with the first run": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · ещё не скачана: скачается при первом запуске"
+          }
+        }
+      }
+    },
+    "Add a GGUF": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить GGUF"
+          }
+        }
+      }
+    },
+    "A GGUF repository on Hugging Face, :Q4_K_M after it for one quantization, or the path of a .gguf file: llama.cpp runs it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозиторий GGUF на Hugging Face, :Q4_K_M после него для одного квантования, или путь к файлу .gguf — его запустит llama.cpp"
+          }
+        }
+      }
+    },
+    "Find on Hugging Face…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти на Hugging Face…"
+          }
+        }
+      }
+    },
+    "The circle marks the model agents use on this Mac; Run loads it now. Only one model is in memory at a time: running one stops the other engine.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кружок отмечает модель, которую агенты используют на этом Маке; «Запустить» загружает её сейчас. В памяти одна модель: запуск одной останавливает другой движок."
+          }
+        }
+      }
+    },
+    "Agents use this model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эту модель используют агенты"
+          }
+        }
+      }
+    },
+    "Agents use this model: on %@, unless an agent has its own": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты будут использовать эту модель на %@, если у агента нет своей"
+          }
+        }
+      }
+    },
+    "Install %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить %@…"
+          }
+        }
+      }
+    },
+    "An agent with a model of its own keeps it: that is set on the Agents page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент со своей моделью оставляет её: это задаётся на странице «Агенты»."
+          }
+        }
+      }
+    },
+    "Sampling…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сэмплинг…"
+          }
+        }
+      }
+    },
+    "%@ · Defaults": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · по умолчанию"
+          }
+        }
+      }
+    },
+    "Hugging Face": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face"
+          }
+        }
+      }
+    },
+    "%@ can’t stop an amd64 program running through Rosetta, so %@ builds and runs it on AI Studio’s x86_64 engine (QEMU) instead — many times slower, but its breakpoints stop. Set that engine up on the Containers page, under AI Studio’s Engine.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не может остановить amd64-программу под Rosetta, поэтому %@ собирает и запускает её на x86_64-движке AI Studio (QEMU) — во много раз медленнее, зато точки останова срабатывают. Настройте этот движок на странице «Контейнеры», в разделе «Движок AI Studio»."
+          }
+        }
+      }
+    },
+    "A project that changed its rules after taking them is listed as changed. Edit Project → Rules changes one project’s.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект, который поменял правила после того, как взял их, отмечен как изменённый. Правила одного проекта меняются в «Изменить проект» → «Правила»."
+          }
+        }
+      }
+    },
+    "A project’s own agents: a lead that holds every task’s conversation, plans first and calls the others. Applying one replaces the project’s team; Edit Project → Agents changes it after.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собственные агенты проекта: руководитель ведёт разговор каждой задачи, сначала планирует и зовёт остальных. Применённый шаблон заменяет команду проекта; потом её меняют в «Изменить проект» → «Агенты»."
+          }
+        }
+      }
+    },
+    "A skill of yours of this name replaces it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его заменяет ваш навык с тем же именем."
+          }
+        }
+      }
+    },
+    "A template fills the rules below; change them after as this project needs. Your templates are Markdown files in ~/.ai-studio/rules — to share with the team or keep in a repository. Agents → Rules, Skills & Templates makes them and gives them to several projects.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаблон заполняет правила ниже; потом меняйте их под проект. Ваши шаблоны — Markdown-файлы в ~/.ai-studio/rules: их можно передать команде или хранить в репозитории. Агенты → Правила, навыки и шаблоны создают их и раздают нескольким проектам."
+          }
+        }
+      }
+    },
+    "AI Studio’s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Studio"
+          }
+        }
+      }
+    },
+    "AI Studio’s Docker Engine and its x86_64 machine: start and stop, resources, the docker command": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Engine AI Studio и его машина x86_64: запуск и остановка, ресурсы, команда docker"
+          }
+        }
+      }
+    },
+    "AI Studio’s Engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок AI Studio"
+          }
+        }
+      }
+    },
+    "AI Studio’s own agents and yours, in every chat and in the projects that pick them. One without a model of its own uses the default one on Providers; a cheap model is enough for @review.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты AI Studio и ваши — в каждом чате и в проектах, которые их выбрали. Агент без своей модели работает на модели по умолчанию из Провайдеров; для @review хватит дешёвой."
+          }
+        }
+      }
+    },
+    "AI Studio’s own; duplicate it to change it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаблон AI Studio; чтобы изменить, сделайте копию"
+          }
+        }
+      }
+    },
+    "AI Studio’s x86_64 engine isn’t running: start it on the Containers page, under AI Studio’s Engine.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок x86_64 AI Studio не запущен: запустите его на странице «Контейнеры», в разделе «Движок AI Studio»."
+          }
+        }
+      }
+    },
+    "API Providers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-провайдеры"
+          }
+        }
+      }
+    },
+    "Add an API key for %@ in Agents → Providers, or pick another provider there.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте API-ключ %@ в Агенты → Провайдеры или выберите там другого провайдера."
+          }
+        }
+      }
+    },
+    "Add an API key for %@ in Agents → Providers.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте API-ключ %@ в Агенты → Провайдеры."
+          }
+        }
+      }
+    },
+    "Agents on this provider can’t answer until its key is added in Agents → Providers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты на этом провайдере не ответят, пока его ключ не добавлен в Агенты → Провайдеры"
+          }
+        }
+      }
+    },
+    "Agents → Providers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты → Провайдеры"
+          }
+        }
+      }
+    },
+    "Agents → Rules, Skills & Templates → Memory": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты → Правила, навыки и шаблоны → Память"
+          }
+        }
+      }
+    },
+    "Agents → Rules, Skills & Templates → Skills": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты → Правила, навыки и шаблоны → Навыки"
+          }
+        }
+      }
+    },
+    "Apply to Project…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применить к проекту…"
+          }
+        }
+      }
+    },
+    "As in the template": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как в шаблоне"
+          }
+        }
+      }
+    },
+    "Changed since": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменены после"
+          }
+        }
+      }
+    },
+    "Claude Pro/Max and ChatGPT Plus/Pro as a model for chats and agents, through Claude Code and Codex signed in on this Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Pro/Max и ChatGPT Plus/Pro как модель для чатов и агентов — через Claude Code и Codex, в которые вы вошли на этом Маке."
+          }
+        }
+      }
+    },
+    "Containers → AI Studio’s Engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контейнеры → Движок AI Studio"
+          }
+        }
+      }
+    },
+    "Copy of %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия %@"
+          }
+        }
+      }
+    },
+    "Defaults": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию"
+          }
+        }
+      }
+    },
+    "Duplicate to Edit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копировать для правки"
+          }
+        }
+      }
+    },
+    "Each agent gets": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что получит каждый агент"
+          }
+        }
+      }
+    },
+    "Each member runs on the default model until given its own, on the Agents tab or in Edit Project → Agents.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый участник работает на модели по умолчанию, пока ему не дали свою — на вкладке «Агенты» или в «Изменить проект» → «Агенты»."
+          }
+        }
+      }
+    },
+    "Engine Presets": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Наборы движков"
+          }
+        }
+      }
+    },
+    "Every agent asks the default provider, model and effort set in Agents → Providers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый агент обращается к провайдеру, модели и усилию по умолчанию из Агенты → Провайдеры"
+          }
+        }
+      }
+    },
+    "Every built-in agent runs on the default model from Providers again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все встроенные агенты снова работают на модели по умолчанию из Провайдеров"
+          }
+        }
+      }
+    },
+    "Every built-in agent’s model and effort at once: strong where thinking pays, cheap for routine — everywhere or in one project.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель и усилие всех встроенных агентов разом: сильная там, где думать окупается, дешёвая для рутины — везде или в одном проекте."
+          }
+        }
+      }
+    },
+    "Everywhere sets each agent’s own engine; in a project, the project’s, over it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Везде» задаёт собственный движок каждого агента; в проекте — движок проекта поверх него."
+          }
+        }
+      }
+    },
+    "Hosts in Defaults…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хосты в «По умолчанию»…"
+          }
+        }
+      }
+    },
+    "Its members and their settings give way to the template’s.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Её участники и их настройки уступят место шаблонным."
+          }
+        }
+      }
+    },
+    "Kept in the keychain. Subscriptions and coding agents sign in on their own tab, models on this Mac need no key.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранятся в связке ключей. Подписки и агенты для кода входят на своей вкладке, моделям на этом Маке ключ не нужен."
+          }
+        }
+      }
+    },
+    "Local Models…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальные модели…"
+          }
+        }
+      }
+    },
+    "Local servers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальные серверы"
+          }
+        }
+      }
+    },
+    "Made once, given to projects": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создаются один раз, раздаются проектам"
+          }
+        }
+      }
+    },
+    "Markdown files in ~/.ai-studio/rules — to share with the team or keep in a repository: the branch and the commit in front matter, the team’s rules below.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы Markdown в ~/.ai-studio/rules — чтобы делиться с командой или хранить в репозитории: ветка и коммит в front matter, правила команды ниже."
+          }
+        }
+      }
+    },
+    "Models, engines and downloads": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели, движки и загрузки"
+          }
+        }
+      }
+    },
+    "Move to Trash…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переместить в Корзину…"
+          }
+        }
+      }
+    },
+    "Move “%@” to the Trash?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переместить «%@» в Корзину?"
+          }
+        }
+      }
+    },
+    "New Template": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый шаблон"
+          }
+        }
+      }
+    },
+    "New Template…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый шаблон…"
+          }
+        }
+      }
+    },
+    "No key for %@ — Providers…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет ключа %@ — Провайдеры…"
+          }
+        }
+      }
+    },
+    "No project has this team.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни у одного проекта нет такой команды."
+          }
+        }
+      }
+    },
+    "No project uses it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни один проект его не использует."
+          }
+        }
+      }
+    },
+    "No projects yet. Once there are, each role’s skills are given and taken here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проектов пока нет. Когда появятся, навыки каждой роли выдаются и забираются здесь."
+          }
+        }
+      }
+    },
+    "No rules yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правил пока нет"
+          }
+        }
+      }
+    },
+    "None yet: make one here, or save a project’s rules as one in Edit Project → Rules.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока нет: создайте здесь или сохраните правила проекта как шаблон в «Изменить проект» → «Правила»."
+          }
+        }
+      }
+    },
+    "Not used": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не используется"
+          }
+        }
+      }
+    },
+    "Offered to agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предлагается агентам"
+          }
+        }
+      }
+    },
+    "Ollama and LM Studio, when they run on this Mac; their models are listed in the model menus.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama и LM Studio, когда они запущены на этом Маке; их модели есть в меню моделей."
+          }
+        }
+      }
+    },
+    "On This Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом Маке"
+          }
+        }
+      }
+    },
+    "On a network that reaches only this Mac: it goes out through AI Studio’s gateway, under the hosts in Sandboxes → Defaults": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В сети, которая ведёт только к этому Маку: наружу через шлюз AI Studio, по хостам из «Песочницы» → «По умолчанию»"
+          }
+        }
+      }
+    },
+    "On the provider each agent runs on now; where AI Studio doesn’t know the provider’s models by strength, only the effort changes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На том провайдере, на котором агент работает сейчас; если AI Studio не знает, какие модели провайдера сильнее, меняется только усилие."
+          }
+        }
+      }
+    },
+    "On: the role has it in that project. Taking it from a role that has every shared skill leaves it the others by name; a role’s own skill of this name, set in Edit Project → Skills, replaces it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включено: у роли он есть в этом проекте. Если забрать его у роли со всеми общими навыками, остальные останутся у неё поимённо; собственный навык роли с тем же именем (в «Изменить проект» → «Навыки») заменяет его."
+          }
+        }
+      }
+    },
+    "Projects keep the rules they took from it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проекты сохранят правила, которые из него взяли."
+          }
+        }
+      }
+    },
+    "Replace %@’s rules with “%@”?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить правила %1$@ на «%2$@»?"
+          }
+        }
+      }
+    },
+    "Replace %@’s team?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить команду %@?"
+          }
+        }
+      }
+    },
+    "Replaced by yours": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменён вашим"
+          }
+        }
+      }
+    },
+    "Rules, Skills & Templates": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила, навыки и шаблоны"
+          }
+        }
+      }
+    },
+    "Sandboxes → Defaults": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песочницы → По умолчанию"
+          }
+        }
+      }
+    },
+    "Save the template first": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала сохраните шаблон"
+          }
+        }
+      }
+    },
+    "Shared skills are this Mac’s (~/.claude/skills, AI Studio’s folder), the repositories’ (.claude/skills, .ai-studio/skills) and AI Studio’s own. ● marks the roles set here. Claude Code and Codex get the role’s skills through AI Studio’s use_skill and are told to leave their others alone. Agents → Rules, Skills & Templates shows which roles of every project have a skill.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Общие скиллы — это скиллы этого Mac (~/.claude/skills, папка AI Studio), репозиториев (.claude/skills, .ai-studio/skills) и самой AI Studio. ● отмечены роли, настроенные здесь. Claude Code и Codex получают скиллы роли через use_skill AI Studio, а свои прочие их просят не трогать. В Агенты → Правила, навыки и шаблоны видно, у каких ролей каждого проекта есть навык."
+          }
+        }
+      }
+    },
+    "Show Instructions…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать инструкции…"
+          }
+        }
+      }
+    },
+    "Subscriptions & Coding Agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписки и агенты для кода"
+          }
+        }
+      }
+    },
+    "Templates": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаблоны"
+          }
+        }
+      }
+    },
+    "The branch a task goes on and how commits are written, as teams usually have them. Duplicate one to change it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ветка задачи и вид коммитов, как их обычно ведут команды. Чтобы изменить, сделайте копию."
+          }
+        }
+      }
+    },
+    "The branch, the commit message and the team’s rules written there give way to the template’s.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ветка, сообщение коммита и правила команды, написанные там, уступят место шаблонным."
+          }
+        }
+      }
+    },
+    "The project's agents run on their own engines again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты проекта снова работают на своих движках"
+          }
+        }
+      }
+    },
+    "The project’s rules become the template’s": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила проекта станут правилами шаблона"
+          }
+        }
+      }
+    },
+    "Use Everywhere": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать везде"
+          }
+        }
+      }
+    },
+    "Used in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Где используется"
+          }
+        }
+      }
+    },
+    "What agents run on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На чём работают агенты"
+          }
+        }
+      }
+    },
+    "What new sandboxes and containers are made with": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С чем создаются новые песочницы и контейнеры"
+          }
+        }
+      }
+    },
+    "its own replaces it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "заменён своим"
+          }
+        }
+      }
+    },
+    "no shared skills": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "без общих навыков"
+          }
+        }
+      }
+    },
+    "only picked ones": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "только выбранные"
+          }
+        }
+      }
+    },
+    "{key} is the tracker’s key, {type} the kind of change, {summary} what the commit does, {slug} the title, {id} the task’s id.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{key} — ключ трекера, {type} — вид изменения, {summary} — что делает коммит, {slug} — название, {id} — идентификатор задачи."
+          }
+        }
+      }
+    },
+    "%lld projects": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld project"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld projects"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld проект"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld проекта"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld проектов"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld проекта"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld agents": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld agent"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld agents"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld агент"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld агента"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld агентов"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld агента"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Edit, run and debug code — with Git and a terminal.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Редактируйте, запускайте и отлаживайте код — с Git и терминалом."
+          }
+        }
+      }
+    },
+    "Get Started": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начало"
+          }
+        }
+      }
+    },
+    "New File…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый файл…"
+          }
+        }
+      }
+    },
+    "Open…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть…"
+          }
+        }
+      }
+    },
+    "Clone Git Repository…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клонировать Git-репозиторий…"
+          }
+        }
+      }
+    },
+    "Folders and files you open show here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь появятся открытые папки и файлы."
+          }
+        }
+      }
+    },
+    "Tips": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подсказки"
+          }
+        }
+      }
+    },
+    "Drop a folder or a file on the window or the Dock icon to open it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перетащите папку или файл на окно или значок в Dock, чтобы открыть."
+          }
+        }
+      }
+    },
+    "In Terminal: open -a \"AIStudio Code\" <folder or file>": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В Терминале: open -a \"AIStudio Code\" <папка или файл>"
+          }
+        }
+      }
+    },
+    "A folder gets its files, Git, the terminal, runs and the debugger; a file alone opens just to edit.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка открывается с файлами, Git, терминалом, запусками и отладчиком; отдельный файл — только для правки."
+          }
+        }
+      }
+    },
+    "Not saved": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не сохранено"
+          }
+        }
+      }
+    },
+    "Open Its Folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть его папку"
+          }
+        }
+      }
+    },
+    "Open the folder this file is in: its files, Git, the terminal and runs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть папку этого файла: её файлы, Git, терминал и запуски"
+          }
+        }
+      }
+    },
+    "Open in Its App": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в своём приложении"
+          }
+        }
+      }
+    },
+    "It's %@: too large to edit here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер %@ — слишком большой для правки здесь."
+          }
+        }
+      }
+    },
+    "It isn't text in UTF-8.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это не текст в UTF-8."
+          }
+        }
+      }
+    },
+    "Clone Git Repository": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клонировать Git-репозиторий"
+          }
+        }
+      }
+    },
+    "Into": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Куда"
+          }
+        }
+      }
+    },
+    "Cloning…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клонирую…"
+          }
+        }
+      }
+    },
+    "Clone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клонировать"
+          }
+        }
+      }
+    },
+    "%@ is already there: choose another folder.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ уже есть: выберите другую папку."
+          }
+        }
+      }
+    },
+    "Untitled.txt": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без названия.txt"
+          }
+        }
+      }
+    },
+    "Chats, automations and agents set to “Default” use it; an agent can have its own on the Agents page or in a project’s team.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На ней работают чаты, автоматизации и агенты с моделью «По умолчанию»; свою модель агенту можно задать на странице «Агенты» или в команде проекта."
+          }
+        }
+      }
+    },
+    "Default: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию: %@"
+          }
+        }
+      }
+    },
+    "Default (%@)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию (%@)"
+          }
+        }
+      }
+    },
+    "Default (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию (%lld)"
+          }
+        }
+      }
+    },
+    "The model it asks at this provider; Default takes the provider's default model from Agents → Providers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель, которую агент просит у этого провайдера; «По умолчанию» — модель провайдера по умолчанию из Агенты → Провайдеры"
           }
         }
       }

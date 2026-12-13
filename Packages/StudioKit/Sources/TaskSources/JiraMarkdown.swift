@@ -226,10 +226,10 @@ enum JiraMarkdown {
         case "doc": return children.map { render($0, depth: depth) }.filter { !$0.isEmpty }.joined(separator: "\n")
         case "text": return marked(node)
         case "hardBreak": return "\n"
-        case "paragraph": return children.map { render($0, depth: depth) }.joined() + "\n"
+        case "paragraph": return inline(children) + "\n"
         case "heading":
             let level = max(1, min(6, attrs?["level"] as? Int ?? 1))
-            return String(repeating: "#", count: level) + " " + children.map { render($0, depth: depth) }.joined() + "\n"
+            return String(repeating: "#", count: level) + " " + inline(children) + "\n"
         case "codeBlock":
             let language = attrs?["language"] as? String ?? ""
             let code = children.map { render($0, depth: depth) }.joined()
@@ -273,14 +273,86 @@ enum JiraMarkdown {
         return text.isEmpty ? indent + marker + "\n" : text
     }
 
-    private static func marked(_ node: [String: Any]) -> String {
+    /// A paragraph's text with its marks. Jira gives a mark to each piece of text, and a piece of code inside
+    /// bold text comes without the bold, so marking each piece on its own wrote `**Not **`x`** or …**`: here a mark
+    /// stays open across the pieces that share it and across code or a mention between them, and spaces stay
+    /// outside its delimiters, as Markdown needs.
+    private static func inline(_ nodes: [Any]) -> String {
+        let delimiters = ["strike": "~~", "strong": "**", "em": "*"]
+        let order = ["strike", "strong", "em"]
+        var out = ""
+        var open: [String] = []
+        func emphasis(_ node: Any) -> Set<String>? {
+            guard let node = node as? [String: Any], node["type"] as? String == "text", !(node["text"] as? String ?? "").isEmpty else { return nil }
+            return Set((node["marks"] as? [[String: Any]] ?? []).compactMap { $0["type"] as? String }).intersection(order)
+        }
+        /// Whether the node only sits between marked text — code, a mention — and takes the marks around it.
+        func isNeutral(_ node: Any) -> Bool {
+            guard let node = node as? [String: Any] else { return false }
+            switch node["type"] as? String {
+            case "mention", "emoji": return true
+            case "text": return (node["marks"] as? [[String: Any]] ?? []).contains { $0["type"] as? String == "code" }
+            default: return false
+            }
+        }
+        func move(to marks: Set<String>, before text: inout String) {
+            let target = order.filter { marks.contains($0) }
+            var kept = 0
+            while kept < open.count, kept < target.count, open[kept] == target[kept] { kept += 1 }
+            if open.count > kept {
+                // Spaces before a closing delimiter would keep it from closing.
+                let spaces = String(out.reversed().prefix { $0 == " " })
+                out.removeLast(spaces.count)
+                out += open[kept...].reversed().map { delimiters[$0]! }.joined() + spaces
+                open.removeLast(open.count - kept)
+            }
+            if target.count > kept {
+                let spaces = String(text.prefix { $0 == " " })
+                text.removeFirst(spaces.count)
+                out += spaces + target[kept...].map { delimiters[$0]! }.joined()
+                open += target[kept...]
+            }
+        }
+        for (index, node) in nodes.enumerated() {
+            var marks: Set<String>
+            if isNeutral(node) {
+                // Kept open only if the text after it goes on with them.
+                let next = nodes[(index + 1)...].first { !isNeutral($0) }.flatMap(emphasis) ?? []
+                marks = Set(open).intersection(next)
+            } else if let own = emphasis(node) {
+                marks = own
+            } else if (node as? [String: Any])?["type"] as? String == "text" {
+                continue
+            } else {
+                marks = []
+            }
+            var text: String
+            if let node = node as? [String: Any], node["type"] as? String == "text" {
+                text = marked(node, emphasis: false)
+            } else if let node = node as? [String: Any], node["type"] as? String == "mention" {
+                // `@` and a mention of `@Name` showed as `@@Name`.
+                let name = String(((node["attrs"] as? [String: Any])?["text"] as? String ?? "").drop { $0 == "@" })
+                if out.hasSuffix("@") { out.removeLast() }
+                text = name.isEmpty ? "" : "@" + name
+            } else {
+                text = render(node, depth: 0)
+            }
+            move(to: marks, before: &text)
+            out += text
+        }
+        var nothing = ""
+        move(to: [], before: &nothing)
+        return out
+    }
+
+    private static func marked(_ node: [String: Any], emphasis: Bool = true) -> String {
         var text = node["text"] as? String ?? ""
         let marks = node["marks"] as? [[String: Any]] ?? []
         let types = marks.compactMap { $0["type"] as? String }
         if types.contains("code") { text = "`\(text)`" }
-        if types.contains("em") { text = "*\(text)*" }
-        if types.contains("strong") { text = "**\(text)**" }
-        if types.contains("strike") { text = "~~\(text)~~" }
+        if emphasis, types.contains("em") { text = "*\(text)*" }
+        if emphasis, types.contains("strong") { text = "**\(text)**" }
+        if emphasis, types.contains("strike") { text = "~~\(text)~~" }
         if let link = marks.first(where: { $0["type"] as? String == "link" }),
            let href = (link["attrs"] as? [String: Any])?["href"] as? String {
             text = text == href ? "<\(href)>" : "[\(text)](\(href))"

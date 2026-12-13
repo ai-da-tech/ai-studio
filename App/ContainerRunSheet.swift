@@ -282,7 +282,7 @@ struct ContainerRunSheet: View {
     private var debugFooter: String {
         let name = "“\(run.label.isEmpty ? "…" : run.label) (debug)”"
         if amd64ThroughRosetta && language.needsX86Machine {
-            return String(localized: "\(language == .go ? "Delve" : "netcoredbg") can’t stop an amd64 program running through Rosetta, so \(name) builds and runs it on AI Studio’s x86_64 engine (QEMU) instead — many times slower, but its breakpoints stop. Set that engine up in Settings → Docker.")
+            return String(localized: "\(language == .go ? "Delve" : "netcoredbg") can’t stop an amd64 program running through Rosetta, so \(name) builds and runs it on AI Studio’s x86_64 engine (QEMU) instead — many times slower, but its breakpoints stop. Set that engine up on the Containers page, under AI Studio’s Engine.")
         }
         switch language {
         case .go:

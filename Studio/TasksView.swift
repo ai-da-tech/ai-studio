@@ -809,7 +809,8 @@ private struct EventRow<Title: View>: View {
                 }
             }
             Spacer(minLength: 8)
-            Text(at, format: .dateTime.hour().minute())
+            // The day too when it isn't today: a tracker's comments from days before stood as if after today's events.
+            Text(at, format: Calendar.current.isDateInToday(at) ? .dateTime.hour().minute() : .dateTime.day().month(.abbreviated).hour().minute())
                 .font(.caption)
                 .foregroundStyle(.tertiary)
         }
@@ -1011,7 +1012,8 @@ struct TrackerText: View {
             ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
                 switch part {
                 case .text(let text):
-                    Text(verbatim: text)
+                    // Trackers write Markdown: bold, code and links shown as such, the lines as they are.
+                    Text((try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text))
                         .font(.callout)
                         .foregroundStyle(.primary.opacity(0.85))
                         .textSelection(.enabled)

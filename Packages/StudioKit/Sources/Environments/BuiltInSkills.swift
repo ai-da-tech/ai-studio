@@ -2,7 +2,7 @@ import Foundation
 
 /// The skills AI Studio comes with, in `SKILL.md` form: a name, when to use it, and the instructions. They come
 /// after the user's and the project's own skills, so a skill of the same name in `~/.claude/skills` or a
-/// repository replaces one of these; Settings → Skills can turn each off.
+/// repository replaces one of these; Agents → Rules, Skills & Templates → Skills can turn each off.
 public enum BuiltInSkills {
     /// Where they show for people.
     public static let origin = "AI Studio"

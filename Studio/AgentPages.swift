@@ -118,21 +118,16 @@ private struct InboxRow: View {
 
 // MARK: Agents
 
-/// The agents AI Studio comes with: what each does, its model, tools and limits.
-/// Every agent in one place: AI Studio's built-in ones, the members of each project's team, and the external agents —
-/// each on a card with what it runs on, its mode, tools and limits, changed right there.
+/// Every role in one place: AI Studio's built-in agents and the user's, and the members of each project's team — each
+/// with what it runs on, its mode, tools and limits, changed in the panel beside the list. The coding agents that
+/// bring their own engine (Claude Code, Codex, ACP) are on Providers, presets and team templates on Rules, Skills &
+/// Templates (the user, 2026-12-13).
 struct AgentsPage: View {
     let projects: ProjectList
     let workspaces: TaskWorkspaces
     /// Opens a project's settings, for the rest of its team.
     var editProject: (Project) -> Void = { _ in }
-    @State private var shown: Shown = {
-        #if DEBUG
-        // `-StudioAgentsShown external`, for screenshots.
-        if UserDefaults.standard.string(forKey: "StudioAgentsShown") == "external" { return .external }
-        #endif
-        return .all
-    }()
+    @State private var shown = Shown.all
     @State private var search = ""
     /// The agent whose settings the panel on the right shows; the first built-in one until another is picked.
     @State private var picked: AgentPick?
@@ -161,7 +156,7 @@ struct AgentsPage: View {
     }
 
     enum Shown: Hashable, CaseIterable {
-        case all, builtIn, teams, external
+        case all, builtIn, teams
     }
 
     private var builtIn: [AgentProfile] {
@@ -182,10 +177,9 @@ struct AgentsPage: View {
 
     private func count(_ kind: Shown) -> Int {
         switch kind {
-        case .all: count(.builtIn) + count(.teams) + count(.external)
+        case .all: count(.builtIn) + count(.teams)
         case .builtIn: StudioAgents.own.count
         case .teams: projects.projects.reduce(0) { $0 + $1.team.count }
-        case .external: CLIAgent.allCases.count + ExternalAgents.shared.added.count
         }
     }
 
@@ -194,7 +188,6 @@ struct AgentsPage: View {
         case .all: "All \(count(.all))"
         case .builtIn: "Built-in \(count(.builtIn))"
         case .teams: "Project Teams \(count(.teams))"
-        case .external: "External \(count(.external))"
         }
     }
 
@@ -224,13 +217,12 @@ struct AgentsPage: View {
                         VStack(alignment: .leading, spacing: 24) {
                             if shows(.builtIn) { builtInSection }
                             if shows(.teams) { teamsSection }
-                            if shows(.external), search.isEmpty { ExternalAgentsSection() }
                         }
                         .pageWidth(.reading)
                         .padding(20)
                     }
                     // The chosen agent's settings, beside the list as every page's panel is.
-                    if shown != .external, let pick = shownPick {
+                    if let pick = shownPick {
                         Rectangle().fill(StudioColor.hairline).frame(width: 1)
                         inspector(pick)
                             .frame(width: 320)
@@ -274,7 +266,7 @@ struct AgentsPage: View {
     @ViewBuilder private var builtInSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
-                AgentsHeading(title: "Built-in", detail: "AI Studio’s own agents and yours, in every chat and in the projects that pick them. One without a model of its own uses the one chosen in Settings → Providers; a cheap model is enough for @review.")
+                AgentsHeading(title: "Built-in", detail: "AI Studio’s own agents and yours, in every chat and in the projects that pick them. One without a model of its own uses the default one on Providers; a cheap model is enough for @review.")
                 Spacer(minLength: 16)
                 Button {
                     making = CustomAgentDraft(agent: CustomAgent(), original: nil)
@@ -282,7 +274,6 @@ struct AgentsPage: View {
                     Label("New Agent…", systemImage: "plus")
                 }
                 .help("Make an agent of your own: its handle, what it does, its instructions and tools")
-                PresetMenu(projects: projects, workspaces: workspaces)
             }
             if builtIn.isEmpty {
                 note("No built-in agent matches.")
@@ -323,14 +314,14 @@ struct AgentsPage: View {
     }
 }
 
-/// Sets every built-in agent's engine in one click — Quality, Balanced, Economy — for every project or for one, with
-/// a check by the preset in use and the way back to Settings.
-private struct PresetMenu: View {
-    let projects: ProjectList
+/// Sets every built-in agent's engine in one go — Quality, Balanced, Economy — for every project or for one, and tells
+/// which preset is in use where. Rules, Skills & Templates → Templates offers them.
+@MainActor
+struct PresetUse {
     let workspaces: TaskWorkspaces
 
     /// What each agent would run on under the preset, from where it runs now.
-    private func engines(_ preset: AgentPreset, in project: Project?) -> [String: AgentEngine] {
+    func engines(_ preset: AgentPreset, in project: Project?) -> [String: AgentEngine] {
         Dictionary(uniqueKeysWithValues: AgentProfile.builtIn.map { agent in
             let now = project.map { workspaces.workspace(for: $0).policy(for: agent) } ?? AgentPolicy.standard(agent)
             return (agent.id, preset.engine(for: agent.id, provider: now.provider.rawValue, model: now.model, efforts: now.provider.efforts))
@@ -342,13 +333,14 @@ private struct PresetMenu: View {
         return Dictionary(uniqueKeysWithValues: AgentProfile.builtIn.map { ($0.id, ProviderSettings.agentEngine($0.id)) })
     }
 
-    private func isInUse(_ preset: AgentPreset, in project: Project?) -> Bool {
+    func isInUse(_ preset: AgentPreset, in project: Project?) -> Bool {
         let wanted = engines(preset, in: project)
         let now = current(in: project)
         return AgentProfile.builtIn.allSatisfy { now[$0.id] == wanted[$0.id] }
     }
 
-    private func apply(_ preset: AgentPreset?, in project: Project?) {
+    /// Nil takes every agent back to Settings' engine, or a project back to the agents' own.
+    func apply(_ preset: AgentPreset?, in project: Project?) {
         let chosen = preset.map { engines($0, in: project) } ?? [:]
         if let project {
             workspaces.workspace(for: project).setEngines(chosen)
@@ -361,34 +353,6 @@ private struct PresetMenu: View {
             defaults.set(engine.model, forKey: ProviderSettings.agentModelKey(agent.id))
             defaults.set(engine.effort, forKey: ProviderSettings.agentEffortKey(agent.id))
         }
-    }
-
-    @ViewBuilder private func items(in project: Project?) -> some View {
-        ForEach(AgentPreset.allCases) { preset in
-            Toggle(isOn: Binding(get: { isInUse(preset, in: project) }, set: { if $0 { apply(preset, in: project) } })) {
-                Text(preset.title)
-                Text(preset.summary)
-            }
-        }
-        Divider()
-        Button(project == nil ? "Back to Settings for All" : "Back to the Agents’ Own") { apply(nil, in: project) }
-    }
-
-    var body: some View {
-        Menu {
-            Section("Everywhere") { items(in: nil) }
-            if !projects.projects.isEmpty {
-                Section("Only in a Project") {
-                    ForEach(projects.projects) { project in
-                        Menu(project.name) { items(in: project) }
-                    }
-                }
-            }
-        } label: {
-            Label("Preset", systemImage: "slider.horizontal.below.square.and.square.filled")
-        }
-        .fixedSize()
-        .help("Set every built-in agent’s model and effort at once: strong where thinking pays, cheap for routine")
     }
 }
 
@@ -765,7 +729,7 @@ struct AgentModePicker: View {
     }
 }
 
-/// What an agent runs on as a form's rows: the provider, then its model and effort, each "As in Settings" until chosen.
+/// What an agent runs on as a form's rows: the provider, then its model and effort, each "Default" until chosen.
 struct EngineRows: View {
     @Binding var provider: String
     @Binding var model: String
@@ -793,19 +757,19 @@ struct EngineRows: View {
             if let inherited {
                 Text(verbatim: inherited).tag("")
             } else {
-                // Short, as Effort's beside it: the narrow panel cut "As in Settings: …" off; the provider is in the help.
-                Text("As in Settings").tag("")
+                // Short, as Effort's beside it: the narrow panel cut "Default: …" off; the provider is in the help.
+                Text("Default").tag("")
             }
             Divider()
             ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
         }
-        .help(provider.isEmpty && inherited == nil ? Text("As in Settings: \(ProviderSettings.provider.title)") : Text(verbatim: ""))
+        .help(provider.isEmpty && inherited == nil ? Text("Default: \(ProviderSettings.provider.title)") : Text(verbatim: ""))
         if let kind, kind != .onDevice {
             ModelField(provider: kind, model: $model, labeled: true)
         }
         EffortPicker(provider: kind ?? ProviderSettings.provider, effort: $effort, labeled: true)
         if let kind, kind.needsKey, kind.keychain.isSavedForView == false {
-            Text("Add an API key for \(kind.title) in Settings → Providers.")
+            Text("Add an API key for \(kind.title) in Agents → Providers.")
                 .font(.caption)
                 .foregroundStyle(StudioColor.waiting)
         }
@@ -821,7 +785,7 @@ struct ModelField: View {
     var labeled = false
     @State private var typing = false
     private let models = ProviderModels.shared
-    /// The provider's model in Settings, watched so "As in Settings" follows a change made there.
+    /// The provider's model in Settings, watched so "Default" follows a change made there.
     @AppStorage private var settingsModel: String
 
     init(provider: ProviderKind, model: Binding<String>, labeled: Bool = false) {
@@ -837,10 +801,10 @@ struct ModelField: View {
 
     var body: some View {
         if labeled, provider != .onDevice, !models.models(of: provider).isEmpty, !typing {
-            // The form's own row, as Effort's: a long "As in Settings: …" is shortened there, where beside a
+            // The form's own row, as Effort's: a long "Default: …" is shortened there, where beside a
             // separate label it was moved under it.
             picker(models.models(of: provider), labeled: true)
-                .help("The model it asks at this provider; As in Settings takes the provider's model from Settings → Providers")
+                .help("The model it asks at this provider; Default takes the provider's default model from Agents → Providers")
                 .task(id: provider) { if provider.isReady { models.load([provider]) } }
         } else if labeled {
             LabeledContent("Model") { control }
@@ -871,14 +835,14 @@ struct ModelField: View {
                     .buttonStyle(.borderless)
             }
         }
-        .help("The model it asks at this provider; As in Settings takes the provider's model from Settings → Providers")
+        .help("The model it asks at this provider; Default takes the provider's default model from Agents → Providers")
         .task(id: provider) { if provider.isReady { models.load([provider]) } }
     }
 
     /// A model not on the list is typed: its menu's last item, not a button beside it.
     private func picker(_ list: [ModelChoice], labeled: Bool) -> some View {
         Picker("Model", selection: Binding(get: { model }, set: { if $0 == Self.typeOwn { typing = true } else { model = $0 } })) {
-            Text("As in Settings: \(settingsChoice)").tag("")
+            Text("Default: \(settingsChoice)").tag("")
             Divider()
             ForEach(list) { choice in Text(verbatim: choice.name ?? choice.id).tag(choice.id) }
             if !model.isEmpty, !list.contains(where: { $0.id == model }) { Text(verbatim: model).tag(model) }
@@ -911,9 +875,9 @@ struct EffortPicker: View {
     private var picker: some View {
             Picker("Effort", selection: $effort) {
                 if let common = ProviderSettings.effort(for: provider) {
-                    Text("As in Settings: \(common)").tag("")
+                    Text("Default: \(common)").tag("")
                 } else {
-                    Text("As in Settings").tag("")
+                    Text("Default").tag("")
                 }
                 Divider()
                 ForEach(provider.efforts, id: \.self) { Text(verbatim: $0).tag($0) }

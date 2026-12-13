@@ -7,7 +7,7 @@ enum MemoryBook {
     @MainActor static var store: MemoryStore?
 }
 
-/// Settings → Memory: every note agents keep between conversations, for everywhere and per project — read,
+/// Rules, Skills & Templates → Memory: every note agents keep between conversations, for everywhere and per project — read,
 /// corrected, deleted, or added by hand.
 struct MemorySettings: View {
     @State private var notes: [MemoryNote] = []

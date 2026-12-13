@@ -67,7 +67,7 @@ struct AgentLimitRows: View {
     }
 }
 
-/// An agent's own limits on its page: "As in Settings" until chosen.
+/// An agent's own limits on its page: "Default" until chosen.
 struct AgentOwnLimitRows: View {
     let agentID: String
     @Bindable private var store = AgentLimitsStore.shared
@@ -81,7 +81,7 @@ struct AgentOwnLimitRows: View {
                         .buttonStyle(.link)
                         .help("Follow Settings again")
                 }
-                Text(steps.wrappedValue.map { "\($0)" } ?? String(localized: "As in Settings (\(store.limits.steps))"))
+                Text(steps.wrappedValue.map { "\($0)" } ?? String(localized: "Default (\(store.limits.steps))"))
                     .monospacedDigit()
                     .foregroundStyle(steps.wrappedValue == nil ? .secondary : .primary)
                 Stepper("Steps", value: Binding(get: { steps.wrappedValue ?? store.limits.steps }, set: { steps.wrappedValue = $0 }),
@@ -90,7 +90,7 @@ struct AgentOwnLimitRows: View {
             }
         }
         Picker("Tokens", selection: store.ownTokens(agentID)) {
-            Text("As in Settings (\(AgentLimits.short(store.limits.tokens)))").tag(Int?.none)
+            Text("Default (\(AgentLimits.short(store.limits.tokens)))").tag(Int?.none)
             ForEach(AgentLimits.tokenChoices, id: \.self) { Text(verbatim: AgentLimits.short($0)).tag(Int?.some($0)) }
         }
     }

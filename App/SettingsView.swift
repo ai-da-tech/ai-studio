@@ -9,11 +9,12 @@ import StudioArt
 import SwiftUI
 
 /// Settings, as JetBrains has them: a window to resize, pages in groups down a sidebar with a search over the
-/// pages and the settings on them, and where the page is above it. What agents may do without asking is on the
-/// Tools page; a project's own settings are in Edit Project.
+/// pages and the settings on them, and where the page is above it. Agents' providers, rules, skills and tools are
+/// on the Agents row's tabs in the main window; a project's own settings are in Edit Project.
 struct SettingsView: View {
     @AppStorage(SettingsPage.key) private var page = SettingsPage.general
     @State private var search = ""
+    @Environment(\.openWindow) private var openWindow
 
     private var found: [SettingsPage] { SettingsPage.shown.filter { $0.matches(search) } }
 
@@ -32,7 +33,19 @@ struct SettingsView: View {
                 }
             }
             .overlay {
-                if found.isEmpty { Text("No settings match").foregroundStyle(.secondary) }
+                if found.isEmpty {
+                    VStack(spacing: 10) {
+                        Text("No settings match").foregroundStyle(.secondary)
+                        #if !EDITOR_ONLY
+                        // What left Settings for the main window is still found by its words, and opened there.
+                        ForEach(MovedSetting.allCases.filter { $0.matches(search) }, id: \.self) { moved in
+                            Button(moved.title) { moved.open(with: openWindow) }
+                                .buttonStyle(.link)
+                        }
+                        #endif
+                    }
+                    .padding()
+                }
             }
             .searchable(text: $search, placement: .sidebar, prompt: Text("Search"))
             .onChange(of: search) {
@@ -74,11 +87,6 @@ struct SettingsView: View {
                 default: EmptyView()
                 #else
                 case .projects: ProjectsSettings()
-                case .sandboxes: SandboxSettings()
-                case .docker: DockerSettings()
-                case .providers: ModelSettings()
-                case .memory: MemorySettings()
-                case .skills: SkillsSettings()
                 case .messengers: MessengersSettings()
                 #endif
                 }
@@ -89,7 +97,7 @@ struct SettingsView: View {
 
 /// A page of Settings; the one shown last opens next time, and a button that sends the user to one sets it first.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, projects, sandboxes, docker, providers, memory, skills, editor, languages, messengers
+    case general, projects, editor, languages, messengers
 
     static let key = "SettingsPage"
     var id: String { rawValue }
@@ -104,12 +112,11 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     }
 
     enum Group: CaseIterable {
-        case app, agents, code, connections
+        case app, code, connections
 
         var title: LocalizedStringKey {
             switch self {
             case .app: "AIStudio"
-            case .agents: "Agents"
             case .code: "Code"
             case .connections: "Connections"
             }
@@ -118,8 +125,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
     var group: Group {
         switch self {
-        case .general, .projects, .sandboxes, .docker: .app
-        case .providers, .memory, .skills: .agents
+        case .general, .projects: .app
         case .editor, .languages: .code
         case .messengers: .connections
         }
@@ -129,11 +135,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .general: "General"
         case .projects: "Projects"
-        case .sandboxes: "Sandboxes"
-        case .docker: "Docker"
-        case .providers: "Providers"
-        case .memory: "Memory"
-        case .skills: "Skills"
         case .editor: "Editor"
         case .languages: "Languages"
         case .messengers: "Messengers"
@@ -145,11 +146,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .general: "General"
         case .projects: "Projects"
-        case .sandboxes: "Sandboxes"
-        case .docker: "Docker"
-        case .providers: "Providers"
-        case .memory: "Memory"
-        case .skills: "Skills"
         case .editor: "Editor"
         case .languages: "Languages"
         case .messengers: "Messengers"
@@ -160,11 +156,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .general: "gearshape"
         case .projects: "folder"
-        case .sandboxes: "checkerboard.shield"
-        case .docker: "shippingbox"
-        case .providers: "cpu"
-        case .memory: "brain"
-        case .skills: "book.pages"
         case .editor: "character.cursor.ibeam"
         case .languages: "chevron.left.forwardslash.chevron.right"
         case .messengers: "bubble.left.and.bubble.right"
@@ -177,14 +168,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .general: ["appearance", "theme", "dark", "light", "language", "launch", "login", "notifications", "updates", "menu bar", "layout", "dictation", "microphone", "glossary", "speech",
                         "тема", "оформление", "язык", "запуск", "уведомления", "обновления", "раскладка", "диктовка", "микрофон", "глоссарий", "речь"]
         case .projects: ["projects", "folders", "repositories", "layout", "проекты", "папки", "репозитории"]
-        case .sandboxes: ["sandbox", "sbx", "cpu", "memory", "network", "hosts", "environment", "container", "apple container",
-                          "песочница", "процессоры", "память", "сеть", "хосты", "окружение", "контейнер"]
-        case .docker: ["docker", "lima", "engine", "compose", "buildx", "context", "докер", "движок"]
-        case .providers: ["provider", "model", "api key", "keys", "effort", "context", "steps", "tokens", "limit", "шаги", "токены", "лимит", "openai", "anthropic", "claude", "deepseek", "gemini",
-                          "grok", "openrouter", "ollama", "lm studio", "codex", "chatgpt", "subscription",
-                          "local", "mistral.rs", "hugging face", "провайдер", "модель", "ключ", "усилие", "контекст", "подписка", "локальн"]
-        case .memory: ["memory", "notes", "remember", "память", "заметки"]
-        case .skills: ["skills", "skill.md", "навыки"]
         case .editor: ["editor", "font", "tab", "indent", "format on save", "minimap", "line numbers", "wrap",
                        "редактор", "шрифт", "отступ", "форматирование", "номера строк", "перенос"]
         case .languages: ["languages", "language server", "lsp", "debugger", "go", "dart", "flutter", "swift", "python", "rust", "typescript", "java", "kotlin",
@@ -209,318 +192,51 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 }
 
 #if !EDITOR_ONLY
-/// Providers: the default model, which agents without their own use, and each provider's key, saved in its row.
-private struct ModelSettings: View {
-    @AppStorage(ProviderSettings.providerKey) private var providerID = ProviderKind.openAI.rawValue
-    @State private var model = ""
-    /// The model its agents' subagents read on; empty takes the provider's cheaper one.
-    @State private var subagentModel = ""
-    /// The provider's models, from its list; nil until loaded or where it has none.
-    @State private var models: [ModelChoice]?
-    @State private var loadingModels = false
-    @State private var modelsProblem: String?
-    /// Bumped when a key is saved or removed, so the rows and the picker show it.
-    @State private var keysVersion = 0
+/// What Settings had and the main window has now, as Setup's pages manage it (the user, 2026-12-13: Settings keeps only
+/// the app's own preferences). The search still knows their words and sends the user there.
+enum MovedSetting: CaseIterable {
+    case providers, skills, memory, docker, sandboxes
 
-    private var provider: ProviderKind { ProviderKind(rawValue: providerID) ?? .openAI }
-
-    var body: some View {
-        Form {
-            Section {
-                Picker("Provider", selection: $providerID) {
-                    ForEach(ProviderKind.allCases) { kind in
-                        Text(verbatim: kind.title + (Self.isReady(kind) ? "" : " — " + String(localized: "no key"))).tag(kind.rawValue)
-                    }
-                }
-                if provider != .onDevice {
-                    LabeledContent("Model") {
-                        HStack(spacing: 6) {
-                            TextField("Model", text: $model, prompt: Text(verbatim: provider.defaultModel))
-                                .labelsHidden()
-                                .font(.code())
-                                .multilineTextAlignment(.trailing)
-                                .onSubmit(saveModel)
-                            ModelMenu(models: models, loading: loadingModels, problem: modelsProblem) { model = $0 }
-                        }
-                    }
-                    ModelOptionRows(provider: provider, model: chosenModel)
-                    LabeledContent("Subagents") {
-                        HStack(spacing: 6) {
-                            TextField("Subagents", text: $subagentModel, prompt: Text(verbatim: provider.subagentModel ?? String(localized: "The agent's own model")))
-                                .labelsHidden()
-                                .font(.code())
-                                .multilineTextAlignment(.trailing)
-                                .onSubmit(saveSubagentModel)
-                            ModelMenu(models: models, loading: loadingModels, problem: nil) { subagentModel = $0 }
-                        }
-                    }
-                    .help("The cheaper model an agent's subagents run reading jobs on — searching, reading, gathering — as Claude Code's Explore runs on Haiku — and that sums a long conversation up. Writing jobs run on the agent's own model; the agent may choose otherwise for a job.")
-                }
-                if !Self.isReady(provider) {
-                    Text("\(provider.title) has no key yet: add it below, or pick another provider.")
-                        .font(.callout)
-                        .foregroundStyle(StudioColor.waiting)
-                }
-            } header: {
-                Text("Default model")
-            } footer: {
-                Text("Chats, automations and agents set to “As in Settings” use it; an agent can have its own on the Agents page or in a project’s team.")
-            }
-            Section {
-                AgentLimitRows()
-            } header: {
-                Text("Every agent")
-            } footer: {
-                Text("A run pauses after this many steps and goes on when asked; an answer is at most this many tokens long. An agent can have its own on the Agents page.")
-            }
-            Section {
-                LabeledContent("Local Models") {
-                    Button("Open Local Models…") {
-                        NotificationCenter.default.post(name: SidebarItem.openNotification, object: SidebarItem.models.rawValue)
-                        // The window clicked in is Settings; it steps aside for the main window's section.
-                        NSApp.keyWindow?.performClose(nil)
-                    }
-                }
-            } footer: {
-                Text("Open models run privately on this Mac's GPU: find one on Hugging Face, download it, and use it here or for one agent.")
-            }
-            Section("Keys") {
-                ForEach(ProviderKind.allCases) { kind in
-                    ProviderKeyRow(kind: kind) { keysVersion += 1 }
-                }
-            }
-            .id(keysVersion)
-        }
-        .formStyle(.grouped)
-        .onAppear(perform: load)
-        .onChange(of: providerID) { load() }
-        .onChange(of: model) { saveModel() }
-        .onChange(of: subagentModel) { saveSubagentModel() }
-        .task(id: "\(providerID) \(keysVersion)") { await loadModels() }
-    }
-
-    /// The provider's own description of the model in use, when its list has it.
-    private var chosenModel: ModelChoice? {
-        let id = model.isEmpty ? provider.defaultModel : model
-        return models?.first { $0.id == id }
-    }
-
-    private func loadModels() async {
-        models = nil
-        modelsProblem = nil
-        guard Self.isReady(provider) else { return }
-        loadingModels = true
-        defer { loadingModels = false }
-        let kind = provider
-        do {
-            let key = kind.needsKey ? try? kind.keychain.read() : nil
-            let list = try await kind.models(apiKey: key ?? nil)
-            if let list {
-                ProviderSettings.remember(list, of: kind)
-                #if !EDITOR_ONLY
-                ProviderModels.shared.keep(list, of: kind)
-                #endif
-            }
-            guard kind == provider else { return }
-            models = list
-        } catch {
-            guard kind == provider else { return }
-            modelsProblem = error.localizedDescription
+    var title: LocalizedStringKey {
+        switch self {
+        case .providers: "Agents → Providers"
+        case .skills: "Agents → Rules, Skills & Templates → Skills"
+        case .memory: "Agents → Rules, Skills & Templates → Memory"
+        case .docker: "Containers → AI Studio’s Engine"
+        case .sandboxes: "Sandboxes → Defaults"
         }
     }
 
-    /// Has a key, or needs none.
-    static func isReady(_ kind: ProviderKind) -> Bool { kind.isReady }
-
-    private func load() {
-        model = UserDefaults.standard.string(forKey: ProviderSettings.modelKey(for: provider)) ?? ""
-        subagentModel = UserDefaults.standard.string(forKey: ProviderSettings.subagentModelKey(for: provider)) ?? ""
-    }
-
-    private func saveSubagentModel() {
-        UserDefaults.standard.set(subagentModel.trimmingCharacters(in: .whitespaces), forKey: ProviderSettings.subagentModelKey(for: provider))
-    }
-
-    private func saveModel() {
-        UserDefaults.standard.set(model.trimmingCharacters(in: .whitespaces), forKey: ProviderSettings.modelKey(for: provider))
-    }
-}
-
-/// One provider: whether it has a key, and saving or removing it in place.
-/// The provider's models to pick from, beside the field where any model can be typed.
-private struct ModelMenu: View {
-    let models: [ModelChoice]?
-    let loading: Bool
-    let problem: String?
-    let pick: (String) -> Void
-
-    var body: some View {
-        if loading {
-            ProgressView().controlSize(.small)
-        } else if let models, !models.isEmpty {
-            Menu {
-                ForEach(models) { model in
-                    Button {
-                        pick(model.id)
-                    } label: {
-                        Text(verbatim: model.name.map { "\($0) · \(model.id)" } ?? model.id)
-                        if let context = model.context { Text("Context \(ModelOptionRows.tokens(context))") }
-                    }
-                }
-            } label: {
-                Image(systemName: "chevron.down")
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("The provider’s models; any other it has can be typed")
-            .accessibilityLabel("Models")
-        } else if let problem {
-            Image(systemName: "exclamationmark.triangle")
-                .foregroundStyle(StudioColor.waiting)
-                .help(Text(verbatim: problem))
-                .accessibilityLabel("The models couldn’t be listed")
-        }
-    }
-}
-
-/// How hard the model thinks and how much of the conversation it gets, kept per provider.
-struct ModelOptionRows: View {
-    let provider: ProviderKind
-    let model: ModelChoice?
-    @State private var effort = ""
-    @State private var context = 0
-
-    /// The model's own levels when its provider lists them, else the provider's.
-    private var efforts: [String] { model?.efforts ?? provider.efforts }
-
-    var body: some View {
-        Group {
-            if !efforts.isEmpty {
-                Picker("Effort", selection: $effort) {
-                    Text(model?.defaultEffort.map { String(localized: "Model’s default (\($0))") } ?? String(localized: "Model’s default")).tag("")
-                    ForEach(efforts, id: \.self) { Text(verbatim: $0).tag($0) }
-                    if !effort.isEmpty, !efforts.contains(effort) { Text(verbatim: effort).tag(effort) }
-                }
-            }
-            if provider.offersContext {
-                Picker("Context", selection: $context) {
-                    Text(model?.context.map { String(localized: "Model’s window (\(Self.tokens($0)))") } ?? String(localized: "Model’s window")).tag(0)
-                    ForEach(provider.contexts(for: model), id: \.self) { Text(verbatim: Self.tokens($0)).tag($0) }
-                    if context > 0, !provider.contexts(for: model).contains(context) { Text(verbatim: Self.tokens(context)).tag(context) }
-                }
-                .help(provider.subscription == nil
-                      ? "Older turns are left out when the conversation grows past it, which keeps long chats within the model and their cost down"
-                      : "The window the program asks its model for; older turns are left out past it")
-            }
-        }
-        .onAppear(perform: load)
-        .onChange(of: provider) { load() }
-        .onChange(of: effort) { UserDefaults.standard.set(effort, forKey: ProviderSettings.effortKey(for: provider)) }
-        .onChange(of: context) { UserDefaults.standard.set(context, forKey: ProviderSettings.contextKey(for: provider)) }
-    }
-
-    private func load() {
-        effort = UserDefaults.standard.string(forKey: ProviderSettings.effortKey(for: provider)) ?? ""
-        context = UserDefaults.standard.integer(forKey: ProviderSettings.contextKey(for: provider))
-    }
-
-    /// 200K, 1M.
-    static func tokens(_ count: Int) -> String {
-        count >= 1_000_000 && count % 1_000_000 == 0 ? "\(count / 1_000_000)M" : "\(count / 1_000)K"
-    }
-}
-
-private struct ProviderKeyRow: View {
-    let kind: ProviderKind
-    let changed: () -> Void
-    @State private var key = ""
-    @State private var editing = false
-    @State private var status: String?
-
-    private var hasKey: Bool { kind.keychain.isSavedForView == true }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(verbatim: kind.title)
-                Spacer()
-                if kind == .onDevice {
-                    if let reason = FoundationModelsBackend.unavailableReason {
-                        Text(verbatim: reason).font(.caption).foregroundStyle(StudioColor.waiting).lineLimit(2)
-                    } else {
-                        Label("On this Mac, no key", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.secondary)
-                    }
-                } else if let program = kind.subscription {
-                    Text("Signed in through \(program.name)").font(.caption).foregroundStyle(.secondary)
-                } else if !kind.needsKey {
-                    Text("Local server, no key").font(.caption).foregroundStyle(.secondary)
-                } else if hasKey && !editing {
-                    Label("Key saved", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(StudioColor.success)
-                    Menu {
-                        Button("Replace Key…") { editing = true }
-                        Button("Remove Key", role: .destructive, action: remove)
-                    } label: {
-                        Image(systemName: "ellipsis")
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .accessibilityLabel("Key options")
-                } else if !editing {
-                    Button("Add Key…") { editing = true }
-                        .controlSize(.small)
-                }
-            }
-            if editing {
-                HStack {
-                    SecureField("API key", text: $key, prompt: Text("Paste the key"))
-                        .labelsHidden()
-                        .onSubmit(save)
-                    Button("Save", action: save).disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button("Cancel") {
-                        editing = false
-                        key = ""
-                    }
-                }
-            }
-            if let status {
-                Text(verbatim: status).font(.caption).foregroundStyle(.secondary)
-            }
-            if let program = kind.subscription {
-                Text("Your subscription, through \(program.name) on this Mac as you signed it in; AI Studio never sees the login. It talks but doesn’t use tools: to work on a project with it, choose \(program.name) as an agent.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            if kind == .onDevice {
-                Text("Free, private and offline. It talks but doesn’t use tools, so agents on it can’t act.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+    private var keywords: [String] {
+        switch self {
+        case .providers: ["provider", "model", "api key", "keys", "effort", "context", "subagent", "openai", "anthropic", "claude", "deepseek", "gemini", "grok",
+                          "openrouter", "ollama", "lm studio", "codex", "chatgpt", "subscription", "провайдер", "модель", "ключ", "усилие", "контекст", "подписка"]
+        case .skills: ["skills", "skill.md", "навыки"]
+        case .memory: ["memory", "notes", "remember", "память", "заметки"]
+        case .docker: ["docker", "lima", "engine", "compose", "buildx", "qemu", "докер", "движок"]
+        case .sandboxes: ["sandbox", "sbx", "hosts", "environment", "container", "песочниц", "хосты", "окружение", "контейнер"]
         }
     }
 
-    private func save() {
-        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        do {
-            try kind.keychain.save(trimmed)
-            key = ""
-            editing = false
-            status = nil
-            changed()
-        } catch {
-            status = error.localizedDescription
-        }
+    func matches(_ search: String) -> Bool {
+        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
+        return !query.isEmpty && keywords.contains { $0.contains(query) || query.contains($0) }
     }
 
-    private func remove() {
-        do {
-            try kind.keychain.delete()
-            changed()
-        } catch {
-            status = error.localizedDescription
+    /// Opens its page in the main window, on the right part, and steps Settings aside.
+    @MainActor func open(with openWindow: OpenWindowAction) {
+        let defaults = UserDefaults.standard
+        let section: SidebarItem
+        switch self {
+        case .providers: section = .providers
+        case .skills: section = .library; defaults.set(LibraryPage.Part.skills.rawValue, forKey: LibraryPage.partKey)
+        case .memory: section = .library; defaults.set(LibraryPage.Part.memory.rawValue, forKey: LibraryPage.partKey)
+        case .docker: section = .containers; defaults.set(true, forKey: ContainersPage.showsEngineKey)
+        case .sandboxes: section = .sandboxes; defaults.set(SandboxKind.defaults.rawValue, forKey: SandboxKind.key)
         }
+        // The window clicked in is Settings; it steps aside for the main window's section, opened if it was closed.
+        NSApp.keyWindow?.performClose(nil)
+        SidebarItem.show(section, with: openWindow)
     }
 }
 #endif

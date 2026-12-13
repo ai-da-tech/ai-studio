@@ -325,7 +325,7 @@ final class AgentSession {
         // The models on this Mac take no key: the Keychain isn't asked for one.
         let apiKey = provider.isOnThisMac ? nil : try? provider.keychain.read()
         if provider.needsKey, (apiKey ?? "").isEmpty {
-            turn.errorMessage = String(localized: "Add an API key for \(provider.title) in Settings → Providers, or pick another provider there.")
+            turn.errorMessage = String(localized: "Add an API key for \(provider.title) in Agents → Providers, or pick another provider there.")
             turns.append(turn)
             return
         }
@@ -537,7 +537,7 @@ final class AgentSession {
         }
         let apiKey = try? provider.keychain.read()
         if provider.needsKey, (apiKey ?? "").isEmpty {
-            throw HostFailure(String(localized: "Add an API key for \(provider.title) in Settings → Providers, or pick another provider there."))
+            throw HostFailure(String(localized: "Add an API key for \(provider.title) in Agents → Providers, or pick another provider there."))
         }
         var profile = other
         ProviderSettings.configure(&profile, provider: provider, model: model, effort: rules.effort)

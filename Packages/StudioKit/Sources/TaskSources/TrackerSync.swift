@@ -192,6 +192,9 @@ extension TaskSourceSync {
                 if let entry = known[comment.id] {
                     // Read before its time was taken: put at the tracker's time.
                     if let created = comment.created, abs(entry.at.timeIntervalSince(created)) > 1 { try tasks.retime(entry.id, at: created) }
+                    // Edited in the tracker, or read better since (Jira's bold around code): the text as it is now.
+                    let now = TaskEntry.Kind.trackerComment(id: comment.id, author: comment.author, text: comment.body)
+                    if entry.kind != now { try tasks.rewrite(entry.id, as: now) }
                     continue
                 }
                 try tasks.append(TaskEntry(taskID: task.id, kind: .trackerComment(id: comment.id, author: comment.author, text: comment.body),

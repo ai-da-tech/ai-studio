@@ -32,7 +32,7 @@ struct TeamSection: View {
                                 draft.team[index].effort = nil
                             }
                         }
-                        .help("Every agent asks the provider, model and effort chosen in Settings → Providers")
+                        .help("Every agent asks the default provider, model and effort set in Agents → Providers")
                     }
                     Spacer()
                     Button("Stop Using a Team", role: .destructive) { draft.team = [] }
@@ -140,13 +140,13 @@ private struct TeamAgentSection: View {
     @Binding var agent: ProjectAgent
     let makeCoordinator: () -> Void
     let remove: () -> Void
-    /// Settings' provider, watched so "As in Settings" names the one chosen there now, even with the sheet open.
+    /// Settings' provider, watched so "Default" names the one chosen there now, even with the sheet open.
     @AppStorage(ProviderSettings.providerKey) private var commonProviderID = ProviderKind.openAI.rawValue
     /// Bumped when Settings change a model, so the model's hint follows.
     @State private var settingsChanged = 0
 
     var body: some View {
-        // Read so "As in Settings" and the effort's hint follow Settings while the sheet is open.
+        // Read so "Default" and the effort's hint follow Settings while the sheet is open.
         let _ = (settingsChanged, commonProviderID)
         Section {
             TextField("Handle", text: Binding(get: { agent.handle }, set: { agent.handle = ProjectAgent.handle(from: $0) }), prompt: Text(verbatim: "planner"))
@@ -154,7 +154,7 @@ private struct TeamAgentSection: View {
                 if let inherited = AgentEngineText.inherited(agent.handle) {
                     Text(verbatim: inherited).tag("")
                 } else {
-                    Text("As in Settings: \(ProviderSettings.provider.title)").tag("")
+                    Text("Default: \(ProviderSettings.provider.title)").tag("")
                 }
                 Divider()
                 ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
@@ -191,7 +191,7 @@ private struct TeamAgentSection: View {
                     .foregroundStyle(.secondary)
             }
             if let provider = ProviderKind(rawValue: agent.provider), provider.needsKey, provider.keychain.isSavedForView == false {
-                Text("Add an API key for \(provider.title) in Settings → Providers.")
+                Text("Add an API key for \(provider.title) in Agents → Providers.")
                     .font(.caption)
                     .foregroundStyle(StudioColor.waiting)
             }

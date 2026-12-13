@@ -116,6 +116,15 @@ public struct TaskStore: Sendable {
         }
     }
 
+    /// Puts another kind in an entry: a tracker's comment edited there, or read again better.
+    public func rewrite(_ id: TaskEntry.ID, as kind: TaskEntry.Kind) throws {
+        try writer.write { db in
+            guard var entry = try TaskEntry.fetchOne(db, key: id) else { return }
+            entry.kind = kind
+            try entry.update(db)
+        }
+    }
+
     public func entries(of id: ProjectTask.ID) throws -> [TaskEntry] {
         try writer.read { db in try Self.entries(of: id).fetchAll(db) }
     }

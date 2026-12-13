@@ -1,7 +1,7 @@
 import Environments
 import SwiftUI
 
-/// Settings → Sandboxes: the template every new Docker Sandbox and Apple container is made from — processors,
+/// Sandboxes → Defaults: the template every new Docker Sandbox and Apple container is made from — processors,
 /// memory, hosts it may and may not reach, environment variables — and what happens to them when AI Studio quits.
 struct SandboxSettings: View {
     @State private var defaults = SandboxDefaults.current

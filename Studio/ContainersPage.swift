@@ -52,7 +52,10 @@ struct ContainersPage: View {
     @State private var volumeOrder = [KeyPathComparator(\DockerVolume.name)]
     @State private var shell: TerminalSession?
     @State private var removing: Removal?
-    @Environment(\.openSettings) private var openSettings
+    /// AI Studio's own engine and its settings in place of the lists: they were Settings → Docker, apart from the
+    /// engines they belong with (the user, 2026-12-13).
+    @AppStorage(ContainersPage.showsEngineKey) private var showsEngine = false
+    static let showsEngineKey = "ContainersShowsStudioEngine"
 
     /// Something to delete, asked about first: those picked, or every unused one of a kind.
     private enum Removal: Identifiable {
@@ -112,7 +115,9 @@ struct ContainersPage: View {
                 .padding(.horizontal, 12)
                 .frame(height: 40)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            if studioEngineDown {
+            if showsEngine {
+                DockerSettings()
+            } else if studioEngineDown {
                 stopped
             } else if let problem, !loaded {
                 unreachable(problem)
@@ -128,7 +133,7 @@ struct ContainersPage: View {
             ToolbarItem(placement: .navigation) { title }
                 .sharedBackgroundVisibility(.hidden)
             // As Sandboxes: no panel to show while the engine is down or not read yet.
-            if kind == .containers, loaded, !studioEngineDown {
+            if kind == .containers, loaded, !studioEngineDown, !showsEngine {
                 ToolbarSpacer(.flexible)
                 ToolbarItem(placement: .primaryAction) {
                     PanelToggle(side: .trailing, shown: $showsDetails, help: "Show or hide the chosen container’s details (⌥⌘0)")
@@ -140,6 +145,8 @@ struct ContainersPage: View {
             #if DEBUG
             // `-StudioContainersKind images|volumes`, for screenshots.
             if let wanted = UserDefaults.standard.string(forKey: "StudioContainersKind").flatMap(Kind.init(rawValue:)) { kind = wanted }
+            // `-StudioContainersKind engine` shows AI Studio's engine.
+            if UserDefaults.standard.string(forKey: "StudioContainersKind") != nil { showsEngine = UserDefaults.standard.string(forKey: "StudioContainersKind") == "engine" }
             #endif
             await findEngines()
             await service.refresh()
@@ -207,72 +214,75 @@ struct ContainersPage: View {
     /// What to show, on which engine, and AI Studio's engine's settings.
     private var controls: some View {
         HStack(spacing: 8) {
-            Picker("Show", selection: $kind) {
-                ForEach(Kind.allCases) { Text($0.title).tag($0) }
+            Picker("Show", selection: Binding(get: { showsEngine ? nil : kind }, set: { if let chosen = $0 { kind = chosen; showsEngine = false } })) {
+                ForEach(Kind.allCases) { Text($0.title).tag(Optional($0)) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
-            if loaded, version != nil {
-                Button(kind == .containers ? "Remove Stopped…" : "Remove Unused…") { removing = .unused(kind) }
-                    .fixedSize()
-                    .help(kind == .containers ? "Containers that don't run" : kind == .images ? "Images no container is made from" : "Volumes no container mounts")
+            Button { showsEngine.toggle() } label: {
+                Label("AI Studio’s Engine", systemImage: "gearshape")
+                    .foregroundStyle(showsEngine ? StudioColor.accent : .primary)
             }
-            if let cleaned {
-                Text(verbatim: cleaned).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer()
-            TextField("Search", text: $search, prompt: Text("Search"))
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 220)
-            // Each engine is its own machine with its own containers, images and volumes: the menu says which is which
-            // ("Terminal's" and "AI Studio" side by side said nothing, the user, 2026-12-11).
-            Menu {
-                Section("Docker engines on this Mac — each has its own containers, images and volumes") {
-                    Picker("Engine", selection: Binding(get: { engine?.id ?? "" }, set: { chosenEngine = $0; picked = nil })) {
-                        ForEach(endpoints) { endpoint in
-                            Button {} label: {
-                                Text(verbatim: endpoint.name)
-                                Text(Self.role(of: endpoint))
+            .help("AI Studio’s Docker Engine and its x86_64 machine: start and stop, resources, the docker command")
+            if showsEngine {
+                Spacer()
+            } else {
+                if loaded, version != nil {
+                    Button(kind == .containers ? "Remove Stopped…" : "Remove Unused…") { removing = .unused(kind) }
+                        .fixedSize()
+                        .help(kind == .containers ? "Containers that don't run" : kind == .images ? "Images no container is made from" : "Volumes no container mounts")
+                }
+                if let cleaned {
+                    Text(verbatim: cleaned).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                TextField("Search", text: $search, prompt: Text("Search"))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 220)
+                // Each engine is its own machine with its own containers, images and volumes: the menu says which is which
+                // ("Terminal's" and "AI Studio" side by side said nothing, the user, 2026-12-11).
+                Menu {
+                    Section("Docker engines on this Mac — each has its own containers, images and volumes") {
+                        Picker("Engine", selection: Binding(get: { engine?.id ?? "" }, set: { chosenEngine = $0; picked = nil })) {
+                            ForEach(endpoints) { endpoint in
+                                Button {} label: {
+                                    Text(verbatim: endpoint.name)
+                                    Text(Self.role(of: endpoint))
+                                }
+                                .tag(endpoint.id)
                             }
-                            .tag(endpoint.id)
+                        }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
+                    }
+                } label: {
+                    Text(verbatim: engine.map { $0.isIntel ? String(localized: "AI Studio's x86_64 engine") : $0.isStudio ? String(localized: "AI Studio's engine") : "\($0.name) · \(String(localized: Self.shortRole(of: $0)))" } ?? String(localized: "No Docker engine"))
+                }
+                .fixedSize()
+                .help(engine.map { Text(Self.role(of: $0)) } ?? Text("No Docker engine"))
+                // Colima restarted from here, as `colima stop --force` and `colima start` would: a hung or dead machine
+                // needn't take a trip to Terminal.
+                if let engine, let colima = Self.colima, let profile = Self.colimaProfile(of: engine) {
+                    if startingEngine {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Menu {
+                            Button("Restart \(engine.name)…", systemImage: "arrow.clockwise") { asksRestart = true }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .help("\(engine.name): restart its machine")
+                        .confirmationDialog("Restart \(engine.name)?", isPresented: $asksRestart) {
+                            Button("Restart \(engine.name)", role: .destructive) { startColima(colima, profile: profile, restart: true) }
+                        } message: {
+                            Text("Its machine is stopped and started again; its running containers stop. Images, volumes and their data stay.")
                         }
                     }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
                 }
-            } label: {
-                Text(verbatim: engine.map { $0.isIntel ? String(localized: "AI Studio's x86_64 engine") : $0.isStudio ? String(localized: "AI Studio's engine") : "\($0.name) · \(String(localized: Self.shortRole(of: $0)))" } ?? String(localized: "No Docker engine"))
-            }
-            .fixedSize()
-            .help(engine.map { Text(Self.role(of: $0)) } ?? Text("No Docker engine"))
-            // Colima restarted from here, as `colima stop --force` and `colima start` would: a hung or dead machine
-            // needn't take a trip to Terminal.
-            if let engine, let colima = Self.colima, let profile = Self.colimaProfile(of: engine) {
-                if startingEngine {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Menu {
-                        Button("Restart \(engine.name)…", systemImage: "arrow.clockwise") { asksRestart = true }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("\(engine.name): restart its machine")
-                    .confirmationDialog("Restart \(engine.name)?", isPresented: $asksRestart) {
-                        Button("Restart \(engine.name)", role: .destructive) { startColima(colima, profile: profile, restart: true) }
-                    } message: {
-                        Text("Its machine is stopped and started again; its running containers stop. Images, volumes and their data stay.")
-                    }
-                }
-            }
-            if engine?.isStudio == true {
-                Button { SettingsPage.docker.open(with: openSettings) } label: { Image(systemName: "gearshape") }
-                    .buttonStyle(.borderless)
-                    .help("AI Studio’s Docker Engine: resources, start and stop")
-                    .accessibilityLabel("Docker settings")
             }
         }
     }

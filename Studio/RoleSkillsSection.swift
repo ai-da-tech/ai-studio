@@ -15,10 +15,7 @@ struct RoleSkillsSection: View {
 
     /// The project's roles in the order they are listed elsewhere, and any other that has skills set here.
     private var roles: [String] {
-        let listed = draft.team.isEmpty
-            ? StudioAgents.own.map(\.id).filter { draft.agentIDs.contains($0) }
-            : draft.team.map(\.handle)
-        return listed + draft.roleSkills.keys.filter { !listed.contains($0) }.sorted()
+        ProjectRoles.handles(team: draft.team, agentIDs: draft.agentIDs, extra: draft.roleSkills.keys)
     }
 
     private func settings(_ role: String) -> Binding<RoleSkills> {
@@ -44,7 +41,7 @@ struct RoleSkillsSection: View {
         } header: {
             Text("Skills for Each Role")
         } footer: {
-            Text("Shared skills are this Mac’s (~/.claude/skills, AI Studio’s folder), the repositories’ (.claude/skills, .ai-studio/skills) and AI Studio’s own. ● marks the roles set here. Claude Code and Codex get the role’s skills through AI Studio’s use_skill and are told to leave their others alone.")
+            Text("Shared skills are this Mac’s (~/.claude/skills, AI Studio’s folder), the repositories’ (.claude/skills, .ai-studio/skills) and AI Studio’s own. ● marks the roles set here. Claude Code and Codex get the role’s skills through AI Studio’s use_skill and are told to leave their others alone. Agents → Rules, Skills & Templates shows which roles of every project have a skill.")
         }
         if settings.wrappedValue.shared == .picked {
             Section("Shared Skills @\(shown) Has") {
@@ -137,6 +134,20 @@ struct RoleSkillsSection: View {
             }
         }
         .disabled(replaced)
+    }
+}
+
+/// A project's roles, as Edit Project lists them for their rules and skills: the team's members, or the built-in
+/// agents the project picked; then any other with something set for it.
+@MainActor
+enum ProjectRoles {
+    static func handles(team: [ProjectAgent], agentIDs: some Collection<String>, extra: some Sequence<String>) -> [String] {
+        let listed = team.isEmpty ? StudioAgents.own.map(\.id).filter { agentIDs.contains($0) } : team.map(\.handle)
+        return listed + extra.filter { !listed.contains($0) }.sorted()
+    }
+
+    static func handles(of project: Project) -> [String] {
+        handles(team: project.team, agentIDs: project.agentIDs, extra: project.roleSkills.keys)
     }
 }
 

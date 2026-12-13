@@ -6,7 +6,7 @@ import SwiftUI
 /// A section of the main window. Projects and their tasks are listed after Inbox.
 /// Feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case inbox, feed, chats, automations, agents, tools, models, servers, containers, sandboxes
+    case inbox, feed, chats, automations, agents, providers, library, tools, models, servers, containers, sandboxes
 
     var id: Self { self }
 
@@ -16,6 +16,18 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 
     /// Posted with a section's raw value to open it in the main window, from Settings for one.
     static let openNotification = Notification.Name("StudioOpenSidebarSection")
+
+    /// A section asked for before the main window was open: it opens there when the window appears.
+    @MainActor static var pending: SidebarItem?
+
+    /// Opens the section in the main window and brings the window forward — from a chat's menu, say, which used to
+    /// send the user to Settings for what is now on Agents' tabs.
+    @MainActor static func show(_ item: SidebarItem, with openWindow: OpenWindowAction) {
+        pending = item
+        openWindow(id: "main")
+        NSApp.activate()
+        NotificationCenter.default.post(name: openNotification, object: item.rawValue)
+    }
 
     /// Posted with a task's ID to open it in the main window, from the menu bar menu; its project is found by it.
     static let openTaskNotification = Notification.Name("StudioOpenTask")
@@ -27,6 +39,8 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .chats: "Chats"
         case .automations: "Automations"
         case .agents: "Agents"
+        case .providers: "Providers"
+        case .library: "Rules, Skills & Templates"
         case .tools: "Tools"
         case .models: "Local Models"
         case .servers: "Servers"
@@ -43,6 +57,8 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .chats: "Chats"
         case .automations: "Automations"
         case .agents: "Agents"
+        case .providers: "Providers"
+        case .library: "Rules, Skills & Templates"
         case .tools: "Tools"
         case .models: "Local Models"
         case .servers: "Servers"
@@ -58,6 +74,8 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .chats: "bubble.left.and.bubble.right"
         case .automations: "clock.arrow.2.circlepath"
         case .agents: "person.2"
+        case .providers: "key"
+        case .library: "books.vertical"
         case .tools: "wrench.and.screwdriver"
         case .models: "cpu"
         case .servers: "server.rack"
@@ -76,7 +94,9 @@ enum SetupGroup: CaseIterable {
     var items: [SidebarItem] {
         switch self {
         // Automations are back as scenarios on a schedule (the user, 2026-12-11).
-        case .agents: [.agents, .automations, .tools]
+        // Providers and Rules, Skills & Templates came from Settings and Edit Project, so everything about agents is
+        // in one row (the user, 2026-12-13).
+        case .agents: [.agents, .providers, .library, .automations, .tools]
         }
     }
 
@@ -258,6 +278,11 @@ struct MainWindow: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: SidebarItem.openNotification)) { note in
             if let section = (note.object as? String).flatMap(SidebarItem.init(rawValue:)) { selection = .section(section) }
+            SidebarItem.pending = nil
+        }
+        .onAppear {
+            if let section = SidebarItem.pending { selection = .section(section) }
+            SidebarItem.pending = nil
         }
         .onReceive(NotificationCenter.default.publisher(for: SidebarItem.openTaskNotification)) { note in
             guard let id = note.object as? ProjectTask.ID,
@@ -290,6 +315,10 @@ struct MainWindow: View {
             InboxView(projects: projects, workspaces: workspaces) { project, task in selection = .task(project.id, task.id) }
         case .section(.agents):
             AgentsPage(projects: projects, workspaces: workspaces, editProject: { editedProject = $0 })
+        case .section(.providers):
+            ProvidersPage()
+        case .section(.library):
+            LibraryPage(projects: projects, workspaces: workspaces)
         case .section(.tools):
             ToolsPage(projects: projects, workspaces: workspaces)
         case .section(.servers):

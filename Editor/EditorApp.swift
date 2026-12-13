@@ -70,8 +70,8 @@ final class EditorDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        let folders = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
-        opened.folders.append(contentsOf: folders)
+        // Folders open as folders, files alone, each where VS Code would put it.
+        opened.folders.append(contentsOf: urls.filter(\.isFileURL))
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

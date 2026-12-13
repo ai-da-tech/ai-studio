@@ -4,7 +4,7 @@ import Store
 
 /// An agent's memory between conversations: what it was told to keep goes into its instructions every time, and
 /// it keeps or drops a note with `remember` and `forget`. Both change what every later conversation starts with,
-/// so they go through the permission gate; the user sees all notes in Settings → Memory.
+/// so they go through the permission gate; the user sees all notes in Agents → Rules, Skills & Templates → Memory.
 public struct AgentMemory: Sendable {
     let store: MemoryStore
     /// The project the agent works on; nil in a chat.

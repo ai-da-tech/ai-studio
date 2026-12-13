@@ -82,3 +82,30 @@ import Testing
         """)
     }
 }
+
+/// Jira marks each piece of text, and code inside bold comes without the bold: the bold runs across it, spaces
+/// stay outside the delimiters, and `@` before a mention isn't doubled (a comment on RD-490, 2026-12-11).
+@Test func boldRunsAcrossCodeAndMentionsAreSingle() {
+    func text(_ value: String, _ marks: String...) -> [String: Any] {
+        ["type": "text", "text": value, "marks": marks.map { ["type": $0] }]
+    }
+    let doc: [String: Any] = ["type": "doc", "content": [
+        ["type": "paragraph", "content": [text("@"), ["type": "mention", "attrs": ["text": "@Andrey Samarin"]] as [String: Any]]],
+        ["type": "paragraph", "content": [
+            text("Если пуст ", "strong"), text("digift.code.id", "code"), text(" или ", "strong"),
+            text("digift.card.number", "code"), text(", переводить весь чек в ошибку.", "strong"),
+        ]],
+        ["type": "paragraph", "content": [text("cardDesignId", "code"), text(" — передавать ", "strong"), text("\"\"", "code"), text(".", "strong")]],
+        ["type": "paragraph", "content": [text("plain "), text("bold", "strong"), text(" and "), text("both", "strong", "em"), text(" end")]],
+    ]]
+    #expect(JiraMarkdown.markdown(doc) == """
+    @Andrey Samarin
+
+    **Если пуст `digift.code.id` или `digift.card.number`, переводить весь чек в ошибку.**
+
+    `cardDesignId` **— передавать `""`.**
+
+    plain **bold** and ***both*** end
+
+    """)
+}

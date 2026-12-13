@@ -60,7 +60,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
     }
 
     /// The cheaper model its subagents' reading jobs run on, as Claude Code's Explore runs on Haiku; nil where AI Studio
-    /// knows none for sure, and they run on the agent's own. Settings → Providers → Subagents sets another.
+    /// knows none for sure, and they run on the agent's own. Agents → Providers → Subagents sets another.
     var subagentModel: String? {
         switch self {
         case .anthropic: "claude-haiku-5-5"

@@ -85,7 +85,7 @@ struct AgentAndModelMenu: View {
     @AppStorage private var modelID: String
     @AppStorage private var effort: String
     @AppStorage(ProviderSettings.providerKey) private var commonProviderID = ProviderKind.openAI.rawValue
-    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     private let models = ProviderModels.shared
 
     init(session: AgentSession, agents: [AgentProfile]) {
@@ -162,7 +162,7 @@ struct AgentAndModelMenu: View {
         case .chat: String(localized: "This chat")
         case .project: session.projectName.map { String(localized: "Project \($0)") } ?? String(localized: "This project")
         case .agent: String(localized: "Everywhere for @\(session.agent.id)")
-        case .common: String(localized: "Settings → Providers")
+        case .common: String(localized: "Agents → Providers")
         }
     }
 
@@ -313,7 +313,7 @@ struct AgentAndModelMenu: View {
                 let parts = value.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
                 choose(parts.first ?? "", parts.count > 1 ? parts[1] : "")
             })) {
-                Text("\(Text(target == .agent ? "As in Settings" : "As Below")): \(inherited.provider.title) · \(inherited.model)").tag("")
+                Text("\(Text(target == .agent ? "Default" : "As Below")): \(inherited.provider.title) · \(inherited.model)").tag("")
                 ForEach(ready) { kind in
                     Section(kind.title) {
                         Text("\(kind.title) · \(ProviderSettings.model(for: kind))").tag("\(kind.rawValue)|")
@@ -326,7 +326,7 @@ struct AgentAndModelMenu: View {
             }
             .labelsHidden()
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button { SettingsPage.providers.open(with: openSettings) } label: { Image(systemName: "key") }
+            Button { SidebarItem.show(.providers, with: openWindow) } label: { Image(systemName: "key") }
                 .buttonStyle(.borderless)
                 .help("Add a key for another provider")
         }
@@ -335,9 +335,9 @@ struct AgentAndModelMenu: View {
     private var effortPicker: some View {
         Picker("Effort", selection: Binding(get: { chosenEffort }, set: { chooseEffort($0) })) {
             if let below = inherited.effort ?? ProviderSettings.effort(for: effectiveProvider) {
-                Text("\(Text(target == .agent ? "As in Settings" : "As Below")): \(below)").tag("")
+                Text("\(Text(target == .agent ? "Default" : "As Below")): \(below)").tag("")
             } else {
-                Text(target == .agent ? "As in Settings" : "As Below").tag("")
+                Text(target == .agent ? "Default" : "As Below").tag("")
             }
             Divider()
             ForEach(effectiveProvider.efforts, id: \.self) { Text(verbatim: $0).tag($0) }

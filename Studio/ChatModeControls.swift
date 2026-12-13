@@ -182,7 +182,7 @@ struct EffortSlider: View {
                     Text(verbatim: name.map { "(\($0))" } ?? "").foregroundStyle(.secondary)
                     Spacer()
                     if scale.own, external == nil {
-                        Button("As in Settings") { choose("") }.buttonStyle(.link).font(.caption)
+                        Button("Default") { choose("") }.buttonStyle(.link).font(.caption)
                     }
                 }
                 let index = Binding<Double>(
@@ -210,7 +210,7 @@ struct EffortSlider: View {
 /// for its provider, its subscription's program not on this Mac, a model its provider doesn't list.
 struct EngineCheckNote: View {
     let session: AgentSession
-    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     private var programs: SubscriptionPrograms { .shared }
     private let models = ProviderModels.shared
 
@@ -239,13 +239,13 @@ struct EngineCheckNote: View {
             // External agents bring their own engine.
             EmptyView()
         } else if !provider.isReady {
-            Button { SettingsPage.providers.open(with: openSettings) } label: {
-                Label("No key for \(provider.title) — Settings…", systemImage: "key")
+            Button { SidebarItem.show(.providers, with: openWindow) } label: {
+                Label("No key for \(provider.title) — Providers…", systemImage: "key")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(StudioColor.failure)
             }
             .buttonStyle(.plain)
-            .help("Agents on this provider can’t answer until its key is added in Settings → Providers")
+            .help("Agents on this provider can’t answer until its key is added in Agents → Providers")
         } else if isUnknown(policy.model, on: provider) {
             Button {
                 // The model goes back to the provider's own from Settings, where it was chosen.

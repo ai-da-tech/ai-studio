@@ -19,22 +19,10 @@ struct ProjectRulesSection: View {
     @State private var base: Choice?
     /// The template waiting for a yes before it replaces rules written by hand.
     @State private var replacing: Choice?
-    /// The agent whose own rules are shown.
-    @State private var ruleAgent = "review"
 
-    /// A template as the list offers it: AI Studio's own or one of the files.
-    private struct Choice: Identifiable, Equatable {
-        let name: String
-        let rules: ProjectRules
-        let file: URL?
-        let isBuiltIn: Bool
-        var id: String { (file?.path(percentEncoded: false) ?? "built-in:") + name }
-    }
+    private typealias Choice = RulesTemplateChoice
 
-    private var templates: [Choice] {
-        ProjectRulesTemplate.builtIn.map { Choice(name: String(localized: String.LocalizationValue($0.name)), rules: $0.rules, file: nil, isBuiltIn: true) }
-            + saved.map { Choice(name: $0.name, rules: $0.rules, file: $0.file, isBuiltIn: false) }
-    }
+    private var templates: [Choice] { Choice.all(saved: saved) }
 
     var body: some View {
         if !isCompact { templatesSection }
@@ -87,55 +75,12 @@ struct ProjectRulesSection: View {
 
     /// The project's agents, in the order they are listed elsewhere, and any other that has rules here.
     private var ruleAgents: [String] {
-        let listed = draft.team.isEmpty
-            ? StudioAgents.own.map(\.id).filter { draft.agentIDs.contains($0) }
-            : draft.team.map(\.handle)
-        return listed + draft.rules.agents.keys.filter { !listed.contains($0) }.sorted()
+        ProjectRoles.handles(team: draft.team, agentIDs: draft.agentIDs, extra: draft.rules.agents.keys)
     }
 
-    private func hasRules(_ agent: String) -> Bool {
-        !(draft.rules.agents[agent] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    private var agentRulesSection: some View {
+        AgentRulesSection(rules: $draft.rules, agents: ruleAgents)
     }
-
-    /// One agent's rules at a time: the agent picked above, its rules under it.
-    @ViewBuilder private var agentRulesSection: some View {
-        let agents = ruleAgents
-        let shown = agents.contains(ruleAgent) ? ruleAgent : (agents.first ?? ruleAgent)
-        Section {
-            Picker("Agent", selection: Binding(get: { shown }, set: { ruleAgent = $0 })) {
-                ForEach(agents, id: \.self) { agent in
-                    Text(verbatim: "@\(agent)" + (hasRules(agent) ? " ●" : "")).tag(agent)
-                }
-            }
-            TextEditor(text: Binding(get: { draft.rules.agents[shown] ?? "" },
-                                     set: { draft.rules.agents[shown] = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }))
-                .font(.code())
-                .frame(minHeight: 160)
-                .scrollContentBackground(.hidden)
-                .overlay(alignment: .topLeading) {
-                    if !hasRules(shown) {
-                        Text(shown == "review" ? Self.reviewExample : "What @\(shown) does first and always in this project, step by step.")
-                            .font(.code())
-                            .foregroundStyle(.tertiary)
-                            .padding(.top, 1)
-                            .padding(.leading, 5)
-                            .allowsHitTesting(false)
-                    }
-                }
-        } header: {
-            Text("Rules for Each Agent")
-        } footer: {
-            Text("Only that agent gets them, in its instructions, whatever engine it runs on — the others don't. ● marks the agents that have rules. They go into a template with the rest.")
-        }
-    }
-
-    private static let reviewExample: LocalizedStringKey = """
-    Before the review:
-    1. Find the task (its key in the branch or the commits) and its description; none is a finding.
-    2. Find the ADR the task follows (docs/adr) and check the change against it; a departure blocks.
-    3. If the front end changed, open the task's Figma screens and compare spacing, colours and states.
-    End with: blockers, remarks, fine.
-    """
 
     // MARK: Templates, in full
 
@@ -144,7 +89,7 @@ struct ProjectRulesSection: View {
         Section {
             templateRow(Choice(name: String(localized: "None"), rules: ProjectRules(), file: nil, isBuiltIn: false),
                         detail: String(localized: "No branch or commit rules; agents name them themselves"))
-            ForEach(templates) { template in templateRow(template, detail: Self.preview(template.rules)) }
+            ForEach(templates) { template in templateRow(template, detail: Choice.preview(template.rules)) }
             if let base, base.rules != draft.rules {
                 HStack(spacing: 8) {
                     Image(systemName: "pencil.circle").foregroundStyle(StudioColor.waiting)
@@ -171,7 +116,7 @@ struct ProjectRulesSection: View {
         } header: {
             Text("Template")
         } footer: {
-            Text("A template fills the rules below; change them after as this project needs. Your templates are Markdown files in ~/.ai-studio/rules — to share with the team or keep in a repository.")
+            Text("A template fills the rules below; change them after as this project needs. Your templates are Markdown files in ~/.ai-studio/rules — to share with the team or keep in a repository. Agents → Rules, Skills & Templates makes them and gives them to several projects.")
         }
         .alert("Save as Template", isPresented: $naming) {
             TextField("Name", text: $templateName)
@@ -227,17 +172,9 @@ struct ProjectRulesSection: View {
         .onTapGesture { if !current { pick(template) } }
     }
 
-    /// What a template sets, on one line: the branch and the commit, else the start of its rules.
-    private static func preview(_ rules: ProjectRules) -> String {
-        let parts = [rules.branch, rules.commit].filter { !$0.isEmpty }
-        if !parts.isEmpty { return parts.joined(separator: " · ") }
-        return rules.notes.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-    }
-
     /// Rules written by hand, which no template has, are replaced only after a yes.
     private func pick(_ template: Choice) {
-        let ownWork = !draft.rules.isEmpty && !templates.contains { $0.rules == draft.rules }
-        if ownWork { replacing = template } else { apply(template) }
+        if Choice.isHandWritten(draft.rules, saved: saved) { replacing = template } else { apply(template) }
     }
 
     private func apply(_ template: Choice) {
@@ -355,4 +292,93 @@ struct ProjectRulesSection: View {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         NSWorkspace.shared.open(folder)
     }
+}
+
+/// A rules template as the lists offer it: AI Studio's own or one of the files in ~/.ai-studio/rules. Edit Project →
+/// Rules picks one for its project; Rules, Skills & Templates makes them and gives one to several projects.
+struct RulesTemplateChoice: Identifiable, Equatable {
+    let name: String
+    let rules: ProjectRules
+    let file: URL?
+    let isBuiltIn: Bool
+    var id: String { (file?.path(percentEncoded: false) ?? "built-in:") + name }
+
+    /// AI Studio's own, then the user's files.
+    static func all(saved: [ProjectRulesTemplate]) -> [RulesTemplateChoice] {
+        ProjectRulesTemplate.builtIn.map { RulesTemplateChoice(name: String(localized: String.LocalizationValue($0.name)), rules: $0.rules, file: nil, isBuiltIn: true) }
+            + saved.map { RulesTemplateChoice(name: $0.name, rules: $0.rules, file: $0.file, isBuiltIn: false) }
+    }
+
+    /// What a template sets, on one line: the branch and the commit, else the start of its rules.
+    static func preview(_ rules: ProjectRules) -> String {
+        let parts = [rules.branch, rules.commit].filter { !$0.isEmpty }
+        if !parts.isEmpty { return parts.joined(separator: " · ") }
+        return rules.notes.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+    }
+
+    /// Rules written by hand, which no template has: replaced by a template only after a yes.
+    static func isHandWritten(_ rules: ProjectRules, saved: [ProjectRulesTemplate]) -> Bool {
+        !rules.isEmpty && !all(saved: saved).contains { $0.rules == rules }
+    }
+
+    /// How a project's rules stand to this template: taken as they are, or taken and changed since — the same branch
+    /// and commit, other rules; nil when they have nothing to do with it.
+    func use(in project: ProjectRules) -> TemplateUse? {
+        if project == rules { return rules.isEmpty ? nil : .same }
+        let names = !rules.branch.isEmpty || !rules.commit.isEmpty
+        return names && project.branch == rules.branch && project.commit == rules.commit ? .changed : nil
+    }
+
+    enum TemplateUse { case same, changed }
+}
+
+/// Each agent's own rules, one agent at a time: the agent picked above, its rules under it. Edit Project → Rules has
+/// them for its project, a rules template's panel for the template.
+struct AgentRulesSection: View {
+    @Binding var rules: ProjectRules
+    let agents: [String]
+    /// The agent whose own rules are shown.
+    @State private var ruleAgent = "review"
+
+    private func hasRules(_ agent: String) -> Bool {
+        !(rules.agents[agent] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        let shown = agents.contains(ruleAgent) ? ruleAgent : (agents.first ?? ruleAgent)
+        Section {
+            Picker("Agent", selection: Binding(get: { shown }, set: { ruleAgent = $0 })) {
+                ForEach(agents, id: \.self) { agent in
+                    Text(verbatim: "@\(agent)" + (hasRules(agent) ? " ●" : "")).tag(agent)
+                }
+            }
+            TextEditor(text: Binding(get: { rules.agents[shown] ?? "" },
+                                     set: { rules.agents[shown] = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }))
+                .font(.code())
+                .frame(minHeight: 160)
+                .scrollContentBackground(.hidden)
+                .overlay(alignment: .topLeading) {
+                    if !hasRules(shown) {
+                        Text(shown == "review" ? Self.reviewExample : "What @\(shown) does first and always in this project, step by step.")
+                            .font(.code())
+                            .foregroundStyle(.tertiary)
+                            .padding(.top, 1)
+                            .padding(.leading, 5)
+                            .allowsHitTesting(false)
+                    }
+                }
+        } header: {
+            Text("Rules for Each Agent")
+        } footer: {
+            Text("Only that agent gets them, in its instructions, whatever engine it runs on — the others don't. ● marks the agents that have rules. They go into a template with the rest.")
+        }
+    }
+
+    private static let reviewExample: LocalizedStringKey = """
+    Before the review:
+    1. Find the task (its key in the branch or the commits) and its description; none is a finding.
+    2. Find the ADR the task follows (docs/adr) and check the change against it; a departure blocks.
+    3. If the front end changed, open the task's Figma screens and compare spacing, colours and states.
+    End with: blockers, remarks, fine.
+    """
 }

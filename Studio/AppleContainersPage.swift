@@ -6,13 +6,14 @@ import StudioArt
 import SwiftUI
 import Terminals
 
-/// Which sandboxes the Sandboxes page shows: Docker's or Apple's containers.
+/// Which sandboxes the Sandboxes page shows: Docker's or Apple's containers — or the defaults new ones of both are
+/// made from, which were Settings → Sandboxes (the user, 2026-12-13: Setup and Settings mustn't both have them).
 enum SandboxKind: String, CaseIterable {
-    case docker, apple
+    case docker, apple, defaults
     static let key = "sandboxes.kind"
 }
 
-/// The Sandboxes page: Docker Sandboxes or Apple containers, as picked at its top.
+/// The Sandboxes page: Docker Sandboxes, Apple containers or their defaults, as picked at its top.
 struct SandboxesSection: View {
     let projects: ProjectList
     @AppStorage(SandboxKind.key) private var kind = SandboxKind.docker
@@ -21,6 +22,12 @@ struct SandboxesSection: View {
         switch kind {
         case .docker: SandboxesPage(projects: projects)
         case .apple: AppleContainersPage(projects: projects)
+        case .defaults:
+            SectionPage(title: "Sandboxes", subtitle: "What new sandboxes and containers are made with") {
+                SandboxSettings()
+            } accessory: {
+                SandboxKindPicker()
+            }
         }
     }
 }
@@ -33,6 +40,7 @@ struct SandboxKindPicker: View {
         Picker("Sandboxes", selection: $kind) {
             Text("Docker Sandboxes").tag(SandboxKind.docker)
             Text("Apple Containers").tag(SandboxKind.apple)
+            Text("Defaults").tag(SandboxKind.defaults)
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -53,7 +61,7 @@ struct AppleContainersPage: View {
     @State private var showsTerminals = true
     @AppStorage("ContainerTerminalHeight") private var terminalHeight = 280.0
     @AppStorage("ShowsContainerInspector") private var showsInspector = true
-    @Environment(\.openSettings) private var openSettings
+    @AppStorage(SandboxKind.key) private var kind = SandboxKind.apple
 
     var body: some View {
         SectionPage(title: "Sandboxes", subtitle: "Apple containers on this Mac") {
@@ -249,7 +257,7 @@ struct AppleContainersPage: View {
                     if !container.isBuilder {
                         if container.usesGateway {
                             badge(Text("Gateway"), tint: StudioColor.accent)
-                                .help("On a network that reaches only this Mac: it goes out through AI Studio’s gateway, under Settings → Sandboxes’ hosts")
+                                .help("On a network that reaches only this Mac: it goes out through AI Studio’s gateway, under the hosts in Sandboxes → Defaults")
                         } else {
                             badge(Text("Open network"), tint: .secondary)
                                 .help("Straight to the internet")
@@ -425,10 +433,7 @@ struct AppleContainersPage: View {
                 }
                 .font(.caption)
             }
-            Button("Hosts in Settings…") {
-                UserDefaults.standard.set(SettingsPage.sandboxes.rawValue, forKey: SettingsPage.key)
-                openSettings()
-            }
+            Button("Hosts in Defaults…") { kind = .defaults }
             .buttonStyle(.bordered)
             .controlSize(.small)
         }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// What every new Docker Sandbox and Apple container gets unless its project says otherwise: processors, memory,
-/// hosts it may or may not reach, and environment variables. Set in Settings → Sandboxes; read when one is made.
+/// hosts it may or may not reach, and environment variables. Set in Sandboxes → Defaults; read when one is made.
 public struct SandboxDefaults: Codable, Sendable, Equatable {
     /// Processors; 0 leaves it to sbx (all of this Mac's) or 4 for a container.
     public var cpus: Int

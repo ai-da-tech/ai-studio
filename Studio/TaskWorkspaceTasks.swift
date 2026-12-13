@@ -100,6 +100,15 @@ extension TaskWorkspace {
         if saveProject?(changed) ?? true { project = changed }
     }
 
+    /// The project changed outside Edit Project — a rules template, a role's skill or a team template given to it from
+    /// Rules, Skills & Templates — saved the way Edit Project saves it.
+    func changeProject(_ change: (inout Project) -> Void) {
+        var changed = project
+        change(&changed)
+        changed.roleSkills = changed.roleSkills.filter { $0.value.isOverridden }
+        if saveProject?(changed) ?? true { project = changed }
+    }
+
     /// What a task took, by agent and model.
     func spend(of taskID: ProjectTask.ID) -> [AgentSpend] {
         _ = spendVersion

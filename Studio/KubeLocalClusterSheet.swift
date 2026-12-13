@@ -121,7 +121,7 @@ struct KubeLocalClusterSheet: View {
         }
         if let docker, let chosen = engines.first(where: { $0.id == docker }) {
             if chosen.isStudio, !answering.contains(docker) {
-                Text(chosen.isIntel ? "AI Studio’s x86_64 engine isn’t running: start it in Settings → Docker or on the Containers page."
+                Text(chosen.isIntel ? "AI Studio’s x86_64 engine isn’t running: start it on the Containers page, under AI Studio’s Engine."
                                     : "AI Studio’s Docker Engine isn’t running: start it on the Containers page.")
                     .font(.callout).foregroundStyle(.secondary)
             } else if chosen.isIntel {

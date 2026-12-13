@@ -1,7 +1,7 @@
 import Containers
 import SwiftUI
 
-/// Settings → Docker: AI Studio's own Docker Engine — Docker's dockerd in a Linux machine of Lima's on Apple's
+/// Containers → AI Studio's Engine: AI Studio's own Docker Engine — Docker's dockerd in a Linux machine of Lima's on Apple's
 /// virtualization — instead of Docker Desktop, and the `docker` command in Terminal pointed at it.
 struct DockerSettings: View {
     @State private var service = ContainerService.shared

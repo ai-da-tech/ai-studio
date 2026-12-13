@@ -48,10 +48,6 @@ struct LocalEngineSection: View {
     /// llama.cpp's model, typed or picked: a GGUF repository on Hugging Face or a `.gguf` file.
     @AppStorage(ProviderSettings.modelKey(for: .llamaCpp)) private var llamaModel = ""
     @AppStorage(ProviderSettings.modelKey(for: .localEngine)) private var engineModel = ""
-    /// This engine's models on this Mac.
-    @State private var downloaded: [LocalModel] = []
-    /// A GGUF repository or file typed in, made the model on Return.
-    @State private var otherModel = ""
     @State private var checking = false
     @State private var check: ModelCheck?
     @State private var checkError: String?
@@ -82,7 +78,7 @@ struct LocalEngineSection: View {
                     }
                 }
             } header: {
-                Text("Engine")
+                Text(verbatim: kind.name)
             } footer: {
                 if kind == .llamacpp {
                     Text("llama.cpp runs GGUF models — quantized ahead, as the mixture-of-experts models that are fast on a laptop are published. Its provider is “On this Mac · llama.cpp”: pick it for an agent on the Agents page. The model downloads with the first request; one engine holds a model at a time.")
@@ -91,33 +87,9 @@ struct LocalEngineSection: View {
                 }
             }
             if updates.installed != nil {
+                // What it loads models with by default. The model itself is chosen in My Models, its sampling on it.
                 Section {
-                    // The models this engine has here, then those suggested for it, which download with the first
-                    // run: one pop-up list, not a field with a menu beside it (the user, 2026-12-11).
-                    Picker("Model", selection: Binding(get: { runModel }, set: { if kind == .llamacpp { llamaModel = $0 } else { engineModel = $0 } })) {
-                        let here = downloaded.map(\.engineModel)
-                        if !here.isEmpty {
-                            Section("On this Mac") {
-                                ForEach(here, id: \.self) { Text(verbatim: $0).tag($0) }
-                            }
-                        }
-                        let suggested = (kind == .llamacpp ? EngineSettings.suggestedGGUF : EngineSettings.suggestedModels).filter { !here.contains($0) }
-                        Section("Downloads with the first run") {
-                            ForEach(suggested, id: \.self) { Text(verbatim: $0).tag($0) }
-                        }
-                        let current = runModel
-                        if !here.contains(current), !suggested.contains(current) {
-                            Text(verbatim: current).tag(current)
-                        }
-                    }
-                    if kind == .llamacpp {
-                        TextField("Other Model", text: $otherModel, prompt: Text("owner/name-GGUF, :Q4_K_M after it, or a .gguf file’s path"))
-                            .onSubmit {
-                                let typed = otherModel.trimmingCharacters(in: .whitespaces)
-                                if !typed.isEmpty { llamaModel = typed; otherModel = "" }
-                            }
-                            .help("A GGUF repository on Hugging Face, :Q4_K_M after it for one quantization, or the path of a .gguf file")
-                    } else {
+                    if kind == .mistralrs {
                         Picker("Quantization", selection: $quantization) {
                             Text("4-bit").tag("4")
                             Text("8-bit").tag("8")
@@ -131,16 +103,9 @@ struct LocalEngineSection: View {
                         }
                     }
                 } header: {
-                    Text("Model and Loading")
+                    Text(verbatim: String(localized: "\(kind.name) · Defaults"))
                 } footer: {
                     Text("A change here stops the engine; the next request starts it again with the new settings.")
-                }
-                Section {
-                    SamplingEditor(engine: kind, model: runModel, inline: true)
-                } header: {
-                    Text(verbatim: String(localized: "Sampling · \((runModel as NSString).lastPathComponent)"))
-                } footer: {
-                    Text("Sent with every request to this model; an empty value leaves the engine's own.")
                 }
                 Section {
                     LabeledContent("Models Folder") {
@@ -159,11 +124,9 @@ struct LocalEngineSection: View {
             }
         }
         .task {
-            // Not installed: what there is to install, from GitHub.
-            if updates.installed == nil, updates.state == .idle { await updates.check(quietly: true) }
+            // What there is to install or update, from GitHub: the tab says whether each engine is current.
+            if updates.state == .idle { await updates.check(quietly: true) }
             await refreshModelsSize()
-            let kind = kind
-            downloaded = await Task.detached { ModelLibrary.models().filter { $0.engine == kind } }.value
         }
         .onChange(of: engineModel) { if kind == .mistralrs { engine.stop() } }
         .onChange(of: llamaModel) { if kind == .llamacpp { engine.stop() } }

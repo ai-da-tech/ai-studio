@@ -2,7 +2,7 @@ import Foundation
 
 /// Apple containers' networks and AI Studio's gateway to them. A container made with the gateway joins
 /// `ai-studio`, a network that reaches only this Mac — no internet, no DNS — so everything it fetches goes through
-/// the gateway, under Settings → Sandboxes' hosts. Agents' API keys go through it on any network.
+/// the gateway, under the hosts in Sandboxes → Defaults. Agents' API keys go through it on any network.
 public enum ContainerNetworking {
     /// AI Studio's host-only network.
     public static let networkName = "ai-studio"

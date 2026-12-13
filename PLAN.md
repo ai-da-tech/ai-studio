@@ -23,6 +23,21 @@
 
 ## Дальше (по порядку)
 
+**Агенты — одна строка вкладок, Settings — только приложение (пользователь, 2026-12-13: «отвратительно организовано»,
+«не дублируй Settings и Setup»):** Setup → Agents: Agents (роли и команды проектов, без внешних агентов и Preset) ·
+Providers (API-провайдеры с ключами и моделью по умолчанию; подписки и агенты для кода — Claude Code, Codex, ACP; на
+этом Маке — Apple, mistral.rs, llama.cpp, Ollama, LM Studio, кнопка Local Models…) · Rules, Skills & Templates (шаблоны
+правил — создать, править, «где используется», Apply to Project…; навыки — переключатель на каждую роль каждого
+проекта, сохраняется через `RoleSkills` как из Edit Project; шаблоны команд и наборы Quality/Balanced/Economy; Memory) ·
+Automations · Tools. Из Settings ушли Providers, Skills, Memory (→ Rules, Skills & Templates), Docker (→ Containers →
+AI Studio’s Engine) и Sandboxes (→ Sandboxes → Defaults); поиск Settings по их словам даёт ссылку туда. Кнопки «ключ»
+в чате открывают Providers в главном окне. Подписи «As in Settings» у модели, effort и лимитов агента стали «Default»
+(«По умолчанию»): умолчания теперь в Agents → Providers. Тот же день: Local Models — «Мои модели» одним списком (движок
+модели, Run, кружок «агенты используют эту модель», меню с сэмплингом), «Движки» — оба сразу (версия и обновление,
+статус, умолчания), «Hugging Face»; стартовое окно AIStudio Code как в VS Code (New File, Open… файл или папка, Open
+Folder, Clone Git Repository, недавние папки и файлы) и отдельный файл без папки (`SingleFileEditor`); комментарии Jira
+без `**` вокруг кода и двойного «@», с датой в ленте; загрузка ACP-агента видна в чате, обновление не держит ход.
+
 **Звонки убраны (пользователь, 2026-12-13: «как будто им тут не место»):** раздел, панель звонка, «Record a Call» в
 строке меню, распознавание звонков и захват системного звука удалены; модуль `Calls` стал `Dictation` — микрофон для
 диктовки в чате (`DictationSession`, `StreamTranscriber`, `Glossary`). Записанные раньше встречи лежат в базе
