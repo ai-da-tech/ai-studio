@@ -143,4 +143,13 @@ private final class Recorder: Sendable {
         ])]))
         #expect(result.content.contains("Blocked by a hook."))
     }
+
+    @Test func aWritingJobIsAWriteForTheMode() {
+        let subagents = tool(JobBackend())
+        let reading: JSONValue = .object(["jobs": .array([.object(["prompt": .string("look")])])])
+        let writing: JSONValue = .object(["jobs": .array([.object(["prompt": .string("change"), "writes": .bool(true)])])])
+        #expect(subagents.spec(for: reading).risk == .read)
+        #expect(subagents.spec(for: writing).risk == .write)
+        #expect(AgentMode.plan.verdict(for: ToolCall(id: "1", name: subagents.spec.name, arguments: writing), spec: subagents.spec(for: writing)) != .allow)
+    }
 }

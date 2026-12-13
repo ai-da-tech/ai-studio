@@ -54,7 +54,8 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         \(Self.workingRules)
         """,
         model: "",
-        maxTokens: 16000
+        maxSteps: AgentLimits.defaultSteps,
+        maxTokens: AgentLimits.defaultTokens
     )
 
     /// Writes code in the project and runs its tests, then hands the diff to @review.
@@ -72,8 +73,8 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         say in the note that it is to be shipped. When it comes back with findings, fix them and hand it to @review again. \(Self.workingRules)
         """,
         model: "",
-        maxSteps: 40,
-        maxTokens: 16000
+        maxSteps: AgentLimits.defaultSteps,
+        maxTokens: AgentLimits.defaultTokens
     )
 
     /// Reviews a diff: finds bugs and risks, points at the line, does not rewrite the code.
@@ -92,8 +93,8 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         Answer in the language the user writes in.
         """,
         model: "",
-        maxSteps: 20,
-        maxTokens: 8000
+        maxSteps: AgentLimits.defaultSteps,
+        maxTokens: AgentLimits.defaultTokens
     )
 
     /// Works out how things should be built and why they break: reads, never changes.
@@ -107,8 +108,8 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         the changes to @dev and @devops. \(Self.workingRules)
         """,
         model: "",
-        maxSteps: 30,
-        maxTokens: 16000
+        maxSteps: AgentLimits.defaultSteps,
+        maxTokens: AgentLimits.defaultTokens
     )
 
     /// Builds, ships and keeps things running: CI, containers, Kubernetes.
@@ -126,8 +127,8 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         roll out, why — and roll back only with the user's yes. \(Self.workingRules)
         """,
         model: "",
-        maxSteps: 40,
-        maxTokens: 16000
+        maxSteps: AgentLimits.defaultSteps,
+        maxTokens: AgentLimits.defaultTokens
     )
 
     /// Brings a design into the product: reads it in Figma, builds the screens to match, and checks them against it.
@@ -145,8 +146,8 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         @review, if the project has it, saying which design to compare it with. \(Self.workingRules)
         """,
         model: "",
-        maxSteps: 40,
-        maxTokens: 16000
+        maxSteps: AgentLimits.defaultSteps,
+        maxTokens: AgentLimits.defaultTokens
     )
 
     /// Turns a goal into tasks, gives them to agents and asks the user only for decisions.
@@ -165,8 +166,8 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         """,
         model: "",
         toolNames: ["list_tasks", "create_task", "hand_off_task", "set_status", "present_plan", "read_file", "list_files", "spotlight_search"],
-        maxSteps: 20,
-        maxTokens: 16000
+        maxSteps: AgentLimits.defaultSteps,
+        maxTokens: AgentLimits.defaultTokens
     )
 
     /// What every built-in agent is told about working in AI Studio: true of how it runs its tools.

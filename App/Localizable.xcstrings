@@ -47689,6 +47689,86 @@
           }
         }
       }
+    },
+    "A run pauses after this many steps and goes on when asked; an answer is at most this many tokens long. An agent can have its own on the Agents page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск останавливается после стольких шагов и продолжается по просьбе; ответ — не длиннее стольких токенов. У агента могут быть свои значения на странице Agents."
+          }
+        }
+      }
+    },
+    "As in Settings (%@)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как в настройках (%@)"
+          }
+        }
+      }
+    },
+    "As in Settings (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как в настройках (%lld)"
+          }
+        }
+      }
+    },
+    "Every agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все агенты"
+          }
+        }
+      }
+    },
+    "Follow Settings again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снова брать из настроек"
+          }
+        }
+      }
+    },
+    "Its handle, what it does, its instructions and tools.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его имя, что он делает, инструкции и инструменты."
+          }
+        }
+      }
+    },
+    "Its model, effort, mode, steps and tokens are set on its row, as the built-in agents’ are.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель, усилие, режим, шаги и токены задаются в его строке, как у встроенных агентов."
+          }
+        }
+      }
+    },
+    "Steps per run": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шагов за запуск"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

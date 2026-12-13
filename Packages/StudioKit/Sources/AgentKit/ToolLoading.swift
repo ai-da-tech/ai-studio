@@ -21,13 +21,31 @@ public enum ToolLoading {
             + deferrable.map(\.spec).filter { loaded.contains($0.name) }
     }
 
-    /// The names loaded or called in the conversation.
+    /// How a summary names the tools loaded in the turns it replaced, so they stay loaded after it.
+    static let keptPrefix = "[Tools loaded before this summary: "
+
+    /// The line a summary carries for the tools loaded or called in the turns it replaces; nil when there were none.
+    static func keptLine(for folded: [ModelMessage]) -> String? {
+        let names = loadedNames(in: folded)
+        return names.isEmpty ? nil : keptPrefix + names.sorted().joined(separator: ", ") + "]"
+    }
+
+    /// The names loaded or called in the conversation, and those a summary says were.
     static func loadedNames(in conversation: [ModelMessage]) -> Set<String> {
         var names: Set<String> = []
         for message in conversation {
             for part in message.parts {
-                guard case .toolCall(let call) = part else { continue }
-                if call.name == name { names.formUnion(requested(call.arguments)) } else { names.insert(call.name) }
+                switch part {
+                case .toolCall(let call):
+                    if call.name == name { names.formUnion(requested(call.arguments)) } else { names.insert(call.name) }
+                case .text(let text) where message.role == .user && text.contains(keptPrefix):
+                    for line in text.split(whereSeparator: \.isNewline) where line.hasPrefix(keptPrefix) {
+                        let list = line.dropFirst(keptPrefix.count).trimmingCharacters(in: CharacterSet(charactersIn: "]"))
+                        names.formUnion(list.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+                    }
+                default:
+                    break
+                }
             }
         }
         return names

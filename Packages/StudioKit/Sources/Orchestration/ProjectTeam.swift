@@ -14,7 +14,7 @@ public enum ProjectTeam {
                 model: agent.model,
                 toolNames: agent.tools == .none ? [] : nil,
                 maxSteps: max(1, agent.maxSteps),
-                maxTokens: 16000
+                maxTokens: AgentLimits.defaultTokens
             )
         }
     }

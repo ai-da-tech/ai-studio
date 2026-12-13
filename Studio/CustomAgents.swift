@@ -12,7 +12,7 @@ struct CustomAgent: Codable, Hashable, Identifiable {
     var readOnly: Bool
     var maxSteps: Int
 
-    init(id: String = "", summary: String = "", instructions: String = "", readOnly: Bool = false, maxSteps: Int = 30) {
+    init(id: String = "", summary: String = "", instructions: String = "", readOnly: Bool = false, maxSteps: Int = AgentLimits.defaultSteps) {
         self.id = id
         self.summary = summary
         self.instructions = instructions
@@ -23,7 +23,7 @@ struct CustomAgent: Codable, Hashable, Identifiable {
     /// As a model is given it: who it is, the user's instructions, and the rules every built-in agent works by.
     var profile: AgentProfile {
         AgentProfile(id: id, displayName: id, systemPrompt: "You are @\(id). \(instructions.trimmingCharacters(in: .whitespacesAndNewlines))\n\n\(AgentProfile.workingRules)",
-                     model: "", maxSteps: maxSteps, maxTokens: 16000)
+                     model: "", maxSteps: maxSteps, maxTokens: AgentLimits.defaultTokens)
     }
 }
 

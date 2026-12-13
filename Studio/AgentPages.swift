@@ -646,8 +646,7 @@ private struct BuiltInAgentInspector: View {
                 Section("Works") {
                     AgentModePicker(agentID: agent.id, labeled: true)
                     LabeledContent("Tools") { tools.foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
-                    LabeledContent("Steps") { Text(verbatim: "\(agent.maxSteps)").monospacedDigit().foregroundStyle(.secondary) }
-                    LabeledContent("Tokens per answer") { Text(verbatim: agent.maxTokens.formatted()).monospacedDigit().foregroundStyle(.secondary) }
+                    AgentOwnLimitRows(agentID: agent.id)
                 }
                 if let edit, let delete {
                     Section {
@@ -657,7 +656,7 @@ private struct BuiltInAgentInspector: View {
                             Button("Delete…", role: .destructive) { deleting = true }
                         }
                     } footer: {
-                        Text("Its handle, what it does, its instructions, tools and steps.")
+                        Text("Its handle, what it does, its instructions and tools.")
                     }
                     .confirmationDialog("Delete @\(agent.id)?", isPresented: $deleting) {
                         Button("Delete", role: .destructive, action: delete)
@@ -705,7 +704,7 @@ private struct TeamMemberInspector: View {
                     Picker("Price", selection: bind(\.tier)) {
                         ForEach(ProjectAgent.Tier.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
                     }
-                    LabeledContent("Steps") { Text(verbatim: "\(member.maxSteps)").monospacedDigit().foregroundStyle(.secondary) }
+                    AgentOwnLimitRows(agentID: member.handle)
                     if member.tier == .paid {
                         LabeledContent("Calls a day") { Text(verbatim: "\(member.dailyLimit)").monospacedDigit().foregroundStyle(.secondary) }
                     }
@@ -939,7 +938,7 @@ struct CustomAgentDraft: Identifiable {
     var id: String { original ?? "new" }
 }
 
-/// Makes an agent of the user's own, or changes one: its handle, what it does, its instructions, tools and steps.
+/// Makes an agent of the user's own, or changes one: its handle, what it does, its instructions, and tools.
 private struct CustomAgentSheet: View {
     let draft: CustomAgentDraft
     let save: (CustomAgent) -> Void
@@ -985,11 +984,8 @@ private struct CustomAgentSheet: View {
                         Text("All tools").tag(false)
                         Text("Only reading").tag(true)
                     }
-                    Stepper(value: $agent.maxSteps, in: 5...100, step: 5) {
-                        LabeledContent("Steps") { Text(verbatim: "\(agent.maxSteps)").monospacedDigit() }
-                    }
                 } footer: {
-                    Text("Its model, effort and mode are set on its row, as the built-in agents’ are.")
+                    Text("Its model, effort, mode, steps and tokens are set on its row, as the built-in agents’ are.")
                 }
             }
             .formStyle(.grouped)

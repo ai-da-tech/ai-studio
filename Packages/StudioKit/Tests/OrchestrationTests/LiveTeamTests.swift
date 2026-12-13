@@ -85,4 +85,33 @@ struct LiveTeamTests {
         #expect(tokens > 0)
         print("reviewer verdict:", save.saved.all)
     }
+
+    /// The lead hands reading jobs to subagents: they run on the cheaper model, the lead on its own, and the
+    /// lead's answer uses their reports.
+    @Test func subagentsReadOnTheCheaperModel() async throws {
+        struct Look: Tool {
+            let spec = ToolSpec(name: "read_note", description: "Reads the user's note by its name.", inputSchema: .object([
+                "type": .string("object"), "properties": .object(["name": .object(["type": .string("string")])]), "required": .array([.string("name")]),
+            ]), risk: .read)
+            func call(_ arguments: JSONValue) async throws -> ToolResult {
+                ToolResult(arguments["name"]?.stringValue == "plans" ? "The meeting moved to Thursday." : "Buy milk and bread.")
+            }
+        }
+        struct Allow: PermissionGate { func decide(_ call: ToolCall, spec: ToolSpec) async -> PermissionDecision { .allow } }
+        var lead = AgentProfile(id: "lead", displayName: "Lead", systemPrompt: "Use run_subagents to read several notes at once: one job per note. Then answer briefly.", model: "deepseek-reasoner")
+        lead.maxSteps = 6
+        lead.maxTokens = AgentLimits.defaultTokens
+        var fast = lead
+        fast.model = "deepseek-chat"
+        let spent = Log()
+        let subagents = SubagentTool(SubagentTool.Setup(backend: backend, profile: lead, tools: [Look()], gate: Allow(), fast: fast),
+                                     onUsage: { _, model in spent.add(model) })
+        let runtime = AgentRuntime(backend: backend, tools: [Look(), subagents], gate: Allow())
+        let (answer, events) = try await Self.run(runtime, lead, "Read my notes 'plans' and 'shopping' with subagents and tell me both in one line.")
+        let called = events.compactMap { if case .toolStarted(let call) = $0 { call.name } else { nil } }
+        print("Lead called \(called); subagents spent on \(Set(spent.all)); answer: \(answer.prefix(120))")
+        #expect(called.contains("run_subagents"))
+        #expect(Set(spent.all) == ["deepseek-chat"])
+        #expect(answer.localizedCaseInsensitiveContains("thursday"))
+    }
 }

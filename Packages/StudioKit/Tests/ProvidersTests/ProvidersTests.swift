@@ -381,6 +381,44 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
     @Test func aBrokenCallOtherwiseIsAnError() {
         #expect(throws: ProviderError.self) { try turn(stop: "tool_use") }
     }
+
+    @Test func thinkingCutBeforeItsSignatureIsNotKept() throws {
+        var decoder = AnthropicStreamDecoder()
+        let lines = [
+            #"{"type":"message_start","message":{"usage":{"input_tokens":10,"output_tokens":1}}}"#,
+            #"{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}"#,
+            #"{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Let me weigh"}}"#,
+            #"{"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":4096}}"#,
+            #"{"type":"message_stop"}"#,
+        ]
+        var turn: ModelTurn?
+        for line in lines {
+            for event in try decoder.consume(ServerSentEvent(name: nil, data: line)) {
+                if case .finished(let finished) = event { turn = finished }
+            }
+        }
+        #expect(try #require(turn).parts.isEmpty)
+    }
+
+    @Test func withoutToolsEarlierCallsGoAsText() {
+        let call = ToolCall(id: "t1", name: "read_file", arguments: .object(["path": .string("a.txt")]))
+        let thinking = MessagePart.opaque(provider: AnthropicBackend.provider, block: .object(["type": .string("thinking"), "signature": .string("s")]))
+        let conversation: [ModelMessage] = [
+            .user("Read a.txt"),
+            ModelMessage(role: .assistant, parts: [thinking, .toolCall(call)]),
+            ModelMessage(role: .tool, parts: [.toolResult(callID: "t1", result: ToolResult("hello"))]),
+            ModelMessage(role: .assistant, parts: [.text("It says hello.")]),
+            .user("@writer, sum it up"),
+        ]
+        let body = AnthropicBackend.body(for: ModelRequest(model: "claude-opus-5-5", system: "", messages: conversation, tools: [], maxTokens: 100))
+        let sent = String(decoding: (body["messages"] ?? .null).json(), as: UTF8.self)
+        #expect(!sent.contains("tool_use") && !sent.contains("tool_result") && !sent.contains("thinking"))
+        #expect(sent.contains("[Called read_file:") && sent.contains("[Result: hello]"))
+        // With tools on offer the calls go as they are.
+        let tool = ToolSpec(name: "read_file", description: "Read.", risk: .read)
+        let withTools = AnthropicBackend.body(for: ModelRequest(model: "claude-opus-5-5", system: "", messages: conversation, tools: [tool], maxTokens: 100))
+        #expect(String(decoding: withTools.json(), as: UTF8.self).contains("tool_use"))
+    }
 }
 
 /// What a real tool loop meets from OpenAI-format servers: turns with nothing to say, calls without an index,

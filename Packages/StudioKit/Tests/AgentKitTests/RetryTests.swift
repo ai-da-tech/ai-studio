@@ -307,3 +307,35 @@ private struct Writers: Tool {
     _ = try await collect(runtime.run(profile, messages: [.user("Go")]))
     #expect(overlap.most.withLock { $0 } == 1)
 }
+
+@Test func aConversationTooLongWithNothingToClearIsSummedUp() async throws {
+    let conversation: [ModelMessage] = [.user("First question"), ModelMessage(role: .assistant, parts: [.text("First answer")]), .user("Second")]
+    struct TooLong: Error, CustomStringConvertible { var description: String { "invalid_request_error: prompt is too long" } }
+    let backend = TryingBackend([([], TooLong()), (done("- They asked a first question."), nil), (done("Second answer."), nil)])
+    let runtime = AgentRuntime(backend: backend, tools: [])
+
+    let events = try await collect(runtime.run(profile, messages: conversation))
+
+    #expect(events.contains(.restarted(.contextFull)))
+    #expect(events.contains(.compacted("- They asked a first question.")))
+    guard case .finished(let kept) = events.last else { Issue.record("no end"); return }
+    #expect(kept.first?.text.hasPrefix(ContextBudget.summaryHeading) == true)
+    #expect(kept.last?.text == "Second answer.")
+}
+
+@Test func aTurnCutOffWhileThinkingIsAskedAgainWithRoom() async throws {
+    let thinking = MessagePart.opaque(provider: "anthropic", block: .object(["type": .string("thinking"), "thinking": .string("Hmm"), "signature": .string("s")]))
+    let backend = TryingBackend([
+        ([.finished(ModelTurn(parts: [thinking], stopReason: .maxTokens))], nil),
+        ([.finished(ModelTurn(parts: [thinking], stopReason: .maxTokens))], nil),
+    ])
+    let runtime = AgentRuntime(backend: backend, tools: [])
+
+    let events = try await collect(runtime.run(profile, messages: [.user("Think hard")]))
+
+    #expect(events.contains(.restarted(.outputLimit(AgentRuntime.retryOutputLimit))))
+    guard case .finished(let kept) = events.last else { Issue.record("no end"); return }
+    // Still nothing said: the turn says why instead of going in empty.
+    #expect(kept.last?.role == .assistant)
+    #expect(kept.last?.text.contains("cut off by the output limit") == true)
+}

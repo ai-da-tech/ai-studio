@@ -118,9 +118,16 @@ public struct AgentRuntime: Sendable {
             } catch where ContextBudget.isOverflow(error) {
                 // Too long after all, the estimate being only one: asked once more with the old results cleared.
                 let cleared = ContextBudget.clearingOldResults(sent, keep: 1, above: 0)
-                guard cleared != sent else { throw error }
-                sent = cleared
-                transcript = ContextBudget.clearingOldResults(transcript, keep: 1, above: 0)
+                if cleared != sent {
+                    sent = cleared
+                    transcript = ContextBudget.clearingOldResults(transcript, keep: 1, above: 0)
+                } else {
+                    // No results left to clear: the earlier turns are summed up instead, as Compact would.
+                    let summed = try await compacted(transcript, profile: profile, tools: tools, force: true, emit: emit)
+                    guard summed != transcript else { throw error }
+                    transcript = summed
+                    sent = ContextBudget.fit(summed, system: profile.systemPrompt, tools: tools, limit: profile.budget)
+                }
                 emit(.restarted(.contextFull))
                 request = ModelRequest(model: request.model, system: request.system, messages: sent, tools: tools,
                                        maxTokens: request.maxTokens, effort: request.effort, context: request.context)
@@ -129,7 +136,9 @@ public struct AgentRuntime: Sendable {
             // Thinking counts toward the output limit, so a turn can run out in the middle of a tool call (a whole
             // file being written). It is asked once more with room to finish; the cut-off turn isn't kept, but what
             // it spent is counted, and what it streamed is taken back.
-            if turn.stopReason == .maxTokens, !turn.toolCalls.isEmpty, profile.maxTokens < Self.retryOutputLimit {
+            // A turn that spent it all thinking, with nothing said, is asked again the same way.
+            if turn.stopReason == .maxTokens, !turn.toolCalls.isEmpty || !Self.saysSomething(turn.parts),
+               profile.maxTokens < Self.retryOutputLimit {
                 if let usage = turn.usage { emit(.usage(usage)) }
                 emit(.restarted(.outputLimit(Self.retryOutputLimit)))
                 do {
@@ -149,12 +158,18 @@ public struct AgentRuntime: Sendable {
                 // Tool calls without results would break the next request, so the turn goes in without them.
                 // A turn left with nothing to show still says so: an empty assistant message breaks strict servers.
                 let kept = turn.parts.filter { if case .toolCall = $0 { false } else { true } }
-                let shown = kept.contains { if case .text(let text) = $0 { !text.isEmpty } else { false } }
-                transcript.append(ModelMessage(role: .assistant, parts: shown ? kept : kept + [.text("[The model declined to go on.]")]))
+                transcript.append(ModelMessage(role: .assistant, parts: Self.saysSomething(kept) ? kept : kept + [.text("[The model declined to go on.]")]))
                 emit(.refused)
                 return transcript
             case .maxTokens where !calls.isEmpty:
                 throw AgentError.outputLimitReached
+            case .maxTokens where !Self.saysSomething(turn.parts):
+                // Still nothing said with all the room: the turn says why rather than going in empty, which strict
+                // servers refuse on the next request.
+                let note = ModelMessage(role: .assistant, parts: turn.parts + [.text("[The answer was cut off by the output limit before anything was said.]")])
+                transcript.append(note)
+                emit(.text("[The answer was cut off by the output limit before anything was said.]"))
+                return transcript
             default:
                 transcript.append(ModelMessage(role: .assistant, parts: turn.parts))
                 sent.append(ModelMessage(role: .assistant, parts: turn.parts))
@@ -252,6 +267,11 @@ public struct AgentRuntime: Sendable {
         }
     }
 
+    /// Whether the parts hold any text: thinking and the providers' own blocks alone say nothing.
+    static func saysSomething(_ parts: [MessagePart]) -> Bool {
+        parts.contains { if case .text(let text) = $0 { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } else { false } }
+    }
+
     /// The conversation, its earlier turns summed up by the model when it has grown past three quarters of the
     /// context: the summary leads, then the latest turns that fit in a quarter of it, whole.
     /// `force`: summed up now, whatever its size, all but the latest turn — the user's Compact.
@@ -287,7 +307,9 @@ public struct AgentRuntime: Sendable {
         let summary = turn.parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
         guard !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return messages }
         emit(.compacted(summary))
-        return [.user(ContextBudget.summaryHeading + "\n\n" + summary)] + ContextBudget.withoutOwnBlocks(Array(messages[cut...]))
+        // The tools loaded in the turns summed up stay loaded: the summary says which.
+        let kept = ToolLoading.keptLine(for: Array(messages[..<cut])).map { "\n\n" + $0 } ?? ""
+        return [.user(ContextBudget.summaryHeading + "\n\n" + summary + kept)] + ContextBudget.withoutOwnBlocks(Array(messages[cut...]))
     }
 
     /// The conversation summed up now, its latest turn kept whole: what Compact does. Unchanged when it has only one

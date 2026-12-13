@@ -114,6 +114,11 @@ public struct SubagentTool: Tool {
         return jobs
     }
 
+    /// A call with a job that writes changes things, and the mode judges it so: refused in Plan, asked in Manual.
+    public func spec(for arguments: JSONValue) -> ToolSpec {
+        runsAlone(arguments) ? spec.with(risk: .write) : spec
+    }
+
     /// Jobs that write change files: such a call doesn't run beside another.
     public func runsAlone(_ arguments: JSONValue) -> Bool {
         (arguments["jobs"]?.arrayValue ?? []).contains { $0["writes"] == .bool(true) }

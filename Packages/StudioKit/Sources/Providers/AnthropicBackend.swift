@@ -58,7 +58,8 @@ public struct AnthropicBackend: ModelBackend {
             "model": .string(request.model),
             "max_tokens": .number(Double(request.maxTokens)),
             "stream": .bool(true),
-            "messages": .array(cached(messages(request.messages)))
+            // Without tools on offer, earlier calls go as text: Claude refuses tool blocks in a request without tools.
+            "messages": .array(cached(messages(request.tools.isEmpty ? request.messages.map(\.withToolsAsText) : request.messages)))
         ]
         // The prompt cache: the instructions (and the tools before them) are the same bytes for the whole
         // conversation, so a mark on them is read back by every step; the mark on the last message lets the next
@@ -281,6 +282,9 @@ struct AnthropicStreamDecoder {
                 }
                 parts.append(.toolCall(ToolCall(id: id, name: name, arguments: arguments)))
             case .other(let fields):
+                // Thinking cut off before its signature came can't be sent back: the API refuses a thinking block
+                // without one. It was shown as it came; the turn goes on without it.
+                if fields["type"]?.stringValue == "thinking", (fields["signature"]?.stringValue ?? "").isEmpty { continue }
                 parts.append(.opaque(provider: AnthropicBackend.provider, block: .object(fields)))
             }
         }

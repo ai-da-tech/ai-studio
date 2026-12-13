@@ -38,6 +38,16 @@ import Testing
         #expect(ToolLoading.specs(tools, conversation: conversation).map(\.name) == ["read_file", "load_tools", "tool_3", "tool_5", "tool_12"])
     }
 
+    @Test func toolsLoadedStayLoadedAfterASummary() {
+        let tools: [any Tool] = [Own()] + (0..<20).map { Server("tool_\($0)", size: 3_000) }
+        let load = ToolCall(id: "1", name: "load_tools", arguments: .object(["names": .array([.string("tool_3")])]))
+        let folded: [ModelMessage] = [.user("Hi"), ModelMessage(role: .assistant, parts: [.toolCall(load)])]
+        let line = try! #require(ToolLoading.keptLine(for: folded))
+        let summed: [ModelMessage] = [.user(ContextBudget.summaryHeading + "\n\n- Did things.\n\n" + line), .user("Go on")]
+        #expect(ToolLoading.specs(tools, conversation: summed).map(\.name) == ["read_file", "load_tools", "tool_3"])
+        #expect(ToolLoading.keptLine(for: [.user("Hi")]) == nil)
+    }
+
     @Test func loadingSaysWhatItLoadedOrWhatIsUnknown() {
         let tools: [any Tool] = [Own(), Server("issue_read", size: 10)]
         #expect(ToolLoading.result(.object(["names": .array([.string("issue_read")])]), among: tools).content.hasPrefix("Loaded: issue_read."))

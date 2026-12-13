@@ -50,6 +50,26 @@ public enum MessagePart: Sendable, Equatable, Codable {
     }
 }
 
+extension ModelMessage {
+    /// The turn with its tool calls and results told as text, and the providers' own blocks left out: for a request
+    /// that offers no tools, which Claude refuses to see calls in (an agent without tools asked in a conversation
+    /// another one worked in).
+    public var withToolsAsText: ModelMessage {
+        let parts = parts.compactMap { part -> MessagePart? in
+            switch part {
+            case .toolCall(let call):
+                let input = String(decoding: call.arguments.json(), as: UTF8.self)
+                return .text("[Called \(call.name): \(input.count > 2_000 ? input.prefix(2_000) + "…" : input)]")
+            case .toolResult(_, let result):
+                return .text("[\(result.isError ? "Failed" : "Result"): \(result.content)]")
+            default:
+                return part.isOwnBlock ? nil : part
+            }
+        }
+        return ModelMessage(role: role == .tool ? .user : role, parts: parts)
+    }
+}
+
 /// One turn of a conversation in a provider-neutral form; each backend turns it into its own wire format.
 public struct ModelMessage: Sendable, Equatable, Codable {
     public enum Role: String, Sendable, Codable {

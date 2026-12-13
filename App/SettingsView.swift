@@ -180,7 +180,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .sandboxes: ["sandbox", "sbx", "cpu", "memory", "network", "hosts", "environment", "container", "apple container",
                           "песочница", "процессоры", "память", "сеть", "хосты", "окружение", "контейнер"]
         case .docker: ["docker", "lima", "engine", "compose", "buildx", "context", "докер", "движок"]
-        case .providers: ["provider", "model", "api key", "keys", "effort", "context", "openai", "anthropic", "claude", "deepseek", "gemini",
+        case .providers: ["provider", "model", "api key", "keys", "effort", "context", "steps", "tokens", "limit", "шаги", "токены", "лимит", "openai", "anthropic", "claude", "deepseek", "gemini",
                           "grok", "openrouter", "ollama", "lm studio", "codex", "chatgpt", "subscription",
                           "local", "mistral.rs", "hugging face", "провайдер", "модель", "ключ", "усилие", "контекст", "подписка", "локальн"]
         case .memory: ["memory", "notes", "remember", "память", "заметки"]
@@ -265,6 +265,13 @@ private struct ModelSettings: View {
                 Text("Default model")
             } footer: {
                 Text("Chats, automations and agents set to “As in Settings” use it; an agent can have its own on the Agents page or in a project’s team.")
+            }
+            Section {
+                AgentLimitRows()
+            } header: {
+                Text("Every agent")
+            } footer: {
+                Text("A run pauses after this many steps and goes on when asked; an answer is at most this many tokens long. An agent can have its own on the Agents page.")
             }
             Section {
                 LabeledContent("Local Models") {

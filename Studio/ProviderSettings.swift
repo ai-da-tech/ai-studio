@@ -241,6 +241,7 @@ enum ProviderSettings {
         profile.model = model
         if let own, !own.isEmpty, !provider.efforts.isEmpty { profile.effort = own } else { profile.effort = effort(for: provider) }
         profile.context = context(for: provider)
+        AgentLimits.saved.apply(to: &profile)
     }
 
     // MARK: Models' windows
