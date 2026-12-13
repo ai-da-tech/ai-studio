@@ -710,7 +710,14 @@ final class AgentSession {
 
     #if DEBUG
     func showDemoRun() {
-        turns.append(Turn(agentID: agent.id, question: "Why does the build fail?", transcript: .preview,
+        var transcript = RunTranscript.preview
+        // `-StudioDemoRun finished`: the run has ended, as an answered turn looks.
+        if UserDefaults.standard.string(forKey: "StudioDemoRun") == "finished" { transcript.apply(.finished([])) }
+        // `-StudioDemoAnswer <file>`: the answer is that file's text, to see a long one laid out.
+        if let file = UserDefaults.standard.string(forKey: "StudioDemoAnswer"), let text = try? String(contentsOfFile: file, encoding: .utf8) {
+            transcript.apply(.text("\n\n" + text))
+        }
+        turns.append(Turn(agentID: agent.id, question: "Why does the build fail?", transcript: transcript,
                           engine: "Anthropic · claude-opus-5-5 · high", usage: TokenUsage(input: 182_400, output: 9_300)))
     }
     #endif

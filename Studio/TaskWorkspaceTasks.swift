@@ -342,7 +342,7 @@ extension TaskWorkspace {
         sessions[task.id] = session
         #if DEBUG
         // `-StudioDemoRun YES`: a task's chat opens on a run caught mid-work, to see how steps look.
-        if UserDefaults.standard.bool(forKey: "StudioDemoRun") { session.showDemoRun() }
+        if let run = UserDefaults.standard.string(forKey: "StudioDemoRun"), run != "NO" { session.showDemoRun() }
         #endif
         watchEntries(of: task.id)
         return session
