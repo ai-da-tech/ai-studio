@@ -42,10 +42,19 @@ extension TaskWorkspace {
             }
         }
         var parts: [String] = []
-        if !answer.isEmpty { parts.append(String(answer.prefix(2000))) }
+        // Whole: Jira takes 32,767 characters a comment, GitHub 65,536; only a longer answer is cut, at a paragraph.
+        if !answer.isEmpty { parts.append(Self.fitting(answer, in: 30_000)) }
         if let pullRequest { parts.append("Pull request: \(pullRequest.absoluteString)") }
         parts.append("— AI Studio")
         return parts.joined(separator: "\n\n")
+    }
+
+    /// The text up to `limit` characters, cut after its last whole paragraph and said to be cut.
+    static func fitting(_ text: String, in limit: Int) -> String {
+        guard text.count > limit else { return text }
+        let head = text.prefix(limit)
+        let cut = head.range(of: "\n\n", options: .backwards).map { head[..<$0.lowerBound] } ?? head
+        return String(cut) + "\n\n…"
     }
 }
 

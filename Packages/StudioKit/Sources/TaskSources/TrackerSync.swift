@@ -134,7 +134,7 @@ extension TaskSourceReport {
     /// Moves the item along for the task's new status; returns the outcome taken, nil when none fits.
     public static func push(_ status: TaskStatus, reference: String, source: TaskSourceConfig, settings: TrackerSyncSettings,
                             vault: any SecretVault = KeychainVault(), transport: @escaping HTTPTransport = urlSessionTransport,
-                            atlassianMCP: URL? = AtlassianMCP.installed(), mcpServers: [MCPServerConfig] = []) async throws -> (tracker: String, outcome: TrackerOutcome)? {
+                            atlassianMCP: URL? = nil, mcpServers: [MCPServerConfig] = []) async throws -> (tracker: String, outcome: TrackerOutcome)? {
         guard settings.isOn, TrackerSyncSettings.statuses.contains(status),
               let writer = try writer(for: source, vault: vault, transport: transport, atlassianMCP: atlassianMCP, mcpServers: mcpServers) else { return nil }
         do {

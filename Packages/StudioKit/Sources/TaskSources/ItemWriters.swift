@@ -61,9 +61,11 @@ extension ItemWriter {
 public enum TaskSourceReport {
     /// The writer for a source's items; nil for failing CI, which has nothing to answer. `mcpServers` are the
     /// project's: a Jira or GitLab source without a token of its own writes with its MCP server's, as it reads.
+    /// Jira is written through its REST API unless `atlassianMCP` is given: atlassian-mcp posts a comment as plain
+    /// text, where the REST API takes it as a document with its lists, marks and code.
     public static func writer(
         for source: TaskSourceConfig, vault: any SecretVault = KeychainVault(),
-        transport: @escaping HTTPTransport = urlSessionTransport, atlassianMCP: URL? = AtlassianMCP.installed(),
+        transport: @escaping HTTPTransport = urlSessionTransport, atlassianMCP: URL? = nil,
         mcpServers: [MCPServerConfig] = []
     ) throws -> (any ItemWriter)? {
         func secret(_ account: String) -> String? { ((try? vault.read(account)) ?? nil).flatMap { $0.isEmpty ? nil : $0 } }
