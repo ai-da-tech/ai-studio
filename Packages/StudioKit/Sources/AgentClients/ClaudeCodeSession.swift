@@ -28,6 +28,8 @@ public actor ClaudeCodeSession: CodingAgentSession {
     public static func command(skipPermissions: Bool, model: String? = nil, effort: String? = nil, resume: String? = nil,
                                tools: StudioToolsServer? = nil) -> String {
         var command = "claude -p --input-format stream-json --output-format stream-json --verbose"
+        // Claude 5 sends its thinking empty unless a summary is asked for.
+        command += " --settings '{\"showThinkingSummaries\":true}'"
         if let tools { command += tools.claudeOptions }
         if skipPermissions { command += " --permission-mode bypassPermissions" }
         if let model = known(model, in: models) { command += " --model " + model }

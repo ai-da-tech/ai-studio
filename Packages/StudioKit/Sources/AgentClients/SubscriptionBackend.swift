@@ -63,7 +63,9 @@ public struct SubscriptionBackend: ModelBackend {
         let model = model.trimmingCharacters(in: .whitespaces)
         let effort = effort.flatMap { $0.isEmpty ? nil : $0 }
         var words = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-                     "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--disable-slash-commands"]
+                     "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--disable-slash-commands",
+                     // Claude 5 sends its thinking empty unless a summary is asked for.
+                     "--settings", #"{"showThinkingSummaries":true}"#]
         if !model.isEmpty, model != defaultModel {
             var chosen = model
             if let context, context >= millionTokens, !chosen.hasSuffix("[1m]") { chosen += "[1m]" }
