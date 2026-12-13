@@ -16,13 +16,21 @@ struct EditorApp: App {
         .defaultSize(width: 1240, height: 780)
         .windowResizability(.contentMinSize)
         .commands {
-            CommandGroup(after: .appInfo) {
+            CommandGroup(replacing: .appInfo) {
+                AboutButton()
+                Divider()
                 CheckForUpdatesButton()
             }
             FileCommands()
             NavigateCommands()
             TreeCommands()
         }
+
+        Window("About", id: "about") {
+            AboutView()
+        }
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
 
         Window("Software Update", id: "updates") {
             SoftwareUpdateView(update: .shared)

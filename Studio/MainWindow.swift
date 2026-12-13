@@ -204,6 +204,8 @@ struct MainWindow: View {
             let isScreenshotCopy = defaults.bool(forKey: "StudioDemo") || defaults.string(forKey: "StudioSection") != nil
             // `-StudioSimulator YES` opens the Simulator window.
             if defaults.bool(forKey: "StudioSimulator") { openWindow(id: "simulator") }
+            // `-StudioOpenAbout YES` opens the About window, for screenshots.
+            if defaults.bool(forKey: "StudioOpenAbout") { openWindow(id: "about") }
             guard defaults.bool(forKey: "StudioComponents") || (!isScreenshotCopy && ComponentSetup.shared.needsFirstRun) else { return }
             #else
             guard ComponentSetup.shared.needsFirstRun else { return }

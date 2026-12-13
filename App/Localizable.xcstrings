@@ -49785,6 +49785,96 @@
           }
         }
       }
+    },
+    "About %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "О программе %@"
+          }
+        }
+      }
+    },
+    "About": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "О программе"
+          }
+        }
+      }
+    },
+    "Version %@ (%@)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия %@ (%@)"
+          }
+        }
+      }
+    },
+    "Source Code": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исходный код"
+          }
+        }
+      }
+    },
+    "Releases": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Релизы"
+          }
+        }
+      }
+    },
+    "Built with": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделано с помощью"
+          }
+        }
+      }
+    },
+    "© 2026 ai-da · Apache License 2.0": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "© 2026 ai-da · Apache License 2.0"
+          }
+        }
+      }
+    },
+    "A code editor for folders: languages, Git, the terminal, runs and the debugger.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Редактор кода для папок: языки, Git, терминал, запуски и отладчик."
+          }
+        }
+      }
+    },
+    "An open, model-agnostic AI assistant for macOS: agents, tasks and chats, with the code editor, databases and clusters beside them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открытый AI-ассистент для macOS, не привязанный к одной модели: агенты, задачи и чаты, а рядом — редактор кода, базы данных и кластеры."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
