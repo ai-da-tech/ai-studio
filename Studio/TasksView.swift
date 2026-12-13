@@ -126,6 +126,15 @@ struct TaskDetail: View {
             if UserDefaults.standard.bool(forKey: "StudioAgentMap") { session.showDemoHelpers(); showsMap = true }
             // `-StudioPassOn YES` opens Pass to Another Project.
             if UserDefaults.standard.bool(forKey: "StudioPassOn") { passingOn = true }
+            // `-StudioTaskAsk <text>` asks it in the task opened, for watching a real run, in the mode
+            // `-StudioTaskAskMode <manual|acceptEdits|plan|auto>` when given; `-StudioTaskMap <seconds>` opens the
+            // agent map that long after.
+            if let text = UserDefaults.standard.string(forKey: "StudioTaskAsk") {
+                if let mode = UserDefaults.standard.string(forKey: "StudioTaskAskMode").flatMap(AgentMode.init) { session.mode = mode }
+                Task { try? await Task.sleep(for: .seconds(2)); workspace.ask(text, about: task) }
+            }
+            let mapAfter = UserDefaults.standard.integer(forKey: "StudioTaskMap")
+            if mapAfter > 0 { Task { try? await Task.sleep(for: .seconds(mapAfter)); showsMap = true } }
             #endif
         }
         .sheet(item: $handingOffTo) { agent in

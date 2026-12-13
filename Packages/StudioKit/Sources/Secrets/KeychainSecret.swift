@@ -53,6 +53,12 @@ public struct KeychainSecret: Sendable {
     public static func preload() {
         SecretStore.shared.preload()
     }
+
+    /// Keeps AI Studio's secrets in memory only, from now until it quits, starting with these: the keychain isn't
+    /// read or written. For the demo and test copies, whose new builds would otherwise make macOS ask for access.
+    public static func keepInMemory(_ secrets: [String: String]) {
+        SecretStore.shared.keepInMemory(secrets)
+    }
 }
 
 /// AI Studio's secrets as one keychain item holding them all, by account, as JSON.
@@ -66,6 +72,8 @@ final class SecretStore: Sendable {
         var secrets: [String: String]?
         /// Accounts whose item of their own was looked for already.
         var looked: Set<String> = []
+        /// Kept in memory only: the keychain isn't touched.
+        var inMemory = false
     }
 
     private let state = Mutex(State())
@@ -79,7 +87,7 @@ final class SecretStore: Sendable {
     func read(_ account: String) throws -> String? {
         try state.withLock { state in
             if let value = try loaded(&state)[account] { return value }
-            guard !state.looked.contains(account) else { return nil }
+            guard !state.inMemory, !state.looked.contains(account) else { return nil }
             // Saved by an earlier version as an item of its own: moved in, read from here from now on. Looked for
             // once only when the keychain answered: access refused this time is asked for again on the next read.
             let own = try items.read(account)
@@ -101,6 +109,13 @@ final class SecretStore: Sendable {
         _ = try? state.withLock { try loaded(&$0) }
     }
 
+    func keepInMemory(_ secrets: [String: String]) {
+        state.withLock { state in
+            state.inMemory = true
+            state.secrets = secrets
+        }
+    }
+
     func save(_ value: String, as account: String) throws {
         try state.withLock { state in
             state.looked.insert(account)
@@ -113,7 +128,7 @@ final class SecretStore: Sendable {
             state.looked.insert(account)
             try change(&state) { $0[account] = nil }
             // An item of its own from an earlier version goes too, or it would come back on the next launch.
-            try? items.delete(account)
+            if !state.inMemory { try? items.delete(account) }
         }
     }
 
@@ -136,6 +151,10 @@ final class SecretStore: Sendable {
         let before = secrets
         apply(&secrets)
         guard secrets != before else { return }
+        guard !state.inMemory else {
+            state.secrets = secrets
+            return
+        }
         let data = try JSONEncoder().encode(secrets)
         try items.save(String(decoding: data, as: UTF8.self), as: Self.account)
         state.secrets = secrets

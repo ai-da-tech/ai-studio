@@ -48,6 +48,19 @@ private final class Items: SecretItems {
         #expect(store.savedIfKnown("openai") == true && store.savedIfKnown("nothing") == false)
     }
 
+    @Test func secretsKeptInMemoryNeverTouchTheKeychain() throws {
+        let items = Items([SecretStore.account: #"{"openai":"sk-real"}"#, "github": "gh-old"])
+        let store = SecretStore(items: items)
+        store.keepInMemory(["deepseek": "sk-demo"])
+        #expect(try store.read("deepseek") == "sk-demo")
+        #expect(try store.read("openai") == nil && store.read("github") == nil)
+        try store.save("sk-2", as: "openai")
+        #expect(try store.read("openai") == "sk-2")
+        try store.delete("github")
+        #expect(items.reads == 0 && items.writes == 0)
+        #expect(items.kept == ["openai": "sk-real"] && items.items["github"] == "gh-old")
+    }
+
     @Test func theItemIsWrittenOnlyWhenSomethingChanges() throws {
         let items = Items()
         let store = SecretStore(items: items)

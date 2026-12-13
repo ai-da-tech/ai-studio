@@ -206,6 +206,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         workspaces.projects = { [weak projects] in projects?.projects ?? [] }
         Self.current = self
         workspaces.saveProject = { [projects] in projects.update($0) }
+        #if DEBUG
+        // The demo leaves the keychain alone: a new build would make macOS ask for access. Its secrets come from
+        // `STUDIO_SECRET_<account>` variables, such as `STUDIO_SECRET_api-key.deepSeek`, and stay in memory.
+        if UserDefaults.standard.bool(forKey: "StudioDemo") {
+            let prefix = "STUDIO_SECRET_"
+            let secrets = ProcessInfo.processInfo.environment.filter { $0.key.hasPrefix(prefix) && !$0.value.isEmpty }
+            KeychainSecret.keepInMemory(Dictionary(uniqueKeysWithValues: secrets.map { (String($0.key.dropFirst(prefix.count)), $0.value) }))
+        }
+        #endif
         // AI Studio's secrets are read once, here, off the main thread: views only ask whether one is saved.
         SecretPresence.shared.preload()
     }

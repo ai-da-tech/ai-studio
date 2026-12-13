@@ -114,4 +114,37 @@ struct LiveTeamTests {
         #expect(Set(spent.all) == ["deepseek-chat"])
         #expect(answer.localizedCaseInsensitiveContains("thursday"))
     }
+
+    /// @review gets the project's rules for its role on top of its own and holds a diff to them: a rule the diff
+    /// breaks is named in the review, the same diff without the rule passes it.
+    @Test func reviewHoldsADiffToItsRolesRules() async throws {
+        let diff = """
+        --- a/Sources/Shop/Discount.swift
+        +++ b/Sources/Shop/Discount.swift
+        @@ -1,5 +1,9 @@
+         public enum Discount {
+             public static func apply(_ percent: Double, to amount: Double) -> Double {
+                 amount - amount * percent / 100
+             }
+        +
+        +    public static func coupon(_ code: String) -> Double {
+        +        code == "SPRING" ? 10 : 0
+        +    }
+         }
+        """
+        let rules = ProjectRules(agents: ["review": "Every new public function must have a /// doc comment. When one hasn't, write RULE-DOC on a line of its own and name the function."])
+        func review(_ rules: ProjectRules) async throws -> String {
+            var profile = AgentProfile.review
+            profile.model = "deepseek-chat"
+            profile.maxSteps = 3
+            if let own = rules.agentRules(for: "review") { profile.systemPrompt += "\n\n" + own }
+            let runtime = AgentRuntime(backend: backend, tools: [], gate: RiskPolicy())
+            return try await Self.run(runtime, profile, "Review this diff. Be brief.\n\n" + diff).answer
+        }
+        let held = try await review(rules)
+        print("Review with the rule: \(held.prefix(200))")
+        #expect(held.contains("RULE-DOC") && held.contains("coupon"))
+        let plain = try await review(ProjectRules())
+        #expect(!plain.contains("RULE-DOC"))
+    }
 }
