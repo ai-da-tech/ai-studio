@@ -62,7 +62,31 @@ flowchart LR
 
 ## Install
 
-Download `AIStudio-<version>.dmg` from [Releases](https://github.com/ai-da-tech/ai-studio/releases/latest) and open it. It needs macOS 26; the build runs on Apple silicon and Intel (local models want Apple silicon). Double-click **Install.command** in it: it copies **AIStudio** to Applications, takes it out of quarantine and opens it; if macOS won't open the script, run `bash /Volumes/AIStudio-<version>/Install.command` in Terminal. Quarantine is why: the build is signed with a local certificate, not notarized, so macOS stops a downloaded copy until it's let through — dragging the app to Applications works too, then `xattr -dr com.apple.quarantine /Applications/AIStudio.app` or Open Anyway in System Settings → Privacy & Security. After that it updates itself from this repository's releases. The apps are named AIStudio and AIStudio Code; before 0.4.7 the editor was `AIStudioCode.app`: its Install.command removes that copy, and if you drag the app in yourself, delete the old one. To build the disk images yourself: `bash scripts/make-dmg.sh 0.4.8` puts `AIStudio-0.4.8.dmg` and `AIStudioCode-0.4.8.dmg` in `dist/0.4.8/`.
+Download `AIStudio-<version>.dmg` (and `AIStudioCode-<version>.dmg` for the editor alone) from [Releases](https://github.com/ai-da-tech/ai-studio/releases/latest) and open it. It needs macOS 26; the build runs on Apple silicon and Intel (local models want Apple silicon).
+
+The build is signed with a local certificate, not notarized, so macOS stops a downloaded copy until it's taken out of quarantine. Either double-click **Install.command** in the disk image — it copies the app to Applications, takes it out of quarantine and opens it — or run it in Terminal (quit the app first if it's open):
+
+```sh
+bash /Volumes/AIStudio-<version>/Install.command
+bash /Volumes/AIStudioCode-<version>/Install.command
+```
+
+If you dragged the apps to Applications yourself, take them out of quarantine:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/AIStudio.app
+xattr -dr com.apple.quarantine "/Applications/AIStudio Code.app"
+```
+
+(`sudo` before `xattr` if it says Permission denied; Open Anyway in System Settings → Privacy & Security works too.) To check that nothing is left in quarantine — no output means it's done:
+
+```sh
+xattr -r /Applications/AIStudio.app "/Applications/AIStudio Code.app" | grep quarantine
+```
+
+Before 0.4.7 the editor was `AIStudioCode.app`; Install.command removes that copy, and if you drag the app in yourself, delete it: `rm -rf /Applications/AIStudioCode.app`. After the first install both apps update themselves from this repository's releases.
+
+To build the disk images yourself: `bash scripts/make-dmg.sh 0.4.8` puts `AIStudio-0.4.8.dmg` and `AIStudioCode-0.4.8.dmg` in `dist/0.4.8/`.
 
 ## Who it is for
 
