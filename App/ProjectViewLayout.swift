@@ -134,7 +134,7 @@ extension ProjectView {
 
     /// The tab bar shows in every layout but the Tasks side of Tasks | Code.
     var showsTabBar: Bool {
-        !mode.isResource && (layout != .modes || mode == .editor) && (showsTasksTab || !files.urls.isEmpty || workspace.changes.shown != nil)
+        !mode.isResource && (layout != .modes || mode == .editor) && (showsTasksTab || showsHistory || !files.urls.isEmpty || workspace.changes.shown != nil)
     }
 
     /// The first tab: the task or the board in One Bar, the board in IDE; Tasks | Code keeps tasks to its Tasks side.
@@ -400,7 +400,6 @@ extension ProjectView {
             #endif
             items.append(.init(mode: .editor, symbol: "chevron.left.forwardslash.chevron.right", title: "Code", detail: "Files, the editor, running and debugging"))
         }
-        if hasGit { items.append(.init(mode: .git, symbol: "arrow.triangle.branch", title: "Git", detail: "The log, the branches and the uncommitted changes (⌘9)")) }
         if hasDatabases { items.append(.init(mode: .databases, symbol: "cylinder.split.1x2", title: "Databases", detail: "As the project’s MCP servers reach them")) }
         if hasKubernetes { items.append(.init(mode: .kubernetes, symbol: "helm", title: "Kubernetes", detail: "The project’s clusters")) }
         return items
@@ -607,9 +606,25 @@ extension ProjectView {
         .frame(width: 360)
     }
 
+    /// The project's uncommitted files, across its repositories: Git's count in the side panel's switch.
+    var changedFiles: Int { changeCounts.values.reduce(0, +) }
+
     var sidePanel: some View {
         VStack(spacing: 0) {
-            // Files, or Git's branches while Git — picked at the project's bottom — is shown; no switch over them.
+            // Files or Git, switched at the panel's top as VS Code's activity bar switches its views: the code and
+            // Git are one place (the user, 2026-12-13), Git no page of its own at the project's bottom.
+            if hasGit {
+                Picker("Side panel", selection: $panel) {
+                    Text("Files").tag(Panel.files)
+                    Text(changedFiles > 0 ? "Git · \(changedFiles)" : "Git").tag(Panel.changes)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            }
             switch panel {
             case .files:
                 if !fileRoots.isEmpty {

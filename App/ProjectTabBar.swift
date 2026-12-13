@@ -20,6 +20,8 @@ struct TabBar: View {
     let task: ProjectTask?
     /// The tasks tab is the Agents mode's; the Editor mode shows files only.
     var showsTasks = true
+    /// Git's tab — the log, the uncommitted changes and their diffs — open beside the files.
+    var showsGit = false
     let diff: ProjectChanges.Shown?
     @Binding var active: ProjectView.Tab
     let close: ([URL]) -> Void
@@ -35,6 +37,9 @@ struct TabBar: View {
                 ForEach(files.urls, id: \.self) { url in
                     tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: "", file: url.lastPathComponent, closable: url)
                 }
+                if showsGit {
+                    gitTab
+                }
                 if let diff {
                     diffTab(diff)
                 }
@@ -46,8 +51,45 @@ struct TabBar: View {
                 Button("Close Tab") { close([url]) }
                     .keyboardShortcut("w")
                     .hidden()
+            } else if active == .history {
+                Button("Close Tab", action: closeHistory)
+                    .keyboardShortcut("w")
+                    .hidden()
             }
         }
+    }
+
+    /// Git's tab: the log with the uncommitted changes first; ⌘9 opens and closes it, as the side panel's Git does.
+    private var gitTab: some View {
+        let isActive = active == .history
+        return HStack(spacing: 6) {
+            Image(systemName: "arrow.triangle.branch")
+                .font(.caption)
+                .foregroundStyle(isActive ? StudioColor.accent : .secondary)
+            Text("Git")
+                .font(.callout)
+                .foregroundStyle(isActive ? .primary : .secondary)
+                .lineLimit(1)
+            Button(action: closeHistory) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 12, height: 12)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Close Git")
+        }
+        .padding(.horizontal, 12)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            if isActive { Rectangle().fill(StudioColor.accent).frame(height: 2) }
+        }
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(StudioColor.hairline).frame(width: 1)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { active = .history }
+        .help("The log, the branches and the uncommitted changes (⌘9)")
     }
 
     /// The diff's tab, in italics as a preview.

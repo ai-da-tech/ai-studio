@@ -49855,6 +49855,26 @@
           }
         }
       }
+    },
+    "Git · %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git · %lld"
+          }
+        }
+      }
+    },
+    "Side panel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Боковая панель"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

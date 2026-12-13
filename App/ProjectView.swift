@@ -137,7 +137,7 @@ struct ProjectView: View {
     private var page: some View {
         VStack(spacing: 0) {
             if showsTabBar {
-                TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, diff: showsHistory ? nil : workspace.changes.shown, active: $activeTab, close: close) {
+                TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, showsGit: showsHistory, diff: showsHistory ? nil : workspace.changes.shown, active: $activeTab, close: close) {
                     workspace.changes.closeDiff()
                     if activeTab == .diff { activeTab = .tasks }
                 } closeHistory: {
@@ -200,20 +200,12 @@ struct ProjectView: View {
             // Tasks is the project's page; the code, Git, databases and clusters are icons along its bottom.
             if dockItems.count > (layout == .modes ? 1 : 0) {
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                ProjectDock(items: dockItems, chosen: mode.isResource || !showsHistory ? mode : Mode.git) { page in
-                    if page == .git {
-                        // Git stands in the code's place, the branches in the side panel; again, back to the tab before.
-                        if showsHistory, !mode.isResource { closeHistory() } else { showHistory() }
-                    } else {
-                        // Leaving Git for a page goes to that page. Tasks and Code are switched between, never
-                        // toggled: Code picked while shown stays Code. Databases or Kubernetes picked again goes back home.
-                        if showsHistory {
-                            closeHistory()
-                            mode = page
-                        } else {
-                            mode = mode == page && page.isResource ? Self.home : page
-                        }
-                    }
+                // Git is no page of its own (the user, 2026-12-13): it is the code's — its tab beside the files, its
+                // branches in the side panel's Git — so the code and Git are one place.
+                ProjectDock(items: dockItems, chosen: mode) { page in
+                    // Tasks and Code are switched between, never toggled: Code picked while shown stays Code.
+                    // Databases or Kubernetes picked again goes back home.
+                    mode = mode == page && page.isResource ? Self.home : page
                 }
             }
         }
@@ -429,22 +421,16 @@ struct ProjectView: View {
         }
         // Git isn't a file: it is shown while Git is chosen in the side panel, and choosing Files or Project brings
         // back the tab that was open before.
+        // Files picked leaves the Git tab open beside the files: the two are one place now.
         .onChange(of: panel) { _, panel in
             if panel == .changes, hasGit, !showsHistory { showHistory() }
-            if panel != .changes, showsHistory { closeHistory() }
         }
         .onChange(of: activeTab) { _, tab in
             if case .file(let url) = tab { lastFile = url }
         }
-        // A file's or the tasks' tab picked while Git is shown leaves Git for the files.
-        .onChange(of: activeTab) { (_, tab: Tab) in
-            guard showsHistory, tab != Tab.history, tab != Tab.diff else { return }
-            showsHistory = false
-            if panel == .changes { panel = .files }
-        }
-        // A changed file's diff is a tab of its own, but under the log while Git is shown.
+        // A changed file's diff is a tab of its own, but under the log while Git's tab is open.
         .onChange(of: workspace.changes.shown?.file.path) { _, path in
-            if path != nil, !showsHistory { activeTab = .diff }
+            if path != nil { activeTab = showsHistory ? .history : .diff }
         }
         .task(id: project.id) {
             #if !EDITOR_ONLY
