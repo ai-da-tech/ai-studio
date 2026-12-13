@@ -143,11 +143,20 @@ final class ExternalAgents {
         if installed.contains("unsupported") {
             throw HostFailure(String(localized: "\(agent.name) has no build for \(platform)."))
         }
+        var agent = agent
         if !installed.contains("yes") || isNPX(agent, on: platform) {
             guard let script = agent.installScript(platform: platform, bringingNode: host is SandboxHost || host is ContainerHost) else { throw HostFailure(String(localized: "\(agent.name) has no build for \(platform).")) }
-            progress(String(localized: "Installing \(agent.name)…"))
-            let result = try await host.run(script, in: folder, timeout: .seconds(900))
-            guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            // A new version while an earlier one is unpacked: the earlier one starts now, the new one downloads for next time.
+            if let listing = agent.installedVersionsScript(platform: platform),
+               let earlier = agent.newestEarlier(of: (try? await host.run(listing, in: folder, timeout: .seconds(30)))?.output.split(separator: "\n").map(String.init) ?? []) {
+                progress(String(localized: "\(agent.name) \(agent.version) is downloading for next time; starting \(earlier)…"))
+                download(agent, script: script, on: host, in: folder)
+                agent = agent.at(version: earlier)
+            } else {
+                progress(String(localized: "Downloading \(agent.name) \(agent.version) — the first time takes a few minutes…"))
+                let result = try await host.run(script, in: folder, timeout: .seconds(900))
+                guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            }
         }
         guard var command = agent.command(platform: platform) else { throw HostFailure(String(localized: "\(agent.name) has no build for \(platform).")) }
         // In a Docker Sandbox the key stays on the Mac with sbx: the agent holds a placeholder, which the sandbox's
@@ -176,6 +185,19 @@ final class ExternalAgents {
         let session = try ExternalAgentSession(name: agent.name, launch: launch, host: host, folder: folder, permission: permission)
         try await session.connect()
         return session
+    }
+
+    /// Agents being downloaded in the background, by agent, version and host, so each downloads once.
+    private static var downloading: Set<String> = []
+
+    private func download(_ agent: ExternalAgent, script: String, on host: any ProjectHost, in folder: String) {
+        let key = "\(agent.id)/\(agent.version)@\(String(describing: host))"
+        guard !Self.downloading.contains(key) else { return }
+        Self.downloading.insert(key)
+        Task {
+            _ = try? await host.run(script, in: folder, timeout: .seconds(1800))
+            Self.downloading.remove(key)
+        }
     }
 
     // MARK: Codex

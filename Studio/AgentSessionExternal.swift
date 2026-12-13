@@ -14,7 +14,7 @@ extension AgentSession {
     /// the turn whose transcript shows how starting goes.
     func externalStart(turn index: Int) -> (@MainActor () async throws -> any CodingAgentSession)? {
         if let agent = ExternalAgents.shared.agent(for: self.agent) {
-            return { try await self.externalSession(agent) }
+            return { try await self.externalSession(agent, turn: index) }
         }
         guard let agent = ExternalAgents.shared.cliAgent(for: self.agent) ?? engineProgram else { return nil }
         // In a Docker Sandbox project it works in a sandbox of its own; on this Mac, an SSH host or an Apple
@@ -22,7 +22,7 @@ extension AgentSession {
         if agent == .codex, let place = place(), !(place.host is SandboxHost) {
             return { try await self.codexSession(place, turn: index) }
         } else if let place = place(), !(place.host is SandboxHost), let adapter = ExternalAgents.shared.adapter(for: agent) {
-            return { try await self.externalSession(adapter) }
+            return { try await self.externalSession(adapter, turn: index) }
         }
         return { try await self.cliSession(agent, turn: index) }
     }
@@ -260,13 +260,18 @@ extension AgentSession {
         return session
     }
 
-    func externalSession(_ agent: ExternalAgent) async throws -> any CodingAgentSession {
+    func externalSession(_ agent: ExternalAgent, turn index: Int) async throws -> any CodingAgentSession {
         if let external { return external }
         guard let place = place() else { throw HostFailure(String(localized: "External agents work in a project.")) }
         let handle = self.agent.id
-        let session = try await ExternalAgents.shared.start(agent, on: place.host, in: place.folder) { [weak self] request in
+        // Downloading and starting it shows in the turn, not as thinking.
+        let session = try await ExternalAgents.shared.start(agent, on: place.host, in: place.folder, progress: { [weak self] note in
+            guard let self, self.turns.indices.contains(index) else { return }
+            self.turns[index].transcript.apply(.text(note + "\n"))
+        }) { [weak self] request in
             await self?.decideExternal(request, handle: handle)
         }
+        if turns.indices.contains(index) { turns[index].transcript = RunTranscript() }
         do {
             let tools = await studioTools(on: place.host)
             try await begin(session, tools: tools)

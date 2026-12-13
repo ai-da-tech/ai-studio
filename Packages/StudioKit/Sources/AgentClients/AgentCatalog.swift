@@ -139,10 +139,13 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
             return "command -v uvx >/dev/null || { echo 'uv (uvx) is needed on this host.' >&2; exit 3; }; echo ready"
         case .binary(let platforms):
             guard let binary = platforms[platform] else { return nil }
+            // Unpacked beside its folder and moved in whole: a download cut short never looks installed.
             let folder = "\"\(installFolder)\""
+            let partial = "\"\(installFolder).partial-$$\""
             var steps = [
-                "mkdir -p \(folder)",
-                "cd \(folder)",
+                "rm -rf \(partial)",
+                "mkdir -p \(partial)",
+                "cd \(partial)",
                 "curl -fsSL -o download '\(binary.archive)'",
             ]
             if let sha = binary.sha256 {
@@ -154,9 +157,30 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
             case binary.archive.hasSuffix(".tar.xz"): "tar -xJf download"
             default: "tar -xzf download"
             }
-            steps += [unpack, "rm -f download", "echo ready"]
+            steps += [unpack, "rm -f download", "cd ..", "rm -rf \(folder)", "mv \(partial) \(folder)", "echo ready"]
             return steps.joined(separator: " && ")
         }
+    }
+
+    /// The same agent at another version: one installed earlier, started while this one downloads.
+    public func at(version: String) -> ExternalAgent {
+        ExternalAgent(id: id, name: name, version: version, description: description, website: website, distribution: distribution, fallback: fallback)
+    }
+
+    /// The versions of a binary agent unpacked on the host whose command is there, one a line; nil for npx and uvx agents.
+    public func installedVersionsScript(platform: String) -> String? {
+        guard case .binary(let platforms) = distribution(for: platform), let binary = platforms[platform] else { return nil }
+        let command = binary.command.hasPrefix("./") ? String(binary.command.dropFirst(2)) : binary.command
+        return "for d in \"\(Self.home)/\(id)\"/*/; do v=\"$(basename \"$d\")\"; case \"$v\" in *.partial-*) continue;; esac; "
+            + "test -x \"${d}\(command)\" && echo \"$v\"; done; true"
+    }
+
+    /// The newest of `versions` (dotted numbers, compared part by part) older than this one, if any.
+    public func newestEarlier(of versions: [String]) -> String? {
+        func parts(_ version: String) -> [Int] { version.split(separator: ".").map { Int($0.prefix { $0.isNumber }) ?? 0 } }
+        let mine = parts(version)
+        return versions.filter { $0 != version && parts($0).lexicographicallyPrecedes(mine) }
+            .max { parts($0).lexicographicallyPrecedes(parts($1)) }
     }
 
     /// Whether the agent is installed: a binary agent's command exists; npx and uvx agents need only their runner.

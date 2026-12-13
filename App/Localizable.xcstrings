@@ -48741,6 +48741,26 @@
           }
         }
       }
+    },
+    "%@ %@ is downloading for next time; starting %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@ скачивается к следующему разу; запускаю %3$@…"
+          }
+        }
+      }
+    },
+    "Downloading %@ %@ — the first time takes a few minutes…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачиваю %1$@ %2$@ — в первый раз это займёт несколько минут…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

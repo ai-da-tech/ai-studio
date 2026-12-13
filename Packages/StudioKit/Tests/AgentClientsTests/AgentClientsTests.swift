@@ -481,3 +481,43 @@ struct LiveSandboxAgentTests {
     #expect(ExternalAgentSession.usage(.object(["inputTokens": .number(1)])) == nil)
     #expect(ExternalAgentSession.usage(nil) == nil)
 }
+
+/// A new version of a binary agent while an earlier one is unpacked: the earlier one is found and starts, and
+/// the new one unpacks beside its folder and is moved in whole.
+@Test func anEarlierUnpackedVersionIsFoundWhileTheNewOneDownloads() throws {
+    let json = """
+    {"agents": [{"id": "claude-acp", "name": "Claude Agent", "version": "0.117.1", "distribution": {
+      "binary": {"darwin-aarch64": {"archive": "https://example.com/a.zip", "cmd": "./claude-agent-acp"}}}}]}
+    """
+    let agent = try #require(try AgentCatalog.parse(Data(json.utf8)).first)
+    #expect(agent.newestEarlier(of: ["0.9.0", "0.115.0", "0.117.1", "0.120.0"]) == "0.115.0")
+    #expect(agent.newestEarlier(of: ["0.117.1"]) == nil)
+    #expect(agent.at(version: "0.115.0").command(platform: "darwin-aarch64") == #""$HOME/.ai-studio/agents/claude-acp/0.115.0/claude-agent-acp""#)
+    let install = try #require(agent.installScript(platform: "darwin-aarch64"))
+    #expect(install.contains("0.117.1.partial-$$") && install.hasSuffix("mv \"$HOME/.ai-studio/agents/claude-acp/0.117.1.partial-$$\" \"$HOME/.ai-studio/agents/claude-acp/0.117.1\" && echo ready"))
+
+    // Against a home of its own: an unpacked version, one without its command, one cut short.
+    let home = FileManager.default.temporaryDirectory.appending(path: "agents-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: home) }
+    let folder = home.appending(path: ".ai-studio/agents/claude-acp")
+    for (version, withCommand) in [("0.115.0", true), ("0.116.0", false), ("0.117.1.partial-42", true)] {
+        let dir = folder.appending(path: version)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if withCommand {
+            let command = dir.appending(path: "claude-agent-acp")
+            try Data().write(to: command)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: command.path(percentEncoded: false))
+        }
+    }
+    let process = Process()
+    process.executableURL = URL(filePath: "/bin/sh")
+    process.arguments = ["-c", try #require(agent.installedVersionsScript(platform: "darwin-aarch64"))]
+    process.environment = ["HOME": home.path(percentEncoded: false), "PATH": "/usr/bin:/bin"]
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    try process.run()
+    process.waitUntilExit()
+    let found = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").map(String.init)
+    #expect(found == ["0.115.0"])
+    #expect(process.terminationStatus == 0)
+}
