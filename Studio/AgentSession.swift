@@ -75,7 +75,14 @@ final class AgentSession {
 
     /// How the agent runs here: its engine from this conversation, the project, its own or Settings; its tools,
     /// whether it consults and pays.
-    func policy(_ agent: AgentProfile) -> AgentPolicy { basePolicy(agent).applying(chatEngines[agent.id]) }
+    func policy(_ agent: AgentProfile) -> AgentPolicy {
+        // Read, so a view showing the policy draws again when an engine is saved where it can't watch: a project's
+        // settings or UserDefaults. The no-key warning under the field kept the old provider until then.
+        _ = engineChanges
+        return basePolicy(agent).applying(chatEngines[agent.id])
+    }
+    /// Counts engines saved, for views that show the policy.
+    private(set) var engineChanges = 0
 
     /// What a level holds for the current agent: this chat's, the project's (a team member's own), the agent's own.
     func engine(at level: EngineSource) -> AgentEngine {
@@ -95,6 +102,7 @@ final class AgentSession {
 
     /// Keeps an engine at a level for the current agent; an empty one takes the level's choice away.
     func saveEngine(_ engine: AgentEngine, at level: EngineSource) {
+        defer { engineChanges += 1 }
         let id = agent.id
         switch level {
         case .chat: setChatEngine(engine, for: id)
