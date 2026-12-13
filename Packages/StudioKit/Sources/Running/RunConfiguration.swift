@@ -4,7 +4,7 @@ import Foundation
 /// command such as `go run .` — found in the project's files, run on its host.
 public struct RunConfiguration: Identifiable, Hashable, Sendable {
     public enum Source: String, Sendable, CaseIterable {
-        case vscode, compose, make, npm, go, cargo, flutter, dart, dotnet, swift, python, java, kotlin
+        case vscode, compose, make, npm, go, cargo, flutter, dart, dotnet, swift, python, java, kotlin, shell
 
         public var title: String {
             switch self {
@@ -21,6 +21,7 @@ public struct RunConfiguration: Identifiable, Hashable, Sendable {
             case .python: "Python"
             case .java: "Java"
             case .kotlin: "Kotlin"
+            case .shell: "Shell scripts"
             }
         }
     }

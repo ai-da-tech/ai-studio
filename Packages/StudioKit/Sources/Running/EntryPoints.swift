@@ -9,7 +9,7 @@ public struct EntryPoint: Hashable, Sendable {
     }
 
     public enum Language: Hashable, Sendable {
-        case go, python, rust, c, make, dart, swift, javascript, csharp, java, kotlin
+        case go, python, rust, c, make, dart, swift, javascript, csharp, java, kotlin, shell
     }
 
     /// One-based.
@@ -43,8 +43,25 @@ public enum EntryPoints {
         case "cs": return csharp(lines, fileName: fileName)
         case "java": return java(lines, fileName: fileName)
         case "kt": return kotlin(lines, fileName: fileName)
+        case "sh", "bash", "zsh", "ksh": return shell(lines, fileName: fileName)
+        // A script without an extension says what it is in its first line, as `scripts/deploy` does.
+        case "" where isShellScript(lines.first ?? ""): return shell(lines, fileName: fileName)
         default: return []
         }
+    }
+
+    /// A first line naming a shell: `#!/bin/bash`, `#!/usr/bin/env zsh`, `#!/bin/sh -e`.
+    static func isShellScript(_ firstLine: String) -> Bool {
+        firstLine.firstMatch(of: /^#!\s*\S*\b(?:env\s+(?:-\S+\s+)*)?(?:ba|z|k|da|fi)?sh\b/) != nil
+    }
+
+    /// A shell script is run as a whole: one entry on its first line — the shebang's, else the first command's.
+    private static func shell(_ lines: [String], fileName: String) -> [EntryPoint] {
+        let first = lines.firstIndex { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            return trimmed.hasPrefix("#!") || (!trimmed.isEmpty && !trimmed.hasPrefix("#"))
+        } ?? 0
+        return [EntryPoint(line: first + 1, kind: .main, name: fileName, language: .shell)]
     }
 
     /// `Makefile`, `makefile`, `GNUmakefile` and included `*.mk` files.
@@ -335,6 +352,7 @@ extension EntryPoint {
             Self.fromDartPackage(file, flutter: "flutter run $device -t \"$rel\"", dart: "dart run \"$rel\"")
         case (.dart, _):
             Self.fromDartPackage(file, flutter: "flutter test $testDevice \"$rel\" --plain-name \(RunConfiguration.quote(name))", dart: "dart test \"$rel\" --plain-name \(RunConfiguration.quote(name))")
+        case (.shell, _): Self.shellScript(file)
         default: nil
         }
         return command.map { RunConfiguration(name: title, source: source, place: "", steps: [.init(command: $0, folder: folder)]) }
@@ -429,6 +447,17 @@ extension EntryPoint {
     /// A file `flutter test` and `dart test` run: `*_test.dart`.
     static func isDartTest(_ file: String) -> Bool {
         file.hasSuffix("_test.dart")
+    }
+
+    /// A shell script, given from its folder, run from its repository's root — as `bash scripts/build.sh` is
+    /// typed there — or from its folder outside one: as a program when it is executable, its shebang choosing the
+    /// shell; otherwise by the shell its first line names, `bash` when it names none.
+    package static func shellScript(_ file: String) -> String {
+        [
+            "script=\"$(pwd)/\"\(RunConfiguration.quote(file))",
+            "root=$(git rev-parse --show-toplevel 2>/dev/null) && cd \"$root\"",
+            "if [ -x \"$script\" ]; then \"$script\"; else shell=$(head -n 1 \"$script\" | sed -n 's/^#![[:space:]]*//p'); ${shell:-bash} \"$script\"; fi",
+        ].joined(separator: "; ")
     }
 
     /// The Python of the project's virtual environment — the nearest `.venv` or `venv` above the file — else
@@ -547,6 +576,7 @@ extension EntryPoint {
 
     public var title: String {
         switch kind {
+        case .main where language == .shell: name
         case .main: language == .python ? "__main__" : "main"
         case .test, .benchmark: name
         case .target: "make \(name)"
@@ -577,6 +607,7 @@ extension EntryPoint {
         case .csharp: .dotnet
         case .java: .java
         case .kotlin: .kotlin
+        case .shell: .shell
         }
     }
 }
