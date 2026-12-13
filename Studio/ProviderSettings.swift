@@ -8,7 +8,7 @@ import Store
 
 /// The model servers AI Studio can talk to, and how each is set up.
 enum ProviderKind: String, CaseIterable, Identifiable {
-    case openAI, anthropic, gemini, grok, deepSeek, openRouter, localEngine, llamaCpp, ollama, lmStudio, onDevice
+    case openAI, anthropic, deepSeek, openRouter, localEngine, llamaCpp, ollama, lmStudio
     /// Subscriptions, through the vendor's own command line on this Mac.
     case claudeSubscription, chatGPTSubscription
 
@@ -17,7 +17,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
     /// Whether its models take pictures in a message; the others get the text read off them.
     var seesImages: Bool {
         switch self {
-        case .openAI, .anthropic, .gemini, .grok, .openRouter: true
+        case .openAI, .anthropic, .openRouter: true
         default: false
         }
     }
@@ -27,15 +27,12 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         switch self {
         case .openAI: "OpenAI"
         case .anthropic: "Anthropic"
-        case .gemini: "Google Gemini"
-        case .grok: "xAI Grok"
         case .deepSeek: "DeepSeek"
         case .openRouter: "OpenRouter"
         case .localEngine: "On this Mac · mistral.rs"
         case .llamaCpp: "On this Mac · llama.cpp"
         case .ollama: "Ollama"
         case .lmStudio: "LM Studio"
-        case .onDevice: "Apple (on this Mac)"
         case .claudeSubscription: "Claude Pro/Max · Claude Code"
         case .chatGPTSubscription: "ChatGPT Plus/Pro · Codex"
         }
@@ -46,15 +43,12 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         switch self {
         case .openAI: "gpt-5"
         case .anthropic: AnthropicBackend.defaultModel
-        case .gemini: "gemini-flash-latest"
-        case .grok: "grok-4.7"
         case .deepSeek: "deepseek-chat"
         case .openRouter: "anthropic/claude-opus-5-5"
         case .localEngine: EngineSettings.suggestedModels[0]
         case .llamaCpp: EngineSettings.suggestedGGUF[0]
         case .ollama: "llama3.1"
         case .lmStudio: "local-model"
-        case .onDevice: "apple-on-device"
         case .claudeSubscription, .chatGPTSubscription: SubscriptionBackend.defaultModel
         }
     }
@@ -65,7 +59,6 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         switch self {
         case .anthropic: "claude-haiku-5-5"
         case .openAI: "gpt-5-mini"
-        case .gemini: "gemini-flash-lite-latest"
         // Its chat model, without thinking: what the reasoner would think over, a subagent's search doesn't need.
         case .deepSeek: "deepseek-chat"
         default: nil
@@ -78,21 +71,19 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         switch self {
         case .openAI, .openRouter: ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
         case .anthropic, .claudeSubscription, .chatGPTSubscription: ["low", "medium", "high", "xhigh", "max"]
-        case .gemini: ["none", "low", "medium", "high"]
-        case .grok: ["low", "medium", "high", "xhigh"]
         case .deepSeek: ["none", "low", "high", "max"]
         case .ollama, .lmStudio: ["none", "low", "medium", "high"]
         // gpt-oss and other thinking models on llama.cpp read reasoning_effort.
         case .llamaCpp: ["low", "medium", "high"]
-        case .localEngine, .onDevice: []
+        case .localEngine: []
         }
     }
 
-    /// Whether the context can be chosen here: the engine on this Mac has its own setting, Apple's model a fixed one.
+    /// Whether the context can be chosen here: the engines on this Mac have their own setting.
     var offersContext: Bool { !isOnThisMac }
 
-    /// The engines on this Mac and Apple's model: no key, no source to cite, the context set where they are.
-    var isOnThisMac: Bool { [.localEngine, .llamaCpp, .onDevice].contains(self) }
+    /// The engines on this Mac: no key, no source to cite, the context set where they are.
+    var isOnThisMac: Bool { [.localEngine, .llamaCpp].contains(self) }
 
     /// The windows to offer, in tokens, for a model whose own window (and largest, for Codex) is known or not.
     func contexts(for model: ModelChoice?) -> [Int] {
@@ -113,8 +104,6 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         switch self {
         case .anthropic: try await ModelCatalog.anthropicModels(apiKey: apiKey ?? "")
         case .openAI: try await ModelCatalog.models(on: .openAI, apiKey: apiKey)
-        case .gemini: try await ModelCatalog.models(on: .gemini, apiKey: apiKey)
-        case .grok: try await ModelCatalog.models(on: .xAI, apiKey: apiKey)
         case .deepSeek: try await ModelCatalog.models(on: .deepSeek, apiKey: apiKey)
         case .openRouter: try await ModelCatalog.models(on: .openRouter, apiKey: apiKey)
         case .ollama: try await ModelCatalog.models(on: .ollama, apiKey: nil)
@@ -123,13 +112,12 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .chatGPTSubscription: await SubscriptionBackend.models(.codex)
         case .localEngine: EngineSettings.suggestedModels.map { ModelChoice(id: $0) }
         case .llamaCpp: EngineSettings.suggestedGGUF.map { ModelChoice(id: $0) }
-        case .onDevice: nil
         }
     }
 
     /// Local servers and subscriptions run without a key.
     var needsKey: Bool {
-        ![.localEngine, .llamaCpp, .ollama, .lmStudio, .onDevice, .claudeSubscription, .chatGPTSubscription].contains(self)
+        ![.localEngine, .llamaCpp, .ollama, .lmStudio, .claudeSubscription, .chatGPTSubscription].contains(self)
     }
 
     /// The command line a subscription goes through.
@@ -155,15 +143,12 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         switch self {
         case .anthropic: AnthropicBackend(apiKey: apiKey ?? "")
         case .openAI: OpenAIResponsesBackend(apiKey: apiKey)
-        case .gemini: OpenAICompatibleBackend(server: .gemini, apiKey: apiKey)
-        case .grok: OpenAICompatibleBackend(server: .xAI, apiKey: apiKey)
         case .deepSeek: OpenAICompatibleBackend(server: .deepSeek, apiKey: apiKey)
         case .openRouter: OpenAICompatibleBackend(server: .openRouter, apiKey: apiKey)
         case .localEngine: LocalEngineBackend(quantization: LocalEngineOptions.quantization, contextLength: LocalEngineOptions.contextLength)
         case .llamaCpp: LocalEngineBackend(engine: .llamacpp, quantization: nil, contextLength: LocalEngineOptions.llamaContext)
         case .ollama: OpenAICompatibleBackend(server: .ollama)
         case .lmStudio: OpenAICompatibleBackend(server: .lmStudio)
-        case .onDevice: FoundationModelsBackend()
         case .claudeSubscription: SubscriptionBackend(.claude)
         case .chatGPTSubscription: SubscriptionBackend(.codex)
         }
@@ -261,7 +246,6 @@ enum ProviderSettings {
     @MainActor
     static func window(for provider: ProviderKind, model: String) async -> Int? {
         switch provider {
-        case .onDevice: return nil
         case .localEngine: return LocalEngineOptions.contextLength
         case .llamaCpp: return LocalEngineOptions.llamaContext ?? EngineSettings.llamaDefaultContext
         // Claude Code's own window unless 1M is chosen, which then is the context.
@@ -421,7 +405,7 @@ final class ProviderModels {
     func load(_ kinds: [ProviderKind]) {
         // The subscription's list grows by the API's when there is a key for it.
         let kinds = kinds.contains(.claudeSubscription) && ProviderKind.anthropic.keychain.isSavedForView == true ? kinds + [.anthropic] : kinds
-        for kind in kinds where !asked.contains(kind) && kind != .onDevice {
+        for kind in kinds where !asked.contains(kind) {
             asked.insert(kind)
             Task {
                 let list = await Task.detached {

@@ -6813,16 +6813,6 @@
         }
       }
     },
-    "Free, private and offline. It talks but doesn’t use tools, so agents on it can’t act.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Бесплатно, приватно и без сети. Отвечает, но не пользуется инструментами — агенты на ней не могут действовать."
-          }
-        }
-      }
-    },
     "Key options": {
       "localizations": {
         "ru": {
@@ -6869,16 +6859,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "MCP-сервер"
-          }
-        }
-      }
-    },
-    "On this Mac, no key": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "На этом Mac, без ключа"
           }
         }
       }

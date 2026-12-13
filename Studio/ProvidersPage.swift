@@ -80,13 +80,12 @@ private struct SubscriptionsSection: View {
     }
 }
 
-/// What runs on this Mac — Apple's model, the engines AI Studio installs, local servers — and the way to Local Models,
+/// What runs on this Mac — the engines AI Studio installs, local servers — and the way to Local Models,
 /// where models are found and downloaded.
 private struct OnThisMacForm: View {
     var body: some View {
         Form {
             Section {
-                ProviderKeyRow(kind: .onDevice) {}
                 // The engines' own settings — installing, loading, sampling — are on Local Models; here only the model
                 // each runs.
                 ForEach([ProviderKind.localEngine, .llamaCpp], id: \.self) { kind in
@@ -142,30 +141,28 @@ private struct APIProvidersForm: View {
                         Text(verbatim: kind.title + (Self.isReady(kind) ? "" : " — " + String(localized: "no key"))).tag(kind.rawValue)
                     }
                 }
-                if provider != .onDevice {
-                    LabeledContent("Model") {
-                        HStack(spacing: 6) {
-                            TextField("Model", text: $model, prompt: Text(verbatim: provider.defaultModel))
-                                .labelsHidden()
-                                .font(.code())
-                                .multilineTextAlignment(.trailing)
-                                .onSubmit(saveModel)
-                            ModelMenu(models: models, loading: loadingModels, problem: modelsProblem) { model = $0 }
-                        }
+                LabeledContent("Model") {
+                    HStack(spacing: 6) {
+                        TextField("Model", text: $model, prompt: Text(verbatim: provider.defaultModel))
+                            .labelsHidden()
+                            .font(.code())
+                            .multilineTextAlignment(.trailing)
+                            .onSubmit(saveModel)
+                        ModelMenu(models: models, loading: loadingModels, problem: modelsProblem) { model = $0 }
                     }
-                    ModelOptionRows(provider: provider, model: chosenModel)
-                    LabeledContent("Subagents") {
-                        HStack(spacing: 6) {
-                            TextField("Subagents", text: $subagentModel, prompt: Text(verbatim: provider.subagentModel ?? String(localized: "The agent's own model")))
-                                .labelsHidden()
-                                .font(.code())
-                                .multilineTextAlignment(.trailing)
-                                .onSubmit(saveSubagentModel)
-                            ModelMenu(models: models, loading: loadingModels, problem: nil) { subagentModel = $0 }
-                        }
-                    }
-                    .help("The cheaper model an agent's subagents run reading jobs on — searching, reading, gathering — as Claude Code's Explore runs on Haiku — and that sums a long conversation up. Writing jobs run on the agent's own model; the agent may choose otherwise for a job.")
                 }
+                ModelOptionRows(provider: provider, model: chosenModel)
+                LabeledContent("Subagents") {
+                    HStack(spacing: 6) {
+                        TextField("Subagents", text: $subagentModel, prompt: Text(verbatim: provider.subagentModel ?? String(localized: "The agent's own model")))
+                            .labelsHidden()
+                            .font(.code())
+                            .multilineTextAlignment(.trailing)
+                            .onSubmit(saveSubagentModel)
+                        ModelMenu(models: models, loading: loadingModels, problem: nil) { subagentModel = $0 }
+                    }
+                }
+                .help("The cheaper model an agent's subagents run reading jobs on — searching, reading, gathering — as Claude Code's Explore runs on Haiku — and that sums a long conversation up. Writing jobs run on the agent's own model; the agent may choose otherwise for a job.")
                 if !Self.isReady(provider) {
                     Text("\(provider.title) has no key yet: add it below, or pick another provider.")
                         .font(.callout)
@@ -346,13 +343,7 @@ private struct ProviderKeyRow: View {
             HStack {
                 Text(verbatim: kind.title)
                 Spacer()
-                if kind == .onDevice {
-                    if let reason = FoundationModelsBackend.unavailableReason {
-                        Text(verbatim: reason).font(.caption).foregroundStyle(StudioColor.waiting).lineLimit(2)
-                    } else {
-                        Label("On this Mac, no key", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.secondary)
-                    }
-                } else if let program = kind.subscription {
+                if let program = kind.subscription {
                     Text("Signed in through \(program.name)").font(.caption).foregroundStyle(.secondary)
                 } else if !kind.needsKey {
                     Text("Local server, no key").font(.caption).foregroundStyle(.secondary)
@@ -390,11 +381,6 @@ private struct ProviderKeyRow: View {
             }
             if let program = kind.subscription {
                 Text("Your subscription, through \(program.name) on this Mac as you signed it in; AI Studio never sees the login. It talks but doesn’t use tools: to work on a project with it, choose \(program.name) as an agent.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            if kind == .onDevice {
-                Text("Free, private and offline. It talks but doesn’t use tools, so agents on it can’t act.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

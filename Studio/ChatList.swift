@@ -155,11 +155,6 @@ final class ChatList {
         if chat.title == Self.untitled {
             let first = Chat.title(from: question.isEmpty ? files[0].lastPathComponent : question)
             rename(chat, to: first)
-            // The on-device model, where there is one, names it better a moment later.
-            Task { [weak self] in
-                guard let better = await OnDeviceText.title(for: question), let self, let current = self.chat(chat.id), current.title == first else { return }
-                self.rename(current, to: better)
-            }
         }
         session(for: chat).ask(question, files: files)
     }

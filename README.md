@@ -95,7 +95,7 @@ macOS developers and tech leads, and small teams without a platform team, who us
 ## Principles
 
 - **Local-first.** Data and execution stay on your Mac or the host you choose. Apache-2.0, no hosted backend.
-- **Any model.** Cloud APIs (Anthropic, OpenAI, Gemini, DeepSeek, xAI, OpenRouter), local OpenAI-compatible servers (Ollama, LM Studio), the model built into macOS, and coding agents (Claude Code, Codex, any Agent Client Protocol agent). No provider is privileged; each agent has its own model.
+- **Any model.** Cloud APIs (Anthropic, OpenAI, DeepSeek, OpenRouter), local OpenAI-compatible servers (Ollama, LM Studio), the engines on this Mac (mistral.rs, llama.cpp), and coding agents (Claude Code, Codex, any Agent Client Protocol agent). No provider is privileged; each agent has its own model.
 - **Read first, act with consent.** Every tool declares a risk (`read` / `write` / `external`); anything above `read` goes through the permission gate.
 - **The project is the context.** Its repositories, environment, agents and team, MCP servers and task sources live together.
 - **History over magic.** Actions, approvals, commands, results and costs are kept.

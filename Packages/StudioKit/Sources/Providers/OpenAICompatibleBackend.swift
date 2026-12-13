@@ -30,10 +30,6 @@ public struct OpenAICompatibleBackend: ModelBackend {
         public static let openRouter = Server(baseURL: URL(string: "https://openrouter.ai/api/v1")!)
         public static let ollama = Server(baseURL: URL(string: "http://localhost:11434/v1")!)
         public static let lmStudio = Server(baseURL: URL(string: "http://localhost:1234/v1")!, reportsUsage: false)
-        /// Google's Gemini through its OpenAI-compatible endpoint.
-        public static let gemini = Server(baseURL: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")!)
-        /// xAI's Grok.
-        public static let xAI = Server(baseURL: URL(string: "https://api.x.ai/v1")!, outputLimitField: .maxCompletionTokens)
     }
 
     public let server: Server
@@ -112,7 +108,7 @@ public struct OpenAICompatibleBackend: ModelBackend {
         if host == "api.openai.com", !request.system.isEmpty {
             body["prompt_cache_key"] = .string("ai-studio-" + Self.digest(request.system))
         }
-        // OpenAI, Gemini, xAI, DeepSeek, OpenRouter, Ollama and LM Studio all read it here; the levels are the model's.
+        // OpenAI, DeepSeek, OpenRouter, Ollama and LM Studio all read it here; the levels are the model's.
         if let effort = request.effort, !effort.isEmpty { body["reasoning_effort"] = .string(effort) }
         if !request.tools.isEmpty {
             body["tools"] = .array(request.tools.map { tool in

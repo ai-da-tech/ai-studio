@@ -455,10 +455,8 @@ enum AgentEngineText {
         return words(ProviderSettings.provider, model: "", effort: effort)
     }
 
-    /// The provider, its model unless it is the provider's own default, and the effort where it takes one; Apple's
-    /// model on this Mac is the only one there and takes none.
+    /// The provider, its model unless it is the provider's own default, and the effort where it takes one.
     private static func words(_ kind: ProviderKind, model: String, effort: String) -> String {
-        guard kind != .onDevice else { return kind.title }
         let model = model.isEmpty ? ProviderSettings.model(for: kind) : model
         let effort = kind.efforts.isEmpty ? "" : effort.isEmpty ? ProviderSettings.effort(for: kind) ?? "" : effort
         return [kind.title, model == "default" ? "" : model, effort].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -764,7 +762,7 @@ struct EngineRows: View {
             ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
         }
         .help(provider.isEmpty && inherited == nil ? Text("Default: \(ProviderSettings.provider.title)") : Text(verbatim: ""))
-        if let kind, kind != .onDevice {
+        if let kind {
             ModelField(provider: kind, model: $model, labeled: true)
         }
         EffortPicker(provider: kind ?? ProviderSettings.provider, effort: $effort, labeled: true)
@@ -800,7 +798,7 @@ struct ModelField: View {
     private static let typeOwn = "\u{1}type"
 
     var body: some View {
-        if labeled, provider != .onDevice, !models.models(of: provider).isEmpty, !typing {
+        if labeled, !models.models(of: provider).isEmpty, !typing {
             // The form's own row, as Effort's: a long "Default: …" is shortened there, where beside a
             // separate label it was moved under it.
             picker(models.models(of: provider), labeled: true)
@@ -817,10 +815,7 @@ struct ModelField: View {
     private var control: some View {
         let list = models.models(of: provider)
         return HStack(spacing: 4) {
-            if provider == .onDevice {
-                // Apple's model on this Mac is the only one there.
-                Text(verbatim: provider.defaultModel).foregroundStyle(.secondary)
-            } else if list.isEmpty || typing {
+            if list.isEmpty || typing {
                 TextField("Model", text: $model, prompt: Text(verbatim: settingsChoice))
                     .textFieldStyle(.roundedBorder)
                     .font(.code())

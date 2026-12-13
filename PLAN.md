@@ -127,7 +127,7 @@ Folder, Clone Git Repository, недавние папки и файлы) и от
      commondir) — список целиком с первого кадра. Сверено с `git remote get-url` на трёх репозиториях.
   22. [x] Субагенты на дешёвой модели для любого провайдера, как Explore в Claude Code на Haiku (пользователь,
      2026-12-11): у провайдера в Settings → Providers строка Subagents — по умолчанию Claude → claude-haiku-5-5,
-     OpenAI → gpt-5-mini, Gemini → gemini-flash-lite-latest, DeepSeek → deepseek-chat, с наименьшим effort; где
+     OpenAI → gpt-5-mini, DeepSeek → deepseek-chat, с наименьшим effort; где
      дешёвая модель не известна наверняка — модель агента. Читающие задачи `run_subagents` идут на неё, пишущие — на
      модель агента; агент может выбрать иначе (`model: fast | same`). Траты считаются по модели, которая их
      потратила. Вживую с моделью не запускалось (ключи пользователя без спроса не трогаю); тест с подставной.

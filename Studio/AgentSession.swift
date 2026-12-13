@@ -573,7 +573,7 @@ final class AgentSession {
     /// Subagents go to an agent with tools on a model that calls them; text-only ones (on this Mac, subscriptions)
     /// would never use them.
     static func offersSubagents(provider: ProviderKind, tools: [any AgentKit.Tool]) -> Bool {
-        !tools.isEmpty && provider != .onDevice && provider.subscription == nil
+        !tools.isEmpty && provider.subscription == nil
     }
 
     /// The command line that answers for `other` by reading the project itself: a command-line agent, or a teammate

@@ -184,8 +184,6 @@ struct AgentAndModelMenu: View {
     private var shownModel: String {
         guard isExternal else {
             let policy = session.policy(session.agent)
-            // Apple's model on this Mac is the only one there and takes no effort: its name says it all.
-            if policy.provider == .onDevice { return policy.provider.title }
             // A subscription's "default" is its program's own choice: said so, with which program.
             var model = policy.model
             if model == SubscriptionBackend.defaultModel, let program = policy.provider.subscription {
@@ -285,7 +283,6 @@ struct AgentAndModelMenu: View {
         let policy = session.policy(agent)
         // An external agent runs on what it chooses itself: its name says which it is.
         let runsOn = agent.model.hasPrefix("cli:") || agent.model.hasPrefix("acp:") ? agent.displayName
-            : policy.provider == .onDevice ? policy.provider.title
             : [policy.provider.title, policy.model == SubscriptionBackend.defaultModel ? "" : policy.model].filter { !$0.isEmpty }.joined(separator: " · ")
         return Button { session.agent = agent } label: {
             HStack(spacing: 8) {

@@ -335,7 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // `-StudioDemoEngines YES` runs the demo project's @dev on an engine of the project's own.
         if UserDefaults.standard.bool(forKey: "StudioDemoEngines") {
-            configured.engines["dev"] = AgentEngine(provider: ProviderKind.onDevice.rawValue, effort: "")
+            configured.engines["dev"] = AgentEngine(provider: ProviderKind.deepSeek.rawValue, effort: "")
         }
         // `-StudioDemoSandbox <name>` runs the demo project in that sbx sandbox, to check its network views.
         if UserDefaults.standard.string(forKey: "StudioDemoSandbox") != nil { configured.environment = .sandbox(kit: "shell") }
