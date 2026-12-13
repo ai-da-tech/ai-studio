@@ -164,7 +164,7 @@ struct PublishSheet: View {
                             Text("Commit message")
                             TextEditor(text: $message)
                                 .font(.code())
-                                .frame(minHeight: 70)
+                                .frame(minHeight: 104)
                                 .scrollContentBackground(.hidden)
                         }
                     }
@@ -183,7 +183,7 @@ struct PublishSheet: View {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text("Description")
                                     TextEditor(text: $bodyText)
-                                        .frame(minHeight: 110)
+                                        .frame(minHeight: 90)
                                         .scrollContentBackground(.hidden)
                                 }
                                 if !hasToken {

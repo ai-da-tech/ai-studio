@@ -30,10 +30,10 @@ struct AnnotateSheet: View {
         VStack(spacing: 0) {
             SheetHeader(title: "Annotate", subtitle: "\((file as NSString).lastPathComponent) — who last changed each line")
             Divider()
-            VSplitView {
-                annotated.frame(minHeight: 200, maxHeight: .infinity)
-                details.frame(minHeight: 140, idealHeight: 240)
-            }
+            // The file takes the sheet; the chosen line's commit a strip below it.
+            annotated.frame(maxHeight: .infinity)
+            Divider()
+            details.frame(height: 170)
             Divider()
             HStack {
                 if let error {
@@ -88,7 +88,7 @@ struct AnnotateSheet: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 8)
-            .frame(width: 300, alignment: .leading)
+            .frame(width: 270, alignment: .leading)
             .background(isChosen ? StudioColor.accent.opacity(0.16) : Color.primary.opacity(0.03))
             .help(Text(verbatim: line.isUncommitted ? "" : "\(line.summary)\n\(line.author) · \(line.short)"))
             DiffNumber(value: line.number)

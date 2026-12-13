@@ -1656,7 +1656,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проекция"
+            "value": "Проект"
           }
         }
       }
@@ -6238,7 +6238,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Без токена GitHub в Настройки → Источники задач pull request не открыть; ветка всё равно будет отправлена."
+            "value": "Без токена GitHub в Настройках → Источники задач pull request не открыть; ветка всё равно будет отправлена."
           }
         }
       }
@@ -47705,7 +47705,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Как в настройках (%@)"
+            "value": "Как в Настройках (%@)"
           }
         }
       }
@@ -47715,7 +47715,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Как в настройках (%lld)"
+            "value": "Как в Настройках (%lld)"
           }
         }
       }
@@ -47735,7 +47735,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Снова брать из настроек"
+            "value": "Снова брать из Настроек"
           }
         }
       }
@@ -47766,6 +47766,862 @@
           "stringUnit": {
             "state": "translated",
             "value": "Шагов за запуск"
+          }
+        }
+      }
+    },
+    "AWS profile": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профиль AWS"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Access key ID": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ID ключа доступа"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Access token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен доступа"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Allow Jira comments, status changes and reassigning": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить комментарии в Jira, смену статуса и исполнителя"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Allow changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить изменения"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Allow new issues and comments": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить новые задачи и комментарии"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Allow producing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить отправку сообщений"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Allow scale, rollout restart and pod delete": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить масштабирование, rollout restart и удаление подов"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Allow writes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить запись"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Allow writes: new versions, deletes, generated secrets": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить запись: новые версии, удаление, сгенерированные секреты"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Backend": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бэкенд"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Bearer token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearer-токен"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Brokers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Брокеры"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Certificate authority": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Центр сертификации"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Client ID": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ID клиента"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Client certificate": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сертификат клиента"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Client key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ клиента"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Client key password": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароль ключа клиента"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Client secret": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Секрет клиента"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Confluence API token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-токен Confluence"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Confluence URL": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адрес Confluence"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Confluence user": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователь Confluence"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Connect Confluence": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключить Confluence"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Connect Jira": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключить Jira"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Connection string": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Строка подключения"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Contexts allowed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешённые контексты"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Default context": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контекст по умолчанию"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Don't check the server's certificate": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не проверять сертификат сервера"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Elasticsearch API key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-ключ Elasticsearch"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Endpoint": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адрес API"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "GitLab host": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хост GitLab"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "HTTP port": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP-порт"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Indices": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Индексы"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Jira API token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-токен Jira"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Jira URL": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адрес Jira"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Jira user": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователь Jira"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Keystore": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранилище ключей"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Keystore password": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароль хранилища ключей"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Kubeconfig": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kubeconfig"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Management URL": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адрес Management API"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Namespaces": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пространства имён"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "OAuth extensions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расширения OAuth"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "OAuth scope": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Область OAuth"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "OAuth token URL": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адрес токена OAuth"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "OIDC mount": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Путь OIDC"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "OIDC role": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Роль OIDC"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Password or API secret": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароль или секрет API"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Personal access token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Персональный токен доступа"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "SASL mechanism": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Механизм SASL"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Same site, user and token as Jira (Atlassian Cloud)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тот же сайт, пользователь и токен, что у Jira (Atlassian Cloud)"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Schema registry": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Реестр схем"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Schema registry key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ реестра схем"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Schema registry secret": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Секрет реестра схем"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Secret access key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Секретный ключ доступа"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Security": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Безопасность"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Sign in with": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход через"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "User or API key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользователь или API-ключ"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "atlassian-mcp binary": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл atlassian-mcp"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "k8s-mcp binary": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл k8s-mcp"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Or sign in with your own OAuth app": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Или войдите через своё OAuth-приложение"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Xcode 26.3 or newer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode 26.3 или новее"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Buckets and objects through AWS’s API server (aws s3 and s3api commands), with an access key or an AWS profile; an endpoint for S3-compatible storage. With a key, the Databases page shows the buckets too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бакеты и объекты через API-сервер AWS (команды aws s3 и s3api) с ключом доступа или профилем AWS; для S3-совместимых хранилищ — свой адрес. С ключом бакеты видны и на странице Databases."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Collections, queries, schema, indexes and plans with AI Studio’s own MongoDB server — nothing to install. Filters and documents in mongosh syntax; inserts, updates and deletes only when it isn’t read-only. The Databases page shows the data too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коллекции, запросы, схема, индексы и планы через собственный сервер MongoDB в AI Studio — ничего ставить не нужно. Фильтры и документы в синтаксисе mongosh; вставка, изменение и удаление — только если не включено «только чтение». Данные видны и на странице Databases."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Databases, tables, plans and SQL with AI Studio’s own server — nothing to install. Queries run with ClickHouse’s readonly setting; statements that change data only when writes are allowed. The Databases page shows the tables too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Базы, таблицы, планы и SQL через собственный сервер AI Studio — ничего ставить не нужно. Запросы идут с настройкой readonly в ClickHouse; меняющие данные — только если запись разрешена. Таблицы видны и на странице Databases."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Frames as outlines of their layers — sizes, auto layout, colours, texts and fonts, components — pictures of them to look at, comments, and layers found by their words, with AI Studio’s own Figma server over Figma’s API: nothing to install, any seat. Give agents a link to a frame. Read only.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фреймы как структура слоёв — размеры, auto layout, цвета, тексты и шрифты, компоненты, — их изображения, комментарии и поиск слоёв по словам через собственный сервер Figma в AI Studio поверх API Figma: ничего ставить не нужно, подойдёт любое место. Дайте агентам ссылку на фрейм. Только чтение."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "HashiCorp Vault with AI Studio’s own server — nothing to install. The Databases page shows the KV secrets to you, values behind an eye, with their versions; agents learn paths, field names, versions and metadata but never a value. Sign in through OIDC (Keycloak and the like) as vault login does, or with a token.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HashiCorp Vault через собственный сервер AI Studio — ничего ставить не нужно. Страница Databases показывает вам секреты KV с версиями, значения — под «глазом»; агенты узнают пути, имена полей, версии и метаданные, но никогда не значения. Вход через OIDC (Keycloak и подобные), как в vault login, или по токену."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Jira and Confluence with atlassian-mcp: 43 read-only tools, plus Jira comments and status changes when allowed. Turn on Jira, Confluence or both; on Atlassian Cloud, Confluence can use Jira’s site and token.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jira и Confluence через atlassian-mcp: 43 инструмента только для чтения, плюс комментарии и смена статуса в Jira, если разрешено. Включите Jira, Confluence или оба; в Atlassian Cloud Confluence может брать сайт и токен Jira."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Keys, values of every type and redis-cli commands with AI Studio’s own server — nothing to install. Commands that change data only when it isn’t read-only. The Databases page shows the keys too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключи, значения всех типов и команды redis-cli через собственный сервер AI Studio — ничего ставить не нужно. Меняющие данные команды — только если не включено «только чтение». Ключи видны и на странице Databases."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Projects, issues, merge requests with diffs and comments, pipelines and job logs with AI Studio’s own GitLab server — nothing to install. Works with gitlab.com and self-managed GitLab; new issues and comments only when allowed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проекты, задачи, merge request с диффами и комментариями, пайплайны и логи джобов через собственный сервер GitLab в AI Studio — ничего ставить не нужно. Работает с gitlab.com и своим GitLab; новые задачи и комментарии — только если разрешено."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Queues, exchanges, bindings and messages with Amazon MQ’s server, for any RabbitMQ with the management plugin; read-only unless changes are allowed. The Databases page shows the queues too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очереди, exchange, привязки и сообщения через сервер Amazon MQ — для любого RabbitMQ с плагином management; только чтение, пока изменения не разрешены. Очереди видны и на странице Databases."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Repositories, issues, pull requests and Actions, through GitHub’s hosted server.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозитории, задачи, pull request и Actions через облачный сервер GitHub."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Tables, columns, indexes, plans and SQL with AI Studio’s own server — nothing to install. Queries run read-only; statements that change data only when it isn’t read-only. The Databases page shows the tables too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Таблицы, столбцы, индексы, планы и SQL через собственный сервер AI Studio — ничего ставить не нужно. Запросы идут только на чтение; меняющие данные — только если не включено «только чтение». Таблицы видны и на странице Databases."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "The clusters of your kubeconfig with k8s-mcp: pods and why they fail, logs, events and objects of any kind, read-only; scaling, rollout restarts and pod deletes when allowed. Limit it to test contexts unless you mean production.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кластеры вашего kubeconfig через k8s-mcp: поды и почему они падают, логи, события и объекты любого вида — только чтение; масштабирование, rollout restart и удаление подов — если разрешено. Ограничьте тестовыми контекстами, если не имеете в виду прод."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "The open Xcode's own tools through Apple's bridge: build and test its project, read the build log and issues, render SwiftUI previews, search Apple's documentation. Xcode must be open; an agent's first call opens the project there (XcodeOpenWorkspace), and Xcode asks you once to let AI Studio in, with that project's folder. Reading the project, its log and the documentation doesn't ask; building, running, testing and editing do.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инструменты открытого Xcode через мост Apple: сборка и тесты проекта, лог сборки и ошибки, превью SwiftUI, поиск по документации Apple. Xcode должен быть открыт; первый вызов агента открывает в нём проект (XcodeOpenWorkspace), и Xcode один раз спрашивает, пустить ли AI Studio к папке этого проекта. Чтение проекта, лога и документации не спрашивает; сборка, запуск, тесты и правки — спрашивают."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Topics, messages, consumer groups and lag with AI Studio’s own Kafka server — nothing to install. Reading never commits offsets; producing only when allowed. The Databases page shows the cluster too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Топики, сообщения, группы потребителей и отставание через собственный сервер Kafka в AI Studio — ничего ставить не нужно. Чтение никогда не фиксирует смещения; отправка — только если разрешено. Кластер виден и на странице Databases."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Traces and errors with AI Studio’s own APM server — nothing to install. Elastic APM through Elasticsearch, or Jaeger, which OpenTelemetry sends to: services, their operations, slow and failed traces, one trace as a tree of spans, errors grouped. Read-only.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Трейсы и ошибки через собственный сервер APM в AI Studio — ничего ставить не нужно. Elastic APM через Elasticsearch или Jaeger, куда шлёт OpenTelemetry: сервисы, их операции, медленные и упавшие трейсы, трейс деревом спанов, ошибки по группам. Только чтение."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "A comment on the task’s item with how the task ended, the item moved on or given to someone else if you choose": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Комментарий к задаче в трекере о том, чем закончилась задача, а если выберете — смена статуса или другой исполнитель"
+          }
+        }
+      }
+    },
+    "Projection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проекция"
           }
         }
       }

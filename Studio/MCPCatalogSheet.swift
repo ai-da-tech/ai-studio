@@ -41,11 +41,11 @@ struct MCPCatalogSheet: View {
                 Form {
                     Section {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(verbatim: chosen.summary)
+                            Text(verbatim: Self.local(chosen.summary))
                                 .foregroundStyle(.secondary)
                             HStack(spacing: 12) {
                                 if !chosen.needs.isEmpty {
-                                    Label { Text("Needs \(chosen.needs)") } icon: { Image(systemName: "shippingbox") }
+                                    Label { Text("Needs \(Self.local(chosen.needs))") } icon: { Image(systemName: "shippingbox") }
                                 }
                                 Link(destination: chosen.docs) {
                                     Label("Documentation", systemImage: "book")
@@ -54,7 +54,7 @@ struct MCPCatalogSheet: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         }
-                        labeled("Name") {
+                        labeled(LocalizedStringKey("Name")) {
                             TextField("Name", text: $name, prompt: Text(verbatim: freeName))
                         }
                         if chosen.id == "atlassian" {
@@ -82,7 +82,7 @@ struct MCPCatalogSheet: View {
                                 fieldView(field)
                             }
                         } header: {
-                            if let title = section.title { Text(verbatim: title) }
+                            if let title = section.title { Text(verbatim: Self.local(title)) }
                         } footer: {
                             if index == chosen.sections.count - 1 {
                                 Text("Passwords and tokens go to the keychain; the project keeps only a reference to them.")
@@ -126,13 +126,17 @@ struct MCPCatalogSheet: View {
         let binding = Binding(get: { values[field.id] ?? field.defaultValue }, set: { values[field.id] = $0 })
         switch field.kind {
         case .text:
-            labeled(field.label) { TextField(field.label, text: binding, prompt: Text(verbatim: field.placeholder)) }
+            labeled(Self.local(field.label)) { TextField(Self.local(field.label), text: binding, prompt: Text(verbatim: field.placeholder)) }
         case .secret:
-            labeled(field.label) { SecureField(field.label, text: binding, prompt: Text(verbatim: field.placeholder)) }
+            labeled(Self.local(field.label)) { SecureField(Self.local(field.label), text: binding, prompt: Text(verbatim: field.placeholder)) }
         case .toggle:
-            Toggle(field.label, isOn: Binding(get: { binding.wrappedValue == "true" }, set: { binding.wrappedValue = $0 ? "true" : "false" }))
+            Toggle(Self.local(field.label), isOn: Binding(get: { binding.wrappedValue == "true" }, set: { binding.wrappedValue = $0 ? "true" : "false" }))
         }
     }
+
+    /// The catalog's words — summaries, fields, sections — in the user's language where the string catalog has
+    /// them: they are data of the Store module, looked up here by their English.
+    static func local(_ text: String) -> String { String(localized: String.LocalizationValue(text)) }
 
     /// The label over a field as wide as the form: a hint right-aligned beside its label read as a value filled in.
     private func labeled<Field: View>(_ label: String, @ViewBuilder field: () -> Field) -> some View {
@@ -167,7 +171,7 @@ struct MCPCatalogSheet: View {
 
     private var problem: LocalizedStringKey? {
         if takenNames.contains(serverName) { return "The project already has a server with this name." }
-        if let field = chosen.missing(values).first { return "Fill in \(field.label)." }
+        if let field = chosen.missing(values).first { return "Fill in \(Self.local(field.label))." }
         return nil
     }
 

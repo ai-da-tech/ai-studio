@@ -192,7 +192,7 @@ struct MongoQueryBar: View {
             }
             if state.showsOptions {
                 HStack(spacing: 8) {
-                    field("Project", text: $state.query.project, prompt: "{ field: 1 }", completes: .project)
+                    field("Projection", text: $state.query.project, prompt: "{ field: 1 }", completes: .project)
                     field("Sort", text: $state.query.sort, prompt: "{ field: -1 }", completes: .sort)
                     field("Collation", text: $state.query.collation, prompt: "{ locale: 'en' }")
                 }

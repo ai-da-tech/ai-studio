@@ -91,7 +91,9 @@ struct ReportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SheetHeader(title: "Report to the Tracker", subtitle: "A comment on \(reference) with how the task ended, the item moved on or given to someone else if you choose")
+            SheetHeader(title: "Report to the Tracker", subtitle: reference.isEmpty
+                ? "A comment on the task’s item with how the task ended, the item moved on or given to someone else if you choose"
+                : "A comment on \(reference) with how the task ended, the item moved on or given to someone else if you choose")
             Divider()
             Form {
                 Section {
