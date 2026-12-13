@@ -114,4 +114,6 @@ struct ChatScroll: Equatable {
     let atBottom: Bool
     /// Scrolled past the end of a conversation taller than the window: it got shorter under a still offset.
     var pastEnd = false
+    /// The content's height, so content shrinking again while already past the end is seen too.
+    var height: CGFloat = 0
 }

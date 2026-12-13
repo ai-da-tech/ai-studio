@@ -73,11 +73,13 @@ struct ChatView<History: View>: View {
                     ChatScroll(offset: geometry.contentOffset.y,
                                atBottom: geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - 48,
                                pastEnd: geometry.contentSize.height > geometry.containerSize.height
-                                   && geometry.contentOffset.y + geometry.containerSize.height > geometry.contentSize.height + 2)
+                                   && geometry.contentOffset.y + geometry.containerSize.height > geometry.contentSize.height + 2,
+                               height: geometry.contentSize.height)
                 } action: { old, new in
                     // A finished turn giving way to its shorter kept entry left empty space under the answer: back
-                    // to the end.
-                    if new.pastEnd, !old.pastEnd { proxy.scrollTo("end", anchor: .bottom) }
+                    // to the end — each time the content gets shorter, not only the first; a bounce at the end
+                    // doesn't change the height and is left alone.
+                    if new.pastEnd, !old.pastEnd || new.height < old.height { proxy.scrollTo("end", anchor: .bottom) }
                     if new.atBottom {
                         atEnd = true
                     } else if new.offset < old.offset - 1 {
