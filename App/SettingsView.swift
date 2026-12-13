@@ -19,7 +19,15 @@ struct SettingsView: View {
     private var found: [SettingsPage] { SettingsPage.shown.filter { $0.matches(search) } }
 
     var body: some View {
-        NavigationSplitView {
+        // A column of its own rather than a split view's sidebar: in the Settings window SwiftUI kept the sidebar at
+        // 144 points whatever width it was given, and "Messengers" was cut off (2026-12-13).
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                TextField("Search", text: $search, prompt: Text("Search"))
+                    .textFieldStyle(.roundedBorder)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 10)
+                    .padding(.bottom, 4)
             List(selection: $page) {
                 ForEach(SettingsPage.Group.allCases, id: \.self) { group in
                     let pages = found.filter { $0.group == group }
@@ -47,14 +55,16 @@ struct SettingsView: View {
                     .padding()
                 }
             }
-            .searchable(text: $search, placement: .sidebar, prompt: Text("Search"))
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
             .onChange(of: search) {
                 // The first page that has it, unless the one shown does.
                 if !page.matches(search), let first = found.first { page = first }
             }
-            .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 320)
-            .toolbar(removing: .sidebarToggle)
-        } detail: {
+            }
+            .frame(width: 230)
+            .background(.background.secondary)
+            Divider()
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
                     Text(page.group.title).foregroundStyle(.secondary)
@@ -68,8 +78,9 @@ struct SettingsView: View {
                 Divider()
                 pageBody
             }
-            .navigationTitle("Settings")
+            .frame(maxWidth: .infinity)
         }
+        .navigationTitle("Settings")
         .frame(minWidth: 920, idealWidth: 1180, minHeight: 640, idealHeight: 800)
         #if DEBUG
         // `-StudioSettingsSearch <text>` types it into the search, for screenshots.
