@@ -1,10 +1,10 @@
-import Calls
+import Dictation
 import Observation
 import StudioArt
 import SwiftUI
 
-/// Speaking instead of typing: the microphone transcribed on this Mac by Speech's analyzer, in the calls' language
-/// and with their glossary; what is said is added to the text as it is finalized. Nothing leaves the Mac.
+/// Speaking instead of typing: the microphone transcribed on this Mac by Speech's analyzer, in the language and
+/// with the glossary kept from the calls AI Studio once recorded; what is said is added to the text as it is finalized. Nothing leaves the Mac.
 @MainActor
 @Observable
 final class Dictation {
@@ -14,14 +14,14 @@ final class Dictation {
     /// What is being said, not final yet.
     private(set) var live = ""
     private(set) var errorMessage: String?
-    private var session: CallSession?
+    private var session: DictationSession?
     private var listening: Task<Void, Never>?
     /// Stop was asked for while the microphone was still being got.
     private var stopWhenStarted = false
 
     var isOn: Bool { state == .starting || state == .listening }
 
-    /// The language: the one calls use, else the user's first.
+    /// The language: the one calls used, else the user's first.
     static var locale: Locale {
         Locale(identifier: UserDefaults.standard.string(forKey: "calls.language") ?? Locale.preferredLanguages.first ?? "en_US")
     }
@@ -37,7 +37,7 @@ final class Dictation {
         let glossary = Glossary(UserDefaults.standard.string(forKey: "calls.glossary") ?? "")
         Task {
             do {
-                let session = try await CallSession.start(locale: Self.locale, source: .microphone, glossary: glossary)
+                let session = try await DictationSession.start(locale: Self.locale, glossary: glossary)
                 self.session = session
                 state = .listening
                 if stopWhenStarted {

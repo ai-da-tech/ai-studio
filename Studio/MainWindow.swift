@@ -6,13 +6,10 @@ import SwiftUI
 /// A section of the main window. Projects and their tasks are listed after Inbox.
 /// Feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case inbox, feed, chats, calls, automations, agents, tools, models, servers, containers, sandboxes
+    case inbox, feed, chats, automations, agents, tools, models, servers, containers, sandboxes
 
     var id: Self { self }
 
-    /// Calls are shown again (the user, 2026-12-06, after hiding them on 2026-12-01); `-StudioCalls NO` hides the
-    /// section, its menu bar item and its place in ⌘K.
-    static var showsCalls: Bool { UserDefaults.standard.object(forKey: "StudioCalls") as? Bool ?? true }
 
     /// The sidebar's row this section is a tab of: setting up agents, or the machines they work on (docs/DESIGN.md).
     var setupGroup: SetupGroup? { SetupGroup.allCases.first { $0.items.contains(self) } }
@@ -28,7 +25,6 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .inbox: "Inbox"
         case .feed: "Feed"
         case .chats: "Chats"
-        case .calls: "Calls"
         case .automations: "Automations"
         case .agents: "Agents"
         case .tools: "Tools"
@@ -45,7 +41,6 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .inbox: "Inbox"
         case .feed: "Feed"
         case .chats: "Chats"
-        case .calls: "Calls"
         case .automations: "Automations"
         case .agents: "Agents"
         case .tools: "Tools"
@@ -61,7 +56,6 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .inbox: "tray"
         case .feed: "list.bullet.rectangle"
         case .chats: "bubble.left.and.bubble.right"
-        case .calls: "phone.and.waveform"
         case .automations: "clock.arrow.2.circlepath"
         case .agents: "person.2"
         case .tools: "wrench.and.screwdriver"
@@ -120,7 +114,6 @@ struct MainWindow: View {
     let workspaces: TaskWorkspaces
     let chats: ChatList
     let automations: Automations
-    let calls: CallRecorder
     @State private var selection: SidebarSelection = .section(.inbox)
     /// The sidebar shown or hidden, with the toolbar's own button or ⌃⌘S.
     @State private var columns = NavigationSplitViewVisibility.all
@@ -281,10 +274,6 @@ struct MainWindow: View {
         // A chat chosen in Spotlight opens here.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             if let id = ChatSpotlight.chatID(from: activity), chats.chat(id) != nil { selection = .chat(id) }
-            if SidebarItem.showsCalls, let id = MeetingSpotlight.meetingID(from: activity) {
-                calls.selected = id
-                selection = .section(.calls)
-            }
         }
         .onChange(of: chats.chats) { old, new in
             // A deleted chat gives way to its neighbour in the history, or to the Chats page when none is left.
@@ -316,8 +305,6 @@ struct MainWindow: View {
             FeedView(automations: automations) { project, task in selection = .task(project.id, task.id) } openChat: { chat in selection = .chat(chat.id) }
         case .section(.automations):
             AutomationsPage(automations: automations, projects: projects)
-        case .section(.calls):
-            CallsPage(calls: calls)
         case .section(.chats), .chat:
             ChatsPage(list: chats, selected: { if case .chat(let id) = selection { id } else { nil } }()) { selection = .chat($0) }
         case .project(let id), .task(let id, _):
@@ -348,7 +335,7 @@ struct MainWindow: View {
         for project in projects.projects {
             items.append(PaletteItem(id: "new-task-\(project.id)", title: String(localized: "New Task in \(project.name)…"), subtitle: "", symbol: "plus.circle") { newTaskProject = project })
         }
-        for item in SidebarItem.allCases where item != .calls || SidebarItem.showsCalls {
+        for item in SidebarItem.allCases {
             items.append(PaletteItem(id: "section-\(item.rawValue)", title: String(localized: item.paletteTitle), subtitle: String(localized: "Section"), symbol: item.symbol) { selection = .section(item) })
         }
         for chat in chats.chats {
@@ -403,7 +390,6 @@ private struct Sidebar: View {
                     row(.inbox)
                     row(.feed)
                     row(.chats)
-                    if SidebarItem.showsCalls { row(.calls) }
                 }
                 Section {
                     // Each project opens into its tasks, as worktrees do in Orca.

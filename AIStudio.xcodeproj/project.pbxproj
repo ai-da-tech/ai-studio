@@ -35,7 +35,7 @@
 		AA00000000000000000000F4 /* AgentClients in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000F5 /* AgentClients */; };
 		AA00000000000000000000F6 /* TaskSources in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000F7 /* TaskSources */; };
 		AA00000000000000000000F8 /* Updates in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000F9 /* Updates */; };
-		AA00000000000000000000FA /* Calls in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000FB /* Calls */; };
+		AA00000000000000000000FA /* Dictation in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000FB /* Dictation */; };
 		AA00000000000000000000FC /* LanguageServers in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000FD /* LanguageServers */; };
 		AA00000000000000000000EC /* Orchestration in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000ED /* Orchestration */; };
 		AA00000000000000000000EE /* MCPKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000EF /* MCPKit */; };
@@ -116,7 +116,7 @@
 				AA00000000000000000000F4 /* AgentClients in Frameworks */,
 				AA00000000000000000000F6 /* TaskSources in Frameworks */,
 				AA00000000000000000000F8 /* Updates in Frameworks */,
-				AA00000000000000000000FA /* Calls in Frameworks */,
+				AA00000000000000000000FA /* Dictation in Frameworks */,
 				AA00000000000000000000FC /* LanguageServers in Frameworks */,
 				AA00000000000000000000EC /* Orchestration in Frameworks */,
 				AA00000000000000000000EE /* MCPKit in Frameworks */,
@@ -226,7 +226,7 @@
 				AA00000000000000000000F5 /* AgentClients */,
 				AA00000000000000000000F7 /* TaskSources */,
 				AA00000000000000000000F9 /* Updates */,
-				AA00000000000000000000FB /* Calls */,
+				AA00000000000000000000FB /* Dictation */,
 				AA00000000000000000000FD /* LanguageServers */,
 				AA00000000000000000000ED /* Orchestration */,
 				AA00000000000000000000EF /* MCPKit */,
@@ -610,9 +610,9 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = Updates;
 		};
-		AA00000000000000000000FB /* Calls */ = {
+		AA00000000000000000000FB /* Dictation */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = Calls;
+			productName = Dictation;
 		};
 		AA00000000000000000000FD /* LanguageServers */ = {
 			isa = XCSwiftPackageProductDependency;

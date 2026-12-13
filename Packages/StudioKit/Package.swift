@@ -50,8 +50,8 @@ let package = Package(
         .library(name: "TaskSources", targets: ["TaskSources"]),
         // Updating AI Studio from its GitHub releases: checked, verified and swapped in.
         .library(name: "Updates", targets: ["Updates"]),
-        // Calls: what is said on this Mac's microphone and by the others, transcribed on the Mac.
-        .library(name: "Calls", targets: ["Calls"]),
+        // Dictation: what is said into this Mac's microphone, transcribed on the Mac.
+        .library(name: "Dictation", targets: ["Dictation"]),
         // Language servers (LSP): completion, hover, definitions and diagnostics, on the project's host.
         .library(name: "LanguageServers", targets: ["LanguageServers"]),
         // Terminals inside AI Studio: a shell on this Mac, an SSH host or in a sandbox, in SwiftTerm's view.
@@ -98,7 +98,7 @@ let package = Package(
         .target(name: "AgentClients", dependencies: ["AgentKit", "Environments", "BuiltinTools"]),
         .target(name: "TaskSources", dependencies: ["Store", "Secrets", "AgentKit", "MCPKit"]),
         .target(name: "Updates"),
-        .target(name: "Calls"),
+        .target(name: "Dictation"),
         .target(name: "LanguageServers", dependencies: ["AgentKit", "Environments"]),
         .target(name: "Terminals", dependencies: ["Environments", .product(name: "SwiftTerm", package: "SwiftTerm")]),
         .target(name: "LocalInference", dependencies: ["AgentKit", "Providers", "Updates"]),
@@ -129,7 +129,7 @@ let package = Package(
         .testTarget(name: "TaskSourcesTests", dependencies: ["TaskSources", "Store", "Secrets", "AgentKit"]),
         .testTarget(name: "RunningTests", dependencies: ["Running", "Environments", "AgentKit"]),
         .testTarget(name: "UpdatesTests", dependencies: ["Updates"]),
-        .testTarget(name: "CallsTests", dependencies: ["Calls"]),
+        .testTarget(name: "DictationTests", dependencies: ["Dictation"]),
         .testTarget(name: "LanguageServersTests", dependencies: ["LanguageServers", "Environments", "AgentKit"]),
         .testTarget(name: "LocalInferenceTests", dependencies: ["LocalInference", "AgentKit", "Updates"]),
         .testTarget(name: "ContainersTests", dependencies: ["Containers", "Updates", "AgentKit"]),

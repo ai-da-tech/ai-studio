@@ -240,7 +240,10 @@ One environment per project; files, shell and git tools run through it, so agent
 
 **Done when** a task goes from `@lead` to Claude Agent on an SSH host and on to Codex in a sandbox, and both finish their parts.
 
-## Stage 4 — Calls (1–1.5 weeks)
+## Stage 4 — Calls (removed 2026-12-13)
+
+The user removed calls on 2026-12-13 ("as if they had no place here"): the Calls section, the call panel, the menu bar's Record a Call, call detection and the system sound's capture are gone. What remains is dictation: module `Dictation` (`DictationSession`, the microphone only, and `StreamTranscriber`, `Glossary`) behind the chat's microphone button. Meetings recorded before stay in the database, untouched; their Spotlight entries are removed at launch. What follows is the stage as it was.
+
 
 - Port from Siri+: call audio capture, microphone, on-device speech recognition, glossaries, recording, call detection, materials.
 - They become `CallAudioSensor`; hints and summaries are the `@calls` and `@summarizer` agents.

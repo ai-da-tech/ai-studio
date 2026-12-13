@@ -1,3 +1,4 @@
+import CoreSpotlight
 import Databases
 import Environments
 import LocalInference
@@ -34,7 +35,7 @@ struct StudioApp: App {
 
     var body: some Scene {
         Window(Text(verbatim: "AIStudio"), id: "main") {
-            MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces, chats: appDelegate.chats, automations: appDelegate.automations, calls: appDelegate.calls)
+            MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces, chats: appDelegate.chats, automations: appDelegate.automations)
         }
         .defaultSize(width: 1240, height: 780)
         .windowResizability(.contentMinSize)
@@ -138,16 +139,6 @@ private struct StatusMenu: View {
             }
         }
         Divider()
-        if SidebarItem.showsCalls, let calls = AppDelegate.current?.calls {
-            Button(calls.isRecording ? "Stop Recording the Call" : "Record a Call") {
-                calls.toggle()
-                if calls.isRecording {
-                    openWindow(id: "main")
-                    NSApp.activate()
-                }
-            }
-            Divider()
-        }
         Button("Open AI Studio") {
             openWindow(id: "main")
             NSApp.activate()
@@ -172,9 +163,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let chats: ChatList
     let softwareUpdate = SoftwareUpdate.shared
     let automations: Automations
-    let calls: CallRecorder
-    /// Offers to record a call when one starts; made at launch, after `calls`.
-    private(set) var callWatcher: CallWatcher?
 
     override init() {
         do {
@@ -190,7 +178,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             chats = ChatList(store: database.chats)
             chats.usage = database.usage
             automations = Automations(store: database.automations, projects: projects, workspaces: workspaces, chats: chats)
-            calls = CallRecorder(store: database.meetings)
             MemoryBook.store = database.memory
             _ = AgentLimitsStore.shared
             // Secrets saved before they went to the keychain move there once.
@@ -200,7 +187,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             workspaces = TaskWorkspaces(store: nil, vault: KeychainVault())
             chats = ChatList(store: nil)
             automations = Automations(store: nil, projects: projects, workspaces: workspaces, chats: chats)
-            calls = CallRecorder(store: nil)
         }
         super.init()
         workspaces.projects = { [weak projects] in projects?.projects ?? [] }
@@ -231,8 +217,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ToolUpdates.compose.checkInBackground()
         ToolUpdates.buildx.checkInBackground()
         ToolUpdates.axe.checkInBackground()
-        callWatcher = CallWatcher(calls: calls)
-        callWatcher?.start()
+        // Calls are gone (the user, 2026-12-13: "as if they had no place here"); the calls they had indexed in Spotlight
+        // go too. What was recorded stays in AI Studio's database, untouched.
+        CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: ["tech.ai-da.studio.meetings"])
         // Apple containers made with the gateway have no other way out; started if their services run.
         // Not in a copy started for screenshots: it shares the real one's settings, the gateway's port among them.
         let isDemo = UserDefaults.standard.bool(forKey: "StudioDemo") || UserDefaults.standard.string(forKey: "StudioSection") != nil
@@ -497,18 +484,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             prompt: "Look at my calendar and reminders for today and say what to do first."
         ))
         try database.automations.record(AutomationRun(automationID: morning.id, startedAt: .now.addingTimeInterval(-7200), outcome: .started, reason: "Scheduled", chatID: chat.id))
-        let standUp = try database.meetings.add(Meeting(title: "Team stand-up", startedAt: .now.addingTimeInterval(-5400), locale: "en_US"))
-        for (speaker, text, at) in [("others", "Morning. The release build is green, but the sandbox network page still needs a review.", 3.0),
-                                    ("me", "I'll look at it after this call and leave comments by noon.", 11.0),
-                                    ("others", "Good. Also, Jira sync: status moves every turn, which floods the watchers.", 19.0),
-                                    ("me", "That's fixed: only a status that holds for ninety seconds goes to the tracker.", 27.0),
-                                    ("others", "Then let's ship on Friday.", 36.0)] {
-            try database.meetings.append(MeetingLine(meetingID: standUp.id, speaker: speaker, text: text, start: at, end: at + 6))
-        }
-        var summed = standUp
-        summed.endedAt = standUp.startedAt.addingTimeInterval(45)
-        summed.summary = "**In short**\nThe release build is green; shipping is planned for Friday.\n\n**Decisions**\n- Ship on Friday.\n\n**Action items**\n- Me: review the sandbox network page and comment by noon.\n\n**Open questions**\n- None."
-        try database.meetings.update(summed)
         try database.automations.add(Automation(
             name: "Morning: my tasks", trigger: .daily(hour: 9, minute: 5, weekdays: [2, 3, 4, 5, 6]), projectID: project.id, agentID: "dev",
             prompt: "Which of my tracker's tasks moved since then, and what waits for my review?"

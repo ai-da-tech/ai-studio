@@ -129,7 +129,7 @@ macOS forgets microphone and screen-recording permissions when an app's signatur
 
 ```
 App/                      shared by both apps: the project page, editor, Git, runs, debugger, terminal, settings
-Studio/                   AI Studio only: agents, tasks, chats, calls, databases, Kubernetes, containers, menu bar
+Studio/                   AI Studio only: agents, tasks, chats, databases, Kubernetes, containers, menu bar
 Editor/                   AI Studio Code only: its app and window
 Config/                   Info.plist and entitlements
 Packages/StudioKit/       the core, built and tested without the app
