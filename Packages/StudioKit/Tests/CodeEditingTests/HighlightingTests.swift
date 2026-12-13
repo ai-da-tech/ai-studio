@@ -41,6 +41,7 @@ let samples: [(file: String, code: String)] = [
     ("Main.hs", "main :: IO ()\nmain = putStrLn \"hi\"\n"),
     ("main.ml", "let () = print_endline \"hi\"\n"),
     ("ViewController.m", "#import <Foundation/Foundation.h>\n@interface A : NSObject\n@end\n"),
+    ("receipt.xml", "<?xml version=\"1.0\"?>\n<!-- sale -->\n<receipt id=\"20\"><digift code=\"1\"/></receipt>\n"),
 ]
 
 /// The highlight captures a sample gets: what the editor colours.

@@ -20,6 +20,7 @@ private func language(_ path: String, _ text: String = "") -> String {
     ("Dockerfile", "dockerfile"), ("Dockerfile.dev", "dockerfile"), ("api.dockerfile", "dockerfile"), ("Containerfile", "dockerfile"),
     ("Makefile", "bash"), ("GNUmakefile", "bash"), ("rules.mk", "bash"),
     ("build.sh", "bash"), (".env.local", "bash"), ("tsconfig.jsonc", "json"),
+    ("testdata/gift-card-sale.xml", "html"), ("pom.xml", "html"), ("Info.plist", "html"), ("App.csproj", "html"),
 ])
 func filesGetTheirLanguage(path: String, expected: String) {
     #expect(language(path) == expected)

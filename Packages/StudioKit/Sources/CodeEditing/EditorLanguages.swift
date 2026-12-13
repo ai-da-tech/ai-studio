@@ -25,6 +25,10 @@ public enum EditorLanguages {
         case "yml", "yaml": return .yaml
         // Vue is highlighted by its own grammar (VueSyntax); HTML's comments and tag pairs suit it otherwise.
         case "vue": return .html
+        // There is no XML grammar; HTML's colours XML's tags, attributes, values and comments the same way.
+        case "xml", "xsd", "xsl", "xslt", "xaml", "plist", "svg", "pom", "csproj", "fsproj", "vbproj", "props", "targets",
+             "resx", "storyboard", "xib", "entitlements", "wsdl", "rss", "atom", "xliff", "xlf", "kml", "gpx", "drawio":
+            return .html
         default: break
         }
         // CodeEdit reads a shebang or a modeline from the file's start when the name says nothing.
