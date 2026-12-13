@@ -189,6 +189,8 @@ public enum KubeSecretBuilder {
             if let key = try? P256.Signing.PrivateKey(derRepresentation: der) { return key.publicKey.x963Representation }
             if let key = try? P384.Signing.PrivateKey(derRepresentation: der) { return key.publicKey.x963Representation }
             if let key = try? P521.Signing.PrivateKey(derRepresentation: der) { return key.publicKey.x963Representation }
+            // OpenSSL writes a private value that starts with a zero byte one byte short, which CryptoKit refuses.
+            if let scalar = ecPrivateScalar(der) ?? pkcs8Key(der).flatMap(ecPrivateScalar) { return ecPublicKey(scalar: scalar) }
             if let inner = pkcs8Key(der) { return rsaPublicKey(pkcs1: inner) }
         }
         return nil
@@ -198,6 +200,31 @@ public enum KubeSecretBuilder {
         let attributes = [kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeyClass: kSecAttrKeyClassPrivate] as CFDictionary
         guard let key = SecKeyCreateWithData(der as CFData, attributes, nil), let publicKey = SecKeyCopyPublicKey(key) else { return nil }
         return SecKeyCopyExternalRepresentation(publicKey, nil) as Data?
+    }
+
+    /// The private value of a SEC 1 ECPrivateKey: SEQUENCE { INTEGER 1, OCTET STRING value, … }.
+    static func ecPrivateScalar(_ der: Data) -> Data? {
+        let bytes = [UInt8](der)
+        guard bytes.count > 7, bytes[0] == 0x30 else { return nil }
+        var at = bytes[1] & 0x80 == 0 ? 2 : 2 + Int(bytes[1] & 0x7f)
+        guard at + 5 <= bytes.count, bytes[at] == 0x02, bytes[at + 1] == 1, bytes[at + 2] == 1 else { return nil }
+        at += 3
+        guard bytes[at] == 0x04, bytes[at + 1] & 0x80 == 0 else { return nil }
+        let length = Int(bytes[at + 1])
+        at += 2
+        guard length > 0, at + length <= bytes.count else { return nil }
+        return Data(bytes[at..<(at + length)])
+    }
+
+    /// The X9.63 public key of an EC private value, its curve told by its length, padded to the curve's.
+    static func ecPublicKey(scalar: Data) -> Data? {
+        func padded(_ size: Int) -> Data { Data(repeating: 0, count: max(0, size - scalar.count)) + scalar }
+        switch scalar.count {
+        case ...32: return (try? P256.Signing.PrivateKey(rawRepresentation: padded(32)))?.publicKey.x963Representation
+        case ...48: return (try? P384.Signing.PrivateKey(rawRepresentation: padded(48)))?.publicKey.x963Representation
+        case ...66: return (try? P521.Signing.PrivateKey(rawRepresentation: padded(66)))?.publicKey.x963Representation
+        default: return nil
+        }
     }
 
     /// The key inside a PKCS #8 PrivateKeyInfo: SEQUENCE { version, algorithm, OCTET STRING key, … }.

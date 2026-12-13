@@ -17210,16 +17210,6 @@
         }
       }
     },
-    "Dictate: transcribed on this Mac": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Диктовать: расшифровка на этом Mac"
-          }
-        }
-      }
-    },
     "Uses the model providers’ keys sbx keeps for sandboxes — Anthropic, OpenAI, OpenRouter and others — set here on Claude Code’s or Codex’s card or with sbx secret set.": {
       "localizations": {
         "ru": {
@@ -48718,6 +48708,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "AIStudio"
+          }
+        }
+      }
+    },
+    "Dictation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диктовка"
+          }
+        }
+      }
+    },
+    "Transcribed on this Mac. The glossary: names, products and words speech recognition doesn’t know, one a line; after a colon, how one comes out wrong, separated by commas — e.g. “Kubernetes: кубер нетис”. Lines starting with # are notes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расшифровывается на этом Mac. Глоссарий — имена, продукты и слова, которых не знает распознавание речи, по одному в строке; после двоеточия через запятую — как их слышит с ошибкой, например «Kubernetes: кубер нетис». Строки с # — заметки."
+          }
+        }
+      }
+    },
+    "Dictate: transcribed on this Mac. The language and the glossary are in Settings → General.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диктовать: расшифровывается на этом Mac. Язык и глоссарий — в Настройках → Общее."
           }
         }
       }

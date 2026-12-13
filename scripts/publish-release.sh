@@ -41,7 +41,13 @@ for file in "${files[@]}"; do [ -f "$file" ] || fail "$file wasn't made."; done
 
 # What a release page says about installing an app; GitHub's list of changes follows it on AIStudio's.
 install_notes() {
-    local app="$1" name="$2"
+    local app="$1" name="$2" earlier=""
+    if [ "$app" != "$name" ]; then
+        earlier="
+If **$app.app** from before 0.4.7 is in Applications, delete it: it's this app under its earlier name.
+Install.command does that for you.
+"
+    fi
     cat <<NOTES
 ## Install $name $version
 
@@ -53,14 +59,15 @@ Needs macOS 26 (Apple silicon or Intel).
    \`\`\`
    bash /Volumes/$app-$version/Install.command
    \`\`\`
-   It asks for an administrator's password only if you can't write to Applications. Quit $name first if it's running.
+   (If Finder shows the disk under another name, such as \`$app-$version 1\`, use that.) It asks for an
+   administrator's password only where it's needed. Quit $name first if it's open.
 
 Or drag **$name** to Applications yourself and take it out of quarantine in Terminal:
 \`\`\`
 xattr -dr com.apple.quarantine "/Applications/$name.app"
 \`\`\`
 — or, the first time macOS stops it, choose **Open Anyway** in System Settings → Privacy & Security.
-
+$earlier
 Why quarantine: the build is signed on its maker's Mac with a local certificate, not notarized by Apple, so macOS stops
 any downloaded copy until it's let through. After the first install $name updates itself from these releases
 (\`$app-$version.zip\` is what its updater takes). Each file's SHA-256 is in its \`.sha256\`.

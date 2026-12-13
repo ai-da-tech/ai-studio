@@ -4,7 +4,7 @@ import StudioArt
 import SwiftUI
 
 /// Speaking instead of typing: the microphone transcribed on this Mac by Speech's analyzer, in the language and
-/// with the glossary kept from the calls AI Studio once recorded; what is said is added to the text as it is finalized. Nothing leaves the Mac.
+/// with the glossary set in Settings → General; what is said is added to the text as it is finalized. Nothing leaves the Mac.
 @MainActor
 @Observable
 final class Dictation {
@@ -21,9 +21,15 @@ final class Dictation {
 
     var isOn: Bool { state == .starting || state == .listening }
 
-    /// The language: the one calls used, else the user's first.
+    /// Where the language and the glossary are kept (the keys are older than dictation: calls set them once).
+    static let languageKey = "calls.language"
+    static let glossaryKey = "calls.glossary"
+    /// The languages offered; the user's own is first when nothing is chosen.
+    static let languages = ["ru_RU", "en_US", "uk_UA", "de_DE", "fr_FR", "es_ES", "it_IT", "pl_PL", "pt_BR", "zh_CN", "ja_JP"]
+
+    /// The language chosen in Settings, else the user's first.
     static var locale: Locale {
-        Locale(identifier: UserDefaults.standard.string(forKey: "calls.language") ?? Locale.preferredLanguages.first ?? "en_US")
+        Locale(identifier: UserDefaults.standard.string(forKey: languageKey) ?? Locale.preferredLanguages.first ?? "en_US")
     }
 
     func toggle(appending: @escaping @MainActor (String) -> Void) {
@@ -34,7 +40,7 @@ final class Dictation {
         guard state == .idle else { return }
         state = .starting
         errorMessage = nil
-        let glossary = Glossary(UserDefaults.standard.string(forKey: "calls.glossary") ?? "")
+        let glossary = Glossary(UserDefaults.standard.string(forKey: Self.glossaryKey) ?? "")
         Task {
             do {
                 let session = try await DictationSession.start(locale: Self.locale, glossary: glossary)
@@ -108,7 +114,7 @@ struct DictationButton: View {
             }
             .buttonStyle(.borderless)
             .disabled(dictation.state == .starting || dictation.state == .stopping)
-            .help(dictation.isOn ? Text("Stop Dictating") : Text("Dictate: transcribed on this Mac"))
+            .help(dictation.isOn ? Text("Stop Dictating") : Text("Dictate: transcribed on this Mac. The language and the glossary are in Settings → General."))
             .accessibilityLabel(dictation.isOn ? Text("Stop Dictating") : Text("Dictate"))
         }
         .onDisappear { dictation.stop() }

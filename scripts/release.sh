@@ -21,9 +21,10 @@ mkdir -p "$out"
 
 # The disk image's Install.command for an app: copies it to Applications, takes it out of quarantine, opens it.
 # Its name is the bundle's ("AIStudio Code"), its program the executable's (AIStudioCode), which also named the bundle
-# before 0.4.7: a copy under that name goes, so Applications doesn't hold the editor twice.
+# before 0.4.7: a copy under that name goes, so Applications doesn't hold the editor twice. Whether the app is open is
+# asked by its bundle id: the executable also runs AI Studio's built-in MCP servers for other programs.
 install_script() {
-    local name="$1" program="$2" volume="$3"
+    local name="$1" program="$2" volume="$3" bundle="$4"
     cat <<SCRIPT
 #!/bin/bash
 # Installs $name from this disk image: copies $name.app to Applications, takes it out of quarantine (this build is
@@ -34,21 +35,25 @@ app="$name.app"
 earlier="/Applications/$program.app"
 here="\$(cd "\$(dirname "\$0")" && pwd)"
 dest="/Applications/\$app"
-# Applications needs an administrator's password only where this user can't write to it.
-as_needed() { if [ -w /Applications ]; then "\$@"; else sudo "\$@"; fi; }
-if pgrep -xq "$program"; then
-    echo "$name is running: quit it (⌘Q) and run this again."
+fresh="/Applications/.\$app.installing"
+# As this user first; with an administrator's password where that isn't allowed (Applications, or a copy root owns).
+as_needed() { "\$@" 2>/dev/null || sudo "\$@"; }
+if [ "\$(osascript -e 'application id "$bundle" is running' 2>/dev/null)" = true ]; then
+    echo "$name is open: quit it (⌘Q) and run this again."
     exit 1
 fi
+# The new copy goes in beside the old one first, so a failed copy leaves the old one as it was.
 echo "Copying \${app} to Applications…"
+as_needed rm -rf "\$fresh"
+as_needed ditto "\$here/\$app" "\$fresh"
+echo "Taking it out of quarantine…"
+as_needed xattr -dr com.apple.quarantine "\$fresh"
 as_needed rm -rf "\$dest"
+as_needed mv "\$fresh" "\$dest"
 if [ "\$earlier" != "\$dest" ] && [ -d "\$earlier" ]; then
     echo "Removing the copy under its earlier name, \${earlier}…"
     as_needed rm -rf "\$earlier"
 fi
-as_needed ditto "\$here/\$app" "\$dest"
-echo "Taking it out of quarantine…"
-as_needed xattr -dr com.apple.quarantine "\$dest"
 echo "Done: opening $name."
 open "\$dest"
 SCRIPT
@@ -57,7 +62,7 @@ SCRIPT
 # One release carries both apps at one version: AI Studio and AI Studio Code, the editor alone, each with its zip
 # (what its updater takes) and its disk image.
 release() {
-    local scheme="$1" name="$2"
+    local scheme="$1" name="$2" bundle="$3"
     xcodebuild \
         -project AIStudio.xcodeproj \
         -scheme "$scheme" \
@@ -99,7 +104,7 @@ release() {
     ditto "$named" "$staging/$name.app"
     ln -s /Applications "$staging/Applications"
     local volume="$scheme-$version"
-    install_script "$name" "$scheme" "$volume" > "$staging/Install.command"
+    install_script "$name" "$scheme" "$volume" "$bundle" > "$staging/Install.command"
     chmod 755 "$staging/Install.command"
     local dmg="$out/$scheme-$version.dmg"
     hdiutil create -quiet -volname "$volume" -srcfolder "$staging" -fs APFS -format ULFO -ov "$dmg"
@@ -109,5 +114,5 @@ release() {
     printf '\n%s\n%s\n%s\n%s\n' "$zip" "$zip.sha256" "$dmg" "$dmg.sha256"
 }
 
-release AIStudio AIStudio
-release AIStudioCode "AIStudio Code"
+release AIStudio AIStudio tech.ai-da.studio
+release AIStudioCode "AIStudio Code" tech.ai-da.studio.code

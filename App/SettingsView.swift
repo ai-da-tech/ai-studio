@@ -174,8 +174,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     /// What is on the page, for the search: in English and Russian, as the user may type either.
     var keywords: [String] {
         switch self {
-        case .general: ["appearance", "theme", "dark", "light", "language", "launch", "login", "notifications", "updates", "menu bar", "layout",
-                        "тема", "оформление", "язык", "запуск", "уведомления", "обновления", "раскладка"]
+        case .general: ["appearance", "theme", "dark", "light", "language", "launch", "login", "notifications", "updates", "menu bar", "layout", "dictation", "microphone", "glossary", "speech",
+                        "тема", "оформление", "язык", "запуск", "уведомления", "обновления", "раскладка", "диктовка", "микрофон", "глоссарий", "речь"]
         case .projects: ["projects", "folders", "repositories", "layout", "проекты", "папки", "репозитории"]
         case .sandboxes: ["sandbox", "sbx", "cpu", "memory", "network", "hosts", "environment", "container", "apple container",
                           "песочница", "процессоры", "память", "сеть", "хосты", "окружение", "контейнер"]
@@ -547,6 +547,7 @@ private struct GeneralSettings: View {
                 Text("The editor’s colours follow: JetBrains Light or Dark.")
             }
             #if !EDITOR_ONLY
+            DictationSettings()
             Section {
                 Toggle("Hide from the Dock", isOn: $hidesFromDock)
                     .onChange(of: hidesFromDock) { DockPresence.apply() }
@@ -566,6 +567,41 @@ private struct GeneralSettings: View {
         .formStyle(.grouped)
     }
 }
+
+#if !EDITOR_ONLY
+/// Dictation into chats and tasks: its language and the glossary of words speech recognition doesn't know.
+private struct DictationSettings: View {
+    @AppStorage(Dictation.languageKey) private var language = Dictation.locale.identifier
+    @AppStorage(Dictation.glossaryKey) private var glossary = ""
+
+    var body: some View {
+        Section {
+            Picker("Language", selection: $language) {
+                ForEach(languages, id: \.self) { code in
+                    Text(verbatim: Locale.current.localizedString(forIdentifier: code) ?? code).tag(code)
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Glossary")
+                TextEditor(text: $glossary)
+                    .font(.code())
+                    .frame(minHeight: 90)
+                    .scrollContentBackground(.hidden)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(StudioColor.hairline))
+            }
+        } header: {
+            Text("Dictation")
+        } footer: {
+            Text("Transcribed on this Mac. The glossary: names, products and words speech recognition doesn’t know, one a line; after a colon, how one comes out wrong, separated by commas — e.g. “Kubernetes: кубер нетис”. Lines starting with # are notes.")
+        }
+    }
+
+    /// The offered languages, with the chosen one even if it isn't among them.
+    private var languages: [String] {
+        Dictation.languages.contains(language) ? Dictation.languages : [language] + Dictation.languages
+    }
+}
+#endif
 
 /// How projects' pages are laid out. Their sandboxes' template is on the Sandboxes page; a project's own
 /// settings — repositories, environment, team, task sources, hooks — are in its Edit Project.

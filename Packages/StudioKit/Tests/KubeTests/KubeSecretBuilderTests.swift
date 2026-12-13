@@ -71,3 +71,19 @@ func secretsAreMadeOnTheTestCluster() async throws {
     try await client.delete(.secrets, name: "tls-\(suffix)", namespace: "shop")
     try await client.delete(.configMaps, name: "env-\(suffix)", namespace: "shop")
 }
+
+/// OpenSSL writes a P-256 private value starting with a zero byte in 31 bytes; such a key still matches its certificate.
+@Test func aShortECPrivateValueIsReadPadded() throws {
+    let pem = """
+    -----BEGIN EC PRIVATE KEY-----
+    MHYCAQEEHyZtlcCt6jk0JL7b81UR+1qOdpp6id7mKbkGYPLnU+6gCgYIKoZIzj0D
+    AQehRANCAAS4vRa2/llM99v6W3p1r3ObgNuW6jev4x0kWV80A7v33ZAVKQdzP9Fn
+    o5hyA1PLEOL0AhvPmRpEK+P3I3fC3rXB
+    -----END EC PRIVATE KEY-----
+    """
+    let der = try #require(KubeSecretBuilder.pemBlocks(pem, label: "EC PRIVATE KEY").first)
+    #expect(KubeSecretBuilder.ecPrivateScalar(der)?.count == 31)
+    let publicKey = try #require(KubeSecretBuilder.publicKey(ofPrivateKey: pem))
+    // The public key the file itself carries, after its BIT STRING header.
+    #expect(publicKey == Data([UInt8](der).suffix(65)))
+}

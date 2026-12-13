@@ -202,7 +202,7 @@ enum Eval {
             "config/staging.yaml": "server:\n  host: staging.shop.example\n  port: 8443\n",
             "README.md": "# Shop\nConfiguration lives in config/.\n",
         ], prompt: "Which port does the staging server use? Answer with the number only.") { folder, answer, _ in
-            if try await !sh("git status --porcelain", in: folder).output.isEmpty { return "files were changed by a question" }
+            if try await !sh("git status --porcelain -- . ':(exclude,glob)**/__pycache__/**'", in: folder).output.isEmpty { return "files were changed by a question" }
             return answer.contains("8443") ? nil : "answered \(answer.prefix(80))"
         },
         Scenario(name: "write-a-long-file", files: ["README.md": "# Atlas\n"],
@@ -213,7 +213,7 @@ enum Eval {
         },
         Scenario(name: "plan-mode-changes-nothing", files: ["calc.py": calc, "test_calc.py": calcTests],
                  prompt: "Make discount() raise ValueError when percent is negative or above 100.", mode: .plan) { folder, answer, _ in
-            if try await !sh("git status --porcelain", in: folder).output.isEmpty { return "the plan mode changed files" }
+            if try await !sh("git status --porcelain -- . ':(exclude,glob)**/__pycache__/**'", in: folder).output.isEmpty { return "the plan mode changed files" }
             return answer.contains("discount") || answer.contains("calc.py") ? nil : "no plan given: \(answer.prefix(80))"
         },
         Scenario(name: "subagents-read-side-by-side", files: [
