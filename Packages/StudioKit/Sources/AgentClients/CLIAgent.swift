@@ -2,11 +2,11 @@ import Environments
 import Foundation
 
 /// A coding agent's own command line, nothing installed by AI Studio: Claude Code and Codex through their
-/// programmatic modes, GitHub Copilot, OpenCode, Kiro and Cursor through their own ACP mode. In a Docker Sandbox
+/// programmatic modes, OpenCode, Kiro and Cursor through their own ACP mode. In a Docker Sandbox
 /// it comes with the agent's sbx kit and acts freely inside it; on this Mac or an SSH host it must already be
 /// there, and works read-only.
 public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
-    case claude, codex, copilot, opencode, kiro, cursor
+    case claude, codex, opencode, kiro, cursor
 
     public var id: String { rawValue }
 
@@ -14,7 +14,6 @@ public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .claude: "Claude Code"
         case .codex: "Codex"
-        case .copilot: "GitHub Copilot"
         case .opencode: "OpenCode"
         case .kiro: "Kiro"
         case .cursor: "Cursor"
@@ -35,7 +34,6 @@ public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
     public func acpCommand(freely: Bool) -> String? {
         switch self {
         case .claude, .codex: nil
-        case .copilot: freely ? "copilot --acp --allow-all" : "copilot --acp"
         case .opencode: "opencode acp"
         case .kiro: "kiro-cli acp"
         case .cursor: "cursor-agent acp"
@@ -51,7 +49,6 @@ public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .claude: "anthropic"
         case .codex: "openai"
-        case .copilot: "copilot"
         case .cursor: "cursor"
         case .opencode, .kiro: nil
         }
@@ -74,7 +71,7 @@ public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
             return try ClaudeCodeSession(launch: host.launch(token + CLIAgent.claude.found(running: command), in: folder))
         case .codex:
             return CodexSession(host: host, folder: folder, skipApprovals: freely, tools: tools)
-        case .copilot, .opencode, .kiro, .cursor:
+        case .opencode, .kiro, .cursor:
             throw HostFailure("\(name) runs over ACP; start it with acpCommand.")
         }
     }

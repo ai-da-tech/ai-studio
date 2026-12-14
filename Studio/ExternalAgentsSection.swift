@@ -201,7 +201,6 @@ private struct CLIAgentCard: View {
         switch agent.service {
         case "openai": Text("OpenAI API key")
         case "anthropic": Text("Anthropic API key")
-        case "copilot": Text("GitHub token with Copilot access")
         default: Text("Cursor API key")
         }
     }

@@ -21,8 +21,10 @@ final class ExternalAgents {
     }
 
     private init() {
-        // Claude's and Codex's adapters are part of @claude and @codex now, not agents of their own.
-        addedIDs = (UserDefaults.standard.stringArray(forKey: "ExternalAgents") ?? []).filter { !Self.adapterIDs.values.contains($0) }
+        // Claude's and Codex's adapters are part of @claude and @codex now, not agents of their own; Copilot is
+        // gone (the user's call, 2026-12-15).
+        addedIDs = (UserDefaults.standard.stringArray(forKey: "ExternalAgents") ?? [])
+            .filter { !Self.adapterIDs.values.contains($0) && !Self.removed.contains($0) }
         if let data = try? Data(contentsOf: Self.cacheURL), let agents = try? AgentCatalog.parse(data), !agents.isEmpty {
             catalog = agents
         }
@@ -65,7 +67,7 @@ final class ExternalAgents {
 
     /// The registry's adapters of the command-line agents: @claude and @codex run through them outside a Docker
     /// Sandbox, so the catalog doesn't offer them again.
-    static let adapterIDs: [CLIAgent: String] = [.claude: "claude-acp", .codex: "codex-acp", .copilot: "github-copilot-cli",
+    static let adapterIDs: [CLIAgent: String] = [.claude: "claude-acp", .codex: "codex-acp",
                                                  .opencode: "opencode", .kiro: "kiro", .cursor: "cursor"]
 
     /// The ACP adapter a command-line agent runs through on this Mac, an SSH host or an Apple container.
@@ -78,6 +80,7 @@ final class ExternalAgents {
 
     /// The registry's agents offered, in this order: the well-known coding agents, not the dozens of others. One
     /// added before stays.
+    static let removed = ["github-copilot-cli"]
     static let popular = ["kilo", "gemini", "qwen-code", "goose", "cline", "amp-acp", "auggie", "factory-droid",
                           "junie", "mistral-vibe", "kimi-code"]
 
@@ -91,10 +94,9 @@ final class ExternalAgents {
         Self.adapterIDs.first { $0.value == id }?.key.rawValue ?? id
     }
 
-    /// The handle a project uses: `@gemini`, `@copilot`… (`@claude` and `@codex` are the command-line agents).
+    /// The handle a project uses: `@gemini`, `@qwen`… (`@claude` and `@codex` are the command-line agents).
     static func handle(_ agent: ExternalAgent) -> String {
         switch agent.id {
-        case "github-copilot-cli": "copilot"
         case "qwen-code": "qwen"
         default: agent.id
         }

@@ -408,7 +408,7 @@ extension AgentSession {
         }
     }
 
-    /// Copilot, OpenCode, Kiro or Cursor from its sbx kit, over its own ACP mode: in its sandbox it acts freely,
+    /// OpenCode, Kiro or Cursor from its sbx kit, over its own ACP mode: in its sandbox it acts freely,
     /// so what it asks is allowed; elsewhere it asks the user as an external agent does.
     func acpSession(_ agent: CLIAgent, command: String, place: (host: any ProjectHost, folder: String, freely: Bool)) async throws -> any CodingAgentSession {
         let handle = self.agent.id

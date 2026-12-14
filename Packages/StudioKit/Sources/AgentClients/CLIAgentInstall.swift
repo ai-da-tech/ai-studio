@@ -20,7 +20,7 @@ extension CLIAgent {
                 + editors.map { #""$HOME"/\#($0)/openai.chatgpt-*/bin/macos-*/codex"# }
         case .opencode:
             [#""$HOME"/.opencode/bin/opencode"#, local]
-        case .copilot, .kiro, .cursor:
+        case .kiro, .cursor:
             [local]
         }
     }
@@ -76,7 +76,6 @@ extension CLIAgent {
         // Codex has no installer script: OpenAI's whole package for this Mac — Codex and the programs it runs beside
         // it — checked against its SHA-256, where AI Studio keeps the agents it fetches.
         case .codex: AgentCatalog.codex.installScript(platform: Self.macPlatform) ?? "exit 3"
-        case .copilot: "curl -fsSL https://gh.io/copilot-install | bash"
         case .opencode: "curl -fsSL https://opencode.ai/install | bash"
         case .kiro: "curl -fsSL https://cli.kiro.dev/install | bash"
         case .cursor: "curl -fsSL https://cursor.com/install | bash"

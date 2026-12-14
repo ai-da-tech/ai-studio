@@ -149,7 +149,6 @@ import Testing
         let codex = try #require(AgentCatalog.builtIn.first { $0.id == "codex-acp" })
         #expect(codex.apiKeyVariable == "OPENAI_API_KEY" && codex.apiHost == "api.openai.com")
         #expect(codex.keyPlaceholder == "ai-studio-codex-acp-key-placeholder")
-        #expect(AgentCatalog.builtIn.first { $0.id == "github-copilot-cli" }?.apiHost == nil)
     }
 
     @Test func platforms() {
