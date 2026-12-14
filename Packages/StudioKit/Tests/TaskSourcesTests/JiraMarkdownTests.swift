@@ -35,6 +35,44 @@ import Testing
         #expect(json(blocks[5]) == #"{"attrs":{"language":"swift"},"content":[{"text":"let x = 1","type":"text"}],"type":"codeBlock"}"#)
     }
 
+    /// Jira's rules the document breaks with 400 INVALID_INPUT: code only with a link, no empty text, a quote holds
+    /// paragraphs, lists and code, a list item starts with a paragraph.
+    private func problems(_ node: [String: Any], in parent: String? = nil) -> [String] {
+        var found: [String] = []
+        let type = node["type"] as? String ?? "?"
+        if type == "text" {
+            if (node["text"] as? String ?? "").isEmpty { found.append("empty text") }
+            let marks = (node["marks"] as? [[String: Any]] ?? []).compactMap { $0["type"] as? String }
+            if marks.contains("code"), marks.contains(where: { $0 != "code" && $0 != "link" }) { found.append("code with \(marks)") }
+        }
+        if parent == "blockquote", !["paragraph", "bulletList", "orderedList", "codeBlock"].contains(type) { found.append("\(type) in a quote") }
+        let children = node["content"] as? [[String: Any]] ?? []
+        if type == "listItem", children.first?["type"] as? String != "paragraph" { found.append("list item without a paragraph") }
+        return found + children.flatMap { problems($0, in: type) }
+    }
+
+    @Test func aReportLikeTheTrackersIsAcceptedByJira() {
+        let document = JiraMarkdown.document("""
+        Сделано: отчёт теперь уходит.
+
+        **Проверка**
+        - `swift test` — **прошли все, кроме `Dart "#1"`**
+          - вложенный `пункт`
+        - пустые `` кавычки
+
+        **Что вне этой задачи**
+        1. _курсив с `кодом`_ и [ссылка `код`](https://example.com)
+
+        > # заголовок в цитате
+        > ---
+        > > цитата в цитате
+
+        ---
+        """)
+        #expect(problems(document) == [])
+        #expect(json(document).contains(##"{"marks":[{"type":"code"}],"text":"Dart \"#1\"","type":"text"}"##))
+    }
+
     @Test func plainTextAndStrayMarksStayText() {
         #expect(json(JiraMarkdown.inline("2 * 3 = 6, snake_case_name and a * star")) == #"[{"text":"2 * 3 = 6, snake_case_name and a * star","type":"text"}]"#)
         #expect(json(JiraMarkdown.inline("*one* and ***both***")) == #"[{"marks":[{"type":"em"}],"text":"one","type":"text"},{"text":" and ","type":"text"},{"marks":[{"type":"strong"},{"type":"em"}],"text":"both","type":"text"}]"#)

@@ -55,7 +55,9 @@ enum JiraMarkdown {
                     quoted.append(String(inner.hasPrefix(" ") ? inner.dropFirst() : inner))
                     index += 1
                 }
-                result.append(["type": "blockquote", "content": blocks(quoted)])
+                // A quote holds paragraphs, lists and code only: a heading in it goes as bold text, a rule is dropped.
+                let inner = quotable(blocks(quoted))
+                if !inner.isEmpty { result.append(["type": "blockquote", "content": inner]) }
             } else if listMarker(line) != nil {
                 flush()
                 let (list, next) = self.list(lines, from: index)
@@ -68,6 +70,26 @@ enum JiraMarkdown {
         }
         flush()
         return result
+    }
+
+    /// What a quote may hold: a heading turns into a bold paragraph, a quote inside it into its own blocks, rules go.
+    private static func quotable(_ blocks: [[String: Any]]) -> [[String: Any]] {
+        blocks.flatMap { block -> [[String: Any]] in
+            switch block["type"] as? String {
+            case "heading": [["type": "paragraph", "content": (block["content"] as? [[String: Any]] ?? []).map(bold)]]
+            case "blockquote": quotable(block["content"] as? [[String: Any]] ?? [])
+            case "rule": []
+            default: [block]
+            }
+        }
+    }
+
+    private static func bold(_ node: [String: Any]) -> [String: Any] {
+        var node = node
+        let marks = node["marks"] as? [[String: Any]] ?? []
+        guard node["type"] as? String == "text", !marks.contains(where: { ["code", "strong"].contains($0["type"] as? String) }) else { return node }
+        node["marks"] = marks + [["type": "strong"]]
+        return node
     }
 
     /// `- `, `* `, `+ ` or `1. ` / `1) `: whether it's numbered, how far it's indented, and the text after it.
@@ -154,7 +176,8 @@ enum JiraMarkdown {
             if character == "`", let end = rest.dropFirst().firstIndex(of: "`") {
                 flush()
                 let code = String(rest[rest.index(after: rest.startIndex)..<end])
-                nodes.append(node(code, marks + [["type": "code"]]))
+                // Jira takes code with a link and nothing else: code inside bold text is refused as INVALID_INPUT.
+                if !code.isEmpty { nodes.append(node(code, marks.filter { $0["type"] as? String == "link" } + [["type": "code"]])) }
                 rest = rest[rest.index(after: end)...]
                 continue
             }

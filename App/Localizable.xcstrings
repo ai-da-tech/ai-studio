@@ -51315,6 +51315,66 @@
           }
         }
       }
+    },
+    "Delete %lld branches on this Mac?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить веток на этом Mac: %lld?"
+          }
+        }
+      }
+    },
+    "Delete %lld branches on the server?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить веток на сервере: %lld?"
+          }
+        }
+      }
+    },
+    "Delete %lld branches on this Mac and %lld on the server?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить веток на этом Mac: %lld, на сервере: %lld?"
+          }
+        }
+      }
+    },
+    "Not merged, their commits will be lost: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не слиты, их коммиты пропадут: %@"
+          }
+        }
+      }
+    },
+    "Branches on the server are deleted for everyone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ветки на сервере удаляются для всех."
+          }
+        }
+      }
+    },
+    "Delete %lld Branches…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить ветки (%lld)…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

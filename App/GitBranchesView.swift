@@ -6,7 +6,8 @@ import SwiftUI
 /// The project's branches in the code's side panel, over its changes: the repository shown (a menu when there are
 /// several), a filter, then All Branches, HEAD, Stashes, the branches on this Mac and on the server in folders by
 /// their slashes, and tags. Choosing one shows its log in the Git tab, which opens for it; double-clicking a branch
-/// checks it out, and its menu merges, rebases, renames and deletes.
+/// checks it out, and its menu merges, rebases, renames and deletes. Several branches chosen with ⌘ or ⇧ are
+/// deleted together, from the menu or with Delete, after a question that names the unmerged ones.
 struct GitBranchesView: View {
     let git: ProjectGit
     /// How many files each repository has changed, by its root.
@@ -17,6 +18,10 @@ struct GitBranchesView: View {
     @AppStorage("GitRemotesExpanded") private var remotesExpanded = true
     /// Keeps the branches whose name has it, in a flat list.
     @State private var branchFilter = ""
+    /// What the list has chosen: one place shows its log, several branches are there to delete together.
+    @State private var selected: Set<Place> = []
+    /// The branches chosen to delete, waiting for a yes.
+    @State private var deleting: [GitBranch] = []
 
     /// What the list has chosen.
     enum Place: Hashable { case all, current, branch(String), tag(String), stashes }
@@ -35,29 +40,68 @@ struct GitBranchesView: View {
         open()
     }
 
-    private var place: Binding<Place?> {
-        Binding {
-            if git.showsStashes { return .stashes }
-            switch git.logScope {
-            case .all: return .all
-            case .current: return .current
-            case .branch(let name): return git.tags.contains(name) ? .tag(name) : .branch(name)
-            }
-        } set: { place in
-            guard let place else { return }
-            git.showsStashes = place == .stashes
-            open()
-            switch place {
-            case .all: git.logScope = .all
-            case .current: git.logScope = .current
-            case .branch(let name), .tag(let name): git.logScope = .branch(name)
-            case .stashes: break
-            }
+    /// The place whose log Git shows.
+    private var shown: Place {
+        if git.showsStashes { return .stashes }
+        switch git.logScope {
+        case .all: return .all
+        case .current: return .current
+        case .branch(let name): return git.tags.contains(name) ? .tag(name) : .branch(name)
         }
     }
 
+    /// Shows the log of the one place chosen.
+    private func show(_ place: Place) {
+        guard place != shown else { return }
+        git.showsStashes = place == .stashes
+        open()
+        switch place {
+        case .all: git.logScope = .all
+        case .current: git.logScope = .current
+        case .branch(let name), .tag(let name): git.logScope = .branch(name)
+        case .stashes: break
+        }
+    }
+
+    /// The branches among the places that can go: not the one checked out.
+    private func deletable(_ places: Set<Place>) -> [GitBranch] {
+        places.compactMap { place -> GitBranch? in
+            guard case .branch(let name) = place, let branch = branch(named: name), !branch.isCurrent else { return nil }
+            return branch
+        }
+        .sorted { $0.name < $1.name }
+    }
+
+    private func delete(_ branches: [GitBranch]) {
+        let local = branches.filter { !$0.isRemote }.map(\.name), remote = branches.filter(\.isRemote).map(\.name)
+        selected = [shown]
+        git.perform(String(localized: "Deleting branches…")) { repository in
+            var failed = await repository.deleteBranches(local, force: true)
+            failed += await repository.deleteRemoteBranches(remote)
+            if !failed.isEmpty { throw HostFailure(failed.map { "\($0.name): \($0.error)" }.joined(separator: "\n")) }
+        }
+    }
+
+    private var deleteQuestion: String {
+        let here = deleting.filter { !$0.isRemote }.count, there = deleting.count - here
+        return switch (here, there) {
+        case (_, 0): String(localized: "Delete \(here) branches on this Mac?")
+        case (0, _): String(localized: "Delete \(there) branches on the server?")
+        default: String(localized: "Delete \(here) branches on this Mac and \(there) on the server?")
+        }
+    }
+
+    private var deleteDetails: String {
+        let unmerged = deleting.filter { !$0.isRemote && !$0.isMerged }.map(\.name)
+        var lines = deleting.prefix(12).map(\.name)
+        if deleting.count > 12 { lines.append("…") }
+        if !unmerged.isEmpty { lines += ["", String(localized: "Not merged, their commits will be lost: \(unmerged.joined(separator: ", "))")] }
+        if deleting.contains(where: \.isRemote) { lines += ["", String(localized: "Branches on the server are deleted for everyone.")] }
+        return lines.joined(separator: "\n")
+    }
+
     private var list: some View {
-        List(selection: place) {
+        List(selection: $selected) {
             Section {
                 Label("All Branches", systemImage: "point.3.connected.trianglepath.dotted").tag(Place.all)
                 Label {
@@ -127,8 +171,31 @@ struct GitBranchesView: View {
                 tagsExpanded = open
             }
         }
+        .onAppear { selected = [shown] }
+        .onChange(of: shown) { _, place in
+            if selected.count <= 1, selected != [place] { selected = [place] }
+        }
+        .onChange(of: selected) { _, places in
+            if places.count == 1, let place = places.first { show(place) }
+        }
+        .onDeleteCommand {
+            let branches = deletable(selected)
+            if !branches.isEmpty { deleting = branches }
+        }
+        .confirmationDialog(deleteQuestion, isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } })) {
+            Button(String(localized: "Delete \(deleting.count) Branches"), role: .destructive) { delete(deleting); deleting = [] }
+            Button("Cancel", role: .cancel) { deleting = [] }
+        } message: {
+            Text(verbatim: deleteDetails)
+        }
         .contextMenu(forSelectionType: Place.self) { places in
-            if let place = places.first, places.count == 1 { menu(for: place) }
+            if let place = places.first, places.count == 1 {
+                menu(for: place)
+            } else if !places.isEmpty {
+                let branches = deletable(places)
+                Button(String(localized: "Delete \(branches.count) Branches…"), role: .destructive) { deleting = branches }
+                    .disabled(branches.isEmpty)
+            }
         } primaryAction: { places in
             // Double-click: check the branch out, as JetBrains does.
             guard places.count == 1, case .branch(let name) = places.first, let branch = branch(named: name), !branch.isCurrent else { return }
