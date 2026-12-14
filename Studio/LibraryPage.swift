@@ -176,6 +176,8 @@ private struct RulesLibrary: View {
     private var shown: RulesTemplateChoice? { templates.first { $0.id == picked } ?? templates.first }
 
     var body: some View {
+        // The rules are text to read: the chosen template takes the page's width, the list of templates a column on
+        // its left — in a 320-point panel they couldn't be read (the user, 2026-12-13).
         HStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
@@ -217,9 +219,9 @@ private struct RulesLibrary: View {
                         }
                     }
                 }
-                .pageWidth(.reading)
-                .padding(20)
+                .padding(16)
             }
+            .frame(width: 380)
             if let shown {
                 Rectangle().fill(StudioColor.hairline).frame(width: 1)
                 RulesTemplateInspector(template: shown, projects: projects, workspaces: workspaces, saved: saved,
@@ -229,7 +231,7 @@ private struct RulesLibrary: View {
                                            picked = file.flatMap { file in templates.first { $0.file == file }?.id }
                                        })
                     .id(shown.id)
-                    .frame(width: 320)
+                    .frame(maxWidth: .infinity)
             }
         }
         .onAppear { saved = ProjectRulesTemplate.saved() }
@@ -321,32 +323,58 @@ private struct RulesTemplateInspector: View {
                         TextField("Name", text: $name)
                     }
                     LabeledContent("Branch") {
-                        TextField("Branch", text: $rules.branch, prompt: Text("Not set"))
-                            .labelsHidden()
-                            .multilineTextAlignment(.trailing)
-                            .font(.code())
+                        if template.isBuiltIn {
+                            Text(verbatim: rules.branch).font(.code()).textSelection(.enabled)
+                        } else {
+                            TextField("Branch", text: $rules.branch, prompt: Text("Not set"))
+                                .labelsHidden()
+                                .multilineTextAlignment(.trailing)
+                                .font(.code())
+                        }
                     }
                     LabeledContent("Commit message") {
-                        TextField("Commit message", text: $rules.commit, prompt: Text("Not set"))
-                            .labelsHidden()
-                            .multilineTextAlignment(.trailing)
-                            .font(.code())
+                        if template.isBuiltIn {
+                            Text(verbatim: rules.commit).font(.code()).textSelection(.enabled)
+                        } else {
+                            TextField("Commit message", text: $rules.commit, prompt: Text("Not set"))
+                                .labelsHidden()
+                                .multilineTextAlignment(.trailing)
+                                .font(.code())
+                        }
                     }
                 } header: {
                     Text("Rules")
                 } footer: {
                     Text("{key} is the tracker’s key, {type} the kind of change, {summary} what the commit does, {slug} the title, {id} the task’s id.")
                 }
-                .disabled(template.isBuiltIn)
                 Section("The Team’s Rules") {
-                    TextEditor(text: $rules.notes)
-                        .font(.code())
-                        .frame(minHeight: 140)
-                        .scrollContentBackground(.hidden)
+                    // Read at the size of the page's text, whole: AI Studio's own as text that can be selected, not a
+                    // dimmed field.
+                    if template.isBuiltIn {
+                        readable(rules.notes)
+                    } else {
+                        TextEditor(text: $rules.notes)
+                            .font(.body)
+                            .frame(minHeight: 280)
+                            .scrollContentBackground(.hidden)
+                    }
                 }
-                .disabled(template.isBuiltIn)
-                AgentRulesSection(rules: $rules, agents: ProjectRoles.handles(team: [], agentIDs: StudioAgents.own.map(\.id), extra: rules.agents.keys))
-                    .disabled(template.isBuiltIn)
+                if template.isBuiltIn {
+                    Section("Rules for Each Agent") {
+                        let agents = rules.agents.filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.sorted { $0.key < $1.key }
+                        if agents.isEmpty {
+                            Text("None: every agent follows the team’s rules.").foregroundStyle(.secondary)
+                        }
+                        ForEach(agents, id: \.key) { handle, text in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(verbatim: "@" + handle).font(.headline)
+                                readable(text)
+                            }
+                        }
+                    }
+                } else {
+                    AgentRulesSection(rules: $rules, agents: ProjectRoles.handles(team: [], agentIDs: StudioAgents.own.map(\.id), extra: rules.agents.keys))
+                }
                 Section {
                     if template.isBuiltIn {
                         Button("Duplicate to Edit") { duplicate(template) }
@@ -395,6 +423,16 @@ private struct RulesTemplateInspector: View {
         } message: {
             Text("Projects keep the rules they took from it.")
         }
+    }
+
+    /// Rules as text to read and select, at the page's size.
+    private func readable(_ text: String) -> some View {
+        Text(verbatim: text.isEmpty ? String(localized: "None") : text)
+            .font(.body)
+            .foregroundStyle(text.isEmpty ? .secondary : .primary)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var usedInSection: some View {

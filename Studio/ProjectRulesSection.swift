@@ -58,8 +58,9 @@ struct ProjectRulesSection: View {
         }
         if !isCompact {
             Section {
+                // Rules are prose for people and agents: the page's font, not code's.
                 TextEditor(text: $draft.rules.notes)
-                    .font(.code())
+                    .font(.body)
                     .frame(minHeight: 220)
                     .scrollContentBackground(.hidden)
             } header: {
@@ -354,13 +355,13 @@ struct AgentRulesSection: View {
             }
             TextEditor(text: Binding(get: { rules.agents[shown] ?? "" },
                                      set: { rules.agents[shown] = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }))
-                .font(.code())
-                .frame(minHeight: 160)
+                .font(.body)
+                .frame(minHeight: 200)
                 .scrollContentBackground(.hidden)
                 .overlay(alignment: .topLeading) {
                     if !hasRules(shown) {
                         Text(shown == "review" ? Self.reviewExample : "What @\(shown) does first and always in this project, step by step.")
-                            .font(.code())
+                            .font(.body)
                             .foregroundStyle(.tertiary)
                             .padding(.top, 1)
                             .padding(.leading, 5)

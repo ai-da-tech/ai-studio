@@ -50045,6 +50045,16 @@
           }
         }
       }
+    },
+    "None: every agent follows the team’s rules.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет: каждый агент следует правилам команды."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
