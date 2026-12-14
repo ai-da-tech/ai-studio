@@ -71,6 +71,8 @@ extension ProjectView {
                     await PubGitPackages.bring(repositories, to: host)
                 }
             }
+            // Another project chosen meanwhile: its folders, read at once from its workspace, stay on the page.
+            guard !Task.isCancelled else { return }
             fileRoots = folders.map { URL(filePath: $0, directoryHint: .isDirectory) }
             fileIndex = []
             languages.folders = folders
@@ -156,6 +158,7 @@ extension ProjectView {
             }
             #endif
         } catch {
+            guard !Task.isCancelled else { return }
             fileRoots = []
             rootsError = error.localizedDescription
             workspace.loadedRoots = nil

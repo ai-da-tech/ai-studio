@@ -1,7 +1,7 @@
 import Foundation
 import Store
 
-/// OpenProject's API v3 on one server, for one project by its identifier, with an API key (My account → Access
+/// OpenProject's API v3 on one server, for one project by its identifier (every project when empty), with an API key (My account → Access
 /// tokens), sent as OpenProject asks: the user `apikey` with the key as its password.
 struct OpenProjectAPI: Sendable {
     let server: URL
@@ -13,17 +13,21 @@ struct OpenProjectAPI: Sendable {
             throw TaskSourceError("“\(server)” isn’t an OpenProject server’s address, such as https://acme.openproject.com.")
         }
         self.server = url
-        self.project = project.trimmingCharacters(in: .whitespaces)
+        let project = project.trimmingCharacters(in: .whitespaces)
+        self.project = project
         let key = key.flatMap { $0.isEmpty ? nil : $0 }
         let headers = key.map { ["Authorization": "Basic " + Data("apikey:\($0)".utf8).base64EncodedString()] } ?? [:]
         client = JSONClient(base: url.appending(path: "api/v3"), headers: headers, transport: transport, name: "OpenProject") { status in
             switch status {
             case 401: " Check the OpenProject API key in Edit Project → Task Sources."
-            case 404: " OpenProject has no project “\(project)”, or the key can't see it."
+            case 404: project.isEmpty ? " OpenProject doesn't have it, or the key can't see it." : " OpenProject has no project “\(project)”, or the key can't see it."
             default: ""
             }
         }
     }
+
+    /// The work packages of the project, or of every project when none is named: `projects//work_packages` is a 404.
+    var workPackagesPath: String { project.isEmpty ? "work_packages" : "projects/\(project)/work_packages" }
 
     func url(of id: Int) -> String { server.appending(path: "work_packages/\(id)").absoluteString }
 
@@ -65,7 +69,7 @@ struct OpenProjectWorkPackages: ItemReader {
         case let who?: filters.append(["assignee": ["operator": "=", "values": [who]]])
         }
         let filterText = String(decoding: try JSONSerialization.data(withJSONObject: filters), as: UTF8.self)
-        let found = try await api.client.get("projects/\(api.project)/work_packages", query: [
+        let found = try await api.client.get(api.workPackagesPath, query: [
             URLQueryItem(name: "filters", value: filterText), URLQueryItem(name: "pageSize", value: "200"),
             URLQueryItem(name: "sortBy", value: #"[["updatedAt","desc"]]"#),
         ]) as? [String: Any]

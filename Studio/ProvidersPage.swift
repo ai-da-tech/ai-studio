@@ -16,7 +16,8 @@ struct ProvidersPage: View {
     @AppStorage("providers.part") private var part = Part.defaults
 
     var body: some View {
-        SectionPage(title: "Providers", subtitle: "What agents run on") {
+        let shown = part
+        return SectionPage(title: "Providers", subtitle: "What agents run on") {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     // What is for every agent — the default model, the limits — on a tab of its own: it stood over the
@@ -37,29 +38,41 @@ struct ProvidersPage: View {
                 .padding(.horizontal, 12)
                 .frame(height: 40)
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                switch part {
-                case .defaults:
-                    APIProvidersForm(showsKeys: false)
-                case .api:
-                    APIProvidersForm(showsKeys: true)
-                case .coding:
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 24) {
-                            SubscriptionsSection()
-                            ExternalAgentsSection()
-                        }
-                        .pageWidth(.reading)
-                        .padding(20)
-                    }
-                case .mac:
-                    OnThisMacForm()
-                }
+                // The part as a value read here, and a view of its own per part: switched inside the page's closure, the
+                // picker moved and the page kept showing the keys (the user, 2026-12-14).
+                ProvidersPart(part: shown)
+                    .id(shown)
             }
         }
         #if DEBUG
         // `-StudioProvidersPart api|coding|mac` opens that part, for screenshots.
         .onAppear { if let shown = UserDefaults.standard.string(forKey: "StudioProvidersPart").flatMap(Part.init(rawValue:)) { part = shown } }
         #endif
+    }
+}
+
+/// One part of the Providers page.
+private struct ProvidersPart: View {
+    let part: ProvidersPage.Part
+
+    var body: some View {
+        switch part {
+        case .defaults:
+            APIProvidersForm(showsKeys: false)
+        case .api:
+            APIProvidersForm(showsKeys: true)
+        case .coding:
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    SubscriptionsSection()
+                    ExternalAgentsSection()
+                }
+                .pageWidth(.reading)
+                .padding(20)
+            }
+        case .mac:
+            OnThisMacForm()
+        }
     }
 }
 
@@ -76,11 +89,31 @@ private struct SubscriptionsSection: View {
             }
             AgentList {
                 ForEach(ProviderKind.allCases.filter { $0.subscription != nil }) { kind in
-                    ProviderKeyRow(kind: kind) {}
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
+                    VStack(alignment: .leading, spacing: 10) {
+                        ProviderKeyRow(kind: kind) {}
+                        if kind == .claudeSubscription { UltracodeRow() }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
                 }
             }
+        }
+    }
+}
+
+/// Claude Code's Ultracode, for the agents that run on Claude Code.
+private struct UltracodeRow: View {
+    @AppStorage(ProviderSettings.ultracodeKey) private var ultracode = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("Ultracode", isOn: $ultracode)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            Text("Agents on Claude Code plan a workflow of many subagents for each substantive task — more thorough, and many more tokens. Takes effect when an agent's session starts again; needs a model with Extra High effort.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

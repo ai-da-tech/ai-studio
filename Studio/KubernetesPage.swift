@@ -593,7 +593,6 @@ struct KubernetesPage: View {
         return named.isEmpty ? KubeConfigImport.defaultTarget : URL(filePath: (named as NSString).expandingTildeInPath)
     }
 
-    /// Takes the cluster out of the project's allowed ones; the kubeconfig keeps it.
     /// Takes the cluster out of its own server — the server goes with its last cluster — and, when asked and no
     /// other server shows it, its context out of the kubeconfig too.
     private func remove(_ cluster: KubeCluster, fromKubeconfig: Bool) {
@@ -605,7 +604,9 @@ struct KubernetesPage: View {
             Task {
                 do {
                     let gone = try await KubeConfigImport.remove(contexts: [cluster.context.name], from: file)
-                    removeNote = gone.isEmpty ? nil : String(localized: "Removed from \(file.path(percentEncoded: false)): \(gone.joined(separator: ", ")); a copy of the old file is beside it.")
+                    removeNote = gone.isEmpty
+                        ? String(localized: "\(file.path(percentEncoded: false)) has no context \(cluster.context.name): nothing was removed from it.")
+                        : String(localized: "Removed from \(file.path(percentEncoded: false)): \(gone.joined(separator: ", ")); a copy of the old file is beside it.")
                 } catch {
                     removeNote = error.localizedDescription
                 }
@@ -620,7 +621,9 @@ struct KubernetesPage: View {
 
     /// Whether another server of the project shows the cluster's context too: then the kubeconfig keeps it.
     private func sharedWithAnother(_ cluster: KubeCluster) -> Bool {
-        mcp.kubeTargets().contains { $0.name != cluster.server && $0.contexts.contains(cluster.context.name) }
+        // A server with no list shows every context but production ones.
+        mcp.kubeTargets().contains { $0.name != cluster.server
+            && ($0.contexts.contains(cluster.context.name) || ($0.contexts.isEmpty && !cluster.context.looksLikeProduction)) }
     }
 
     /// The cluster picked in the navigator, once it answers.
@@ -736,6 +739,16 @@ struct KubernetesPage: View {
             }
             if let error = model.error {
                 Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure)
+            }
+            if let removeNote {
+                HStack(alignment: .top) {
+                    Text(verbatim: removeNote).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    Spacer()
+                    Button { self.removeNote = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.borderless)
+                        .controlSize(.mini)
+                        .help("Close")
+                }
             }
             if let madeCluster {
                 HStack(alignment: .top) {

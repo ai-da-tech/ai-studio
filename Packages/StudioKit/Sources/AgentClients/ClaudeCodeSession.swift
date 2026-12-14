@@ -36,12 +36,16 @@ public actor ClaudeCodeSession: CodingAgentSession {
 
     /// The command line. `bypassPermissions` lets Claude act without asking, which only a sandbox allows; `model`
     /// and `effort` are values of `options`' choices (`default` or nil leaves Claude's own); `resume` continues an
-    /// earlier session, so a session started again with another model remembers what was said.
+    /// earlier session, so a session started again with another model remembers what was said. `ultracode` turns on
+    /// Claude Code's Ultracode: Claude plans a workflow of many subagents for every substantive task, at the session's
+    /// effort, and spends more tokens; its Workflow tool is allowed, as `-p` asks no one (Claude Code's docs, workflows).
     public static func command(skipPermissions: Bool, model: String? = nil, effort: String? = nil, resume: String? = nil,
-                               tools: StudioToolsServer? = nil) -> String {
+                               ultracode: Bool = false, tools: StudioToolsServer? = nil) -> String {
         var command = "claude -p --input-format stream-json --output-format stream-json --verbose"
         // Claude 5 sends its thinking empty unless a summary is asked for.
-        command += " --settings '{\"showThinkingSummaries\":true}'"
+        command += ultracode
+            ? " --settings '{\"showThinkingSummaries\":true,\"ultracode\":true,\"permissions\":{\"allow\":[\"Workflow\"]}}'"
+            : " --settings '{\"showThinkingSummaries\":true}'"
         if let tools { command += tools.claudeOptions }
         if skipPermissions { command += " --permission-mode bypassPermissions" }
         if let model = known(model, in: models) { command += " --model " + model }

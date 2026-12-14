@@ -207,6 +207,10 @@ enum ProviderSettings {
     // MARK: Effort and context
 
     static func effortKey(for provider: ProviderKind) -> String { "effort.\(provider.rawValue)" }
+    /// Claude Code's Ultracode, for every agent that runs on Claude Code: on, Claude plans a workflow of many
+    /// subagents for each substantive task (the user, 2026-12-14).
+    static let ultracodeKey = "ultracode.claude"
+    static var ultracode: Bool { UserDefaults.standard.bool(forKey: ultracodeKey) }
     static func contextKey(for provider: ProviderKind) -> String { "context.\(provider.rawValue)" }
 
     /// The effort chosen for the provider's models; nil leaves each model's default.

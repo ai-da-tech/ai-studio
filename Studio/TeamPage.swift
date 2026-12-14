@@ -27,9 +27,10 @@ import TaskSources
             let issues = try await jira.issues(of: team)
             self.people = await people
             self.issues = issues
+            // Teams may be on different trackers: the priorities are the team's source's, read again with another.
+            if priorities.isEmpty || loadedTeam?.sourceID != team.sourceID { priorities = (try? await jira.priorities()) ?? [] }
             loadedTeam = team
             error = nil
-            if priorities.isEmpty { priorities = (try? await jira.priorities()) ?? [] }
         } catch {
             self.error = error.localizedDescription
         }
@@ -126,7 +127,9 @@ struct TeamPage: View {
     #endif
 
     private func source(of team: PeopleTeam) -> TaskSourceConfig? {
-        sources.first { $0.id == team.sourceID } ?? sources.first
+        // The first source only for a team that names none: one whose source is gone isn't read through another tracker.
+        if let id = team.sourceID { return sources.first { $0.id == id } }
+        return sources.first
     }
 
     private func jira(for team: PeopleTeam) throws -> any TeamTracker {

@@ -99,18 +99,38 @@ struct TaskSpendDetail: View {
             }
 
             Text("By model").font(.subheadline.weight(.semibold))
-            Chart(models.flatMap { [Part(model: $0.model, kind: String(localized: "Read"), tokens: max($0.input - $0.cached - $0.written, 0)),
-                                    Part(model: $0.model, kind: String(localized: "Into the cache"), tokens: $0.written),
-                                    Part(model: $0.model, kind: String(localized: "From the cache"), tokens: $0.cached),
-                                    Part(model: $0.model, kind: String(localized: "Written"), tokens: $0.output)] }) { part in
-                BarMark(x: .value("Tokens", part.tokens), y: .value("Model", part.model))
-                    .foregroundStyle(by: .value("Kind", part.kind))
+            // A row per model, its name over its bar: the chart's own labels sat on the bars in the narrow panel (the
+            // user, 2026-12-14). One scale and one order of colours for every row; the axis and the legend under the last.
+            let kinds = [String(localized: "Read"), String(localized: "Into the cache"), String(localized: "From the cache"), String(localized: "Written")]
+            let most = max(models.map { $0.input + $0.output }.max() ?? 0, 1)
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(models.enumerated()), id: \.element.model) { index, model in
+                    let last = index == models.count - 1
+                    Text(verbatim: model.model).font(.code(-2)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Chart([Part(model: model.model, kind: kinds[0], tokens: max(model.input - model.cached - model.written, 0)),
+                           Part(model: model.model, kind: kinds[1], tokens: model.written),
+                           Part(model: model.model, kind: kinds[2], tokens: model.cached),
+                           Part(model: model.model, kind: kinds[3], tokens: model.output)]) { part in
+                        BarMark(x: .value("Tokens", part.tokens), y: .value("Model", part.model), height: .fixed(12))
+                            .foregroundStyle(by: .value("Kind", part.kind))
+                    }
+                    .chartForegroundStyleScale(domain: kinds)
+                    .chartXScale(domain: 0...most)
+                    .chartYAxis(.hidden)
+                    .chartXAxis {
+                        if last {
+                            AxisMarks { value in
+                                AxisGridLine()
+                                AxisValueLabel { if let count = value.as(Int.self) { Text(verbatim: shortTokens(count)) } }
+                            }
+                        } else {
+                            AxisMarks { _ in AxisGridLine() }
+                        }
+                    }
+                    .chartLegend(last ? .visible : .hidden)
+                    .frame(height: last ? 60 : 14)
+                }
             }
-            .chartXAxis { AxisMarks { value in
-                AxisGridLine()
-                AxisValueLabel { if let count = value.as(Int.self) { Text(verbatim: shortTokens(count)) } }
-            } }
-            .frame(height: CGFloat(max(models.count, 1)) * 28 + 40)
 
             if records.count > 1 {
                 Text("Over time").font(.subheadline.weight(.semibold))

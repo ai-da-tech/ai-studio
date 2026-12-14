@@ -105,7 +105,8 @@ extension AgentSession {
                 external = session
                 externalAgentID = self.agent.id
                 // Its first question carries the briefing, a session started for its options included.
-                let opening = (externalAsked ? [] : [engineRole, skillsNote, briefing()].compactMap { $0 }) + [modeNote(presentsPlan: bridgeToken != nil)].compactMap { $0 }
+                let product = bridgeToken == nil ? nil : AgentProductNote.note(tools: bridgedTools(), external: true)
+                let opening = (externalAsked ? [] : [engineRole, product, skillsNote, briefing()].compactMap { $0 }) + [modeNote(presentsPlan: bridgeToken != nil)].compactMap { $0 }
                 externalAsked = true
                 turns[index].engine = externalEngine
                 let prompt = opening.isEmpty ? question : (opening + [question]).joined(separator: "\n\n")
@@ -214,7 +215,8 @@ extension AgentSession {
         // Going on with its session, it has the briefing and everything it found already.
         if resume != nil { externalAsked = true }
         return try agent.session(on: place.host, in: place.folder, freely: place.freely, claudeToken: token,
-                                 model: model, effort: effort, resume: resume, tools: await studioTools(on: place.host),
+                                 model: model, effort: effort, resume: resume, ultracode: agent == .claude && ProviderSettings.ultracode,
+                                 tools: await studioTools(on: place.host),
                                  subagentModel: agent == .claude ? ProviderSettings.subagentModel(for: .claudeSubscription) : nil)
     }
 

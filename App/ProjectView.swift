@@ -301,7 +301,12 @@ struct ProjectView: View {
         .task(id: fileRoots) {
             guard project.environment == .local else { flutterRoot = nil; return }
             // Looked for once per set of folders: switching back to a project doesn't walk its folders again.
-            if let known = Self.flutterApps[fileRoots] { flutterRoot = known; return }
+            // Still there: an app moved or deleted since is looked for again; one created since shows after a restart.
+            if let known = Self.flutterApps[fileRoots],
+               known.map({ FileManager.default.fileExists(atPath: $0.appending(path: "pubspec.yaml").path(percentEncoded: false)) }) ?? true {
+                flutterRoot = known
+                return
+            }
             let found = await Self.flutterApp(in: fileRoots)
             Self.flutterApps[fileRoots] = .some(found)
             flutterRoot = found

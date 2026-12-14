@@ -41,10 +41,12 @@ struct GitHubProjectAPI: Sendable {
         let columns: [(id: String, name: String)]
     }
 
-    private static let content = """
+    /// The pull request's `state` is aliased: an issue's (IssueState) and a pull request's (PullRequestState) are
+    /// different types, and GitHub refuses a query that asks for both under one name.
+    static let content = """
     content { __typename
       ... on Issue { number title body url state repository { nameWithOwner } assignees(first: 10) { nodes { login } } labels(first: 20) { nodes { name } } }
-      ... on PullRequest { number title body url state repository { nameWithOwner } assignees(first: 10) { nodes { login } } labels(first: 20) { nodes { name } } }
+      ... on PullRequest { number title body url prState: state repository { nameWithOwner } assignees(first: 10) { nodes { login } } labels(first: 20) { nodes { name } } }
       ... on DraftIssue { title body }
     }
     """
@@ -85,8 +87,8 @@ struct GitHubProjectAPI: Sendable {
         return Board(id: project["id"] as? String ?? "", url: project["url"] as? String ?? "", statusField: field?["id"] as? String, columns: options)
     }
 
-    /// Every item that isn't archived, up to 500.
-    func items() async throws -> [Item] {
+    /// Every item that isn't archived, up to 500; `truncated` when the board has more than were read.
+    func items() async throws -> (items: [Item], truncated: Bool) {
         var found: [Item] = []
         var after: String?
         for _ in 0..<5 {
@@ -99,13 +101,13 @@ struct GitHubProjectAPI: Sendable {
             let items = project["items"] as? [String: Any] ?? [:]
             found += (items["nodes"] as? [[String: Any]] ?? []).compactMap(item)
             let page = items["pageInfo"] as? [String: Any]
-            guard page?["hasNextPage"] as? Bool == true, let cursor = page?["endCursor"] as? String else { break }
+            guard page?["hasNextPage"] as? Bool == true, let cursor = page?["endCursor"] as? String else { return (found, false) }
             after = cursor
         }
-        return found
+        return (found, true)
     }
 
-    private func item(_ node: [String: Any]) -> Item? {
+    func item(_ node: [String: Any]) -> Item? {
         guard let id = node["id"] as? String, node["isArchived"] as? Bool != true, let content = node["content"] as? [String: Any],
               let title = content["title"] as? String else { return nil }
         let status = (node["fieldValueByName"] as? [String: Any])?["name"] as? String
@@ -120,7 +122,7 @@ struct GitHubProjectAPI: Sendable {
             reference = "draft:\(id)"
         }
         return Item(id: id, reference: reference, title: title, body: content["body"] as? String ?? "", url: content["url"] as? String ?? "",
-                    state: kind == "DraftIssue" ? nil : content["state"] as? String, isPullRequest: kind == "PullRequest",
+                    state: kind == "DraftIssue" ? nil : (content["state"] ?? content["prState"]) as? String, isPullRequest: kind == "PullRequest",
                     status: status, assignees: names("assignees"), labels: names("labels"))
     }
 
@@ -146,11 +148,16 @@ struct GitHubProjectItems: ItemReader {
     let assignee: String?
 
     func open() async throws -> [SourceItem] {
-        try await api.items().filter(matches).map(item).filter(\.isOpen)
+        try await api.items().items.filter(matches).map(item).filter(\.isOpen)
     }
 
+    /// When the board has more items than were read and this one isn't among them, nothing is known of it: it comes
+    /// back still open, so the sync leaves its task as it is rather than taking it for closed.
     func current(_ reference: String) async throws -> SourceItem? {
-        try await api.items().first { $0.reference == reference }.map(item)
+        let (items, truncated) = try await api.items()
+        if let found = items.first(where: { $0.reference == reference }) { return item(found) }
+        guard truncated else { return nil }
+        return SourceItem(reference: reference, title: "", details: "", url: "", isOpen: true)
     }
 
     private func matches(_ item: GitHubProjectAPI.Item) -> Bool {
@@ -214,8 +221,10 @@ struct GitHubProjectWriter: ItemWriter {
         guard let outcome, outcome.id.hasPrefix("status:") else { return }
         let board = try await api.boardInfo()
         guard let field = board.statusField else { throw TaskSourceError("The board has no Status field to move the item in.") }
-        guard let item = try await api.items().first(where: { $0.reference == reference }) else {
-            throw TaskSourceError("\(reference) is no longer on the board.")
+        let (items, truncated) = try await api.items()
+        guard let item = items.first(where: { $0.reference == reference }) else {
+            throw TaskSourceError(truncated ? "\(reference) isn’t among the board’s first 500 items, so it can’t be moved from AI Studio."
+                                            : "\(reference) is no longer on the board.")
         }
         _ = try await api.query("""
         mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {

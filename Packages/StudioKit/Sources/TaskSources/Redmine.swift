@@ -1,7 +1,7 @@
 import Foundation
 import Store
 
-/// Redmine's REST API on one server, for one project by its identifier, with a user's API key (My account → API
+/// Redmine's REST API on one server, for one project by its identifier (every project when empty), with a user's API key (My account → API
 /// access key; the server's REST API must be on).
 struct RedmineAPI: Sendable {
     let server: URL
@@ -13,18 +13,26 @@ struct RedmineAPI: Sendable {
             throw TaskSourceError("“\(server)” isn’t a Redmine server’s address, such as https://redmine.acme.com.")
         }
         self.server = url
-        self.project = project.trimmingCharacters(in: .whitespaces)
+        let project = project.trimmingCharacters(in: .whitespaces)
+        self.project = project
         let key = key.flatMap { $0.isEmpty ? nil : $0 }
         client = JSONClient(base: url, headers: key.map { ["X-Redmine-API-Key": $0] } ?? [:], transport: transport, name: "Redmine") { status in
             switch status {
             case 401, 403: " Check the Redmine API key, and that the server's REST API is on (Administration → Settings → API)."
-            case 404: " Redmine has no project “\(project)”, or the key can't see it."
+            case 404: project.isEmpty ? " Redmine doesn't have it, or the key can't see it." : " Redmine has no project “\(project)”, or the key can't see it."
             default: ""
             }
         }
     }
 
     func url(of id: Int) -> String { server.appending(path: "issues/\(id)").absoluteString }
+
+    /// The issue as Redmine gives it, with what `include` asks for.
+    func issue(_ id: Int, include: String? = nil) async throws -> [String: Any] {
+        let found = try await client.get("issues/\(id).json", query: include.map { [URLQueryItem(name: "include", value: $0)] } ?? []) as? [String: Any]
+        guard let issue = found?["issue"] as? [String: Any] else { throw TaskSourceError("Redmine didn’t give issue #\(id).") }
+        return issue
+    }
 
     /// Each status's id and whether it closes the issue.
     func statuses() async throws -> [(id: Int, name: String, isClosed: Bool)] {
@@ -51,8 +59,10 @@ struct RedmineIssues: ItemReader {
     let assignee: String?
 
     func open() async throws -> [SourceItem] {
-        var query = [URLQueryItem(name: "project_id", value: api.project), URLQueryItem(name: "status_id", value: "open"),
-                     URLQueryItem(name: "limit", value: "100"), URLQueryItem(name: "sort", value: "updated_on:desc")]
+        // Every project's issues when none is named.
+        var query = (api.project.isEmpty ? [] : [URLQueryItem(name: "project_id", value: api.project)]) + [
+            URLQueryItem(name: "status_id", value: "open"), URLQueryItem(name: "limit", value: "100"), URLQueryItem(name: "sort", value: "updated_on:desc"),
+        ]
         switch assignee?.lowercased() {
         case nil, "": break
         case "none": query.append(URLQueryItem(name: "assigned_to_id", value: "!*"))
@@ -126,9 +136,18 @@ struct RedmineWriter: ItemWriter {
     var canAssign: Bool { true }
     var hasPriorities: Bool { true }
 
-    /// The project's members, those who can be given its issues; people go by their user id.
+    /// The project's members, those who can be given its issues; people go by their user id. A source of every
+    /// project takes the issue's own project.
     func assignees(of reference: String, matching query: String) async throws -> [TrackerPerson] {
-        let found = try await api.client.get("projects/\(api.project)/memberships.json", query: [URLQueryItem(name: "limit", value: "100")]) as? [String: Any]
+        var project = api.project
+        if project.isEmpty {
+            guard let id = RedmineIssues.id(reference) else { return [] }
+            guard let projectID = (try await api.issue(id)["project"] as? [String: Any])?["id"] as? Int else {
+                throw TaskSourceError("Redmine didn’t say which project issue #\(id) is in.")
+            }
+            project = String(projectID)
+        }
+        let found = try await api.client.get("projects/\(project)/memberships.json", query: [URLQueryItem(name: "limit", value: "100")]) as? [String: Any]
         let all = (found?["memberships"] as? [[String: Any]] ?? []).compactMap { membership -> TrackerPerson? in
             guard let user = membership["user"] as? [String: Any], let id = user["id"] as? Int else { return nil }
             return TrackerPerson(id: String(id), name: user["name"] as? String ?? String(id))
@@ -157,16 +176,32 @@ struct RedmineWriter: ItemWriter {
         _ = try await api.client.put("issues/\(id).json", body: ["issue": ["priority_id": priority.id]])
     }
 
+    /// The statuses the workflow lets this issue move to (`allowed_statuses`, Redmine 5+); every status on older
+    /// servers, which don't say.
     func outcomes(of reference: String) async throws -> [TrackerOutcome] {
-        try await api.statuses().map { TrackerOutcome(id: String($0.id), name: $0.name, isDone: $0.isClosed) }
+        if let id = RedmineIssues.id(reference), let allowed = try await api.issue(id, include: "allowed_statuses")["allowed_statuses"] as? [[String: Any]] {
+            return allowed.compactMap { status in
+                guard let id = status["id"] as? Int, let name = status["name"] as? String else { return nil }
+                return TrackerOutcome(id: String(id), name: name, isDone: status["is_closed"] as? Bool ?? false)
+            }
+        }
+        return try await api.statuses().map { TrackerOutcome(id: String($0.id), name: $0.name, isDone: $0.isClosed) }
     }
 
     func report(_ reference: String, comment: String, outcome: TrackerOutcome?) async throws {
         guard let id = RedmineIssues.id(reference) else { throw TaskSourceError("“\(reference)” isn’t a Redmine issue.") }
         var changes: [String: Any] = [:]
         if !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { changes["notes"] = comment }
-        if let outcome, let status = Int(outcome.id) { changes["status_id"] = status }
+        let status = outcome.flatMap { Int($0.id) }
+        if let status { changes["status_id"] = status }
         guard !changes.isEmpty else { return }
         _ = try await api.client.put("issues/\(id).json", body: ["issue": changes])
+        // Redmine answers 204 even when its workflow ignored the status: the issue is read again to be sure.
+        guard let status, let outcome else { return }
+        let now = (try await api.issue(id)["status"] as? [String: Any])
+        if now?["id"] as? Int != status {
+            let name = now?["name"] as? String
+            throw TaskSourceError("Redmine didn’t move issue #\(id) to “\(outcome.name)”: its workflow doesn’t allow it for this user\(name.map { "; it is still “\($0)”" } ?? "").")
+        }
     }
 }

@@ -236,6 +236,10 @@ import Testing
         // Claude's defaults, unknown values and a resume id a shell would read add nothing.
         #expect(ClaudeCodeSession.command(skipPermissions: false, model: "default", effort: "turbo", resume: "x; rm -rf ~")
             == ClaudeCodeSession.command(skipPermissions: false))
+        // Ultracode is a setting, with the Workflow tool allowed: `-p` asks no one.
+        let ultracode = ClaudeCodeSession.command(skipPermissions: false, ultracode: true)
+        #expect(ultracode.contains(#"--settings '{"showThinkingSummaries":true,"ultracode":true,"permissions":{"allow":["Workflow"]}}'"#))
+        #expect(!ClaudeCodeSession.command(skipPermissions: false).contains("ultracode"))
         let options = ClaudeCodeSession.options(model: "sonnet", effort: nil)
         #expect(options.map(\.currentValue) == ["sonnet", ClaudeCodeSession.defaultChoice])
     }

@@ -452,6 +452,8 @@ final class AgentSession {
         // The engine's tools as they were then too: its tools coming or going change every later request's start.
         if loadedDocker == nil { loadedDocker = ContainerService.shared.state == .running }
         var tools = rules.allowed(baseTools() + extraTools(agent) + (memory?.tools ?? []) + (loadedDocker == true ? dockerTools : []))
+        // AI Studio and its tools, with the first message: before the briefing, so the agent reads the task knowing them.
+        if messages.isEmpty, !tools.isEmpty { lead.insert(AgentProductNote.note(tools: tools, external: false), at: 0) }
         if plans {
             // In Plan, the agent shows its plan for approval itself, and carries it out in the same turn once approved.
             let handle = agent.id

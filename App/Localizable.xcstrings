@@ -53605,6 +53605,36 @@
           }
         }
       }
+    },
+    "Ultracode": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ultracode"
+          }
+        }
+      }
+    },
+    "Agents on Claude Code plan a workflow of many subagents for each substantive task — more thorough, and many more tokens. Takes effect when an agent's session starts again; needs a model with Extra High effort.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты на Claude Code планируют для каждой серьёзной задачи workflow из многих субагентов — тщательнее, но токенов уходит намного больше. Включается, когда сессия агента начинается заново; нужна модель с усилием Extra High."
+          }
+        }
+      }
+    },
+    "%@ has no context %@: nothing was removed from it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В %1$@ нет контекста %2$@: из него ничего не удалено."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

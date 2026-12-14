@@ -43,7 +43,9 @@ extension AgentSession {
     /// servers — passing the task on and asking another agent, and in Plan the way to present its plan.
     func bridgedTools() -> [any AgentKit.Tool] {
         let rules = policy(agent)
-        var tools = rules.allowed(extraTools(agent)) + consultingTools(rules)
+        // AI Studio's container engine as built-in agents have it, as it was when the conversation began.
+        if loadedDocker == nil { loadedDocker = ContainerService.shared.state == .running }
+        var tools = rules.allowed(extraTools(agent) + (loadedDocker == true ? dockerTools : [])) + consultingTools(rules)
         if rules.tools != .none, setsSkills(agent.id), let loadedSkills, loadedSkills.agent == agent.id {
             tools += loadedSkills.book.tools
         }

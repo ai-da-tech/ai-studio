@@ -59,9 +59,9 @@ public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
 
     /// Starts a session in `folder` on `host`. `freely`: it acts without asking, as only a sandbox allows.
     /// `claudeToken`: the placeholder of a Claude subscription token kept by sbx, set for Claude in a sandbox.
-    /// `model`, `effort` and `resume` are Claude's (see `ClaudeCodeSession.command`).
+    /// `model`, `effort`, `resume` and `ultracode` are Claude's (see `ClaudeCodeSession.command`).
     public func session(on host: any ProjectHost, in folder: String, freely: Bool, claudeToken: String? = nil,
-                        model: String? = nil, effort: String? = nil, resume: String? = nil,
+                        model: String? = nil, effort: String? = nil, resume: String? = nil, ultracode: Bool = false,
                         tools: StudioToolsServer? = nil, subagentModel: String? = nil) throws -> any CodingAgentSession {
         switch self {
         case .claude:
@@ -69,7 +69,8 @@ public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
             // Through `env`: hosts start a command with `exec`, which takes no assignments before it.
             let token = "env " + ClaudeCodeSession.environment(token: claudeToken, subagentModel: subagentModel)
                 .map { "\($0.key)=\(CodexSession.quote($0.value))" }.joined(separator: " ") + " "
-            let command = ClaudeCodeSession.command(skipPermissions: freely, model: model, effort: effort, resume: resume, tools: tools)
+            let command = ClaudeCodeSession.command(skipPermissions: freely, model: model, effort: effort, resume: resume,
+                                                    ultracode: ultracode, tools: tools)
             return try ClaudeCodeSession(launch: host.launch(token + CLIAgent.claude.found(running: command), in: folder))
         case .codex:
             return CodexSession(host: host, folder: folder, skipApprovals: freely, tools: tools)
