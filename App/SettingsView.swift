@@ -214,7 +214,7 @@ enum MovedSetting: CaseIterable {
         case .skills: "Agents → Rules, Skills & Templates → Skills"
         case .memory: "Agents → Rules, Skills & Templates → Memory"
         case .docker: "Containers → AI Studio’s Engine"
-        case .sandboxes: "Sandboxes → Defaults"
+        case .sandboxes: "Sandboxes → For New Sandboxes"
         }
     }
 

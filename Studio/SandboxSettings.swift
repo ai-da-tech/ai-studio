@@ -1,7 +1,7 @@
 import Environments
 import SwiftUI
 
-/// Sandboxes → Defaults: the template every new Docker Sandbox and Apple container is made from — processors,
+/// Sandboxes → For New Sandboxes: the template every new Docker Sandbox and Apple container is made from — processors,
 /// memory, hosts it may and may not reach, environment variables — and what happens to them when AI Studio quits.
 struct SandboxSettings: View {
     @State private var defaults = SandboxDefaults.current
@@ -15,12 +15,8 @@ struct SandboxSettings: View {
 
     var body: some View {
         Form {
-            Section {
-                SandboxesStatusRow()
-                ContainersStatusRow()
-            } header: {
-                Text("Status")
-            }
+            // Whether sbx and Apple's services run is on their own tabs, Docker Sandboxes and Apple Containers, with
+            // Start: not again here (the user, 2026-12-13). This tab is only what new ones are made with.
             Section {
                 Stepper(value: $defaults.cpus, in: 0...Self.macCores) {
                     LabeledContent("Processors") {
@@ -65,10 +61,6 @@ struct SandboxSettings: View {
                 Text("When AI Studio quits")
             } footer: {
                 Text("AI Studio’s Docker Sandboxes, sbx’s kit builder, its Apple containers and their image builder stop with it, so their virtual machines give back their memory. They keep their files and start again when a project needs them.")
-            }
-            Section {
-                Text("These apply to sandboxes and containers made from now on; those that exist keep what they were made with.")
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

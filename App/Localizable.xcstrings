@@ -49925,6 +49925,36 @@
           }
         }
       }
+    },
+    "For New Sandboxes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для новых песочниц"
+          }
+        }
+      }
+    },
+    "On a network that reaches only this Mac: it goes out through AI Studio’s gateway, under the hosts in Sandboxes → For New Sandboxes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В сети, которая ведёт только к этому Маку: наружу через шлюз AI Studio, по хостам из «Песочницы» → «Для новых песочниц»"
+          }
+        }
+      }
+    },
+    "Sandboxes → For New Sandboxes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песочницы → Для новых песочниц"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

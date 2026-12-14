@@ -40,7 +40,8 @@ struct SandboxKindPicker: View {
         Picker("Sandboxes", selection: $kind) {
             Text("Docker Sandboxes").tag(SandboxKind.docker)
             Text("Apple Containers").tag(SandboxKind.apple)
-            Text("Defaults").tag(SandboxKind.defaults)
+            // Named for what it is: what new ones are made with, not "Defaults" of nothing said (the user, 2026-12-13).
+            Text("For New Sandboxes").tag(SandboxKind.defaults)
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -257,7 +258,7 @@ struct AppleContainersPage: View {
                     if !container.isBuilder {
                         if container.usesGateway {
                             badge(Text("Gateway"), tint: StudioColor.accent)
-                                .help("On a network that reaches only this Mac: it goes out through AI Studio’s gateway, under the hosts in Sandboxes → Defaults")
+                                .help("On a network that reaches only this Mac: it goes out through AI Studio’s gateway, under the hosts in Sandboxes → For New Sandboxes")
                         } else {
                             badge(Text("Open network"), tint: .secondary)
                                 .help("Straight to the internet")
