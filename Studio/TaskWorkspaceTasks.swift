@@ -367,10 +367,15 @@ extension TaskWorkspace {
         perform { try $0.handOff(task.id, to: agent.id, note: note) }
         session.agent = agent
         if let mode { session.mode = mode }
-        session.startFresh()
+        // A task that comes back to an agent whose program worked on it before — @dev after @review — goes on in
+        // that program's own session: started anew, it read the instructions and the repository again at full price
+        // on every hop.
+        let back = session.keptSession != nil
+        session.startFresh(keepingAgentSession: true)
         setStatus(.running, of: task)
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        session.ask(note.isEmpty ? String(localized: "Take over this task: look at what was done and carry on.") : note, byAgent: byAgent)
+        let asked = note.isEmpty ? String(localized: "Take over this task: look at what was done and carry on.") : note
+        session.ask(back ? "The task is back with you after other agents worked on it; what they did is in its history and its diff. Their note:\n\n" + asked : asked, byAgent: byAgent)
     }
 
     /// Follows the session: waiting while it asks the user, running again once answered.

@@ -107,6 +107,9 @@ public enum ContextBudget {
         return head + "\n\n[… \(text.count - head.count - tail.count) characters of the report left out by AI Studio …]\n\n" + tail
     }
 
+    /// Old results are left alone until they come to this many tokens, and to half of the conversation.
+    static let clearedAbove = 40_000
+
     /// How a cleared tool result begins.
     static let clearedMark = "[Cleared by AI Studio to keep the conversation small"
 

@@ -23,8 +23,13 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
     public var summaryEffort: String?
     public var summaryWindow: Int?
 
-    /// The tokens the conversation keeps within: the context chosen, else the model's window.
-    public var budget: Int? { context ?? window }
+    /// The most of a window taken when no context was chosen: Claude Code's own. Every step reads the whole
+    /// conversation again, so one left to grow to a 1M window costs five times a step what it does kept here; a
+    /// context chosen in the provider's settings takes more.
+    public static let defaultBudget = 200_000
+
+    /// The tokens the conversation keeps within: the context chosen, else the model's window up to `defaultBudget`.
+    public var budget: Int? { context ?? window.map { min($0, Self.defaultBudget) } }
 
     public init(
         id: String,

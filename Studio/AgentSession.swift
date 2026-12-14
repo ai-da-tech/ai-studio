@@ -219,6 +219,10 @@ final class AgentSession {
     var lastAnswering: String?
     /// The instructions as read for this conversation; nil until its first question.
     var loadedInstructions: String??
+    /// The agent's memory notes as the conversation began with them, and whether the container engine ran then:
+    /// both kept for the conversation, so its instructions and tools stay the same bytes for the prompt cache.
+    var loadedMemory: (agent: String, notes: String?)?
+    var loadedDocker: Bool?
     /// The skills found for this conversation's agent, once for each agent that answers.
     var loadedSkills: (agent: String, book: SkillBook)?
     /// The skills a role has: this Mac's and a project's in its repositories, as the project's settings for that
@@ -348,8 +352,14 @@ final class AgentSession {
         let consulting = consultingTools(rules)
         let backend = provider.backend(apiKey: apiKey)
         let memory = memory(for: agent)
-        if let notes = memory?.prompt() { profile.systemPrompt += "\n\n" + notes }
-        var tools = rules.allowed(baseTools() + extraTools(agent) + (memory?.tools ?? []) + dockerTools)
+        // The notes as they were when the conversation began: read anew at each turn, a note any agent wrote anywhere
+        // changed the instructions, and the provider's prompt cache then read the whole conversation at full price.
+        // What this agent remembers meanwhile is in its own history.
+        if loadedMemory?.agent != agent.id { loadedMemory = (agent.id, memory?.prompt()) }
+        if let notes = loadedMemory?.notes { profile.systemPrompt += "\n\n" + notes }
+        // The engine's tools as they were then too: its tools coming or going change every later request's start.
+        if loadedDocker == nil { loadedDocker = ContainerService.shared.state == .running }
+        var tools = rules.allowed(baseTools() + extraTools(agent) + (memory?.tools ?? []) + (loadedDocker == true ? dockerTools : []))
         if plans {
             // In Plan, the agent shows its plan for approval itself, and carries it out in the same turn once approved.
             let handle = agent.id
@@ -822,15 +832,21 @@ final class AgentSession {
         }
     }
 
-    func startFresh() {
+    /// `keepingAgentSession`: the agent's own program goes on with the session it last had in this conversation —
+    /// a task handed back to it — where it still has what it read and found; else that session is forgotten.
+    func startFresh(keepingAgentSession: Bool = false) {
         stop()
         messages = []
         lastAnswering = nil
         conversationGeneration += 1
         loadedInstructions = nil
         loadedSkills = nil
-        // A fresh start: the agent's kept session isn't taken up again.
-        keptSession = nil
+        loadedMemory = nil
+        loadedDocker = nil
+        if !keepingAgentSession {
+            // A fresh start: the agent's kept session isn't taken up again.
+            keptSession = nil
+        }
         claudeResume = nil
         acpResume = nil
         closeExternal()

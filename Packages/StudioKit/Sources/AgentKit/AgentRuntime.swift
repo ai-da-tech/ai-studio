@@ -92,9 +92,13 @@ public struct AgentRuntime: Sendable {
         var scale = 1.0
         for _ in 0..<profile.maxSteps {
             try Task.checkCancellation()
-            // Old tool results cleared once they add up: what the model sees and what is kept alike.
-            sent = ContextBudget.clearingOldResults(sent)
-            transcript = ContextBudget.clearingOldResults(transcript)
+            // Old tool results cleared once they are most of the conversation: what the model sees and what is kept
+            // alike. Clearing rewrites the prompt cache from the first cleared result on, at more than the full
+            // price, where leaving them costs a tenth of it a step — cleared at every 20K, as it was, a run paid for
+            // its conversation anew again and again and read the cleared files once more.
+            let above = max(ContextBudget.clearedAbove, ContextBudget.size(sent, system: "", tools: []) / 2)
+            sent = ContextBudget.clearingOldResults(sent, above: above)
+            transcript = ContextBudget.clearingOldResults(transcript, above: above)
             let tools = ToolLoading.specs(available, conversation: transcript)
             // A long run grows past the context between steps: all but the latest result cleared before it does.
             let estimate = ContextBudget.size(sent, system: profile.systemPrompt, tools: tools)
