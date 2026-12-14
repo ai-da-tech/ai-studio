@@ -60,3 +60,22 @@ private func kubeconfig(context: String, cluster: String, user: String, server: 
     #expect(added.server.host == "b.example" && added.credentials == .token("bbb"))
     #expect(merged.contexts.first { $0.name == "test-a" }?.credentials == .token("aaa"))
 }
+
+@Test func removingContextsTakesTheirClustersAndUsersNobodyElseUses() {
+    let file: [String: Any] = [
+        "current-context": "a",
+        "clusters": [["name": "one"], ["name": "two"]],
+        "users": [["name": "u1"], ["name": "u2"]],
+        "contexts": [
+            ["name": "a", "context": ["cluster": "one", "user": "u1"]],
+            ["name": "b", "context": ["cluster": "one", "user": "u2"]],
+            ["name": "c", "context": ["cluster": "two", "user": "u2"]],
+        ],
+    ]
+    let (left, removed) = KubeConfigImport.removing(["a", "c", "missing"], from: file)
+    #expect(removed == ["a", "c"])
+    #expect((left["contexts"] as? [[String: Any]])?.compactMap { $0["name"] as? String } == ["b"])
+    #expect((left["clusters"] as? [[String: Any]])?.compactMap { $0["name"] as? String } == ["one"])
+    #expect((left["users"] as? [[String: Any]])?.compactMap { $0["name"] as? String } == ["u2"])
+    #expect(left["current-context"] as? String == "b")
+}

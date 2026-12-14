@@ -27,12 +27,17 @@ struct TaskSourcesSection: View {
                 Button("GitHub Pull Requests to Review") { add(.githubPullRequests(repository: suggestedRepository, waitingFor: .review)) }
                 Button("GitHub Pull Requests with Changes Asked") { add(.githubPullRequests(repository: suggestedRepository, waitingFor: .changes)) }
                 Button("Failing GitHub Actions") { add(.githubFailingCI(repository: suggestedRepository, branch: "")) }
+                Button("GitHub Project Board") { add(.githubProject(owner: suggestedRepository.split(separator: "/").first.map(String.init) ?? "", number: 1)) }
                 Divider()
                 Button("Linear Issues") { add(.linear(team: "")) }
                 Button("Jira Issues") { add(.jira(site: "", email: "", jql: "")) }
                 Divider()
                 Button("GitLab Issues") { add(.gitlabIssues(server: suggestedGitLab.server, project: suggestedGitLab.project)) }
                 Button("GitLab Merge Requests to Review") { add(.gitlabMergeRequests(server: suggestedGitLab.server, project: suggestedGitLab.project)) }
+                Divider()
+                Button("YouTrack Issues") { add(.youTrack(server: "", query: "")) }
+                Button("OpenProject Work Packages") { add(.openProject(server: "", project: "")) }
+                Button("Redmine Issues") { add(.redmine(server: "", project: "")) }
             } label: {
                 Label("Add Source", systemImage: "plus")
             }
@@ -179,6 +184,23 @@ private struct TaskSourceRow: View {
             gitLabFields(server: server, project: project) { .gitlabIssues(server: $0, project: $1) }
         case .gitlabMergeRequests(let server, let project):
             gitLabFields(server: server, project: project) { .gitlabMergeRequests(server: $0, project: $1) }
+        case .githubProject(let owner, let number):
+            TextField("Owner", text: text(owner, { .githubProject(owner: $0.trimmingCharacters(in: CharacterSet(charactersIn: "@/ ")), number: number) }), prompt: Text("An organization or a user"))
+            TextField("Project number", text: text(number > 0 ? String(number) : "", { .githubProject(owner: owner, number: Int($0.filter(\.isNumber)) ?? 0) }), prompt: Text(verbatim: "1"))
+            Text("Its items' Status column is the task's state; the GitHub token needs read:project, or project to move them.")
+                .font(.caption).foregroundStyle(.secondary)
+        case .youTrack(let server, let query):
+            TextField("Server", text: text(server, { .youTrack(server: $0.trimmingCharacters(in: .whitespaces), query: query) }), prompt: Text(verbatim: "https://acme.youtrack.cloud"))
+            TextField("Query", text: text(query, { .youTrack(server: server, query: $0) }), prompt: Text(verbatim: "project: OPS for: me"))
+            serverKey(server: server, account: TaskSourceSync.youTrackTokenAccount(server: server), prompt: "A permanent token, from Profile → Account Security")
+        case .openProject(let server, let project):
+            TextField("Server", text: text(server, { .openProject(server: $0.trimmingCharacters(in: .whitespaces), project: project) }), prompt: Text(verbatim: "https://acme.openproject.com"))
+            TextField("Project", text: text(project, { .openProject(server: server, project: $0.trimmingCharacters(in: .whitespaces)) }), prompt: Text("Its identifier; every project when empty"))
+            serverKey(server: server, account: TaskSourceSync.openProjectKeyAccount(server: server), prompt: "An API key, from My account → Access tokens")
+        case .redmine(let server, let project):
+            TextField("Server", text: text(server, { .redmine(server: $0.trimmingCharacters(in: .whitespaces), project: project) }), prompt: Text(verbatim: "https://redmine.example.com"))
+            TextField("Project", text: text(project, { .redmine(server: server, project: $0.trimmingCharacters(in: .whitespaces)) }), prompt: Text("Its identifier; every project when empty"))
+            serverKey(server: server, account: TaskSourceSync.redmineKeyAccount(server: server), prompt: "The API access key, from My account")
         }
     }
 
@@ -192,12 +214,17 @@ private struct TaskSourceRow: View {
         case .jira: "Jira Issues"
         case .gitlabIssues: "GitLab Issues"
         case .gitlabMergeRequests: "GitLab Merge Requests to Review"
+        case .githubProject: "GitHub Project Board"
+        case .youTrack: "YouTrack Issues"
+        case .openProject: "OpenProject Work Packages"
+        case .redmine: "Redmine Issues"
         }
     }
 
     private var symbol: String {
         switch source.kind {
-        case .githubIssues, .linear, .jira, .gitlabIssues: "exclamationmark.circle"
+        case .githubIssues, .linear, .jira, .gitlabIssues, .youTrack, .openProject, .redmine: "exclamationmark.circle"
+        case .githubProject: "rectangle.split.3x1"
         case .githubPullRequests, .gitlabMergeRequests: "arrow.triangle.pull"
         case .githubFailingCI: "xmark.octagon"
         }
@@ -216,6 +243,7 @@ private struct TaskSourceRow: View {
         if case .linear = source.kind { return "me, an email or none; anyone’s when empty" }
         switch source.kind {
         case .gitlabIssues, .gitlabMergeRequests: return "A GitLab username, or none; anyone’s when empty"
+        case .openProject, .redmine: return "me, a user's number, or none; anyone’s when empty"
         default: break
         }
         return "A GitHub login, or none; anyone’s when empty"
@@ -233,12 +261,39 @@ private struct TaskSourceRow: View {
             return hasJiraToken ? nil : "Save the account’s API token."
         case .gitlabIssues(let server, let project), .gitlabMergeRequests(let server, let project):
             return server.isEmpty || project.split(separator: "/").count < 2 ? "Write the server and the project as group/app." : nil
+        case .githubProject(let owner, let number):
+            return owner.isEmpty || number < 1 ? "Write the board's owner and its number, from its address." : nil
+        case .youTrack(let server, _), .openProject(let server, _), .redmine(let server, _):
+            return URL(string: server)?.host() == nil ? "Write the server's address." : nil
         }
     }
 
     private var hasJiraToken: Bool {
         guard case .jira(let site, let email, _) = source.kind, !site.isEmpty, !email.isEmpty else { return false }
         return KeychainSecret(account: TaskSourceSync.jiraTokenAccount(site: site, email: email)).isSavedForView == true
+    }
+
+    /// The key of a YouTrack, OpenProject or Redmine server, one for every project reading from it.
+    @ViewBuilder private func serverKey(server: String, account: String, prompt: LocalizedStringKey) -> some View {
+        let saved = KeychainSecret(account: account).isSavedForView == true
+        HStack {
+            SecureField("Token", text: $gitLabToken, prompt: Text(saved ? "Saved in the keychain" : prompt))
+            Button("Save Token") { saveKey(account: account) }
+                .disabled(gitLabToken.isEmpty || server.isEmpty)
+        }
+        if let gitLabTokenNote {
+            Text(verbatim: gitLabTokenNote).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func saveKey(account: String) {
+        do {
+            try KeychainSecret(account: account).save(gitLabToken.trimmingCharacters(in: .whitespacesAndNewlines))
+            gitLabToken = ""
+            gitLabTokenNote = String(localized: "Saved.")
+        } catch {
+            gitLabTokenNote = error.localizedDescription
+        }
     }
 
     /// A GitLab source's server, project and the server's token.
@@ -482,7 +537,7 @@ private struct TrackerSyncControls: View {
 
     private var namesStates: Bool {
         switch source.kind {
-        case .linear, .jira: true
+        case .linear, .jira, .githubProject, .youTrack, .openProject, .redmine: true
         default: false
         }
     }
@@ -519,7 +574,7 @@ private struct TrackerSyncControls: View {
 private extension TaskSourceConfig {
     var isGitHub: Bool {
         switch kind {
-        case .githubIssues, .githubPullRequests, .githubFailingCI: true
+        case .githubIssues, .githubPullRequests, .githubFailingCI, .githubProject: true
         default: false
         }
     }

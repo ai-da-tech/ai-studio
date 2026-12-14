@@ -53065,6 +53065,406 @@
           }
         }
       }
+    },
+    "GitHub Project Board": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доска проекта GitHub"
+          }
+        }
+      }
+    },
+    "YouTrack Issues": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задачи YouTrack"
+          }
+        }
+      }
+    },
+    "OpenProject Work Packages": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пакеты работ OpenProject"
+          }
+        }
+      }
+    },
+    "Redmine Issues": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задачи Redmine"
+          }
+        }
+      }
+    },
+    "Project number": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Номер проекта"
+          }
+        }
+      }
+    },
+    "An organization or a user": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Организация или пользователь"
+          }
+        }
+      }
+    },
+    "Its items' Status column is the task's state; the GitHub token needs read:project, or project to move them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Колонка Status элемента — состояние задачи; токену GitHub нужен read:project, а чтобы двигать элементы — project."
+          }
+        }
+      }
+    },
+    "A permanent token, from Profile → Account Security": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Постоянный токен: Профиль → Account Security"
+          }
+        }
+      }
+    },
+    "Its identifier; every project when empty": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его идентификатор; пусто — все проекты"
+          }
+        }
+      }
+    },
+    "An API key, from My account → Access tokens": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-ключ: Моя учётная запись → Токены доступа"
+          }
+        }
+      }
+    },
+    "The API access key, from My account": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ доступа к API: Моя учётная запись"
+          }
+        }
+      }
+    },
+    "me, a user's number, or none; anyone’s when empty": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "me, номер пользователя или none; пусто — чьи угодно"
+          }
+        }
+      }
+    },
+    "Write the board's owner and its number, from its address.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите владельца доски и её номер из адреса."
+          }
+        }
+      }
+    },
+    "Write the server's address.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите адрес сервера."
+          }
+        }
+      }
+    },
+    "GitHub project item %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Элемент проекта GitHub %@"
+          }
+        }
+      }
+    },
+    "YouTrack issue %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задача YouTrack %@"
+          }
+        }
+      }
+    },
+    "OpenProject work package %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пакет работ OpenProject %@"
+          }
+        }
+      }
+    },
+    "Redmine issue %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задача Redmine %@"
+          }
+        }
+      }
+    },
+    "Edit MCP Server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить MCP-сервер"
+          }
+        }
+      }
+    },
+    "Its settings as it was added; the name is how agents and the keychain know it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его настройки, как при добавлении; по имени его знают агенты и связка ключей"
+          }
+        }
+      }
+    },
+    "Edit as Command…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить как команду…"
+          }
+        }
+      }
+    },
+    "The command line and its variables as text, for settings the form doesn't have.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Командная строка и переменные текстом — для настроек, которых нет в форме."
+          }
+        }
+      }
+    },
+    "Another server of the project has this name: give this one its own, such as %@ %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это имя уже у другого сервера проекта: дайте этому своё, например «%1$@ %2$@»."
+          }
+        }
+      }
+    },
+    "Another server of the project has this name: give this one its own.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это имя уже у другого сервера проекта: дайте этому своё."
+          }
+        }
+      }
+    },
+    "Also remove %@ from the kubeconfig?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать и %@ из kubeconfig?"
+          }
+        }
+      }
+    },
+    "Remove the Server and Its Contexts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить сервер и его контексты"
+          }
+        }
+      }
+    },
+    "Remove Only the Server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить только сервер"
+          }
+        }
+      }
+    },
+    "No other server of the project uses them. Their clusters and users go too where no other context uses them; the old kubeconfig is kept beside it. The kubeconfig changes at once, even if the project isn’t saved.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другие серверы проекта их не используют. Их кластеры и пользователи тоже уйдут, если ими не пользуется другой контекст; старый kubeconfig сохранится рядом. kubeconfig меняется сразу, даже если проект не сохранять."
+          }
+        }
+      }
+    },
+    "Removed from %@: %@; a copy of the old file is beside it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрано из %1$@: %2$@; копия старого файла лежит рядом."
+          }
+        }
+      }
+    },
+    "Context %@. Connect again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контекст %@. Подключиться снова"
+          }
+        }
+      }
+    },
+    "Allow comments, status changes and new items": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить комментарии, смену статусов и новые задачи"
+          }
+        }
+      }
+    },
+    "Permanent token": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Постоянный токен"
+          }
+        }
+      }
+    },
+    "API access key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ доступа к API"
+          }
+        }
+      }
+    },
+    "Projects and issues found by YouTrack's query language, with fields and comments, with AI Studio’s own server — nothing to install. Comments, commands (State, Assignee…) and new issues only when allowed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проекты и задачи по языку запросов YouTrack, с полями и комментариями, через собственный сервер AI Studio — ничего ставить не нужно. Комментарии, команды (State, Assignee…) и новые задачи — только если разрешено."
+          }
+        }
+      }
+    },
+    "Projects and work packages with filters, statuses and activities, with AI Studio’s own server — nothing to install. Comments, status changes and new work packages only when allowed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проекты и пакеты работ с фильтрами, статусами и активностью через собственный сервер AI Studio — ничего ставить не нужно. Комментарии, смена статусов и новые пакеты работ — только если разрешено."
+          }
+        }
+      }
+    },
+    "Projects and issues with filters, journals, statuses and trackers, with AI Studio’s own server — nothing to install. Notes, status changes and new issues only when allowed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проекты и задачи с фильтрами, журналами, статусами и трекерами через собственный сервер AI Studio — ничего ставить не нужно. Заметки, смена статусов и новые задачи — только если разрешено."
+          }
+        }
+      }
+    },
+    "Linear’s own hosted server: issues, projects, cycles, comments and documents. Signs in through the browser with OAuth the first time an agent uses it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собственный облачный сервер Linear: задачи, проекты, циклы, комментарии и документы. Вход через браузер по OAuth при первом обращении агента."
+          }
+        }
+      }
+    },
+    "perm:… — Profile → Account Security → Tokens": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "perm:… — Профиль → Account Security → Tokens"
+          }
+        }
+      }
+    },
+    "My account → Access tokens → API": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Моя учётная запись → Токены доступа → API"
+          }
+        }
+      }
+    },
+    "My account → API access key": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Моя учётная запись → Ключ доступа к API"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

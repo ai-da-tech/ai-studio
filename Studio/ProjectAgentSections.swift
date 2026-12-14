@@ -2,6 +2,7 @@ import AppKit
 import AgentKit
 import BuiltinTools
 import Environments
+import Kube
 import Observation
 import Secrets
 import Store
@@ -96,6 +97,11 @@ struct MCPServerList: View {
     /// The project's agents, to choose which get each server's tools; none for the servers of every project.
     var agents: [String] = []
     @State private var editing: EditedServer?
+    /// A server added from the catalog, edited in the catalog's form.
+    @State private var editingPreset: EditedServer?
+    /// A Kubernetes server being removed whose contexts no other server uses: asked whether they leave the kubeconfig.
+    @State private var removingKube: (index: Int, contexts: [String], kubeconfig: URL)?
+    @State private var kubeNote: String?
     @State private var browsingCatalog = false
     @State private var pasteProblem: LocalizedStringKey?
 
@@ -164,9 +170,12 @@ struct MCPServerList: View {
                     MCPCheckButton(config: server, workingDirectory: projectFolders.first)
                 }
                 if !agents.isEmpty { agentsMenu(index) }
-                Button("Edit…") { editing = EditedServer(index: index, config: server) }
+                Button("Edit…") {
+                    let edited = EditedServer(index: index, config: server)
+                    if MCPCatalog.preset(of: server) != nil { editingPreset = edited } else { editing = edited }
+                }
                 Button {
-                    servers.remove(at: index)
+                    remove(at: index)
                 } label: {
                     Image(systemName: "minus.circle")
                 }
@@ -227,6 +236,21 @@ struct MCPServerList: View {
                 if let server { servers.append(server) }
             }
         }
+        .sheet(item: $editingPreset) { edited in
+            if let found = MCPCatalog.preset(of: edited.config) {
+                MCPCatalogSheet(
+                    takenNames: Set(servers.map(\.name)).subtracting([edited.config.name]),
+                    editing: (edited.config, found.preset, found.values),
+                    editAsCommand: {
+                        editingPreset = nil
+                        Task { @MainActor in editing = edited }
+                    }
+                ) { saved in
+                    if let saved, let index = edited.index { servers[index] = saved }
+                    editingPreset = nil
+                }
+            }
+        }
         .sheet(item: $editing) { edited in
             MCPServerEditor(config: edited.config, takenNames: Set(servers.map(\.name)).subtracting([edited.config.name])) { saved in
                 if let saved {
@@ -238,6 +262,55 @@ struct MCPServerList: View {
         if let pasteProblem {
             Text(pasteProblem).font(.caption).foregroundStyle(StudioColor.failure)
         }
+        if let kubeNote {
+            Text(verbatim: kubeNote).font(.caption).foregroundStyle(.secondary)
+        }
+        Color.clear.frame(height: 0)
+            .confirmationDialog(
+                Text("Also remove \(removingKube?.contexts.joined(separator: ", ") ?? "") from the kubeconfig?"),
+                isPresented: Binding(get: { removingKube != nil }, set: { if !$0 { removingKube = nil } })
+            ) {
+                if let removing = removingKube {
+                    Button("Remove the Server and Its Contexts", role: .destructive) {
+                        servers.remove(at: removing.index)
+                        Task {
+                            do {
+                                let gone = try await KubeConfigImport.remove(contexts: removing.contexts, from: removing.kubeconfig)
+                                kubeNote = gone.isEmpty ? nil : String(localized: "Removed from \(removing.kubeconfig.path(percentEncoded: false)): \(gone.joined(separator: ", ")); a copy of the old file is beside it.")
+                            } catch {
+                                kubeNote = error.localizedDescription
+                            }
+                        }
+                    }
+                    Button("Remove Only the Server") { servers.remove(at: removing.index) }
+                }
+            } message: {
+                Text("No other server of the project uses them. Their clusters and users go too where no other context uses them; the old kubeconfig is kept beside it. The kubeconfig changes at once, even if the project isn’t saved.")
+            }
+    }
+
+    /// Removes a server; a Kubernetes one first asks whether its own contexts leave the kubeconfig too.
+    private func remove(at index: Int) {
+        let server = servers[index]
+        guard case .stdio(let command, _, let env) = server.transport, command.hasSuffix("k8s-mcp") || env.keys.contains(where: { $0.hasPrefix("KUBE_") }) else {
+            servers.remove(at: index)
+            return
+        }
+        func contexts(_ env: [String: String]) -> [String] {
+            (env["KUBE_CONTEXTS_ALLOWED"] ?? "").split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
+        }
+        let others = servers.indices.filter { $0 != index }.flatMap { other -> [String] in
+            if case .stdio(_, _, let env) = servers[other].transport { return contexts(env) + [env["KUBE_CONTEXT"] ?? ""] }
+            return []
+        }
+        let own = contexts(env).filter { !others.contains($0) }
+        guard !own.isEmpty else {
+            servers.remove(at: index)
+            return
+        }
+        let path = (env["KUBECONFIG"] ?? "").split(separator: ":").first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+        let kubeconfig = path.isEmpty ? KubeConfigImport.defaultTarget : URL(filePath: (path as NSString).expandingTildeInPath)
+        removingKube = (index, own, kubeconfig)
     }
 
     /// The servers in the clipboard's JSON, each opened in the editor when it is one, added together when several;
@@ -432,7 +505,7 @@ struct MCPServerEditor: View {
 
     private var problem: LocalizedStringKey? {
         if config.name.isEmpty { return "Give the server a name." }
-        if takenNames.contains(config.name) { return "The project already has a server with this name." }
+        if takenNames.contains(config.name) { return "Another server of the project has this name: give this one its own." }
         if !config.isComplete { return kind == .stdio ? "Enter the command to start." : "Enter the server’s URL." }
         return nil
     }

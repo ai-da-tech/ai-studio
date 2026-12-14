@@ -90,8 +90,53 @@ public struct MCPPreset: Identifiable, Sendable {
     }
 }
 
+extension MCPPreset {
+    /// The form's values a server made from this preset was made with, so it opens for editing as it was added;
+    /// nil when it wasn't made from it, or was changed by hand past what the form can show.
+    public func values(of server: MCPServerConfig) -> [String: String]? {
+        guard case .stdio(let command, _, let env) = server.transport else { return nil }
+        var values: [String: String] = [:]
+        for field in fields {
+            switch field.kind {
+            case .toggle(let on):
+                // Absent is off, and an empty field empty: the form's defaults are for new servers only.
+                values[field.id] = env[field.id] == on ? "true" : "false"
+            case .text, .secret:
+                values[field.id] = field.id == "command" ? command : env[field.id] ?? ""
+            }
+        }
+        switch id {
+        case "atlassian":
+            values["JIRA"] = env["JIRA_URL"] != nil ? "true" : "false"
+            let fromJira = env["CONFLUENCE_FROM_JIRA"] == "true"
+            values["CONFLUENCE"] = fromJira || env["CONFLUENCE_URL"] != nil ? "true" : "false"
+            values["CONFLUENCE_FROM_JIRA"] = fromJira ? "true" : "false"
+        case "rabbitmq":
+            guard case .stdio(_, let args, _) = server.transport,
+                  var url = URLComponents(string: env["RABBITMQ_MANAGEMENT_ENDPOINT"] ?? "") else { return nil }
+            values["user"] = url.user
+            values["password"] = url.password
+            url.user = nil
+            url.password = nil
+            values["url"] = url.string
+            values["allow"] = args.contains("--allow-mutative-tools") ? "true" : "false"
+        default: break
+        }
+        // Only when the form gives the very same server back: nothing set by hand is lost by saving it.
+        return self.server(named: server.name, values: values).transport == server.transport ? values : nil
+    }
+}
+
 public enum MCPCatalog {
-    public static let presets: [MCPPreset] = [xcode, github, gitlab, figma, atlassian, kubernetes, vault, apm, kafka, rabbitmq, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
+    /// The preset a server was added from, with the form's values, for editing it the way it was added.
+    public static func preset(of server: MCPServerConfig) -> (preset: MCPPreset, values: [String: String])? {
+        for preset in presets {
+            if let values = preset.values(of: server) { return (preset, values) }
+        }
+        return nil
+    }
+
+    public static let presets: [MCPPreset] = [xcode, github, gitlab, figma, atlassian, youtrack, openproject, redmine, linear, kubernetes, vault, apm, kafka, rabbitmq, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
 
     /// Environment variables from fields whose ids are the variable names.
     private static func environment(_ values: [String: String], _ names: [String]) -> [String: String] {
@@ -218,6 +263,42 @@ public enum MCPCatalog {
         if confluence, !fromJira { env.merge(environment(values, ["CONFLUENCE_URL", "CONFLUENCE_USERNAME", "CONFLUENCE_API_TOKEN"])) { $1 } }
         env["CONFLUENCE_FROM_JIRA"] = fromJira ? "true" : "false"
         return .stdio(command: values["command"] ?? "atlassian-mcp", args: ["stdio"], env: env)
+    }
+
+    /// YouTrack, OpenProject or Redmine with AI Studio's own server: its address, a key, and writes when allowed.
+    private static func tracker(_ id: String, _ name: String, summary: String, docs: String, key: String, keyLabel: String, keyHint: String, placeholder: String) -> MCPPreset {
+        let prefix = id.uppercased()
+        return MCPPreset(
+            id: id, name: name, summary: summary, category: .work, needs: "", docs: URL(string: docs)!,
+            fields: [
+                .init("\(prefix)_URL", "Server", placeholder: placeholder, required: true),
+                .init(key, keyLabel, kind: .secret, placeholder: keyHint, required: true),
+                .init("\(prefix)_ALLOW_WRITES", "Allow comments, status changes and new items", kind: .toggle(value: "true")),
+            ]
+        ) { values in
+            .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", id], env: environment(values, ["\(prefix)_URL", key, "\(prefix)_ALLOW_WRITES"]))
+        }
+    }
+
+    static let youtrack = tracker(
+        "youtrack", "YouTrack", summary: "Projects and issues found by YouTrack's query language, with fields and comments, with AI Studio’s own server — nothing to install. Comments, commands (State, Assignee…) and new issues only when allowed.",
+        docs: "https://www.jetbrains.com/help/youtrack/server/manage-permanent-token.html", key: "YOUTRACK_TOKEN", keyLabel: "Permanent token",
+        keyHint: "perm:… — Profile → Account Security → Tokens", placeholder: "https://acme.youtrack.cloud")
+    static let openproject = tracker(
+        "openproject", "OpenProject", summary: "Projects and work packages with filters, statuses and activities, with AI Studio’s own server — nothing to install. Comments, status changes and new work packages only when allowed.",
+        docs: "https://www.openproject.org/docs/api/introduction/", key: "OPENPROJECT_API_KEY", keyLabel: "API key",
+        keyHint: "My account → Access tokens → API", placeholder: "https://acme.openproject.com")
+    static let redmine = tracker(
+        "redmine", "Redmine", summary: "Projects and issues with filters, journals, statuses and trackers, with AI Studio’s own server — nothing to install. Notes, status changes and new issues only when allowed.",
+        docs: "https://www.redmine.org/projects/redmine/wiki/Rest_api", key: "REDMINE_API_KEY", keyLabel: "API access key",
+        keyHint: "My account → API access key", placeholder: "https://redmine.example.com")
+
+    static let linear = MCPPreset(
+        id: "linear", name: "Linear",
+        summary: "Linear’s own hosted server: issues, projects, cycles, comments and documents. Signs in through the browser with OAuth the first time an agent uses it.",
+        category: .work, needs: "", docs: URL(string: "https://linear.app/docs/mcp")!, fields: []
+    ) { _ in
+        .http(url: "https://mcp.linear.app/mcp", headers: [:])
     }
 
     static let kubernetes = MCPPreset(

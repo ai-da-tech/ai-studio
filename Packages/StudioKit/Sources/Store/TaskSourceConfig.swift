@@ -22,6 +22,16 @@ public struct TaskSourceConfig: Identifiable, Hashable, Sendable, Codable {
         case gitlabIssues(server: String, project: String)
         /// A GitLab project's open merge requests that aren't drafts: a task to review each.
         case gitlabMergeRequests(server: String, project: String)
+        /// A GitHub project board (Projects), an organisation's or a user's by its number: its issues, pull requests
+        /// and drafts, with the board's Status column as their state.
+        case githubProject(owner: String, number: Int)
+        /// YouTrack issues a search query finds, on a server such as `https://acme.youtrack.cloud`; resolved ones
+        /// are left out. Read with a permanent token from the keychain.
+        case youTrack(server: String, query: String)
+        /// An OpenProject project's open work packages, by the project's identifier; read with an API key.
+        case openProject(server: String, project: String)
+        /// A Redmine project's open issues, by the project's identifier; read with an API key.
+        case redmine(server: String, project: String)
     }
 
     public enum PullRequestWait: String, Hashable, Sendable, Codable, CaseIterable {
@@ -73,6 +83,11 @@ public struct TaskSourceConfig: Identifiable, Hashable, Sendable, Codable {
             return "Jira " + (URL(string: site)?.host() ?? site) + (jql.isEmpty ? "" : " · " + jql)
         case .gitlabIssues(_, let project): text = project + " issues"
         case .gitlabMergeRequests(_, let project): text = project + " MRs to review"
+        case .githubProject(let owner, let number): text = "\(owner) project #\(number)"
+        case .youTrack(let server, let query):
+            return "YouTrack " + Self.host(server) + (query.isEmpty ? "" : " · " + query)
+        case .openProject(let server, let project): text = "OpenProject " + Self.host(server) + " · " + project
+        case .redmine(let server, let project): text = "Redmine " + Self.host(server) + " · " + project
         }
         if !labels.isEmpty { text += " · " + labels.joined(separator: ", ") }
         if let assignee { text += " · @" + assignee }
@@ -86,14 +101,23 @@ public struct TaskSourceConfig: Identifiable, Hashable, Sendable, Codable {
         case .gitlabIssues, .gitlabMergeRequests: "GitLab"
         case .jira: "Jira"
         case .linear: "Linear"
+        case .githubProject: "GitHub"
+        case .youTrack: "YouTrack"
+        case .openProject: "OpenProject"
+        case .redmine: "Redmine"
         }
+    }
+
+    /// A server's host, for titles.
+    public static func host(_ server: String) -> String {
+        URL(string: server.hasPrefix("http") ? server : "https://" + server)?.host() ?? server
     }
 
     /// Whether labels and an assignee narrow this kind of source.
     public var takesFilters: Bool {
         switch kind {
-        case .githubIssues, .githubPullRequests, .linear, .gitlabIssues, .gitlabMergeRequests: true
-        case .githubFailingCI, .jira: false
+        case .githubIssues, .githubPullRequests, .linear, .gitlabIssues, .gitlabMergeRequests, .githubProject, .openProject, .redmine: true
+        case .githubFailingCI, .jira, .youTrack: false
         }
     }
 

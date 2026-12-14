@@ -15,6 +15,10 @@ struct MCPCatalogSheet: View {
     var starting: MCPPreset.Category?
     /// The servers offered: the whole catalog, or a page's own kinds — Databases offers only what it shows.
     var presets: [MCPPreset] = MCPCatalog.presets
+    /// A server added from the catalog, opened again in its form with what it was added with; nil to add one.
+    var editing: (server: MCPServerConfig, preset: MCPPreset, values: [String: String])?
+    /// Leaves the form for the command and its variables as text, for what the form doesn't show.
+    var editAsCommand: (() -> Void)?
     let finish: (MCPServerConfig?) -> Void
     @State private var chosen = MCPCatalog.presets[0]
     @State private var values: [String: String] = [:]
@@ -24,9 +28,14 @@ struct MCPCatalogSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: "Add MCP Server", subtitle: "Ready-made servers for the systems agents work with")
+            if editing != nil {
+                SheetHeader(title: "Edit MCP Server", subtitle: "Its settings as it was added; the name is how agents and the keychain know it")
+            } else {
+                SheetHeader(title: "Add MCP Server", subtitle: "Ready-made servers for the systems agents work with")
+            }
             Divider()
             HStack(spacing: 0) {
+                if editing == nil {
                 List(selection: Binding(get: { chosen.id }, set: { id in if let preset = presets.first(where: { $0.id == id }) { choose(preset) } })) {
                     ForEach(MCPPreset.Category.allCases.filter { category in presets.contains { $0.category == category } }, id: \.self) { category in
                         Section(category.title) {
@@ -40,6 +49,7 @@ struct MCPCatalogSheet: View {
                 .listStyle(.sidebar)
                 .frame(width: 200)
                 Divider()
+                }
                 Form {
                     Section {
                         VStack(alignment: .leading, spacing: 6) {
@@ -106,9 +116,13 @@ struct MCPCatalogSheet: View {
                     MCPCheckButton(config: chosen.server(named: serverName, values: values))
                 }
                 Spacer()
+                if let editAsCommand {
+                    Button("Edit as Command…", action: editAsCommand)
+                        .help("The command line and its variables as text, for settings the form doesn't have.")
+                }
                 Button("Cancel", role: .cancel) { finish(nil) }
                     .keyboardShortcut(.cancelAction)
-                Button("Add Server") { finish(chosen.server(named: serverName, values: values)) }
+                Button(editing == nil ? "Add Server" : "Save") { finish(chosen.server(named: serverName, values: values)) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(problem != nil)
             }
@@ -127,6 +141,12 @@ struct MCPCatalogSheet: View {
                 return
             }
             #endif
+            if let editing {
+                chosen = editing.preset
+                values = editing.values
+                name = editing.server.name
+                return
+            }
             choose(starting.flatMap { category in presets.first { $0.category == category } } ?? presets.first ?? chosen)
         }
     }
@@ -219,7 +239,9 @@ struct MCPCatalogSheet: View {
     }
 
     private var problem: LocalizedStringKey? {
-        if takenNames.contains(serverName) { return "The project already has a server with this name." }
+        // The name is the server's key: its tools reach agents as mcp__<name>__…, its secrets sit in the keychain
+        // under it, and pages find their connections by it.
+        if takenNames.contains(serverName) { return "Another server of the project has this name: give this one its own, such as \(serverName) \(chosen.id)." }
         if let field = chosen.missing(values).first { return "Fill in \(Self.local(field.label))." }
         return nil
     }

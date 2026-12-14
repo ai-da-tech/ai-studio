@@ -85,6 +85,30 @@ public enum StudioServers {
             let tools = GitLabTools(host: environment["GITLAB_HOST"] ?? "gitlab.com", token: token, allowsWrites: environment["GITLAB_ALLOW_WRITES"]?.lowercased() == "true")
             return await serve("gitlab", instructions: "GitLab through AI Studio: projects, issues, merge requests with diffs and comments, pipelines, jobs and their logs, files and search. Projects are named by their path, such as group/name.",
                                tools: tools.tools) { await tools.call($0, $1) }
+        case "youtrack", "redmine", "openproject":
+            let prefix = kind.uppercased()
+            guard let server = environment["\(prefix)_URL"], !server.isEmpty else { return fail("Set \(prefix)_URL, the server's address.") }
+            let keyName = kind == "youtrack" ? "YOUTRACK_TOKEN" : "\(prefix)_API_KEY"
+            guard let key = environment[keyName], !key.isEmpty else { return fail("Set \(keyName).") }
+            let writes = environment["\(prefix)_ALLOW_WRITES"]?.lowercased() == "true"
+            do {
+                switch kind {
+                case "youtrack":
+                    let tools = try YouTrackTools(server: server, token: key, allowsWrites: writes)
+                    return await serve(kind, instructions: "YouTrack through AI Studio: projects, issues found by YouTrack's query language, an issue with its fields and comments\(writes ? "; comments, commands and new issues" : "").",
+                                       tools: tools.tools) { await tools.call($0, $1) }
+                case "redmine":
+                    let tools = try RedmineTools(server: server, key: key, allowsWrites: writes)
+                    return await serve(kind, instructions: "Redmine through AI Studio: projects, issues with filters, an issue with its journal, statuses, trackers and priorities\(writes ? "; notes, status changes and new issues" : "").",
+                                       tools: tools.tools) { await tools.call($0, $1) }
+                default:
+                    let tools = try OpenProjectTools(server: server, key: key, allowsWrites: writes)
+                    return await serve(kind, instructions: "OpenProject through AI Studio: projects, work packages with filters, a work package with its activities, statuses and types\(writes ? "; comments, status changes and new work packages" : "").",
+                                       tools: tools.tools) { await tools.call($0, $1) }
+                }
+            } catch {
+                return fail(error.localizedDescription)
+            }
         case "figma":
             let tools: FigmaTools
             if let token = environment["FIGMA_TOKEN"], !token.isEmpty {

@@ -38,6 +38,39 @@ public enum KubeConfigImport {
         return Outcome(added: contexts.compactMap { $0["name"] as? String }, renamed: renamed, backup: backup)
     }
 
+    /// Takes `contexts` out of `target`, with the clusters and users no context left uses; the old file is kept
+    /// beside it first. Returns the contexts that were there and went.
+    @discardableResult
+    public static func remove(contexts: [String], from target: URL = defaultTarget, now: Date = .now) async throws -> [String] {
+        guard FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) else { return [] }
+        let (file, removed) = removing(contexts, from: try await view(target))
+        guard !removed.isEmpty else { return [] }
+        _ = try backup(target, now: now)
+        try write(Data(KubeConfigFile.yaml(file).utf8), to: target)
+        return removed
+    }
+
+    static func removing(_ contexts: [String], from file: [String: Any]) -> ([String: Any], [String]) {
+        var file = file
+        let all = file["contexts"] as? [[String: Any]] ?? []
+        let removed = all.compactMap { $0["name"] as? String }.filter(contexts.contains)
+        let kept = all.filter { !contexts.contains($0["name"] as? String ?? "") }
+        file["contexts"] = kept
+        func used(_ key: String) -> Set<String> {
+            Set(kept.compactMap { ($0["context"] as? [String: Any])?[key] as? String })
+        }
+        let clusters = used("cluster"), users = used("user")
+        let gone = all.filter { contexts.contains($0["name"] as? String ?? "") }
+        let goneClusters = Set(gone.compactMap { ($0["context"] as? [String: Any])?["cluster"] as? String }).subtracting(clusters)
+        let goneUsers = Set(gone.compactMap { ($0["context"] as? [String: Any])?["user"] as? String }).subtracting(users)
+        file["clusters"] = (file["clusters"] as? [[String: Any]] ?? []).filter { !goneClusters.contains($0["name"] as? String ?? "") }
+        file["users"] = (file["users"] as? [[String: Any]] ?? []).filter { !goneUsers.contains($0["name"] as? String ?? "") }
+        if let current = file["current-context"] as? String, contexts.contains(current) {
+            file["current-context"] = kept.first?["name"] as? String ?? ""
+        }
+        return (file, removed)
+    }
+
     /// Copies the kubeconfig beside itself (`config.backup-2026-12-09 120000`), readable by the user alone.
     static func backup(_ target: URL, now: Date) throws -> URL {
         let fileManager = FileManager.default

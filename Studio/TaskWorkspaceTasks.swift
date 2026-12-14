@@ -185,7 +185,7 @@ extension TaskWorkspace {
         // Jira and Linear have states of their own: the item moves only to a state named for this status in the
         // source's settings, never to one guessed by its name (the user, 2026-12-14).
         switch origin.source.kind {
-        case .jira, .linear:
+        case .jira, .linear, .githubProject, .youTrack, .openProject, .redmine:
             guard let state = settings.states[status], !state.isEmpty else { return }
         default: break
         }

@@ -102,6 +102,18 @@ public enum TaskSourceReport {
             let api = try GitLabAPI(server: server, project: project, token: token, transport: transport)
             if case .gitlabIssues = source.kind { return GitLabWriter(api: api, isIssues: true) }
             return GitLabWriter(api: api, isIssues: false)
+        case .githubProject(let owner, let number):
+            let token = secret(TaskSourceSync.gitHubTokenAccount)
+            return GitHubProjectWriter(api: GitHubProjectAPI(owner: owner, number: number, token: token, transport: transport), token: token, transport: transport)
+        case .youTrack(let server, _):
+            guard let token = secret(TaskSourceSync.youTrackTokenAccount(server: server)) else { throw TaskSourceError("Add the YouTrack token for this server in Edit Project → Task Sources.") }
+            return YouTrackWriter(api: try YouTrackAPI(server: server, token: token, transport: transport))
+        case .openProject(let server, let project):
+            guard let key = secret(TaskSourceSync.openProjectKeyAccount(server: server)) else { throw TaskSourceError("Add the OpenProject API key for this server in Edit Project → Task Sources.") }
+            return OpenProjectWriter(api: try OpenProjectAPI(server: server, project: project, key: key, transport: transport))
+        case .redmine(let server, let project):
+            guard let key = secret(TaskSourceSync.redmineKeyAccount(server: server)) else { throw TaskSourceError("Add the Redmine API key for this server in Edit Project → Task Sources.") }
+            return RedmineWriter(api: try RedmineAPI(server: server, project: project, key: key, transport: transport))
         }
     }
 }

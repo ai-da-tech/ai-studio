@@ -45,7 +45,10 @@ final class ProjectKubernetes {
                 let chosen = target.contexts.isEmpty ? contexts.filter { !$0.looksLikeProduction } : target.contexts.compactMap { name in contexts.first { $0.name == name } }
                 for context in chosen where !found.contains(where: { $0.context.name == context.name }) {
                     let kept = clusters.first { $0.context == context && $0.namespaceFilter == target.namespaces && $0.allowsChanges == target.allowsChanges && $0.kubeconfig == target.kubeconfig }
-                    found.append(kept ?? KubeCluster(context, namespaces: target.namespaces, allowsChanges: target.allowsChanges, kubeconfig: target.kubeconfig))
+                    let cluster = kept ?? KubeCluster(context, namespaces: target.namespaces, allowsChanges: target.allowsChanges, kubeconfig: target.kubeconfig)
+                    // Named as the user named its server; a server of several contexts adds the context's own.
+                    cluster.title = chosen.count == 1 ? target.name : "\(target.name) · \(context.name)"
+                    found.append(cluster)
                 }
                 let missing = target.contexts.filter { name in !contexts.contains { $0.name == name } }
                 if !missing.isEmpty { error = String(localized: "Not in the kubeconfig: \(missing.joined(separator: ", "))") }
@@ -87,6 +90,7 @@ final class ProjectKubernetes {
         let old = clusters[index]
         old.close()
         clusters[index] = KubeCluster(old.context, namespaces: old.namespaceFilter, allowsChanges: old.allowsChanges, kubeconfig: old.kubeconfig)
+        clusters[index].title = old.title
     }
 
     func connectAgain(_ name: String) async {
@@ -150,6 +154,8 @@ final class KubeCluster {
 
     /// The kubeconfig its server names (KUBECONFIG), for helm; kubectl's own when nil.
     let kubeconfig: String?
+    /// The name it shows under: its MCP server's, as the user gave it; the context's until it is known.
+    var title: String
     /// The cluster's Helm releases, once read.
     let helm = KubeHelmState()
     /// The cluster's last check-up.
@@ -167,6 +173,7 @@ final class KubeCluster {
 
     init(_ context: KubeContext, namespaces: [String], allowsChanges: Bool, kubeconfig: String?) {
         self.context = context
+        title = context.name
         self.kubeconfig = kubeconfig
         namespaceFilter = namespaces
         self.allowsChanges = allowsChanges
@@ -623,7 +630,7 @@ struct KubernetesPage: View {
         List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
             ForEach(model.clusters, id: \.context.name) { cluster in
                 if model.disconnected.contains(cluster.context.name) {
-                    DisconnectedConnection(icon: "helm", name: cluster.context.name) { Task { await model.connectAgain(cluster.context.name) } }
+                    DisconnectedConnection(icon: "helm", name: cluster.title) { Task { await model.connectAgain(cluster.context.name) } }
                 } else {
                 Section {
                     if !folded.contains(cluster.context.name) {
@@ -655,9 +662,9 @@ struct KubernetesPage: View {
                     }
                 } header: {
                     // As a database connection's: a chevron that folds it, the name, its version in grey, Connect Again.
-                    ConnectionHeader(icon: "helm", name: cluster.context.name,
+                    ConnectionHeader(icon: "helm", name: cluster.title,
                                      details: [{ if case .connected(let version) = cluster.state { version } else { nil } }()],
-                                     help: "Connect again",
+                                     help: cluster.title == cluster.context.name ? "Connect again" : "Context \(cluster.context.name). Connect again",
                                      problem: { if case .failed(let message) = cluster.state { message } else { nil } }(),
                                      isExpanded: Binding(get: { !folded.contains(cluster.context.name) },
                                                          set: { if $0 { folded.remove(cluster.context.name) } else { folded.insert(cluster.context.name) } }),

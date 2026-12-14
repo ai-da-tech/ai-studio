@@ -340,6 +340,10 @@ extension TaskSourceConfig {
         case .linear(let team): "Linear · \(team)"
         case .jira(let site, _, let jql): "Jira · " + (JiraIssues.project(in: jql) ?? URL(string: site)?.host() ?? site)
         case .gitlabIssues(_, let project), .gitlabMergeRequests(_, let project): "GitLab · \(project)"
+        case .githubProject(let owner, let number): "GitHub · \(owner) #\(number)"
+        case .youTrack(let server, _): "YouTrack · " + Self.host(server)
+        case .openProject(let server, let project): "OpenProject · " + (project.isEmpty ? Self.host(server) : project)
+        case .redmine(let server, let project): "Redmine · " + (project.isEmpty ? Self.host(server) : project)
         }
     }
 
@@ -353,6 +357,7 @@ extension TaskSourceConfig {
         switch kind {
         case .githubIssues, .gitlabIssues, .linear, .jira: true
         case .githubPullRequests, .githubFailingCI, .gitlabMergeRequests: false
+        case .githubProject, .youTrack, .openProject, .redmine: false
         }
     }
 }

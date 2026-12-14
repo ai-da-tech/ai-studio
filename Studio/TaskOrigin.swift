@@ -37,6 +37,14 @@ struct TaskOrigin {
             (symbol, tracker, kind, color, help) = ("checkmark.square.fill", "Jira", "", Self.jira, String(localized: "Jira issue \(reference)"))
         case .linear?:
             (symbol, tracker, kind, color, help) = ("circle.dashed.inset.filled", "Linear", "", Self.linear, String(localized: "Linear issue \(reference)"))
+        case .githubProject?:
+            (symbol, tracker, kind, color, help) = ("rectangle.split.3x1", "GitHub", String(localized: "Project"), Self.github, String(localized: "GitHub project item \(reference)"))
+        case .youTrack?:
+            (symbol, tracker, kind, color, help) = ("checkmark.circle.fill", "YouTrack", "", Self.youTrack, String(localized: "YouTrack issue \(reference)"))
+        case .openProject?:
+            (symbol, tracker, kind, color, help) = ("square.stack.3d.up.fill", "OpenProject", "", Self.openProject, String(localized: "OpenProject work package \(reference)"))
+        case .redmine?:
+            (symbol, tracker, kind, color, help) = ("ladybug.fill", "Redmine", "", Self.redmine, String(localized: "Redmine issue \(reference)"))
         case nil:
             (symbol, tracker, kind, color, help) = ("link", "", "", .secondary, reference)
         }
@@ -47,6 +55,9 @@ struct TaskOrigin {
     static let github = Color(white: 0.62)
     static let jira = Color(red: 0.15, green: 0.52, blue: 1.0)
     static let linear = Color(red: 0.37, green: 0.42, blue: 0.82)
+    static let youTrack = Color(red: 0.85, green: 0.25, blue: 0.75)
+    static let openProject = Color(red: 0.10, green: 0.55, blue: 0.85)
+    static let redmine = Color(red: 0.75, green: 0.12, blue: 0.15)
 }
 
 /// The origin as a row shows it: a tag in the tracker's colour naming it and the kind of item — "GitLab MR",

@@ -9,6 +9,10 @@ public enum TaskSourceSync {
     /// Keychain accounts of the trackers' credentials.
     public static let gitHubTokenAccount = "github-token"
     public static let linearKeyAccount = "linear-api-key"
+    /// A YouTrack, OpenProject or Redmine server's token, one per server.
+    public static func youTrackTokenAccount(server: String) -> String { "youtrack-token:" + host(of: server) }
+    public static func openProjectKeyAccount(server: String) -> String { "openproject-key:" + host(of: server) }
+    public static func redmineKeyAccount(server: String) -> String { "redmine-key:" + host(of: server) }
     /// The same account the merge request window keeps a server's token under.
     public static func gitLabTokenAccount(server: String) -> String {
         GitLabMergeRequestOpener.tokenAccount(host: URL(string: server.hasPrefix("http") ? server : "https://" + server)?.host() ?? server)
@@ -139,6 +143,18 @@ public enum TaskSourceSync {
         case .gitlabMergeRequests(let server, let project):
             let api = try GitLabAPI(server: server, project: project, token: gitLabToken(server), transport: transport)
             return GitLabMergeRequests(api: api, labels: source.labels, reviewer: source.assignee)
+        case .githubProject(let owner, let number):
+            guard let token = secret(gitHubTokenAccount) else { throw TaskSourceError("GitHub's project boards need a GitHub token with read:project: add it in Edit Project → Task Sources.") }
+            return GitHubProjectItems(api: GitHubProjectAPI(owner: owner, number: number, token: token, transport: transport), labels: source.labels, assignee: source.assignee)
+        case .youTrack(let server, let query):
+            guard let token = secret(youTrackTokenAccount(server: server)) else { throw TaskSourceError("Add the YouTrack token for this server in Edit Project → Task Sources.") }
+            return YouTrackIssues(api: try YouTrackAPI(server: server, token: token, transport: transport), query: query)
+        case .openProject(let server, let project):
+            guard let key = secret(openProjectKeyAccount(server: server)) else { throw TaskSourceError("Add the OpenProject API key for this server in Edit Project → Task Sources.") }
+            return OpenProjectWorkPackages(api: try OpenProjectAPI(server: server, project: project, key: key, transport: transport), labels: source.labels, assignee: source.assignee)
+        case .redmine(let server, let project):
+            guard let key = secret(redmineKeyAccount(server: server)) else { throw TaskSourceError("Add the Redmine API key for this server in Edit Project → Task Sources.") }
+            return RedmineIssues(api: try RedmineAPI(server: server, project: project, key: key, transport: transport), labels: source.labels, assignee: source.assignee)
         }
     }
 }
