@@ -139,6 +139,7 @@ struct MainWindow: View {
     let workspaces: TaskWorkspaces
     let chats: ChatList
     let automations: Automations
+    let serverJobs: ServerJobs
     @State private var selection: SidebarSelection = .section(.inbox)
     /// The sidebar shown or hidden, with the toolbar's own button or ⌃⌘S.
     @State private var columns = NavigationSplitViewVisibility.all
@@ -365,9 +366,9 @@ struct MainWindow: View {
         case .section(.sandboxes):
             SandboxesSection(projects: projects)
         case .section(.feed):
-            FeedView(automations: automations) { project, task in selection = .task(project.id, task.id) } openChat: { chat in selection = .chat(chat.id) }
+            FeedView(automations: automations, jobs: serverJobs) { project, task in selection = .task(project.id, task.id) } openChat: { chat in selection = .chat(chat.id) }
         case .section(.automations):
-            AutomationsPage(automations: automations, projects: projects)
+            AutomationsPage(automations: automations, jobs: serverJobs, projects: projects)
         case .section(.chats), .chat:
             ChatsPage(list: chats, selected: { if case .chat(let id) = selection { id } else { nil } }()) { selection = .chat($0) }
         case .project(let id), .task(let id, _):

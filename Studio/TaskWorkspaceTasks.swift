@@ -337,7 +337,7 @@ extension TaskWorkspace {
             // The lead runs a goal with its task tools as well; everyone gets the task's diff and the project's MCP servers.
             let diff = TaskDiffTool { [weak self] in await self?.taskDiff(taskID) }
             return (self.isLead(agent.id) ? self.leadTools(for: taskID) : []) + [diff] + self.passTools(for: taskID, by: agent.id)
-                + BrowserTools.tools(self.browser) + self.mcp.tools
+                + self.serverJobTools(for: taskID) + BrowserTools.tools(self.browser) + self.mcp.tools
         }
         sessions[task.id] = session
         #if DEBUG

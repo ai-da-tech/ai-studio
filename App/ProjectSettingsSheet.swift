@@ -62,7 +62,8 @@ struct ProjectSettingsSheet: View {
         #if EDITOR_ONLY
         0
         #else
-        AppDelegate.current?.automations.automations.filter { $0.projectID == project.id }.count ?? 0
+        (AppDelegate.current?.automations.automations.filter { $0.projectID == project.id }.count ?? 0)
+            + (AppDelegate.current?.serverJobs.jobs(of: project.id).filter { !$0.isOver }.count ?? 0)
         #endif
     }
 
@@ -149,8 +150,9 @@ struct ProjectSettingsSheet: View {
                     case .hooks:
                         HooksSection(draft: draft)
                     case .automations:
-                        if let automations = AppDelegate.current?.automations {
+                        if let automations = AppDelegate.current?.automations, let jobs = AppDelegate.current?.serverJobs {
                             ProjectAutomationsSection(project: project, projects: projects, automations: automations)
+                            ProjectServerJobsSection(project: project, projects: projects, jobs: jobs)
                         }
                     #endif
                     }
@@ -164,7 +166,7 @@ struct ProjectSettingsSheet: View {
                 if UserDefaults.standard.bool(forKey: "StudioEditTeam") { part = .agents }
                 if UserDefaults.standard.bool(forKey: "StudioEditRules") { part = .rules }
                 if UserDefaults.standard.bool(forKey: "StudioEditSkills") { part = .skills }
-                if UserDefaults.standard.bool(forKey: "StudioEditAutomations") || DebugSheet.wants("projectAutomation") { part = .automations }
+                if UserDefaults.standard.bool(forKey: "StudioEditAutomations") || DebugSheet.wants("projectAutomation") || DebugSheet.wants("serverJob") { part = .automations }
                 // `-StudioSheet mcpCatalog|mcpServer` opens the MCP servers part with that sheet.
                 if DebugSheet.wants("mcpCatalog") || DebugSheet.wants("mcpServer") { part = .mcp }
             }

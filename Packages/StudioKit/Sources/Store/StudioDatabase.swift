@@ -32,6 +32,7 @@ public final class StudioDatabase: Sendable {
     public var tasks: TaskStore { TaskStore(writer: writer) }
     public var chats: ChatStore { ChatStore(writer: writer) }
     public var automations: AutomationStore { AutomationStore(writer: writer) }
+    public var serverJobs: ServerJobStore { ServerJobStore(writer: writer) }
     public var usage: UsageStore { UsageStore(writer: writer) }
     public var meetings: MeetingStore { MeetingStore(writer: writer) }
     public var memory: MemoryStore { MemoryStore(writer: writer) }
@@ -270,6 +271,31 @@ public final class StudioDatabase: Sendable {
         migrator.registerMigration("v23: tasks in worktrees") { db in
             try db.alter(table: Project.databaseTableName) { table in
                 table.add(column: "worktrees", .boolean).notNull().defaults(to: false)
+            }
+        }
+        migrator.registerMigration("v24: server jobs") { db in
+            try db.create(table: ServerJob.databaseTableName) { table in
+                table.primaryKey("id", .blob)
+                table.column("name", .text).notNull()
+                table.column("projectID", .blob)
+                table.column("server", .text).notNull()
+                table.column("login", .jsonText)
+                table.column("folder", .text).notNull()
+                table.column("runAt", .datetime).notNull()
+                table.column("deploy", .text).notNull()
+                table.column("check", .text).notNull()
+                table.column("rollback", .text).notNull()
+                table.column("checkTries", .integer).notNull()
+                table.column("checkWait", .integer).notNull()
+                table.column("limitMinutes", .integer).notNull()
+                table.column("scheduler", .text)
+                table.column("state", .text).notNull()
+                table.column("startedAt", .datetime)
+                table.column("finishedAt", .datetime)
+                table.column("log", .text).notNull()
+                table.column("checkedAt", .datetime)
+                table.column("problem", .text)
+                table.column("createdAt", .datetime).notNull()
             }
         }
         return migrator

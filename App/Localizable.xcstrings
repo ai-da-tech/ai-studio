@@ -50555,6 +50555,456 @@
           }
         }
       }
+    },
+    "Rolling back": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откатывается"
+          }
+        }
+      }
+    },
+    "Deployed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выкатилось"
+          }
+        }
+      }
+    },
+    "Rolled back": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откатилось"
+          }
+        }
+      }
+    },
+    "Rollback failed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откат не удался"
+          }
+        }
+      }
+    },
+    "Cancelled": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменено"
+          }
+        }
+      }
+    },
+    "waits for its time.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ждёт своего времени."
+          }
+        }
+      }
+    },
+    "is running.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "выполняется."
+          }
+        }
+      }
+    },
+    "failed and is going back to the last version.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не удалось, идёт откат на прошлую версию."
+          }
+        }
+      }
+    },
+    "deployed, and the check passed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "выкатилось, проверка прошла."
+          }
+        }
+      }
+    },
+    "failed; the last version is back and passes the check.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не удалось; прошлая версия возвращена и проходит проверку."
+          }
+        }
+      }
+    },
+    "failed, and so did going back: the server needs you.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не удалось, и откат тоже: серверу нужны вы."
+          }
+        }
+      }
+    },
+    "failed; there was no way back given.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не удалось; команда отката не была задана."
+          }
+        }
+      }
+    },
+    "was cancelled.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "отменено."
+          }
+        }
+      }
+    },
+    "didn’t start at its time: the server was off, or what was to start it was lost.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не запустилось в своё время: сервер был выключен или потерялось то, что должно было его запустить."
+          }
+        }
+      }
+    },
+    "A systemd timer of the user: kept through a restart of the server.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Таймер systemd пользователя: переживает перезагрузку сервера."
+          }
+        }
+      }
+    },
+    "A launchd agent: runs while the user is signed in to that Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент launchd: работает, пока пользователь вошёл в систему на том Mac."
+          }
+        }
+      }
+    },
+    "The at queue: kept through a restart of the server.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очередь at: переживает перезагрузку сервера."
+          }
+        }
+      }
+    },
+    "A waiting process: lost if the server restarts before the time.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ожидающий процесс: пропадёт, если сервер перезагрузится раньше времени."
+          }
+        }
+      }
+    },
+    "Show What It Did…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать, что было сделано…"
+          }
+        }
+      }
+    },
+    "Ask the Server Now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросить сервер сейчас"
+          }
+        }
+      }
+    },
+    "Cancel on the Server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить на сервере"
+          }
+        }
+      }
+    },
+    "Schedule Again…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запланировать снова…"
+          }
+        }
+      }
+    },
+    "Server Job": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задание для сервера"
+          }
+        }
+      }
+    },
+    "What it runs, and what the server said of it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что запускается и что о нём сказал сервер"
+          }
+        }
+      }
+    },
+    "Asked %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрошено в %@"
+          }
+        }
+      }
+    },
+    "Deploy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Деплой"
+          }
+        }
+      }
+    },
+    "Rollback": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откат"
+          }
+        }
+      }
+    },
+    "Output": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вывод"
+          }
+        }
+      }
+    },
+    "Nothing yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока ничего."
+          }
+        }
+      }
+    },
+    "A server runs it on its own at the time — this Mac may be off — checks it, and goes back if it failed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер сам запускает его в назначенное время — этот Mac может быть выключен, — проверяет и откатывает, если не удалось"
+          }
+        }
+      }
+    },
+    "Release 2.4 to production": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Релиз 2.4 в продакшен"
+          }
+        }
+      }
+    },
+    "Where the commands run on the server; ~/ is its home": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Где на сервере выполняются команды; ~/ — его домашняя папка"
+          }
+        }
+      }
+    },
+    "The time is this Mac’s; the server starts the job at that moment by its own clock. Servers come from the Servers page: your projects’ SSH hosts and ~/.ssh/config.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время — этого Mac; сервер запустит задание в этот момент по своим часам. Серверы берутся со страницы «Серверы»: SSH-хосты ваших проектов и ~/.ssh/config."
+          }
+        }
+      }
+    },
+    "Check tries": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Попыток проверки"
+          }
+        }
+      }
+    },
+    "Seconds between tries": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Секунд между попытками"
+          }
+        }
+      }
+    },
+    "Shell commands, run in the folder in this order: Deploy, then Check — it worked if Check ends with status 0, tried again while the service comes up. If Deploy or Check fails, Rollback runs and Check is tried again. With no Check, Deploy’s own status decides; with no Rollback, a failure is only reported. No agent runs on the server and no model key leaves this Mac — ask an agent to write these commands first, then read them here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команды оболочки, выполняются в папке по порядку: деплой, затем проверка — она прошла, если завершилась со статусом 0; пока сервис поднимается, её повторяют. Если деплой или проверка не удались, запускается откат и проверка повторяется. Без проверки решает статус самого деплоя; без отката о неудаче только сообщается. На сервере не работает агент, и ключи моделей не покидают этот Mac — попросите агента сначала написать эти команды, а потом прочитайте их здесь."
+          }
+        }
+      }
+    },
+    "Putting it on %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ставится на %@…"
+          }
+        }
+      }
+    },
+    "Schedule on the Server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запланировать на сервере"
+          }
+        }
+      }
+    },
+    "No server has a job of this project.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни на одном сервере нет заданий этого проекта."
+          }
+        }
+      }
+    },
+    "Schedule a Server Job…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запланировать задание для сервера…"
+          }
+        }
+      }
+    },
+    "On a Server, Without This Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На сервере, без этого Mac"
+          }
+        }
+      }
+    },
+    "A deploy at night: the server runs your command at the time, checks that it worked, and goes back to the last version if it didn’t. AI Studio hands it over now and reads how it went when it is next open; the answer is in the Feed too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ночной деплой: сервер в назначенное время выполняет вашу команду, проверяет, что всё работает, и откатывает на прошлую версию, если нет. AI Studio передаёт задание сейчас и читает итог, когда будет открыта в следующий раз; он виден и в Ленте."
+          }
+        }
+      }
+    },
+    "On servers, of no project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На серверах, без проекта"
+          }
+        }
+      }
+    },
+    "A Scenario for an Agent…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сценарий для агента…"
+          }
+        }
+      }
+    },
+    "A Job for a Server…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задание для сервера…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

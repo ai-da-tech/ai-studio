@@ -117,3 +117,20 @@ private func date(_ text: String) -> Date {
     let kept = try? JSONDecoder().decode(Automation.Trigger.self, from: JSONEncoder().encode(hourly))
     #expect(kept == hourly)
 }
+
+@Test func serverJobsAreKept() throws {
+    let database = try StudioDatabase()
+    var job = ServerJob(name: "Release 2.0", projectID: nil, server: "staging", login: SSHLogin(user: "deploy", port: 2222), folder: "~/app",
+                        runAt: date("2026-12-15 03:00"), deploy: "./deploy.sh 2.0", check: "curl -fsS localhost/health", rollback: "./deploy.sh 1.9",
+                        createdAt: date("2026-12-14 12:00"))
+    try database.serverJobs.save(job)
+    #expect(try database.serverJobs.all() == [job])
+    job.state = "rolledBack"
+    job.scheduler = "systemd"
+    job.log = "rolled back"
+    try database.serverJobs.save(job)
+    let kept = try #require(try database.serverJobs.all().first)
+    #expect(kept.state == "rolledBack" && kept.scheduler == "systemd" && kept.login?.port == 2222)
+    try database.serverJobs.remove(job.id)
+    #expect(try database.serverJobs.all().isEmpty)
+}

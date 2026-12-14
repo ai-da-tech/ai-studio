@@ -50,3 +50,37 @@ struct ProjectAutomationsSection: View {
         Automation(name: "", trigger: trigger, projectID: project.id, agentID: project.agentIDs.first ?? "default", prompt: "")
     }
 }
+
+/// Edit Project → Automations, under the scenarios: what a server does for this project on its own at a set time —
+/// a deploy at night with its check and its way back (the user, 2026-12-14).
+struct ProjectServerJobsSection: View {
+    let project: Project
+    let projects: ProjectList
+    let jobs: ServerJobs
+    @State private var editing: ServerJob?
+
+    var body: some View {
+        Section {
+            if jobs.jobs(of: project.id).isEmpty {
+                Text("No server has a job of this project.").foregroundStyle(.secondary)
+            }
+            ForEach(jobs.jobs(of: project.id)) { job in
+                ServerJobCard(job: job, jobs: jobs) { editing = $0 }
+                    .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+            }
+            Button { editing = .draft(for: project) } label: { Label("Schedule a Server Job…", systemImage: "plus") }
+                .buttonStyle(.borderless)
+        } header: {
+            Text("On a Server, Without This Mac")
+        } footer: {
+            Text("A deploy at night: the server runs your command at the time, checks that it worked, and goes back to the last version if it didn’t. AI Studio hands it over now and reads how it went when it is next open; the answer is in the Feed too.")
+        }
+        .sheet(item: $editing) { job in
+            ServerJobSheet(job: job, jobs: jobs, projects: projects) { editing = nil }
+        }
+        #if DEBUG
+        // `-StudioSheet serverJob` opens a new job, for screenshots.
+        .onAppear { if DebugSheet.wants("serverJob") { editing = .draft(for: project) } }
+        #endif
+    }
+}

@@ -35,7 +35,7 @@ struct StudioApp: App {
 
     var body: some Scene {
         Window(Text(verbatim: "AIStudio"), id: "main") {
-            MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces, chats: appDelegate.chats, automations: appDelegate.automations)
+            MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces, chats: appDelegate.chats, automations: appDelegate.automations, serverJobs: appDelegate.serverJobs)
         }
         .defaultSize(width: 1240, height: 780)
         .windowResizability(.contentMinSize)
@@ -178,6 +178,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let chats: ChatList
     let softwareUpdate = SoftwareUpdate.shared
     let automations: Automations
+    let serverJobs: ServerJobs
 
     override init() {
         do {
@@ -193,6 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             chats = ChatList(store: database.chats)
             chats.usage = database.usage
             automations = Automations(store: database.automations, projects: projects, workspaces: workspaces, chats: chats)
+            serverJobs = ServerJobs(store: database.serverJobs)
             MemoryBook.store = database.memory
             _ = AgentLimitsStore.shared
             // Secrets saved before they went to the keychain move there once.
@@ -202,6 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             workspaces = TaskWorkspaces(store: nil, vault: KeychainVault())
             chats = ChatList(store: nil)
             automations = Automations(store: nil, projects: projects, workspaces: workspaces, chats: chats)
+            serverJobs = ServerJobs(store: nil)
         }
         super.init()
         workspaces.projects = { [weak projects] in projects?.projects ?? [] }
@@ -518,6 +521,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try database.tasks.append(TaskEntry(taskID: night.id, kind: .turn(agentID: "dev", prompt: "What fell over in the cluster overnight?", answer: "One thing: `billing-worker` restarted 14 times since 02:10 — OOMKilled at its 512 Mi limit while the nightly export ran. The rest is quiet: no failed jobs, two warnings about a slow volume mount on `node-3`.", steps: ["kube_pods billing", "kube_events billing", "kube_logs billing-worker"], error: nil)))
         try database.tasks.setStatus(.done, of: night.id)
         try database.automations.record(AutomationRun(automationID: cluster.id, startedAt: .now.addingTimeInterval(-600), outcome: .started, reason: "Scheduled", taskID: night.id))
+        // Server jobs, for looking at: one waiting for the night, one that went back.
+        var release = ServerJob(name: "Release 2.4 to production", projectID: project.id, server: "staging", folder: "~/deploy",
+                                runAt: Calendar.current.date(bySettingHour: 3, minute: 0, second: 0, of: .now.addingTimeInterval(86_400)) ?? .now,
+                                deploy: "ansible-playbook -i prod site.yml -e version=2.4", check: "curl -fsS https://shop.example/health",
+                                rollback: "ansible-playbook -i prod site.yml -e version=2.3")
+        release.scheduler = "systemd"
+        release.state = "scheduled"
+        try database.serverJobs.save(release)
+        var last = ServerJob(name: "Release 2.3.1 to production", projectID: project.id, server: "staging", folder: "~/deploy",
+                             runAt: .now.addingTimeInterval(-30_000), deploy: "ansible-playbook -i prod site.yml -e version=2.3.1",
+                             check: "curl -fsS https://shop.example/health", rollback: "ansible-playbook -i prod site.yml -e version=2.3")
+        last.scheduler = "systemd"
+        last.state = "rolledBack"
+        last.startedAt = last.runAt
+        last.finishedAt = last.runAt.addingTimeInterval(412)
+        last.log = "=== deploy · 2026-12-14T00:00:01Z ===\nPLAY RECAP: ok=41 changed=6 failed=0\n=== deploy: exit 0 ===\n=== check 5/5 · 2026-12-14T00:05:10Z ===\ncurl: (22) The requested URL returned error: 502\n=== check 5/5: exit 22 ===\n=== rollback · 2026-12-14T00:05:10Z ===\nPLAY RECAP: ok=41 changed=6 failed=0\n=== rollback: exit 0 ===\n=== check 1/5 · 2026-12-14T00:06:52Z ===\n=== check 1/5: exit 0 ===\n"
+        try database.serverJobs.save(last)
         return database
     }
     #endif

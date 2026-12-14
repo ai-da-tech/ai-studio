@@ -8,20 +8,28 @@ import SwiftUI
 /// What automations did, newest first: each run with where its work is, its status and the agent's last words.
 struct FeedView: View {
     let automations: Automations
+    let jobs: ServerJobs
     let openTask: (Project, ProjectTask) -> Void
     let openChat: (Chat) -> Void
 
     var body: some View {
         SectionPage(title: "Feed", subtitle: "What automations did, newest first") {
-            if automations.runs.isEmpty {
+            // What servers did on their own, once it is over, among the scenarios' answers by its time.
+            let done = jobs.jobs.filter { $0.isOver && $0.jobState != .cancelled }
+            if automations.runs.isEmpty, done.isEmpty {
                 EmptyPage(symbol: "list.bullet.rectangle", title: "Nothing yet", message: "Your scenarios’ answers show up here, newest first. Set one up in Automations, such as a morning summary of what changed overnight.")
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
-                        ForEach(automations.runs) { run in
-                            FeedRow(run: run, automation: automations.automation(run.automationID), result: automations.result(of: run)) {
-                                let result = automations.result(of: run)
-                                if let project = result.project, let task = result.task { openTask(project, task) } else if let chat = result.chat { openChat(chat) }
+                        ForEach(FeedItem.merged(runs: automations.runs, jobs: done)) { item in
+                            switch item {
+                            case .run(let run):
+                                FeedRow(run: run, automation: automations.automation(run.automationID), result: automations.result(of: run)) {
+                                    let result = automations.result(of: run)
+                                    if let project = result.project, let task = result.task { openTask(project, task) } else if let chat = result.chat { openChat(chat) }
+                                }
+                            case .job(let job):
+                                ServerJobCard(job: job, jobs: jobs) { _ in }
                             }
                         }
                     }
@@ -30,6 +38,30 @@ struct FeedView: View {
                 }
             }
         }
+    }
+}
+
+/// A line of the Feed: a scenario's run, or a server's job that is over.
+enum FeedItem: Identifiable {
+    case run(AutomationRun)
+    case job(ServerJob)
+
+    var id: UUID {
+        switch self {
+        case .run(let run): run.id
+        case .job(let job): job.id
+        }
+    }
+
+    var date: Date {
+        switch self {
+        case .run(let run): run.startedAt
+        case .job(let job): job.finishedAt ?? job.runAt
+        }
+    }
+
+    static func merged(runs: [AutomationRun], jobs: [ServerJob]) -> [FeedItem] {
+        (runs.map(FeedItem.run) + jobs.map(FeedItem.job)).sorted { $0.date > $1.date }
     }
 }
 
@@ -98,8 +130,10 @@ private struct FeedRow: View {
 /// The automations: what each does and when, on or off, with its last runs; a ready-made commit review.
 struct AutomationsPage: View {
     let automations: Automations
+    let jobs: ServerJobs
     let projects: ProjectList
     @State private var editing: Automation?
+    @State private var editingJob: ServerJob?
     @AppStorage("FocusPausesAutomations") private var pausedByFocus = false
 
     private struct Group {
@@ -107,17 +141,21 @@ struct AutomationsPage: View {
         let title: String
         let project: Project?
         let automations: [Automation]
+        var jobs: [ServerJob] = []
     }
 
     /// The projects in the sidebar's order with their automations, then the ones that run as chats.
     private var groups: [Group] {
         var found = projects.projects.compactMap { project -> Group? in
             let own = automations.automations.filter { $0.projectID == project.id }
-            return own.isEmpty ? nil : Group(id: project.id.uuidString, title: project.name, project: project, automations: own)
+            let ownJobs = jobs.jobs(of: project.id)
+            return own.isEmpty && ownJobs.isEmpty ? nil : Group(id: project.id.uuidString, title: project.name, project: project, automations: own, jobs: ownJobs)
         }
         let known = Set(projects.projects.map(\.id))
         let rest = automations.automations.filter { $0.projectID.map { !known.contains($0) } ?? true }
         if !rest.isEmpty { found.append(Group(id: "chats", title: String(localized: "Chats on this Mac"), project: nil, automations: rest)) }
+        let loose = jobs.jobs.filter { $0.projectID.map { !known.contains($0) } ?? true }
+        if !loose.isEmpty { found.append(Group(id: "servers", title: String(localized: "On servers, of no project"), project: nil, automations: [], jobs: loose)) }
         return found
     }
 
@@ -134,7 +172,7 @@ struct AutomationsPage: View {
                         .foregroundStyle(StudioColor.waiting)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 8)
                 }
-                if automations.automations.isEmpty {
+                if automations.automations.isEmpty, jobs.jobs.isEmpty {
                     EmptyPage(symbol: "clock.arrow.2.circlepath", title: "No automations", message: "A scenario is a question an agent answers on its own each morning — what fell over in a cluster, which tasks moved, what waits for your review.")
                 } else {
                     ScrollView {
@@ -149,6 +187,9 @@ struct AutomationsPage: View {
                                         editing = automation
                                     }
                                 }
+                                ForEach(group.jobs) { job in
+                                    ServerJobCard(job: job, jobs: jobs) { editingJob = $0 }
+                                }
                             }
                         }
                         .pageWidth(.reading)
@@ -157,8 +198,9 @@ struct AutomationsPage: View {
                 }
             }
         } accessory: {
-            Button {
-                editing = .morningSummary(projectID: projects.projects.first?.id)
+            Menu {
+                Button("A Scenario for an Agent…") { editing = .morningSummary(projectID: projects.projects.first?.id) }
+                Button("A Job for a Server…") { editingJob = .draft(for: nil) }
             } label: {
                 Label("Add Automation", systemImage: "plus").labelStyle(.titleAndIcon)
             }
@@ -175,6 +217,9 @@ struct AutomationsPage: View {
                 if let saved { automations.save(saved) }
                 editing = nil
             }
+        }
+        .sheet(item: $editingJob) { job in
+            ServerJobSheet(job: job, jobs: jobs, projects: projects) { editingJob = nil }
         }
     }
 }
