@@ -537,7 +537,7 @@ private struct TrackerSyncControls: View {
 
     private var namesStates: Bool {
         switch source.kind {
-        case .linear, .jira, .githubProject, .youTrack, .openProject, .redmine: true
+        case .linear, .jira, .githubProject, .youTrack, .openProject, .redmine, .gitlabIssues: true
         default: false
         }
     }

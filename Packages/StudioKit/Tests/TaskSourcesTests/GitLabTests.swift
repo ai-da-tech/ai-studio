@@ -88,8 +88,28 @@ private func project(_ database: StudioDatabase) throws -> Project {
         let close = try #require(try await writer.outcomes(of: "base/shine#12").first)
         try await writer.report("base/shine#12", comment: "Fixed in !7.", outcome: close)
         let calls = gitlab.asked.withLock { $0.map { "\($0.0) \($0.1.path(percentEncoded: true))" } }
-        #expect(calls == ["GET \(base)/issues/12", "POST \(base)/issues/12/notes", "PUT \(base)/issues/12"])
+        #expect(calls == ["GET \(base)/issues/12", "GET \(base)/boards", "POST \(base)/issues/12/notes", "PUT \(base)/issues/12"])
         let last = gitlab.asked.withLock { $0.last!.2 }
         #expect((try JSONSerialization.jsonObject(with: last) as? [String: String]) == ["state_event": "close"])
+    }
+
+    @Test func boardColumnsAreStatesAndMovesSwapTheirLabels() async throws {
+        let gitlab = FakeGitLab()
+        gitlab.on("GET \(base)/boards", [["lists": [
+            ["position": 1, "label": ["name": "Doing"]], ["position": 0, "label": ["name": "Ready"]], ["position": 2, "label": ["name": "Review"]],
+        ]]])
+        gitlab.on("GET \(base)/issues", [["iid": 3, "title": "Card", "state": "opened", "labels": ["backend", "Doing"], "web_url": "x",
+                                          "assignee": ["username": "ann", "name": "Ann"]]])
+        gitlab.on("GET \(base)/issues/3", ["iid": 3, "state": "opened", "labels": ["backend", "Doing"]])
+        gitlab.on("PUT \(base)/issues/3", ["iid": 3])
+        let api = try GitLabAPI(server: "gitlab.acme.com", project: "base/shine", token: "glpat", transport: gitlab.transport)
+        let item = try #require(try await GitLabIssues(api: api, labels: [], assignee: nil).open().first)
+        #expect(item.state == "Doing" && item.phase == .inProgress && item.assignee?.id == "ann")
+        let writer = GitLabWriter(api: api, isIssues: true)
+        let outcomes = try await writer.outcomes(of: "base/shine#3")
+        #expect(outcomes.map(\.name) == ["Ready", "Review", "Close as completed"])
+        try await writer.report("base/shine#3", comment: "", outcome: outcomes[1])
+        let body = try JSONSerialization.jsonObject(with: gitlab.asked.withLock { $0.last!.2 }) as? [String: String]
+        #expect(body == ["add_labels": "Review", "remove_labels": "Ready,Doing"])
     }
 }

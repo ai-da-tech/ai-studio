@@ -38,6 +38,26 @@ struct GitLabAPI: Sendable {
         }
     }
 
+    /// The project's issue boards' columns, left to right, each a label: an issue is in the column whose label it
+    /// has. Empty when the project has no board with label lists.
+    func boardColumns() async -> [String] {
+        let boards = (try? await client.get(path("boards")) as? [[String: Any]]) ?? []
+        var columns: [String] = []
+        for board in boards {
+            let lists = (board["lists"] as? [[String: Any]] ?? []).sorted { ($0["position"] as? Int ?? 0) < ($1["position"] as? Int ?? 0) }
+            for list in lists {
+                if let name = (list["label"] as? [String: Any])?["name"] as? String, !columns.contains(name) { columns.append(name) }
+            }
+        }
+        return columns
+    }
+
+    /// The board column an issue is in: the first of its labels that is one.
+    static func column(of issue: [String: Any], among columns: [String]) -> String? {
+        let labels = issue["labels"] as? [String] ?? []
+        return columns.first { labels.contains($0) }
+    }
+
     static func iid(in reference: String) -> Int? {
         reference.split(whereSeparator: { $0 == "#" || $0 == "!" }).last.flatMap { Int($0) }
     }
@@ -58,15 +78,18 @@ struct GitLabIssues: ItemReader {
         default: query.append(URLQueryItem(name: "assignee_username", value: assignee!))
         }
         let found = try await api.client.get(api.path("issues"), query: query) as? [[String: Any]] ?? []
-        return found.compactMap(item)
+        let columns = await api.boardColumns()
+        return found.compactMap { item($0, columns: columns) }
     }
 
     func current(_ reference: String) async throws -> SourceItem? {
         guard let iid = GitLabAPI.iid(in: reference) else { return nil }
-        return try await api.find("issues/\(iid)").flatMap(item)
+        let columns = await api.boardColumns()
+        return try await api.find("issues/\(iid)").flatMap { item($0, columns: columns) }
     }
 
-    private func item(_ issue: [String: Any]) -> SourceItem? {
+    /// An issue; its state is its board column where the project has boards, else opened or closed.
+    func item(_ issue: [String: Any], columns: [String]) -> SourceItem? {
         guard let iid = issue["iid"] as? Int, let title = issue["title"] as? String else { return nil }
         let url = issue["web_url"] as? String ?? ""
         let description = (issue["description"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -74,6 +97,10 @@ struct GitLabIssues: ItemReader {
         return SourceItem(reference: reference, title: title,
                           details: (description.isEmpty ? "" : description + "\n\n") + "GitLab issue \(reference): \(url)",
                           url: url, isOpen: issue["state"] as? String == "opened",
+                          state: GitLabAPI.column(of: issue, among: columns),
+                          phase: issue["state"] as? String == "closed" ? .done
+                              // The board's first column is still to do; the ones after it are the work going on.
+                              : GitLabAPI.column(of: issue, among: columns).map { $0 == columns.first ? .toDo : .inProgress } ?? .toDo,
                           assignee: (issue["assignee"] as? [String: Any]).flatMap { person in
                               (person["username"] as? String).map { TeamMember(id: $0, name: person["name"] as? String ?? $0) }
                           },
@@ -126,12 +153,40 @@ struct GitLabWriter: ItemWriter {
     let isIssues: Bool
     var trackerName: String { "GitLab" }
 
+    var canAssign: Bool { isIssues }
+
+    /// The project's members — its groups' too — by part of a name or username; people go by their username.
+    func assignees(of reference: String, matching query: String) async throws -> [TrackerPerson] {
+        let found = try await api.client.get(api.path("members/all"), query: [
+            URLQueryItem(name: "query", value: query), URLQueryItem(name: "per_page", value: "50"),
+        ]) as? [[String: Any]] ?? []
+        return found.filter { $0["state"] as? String != "blocked" }.compactMap { person in
+            (person["username"] as? String).map { TrackerPerson(id: $0, name: person["name"] as? String ?? $0) }
+        }
+    }
+
+    func assign(_ reference: String, to person: TrackerPerson?) async throws {
+        guard let iid = GitLabAPI.iid(in: reference) else { throw TaskSourceError("“\(reference)” isn’t an item of \(api.project).") }
+        var ids: [Int] = []
+        if let person {
+            let users = try await api.client.get("users", query: [URLQueryItem(name: "username", value: person.id)]) as? [[String: Any]] ?? []
+            guard let id = users.first?["id"] as? Int else { throw TaskSourceError("GitLab has no user \(person.id).") }
+            ids = [id]
+        }
+        _ = try await api.client.put(api.path("issues/\(iid)"), body: ["assignee_ids": ids])
+    }
+
+    /// The board's other columns, then closing or reopening.
     func outcomes(of reference: String) async throws -> [TrackerOutcome] {
         guard isIssues, let iid = GitLabAPI.iid(in: reference) else { return [] }
-        if try await api.find("issues/\(iid)")?["state"] as? String == "closed" {
-            return [TrackerOutcome(id: "reopen", name: String(localized: "Reopen"), isDone: false)]
+        let issue = try await api.find("issues/\(iid)")
+        let columns = await api.boardColumns()
+        let here = issue.flatMap { GitLabAPI.column(of: $0, among: columns) }
+        let moves = columns.filter { $0 != here }.map { TrackerOutcome(id: "column:" + $0, name: $0, isDone: false) }
+        if issue?["state"] as? String == "closed" {
+            return moves + [TrackerOutcome(id: "reopen", name: String(localized: "Reopen"), isDone: false)]
         }
-        return [TrackerOutcome(id: "close", name: String(localized: "Close as completed"), isDone: true)]
+        return moves + [TrackerOutcome(id: "close", name: String(localized: "Close as completed"), isDone: true)]
     }
 
     func report(_ reference: String, comment: String, outcome: TrackerOutcome?) async throws {
@@ -143,6 +198,11 @@ struct GitLabWriter: ItemWriter {
         switch outcome?.id {
         case "close": _ = try await api.client.put(api.path("issues/\(iid)"), body: ["state_event": "close"])
         case "reopen": _ = try await api.client.put(api.path("issues/\(iid)"), body: ["state_event": "reopen"])
+        case let id? where id.hasPrefix("column:"):
+            // Into a column: its label on, the other columns' off — as dragging the card on the board does.
+            let column = String(id.dropFirst("column:".count))
+            let others = await api.boardColumns().filter { $0 != column }
+            _ = try await api.client.put(api.path("issues/\(iid)"), body: ["add_labels": column, "remove_labels": others.joined(separator: ",")])
         default: break
         }
     }
