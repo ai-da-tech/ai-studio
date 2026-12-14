@@ -98,6 +98,11 @@ extension TaskWorkspace {
     func isShown(_ task: ProjectTask) -> Bool {
         // Done a day ago or more: out of the way, unless it's the one open.
         if task.status == .done, task.updatedAt < Date.now.addingTimeInterval(-Self.doneStaysFor), shownTask != task.id { return false }
+        // Nothing happened on it for two weeks (the user, 2026-12-14): out of view, kept in the store — unless an agent
+        // works on it, its tracker has news for it, or it is the one open.
+        if task.updatedAt < Date.now.addingTimeInterval(-Self.staleAfter), shownTask != task.id, !isWorking(task.id), trackerNews[task.id] == nil {
+            return false
+        }
         // Cancelled in its tracker before such tasks were taken away: hidden at once.
         if task.status == .done, SourceItem.namesCancelling(task.trackerState), shownTask != task.id { return false }
         var root = task
@@ -110,6 +115,8 @@ extension TaskWorkspace {
 
     /// How long a done task stays in the sidebar and on the board: a day.
     static let doneStaysFor: TimeInterval = 24 * 60 * 60
+    /// How long a task untouched stays in view: two weeks.
+    static let staleAfter: TimeInterval = 14 * 24 * 60 * 60
 
     /// The trackers the tasks came from, with how many each, AI Studio's own last.
     var trackerCounts: [(tracker: String, count: Int)] {

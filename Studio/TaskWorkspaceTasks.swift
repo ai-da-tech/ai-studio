@@ -360,7 +360,7 @@ extension TaskWorkspace {
                     return nil
                 }
             }
-            return (self.isLead(agent.id) ? self.leadTools(for: taskID) : []) + [diff, finish] + self.passTools(for: taskID, by: agent.id)
+            return (self.isLead(agent.id) ? self.leadTools(for: taskID) : []) + [diff, finish] + self.codeGraphTools() + self.passTools(for: taskID, by: agent.id)
                 + self.serverJobTools(for: taskID) + BrowserTools.tools(self.browser) + self.mcpTools(for: agent.id)
         }
         sessions[task.id] = session
