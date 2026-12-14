@@ -82,8 +82,10 @@ public enum MarkdownHTML {
         if let image = run.imageURL {
             return "<img src=\"\(escape(image.relativeString))\" alt=\"\(escape(text))\">"
         }
-        var html = escape(text)
         let styles = run.inlinePresentationIntent ?? []
+        // HTML written in the Markdown — a README's centred logo and title — shows as GitHub shows it, not as its source.
+        if styles.contains(.inlineHTML) || styles.contains(.blockHTML) { return sanitized(text) }
+        var html = escape(text)
         if styles.contains(.code) { html = "<code>\(html)</code>" }
         if styles.contains(.strikethrough) { html = "<del>\(html)</del>" }
         if styles.contains(.emphasized) { html = "<em>\(html)</em>" }
@@ -91,6 +93,50 @@ public enum MarkdownHTML {
         if styles.contains(.lineBreak) { html += "<br>" }
         if let link = run.link { html = "<a href=\"\(escape(link.relativeString))\">\(html)</a>" }
         return html
+    }
+
+    /// The tags GitHub keeps in a README, and what they may carry; anything else — scripts, styles, frames, event
+    /// handlers — stays as text.
+    static let allowedTags: Set<String> = [
+        "a", "b", "blockquote", "br", "center", "code", "dd", "del", "details", "div", "dl", "dt", "em", "h1", "h2", "h3", "h4", "h5", "h6",
+        "hr", "i", "img", "ins", "kbd", "li", "ol", "p", "picture", "pre", "s", "samp", "small", "span", "strike", "strong", "sub", "summary",
+        "sup", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "tt", "u", "ul", "var",
+    ]
+    static let allowedAttributes: Set<String> = ["align", "alt", "colspan", "height", "href", "open", "rowspan", "src", "title", "valign", "width"]
+
+    /// HTML from the Markdown with only those tags and attributes left; a link or an image keeps only an address
+    /// that isn't a script.
+    static func sanitized(_ html: String) -> String {
+        let source = html.replacing(/<!--[\s\S]*?-->/, with: "")
+        var out = ""
+        var rest = source[...]
+        while let match = rest.firstMatch(of: /<(\/?)([A-Za-z][A-Za-z0-9]*)((?:\s[^<>]*)?)\/?>/) {
+            out += rest[..<match.range.lowerBound].replacing("<", with: "&lt;")
+            let name = match.2.lowercased()
+            if !allowedTags.contains(name) {
+                out += escape(String(match.0))
+            } else if match.1 == "/" {
+                out += "</\(name)>"
+            } else {
+                var attributes: [(String, String)] = []
+                for attribute in match.3.matches(of: /([A-Za-z][A-Za-z-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/) {
+                    let key = attribute.1.lowercased()
+                    guard allowedAttributes.contains(key), !attributes.contains(where: { $0.0 == key }) else { continue }
+                    let value = String(attribute.2 ?? attribute.3 ?? attribute.4 ?? "").replacing("&amp;", with: "&")
+                    if key == "href" || key == "src" {
+                        let address = value.lowercased().filter { !$0.isWhitespace && !$0.isNewline }
+                        if let colon = address.firstIndex(of: ":"), !["http", "https", "mailto"].contains(String(address[..<colon])),
+                           !address[..<colon].contains("/"), !address[..<colon].contains("#"), !address[..<colon].contains("?") { continue }
+                    }
+                    attributes.append((key, value))
+                }
+                // The address first: the viewer finds an image by `<img src="`.
+                attributes.sort { ($0.0 == "src" ? 0 : 1) < ($1.0 == "src" ? 0 : 1) }
+                out += "<\(name)" + attributes.map { " \($0.0)=\"\(escape($0.1))\"" }.joined() + ">"
+            }
+            rest = rest[match.range.upperBound...]
+        }
+        return out + rest.replacing("<", with: "&lt;")
     }
 
     static func escape(_ text: String) -> String {

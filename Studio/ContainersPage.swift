@@ -314,14 +314,14 @@ struct ContainersPage: View {
 
     private var engineColor: Color {
         if studioEngineDown { return .secondary }
-        if problem != nil, !loaded { return StudioColor.failure }
+        if problem != nil, version == nil { return StudioColor.failure }
         return version == nil ? .secondary : StudioColor.success
     }
 
     private var engineLine: String {
         if engine?.isStudio == true, let activity = service.activity { return activity }
         if studioEngineDown { return service.state == .stopped ? String(localized: "Stopped") : String(localized: "Not set up") }
-        guard let version else { return problem == nil ? String(localized: "Connecting…") : String(localized: "Not reachable") }
+        guard let version else { return problem == nil ? String(localized: "Connecting…") : loaded ? String(localized: "Not answering") : String(localized: "Not reachable") }
         switch kind {
         case .containers: return String(localized: "Docker \(version) · \(containers.filter(\.isRunning).count) of \(containers.count) running")
         case .images: return String(localized: "Docker \(version) · \(images.count) images")
@@ -695,7 +695,9 @@ struct ContainersPage: View {
     private func load() async {
         guard let api = listingAPI, !studioEngineDown else { return }
         do {
-            if version == nil { version = try await api.version() }
+            // The version is kept only with the list it came with: set at once, a quick answer to it made the window's
+            // line green over a list that then didn't come (seen with Colima, 2026-12-14).
+            let answered = if let version { version } else { try await api.version() }
             switch kind {
             case .containers: containers = try await api.containers()
             case .images:
@@ -708,6 +710,7 @@ struct ContainersPage: View {
                 (self.volumes, self.containers) = try await (volumes, containers)
                 if volumeSizes.isEmpty, let sizes = try? await self.api?.volumeSizes() { volumeSizes = sizes }
             }
+            version = answered
             problem = nil
             hung = false
             loaded = true
@@ -717,7 +720,9 @@ struct ContainersPage: View {
         } catch {
             version = nil
             hung = (error as? EngineError)?.timedOut == true
-            problem = String(localized: "\(engine?.name ?? "Docker") isn’t answering: \(error.localizedDescription)")
+            let said = String(localized: "\(engine?.name ?? "Docker") isn’t answering: \(error.localizedDescription)")
+            // With a list read before, it stays, and says it is the old one.
+            problem = loaded ? said + " " + String(localized: "The list is as it was last read.") : said
         }
     }
 

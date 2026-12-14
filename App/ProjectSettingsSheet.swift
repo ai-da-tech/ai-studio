@@ -17,7 +17,7 @@ struct ProjectSettingsSheet: View {
 
     /// The window's parts, listed on its left.
     enum Part: Hashable, CaseIterable, Identifiable {
-        case general, environment, agents, rules, skills, mcp, sources, hooks
+        case general, environment, agents, rules, skills, mcp, sources, hooks, automations
         var id: Self { self }
 
         /// The editor's projects have no agents, servers, task sources or hooks.
@@ -39,6 +39,7 @@ struct ProjectSettingsSheet: View {
             case .mcp: "MCP Servers"
             case .sources: "Task Sources"
             case .hooks: "Hooks"
+            case .automations: "Automations"
             }
         }
 
@@ -52,8 +53,17 @@ struct ProjectSettingsSheet: View {
             case .mcp: "puzzlepiece.extension"
             case .sources: "tray.and.arrow.down"
             case .hooks: "arrow.triangle.branch"
+            case .automations: "clock.arrow.2.circlepath"
             }
         }
+    }
+
+    private var automationCount: Int {
+        #if EDITOR_ONLY
+        0
+        #else
+        AppDelegate.current?.automations.automations.filter { $0.projectID == project.id }.count ?? 0
+        #endif
     }
 
     /// How many there are, in the list: repositories, agents, servers, sources.
@@ -68,6 +78,7 @@ struct ProjectSettingsSheet: View {
         case .mcp: draft.mcpServers.count
         case .sources: draft.taskSources.count
         case .hooks: draft.hooks.count
+        case .automations: automationCount
         }
     }
 
@@ -137,6 +148,10 @@ struct ProjectSettingsSheet: View {
                         TaskSourcesSection(draft: draft)
                     case .hooks:
                         HooksSection(draft: draft)
+                    case .automations:
+                        if let automations = AppDelegate.current?.automations {
+                            ProjectAutomationsSection(project: project, projects: projects, automations: automations)
+                        }
                     #endif
                     }
                 }
@@ -149,6 +164,7 @@ struct ProjectSettingsSheet: View {
                 if UserDefaults.standard.bool(forKey: "StudioEditTeam") { part = .agents }
                 if UserDefaults.standard.bool(forKey: "StudioEditRules") { part = .rules }
                 if UserDefaults.standard.bool(forKey: "StudioEditSkills") { part = .skills }
+                if UserDefaults.standard.bool(forKey: "StudioEditAutomations") || DebugSheet.wants("projectAutomation") { part = .automations }
                 // `-StudioSheet mcpCatalog|mcpServer` opens the MCP servers part with that sheet.
                 if DebugSheet.wants("mcpCatalog") || DebugSheet.wants("mcpServer") { part = .mcp }
             }

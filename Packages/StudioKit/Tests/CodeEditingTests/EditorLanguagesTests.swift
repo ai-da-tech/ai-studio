@@ -45,6 +45,18 @@ func filesGetTheirLanguage(path: String, expected: String) {
 }
 
 @Suite struct MarkdownHTMLTests {
+    @Test func htmlInAReadmeShowsAsGitHubShowsIt() {
+        let html = MarkdownHTML.body("<p align=\"center\"><img src=\"docs/icon.png\" width=\"128\" alt=\"Icon\" onerror=\"x()\"></p>\n\n<h1 align=\"center\">Title</h1>\n\nText with <kbd>⌘S</kbd> and <script>alert(1)</script> and <a href=\"javascript:x()\">bad</a> <a href=\"docs/a.md\">good</a>.\n")
+        #expect(html.contains("<p align=\"center\"><img src=\"docs/icon.png\" width=\"128\" alt=\"Icon\"></p>"))
+        #expect(html.contains("<h1 align=\"center\">Title</h1>"))
+        #expect(html.contains("<kbd>⌘S</kbd>"))
+        #expect(!html.contains("onerror"))
+        #expect(!html.contains("<script"))
+        #expect(html.contains("&lt;script&gt;"))
+        #expect(!html.contains("javascript:"))
+        #expect(html.contains("<a href=\"docs/a.md\">good</a>"))
+    }
+
     @Test func blocksAndInlineStyles() {
         let html = MarkdownHTML.body("# Title\n\nSome *soft* and **bold** `code` [link](docs/a.md).\n\n- one\n- two\n\n1. first\n\n> quoted\n\n```swift\nlet a = 1 < 2\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n---\n\n![logo](img/logo.png)\n")
         #expect(html.contains("<h1>Title</h1>"))

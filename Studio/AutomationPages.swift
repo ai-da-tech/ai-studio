@@ -102,8 +102,27 @@ struct AutomationsPage: View {
     @State private var editing: Automation?
     @AppStorage("FocusPausesAutomations") private var pausedByFocus = false
 
+    private struct Group {
+        let id: String
+        let title: String
+        let project: Project?
+        let automations: [Automation]
+    }
+
+    /// The projects in the sidebar's order with their automations, then the ones that run as chats.
+    private var groups: [Group] {
+        var found = projects.projects.compactMap { project -> Group? in
+            let own = automations.automations.filter { $0.projectID == project.id }
+            return own.isEmpty ? nil : Group(id: project.id.uuidString, title: project.name, project: project, automations: own)
+        }
+        let known = Set(projects.projects.map(\.id))
+        let rest = automations.automations.filter { $0.projectID.map { !known.contains($0) } ?? true }
+        if !rest.isEmpty { found.append(Group(id: "chats", title: String(localized: "Chats on this Mac"), project: nil, automations: rest)) }
+        return found
+    }
+
     var body: some View {
-        SectionPage(title: "Automations", subtitle: "Scenarios agents look into on a schedule") {
+        SectionPage(title: "Automations", subtitle: "What agents look into on their own: at a time of day or again and again") {
             VStack(spacing: 0) {
                 // Only when there is something to say: an error, or the Focus pausing them.
                 if let error = automations.errorMessage {
@@ -119,10 +138,16 @@ struct AutomationsPage: View {
                     EmptyPage(symbol: "clock.arrow.2.circlepath", title: "No automations", message: "A scenario is a question an agent answers on its own each morning — what fell over in a cluster, which tasks moved, what waits for your review.")
                 } else {
                     ScrollView {
-                        LazyVStack(spacing: 10) {
-                            ForEach(automations.automations) { automation in
-                                AutomationCard(automation: automation, automations: automations, project: automation.projectID.flatMap(projects.project)) {
-                                    editing = automation
+                        // Under the project each belongs to — where Edit Project → Automations shows the same ones.
+                        LazyVStack(alignment: .leading, spacing: 10) {
+                            ForEach(groups, id: \.id) { group in
+                                Label { Text(verbatim: group.title) } icon: { Image(systemName: group.project == nil ? "bubble.left.and.bubble.right" : "folder") }
+                                    .font(.headline)
+                                    .padding(.top, 6)
+                                ForEach(group.automations) { automation in
+                                    AutomationCard(automation: automation, automations: automations, project: group.project, showsProject: false) {
+                                        editing = automation
+                                    }
                                 }
                             }
                         }
@@ -154,10 +179,12 @@ struct AutomationsPage: View {
     }
 }
 
-private struct AutomationCard: View {
+struct AutomationCard: View {
     let automation: Automation
     let automations: Automations
     let project: Project?
+    /// Off where the project is already said: under its heading, in its own settings.
+    var showsProject = true
     let edit: () -> Void
 
     private var lastRuns: [AutomationRun] {
@@ -172,7 +199,7 @@ private struct AutomationCard: View {
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: automation.name).font(.body.weight(.medium))
-                    Text(verbatim: "\(automation.trigger.summary) · \(project?.name ?? String(localized: "Chat")) · @\(automation.agentID)")
+                    Text(verbatim: ([automation.trigger.summary] + (showsProject ? [project?.name ?? String(localized: "Chat")] : []) + ["@\(automation.agentID)"]).joined(separator: " · "))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -217,6 +244,7 @@ extension Automation.Trigger {
     var symbol: String {
         switch self {
         case .daily: "calendar.badge.clock"
+        case .every: "repeat"
         case .shortcut: "square.2.layers.3d"
         }
     }
@@ -226,19 +254,30 @@ extension Automation.Trigger {
         case .daily(let hour, let minute, let weekdays):
             String(format: "%02d:%02d", hour, minute) + (weekdays.isEmpty ? String(localized: " daily")
                 : " " + weekdays.sorted().map { Calendar.current.shortWeekdaySymbols[$0 - 1] }.joined(separator: ", "))
+        case .every(let minutes):
+            Self.every(minutes)
         case .shortcut:
             String(localized: "From Shortcuts")
         }
     }
+
+    /// "Every 15 min", "Every 2 h".
+    static func every(_ minutes: Int) -> String {
+        minutes % 60 == 0 ? String(localized: "Every \(minutes / 60) h") : String(localized: "Every \(minutes) min")
+    }
 }
 
 /// Making or changing an automation: what it does, when, where and with whom.
-private struct AutomationSheet: View {
+struct AutomationSheet: View {
     @State var automation: Automation
     let projects: ProjectList
+    /// Made from a project's settings: it is that project's, and the sheet doesn't ask where.
+    var ofProject = false
     let finish: (Automation?) -> Void
 
-    private enum Kind: Hashable { case daily, shortcut }
+    private enum Kind: Hashable { case daily, every, shortcut }
+    /// What "every" offers: from a quarter of an hour, since each run is an agent's turn.
+    static let intervals = [15, 30, 60, 120, 240, 480, 720]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -247,9 +286,13 @@ private struct AutomationSheet: View {
             Form {
                 Section {
                     TextField("Name", text: $automation.name, prompt: Text("Morning: the cluster"))
-                    Picker("Where", selection: $automation.projectID) {
-                        Text("A chat on this Mac").tag(UUID?.none)
-                        ForEach(projects.projects) { Text(verbatim: $0.name).tag(Optional($0.id)) }
+                    if ofProject {
+                        LabeledContent("Where") { Text(verbatim: automation.projectID.flatMap(projects.project)?.name ?? "") }
+                    } else {
+                        Picker("Where", selection: $automation.projectID) {
+                            Text("A chat on this Mac").tag(UUID?.none)
+                            ForEach(projects.projects) { Text(verbatim: $0.name).tag(Optional($0.id)) }
+                        }
                     }
                     Picker("Agent", selection: $automation.agentID) {
                         ForEach(agentIDs, id: \.self) { Text(verbatim: "@\($0)").tag($0) }
@@ -258,6 +301,7 @@ private struct AutomationSheet: View {
                 Section("When") {
                     Picker("Trigger", selection: kind) {
                         Text("At a time of day").tag(Kind.daily)
+                        Text("Repeatedly").tag(Kind.every)
                         Text("Only from Shortcuts").tag(Kind.shortcut)
                     }
                     switch automation.trigger {
@@ -281,12 +325,22 @@ private struct AutomationSheet: View {
                             Spacer()
                             Text(weekdays.isEmpty ? "Every day" : "").font(.caption).foregroundStyle(.secondary)
                         }
+                    case .every(let minutes):
+                        Picker("Every", selection: Binding(get: { minutes }, set: { automation.trigger = .every(minutes: $0) })) {
+                            ForEach(Self.intervals.contains(minutes) ? Self.intervals : (Self.intervals + [minutes]).sorted(), id: \.self) {
+                                Text(verbatim: Self.span($0)).tag($0)
+                            }
+                        }
+                        Text("Counted from its last run, while AI Studio is open. The next run waits while the last one is still at work, so runs don’t pile up.")
+                            .font(.caption).foregroundStyle(.secondary)
                     case .shortcut:
                         Text("Runs when a shortcut runs it with the “Run Automation” action — in Shortcuts’ own automations too: when a Focus turns on, at a place, when an app opens.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    Text("A time missed while AI Studio was closed runs once when it opens. Any automation also runs from Shortcuts.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    if case .daily = automation.trigger {
+                        Text("A time missed while AI Studio was closed runs once when it opens. Any automation also runs from Shortcuts.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 Section {
                     // Under its header, from the left: a long prompt beside a label read right-aligned.
@@ -318,6 +372,11 @@ private struct AutomationSheet: View {
         }
     }
 
+    /// "15 minutes", "2 hours", as the system writes them.
+    static func span(_ minutes: Int) -> String {
+        Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
+    }
+
     private var agentIDs: [String] {
         guard let id = automation.projectID, let project = projects.project(id) else { return AgentProfile.builtIn.map(\.id) }
         return project.agentIDs.isEmpty ? ["default"] : project.agentIDs
@@ -328,12 +387,14 @@ private struct AutomationSheet: View {
             get: {
                 switch automation.trigger {
                 case .daily: .daily
+                case .every: .every
                 case .shortcut: .shortcut
                 }
             },
             set: { kind in
                 switch kind {
                 case .daily: automation.trigger = .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6])
+                case .every: automation.trigger = .every(minutes: 60)
                 case .shortcut: automation.trigger = .shortcut
                 }
             }

@@ -98,3 +98,22 @@ private func date(_ text: String) -> Date {
     #expect(kept.map(\.name) == ["morning", "focus"])
     #expect(kept.map(\.trigger) == [.daily(hour: 9, minute: 0, weekdays: [2]), .shortcut])
 }
+
+@Test func aRepeatedOneIsDueItsIntervalAfterTheLastRun() {
+    let hourly = Automation.Trigger.every(minutes: 60)
+    #expect(hourly.nextDate(after: date("2026-12-14 10:10"), calendar: lisbon) == date("2026-12-14 11:10"))
+    var build = Automation(name: "Build", trigger: .every(minutes: 30), projectID: nil, agentID: "default", prompt: "Is the build green?",
+                           createdAt: date("2026-12-14 10:00"))
+    #expect(!build.isDue(now: date("2026-12-14 10:29"), calendar: lisbon))
+    #expect(build.isDue(now: date("2026-12-14 10:30"), calendar: lisbon))
+    build.lastRunAt = date("2026-12-14 10:31")
+    #expect(!build.isDue(now: date("2026-12-14 11:00"), calendar: lisbon))
+    #expect(build.isDue(now: date("2026-12-14 11:01"), calendar: lisbon))
+    // Closed overnight: one run when it next looks, then its interval again.
+    #expect(build.isDue(now: date("2026-12-15 09:00"), calendar: lisbon))
+    build.lastRunAt = date("2026-12-15 09:00")
+    #expect(!build.isDue(now: date("2026-12-15 09:20"), calendar: lisbon))
+    // Kept and read back as it was.
+    let kept = try? JSONDecoder().decode(Automation.Trigger.self, from: JSONEncoder().encode(hourly))
+    #expect(kept == hourly)
+}

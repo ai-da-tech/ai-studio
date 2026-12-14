@@ -7,6 +7,9 @@ public struct Automation: Identifiable, Hashable, Sendable, Codable {
     public enum Trigger: Hashable, Sendable, Codable {
         /// At a time of day, on some weekdays (1 = Sunday … 7 = Saturday, as `Calendar` counts); every day when empty.
         case daily(hour: Int, minute: Int, weekdays: Set<Int>)
+        /// Again and again, so many minutes after its last run: a command a project repeats — is the build green,
+        /// what came into the queue (the user, 2026-12-14).
+        case every(minutes: Int)
         /// Only when Shortcuts runs it, or Run Now: Shortcuts' own automations start it on a Focus, a place, a time.
         case shortcut
     }
@@ -141,8 +144,9 @@ public struct AutomationStore: Sendable {
 }
 
 extension Automation.Trigger {
-    /// The first scheduled time after `date`; nil for Shortcuts.
+    /// The first scheduled time after `date` — for a repeated one, its interval after it; nil for Shortcuts.
     public func nextDate(after date: Date, calendar: Calendar = .current) -> Date? {
+        if case .every(let minutes) = self { return date.addingTimeInterval(Double(max(1, minutes)) * 60) }
         guard case .daily(let hour, let minute, let weekdays) = self else { return nil }
         var date = date
         for _ in 0..<8 {

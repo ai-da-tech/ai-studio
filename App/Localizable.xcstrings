@@ -50445,6 +50445,116 @@
           }
         }
       }
+    },
+    "Servers (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Серверы (%lld)"
+          }
+        }
+      }
+    },
+    "The list is as it was last read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список показан таким, каким был прочитан в последний раз."
+          }
+        }
+      }
+    },
+    "Not answering": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не отвечает"
+          }
+        }
+      }
+    },
+    "Repeatedly": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторять"
+          }
+        }
+      }
+    },
+    "Repeatedly…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторять…"
+          }
+        }
+      }
+    },
+    "At a time of day…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В определённое время…"
+          }
+        }
+      }
+    },
+    "Every": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждые"
+          }
+        }
+      }
+    },
+    "Counted from its last run, while AI Studio is open. The next run waits while the last one is still at work, so runs don’t pile up.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отсчитывается от последнего запуска, пока AI Studio открыта. Следующий запуск ждёт, пока прошлый ещё работает, так что запуски не копятся."
+          }
+        }
+      }
+    },
+    "What agents look into on their own: at a time of day or again and again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что агенты проверяют сами: в заданное время или раз за разом"
+          }
+        }
+      }
+    },
+    "Nothing repeats in this project yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этом проекте пока ничего не повторяется."
+          }
+        }
+      }
+    },
+    "A question or a check an agent of this project runs on its own while AI Studio is open: is the build green, what came into the queue, what changed overnight. It only looks — in the plan mode — and its answer lands in the Feed. Saved at once, apart from the rest of this window; all projects’ automations are on Agents → Automations.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вопрос или проверка, которую агент этого проекта выполняет сам, пока AI Studio открыта: зелёная ли сборка, что пришло в очередь, что изменилось за ночь. Он только смотрит — в режиме плана, — а ответ попадает в Ленту. Сохраняется сразу, отдельно от остального в этом окне; автоматизации всех проектов — в Агенты → Автоматизации."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
