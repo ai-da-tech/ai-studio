@@ -89,3 +89,31 @@ func filesGetTheirLanguage(path: String, expected: String) {
         #expect(page.contains("application/yaml"))
     }
 }
+
+@Suite struct RichCompletionTests {
+    @Test func snippetsBecomeTextWithTheCursorAtTheFirstPlace() {
+        let call = Snippet.expand("Println(${1:a ...any})$0")
+        #expect(call.text == "Println(a ...any)")
+        #expect(call.selection == NSRange(location: 8, length: 8))
+        let empty = Snippet.expand("foo($1)")
+        #expect(empty.text == "foo()" && empty.selection == NSRange(location: 4, length: 0))
+        let end = Snippet.expand("return $0;")
+        #expect(end.text == "return ;" && end.selection == NSRange(location: 7, length: 0))
+        let choice = Snippet.expand("${1|public,private|} var ${2:name}")
+        #expect(choice.text == "public var name" && choice.selection == NSRange(location: 0, length: 6))
+        let nested = Snippet.expand("for ${1:i} in ${2:0..<${3:n}} {\n\t$0\n}")
+        #expect(nested.text == "for i in 0..<n {\n\t\n}")
+        #expect(Snippet.expand("cost \\$5 ${TM_FILENAME}x").text == "cost $5 x")
+        #expect(Snippet.expand("plain").selection == NSRange(location: 5, length: 0))
+    }
+
+    @Test func wordStartsMatchAndChosenItemsComeFirst() {
+        let items = ["getName", "getByName", "gbnHelper", "toString"].map { EditorCompletion(label: $0, detail: nil, documentation: nil, insert: $0, kind: 2) }
+        #expect(EditorLanguage.ranked(items, typed: "gBN").map(\.label) == ["gbnHelper", "getByName"])
+        #expect(EditorLanguage.humps("URL_PATH") == "up" && EditorLanguage.humps("getByName") == "gbn")
+        #expect(EditorLanguage.ranked(items, typed: "get", recent: ["getByName"]).map(\.label) == ["getByName", "getName"])
+        var filtered = EditorCompletion(label: "• vector", detail: nil, documentation: nil, insert: "vector", kind: 7)
+        filtered.filterText = "vector"
+        #expect(EditorLanguage.ranked([filtered], typed: "vec").count == 1)
+    }
+}

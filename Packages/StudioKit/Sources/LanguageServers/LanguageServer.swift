@@ -147,6 +147,40 @@ public struct LSPCompletion: Sendable, Equatable {
     public let replaces: LSPRange?
     /// LSP's CompletionItemKind: 2 method, 3 function, 6 variable, 7 class, 9 module, 14 keyword…
     public let kind: Int
+    /// Edits elsewhere that come with it: the import of what it names.
+    public var extraEdits: [LSPTextEdit] = []
+    /// What typing is matched against, where it isn't the label.
+    public var filterText: String?
+    /// `insert` is a snippet: `$1`, `${1:name}` mark places to fill in.
+    public var isSnippet = false
+    public var preselect = false
+    public var deprecated = false
+    /// The signature or module beside the label (`labelDetails`).
+    public var labelDetail: String?
+    /// The item as the server sent it, for `completionItem/resolve`.
+    public var raw: JSONValue = .null
+
+    public init(label: String, detail: String?, documentation: String?, insert: String, replaces: LSPRange?, kind: Int) {
+        self.label = label
+        self.detail = detail
+        self.documentation = documentation
+        self.insert = insert
+        self.replaces = replaces
+        self.kind = kind
+    }
+}
+
+/// The parameters of the call being typed: its signatures, the one that fits, and the parameter the cursor is at.
+public struct LSPSignatureHelp: Sendable, Equatable {
+    public struct Signature: Sendable, Equatable {
+        public let label: String
+        public let documentation: String?
+        /// Each parameter's place in the label, as UTF-16 offsets.
+        public let parameters: [Range<Int>]
+    }
+    public let signatures: [Signature]
+    public let active: Int
+    public let activeParameter: Int
 }
 
 public struct LSPPosition: Sendable, Equatable, Hashable {
@@ -267,6 +301,9 @@ public actor LanguageServer {
 
     /// Characters after which completion starts by itself, as the server says.
     public private(set) var triggerCharacters: Set<String> = ["."]
+    /// Characters after which the parameters of the call are shown: `(` and `,` mostly.
+    public private(set) var signatureTriggers: Set<String> = []
+    public var resolvesCompletions: Bool { capabilities["completionProvider"]?["resolveProvider"] == .bool(true) }
 
     public static func start(_ spec: LanguageServerSpec, root: String, on host: any ProjectHost) async throws -> LanguageServer {
         var spec = spec
@@ -314,9 +351,23 @@ public actor LanguageServer {
             "capabilities": .object([
                 "textDocument": .object([
                     "synchronization": .object(["didSave": .bool(true)]),
-                    "completion": .object(["completionItem": .object([
-                        "snippetSupport": .bool(false), "documentationFormat": .array([.string("plaintext"), .string("markdown")]),
-                    ])]),
+                    "completion": .object([
+                        "completionItem": .object([
+                            "snippetSupport": .bool(true), "documentationFormat": .array([.string("markdown"), .string("plaintext")]),
+                            "deprecatedSupport": .bool(true), "tagSupport": .object(["valueSet": .array([.number(1)])]),
+                            "preselectSupport": .bool(true), "labelDetailsSupport": .bool(true), "insertReplaceSupport": .bool(true),
+                            "resolveSupport": .object(["properties": .array([.string("documentation"), .string("detail"), .string("additionalTextEdits")])]),
+                        ]),
+                        "contextSupport": .bool(true),
+                        "completionList": .object(["itemDefaults": .array([.string("editRange"), .string("insertTextFormat"), .string("data")])]),
+                    ]),
+                    "signatureHelp": .object([
+                        "signatureInformation": .object([
+                            "documentationFormat": .array([.string("markdown"), .string("plaintext")]),
+                            "parameterInformation": .object(["labelOffsetSupport": .bool(true)]), "activeParameterSupport": .bool(true),
+                        ]),
+                        "contextSupport": .bool(true),
+                    ]),
                     "hover": .object(["contentFormat": .array([.string("plaintext"), .string("markdown")])]),
                     "codeAction": .object(["codeActionLiteralSupport": .object(["codeActionKind": .object(["valueSet": .array(
                         ["quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports"].map { .string($0) }
@@ -333,6 +384,8 @@ public actor LanguageServer {
         ]), timeout: .seconds(120))["capabilities"] ?? .null
         let triggers = capabilities["completionProvider"]?["triggerCharacters"]?.arrayValue?.compactMap(\.stringValue) ?? []
         if !triggers.isEmpty { triggerCharacters = Set(triggers) }
+        signatureTriggers = Set(capabilities["signatureHelpProvider"]?["triggerCharacters"]?.arrayValue?.compactMap(\.stringValue) ?? [])
+            .union(capabilities["signatureHelpProvider"]?["retriggerCharacters"]?.arrayValue?.compactMap(\.stringValue) ?? [])
         await connection.notify("initialized", .object([:]))
         let sink = diagnosticSink
         Task { [connection] in
@@ -438,22 +491,95 @@ public actor LanguageServer {
     // MARK: Questions
 
     public func completion(_ path: String, at position: LSPPosition) async throws -> [LSPCompletion] {
-        let result = try await connection.request("textDocument/completion", Self.at(path, position))
+        try await completionList(path, at: position).items
+    }
+
+    /// The completions at a position, and whether the list is incomplete — asked again as typing goes on. A
+    /// character typed that the server named starts it with that character as its trigger.
+    public func completionList(_ path: String, at position: LSPPosition, trigger: String? = nil) async throws -> (items: [LSPCompletion], isIncomplete: Bool) {
+        var parameters = Self.at(path, position)
+        if case .object(var fields) = parameters {
+            fields["context"] = trigger.map { .object(["triggerKind": .number(2), "triggerCharacter": .string($0)]) } ?? .object(["triggerKind": .number(1)])
+            parameters = .object(fields)
+        }
+        let result = try await connection.request("textDocument/completion", parameters)
+        let defaults = result["itemDefaults"]
         // In the server's order of relevance: its `sortText`, else the label; the answer itself is in no order.
         let items = (result.arrayValue ?? result["items"]?.arrayValue ?? []).enumerated()
             .map { (key: $1["sortText"]?.stringValue ?? $1["label"]?.stringValue ?? "", index: $0, item: $1) }
             .sorted { ($0.key, $0.index) < ($1.key, $1.index) }
             .map(\.item)
-        return items.compactMap { item in
-            // clangd marks completions that add an #include with a bullet, and pads the others to line up.
-            guard let raw = item["label"]?.stringValue else { return nil }
-            let label = raw.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "•")))
-            let edit = item["textEdit"]
-            let text = edit?["newText"]?.stringValue ?? item["insertText"]?.stringValue ?? label
-            let range = (edit?["range"] ?? edit?["replace"]).flatMap(Self.range)
-            return LSPCompletion(label: label, detail: item["detail"]?.stringValue, documentation: Self.text(item["documentation"]),
-                                 insert: text, replaces: range, kind: item["kind"]?.intValue ?? 1)
+        let found = items.compactMap { Self.completion($0, defaults: defaults) }
+        return (found, result["isIncomplete"] == .bool(true))
+    }
+
+    /// The item with what the server left out at first — its documentation, the import it needs — filled in.
+    public func resolve(_ item: LSPCompletion) async -> LSPCompletion? {
+        guard resolvesCompletions, item.raw != .null,
+              let answer = try? await connection.request("completionItem/resolve", item.raw, timeout: .seconds(5)) else { return nil }
+        return Self.completion(answer, defaults: nil, keeping: item)
+    }
+
+    static func completion(_ item: JSONValue, defaults: JSONValue?, keeping earlier: LSPCompletion? = nil) -> LSPCompletion? {
+        // clangd marks completions that add an #include with a bullet, and pads the others to line up.
+        guard let raw = item["label"]?.stringValue else { return nil }
+        let label = raw.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "•")))
+        let edit = item["textEdit"]
+        let text = edit?["newText"]?.stringValue ?? item["textEditText"]?.stringValue ?? item["insertText"]?.stringValue ?? label
+        // An insert-and-replace edit: the part before the cursor, as VS Code does unless told otherwise.
+        let editRange = defaults?["editRange"]
+        let range = (edit?["range"] ?? edit?["insert"]).flatMap(range) ?? earlier?.replaces
+            ?? (editRange?["insert"] ?? editRange).flatMap(range)
+        var completion = LSPCompletion(label: label, detail: item["detail"]?.stringValue ?? earlier?.detail,
+                                       documentation: Self.text(item["documentation"]) ?? earlier?.documentation,
+                                       insert: text, replaces: range, kind: item["kind"]?.intValue ?? earlier?.kind ?? 1)
+        completion.extraEdits = (item["additionalTextEdits"]?.arrayValue ?? []).compactMap { edit in
+            guard let range = edit["range"].flatMap(Self.range), let text = edit["newText"]?.stringValue else { return nil }
+            return LSPTextEdit(range: range, text: text)
         }
+        completion.filterText = item["filterText"]?.stringValue ?? earlier?.filterText
+        completion.isSnippet = (item["insertTextFormat"]?.intValue ?? defaults?["insertTextFormat"]?.intValue) == 2 || (earlier?.isSnippet ?? false)
+        completion.preselect = item["preselect"] == .bool(true)
+        completion.deprecated = item["deprecated"] == .bool(true) || (item["tags"]?.arrayValue ?? []).contains(.number(1))
+        let details = [item["labelDetails"]?["detail"]?.stringValue, item["labelDetails"]?["description"]?.stringValue].compactMap { $0 }
+        completion.labelDetail = details.isEmpty ? earlier?.labelDetail : details.joined(separator: "  ")
+        var kept = item
+        // Data the list gave every item goes with it when it is resolved.
+        if case .object(var fields) = kept, fields["data"] == nil, let data = defaults?["data"] {
+            fields["data"] = data
+            kept = .object(fields)
+        }
+        completion.raw = kept
+        return completion
+    }
+
+    /// The parameters of the call at the position, when the server knows them.
+    public func signatureHelp(_ path: String, at position: LSPPosition, trigger: String?) async throws -> LSPSignatureHelp? {
+        guard capabilities["signatureHelpProvider"] != nil, capabilities["signatureHelpProvider"] != .null else { return nil }
+        var parameters = Self.at(path, position)
+        if case .object(var fields) = parameters {
+            fields["context"] = .object(["triggerKind": .number(trigger == nil ? 1 : 2), "isRetrigger": .bool(false)]
+                .merging(trigger.map { ["triggerCharacter": JSONValue.string($0)] } ?? [:]) { a, _ in a })
+            parameters = .object(fields)
+        }
+        let result = try await connection.request("textDocument/signatureHelp", parameters, timeout: .seconds(5))
+        let signatures: [LSPSignatureHelp.Signature] = (result["signatures"]?.arrayValue ?? []).compactMap { signature in
+            guard let label = signature["label"]?.stringValue else { return nil }
+            let utf16 = label.utf16.count
+            let places: [Range<Int>] = (signature["parameters"]?.arrayValue ?? []).compactMap { parameter in
+                if let pair = parameter["label"]?.arrayValue, pair.count == 2, let start = pair[0].intValue, let end = pair[1].intValue, start <= end, end <= utf16 {
+                    return start..<end
+                }
+                guard let name = parameter["label"]?.stringValue, let found = label.range(of: name) else { return nil }
+                let start = label.utf16.distance(from: label.utf16.startIndex, to: found.lowerBound)
+                return start..<(start + name.utf16.count)
+            }
+            return LSPSignatureHelp.Signature(label: label, documentation: Self.text(signature["documentation"]), parameters: places)
+        }
+        guard !signatures.isEmpty else { return nil }
+        let active = min(max(result["activeSignature"]?.intValue ?? 0, 0), signatures.count - 1)
+        let parameter = result["signatures"]?.arrayValue?[active]["activeParameter"]?.intValue ?? result["activeParameter"]?.intValue ?? 0
+        return LSPSignatureHelp(signatures: signatures, active: active, activeParameter: parameter)
     }
 
     /// The hover's text, plain or Markdown.

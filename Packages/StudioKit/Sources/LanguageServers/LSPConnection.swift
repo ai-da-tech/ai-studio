@@ -99,10 +99,25 @@ public actor LSPConnection {
             self.fail(id, LSPError("The language server didn’t answer \(method) in time."))
         }
         defer { timer.cancel() }
-        return try await withCheckedThrowingContinuation { continuation in
-            pending[id] = continuation
-            write(.object(["jsonrpc": .string("2.0"), "id": .number(Double(id)), "method": .string(method), "params": params]))
+        // A question no longer wanted — a completion overtaken by typing — is cancelled at the server too.
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                guard !Task.isCancelled else {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                pending[id] = continuation
+                write(.object(["jsonrpc": .string("2.0"), "id": .number(Double(id)), "method": .string(method), "params": params]))
+            }
+        } onCancel: {
+            Task { await self.cancel(id) }
         }
+    }
+
+    private func cancel(_ id: Int) {
+        guard pending[id] != nil else { return }
+        notify("$/cancelRequest", .object(["id": .number(Double(id))]))
+        fail(id, CancellationError())
     }
 
     private func fail(_ id: Int, _ error: any Error) {

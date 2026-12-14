@@ -11,6 +11,20 @@ public struct EditorCompletion: Sendable, Equatable {
     public let insert: String
     /// LSP's CompletionItemKind.
     public let kind: Int
+    /// The text it replaces, when the server says: 0-based lines and UTF-16 columns.
+    public var replaces: EditorRange?
+    /// Edits elsewhere that come with it: the import of what it names.
+    public var extraEdits: [EditorEdit] = []
+    /// What typing is matched against, where it isn't the label.
+    public var filterText: String?
+    /// `insert` is an LSP snippet, with places to fill in.
+    public var isSnippet = false
+    public var preselect = false
+    public var deprecated = false
+    /// The signature or module beside the label.
+    public var labelDetail: String?
+    /// Asks the server for what it left out — the import, the documentation — once the item is chosen.
+    public var resolve: (@Sendable () async -> EditorCompletion?)?
 
     public init(label: String, detail: String?, documentation: String?, insert: String, kind: Int) {
         self.label = label
@@ -18,6 +32,50 @@ public struct EditorCompletion: Sendable, Equatable {
         self.documentation = documentation
         self.insert = insert
         self.kind = kind
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.label == rhs.label && lhs.detail == rhs.detail && lhs.documentation == rhs.documentation && lhs.insert == rhs.insert && lhs.kind == rhs.kind
+            && lhs.replaces == rhs.replaces && lhs.extraEdits == rhs.extraEdits && lhs.filterText == rhs.filterText && lhs.isSnippet == rhs.isSnippet
+    }
+}
+
+/// A span of text by 0-based lines and UTF-16 columns, as language servers count.
+public struct EditorRange: Sendable, Equatable {
+    public let startLine: Int, startCharacter: Int, endLine: Int, endCharacter: Int
+
+    public init(startLine: Int, startCharacter: Int, endLine: Int, endCharacter: Int) {
+        self.startLine = startLine
+        self.startCharacter = startCharacter
+        self.endLine = endLine
+        self.endCharacter = endCharacter
+    }
+}
+
+public struct EditorEdit: Sendable, Equatable {
+    public let range: EditorRange
+    public let text: String
+
+    public init(range: EditorRange, text: String) {
+        self.range = range
+        self.text = text
+    }
+}
+
+/// The parameters of the call being typed, as the server knows them.
+public struct EditorSignature: Sendable, Equatable {
+    public let label: String
+    public let documentation: String?
+    /// The parameter the cursor is at, as a UTF-16 range of the label.
+    public let active: Range<Int>?
+    /// "1 of 3" where the call has several signatures.
+    public let overloads: String?
+
+    public init(label: String, documentation: String?, active: Range<Int>?, overloads: String?) {
+        self.label = label
+        self.documentation = documentation
+        self.active = active
+        self.overloads = overloads
     }
 }
 
@@ -82,8 +140,13 @@ public struct EditorProblem: Sendable, Equatable, Hashable {
 @MainActor
 public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpToDefinitionDelegate {
     public var triggerCharacters: Set<String> = ["."]
-    /// Completions at a 0-based line and UTF-16 column.
-    public var complete: (Int, Int) async -> [EditorCompletion] = { _, _ in [] }
+    /// Completions at a 0-based line and UTF-16 column, started by the character typed if the server named it; and
+    /// whether the list is incomplete, to be asked again as typing goes on.
+    public var complete: (Int, Int, String?) async -> (items: [EditorCompletion], isIncomplete: Bool) = { _, _, _ in ([], false) }
+    /// The parameters of the call at a 0-based line and column, asked after one of `signatureTriggers` or as the
+    /// cursor moves inside the call.
+    public var signature: (Int, Int, String?) async -> EditorSignature? = { _, _, _ in nil }
+    public var signatureTriggers: Set<String> = []
     public var define: (Int, Int) async -> [EditorLocation] = { _, _ in [] }
     /// What the server says about the code at a position: its type, signature, documentation.
     public var hover: (Int, Int) async -> String? = { _, _ in nil }
@@ -104,6 +167,9 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     private var offered: [EditorCompletion] = []
     /// Where the word being completed starts, as a UTF-16 offset.
     private var anchor: Int?
+    /// The list is incomplete, and what was typed when it was asked.
+    private var incomplete = false
+    private var askedWith = ""
 
 
     public init() { SuggestionHighlight.install() }
@@ -182,15 +248,26 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         let text = textView.text as NSString
         let offset = min(cursorPosition.range.location, text.length)
         let start = Self.wordStart(in: text, before: offset)
+        // A number being typed is no name to complete.
+        if start < offset, let first = UnicodeScalar(text.character(at: start)), CharacterSet.decimalDigits.contains(first) { return nil }
+        // A moment's pause first: a fast typist's next key asks again instead, and the server answers once.
+        guard (try? await Task.sleep(for: .milliseconds(60))) != nil else { return nil }
+        let before = offset > 0 ? text.substring(with: NSRange(location: offset - 1, length: 1)) : ""
+        let trigger = start == offset && triggerCharacters.contains(before) ? before : nil
         let (line, character) = Self.lineAndCharacter(of: offset, in: text)
         await sync(textView.text)
-        offered = await complete(line, character)
+        guard !Task.isCancelled else { return nil }
+        let answer = await complete(line, character, trigger)
+        guard !Task.isCancelled else { return nil }
+        offered = answer.items
+        incomplete = answer.isIncomplete
         anchor = start
         // Typing goes on while the server answers: filter by what is there now.
         let now = textView.text as NSString
         let cursor = min(textView.cursorPositions.first?.range.location ?? offset, now.length)
         let typed = cursor >= start ? now.substring(with: NSRange(location: start, length: cursor - start)) : ""
         guard typed.allSatisfy(Self.isWord) else { return nil }
+        askedWith = typed
         let items = filtered(prefix: typed)
         guard !items.isEmpty else { return nil }
         return (CursorPosition(range: NSRange(location: start, length: 0)), items)
@@ -202,6 +279,9 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         guard let anchor, offset >= anchor else { return nil }
         let prefix = text.substring(with: NSRange(location: anchor, length: offset - anchor))
         guard prefix.allSatisfy(Self.isWord) else { return nil }
+        // An incomplete list — clangd sends a hundred at most — is asked again for the longer word: closing it
+        // here has the editor ask anew.
+        if incomplete, prefix.count > askedWith.count, prefix.hasPrefix(askedWith) { return nil }
         let items = filtered(prefix: prefix)
         return items.isEmpty ? nil : items
     }
@@ -212,59 +292,135 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
 
     public func completionWindowApplyCompletion(item: CodeSuggestionEntry, textView: TextViewController, cursorPosition: CursorPosition?) {
         guard let item = item as? Suggestion else { return }
+        let completion = item.completion
         let text = textView.text as NSString
         let offset = min(cursorPosition?.range.location ?? textView.cursorPositions.first?.range.location ?? 0, text.length)
-        let start = min(anchor ?? Self.wordStart(in: text, before: offset), offset)
+        // Where the server says, up to the cursor however far typing went on; else the word before the cursor.
+        var start = min(anchor ?? Self.wordStart(in: text, before: offset), offset)
+        var end = offset
+        if let range = completion.replaces {
+            start = min(Self.offset(of: (range.startLine, range.startCharacter), in: text), offset)
+            end = max(Self.offset(of: (range.endLine, range.endCharacter), in: text), offset)
+        }
+        let (insert, selection) = completion.isSnippet ? Snippet.expand(completion.insert) : (completion.insert, NSRange(location: (completion.insert as NSString).length, length: 0))
+        remember(completion)
+        let textView = textView
         textView.textView.undoManager?.beginUndoGrouping()
-        textView.textView.replaceCharacters(in: NSRange(location: start, length: offset - start), with: item.completion.insert)
+        // The import and the like first, from the bottom up, then the item itself where they moved it.
+        let shift = apply(completion.extraEdits, in: textView, before: start)
+        textView.textView.replaceCharacters(in: NSRange(location: start + shift, length: end - start), with: insert)
         textView.textView.undoManager?.endUndoGrouping()
+        textView.setCursorPositions([CursorPosition(range: NSRange(location: start + shift + selection.location, length: selection.length))])
         anchor = nil
+        // Servers that leave the import out of the list give it when the item is chosen.
+        guard completion.extraEdits.isEmpty, let resolve = completion.resolve else { return }
+        let placed = start + shift
+        Task { [weak self, weak textView] in
+            guard let resolved = await resolve(), !resolved.extraEdits.isEmpty, let self, let textView else { return }
+            // Only edits above the item: the text below it has changed since the list was asked.
+            let above = resolved.extraEdits.filter { Self.offset(of: ($0.range.endLine, $0.range.endCharacter), in: textView.text as NSString) <= placed }
+            guard !above.isEmpty else { return }
+            let cursor = textView.cursorPositions.first?.range ?? NSRange(location: placed, length: 0)
+            textView.textView.undoManager?.beginUndoGrouping()
+            let moved = self.apply(above, in: textView, before: placed)
+            textView.textView.undoManager?.endUndoGrouping()
+            textView.setCursorPositions([CursorPosition(range: NSRange(location: cursor.location + moved, length: cursor.length))])
+        }
     }
 
-    /// The offered completions that begin with what was typed, case aside; those that only contain it after.
+    /// Makes edits, bottom up; gives how far the text at `before` moved.
+    private func apply(_ edits: [EditorEdit], in textView: TextViewController, before: Int) -> Int {
+        var shift = 0
+        let text = textView.text as NSString
+        let placed = edits.map { edit -> (NSRange, String) in
+            let start = Self.offset(of: (edit.range.startLine, edit.range.startCharacter), in: text)
+            let end = max(Self.offset(of: (edit.range.endLine, edit.range.endCharacter), in: text), start)
+            return (NSRange(location: start, length: end - start), edit.text)
+        }.sorted { $0.0.location > $1.0.location }
+        for (range, replacement) in placed {
+            textView.textView.replaceCharacters(in: range, with: replacement)
+            if range.location <= before { shift += (replacement as NSString).length - range.length }
+        }
+        return shift
+    }
+
+    /// The offered completions for what was typed, best first.
     private func filtered(prefix: String) -> [CodeSuggestionEntry] {
-        Self.ranked(offered, typed: prefix).prefix(200).map { Suggestion(completion: $0) }
+        Self.ranked(offered, typed: prefix, recent: Self.recent).prefix(200).map { Suggestion(completion: $0) }
     }
 
-    /// Servers match loosely ("prl" finds Println): those that begin with what was typed, then contain it, then
-    /// have its letters in order — from the first one, then anywhere; case aside, in the server's order within each.
-    nonisolated static func ranked(_ items: [EditorCompletion], typed: String) -> [EditorCompletion] {
+    /// Items chosen lately, newest last: what was picked once comes first again, as in VS Code.
+    private static var recent: [String] = []
+
+    private func remember(_ completion: EditorCompletion) {
+        Self.recent.removeAll { $0 == completion.label }
+        Self.recent.append(completion.label)
+        if Self.recent.count > 200 { Self.recent.removeFirst(Self.recent.count - 200) }
+    }
+
+    /// Servers match loosely ("prl" finds Println): those that begin with what was typed, then whose word starts
+    /// spell it (`gBN` → getByName), then contain it, then have its letters in order; case aside. Within each, the
+    /// item the server preselects and those chosen lately first, then the server's order.
+    nonisolated static func ranked(_ items: [EditorCompletion], typed: String, recent: [String] = []) -> [EditorCompletion] {
         let lower = typed.lowercased()
-        func rank(_ label: String) -> Int? {
-            let label = label.lowercased()
+        func rank(_ item: EditorCompletion) -> Int? {
+            let name = item.filterText ?? item.label
+            let label = name.lowercased()
             if lower.isEmpty || label.hasPrefix(lower) { return 0 }
-            if label.contains(lower) { return 1 }
+            if humps(name).hasPrefix(lower) { return 1 }
+            if label.contains(lower) { return 2 }
             var rest = Substring(lower)
             for character in label where character == rest.first { rest = rest.dropFirst() }
             guard rest.isEmpty else { return nil }
-            return label.first == lower.first ? 2 : 3
+            return label.first == lower.first ? 3 : 4
         }
+        let recency = Dictionary(recent.enumerated().map { ($1, $0) }, uniquingKeysWith: max)
         return items.enumerated()
-            .compactMap { index, item in rank(item.label).map { (rank: $0, index: index, item: item) } }
-            .sorted { ($0.rank, $0.index) < ($1.rank, $1.index) }
+            .compactMap { index, item in rank(item).map { (rank: $0, boost: item.preselect ? -1_000_000 : -(recency[item.label] ?? -1), index: index, item: item) } }
+            .sorted { ($0.rank, $0.boost, $0.index) < ($1.rank, $1.boost, $1.index) }
             .map(\.item)
+    }
+
+    /// The first letters of a name's words, lowercased: getByName → gbn, URL_PATH → up.
+    nonisolated static func humps(_ name: String) -> String {
+        var result = ""
+        var previous: Character?
+        for character in name {
+            let starts = previous == nil || previous == "_" || previous == "-" || previous == "$"
+                || (character.isUppercase && previous.map { $0.isLowercase || $0.isNumber } == true)
+            if starts, character.isLetter || character.isNumber { result.append(Character(character.lowercased())) }
+            previous = character
+        }
+        return result
     }
 
     struct Suggestion: CodeSuggestionEntry {
         let completion: EditorCompletion
         var label: String { completion.label }
-        var detail: String? { completion.detail }
+        var detail: String? { completion.labelDetail ?? completion.detail }
         var documentation: String? { completion.documentation }
         var pathComponents: [String]? { nil }
         var targetPosition: CursorPosition? { nil }
         var sourcePreview: String? { nil }
-        var deprecated: Bool { false }
+        var deprecated: Bool { completion.deprecated }
 
         var image: Image {
             switch completion.kind {
             case 2, 3, 4: Image(systemName: "f.square")
             case 5, 10: Image(systemName: "p.square")
-            case 6, 21: Image(systemName: "v.square")
-            case 7, 22, 25: Image(systemName: "c.square")
+            case 6: Image(systemName: "v.square")
+            case 21: Image(systemName: "c.square.fill")
+            case 7, 25: Image(systemName: "c.square")
+            case 22: Image(systemName: "s.square")
             case 8: Image(systemName: "i.square")
             case 9: Image(systemName: "m.square")
             case 13, 20: Image(systemName: "e.square")
             case 14: Image(systemName: "k.square")
+            case 15: Image(systemName: "curlybraces.square")
+            case 17, 19: Image(systemName: "doc")
+            case 12: Image(systemName: "number.square")
+            case 23: Image(systemName: "bolt.square")
+            case 24: Image(systemName: "plus.forwardslash.minus")
             default: Image(systemName: "circle.square")
             }
         }
@@ -272,12 +428,95 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         var imageColor: Color {
             switch completion.kind {
             case 2, 3, 4: .purple
-            case 6, 21: .blue
+            case 6, 21, 12: .blue
             case 7, 22, 25, 8: .orange
+            case 13, 20: .teal
+            case 15: .green
             case 14: .gray
             default: .secondary
             }
         }
+    }
+
+    // MARK: Parameters of the call
+
+    private var signatureTask: Task<Void, Never>?
+    private var signaturePopover: NSPopover?
+    private var signatureLabel: NSTextField?
+
+    /// After `(` or `,` — the server's characters — the call's parameters show over the cursor, the one being typed
+    /// in bold; they follow while it stays inside the call, and go at `)` or once the server has none.
+    func textChanged() {
+        guard let controller, !signatureTriggers.isEmpty else { return }
+        let text = controller.text as NSString
+        guard let offset = controller.cursorPositions.first?.range.location, offset <= text.length else { return }
+        let before = offset > 0 ? text.substring(with: NSRange(location: offset - 1, length: 1)) : ""
+        if before == ")" || before == "\n" {
+            closeSignature()
+            return
+        }
+        let trigger = signatureTriggers.contains(before) ? before : nil
+        guard trigger != nil || signaturePopover != nil else { return }
+        signatureTask?.cancel()
+        signatureTask = Task { [weak self] in
+            guard (try? await Task.sleep(for: .milliseconds(80))) != nil, let self, let controller = self.controller else { return }
+            let (line, character) = Self.lineAndCharacter(of: offset, in: controller.text as NSString)
+            await self.sync(controller.text)
+            let found = await self.signature(line, character, trigger)
+            guard !Task.isCancelled else { return }
+            if let found { self.showSignature(found, at: offset) } else { self.closeSignature() }
+        }
+    }
+
+    func closeSignature() {
+        signatureTask?.cancel()
+        signaturePopover?.close()
+        signaturePopover = nil
+        signatureLabel = nil
+    }
+
+    private func showSignature(_ signature: EditorSignature, at offset: Int) {
+        guard let textView = controller?.textView, textView.window != nil, let rect = textView.layoutManager.rectForOffset(offset) else { return }
+        let font = NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        let shown = NSMutableAttributedString(string: signature.label, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
+        if let active = signature.active, active.upperBound <= (signature.label as NSString).length {
+            shown.addAttributes([.font: NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .bold),
+                                 .foregroundColor: NSColor.controlAccentColor], range: NSRange(location: active.lowerBound, length: active.count))
+        }
+        if let overloads = signature.overloads {
+            shown.append(NSAttributedString(string: "   " + overloads, attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor]))
+        }
+        if let documentation = signature.documentation?.trimmingCharacters(in: .whitespacesAndNewlines), !documentation.isEmpty {
+            let lines = documentation.split(separator: "\n", omittingEmptySubsequences: false).prefix(4).joined(separator: "\n")
+            shown.append(NSAttributedString(string: "\n" + lines, attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor]))
+        }
+        // The open one changes its text in place, without a flicker.
+        if let popover = signaturePopover, let label = signatureLabel, popover.isShown {
+            label.attributedStringValue = shown
+            let size = label.sizeThatFits(NSSize(width: 560, height: 200))
+            label.frame = NSRect(x: 10, y: 6, width: min(size.width, 560), height: min(size.height, 200))
+            popover.contentSize = NSSize(width: label.frame.width + 20, height: label.frame.height + 12)
+            popover.positioningRect = rect
+            return
+        }
+        let label = NSTextField(labelWithAttributedString: shown)
+        label.maximumNumberOfLines = 6
+        label.preferredMaxLayoutWidth = 560
+        label.isSelectable = false
+        let size = label.sizeThatFits(NSSize(width: 560, height: 200))
+        label.frame = NSRect(x: 10, y: 6, width: min(size.width, 560), height: min(size.height, 200))
+        let content = NSViewController()
+        content.view = NSView(frame: NSRect(x: 0, y: 0, width: label.frame.width + 20, height: label.frame.height + 12))
+        content.view.addSubview(label)
+        let popover = NSPopover()
+        popover.contentViewController = content
+        popover.behavior = .semitransient
+        popover.animates = false
+        popover.show(relativeTo: rect, of: textView, preferredEdge: textView.isFlipped ? .minY : .maxY)
+        // The text keeps the keys.
+        textView.window?.makeFirstResponder(textView)
+        signaturePopover = popover
+        signatureLabel = label
     }
 
     // MARK: Definitions
@@ -439,9 +678,12 @@ final class EditorLanguageCoordinator: @preconcurrency TextViewCoordinator {
 
     func textViewDidChangeText(controller: TextViewController) {
         language.showProblems()
+        language.textChanged()
     }
 
-    func destroy() {}
+    func destroy() {
+        language.closeSignature()
+    }
 }
 
 /// Wavy lines under the problems' text, over the editor's text view; clicks go through to the text.

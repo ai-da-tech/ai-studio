@@ -46,6 +46,25 @@ final class ProjectLanguages {
 
     /// The editor's language support for a file, starting its server and opening the file there; nil for a
     /// file no server knows.
+    /// A server's completion as the editor takes it, able to ask the server for the rest once chosen.
+    nonisolated static func editorCompletion(_ item: LSPCompletion, resolving server: LanguageServer) -> EditorCompletion {
+        func range(_ range: LSPRange) -> EditorRange {
+            EditorRange(startLine: range.start.line, startCharacter: range.start.character, endLine: range.end.line, endCharacter: range.end.character)
+        }
+        var completion = EditorCompletion(label: item.label, detail: item.detail, documentation: item.documentation, insert: item.insert, kind: item.kind)
+        completion.replaces = item.replaces.map(range)
+        completion.extraEdits = item.extraEdits.map { EditorEdit(range: range($0.range), text: $0.text) }
+        completion.filterText = item.filterText
+        completion.isSnippet = item.isSnippet
+        completion.preselect = item.preselect
+        completion.deprecated = item.deprecated
+        completion.labelDetail = item.labelDetail
+        if item.raw != .null {
+            completion.resolve = { await server.resolve(item).map { editorCompletion($0, resolving: server) } }
+        }
+        return completion
+    }
+
     func editor(for url: URL, text: String) -> EditorLanguage? {
         let path = url.path(percentEncoded: false)
         if let existing = editors[path] { return existing }
@@ -58,15 +77,42 @@ final class ProjectLanguages {
         let ext = url.pathExtension.lowercased()
         let companions = companions(for: path).map { (server: self.server($0, for: path), languageID: $0.languages[ext] ?? languageID) }
         let all = [server] + companions.map(\.server)
-        language.complete = { line, character in
-            var found: [LSPCompletion] = []
-            for each in all {
-                guard let server = await each.value else { continue }
-                found += (try? await server.completion(path, at: LSPPosition(line: line, character: character))) ?? []
+        language.complete = { line, character, trigger in
+            // Every server at once, each answer in its place: the main server's first, then the companions'.
+            let answers = await withTaskGroup(of: (Int, [(LSPCompletion, LanguageServer)], Bool).self) { group in
+                for (index, each) in all.enumerated() {
+                    group.addTask {
+                        guard let server = await each.value,
+                              let answer = try? await server.completionList(path, at: LSPPosition(line: line, character: character), trigger: trigger) else { return (index, [], false) }
+                        return (index, answer.items.map { ($0, server) }, answer.isIncomplete)
+                    }
+                }
+                var collected: [(Int, [(LSPCompletion, LanguageServer)], Bool)] = []
+                for await answer in group { collected.append(answer) }
+                return collected.sorted { $0.0 < $1.0 }
             }
             var seen = Set<String>()
-            return found.filter { seen.insert($0.label + "|" + $0.insert).inserted }
-                .map { EditorCompletion(label: $0.label, detail: $0.detail, documentation: $0.documentation, insert: $0.insert, kind: $0.kind) }
+            let items = answers.flatMap(\.1).filter { seen.insert($0.0.label + "|" + $0.0.insert).inserted }.map { item, server in
+                Self.editorCompletion(item, resolving: server)
+            }
+            return (items, answers.contains { $0.2 })
+        }
+        language.signatureTriggers = []
+        Task { [weak language] in
+            var triggers = Set<String>()
+            for each in all { if let server = await each.value { triggers.formUnion(await server.signatureTriggers) } }
+            language?.signatureTriggers = triggers
+        }
+        language.signature = { line, character, trigger in
+            for each in all {
+                guard let server = await each.value,
+                      let help = try? await server.signatureHelp(path, at: LSPPosition(line: line, character: character), trigger: trigger) else { continue }
+                let signature = help.signatures[help.active]
+                let active = signature.parameters.indices.contains(help.activeParameter) ? signature.parameters[help.activeParameter] : nil
+                return EditorSignature(label: signature.label, documentation: signature.documentation, active: active,
+                                       overloads: help.signatures.count > 1 ? "\(help.active + 1)/\(help.signatures.count)" : nil)
+            }
+            return nil
         }
         language.define = { line, character in
             for each in all {
