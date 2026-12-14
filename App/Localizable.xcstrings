@@ -52795,6 +52795,186 @@
           }
         }
       }
+    },
+    "Save files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранять файлы"
+          }
+        }
+      }
+    },
+    "With ⌘S": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По ⌘S"
+          }
+        }
+      }
+    },
+    "After a pause in typing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После паузы в наборе"
+          }
+        }
+      }
+    },
+    "On leaving the window": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При уходе из окна"
+          }
+        }
+      }
+    },
+    "Saving": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранение"
+          }
+        }
+      }
+    },
+    "Saved by themselves, files aren't formatted — Format on save works with ⌘S.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При автосохранении файлы не форматируются — «Форматировать при сохранении» работает по ⌘S."
+          }
+        }
+      }
+    },
+    "As in the editor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как в редакторе"
+          }
+        }
+      }
+    },
+    "The account's (%@)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оболочка учётной записи (%@)"
+          }
+        }
+      }
+    },
+    "Fetch remotes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получать изменения (fetch)"
+          }
+        }
+      }
+    },
+    "By hand": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вручную"
+          }
+        }
+      }
+    },
+    "Every 5 minutes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждые 5 минут"
+          }
+        }
+      }
+    },
+    "Every 15 minutes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждые 15 минут"
+          }
+        }
+      }
+    },
+    "While a project is open, its repositories fetch every remote now and then, so the branches show what is new there.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока проект открыт, его репозитории время от времени делают fetch всех remote — в ветках видно, что там появилось нового."
+          }
+        }
+      }
+    },
+    "Open at login": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывать при входе в систему"
+          }
+        }
+      }
+    },
+    "Allow in System Settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить в Системных настройках"
+          }
+        }
+      }
+    },
+    "Startup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск"
+          }
+        }
+      }
+    },
+    "Opens when you log in to the Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывается при входе в систему."
+          }
+        }
+      }
+    },
+    "Opens when you log in to the Mac, so automations run on time and messages reach the agents.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывается при входе в систему — автоматизации срабатывают вовремя, а сообщения доходят до агентов."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

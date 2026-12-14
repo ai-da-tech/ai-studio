@@ -27,6 +27,7 @@ public final class TerminalSession: Identifiable {
     @ObservationIgnored public private(set) lazy var view: LocalProcessTerminalView = makeView()
     @ObservationIgnored private var relay: Relay?
     @ObservationIgnored private var isDark: Bool?
+    @ObservationIgnored private var font: NSFont?
 
     public init(name: String, launch: ProcessLaunch) {
         self.name = name
@@ -78,7 +79,9 @@ public final class TerminalSession: Identifiable {
 
     private func makeView() -> LocalProcessTerminalView {
         let view = LocalProcessTerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 320))
-        view.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        let font = TerminalSettings.font
+        self.font = font
+        view.font = font
         apply(NSApp.effectiveAppearance, to: view)
         view.optionAsMetaKey = false
         let relay = Relay(session: self)
@@ -91,6 +94,12 @@ public final class TerminalSession: Identifiable {
     /// Colours for a light or dark appearance. SwiftTerm takes fixed colours, so a change of appearance sets them again.
     public func use(_ appearance: NSAppearance) {
         apply(appearance, to: view)
+        // And the font Settings has now, when it changed there.
+        let font = TerminalSettings.font
+        if font != self.font {
+            self.font = font
+            view.font = font
+        }
     }
 
     private func apply(_ appearance: NSAppearance, to view: LocalProcessTerminalView) {

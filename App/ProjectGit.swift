@@ -92,7 +92,35 @@ final class ProjectGit {
         self.roots = roots
         if root == nil || !roots.contains(root ?? "") { root = roots.first } else { Task { await refresh() } }
         Task { await refreshSummaries() }
+        startFetching()
     }
+
+    /// Minutes between fetches of every remote, set in Settings → Editor → Git; 0 is never.
+    static let fetchMinutesKey = "GitFetchMinutes"
+    @ObservationIgnored private var fetching: Task<Void, Never>?
+
+    /// Fetches every repository's remotes now and then, as Settings says, so "behind" shows without a Fetch by
+    /// hand. Quietly: a fetch that fails (no network, a key that asks) just waits for the next time.
+    private func startFetching() {
+        guard fetching == nil else { return }
+        fetching = Task { [weak self] in
+            while !Task.isCancelled {
+                guard (try? await Task.sleep(for: .seconds(60))) != nil else { return }
+                guard let self else { return }
+                let minutes = UserDefaults.standard.integer(forKey: Self.fetchMinutesKey)
+                guard minutes > 0, let host = self.host, self.busy == nil else { continue }
+                if let last = self.lastFetch, Date.now.timeIntervalSince(last) < Double(minutes * 60) { continue }
+                self.lastFetch = .now
+                for root in self.roots {
+                    try? await GitRepository(root: root, host: host).fetch()
+                }
+                await self.refreshSummaries()
+                if self.busy == nil { await self.refresh() }
+            }
+        }
+    }
+
+    @ObservationIgnored private var lastFetch: Date?
 
     /// Reads every repository's summary at once. A repository whose read fails this time (git busy with another
     /// command, a read cut short) keeps the summary it had, or the Git page would leave the header for a moment.

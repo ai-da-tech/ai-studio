@@ -16,19 +16,28 @@ public enum HostTerminal {
         }
     }
 
-    /// A login shell on this Mac: the user's own unless another is named.
+    /// The shell chosen in Settings → Editor → Terminal for new terminals on this Mac; empty is the account's own.
+    public static let shellKey = "TerminalShell"
+
+    /// The shell new terminals on this Mac start: the one chosen in Settings, if it is still there, else the account's.
+    public static var preferredShell: String {
+        let chosen = UserDefaults.standard.string(forKey: shellKey) ?? ""
+        return !chosen.isEmpty && FileManager.default.isExecutableFile(atPath: chosen) ? chosen : loginShell
+    }
+
+    /// A login shell on this Mac: the one chosen in Settings unless another is named.
     public static func local(in folder: String?, shell: String? = nil) -> ProcessLaunch {
-        let shell = shell ?? loginShell
+        let shell = shell ?? preferredShell
         return ProcessLaunch(executable: shell, arguments: ["-l"], environment: ["SHELL": shell], directory: folder ?? NSHomeDirectory())
     }
 
-    /// The shells this Mac offers (`/etc/shells` and Homebrew's), the user's own first, one of each name.
+    /// The shells this Mac offers (`/etc/shells` and Homebrew's), the chosen one first, one of each name.
     public static var localShells: [String] {
         let listed = (try? String(contentsOfFile: "/etc/shells", encoding: .utf8))?.split(separator: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("/") } ?? []
         let brew = ["fish", "nu", "bash", "zsh"].flatMap { ["/opt/homebrew/bin/\($0)", "/usr/local/bin/\($0)"] }
         var seen = Set<String>()
-        return ([loginShell] + listed + brew).filter { path in
+        return ([preferredShell, loginShell] + listed + brew).filter { path in
             let name = (path as NSString).lastPathComponent
             guard ["zsh", "bash", "fish", "nu"].contains(name), FileManager.default.isExecutableFile(atPath: path) else { return false }
             return seen.insert(name).inserted

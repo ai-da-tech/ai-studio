@@ -5,6 +5,9 @@ import Providers
 import LocalInference
 #endif
 import CodeEditing
+import Environments
+import ServiceManagement
+import Terminals
 import StudioArt
 import SwiftUI
 
@@ -288,6 +291,17 @@ private struct GeneralSettings: View {
             }
             #endif
             Section {
+                LaunchAtLoginToggle()
+            } header: {
+                Text("Startup")
+            } footer: {
+                #if EDITOR_ONLY
+                Text("Opens when you log in to the Mac.")
+                #else
+                Text("Opens when you log in to the Mac, so automations run on time and messages reach the agents.")
+                #endif
+            }
+            Section {
                 UpdateRow(update: .shared)
                 Toggle("Check for updates automatically", isOn: $checksForUpdates)
             } header: {
@@ -412,6 +426,31 @@ private struct ProjectsSettings: View {
     }
 }
 
+/// Open at login, through macOS's own list (System Settings → General → Login Items), which it reads back from.
+private struct LaunchAtLoginToggle: View {
+    @State private var isOn = SMAppService.mainApp.status == .enabled
+    @State private var problem: String?
+
+    var body: some View {
+        Toggle("Open at login", isOn: Binding(get: { isOn }, set: { want in
+            do {
+                if want { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                problem = nil
+            } catch {
+                problem = error.localizedDescription
+            }
+            isOn = SMAppService.mainApp.status == .enabled
+        }))
+        if SMAppService.mainApp.status == .requiresApproval {
+            Button("Allow in System Settings") { SMAppService.openSystemSettingsLoginItems() }
+                .buttonStyle(.link)
+        }
+        if let problem {
+            Text(verbatim: problem).font(.caption).foregroundStyle(StudioColor.failure)
+        }
+    }
+}
+
 /// This copy's version, what GitHub has, and the button that looks or installs.
 private struct UpdateRow: View {
     let update: SoftwareUpdate
@@ -503,6 +542,12 @@ private struct EditorSettingsView: View {
     @AppStorage(EditorSettings.Key.bracketEmphasis) private var bracketEmphasis = EditorSettings.Defaults.bracketEmphasis
     @AppStorage(ExternalEditor.key) private var externalEditor = ""
     @AppStorage(EditorSettings.Key.filesOnRight) private var filesOnRight = true
+    @AppStorage(EditorSettings.Key.autoSave) private var autoSave = "off"
+    @AppStorage(TerminalSettings.fontNameKey) private var terminalFont = ""
+    @AppStorage(TerminalSettings.fontSizeKey) private var terminalSize = 0.0
+    @AppStorage(HostTerminal.shellKey) private var terminalShell = ""
+    @AppStorage(ProjectGit.fetchMinutesKey) private var fetchMinutes = 0
+    @State private var shells: [String] = []
     @State private var families: [String] = []
     @State private var editors: [ExternalEditor.App] = []
 
@@ -604,10 +649,55 @@ private struct EditorSettingsView: View {
                 Text("A button over each file and diff opens it there; editors with links open it at the line. Only the editors installed on this Mac are listed.")
             }
             Section {
+                Picker("Save files", selection: $autoSave) {
+                    Text("With ⌘S").tag("off")
+                    Text("After a pause in typing").tag("delay")
+                    Text("On leaving the window").tag("focus")
+                }
+            } header: {
+                Text("Saving")
+            } footer: {
+                Text("Saved by themselves, files aren't formatted — Format on save works with ⌘S.")
+            }
+            Section("Terminal") {
+                Picker("Font", selection: $terminalFont) {
+                    Text("As in the editor").tag("")
+                    Divider()
+                    ForEach(families, id: \.self) { Text(verbatim: $0).tag($0) }
+                }
+                LabeledContent("Size") {
+                    HStack {
+                        Slider(value: Binding(get: { terminalSize > 0 ? terminalSize : fontSize }, set: { terminalSize = $0 }), in: 9...24, step: 0.5)
+                        Text(verbatim: (terminalSize > 0 ? terminalSize : fontSize).formatted(.number.precision(.fractionLength(0...1))) + " pt")
+                            .monospacedDigit()
+                            .frame(width: 48, alignment: .trailing)
+                    }
+                }
+                Picker("Shell", selection: $terminalShell) {
+                    Text("The account's (\((HostTerminal.loginShell as NSString).lastPathComponent))").tag("")
+                    Divider()
+                    ForEach(shells, id: \.self) { Text(verbatim: $0).tag($0) }
+                }
+                .task { shells = HostTerminal.localShells.filter { $0 != HostTerminal.loginShell } }
+            }
+            Section {
+                Picker("Fetch remotes", selection: $fetchMinutes) {
+                    Text("By hand").tag(0)
+                    Text("Every 5 minutes").tag(5)
+                    Text("Every 15 minutes").tag(15)
+                    Text("Every hour").tag(60)
+                }
+            } header: {
+                Text("Git")
+            } footer: {
+                Text("While a project is open, its repositories fetch every remote now and then, so the branches show what is new there.")
+            }
+            Section {
                 Button("Restore Defaults") {
                     for key in [EditorSettings.Key.fontName, EditorSettings.Key.fontSize, EditorSettings.Key.lineHeight, EditorSettings.Key.letterSpacing,
                                 EditorSettings.Key.tabWidth, EditorSettings.Key.indentWithTabs, EditorSettings.Key.wrapLines, EditorSettings.Key.showMinimap,
-                                EditorSettings.Key.showFolding, EditorSettings.Key.showInvisibles, EditorSettings.Key.columnGuide, EditorSettings.Key.bracketEmphasis] {
+                                EditorSettings.Key.showFolding, EditorSettings.Key.showInvisibles, EditorSettings.Key.columnGuide, EditorSettings.Key.bracketEmphasis,
+                                TerminalSettings.fontNameKey, TerminalSettings.fontSizeKey] {
                         UserDefaults.standard.removeObject(forKey: key)
                     }
                 }

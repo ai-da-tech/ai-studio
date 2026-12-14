@@ -233,6 +233,9 @@ struct TerminalStateIcon: View {
 /// The shown terminal's screen. The session keeps its view, so this only puts it in place and gives it the keyboard.
 struct TerminalPane: NSViewRepresentable {
     let session: TerminalSession
+    // Read so that a change in Settings reaches the shown terminal (updateNSView gives it the font).
+    @AppStorage(TerminalSettings.fontNameKey) private var fontName = ""
+    @AppStorage(TerminalSettings.fontSizeKey) private var fontSize = 0.0
 
     func makeNSView(context: Context) -> Container {
         let container = Container()

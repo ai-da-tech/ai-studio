@@ -529,10 +529,32 @@ final class OpenFiles {
 
     /// `project`'s open files.
     static func of(_ project: UUID) -> OpenFiles {
+        watchFocus()
         if let files = byProject[project] { return files }
         let files = OpenFiles()
         byProject[project] = files
         return files
+    }
+
+    /// With Settings → Editor → Save files "On leaving the window", every changed file of every project is saved when
+    /// a window or the app stops being the one in use.
+    private static var watchesFocus = false
+
+    private static func watchFocus() {
+        guard !watchesFocus else { return }
+        watchesFocus = true
+        for name in [NSApplication.didResignActiveNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    guard UserDefaults.standard.string(forKey: EditorSettings.Key.autoSave) == "focus" else { return }
+                    for files in byProject.values {
+                        for case .text(let buffer) in files.contents.values where buffer.isDirty {
+                            Task { await buffer.save(formatting: false) }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     func buffer(_ url: URL) -> FileBuffer? {
@@ -570,8 +592,11 @@ final class OpenFiles {
 @Observable
 final class FileBuffer {
     let url: URL
-    var text: String
+    var text: String {
+        didSet { if text != oldValue { scheduleAutoSave() } }
+    }
     private(set) var savedText: String
+    @ObservationIgnored private var autoSave: Task<Void, Never>?
     private(set) var errorMessage: String?
     private let host: any ProjectHost
     private let didSave: (URL) -> Void
@@ -588,11 +613,23 @@ final class FileBuffer {
 
     var isDirty: Bool { text != savedText }
 
+    /// With Settings → Editor → Save files "After a pause", the file saves a second after typing stops — not
+    /// formatted, so the text doesn't change under the cursor.
+    private func scheduleAutoSave() {
+        autoSave?.cancel()
+        guard isDirty, UserDefaults.standard.string(forKey: EditorSettings.Key.autoSave) == "delay" else { return }
+        autoSave = Task { [weak self] in
+            guard (try? await Task.sleep(for: .seconds(1))) != nil, let self, self.isDirty else { return }
+            await self.save(formatting: false)
+        }
+    }
+
     /// Writes the editor's text through the project's host; returns whether it was saved.
     @discardableResult
-    func save() async -> Bool {
+    func save(formatting: Bool = true) async -> Bool {
+        autoSave?.cancel()
         // Formatted first when Settings → Editor says so; the editor shows what was saved.
-        if let formatted = await beforeSave(url, text) { text = formatted }
+        if formatting, let formatted = await beforeSave(url, text) { text = formatted }
         let saving = text
         do {
             try await host.write(Data(saving.utf8), to: url.path(percentEncoded: false))

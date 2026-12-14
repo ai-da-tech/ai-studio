@@ -36,7 +36,7 @@ public final class StreamTerminalSession: Identifiable {
 
     private func makeView() -> TerminalView {
         let view = TerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 320))
-        view.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        view.font = TerminalSettings.font
         view.optionAsMetaKey = false
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         view.nativeBackgroundColor = dark ? NSColor(srgbRed: 0.118, green: 0.122, blue: 0.133, alpha: 1) : NSColor(srgbRed: 0.985, green: 0.985, blue: 0.99, alpha: 1)
