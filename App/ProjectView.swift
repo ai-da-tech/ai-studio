@@ -22,6 +22,9 @@ struct ProjectView: View {
     let workspace: TaskWorkspace
     /// Posted with a task's id when it is clicked in the sidebar, chosen already or not.
     static let showTaskNotification = Notification.Name("StudioShowTask")
+    /// The project's row in the sidebar was clicked: its page shows the task board, whatever it showed before (the
+    /// user, 2026-12-14: "clicking a project on the left should always open the board with the tasks").
+    static let showBoardNotification = Notification.Name("StudioShowBoard")
     @Binding var taskID: ProjectTask.ID?
     let edit: () -> Void
     let newTask: () -> Void
@@ -282,6 +285,13 @@ struct ProjectView: View {
         // A task picked in the sidebar is the Agents mode's.
         .onChange(of: taskID) { _, id in if id != nil { mode = .agents } }
         // …and so is one clicked there again while Code or Git is shown.
+        .onReceive(NotificationCenter.default.publisher(for: Self.showBoardNotification)) { note in
+            guard note.object as? Project.ID == project.id else { return }
+            codeTask = nil
+            if taskID != nil { taskID = nil }
+            mode = .agents
+            if layout != .ide { activeTab = .tasks }
+        }
         .onReceive(NotificationCenter.default.publisher(for: Self.showTaskNotification)) { note in
             guard let id = note.object as? ProjectTask.ID, chosenTask(id) != nil else { return }
             taskID = id

@@ -449,6 +449,13 @@ private struct Sidebar: View {
     /// The Setup list's height, as its rows lay out.
     @State private var setupHeight: CGFloat = 220
 
+    /// The project's page on its task board: posted once the page is there, for a project just chosen.
+    private func showBoard(of id: Project.ID) {
+        Task { @MainActor in
+            NotificationCenter.default.post(name: ProjectView.showBoardNotification, object: id)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             List(selection: listSelection) {
@@ -467,6 +474,9 @@ private struct Sidebar: View {
                             ProjectTaskRows(workspace: workspaces.workspace(for: project)) { selection = .project(project.id) }
                         } label: {
                             ProjectLabel(project: project)
+                                // The same row clicked again changes no selection: the board comes back all the same.
+                                // On the label only, so a task's row under it opens that task.
+                                .simultaneousGesture(TapGesture().onEnded { showBoard(of: project.id) })
                                 .contextMenu {
                                     Button("Edit Project…") { editProject(project) }
                                     // In the project's sandbox, on its SSH host or on this Mac — where the project is.
@@ -503,8 +513,9 @@ private struct Sidebar: View {
             // ⌥⌘← folds every project, ⌥⌘→ opens them all; ⌘⇧E comes here from a page without a navigator.
             .treeKeys(all: { open in withAnimation(.snappy) { collapsed = open ? [] : Set(projects.projects.map(\.id)) } })
             .navigatorFocusTarget(sidebar: true)
-            .onChange(of: selection) { _, new in
+            .onChange(of: selection) { old, new in
                 if case .section(let item) = new, let group = item.setupGroup { lastTab[group] = item }
+                if case .project(let id) = new, old.projectID != id { showBoard(of: id) }
             }
             // Setup under the projects, held at the bottom: they grow with their tasks and scroll, Setup stays where it
             // is (docs/DESIGN.md; the user, 2026-12-11).
