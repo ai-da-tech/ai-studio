@@ -13,6 +13,13 @@ final class ProjectGit {
             guard oldValue != root else { return }
             log = []
             graph = []
+            // A branch picked in the last repository's log is not this one's: git said "bad revision" for it
+            // (the user, 2026-12-14). The log starts from all branches, the stashes and the last error go.
+            changingRoot = true
+            logScope = .all
+            showsStashes = false
+            changingRoot = false
+            error = nil
             Task { await refresh() }
         }
     }
@@ -23,8 +30,10 @@ final class ProjectGit {
     private(set) var log: [GitLogEntry] = []
     private(set) var graph: [GitGraphRow] = []
     var logScope = GitLogScope.all {
-        didSet { if oldValue != logScope { Task { await refresh() } } }
+        didSet { if oldValue != logScope, !changingRoot { Task { await refresh() } } }
     }
+    /// While the repository changes: its own read follows, the scope's reset reads nothing.
+    @ObservationIgnored private var changingRoot = false
     private(set) var stashes: [GitStash] = []
     private(set) var tags: [String] = []
     /// Every repository's branch and ahead/behind, by root, for the lists of the project's repositories.
@@ -121,11 +130,15 @@ final class ProjectGit {
             async let log = repository.log(logScope, limit: Self.logLimit)
             async let stashes = repository.stashes()
             async let tags = repository.tags()
-            self.branches = try await branches
-            self.state = try await state
+            let read = (try await branches, try await state)
+            // Another repository was picked meanwhile: what this one said isn't shown over it.
+            guard repository.root == root else { return }
+            self.branches = read.0
+            self.state = read.1
             self.stashes = (try? await stashes) ?? []
             self.tags = (try? await tags) ?? []
             let entries = try await log
+            guard repository.root == root else { return }
             if entries != self.log {
                 self.log = entries
                 graph = GitGraphRow.layout(entries)
@@ -134,7 +147,12 @@ final class ProjectGit {
         } catch is CancellationError {
             // Read again elsewhere — another repository, Git left: nothing went wrong.
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, repository.root == root else { return }
+            // The branch the log was kept to is gone — deleted, or another repository's: all branches instead.
+            if case .branch = logScope, "\(error)".lowercased().contains("revision") {
+                logScope = .all
+                return
+            }
             self.error = error.localizedDescription
         }
     }
