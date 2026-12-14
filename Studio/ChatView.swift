@@ -16,6 +16,9 @@ struct ChatView<History: View>: View {
     var showsFinishedTurns = true
     /// Sends what was typed; asks the session's agent when not given.
     var send: ((String, [URL]) -> Void)?
+    /// A task's subtasks, for the agents' line over the message field.
+    var subtasks: [AgentMapTask] = []
+    var openTask: ((UUID) -> Void)?
     @ViewBuilder var history: () -> History
     @State private var draft = ""
     /// Files to go with the next message: chosen, dropped on the chat or pasted.
@@ -121,6 +124,13 @@ struct ChatView<History: View>: View {
                     .padding(.horizontal, 24)
                     .padding(.bottom, 8)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if AgentDock.shows(session, subtasks: subtasks) {
+                AgentDock(session: session, subtasks: subtasks, open: openTask)
+                    .frame(maxWidth: PageWidth.reading.rawValue)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 8)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             composer
                 .onDrop(of: [.fileURL], isTargeted: $isDropTarget, perform: drop)

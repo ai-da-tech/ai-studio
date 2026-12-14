@@ -86,7 +86,6 @@ struct TaskDetail: View {
     /// Why creating the task in a tracker failed.
     @State private var handingOffTo: AgentProfile?
     @State private var editing = false
-    @State private var showsMap = false
     /// The Commit & Pull Request window, and whether "Done" opened it.
     @State private var publishing: Bool?
     /// The Report to the Tracker window, and whether "Done" opened it.
@@ -126,7 +125,7 @@ struct TaskDetail: View {
             // `-StudioCreateInTracker YES` opens the Create in Tracker window.
             if UserDefaults.standard.string(forKey: "StudioCreateInTracker") != nil { creatingInTracker = true }
             // `-StudioAgentMap YES` opens the agent map with made-up helpers.
-            if UserDefaults.standard.bool(forKey: "StudioAgentMap") { session.showDemoHelpers(); showsMap = true }
+            if UserDefaults.standard.bool(forKey: "StudioAgentMap") { session.showDemoHelpers(); session.showsAgents = true }
             // `-StudioPassOn YES` opens Pass to Another Project.
             if UserDefaults.standard.bool(forKey: "StudioPassOn") { passingOn = true }
             // `-StudioSheet handOff|subtask|editTask` opens Hand Off to the first other agent, Add Subtask or Edit.
@@ -141,7 +140,7 @@ struct TaskDetail: View {
                 Task { try? await Task.sleep(for: .seconds(2)); workspace.ask(text, about: task) }
             }
             let mapAfter = UserDefaults.standard.integer(forKey: "StudioTaskMap")
-            if mapAfter > 0 { Task { try? await Task.sleep(for: .seconds(mapAfter)); showsMap = true } }
+            if mapAfter > 0 { Task { try? await Task.sleep(for: .seconds(mapAfter)); session.showsAgents = true } }
             #endif
         }
         .sheet(item: $handingOffTo) { agent in
@@ -176,12 +175,6 @@ struct TaskDetail: View {
                 }
             }
         }
-        .sheet(isPresented: $showsMap) {
-            AgentMapView(session: session, subtasks: workspace.subtasks(of: task.id).map { subtask in
-                AgentMapTask(id: subtask.id, title: subtask.title, agent: subtask.assignee, status: subtask.status.title,
-                             color: subtask.status == .done ? StudioColor.success : subtask.status.color)
-            }, open: { id in showsMap = false; open(id) }) { showsMap = false }
-        }
         .sheet(isPresented: $editing) {
             NewTaskSheet(title: task.title, details: task.details, attachments: TaskAttachments.files(of: task.id), isEditing: true) { title, details, files in
                 editing = false
@@ -195,7 +188,11 @@ struct TaskDetail: View {
 
     /// The task's conversation, under its history.
     private var conversation: some View {
-        ChatView(session: session, agents: workspace.agents, send: { workspace.ask($0, files: $1, about: task) }) {
+        ChatView(session: session, agents: workspace.agents, send: { workspace.ask($0, files: $1, about: task) },
+                 subtasks: workspace.subtasks(of: task.id).map { subtask in
+                     AgentMapTask(id: subtask.id, title: subtask.title, agent: subtask.assignee, status: subtask.status.title,
+                                  color: subtask.status == .done ? StudioColor.success : subtask.status.color, isDone: subtask.status == .done)
+                 }, openTask: open) {
             // A turn answered in this session stays where it was drawn, not swapped for its kept entry.
             let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.keptKey(prompt: $0.question, answer: $0.transcript.text) })
             TaskTimeline(task: task, entries: (workspace.entries[task.id] ?? []).filter { entry in
@@ -271,7 +268,7 @@ struct TaskDetail: View {
             Spacer()
             TaskSpendChip(workspace: workspace, task: task)
             ControlGroupBox {
-                Button { showsMap = true } label: {
+                Button { withAnimation(.snappy) { session.showsAgents.toggle() } } label: {
                     Image(systemName: "point.3.filled.connected.trianglepath.dotted")
                         .overlay(alignment: .topTrailing) {
                             if session.helpers.contains(where: \.isRunning) {

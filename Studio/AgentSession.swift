@@ -204,6 +204,8 @@ final class AgentSession {
     var turns: [Turn] = []
     /// The subagents the agent started and the colleagues it asked in this conversation, for the agent map.
     private(set) var helpers: [AgentHelper] = []
+    /// Whether the agents' panel over the message field is open.
+    var showsAgents = false
     var isRunning = false {
         didSet { if oldValue, !isRunning { deliverQueued() } }
     }

@@ -52365,6 +52365,86 @@
           }
         }
       }
+    },
+    "%lld of %lld agents working": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld из %2$lld агентов работают"
+          }
+        }
+      }
+    },
+    "%lld/%lld tasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задачи: %1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "Hide the agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть агентов"
+          }
+        }
+      }
+    },
+    "Show the agents at work: subagents, colleagues and subtasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать агентов за работой: субагентов, коллег и подзадачи"
+          }
+        }
+      }
+    },
+    "Waiting for your approval": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждёт вашего разрешения"
+          }
+        }
+      }
+    },
+    "Finished": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закончил"
+          }
+        }
+      }
+    },
+    "Thinking…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Думает…"
+          }
+        }
+      }
+    },
+    "No subagents, colleagues or subtasks yet: they show here as the agent starts them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока нет субагентов, коллег и подзадач — они появятся здесь, когда агент их запустит."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
