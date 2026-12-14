@@ -137,11 +137,11 @@ extension AgentSession {
                         break
                     case .usage(let usage):
                         turns[index].usage = turns[index].usage + usage
-                        // A role on a subscription counts toward the project's spend as its API turns do.
-                        if engineProgram != nil {
-                            let rules = policy(agent)
-                            onUsage(agent.id, rules.provider, rules.model, usage)
-                        }
+                        // Every agent's program counts toward the project's spend: a role on a subscription as its
+                        // API turns do, Claude Code, Codex and ACP agents under their own names. Left out, their
+                        // tokens — most of a project's — were in no spend at all.
+                        let spend = externalSpend
+                        onUsage(agent.id, spend.provider, spend.model, usage)
                     case .finished(let reason):
                         turns[index].engine = externalEngine
                         if reason == "refusal" { turns[index].transcript.apply(.refused) }

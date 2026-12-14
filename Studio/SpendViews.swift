@@ -68,7 +68,7 @@ struct TaskSpendDetail: View {
         let records = workspace.usage(of: task.id)
         let models = Dictionary(grouping: spend, by: \.model).map { model, items in
             (model: model, input: items.reduce(0) { $0 + $1.inputTokens }, output: items.reduce(0) { $0 + $1.outputTokens },
-             cached: items.reduce(0) { $0 + $1.cachedTokens })
+             cached: items.reduce(0) { $0 + $1.cachedTokens }, written: items.reduce(0) { $0 + $1.cacheWriteTokens })
         }.sorted { $0.input + $0.output > $1.input + $1.output }
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
@@ -82,15 +82,25 @@ struct TaskSpendDetail: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             let cached = spend.reduce(0) { $0 + $1.cachedTokens }
+            let written = spend.reduce(0) { $0 + $1.cacheWriteTokens }
             if cached > 0 {
                 Text("\(shortTokens(cached)) of it read back from the prompt cache: an agent reads its conversation again at every step, and the cache serves it at about a tenth of the price.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if written > 0 {
+                // Writes cost a quarter more than reading anew: many of them mean the start of the conversation keeps
+                // changing and the cache is paid for again and again.
+                Text("\(shortTokens(written)) written to the cache, at a quarter above the full price: \(cacheShare(cached: cached, written: written))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Text("By model").font(.subheadline.weight(.semibold))
-            Chart(models.flatMap { [Part(model: $0.model, kind: String(localized: "Read"), tokens: $0.input - $0.cached),
+            Chart(models.flatMap { [Part(model: $0.model, kind: String(localized: "Read"), tokens: max($0.input - $0.cached - $0.written, 0)),
+                                    Part(model: $0.model, kind: String(localized: "Into the cache"), tokens: $0.written),
                                     Part(model: $0.model, kind: String(localized: "From the cache"), tokens: $0.cached),
                                     Part(model: $0.model, kind: String(localized: "Written"), tokens: $0.output)] }) { part in
                 BarMark(x: .value("Tokens", part.tokens), y: .value("Model", part.model))
@@ -126,7 +136,9 @@ struct TaskSpendDetail: View {
                     }
                     Spacer()
                     Group {
-                        if item.cachedTokens > 0 {
+                        if item.cacheWriteTokens > 0 {
+                            Text("\(shortTokens(max(item.inputTokens - item.cachedTokens - item.cacheWriteTokens, 0))) read + \(shortTokens(item.cacheWriteTokens)) into the cache + \(shortTokens(item.cachedTokens)) from it · \(shortTokens(item.outputTokens)) written")
+                        } else if item.cachedTokens > 0 {
                             Text("\(shortTokens(item.inputTokens - item.cachedTokens)) read + \(shortTokens(item.cachedTokens)) cached · \(shortTokens(item.outputTokens)) written")
                         } else {
                             Text("\(shortTokens(item.inputTokens)) read · \(shortTokens(item.outputTokens)) written")
@@ -172,8 +184,9 @@ struct ProjectSpendCard: View {
                 if !tasks.isEmpty {
                     let total = tasks.reduce(0) { $0 + $1.tokens }
                     let cached = tasks.reduce(0) { $0 + $1.cachedTokens }
+                    let written = tasks.reduce(0) { $0 + $1.cacheWriteTokens }
                     Text(verbatim: shortTokens(total)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                        .help(Text("\(shortTokens(cached)) of them read from the cache"))
+                        .help(Text("\(shortTokens(cached)) of them read from the cache, \(shortTokens(written)) written to it"))
                 }
             }
             if tasks.isEmpty {
@@ -222,6 +235,7 @@ struct ProjectSpendCard: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     Text("\(shortTokens(item.inputTokens - item.cachedTokens)) new · \(shortTokens(item.cachedTokens)) cached · \(shortTokens(item.outputTokens)) out")
+                        .help(Text("\(shortTokens(item.cacheWriteTokens)) of the new ones written to the prompt cache"))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -234,4 +248,12 @@ struct ProjectSpendCard: View {
         .disabled(task == nil)
         .help(task == nil ? Text("") : Text("Open the task"))
     }
+}
+
+/// How much of the reading the cache served, and what it says: little written against much read is a stable prompt.
+func cacheShare(cached: Int, written: Int) -> String {
+    let both = cached + written
+    guard both > 0 else { return "" }
+    let share = Int((Double(cached) / Double(both) * 100).rounded())
+    return String(localized: "the cache served \(share)% of what went through it.")
 }

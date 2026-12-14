@@ -51245,6 +51245,76 @@
           }
         }
       }
+    },
+    "Into the cache": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В кеш"
+          }
+        }
+      }
+    },
+    "%@ written to the cache, at a quarter above the full price: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ записано в кеш — на четверть дороже полной цены: %@"
+          }
+        }
+      }
+    },
+    "the cache served %lld%% of what went through it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "кеш отдал %lld%% того, что через него прошло."
+          }
+        }
+      }
+    },
+    "%@ read + %@ into the cache + %@ from it · %@ written": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ прочитано + %@ в кеш + %@ из кеша · %@ написано"
+          }
+        }
+      }
+    },
+    "%@ of them read from the cache, %@ written to it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ из них прочитано из кеша, %@ записано в него"
+          }
+        }
+      }
+    },
+    "%@ of the new ones written to the prompt cache": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ из новых записано в кеш промпта"
+          }
+        }
+      }
+    },
+    "Tokens the turn read and wrote, its teammates’ and subagents’ included: %lld read anew (%lld of them written to the prompt cache, at a quarter above the price), %lld read back from the cache at about a tenth of the price, %lld written": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токены хода, вместе с коллегами и субагентами: %lld прочитано заново (из них %lld записано в кеш промпта — на четверть дороже), %lld прочитано из кеша примерно за десятую часть цены, %lld написано"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

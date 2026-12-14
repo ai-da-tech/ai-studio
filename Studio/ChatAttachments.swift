@@ -93,7 +93,7 @@ struct TurnEngineLabel: View {
                     // Most of a long run's reading is the cache: shown apart, as it costs about a tenth.
                     Text("\(usage.input - usage.cached, format: .number.notation(.compactName)) in + \(usage.cached, format: .number.notation(.compactName)) cached · \(usage.output, format: .number.notation(.compactName)) out")
                         .monospacedDigit()
-                        .help(Text("Tokens the turn read and wrote, its teammates’ and subagents’ included: \(usage.input - usage.cached) read anew, \(usage.cached) read back from the prompt cache at about a tenth of the price, \(usage.output) written"))
+                        .help(Text("Tokens the turn read and wrote, its teammates’ and subagents’ included: \(usage.input - usage.cached) read anew (\(usage.cacheWrite) of them written to the prompt cache, at a quarter above the price), \(usage.cached) read back from the cache at about a tenth of the price, \(usage.output) written"))
                 } else {
                     Text("\(usage.input, format: .number.notation(.compactName)) in · \(usage.output, format: .number.notation(.compactName)) out")
                         .monospacedDigit()

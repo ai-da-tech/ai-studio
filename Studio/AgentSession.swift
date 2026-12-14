@@ -60,7 +60,8 @@ final class AgentSession {
     /// The agents this one may ask with `ask_agent`, besides itself; the built-in ones only.
     var consultants: () -> [AgentProfile] = { [] }
     /// Each model turn's tokens, for spend: who, on which provider and model.
-    var onUsage: (_ agentID: String, _ provider: ProviderKind, _ model: String, _ usage: TokenUsage) -> Void = { _, _, _, _ in }
+    /// `provider`: a provider's raw value, or for an agent's own program the program (`cli:claude`, `acp:<id>`).
+    var onUsage: (_ agentID: String, _ provider: String, _ model: String, _ usage: TokenUsage) -> Void = { _, _, _, _ in }
     /// How each agent runs here before this conversation's own choice: model, tools, whether it consults and pays.
     var basePolicy: (AgentProfile) -> AgentPolicy = { AgentPolicy.standard($0) }
     /// The engine this conversation chose for an agent, over the project's and the agent's own, by agent.
@@ -339,6 +340,9 @@ final class AgentSession {
             profile.systemPrompt += "\n\n" + workplace
         }
         if let own = roleRules(agent.id) { profile.systemPrompt += "\n\n" + own }
+        // Subagents' instructions: the role, the workplace, its rules and the project's AGENTS.md — not the memory
+        // notes or the skills list, which a one-job copy doesn't use and pays for on every one of its steps.
+        var subagentPrompt = profile.systemPrompt
         // What changes from turn to turn goes in the message, not the instructions: those stay the same bytes for the
         // whole conversation, so the provider's prompt cache keeps serving them and the history after them. The task's
         // briefing opens the first message and so stays in the history the model sees on every later turn.
@@ -387,7 +391,10 @@ final class AgentSession {
                 let read = await instructions()
                 if generation == conversationGeneration { loadedInstructions = .some(read) }
             }
-            if case let text?? = loadedInstructions { profile.systemPrompt += "\n\n" + text }
+            if case let text?? = loadedInstructions {
+                profile.systemPrompt += "\n\n" + text
+                subagentPrompt += "\n\n" + text
+            }
             // An agent kept from tools gets no skills either: they would have it act.
             let book = tools.isEmpty ? nil : await skillBook()
             if let list = book?.prompt() { profile.systemPrompt += "\n\n" + list }
@@ -402,10 +409,14 @@ final class AgentSession {
             var subagents: [any Tool] = []
             if Self.offersSubagents(provider: provider, tools: tools) {
                 // Reading jobs on the provider's cheaper model, as Claude Code's Explore on Haiku.
-                var fast = ProviderSettings.subagentProfile(profile, provider: provider)
+                var lean = profile
+                lean.systemPrompt = subagentPrompt
+                // One job each: a run that needs more than this many steps should have been split.
+                lean.maxSteps = min(lean.maxSteps, Self.subagentSteps)
+                var fast = ProviderSettings.subagentProfile(lean, provider: provider)
                 if let model = fast?.model { fast?.window = await ProviderSettings.window(for: provider, model: model) }
                 subagents.append(SubagentTool(
-                    SubagentTool.Setup(backend: backend, profile: profile, tools: tools, gate: gate, fast: fast, hooks: hooks()),
+                    SubagentTool.Setup(backend: backend, profile: lean, tools: tools, gate: gate, fast: fast, hooks: hooks()),
                     report: { subagentSink.yield($0) },
                     onUsage: { usage, model in spendSink.yield((usage, model)) },
                     progress: { progressSink.yield($0) }
@@ -421,7 +432,7 @@ final class AgentSession {
             // Each subagent's tokens at the price of the model that spent them.
             Task {
                 for await (usage, spentBy) in subagentSpend {
-                    onUsage(profileID, provider, spentBy, usage)
+                    onUsage(profileID, provider.rawValue, spentBy, usage)
                     turns[index].usage = turns[index].usage + usage
                 }
             }
@@ -442,10 +453,10 @@ final class AgentSession {
                         answered.removeLast(min(turnText.count, answered.count))
                         turnText = ""
                     case .usage(let usage):
-                        onUsage(profile.id, provider, model, usage)
+                        onUsage(profile.id, provider.rawValue, model, usage)
                         turns[index].usage = turns[index].usage + usage
                     case .usageOf(let spentBy, let usage):
-                        onUsage(profile.id, provider, spentBy, usage)
+                        onUsage(profile.id, provider.rawValue, spentBy, usage)
                         turns[index].usage = turns[index].usage + usage
                     case .finished(let all): messages = all; finished = true
                     default: break
@@ -476,11 +487,15 @@ final class AgentSession {
         let others = consultants().filter { $0.id != agent.id && $0.id != "lead" && !$0.model.hasPrefix("acp:") }
         guard !others.isEmpty, rules.canConsult else { return [] }
         var tools: [any AgentKit.Tool] = []
-        if handOffsInARow < Self.handOffLimit {
-            tools.append(HandOffTool(agents: others.map(\.id)) { [weak self] handle, note in
-                await MainActor.run { self?.pendingHandOff = (handle, note) }
-            })
-        }
+        // Always there, refusing past the limit: the tools stay the same from turn to turn.
+        tools.append(HandOffTool(agents: others.map(\.id), refusal: { [weak self] in
+            await MainActor.run {
+                guard let self, self.handOffsInARow >= Self.handOffLimit else { return nil }
+                return "The task has been passed on \(Self.handOffLimit) times in a row: finish it yourself or ask the user."
+            }
+        }) { [weak self] handle, note in
+            await MainActor.run { self?.pendingHandOff = (handle, note) }
+        })
         tools.append(AskAgentTool(agents: others.map { ($0.id, policy($0).summary) }) { [weak self] handle, question in
             guard let self else { throw CancellationError() }
             return try await self.askColleague(handle, question)
@@ -572,7 +587,7 @@ final class AgentSession {
         for try await event in runtime.run(profile, messages: [.user(question)]) {
             if case .finished(let all) = event, let last = all.last(where: { $0.role == .assistant }) { answer = last.text }
             if case .usage(let usage) = event {
-                onUsage(other.id, provider, model, usage)
+                onUsage(other.id, provider.rawValue, model, usage)
                 runningTurn { $0.usage = $0.usage + usage }
             }
             showTeammate(other.id, event)
@@ -582,6 +597,9 @@ final class AgentSession {
 
     /// Subagents go to an agent with tools on a model that calls them; text-only ones (on this Mac, subscriptions)
     /// would never use them.
+    /// The most steps a subagent takes on its one job.
+    static let subagentSteps = 40
+
     static func offersSubagents(provider: ProviderKind, tools: [any AgentKit.Tool]) -> Bool {
         !tools.isEmpty && provider.subscription == nil
     }
@@ -640,6 +658,8 @@ final class AgentSession {
                     runningTranscript { $0.detail("@\(other.id)·" + id, input: input, output: output, changes: changes) }
                 case .usage(let usage):
                     runningTurn { $0.usage = $0.usage + usage }
+                    // Into the project's spend too: the colleague's program spends the user's subscription.
+                    onUsage(other.id, "cli:" + program.rawValue, program.name, usage)
                 default:
                     break
                 }
@@ -682,6 +702,19 @@ final class AgentSession {
     func runningTurn(_ change: (inout Turn) -> Void) {
         guard isRunning, !turns.isEmpty else { return }
         change(&turns[turns.count - 1])
+    }
+
+    /// Where an external agent's tokens are counted: its own program, or the subscription a role runs on.
+    var externalSpend: (provider: String, model: String) {
+        if engineProgram != nil {
+            let rules = policy(agent)
+            return (rules.provider.rawValue, rules.model)
+        }
+        let option = agentOptions.first { $0.category == "model" }
+        let model = option.map { $0.currentValue } ?? ""
+        if let cli = ExternalAgents.shared.cliAgent(for: agent) { return ("cli:" + cli.rawValue, model.isEmpty ? cli.name : model) }
+        if let acp = ExternalAgents.shared.agent(for: agent) { return ("acp:" + acp.id, model.isEmpty ? acp.name : model) }
+        return ("agent", model)
     }
 
     /// An external agent's engine as the turn shows it: the program, and its model as it says.
@@ -815,11 +848,11 @@ final class AgentSession {
                     // The summary the conversation goes on from, to read.
                     if case .compacted(let summary) = event { turns[index].transcript.apply(.text(summary)) }
                     if case .usage(let usage) = event {
-                        onUsage(profile.id, provider, model, usage)
+                        onUsage(profile.id, provider.rawValue, model, usage)
                         turns[index].usage = turns[index].usage + usage
                     }
                     if case .usageOf(let spentBy, let usage) = event {
-                        onUsage(profile.id, provider, spentBy, usage)
+                        onUsage(profile.id, provider.rawValue, spentBy, usage)
                         turns[index].usage = turns[index].usage + usage
                     }
                 }

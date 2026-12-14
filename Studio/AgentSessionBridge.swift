@@ -47,10 +47,12 @@ extension AgentSession {
         if rules.tools != .none, setsSkills(agent.id), let loadedSkills, loadedSkills.agent == agent.id {
             tools += loadedSkills.book.tools
         }
-        if mode == .plan {
-            let handle = agent.id
-            tools.append(PresentPlanTool { [weak self] plan in await self?.approveOwnPlan(plan, handle: handle) ?? false })
-        }
+        // Always there, refusing out of Plan: the program's tool list changing between turns made it read the
+        // conversation anew instead of from its prompt cache.
+        let handle = agent.id
+        tools.append(PresentPlanTool(refusal: { [weak self] in
+            await MainActor.run { self?.mode == .plan ? nil : "You aren't in plan mode: go on with the work." }
+        }) { [weak self] plan in await self?.approveOwnPlan(plan, handle: handle) ?? false })
         return tools
     }
 

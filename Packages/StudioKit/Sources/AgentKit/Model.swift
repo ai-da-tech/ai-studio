@@ -143,11 +143,16 @@ public struct TokenUsage: Sendable, Equatable, Codable {
     /// The part of `input` read back from the prompt cache: an agent reads its whole conversation again at each step,
     /// mostly from there, at about a tenth of the price — so a long run's `input` looks far bigger than it costs.
     public var cached: Int
+    /// The part of `input` written to the prompt cache: billed above the full price, once per new prefix. A run
+    /// that keeps its prompt stable writes it once and reads it back after; writes on every step mean something
+    /// changes the start of the conversation.
+    public var cacheWrite: Int
 
-    public init(input: Int, output: Int, cached: Int = 0) {
+    public init(input: Int, output: Int, cached: Int = 0, cacheWrite: Int = 0) {
         self.input = input
         self.output = output
         self.cached = cached
+        self.cacheWrite = cacheWrite
     }
 
     public init(from decoder: any Decoder) throws {
@@ -155,10 +160,11 @@ public struct TokenUsage: Sendable, Equatable, Codable {
         input = try container.decode(Int.self, forKey: .input)
         output = try container.decode(Int.self, forKey: .output)
         cached = try container.decodeIfPresent(Int.self, forKey: .cached) ?? 0
+        cacheWrite = try container.decodeIfPresent(Int.self, forKey: .cacheWrite) ?? 0
     }
 
     public static func + (a: TokenUsage, b: TokenUsage) -> TokenUsage {
-        TokenUsage(input: a.input + b.input, output: a.output + b.output, cached: a.cached + b.cached)
+        TokenUsage(input: a.input + b.input, output: a.output + b.output, cached: a.cached + b.cached, cacheWrite: a.cacheWrite + b.cacheWrite)
     }
 }
 

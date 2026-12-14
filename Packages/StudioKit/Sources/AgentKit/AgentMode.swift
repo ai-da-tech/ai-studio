@@ -172,8 +172,13 @@ public struct PresentPlanTool: Tool {
     public static let name = "present_plan"
     /// Shows the plan to the user; true once approved.
     let approve: @Sendable (String) async -> Bool
+    /// Why the tool can't be used now — out of plan mode — or nil. A tool kept in the list and refusing keeps the
+    /// agent's tools the same from turn to turn: a list that changes makes the provider read the whole
+    /// conversation anew instead of from its prompt cache.
+    let refusal: @Sendable () async -> String?
 
-    public init(approve: @escaping @Sendable (String) async -> Bool) {
+    public init(refusal: @escaping @Sendable () async -> String? = { nil }, approve: @escaping @Sendable (String) async -> Bool) {
+        self.refusal = refusal
         self.approve = approve
     }
 
@@ -191,6 +196,7 @@ public struct PresentPlanTool: Tool {
     }
 
     public func call(_ arguments: JSONValue) async throws -> ToolResult {
+        if let why = await refusal() { return ToolResult(why, isError: true) }
         guard let plan = arguments["plan"]?.stringValue, !plan.isEmpty else { return ToolResult("Give the plan in `plan`.", isError: true) }
         if await approve(plan) {
             return ToolResult("The user approved the plan and you are out of plan mode: carry it out now, step by step.")

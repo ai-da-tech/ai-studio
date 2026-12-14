@@ -298,6 +298,11 @@ public final class StudioDatabase: Sendable {
                 table.column("createdAt", .datetime).notNull()
             }
         }
+        migrator.registerMigration("v25: cache writes") { db in
+            try db.alter(table: UsageRecord.databaseTableName) { table in
+                table.add(column: "cacheWriteTokens", .integer).notNull().defaults(to: 0)
+            }
+        }
         return migrator
     }
 }

@@ -26,3 +26,15 @@ import Testing
     try database.usage.record(UsageRecord(taskID: UUID(), agentID: "dev", provider: "openAI", model: "z", inputTokens: 1, outputTokens: 1))
     #expect(try database.usage.records(ofTask: task).map(\.model) == ["a", "c", "b"])
 }
+
+@Test func cacheWritesAreKeptAndSummed() throws {
+    let database = try StudioDatabase()
+    let project = UUID(), task = UUID()
+    try database.usage.record(UsageRecord(projectID: project, taskID: task, agentID: "dev", provider: "cli:claude", model: "Claude Code",
+                                          inputTokens: 1000, outputTokens: 10, cachedTokens: 700, cacheWriteTokens: 250))
+    try database.usage.record(UsageRecord(projectID: project, taskID: task, agentID: "dev", provider: "cli:claude", model: "Claude Code",
+                                          inputTokens: 1000, outputTokens: 10, cachedTokens: 950, cacheWriteTokens: 40))
+    let spend = try #require(try database.usage.spend(ofTask: task).first)
+    #expect(spend.cachedTokens == 1650 && spend.cacheWriteTokens == 290)
+    #expect(try database.usage.spendByTask(ofProject: project, since: .distantPast).first?.cacheWriteTokens == 290)
+}

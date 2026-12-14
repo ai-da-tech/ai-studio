@@ -134,8 +134,8 @@ final class ChatList {
         })
         let id = chat.id
         session.onUsage = { [weak self] agentID, provider, model, tokens in
-            try? self?.usage?.record(UsageRecord(chatID: id, agentID: agentID, provider: provider.rawValue, model: model,
-                                                 inputTokens: tokens.input, outputTokens: tokens.output, cachedTokens: tokens.cached))
+            try? self?.usage?.record(UsageRecord(chatID: id, agentID: agentID, provider: provider, model: model,
+                                                 inputTokens: tokens.input, outputTokens: tokens.output, cachedTokens: tokens.cached, cacheWriteTokens: tokens.cacheWrite))
         }
         session.onTurnFinished = { [weak self] turn in self?.keep(turn, in: id) }
         sessions[chat.id] = session

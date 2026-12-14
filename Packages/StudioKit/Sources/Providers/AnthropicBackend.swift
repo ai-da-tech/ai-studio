@@ -235,6 +235,7 @@ struct AnthropicStreamDecoder {
                     .compactMap { counts[$0]?.intValue }.reduce(0, +)
                 usage.output = counts["output_tokens"]?.intValue ?? 0
                 usage.cached = counts["cache_read_input_tokens"]?.intValue ?? 0
+                usage.cacheWrite = counts["cache_creation_input_tokens"]?.intValue ?? 0
                 hasUsage = true
             }
             return []

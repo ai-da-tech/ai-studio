@@ -278,8 +278,8 @@ extension TaskWorkspace {
         session.setTeamMember = { [weak self] member in self?.changeTeamMember(member) }
         session.onUsage = { [weak self] agentID, provider, model, tokens in
             guard let self else { return }
-            try? self.usage?.record(UsageRecord(projectID: self.project.id, taskID: task.id, agentID: agentID, provider: provider.rawValue,
-                                                model: model, inputTokens: tokens.input, outputTokens: tokens.output, cachedTokens: tokens.cached))
+            try? self.usage?.record(UsageRecord(projectID: self.project.id, taskID: task.id, agentID: agentID, provider: provider,
+                                                model: model, inputTokens: tokens.input, outputTokens: tokens.output, cachedTokens: tokens.cached, cacheWriteTokens: tokens.cacheWrite))
             self.spendVersion += 1
         }
         session.onHandOff = { [weak self] agent, note in
@@ -517,23 +517,42 @@ extension TaskWorkspace {
 
     /// Whether the project builds for Apple's platforms or Android, from what its repositories hold at the top:
     /// an Xcode project, a Swift package or Flutter; Gradle or an android folder. A project elsewhere than this Mac
-    /// can't be looked into cheaply, so it gets both.
+    /// is looked into once over its host (`learnPlatforms`); until then it gets both. Each answer is ~45 tool
+    /// descriptions on every request of every agent, so a Go service over SSH shouldn't carry the simulators.
     func platforms() -> (apple: Bool, android: Bool) {
         if let known = platformsFound { return known }
         guard project.environment.kind == .local else { return (true, true) }
+        var names: [String] = []
+        for folder in ProjectHosts.folders(of: project) {
+            names += (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+        }
+        let found = Self.platforms(in: names)
+        platformsFound = found
+        return found
+    }
+
+    /// Reads the top of a project's repositories on its host, once, for `platforms()`.
+    func learnPlatforms() async {
+        guard platformsFound == nil, project.environment.kind != .local else { return }
+        let host = ProjectHosts.host(for: project)
+        var names: [String] = []
+        for folder in ProjectHosts.folders(of: project) {
+            guard let listed = try? await host.run("ls -1A", in: folder, timeout: .seconds(30)), listed.status == 0 else { return }
+            names += listed.output.split(separator: "\n").map(String.init)
+        }
+        platformsFound = Self.platforms(in: names)
+    }
+
+    static func platforms(in names: [String]) -> (apple: Bool, android: Bool) {
         var apple = false
         var android = false
-        for folder in ProjectHosts.folders(of: project) {
-            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
-            for name in names {
-                if name.hasSuffix(".xcodeproj") || name.hasSuffix(".xcworkspace") || ["Package.swift", "Podfile", "project.yml", "ios", "macos"].contains(name) {
-                    apple = true
-                }
-                if name.hasPrefix("build.gradle") || name.hasPrefix("settings.gradle") || name == "android" { android = true }
-                if name == "pubspec.yaml" { apple = true; android = true }
+        for name in names {
+            if name.hasSuffix(".xcodeproj") || name.hasSuffix(".xcworkspace") || ["Package.swift", "Podfile", "project.yml", "ios", "macos"].contains(name) {
+                apple = true
             }
+            if name.hasPrefix("build.gradle") || name.hasPrefix("settings.gradle") || name == "android" { android = true }
+            if name == "pubspec.yaml" { apple = true; android = true }
         }
-        platformsFound = (apple, android)
         return (apple, android)
     }
 

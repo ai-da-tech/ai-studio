@@ -71,9 +71,13 @@ public struct HandOffTool: Tool {
 
     let agents: [String]
     let record: Record
+    /// Why it can't pass the task on now — too many hand-offs in a row — or nil; kept in the list either way, so
+    /// the agent's tools stay the same bytes for the prompt cache.
+    let refusal: @Sendable () async -> String?
 
-    public init(agents: [String], record: @escaping Record) {
+    public init(agents: [String], refusal: @escaping @Sendable () async -> String? = { nil }, record: @escaping Record) {
         self.agents = agents
+        self.refusal = refusal
         self.record = record
     }
 
@@ -94,6 +98,7 @@ public struct HandOffTool: Tool {
     }
 
     public func call(_ arguments: JSONValue) async throws -> ToolResult {
+        if let why = await refusal() { return ToolResult(why, isError: true) }
         let handle = (arguments["agent"]?.stringValue ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "@ "))
         guard let agent = agents.first(where: { $0.caseInsensitiveCompare(handle) == .orderedSame }) else {
             return ToolResult("No agent @\(handle). Agents: \(agents.map { "@" + $0 }.joined(separator: ", ")).", isError: true)

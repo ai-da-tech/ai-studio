@@ -14,10 +14,13 @@ public struct UsageRecord: Identifiable, Hashable, Sendable, Codable {
     public var outputTokens: Int
     /// The part of `inputTokens` read from the prompt cache.
     public var cachedTokens: Int
+    /// The part of `inputTokens` written to the prompt cache.
+    public var cacheWriteTokens: Int
     public var at: Date
 
     public init(id: UUID = UUID(), projectID: UUID? = nil, taskID: UUID? = nil, chatID: UUID? = nil, agentID: String,
-                provider: String, model: String, inputTokens: Int, outputTokens: Int, cachedTokens: Int = 0, at: Date = .now) {
+                provider: String, model: String, inputTokens: Int, outputTokens: Int, cachedTokens: Int = 0, cacheWriteTokens: Int = 0,
+                at: Date = .now) {
         self.id = id
         self.projectID = projectID
         self.taskID = taskID
@@ -28,6 +31,7 @@ public struct UsageRecord: Identifiable, Hashable, Sendable, Codable {
         self.inputTokens = inputTokens
         self.outputTokens = outputTokens
         self.cachedTokens = cachedTokens
+        self.cacheWriteTokens = cacheWriteTokens
         self.at = at
     }
 }
@@ -44,6 +48,8 @@ public struct AgentSpend: Hashable, Sendable, Identifiable {
     public let outputTokens: Int
     /// The part of `inputTokens` read from the prompt cache.
     public var cachedTokens: Int = 0
+    /// The part of `inputTokens` written to it.
+    public var cacheWriteTokens: Int = 0
     public var id: String { agentID + "·" + model }
     public var tokens: Int { inputTokens + outputTokens }
 }
@@ -55,6 +61,8 @@ public struct TaskSpend: Hashable, Sendable, Identifiable {
     public let outputTokens: Int
     /// The part of `inputTokens` read from the prompt cache.
     public let cachedTokens: Int
+    /// The part of `inputTokens` written to it.
+    public var cacheWriteTokens: Int = 0
     public var id: String { taskID?.uuidString ?? "-" }
     public var tokens: Int { inputTokens + outputTokens }
 }
@@ -90,9 +98,10 @@ public struct UsageStore: Sendable {
         try writer.read { db in
             let rows = try Row.fetchAll(db, UsageRecord.filter(Column("projectID") == id && Column("at") >= date)
                 .select(Column("taskID"), sum(Column("inputTokens")).forKey("input"), sum(Column("outputTokens")).forKey("output"),
-                        sum(Column("cachedTokens")).forKey("cached"))
+                        sum(Column("cachedTokens")).forKey("cached"), sum(Column("cacheWriteTokens")).forKey("written"))
                 .group(Column("taskID")))
-            return rows.map { TaskSpend(taskID: $0["taskID"], inputTokens: $0["input"] ?? 0, outputTokens: $0["output"] ?? 0, cachedTokens: $0["cached"] ?? 0) }
+            return rows.map { TaskSpend(taskID: $0["taskID"], inputTokens: $0["input"] ?? 0, outputTokens: $0["output"] ?? 0, cachedTokens: $0["cached"] ?? 0,
+                                        cacheWriteTokens: $0["written"] ?? 0) }
                 .sorted { $0.tokens > $1.tokens }
         }
     }
@@ -101,10 +110,10 @@ public struct UsageStore: Sendable {
         try writer.read { db in
             let rows = try Row.fetchAll(db, UsageRecord.filter(filter)
                 .select(Column("agentID"), Column("model"), sum(Column("inputTokens")).forKey("input"), sum(Column("outputTokens")).forKey("output"),
-                        sum(Column("cachedTokens")).forKey("cached"))
+                        sum(Column("cachedTokens")).forKey("cached"), sum(Column("cacheWriteTokens")).forKey("written"))
                 .group(Column("agentID"), Column("model")))
             return rows.map { AgentSpend(agentID: $0["agentID"], model: $0["model"], inputTokens: $0["input"] ?? 0, outputTokens: $0["output"] ?? 0,
-                                    cachedTokens: $0["cached"] ?? 0) }
+                                    cachedTokens: $0["cached"] ?? 0, cacheWriteTokens: $0["written"] ?? 0) }
                 .sorted { $0.tokens > $1.tokens }
         }
     }

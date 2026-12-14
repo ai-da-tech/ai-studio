@@ -69,6 +69,8 @@ extension ProjectView {
             workspace.git.configure(host: host, roots: folders)
             #if !EDITOR_ONLY
             Task { await addGitHubServer(folders: folders, host: host) }
+            // What the project builds for, so its agents get only the device tools it needs.
+            Task { await workspace.learnPlatforms() }
             #endif
             await workspace.runs.reload(host: host, folders: folders)
             await workspace.debugger.reload(host: host, folders: folders, runs: workspace.runs.configurations)

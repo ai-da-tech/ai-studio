@@ -355,6 +355,15 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         let events = try decoder.consume(ServerSentEvent(name: "message_stop", data: #"{"type":"message_stop"}"#))
         #expect(turn(events)?.usage == TokenUsage(input: 1050, output: 42, cached: 1000))
     }
+
+    /// What the cache wrote is counted apart: writes on every step mean the start of the conversation keeps changing.
+    @Test func anthropicCountsCacheWritesApart() throws {
+        var decoder = AnthropicStreamDecoder()
+        _ = try decoder.consume(ServerSentEvent(name: "message_start", data: #"{"type":"message_start","message":{"usage":{"input_tokens":5,"cache_read_input_tokens":800,"cache_creation_input_tokens":200,"output_tokens":1}}}"#))
+        _ = try decoder.consume(ServerSentEvent(name: "content_block_start", data: #"{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"Ok"}}"#))
+        let events = try decoder.consume(ServerSentEvent(name: "message_stop", data: #"{"type":"message_stop"}"#))
+        #expect(turn(events)?.usage == TokenUsage(input: 1005, output: 1, cached: 800, cacheWrite: 200))
+    }
 }
 
 @Suite struct ImagePartsTests {
