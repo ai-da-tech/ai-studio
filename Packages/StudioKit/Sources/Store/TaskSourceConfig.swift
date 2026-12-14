@@ -156,9 +156,17 @@ public struct SourceItem: Hashable, Sendable {
     public let phase: TrackerPhase?
     /// Closed without being done: cancelled, won't do, not planned, a pull request closed unmerged.
     public let isCancelled: Bool
+    /// Who has it, where the tracker says; the Team page's lanes go by it.
+    public var assignee: TeamMember?
+    /// When it last changed, and its priority by the tracker's name, where read.
+    public var updated: Date?
+    public var priority: String?
 
     public init(reference: String, title: String, details: String, url: String, isOpen: Bool, state: String? = nil, phase: TrackerPhase? = nil,
-                isCancelled: Bool = false) {
+                isCancelled: Bool = false, assignee: TeamMember? = nil, updated: Date? = nil, priority: String? = nil) {
+        self.assignee = assignee
+        self.updated = updated
+        self.priority = priority
         self.reference = reference
         self.title = title
         self.details = details

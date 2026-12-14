@@ -73,7 +73,11 @@ struct GitLabIssues: ItemReader {
         let reference = "\(api.project)#\(iid)"
         return SourceItem(reference: reference, title: title,
                           details: (description.isEmpty ? "" : description + "\n\n") + "GitLab issue \(reference): \(url)",
-                          url: url, isOpen: issue["state"] as? String == "opened")
+                          url: url, isOpen: issue["state"] as? String == "opened",
+                          assignee: (issue["assignee"] as? [String: Any]).flatMap { person in
+                              (person["username"] as? String).map { TeamMember(id: $0, name: person["name"] as? String ?? $0) }
+                          },
+                          updated: TrackerComment.date(issue["updated_at"]))
     }
 }
 

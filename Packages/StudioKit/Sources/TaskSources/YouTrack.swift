@@ -19,7 +19,15 @@ struct YouTrackAPI: Sendable {
         }
     }
 
-    static let issueFields = "idReadable,summary,description,resolved,customFields(name,value(name,login,fullName,isResolved))"
+    static let issueFields = "idReadable,summary,description,resolved,updated,customFields(name,value(name,login,fullName,isResolved))"
+
+    /// The issue's Assignee and Priority fields.
+    static func field(_ names: Set<String>, of issue: [String: Any]) -> [String: Any]? {
+        for field in issue["customFields"] as? [[String: Any]] ?? [] {
+            if let name = (field["name"] as? String)?.lowercased(), names.contains(name) { return field["value"] as? [String: Any] }
+        }
+        return nil
+    }
 
     /// The issue's page.
     func url(of id: String) -> String { server.appending(path: "issue/\(id)").absoluteString }
@@ -89,7 +97,12 @@ struct YouTrackIssues: ItemReader {
         let state = YouTrackAPI.state(of: issue)
         let resolved = issue["resolved"] is NSNumber || state.resolved == true
         return SourceItem(reference: id, title: summary, details: (description.isEmpty ? "" : description + "\n\n") + "YouTrack issue \(id): \(url)",
-                          url: url, isOpen: !resolved, state: state.name, phase: YouTrackAPI.phase(state: state.name, resolved: resolved))
+                          url: url, isOpen: !resolved, state: state.name, phase: YouTrackAPI.phase(state: state.name, resolved: resolved),
+                          assignee: YouTrackAPI.field(["assignee", "исполнитель"], of: issue).flatMap { person in
+                              (person["login"] as? String).map { TeamMember(id: $0, name: person["fullName"] as? String ?? $0) }
+                          },
+                          updated: (issue["updated"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) },
+                          priority: YouTrackAPI.field(["priority", "приоритет"], of: issue)?["name"] as? String)
     }
 }
 

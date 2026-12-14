@@ -115,7 +115,12 @@ struct OpenProjectWorkPackages: ItemReader {
         let reference = "\(api.project)#\(id)"
         return SourceItem(reference: reference, title: subject,
                           details: (description.isEmpty ? "" : description + "\n\n") + "OpenProject work package #\(id): \(url)",
-                          url: url, isOpen: !closed, state: status, phase: OpenProjectAPI.phase(status, closed: closed))
+                          url: url, isOpen: !closed, state: status, phase: OpenProjectAPI.phase(status, closed: closed),
+                          assignee: ((element["_links"] as? [String: Any])?["assignee"] as? [String: Any]).flatMap { link in
+                              (link["href"] as? String).flatMap { $0.split(separator: "/").last.map(String.init) }.map { TeamMember(id: $0, name: link["title"] as? String ?? $0) }
+                          },
+                          updated: TrackerComment.date(element["updatedAt"]),
+                          priority: ((element["_links"] as? [String: Any])?["priority"] as? [String: Any])?["title"] as? String)
     }
 }
 

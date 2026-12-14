@@ -79,7 +79,11 @@ public struct GitHubIssues: Sendable {
             reference: "\(api.repository)#\(number)", title: title,
             details: (body.isEmpty ? "" : body + "\n\n") + "GitHub issue: \(url)",
             url: url, isOpen: (issue["state"] as? String) != "closed",
-            isCancelled: issue["state_reason"] as? String == "not_planned"
+            isCancelled: issue["state_reason"] as? String == "not_planned",
+            assignee: (issue["assignee"] as? [String: Any]).flatMap { person in
+                (person["login"] as? String).map { TeamMember(id: $0, name: $0) }
+            },
+            updated: TrackerComment.date(issue["updated_at"])
         )
     }
 }

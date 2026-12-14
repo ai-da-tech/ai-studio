@@ -9,14 +9,14 @@ import TaskSources
     var people: [TeamMember] = []
     var isLoading = false
     var error: String?
-    /// What is being changed in Jira now.
+    /// What is being changed in the tracker now.
     var busy: String?
     /// The moves each issue offers, read when it is chosen.
     var outcomes: [String: [TrackerOutcome]] = [:]
     var priorities: [String] = []
     private(set) var loadedTeam: PeopleTeam?
 
-    func load(_ team: PeopleTeam, through jira: JiraTeam) async {
+    func load(_ team: PeopleTeam, through jira: any TeamTracker) async {
         isLoading = true
         defer { isLoading = false }
         #if DEBUG
@@ -36,7 +36,7 @@ import TaskSources
     }
 
     /// The moves of the chosen issues, those not read yet.
-    func readOutcomes(_ keys: Set<String>, through jira: JiraTeam) async {
+    func readOutcomes(_ keys: Set<String>, through jira: any TeamTracker) async {
         for key in keys where outcomes[key] == nil {
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "StudioDemo") {
@@ -84,7 +84,7 @@ struct TeamChange: Identifiable {
     let id = UUID()
     let question: String
     let keys: [String]
-    let run: (JiraTeam, String) async throws -> Void
+    let run: (any TeamTracker, String) async throws -> Void
 }
 
 /// The project's teams of people as Jira has them (the user, 2026-12-14): who has what open, what needs a look —
@@ -105,8 +105,9 @@ struct TeamPage: View {
     @State private var needsLookOnly = false
     @State private var search = ""
 
+    /// The project's sources of issues, any tracker's: a team is read and changed through one of them.
     private var sources: [TaskSourceConfig] {
-        project.taskSources.filter { if case .jira = $0.kind { true } else { false } }
+        project.taskSources.filter(TeamTrackers.follows)
     }
 
     /// The project's teams; the demo's own when it has none.
@@ -128,12 +129,22 @@ struct TeamPage: View {
         sources.first { $0.id == team.sourceID } ?? sources.first
     }
 
-    private func jira(for team: PeopleTeam) throws -> JiraTeam {
-        guard let source = source(of: team) else { throw TaskSourceError("Add a Jira task source in Edit Project: the team is read through it.") }
+    private func jira(for team: PeopleTeam) throws -> any TeamTracker {
+        guard let source = source(of: team) else { throw TaskSourceError("Add a source of issues in Edit Project → Task Sources: the team is read through it.") }
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "StudioDemo") { return try JiraTeam(site: "https://example.atlassian.net", email: "demo", token: "demo") }
         #endif
-        return try JiraTeam.for(source, vault: workspace.vault, mcpServers: project.mcpServers)
+        return try TeamTrackers.tracker(for: source, vault: workspace.vault, mcpServers: project.mcpServers)
+    }
+
+    /// The tracker the team's issues are in, by name: Jira, GitLab, YouTrack…
+    private func trackerName(of team: PeopleTeam?) -> String {
+        team.flatMap(source(of:))?.tracker ?? sources.first?.tracker ?? "Jira"
+    }
+
+    /// Whether the team's source is Jira, with its groups, team field and priorities.
+    private func isJira(_ team: PeopleTeam?) -> Bool {
+        if case .jira? = team.flatMap(source(of:))?.kind { true } else { false }
     }
 
     var body: some View {
@@ -161,7 +172,7 @@ struct TeamPage: View {
                     }
                 }
                 ListFoot(remove: team.map { team in { remove(team) } }, removeHelp: "Remove the chosen team from the project") {
-                    ListFootAdd.button("Add a team: people, Jira groups, a team field") { editing = PeopleTeam(name: "", sourceID: sources.first?.id) }
+                    ListFootAdd.button("Add a team: people, the tracker's groups, a team field") { editing = PeopleTeam(name: "", sourceID: sources.first?.id) }
                 }
             }
         }
@@ -180,7 +191,7 @@ struct TeamPage: View {
             Task { await model.readOutcomes(keys, through: jira) }
         }
         .sheet(item: $editing) { edited in
-            TeamEditor(team: edited, sources: sources, jira: { try jira(for: $0) }) { saved in
+            TeamEditor(team: edited, sources: sources, jira: { try jira(for: $0) }, isJira: { isJira($0) }) { saved in
                 var teams = project.peopleTeams
                 if let index = teams.firstIndex(where: { $0.id == saved.id }) { teams[index] = saved } else { teams.append(saved) }
                 save(teams)
@@ -189,7 +200,7 @@ struct TeamPage: View {
         }
         .confirmationDialog(Text(verbatim: change?.question ?? ""), isPresented: Binding(get: { change != nil }, set: { if !$0 { change = nil } }),
                             presenting: change) { change in
-            Button("Change in Jira") { perform(change) }
+            Button("Change in \(trackerName(of: team))") { perform(change) }
             Button("Cancel", role: .cancel) {}
         } message: { change in
             Text(verbatim: change.keys.prefix(10).joined(separator: ", ") + (change.keys.count > 10 ? "…" : ""))
@@ -206,8 +217,8 @@ struct TeamPage: View {
             Label("No teams yet", systemImage: "person.3")
         } description: {
             Text(sources.isEmpty
-                 ? "A team is read through the project's Jira task source: add one in Edit Project first."
-                 : "A team follows people's issues in Jira — picked by hand, from Jira groups or by the team field — and the unassigned ones in its projects.")
+                 ? "A team is read through one of the project's sources of issues — Jira, GitHub, GitLab, Linear, YouTrack, OpenProject, Redmine: add one in Edit Project → Task Sources first."
+                 : "A team follows its people's issues in the tracker — picked by hand, or in Jira from its groups or by the team field — and the unassigned ones in its projects.")
         } actions: {
             if !sources.isEmpty { Button("Add a Team…") { editing = PeopleTeam(name: "", sourceID: sources.first?.id) } }
         }
@@ -218,14 +229,15 @@ struct TeamPage: View {
             header(team)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             if let error = model.error {
-                ConnectionUnreachable(name: "Jira", message: error, hint: "Check the Jira source's token in Edit Project.") {
+                ConnectionUnreachable(name: trackerName(of: team), message: error, hint: "Check the source's token in Edit Project → Task Sources.") {
                     Task { if let jira = try? jira(for: team) { await model.load(team, through: jira) } }
                 }
             } else if team.isEmpty {
                 ContentUnavailableView {
                     Label("Whose issues?", systemImage: "person.crop.circle.badge.questionmark")
                 } description: {
-                    Text("Add people, Jira groups, a team field or projects whose unassigned issues the team picks up.")
+                    Text(isJira(team) ? "Add people, Jira groups, a team field or projects whose unassigned issues the team picks up."
+                         : "Add people, or projects whose unassigned issues the team picks up.")
                 } actions: {
                     Button("Edit Team…") { editing = team }
                 }
@@ -405,12 +417,14 @@ struct TeamPage: View {
             let many = keys.count > 1
             Button(many ? String(localized: "Take \(keys.count) into Work") : String(localized: "Take into Work")) { take(keys, team: team) }
             Divider()
+            if canAssign(team) {
             Menu(many ? String(localized: "Assign \(keys.count) to") : String(localized: "Assign to")) {
                 ForEach(model.people) { person in
                     Button(person.name) { ask(String(localized: "Assign \(keys.count) issues to \(person.name)?"), keys) { try await $0.assign($1, to: person) } }
                 }
                 Divider()
                 Button("Nobody") { ask(String(localized: "Take \(keys.count) issues off whoever has them?"), keys) { try await $0.assign($1, to: nil) } }
+            }
             }
             Menu(many ? String(localized: "Move \(keys.count) to") : String(localized: "Move to")) {
                 let shared = TeamBoard.sharedOutcomes(keys.map { model.outcomes[$0] ?? [] })
@@ -430,14 +444,16 @@ struct TeamPage: View {
                     }
                 }
             }
+            if !model.priorities.isEmpty {
             Menu("Priority") {
                 ForEach(model.priorities, id: \.self) { name in
                     Button(name) { ask(String(localized: "Set the priority of \(keys.count) issues to \(name)?"), keys) { try await $0.setPriority($1, to: name) } }
                 }
             }
+            }
             Button("Comment…") { comment = ""; commenting = keys }
             Divider()
-            Button(many ? String(localized: "Open \(keys.count) in Jira") : String(localized: "Open in Jira")) {
+            Button(many ? String(localized: "Open \(keys.count) in \(trackerName(of: team))") : String(localized: "Open in \(trackerName(of: team))")) {
                 for key in keys { if let issue = model.issues.first(where: { $0.key == key }) { NSWorkspace.shared.open(issue.url) } }
             }
             Button("Copy Keys") {
@@ -447,7 +463,12 @@ struct TeamPage: View {
         }
     }
 
-    private func ask(_ question: String, _ keys: [String], run: @escaping (JiraTeam, String) async throws -> Void) {
+    /// Whether the team's tracker gives issues to people from here.
+    private func canAssign(_ team: PeopleTeam) -> Bool {
+        (try? jira(for: team))?.canAssign ?? false
+    }
+
+    private func ask(_ question: String, _ keys: [String], run: @escaping (any TeamTracker, String) async throws -> Void) {
         change = TeamChange(question: question, keys: keys, run: run)
     }
 
@@ -469,7 +490,7 @@ struct TeamPage: View {
         }
     }
 
-    /// Each issue becomes a task of the project, through the team's Jira source; one opens it.
+    /// Each issue becomes a task of the project, through the team's source; one opens it.
     private func take(_ keys: [String], team: PeopleTeam) {
         guard let source = source(of: team), let jira = try? jira(for: team) else { return }
         Task {
@@ -492,14 +513,14 @@ struct TeamPage: View {
                 .scrollContentBackground(.hidden)
                 .padding(6)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05)))
-            Text("Markdown: **bold**, `code`, lists and links go to Jira as such.").font(.caption).foregroundStyle(.secondary)
+            Text("Markdown: **bold**, `code`, lists and links go to the tracker as such.").font(.caption).foregroundStyle(.secondary)
             HStack {
                 Spacer()
                 Button("Cancel") { commenting = nil }.keyboardShortcut(.cancelAction)
                 Button("Send") {
                     let keys = commenting ?? [], text = comment
                     commenting = nil
-                    ask(String(localized: "Comment on \(keys.count) issues in Jira?"), keys) { try await $0.comment($1, text) }
+                    ask(String(localized: "Comment on \(keys.count) issues in \(trackerName(of: team))?"), keys) { try await $0.comment($1, text) }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -520,7 +541,9 @@ struct TeamPage: View {
 struct TeamEditor: View {
     @State var team: PeopleTeam
     let sources: [TaskSourceConfig]
-    let jira: (PeopleTeam) throws -> JiraTeam
+    let jira: (PeopleTeam) throws -> any TeamTracker
+    /// Whether the team's chosen source is Jira's: groups and a team field make teams only there.
+    let isJira: (PeopleTeam) -> Bool
     let save: (PeopleTeam) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var personQuery = ""
@@ -565,7 +588,7 @@ struct TeamEditor: View {
                         }
                     }
                     HStack {
-                        TextField("Find in Jira", text: $personQuery, prompt: Text("Any part of a name or email, in Latin or Cyrillic"))
+                        TextField("Find a person", text: $personQuery, prompt: Text("Any part of a name or email, in Latin or Cyrillic"))
                             .onSubmit { findPeople(now: true) }
                             .onChange(of: personQuery) { findPeople() }
                         if searchingPeople { ProgressView().controlSize(.small) }
@@ -603,6 +626,7 @@ struct TeamEditor: View {
                     Text("Who has or opened issues of the team’s projects in the last two months, most active first; of all the projects you see when none are named below.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                if isJira(team) {
                 Section("Jira groups") {
                     ForEach(team.groups, id: \.self) { group in
                         HStack {
@@ -636,8 +660,9 @@ struct TeamEditor: View {
                     Text("Issues whose field has this value are the team's, whoever has them. Leave the value empty to not use it.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                }
                 Section {
-                    TextField("Projects", text: $projects, prompt: Text("RD, SHN"))
+                    TextField("Projects", text: $projects, prompt: Text(isJira(team) ? "RD, SHN" : "group/app, OPS"))
                 } header: {
                     Text("Unassigned issues of the projects")
                 } footer: {
@@ -661,7 +686,7 @@ struct TeamEditor: View {
                     saved.name = saved.name.trimmingCharacters(in: .whitespacesAndNewlines)
                     let value = fieldValue.trimmingCharacters(in: .whitespaces)
                     saved.teamField = value.isEmpty ? nil : TeamFieldMatch(field: fieldName.trimmingCharacters(in: .whitespaces).isEmpty ? "Team[Team]" : fieldName, value: value)
-                    saved.projects = projects.split(whereSeparator: { $0 == "," || $0 == " " }).map { $0.uppercased() }
+                    saved.projects = projectKeys
                     save(saved)
                     dismiss()
                 }
@@ -679,8 +704,9 @@ struct TeamEditor: View {
         }
     }
 
+    /// Jira's keys in capitals; other trackers' projects — `group/app`, an identifier — as typed.
     private var projectKeys: [String] {
-        projects.split(whereSeparator: { $0 == "," || $0 == " " }).map { $0.uppercased() }
+        projects.split(whereSeparator: { $0 == "," || $0 == " " }).map { isJira(team) ? $0.uppercased() : String($0) }
     }
 
     private func addPersonButton(_ person: TeamMember) -> some View {

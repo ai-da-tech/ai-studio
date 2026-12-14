@@ -109,7 +109,12 @@ struct RedmineIssues: ItemReader {
         let reference = "\(api.project)#\(id)"
         return SourceItem(reference: reference, title: subject,
                           details: (description.isEmpty ? "" : description + "\n\n") + "Redmine issue #\(id): \(url)",
-                          url: url, isOpen: !closed, state: status, phase: RedmineAPI.phase(status, closed: closed))
+                          url: url, isOpen: !closed, state: status, phase: RedmineAPI.phase(status, closed: closed),
+                          assignee: (issue["assigned_to"] as? [String: Any]).flatMap { person in
+                              (person["id"] as? Int).map { TeamMember(id: String($0), name: person["name"] as? String ?? String($0)) }
+                          },
+                          updated: TrackerComment.date(issue["updated_on"]),
+                          priority: (issue["priority"] as? [String: Any])?["name"] as? String)
     }
 }
 

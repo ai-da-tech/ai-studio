@@ -53465,6 +53465,106 @@
           }
         }
       }
+    },
+    "Add a team: people, the tracker's groups, a team field": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить команду: люди, группы трекера, поле команды"
+          }
+        }
+      }
+    },
+    "Change in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить в %@"
+          }
+        }
+      }
+    },
+    "A team is read through one of the project's sources of issues — Jira, GitHub, GitLab, Linear, YouTrack, OpenProject, Redmine: add one in Edit Project → Task Sources first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда читается через один из источников задач проекта — Jira, GitHub, GitLab, Linear, YouTrack, OpenProject, Redmine: сначала добавьте его в «Изменить проект → Источники задач»."
+          }
+        }
+      }
+    },
+    "A team follows its people's issues in the tracker — picked by hand, or in Jira from its groups or by the team field — and the unassigned ones in its projects.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда следит за задачами своих людей в трекере — выбранных вручную, а в Jira ещё из групп или по полю команды — и за неназначенными задачами своих проектов."
+          }
+        }
+      }
+    },
+    "Check the source's token in Edit Project → Task Sources.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте токен источника в «Изменить проект → Источники задач»."
+          }
+        }
+      }
+    },
+    "Add people, or projects whose unassigned issues the team picks up.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте людей или проекты, неназначенные задачи которых берёт команда."
+          }
+        }
+      }
+    },
+    "Open %lld in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть %1$lld в %2$@"
+          }
+        }
+      }
+    },
+    "Markdown: **bold**, `code`, lists and links go to the tracker as such.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown: **жирный**, `код`, списки и ссылки уходят в трекер как есть."
+          }
+        }
+      }
+    },
+    "Comment on %lld issues in %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прокомментировать %1$lld задач в %2$@?"
+          }
+        }
+      }
+    },
+    "Your teams’ issues in their tracker: who has what, what needs a look": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задачи ваших команд в их трекере: у кого что, на что взглянуть"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

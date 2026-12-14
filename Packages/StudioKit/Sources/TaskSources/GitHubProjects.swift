@@ -170,7 +170,8 @@ struct GitHubProjectItems: ItemReader {
         let open = item.state != "CLOSED" && item.state != "MERGED" && !GitHubProjectAPI.isDone(item.status)
         return SourceItem(reference: item.reference, title: item.title,
                           details: (body.isEmpty ? "" : body + "\n\n") + "GitHub \(what) on project #\(api.number) (\(item.status ?? "no status")): \(place)",
-                          url: item.url, isOpen: open, state: item.status, phase: open ? GitHubProjectAPI.phase(item.status) : .done)
+                          url: item.url, isOpen: open, state: item.status, phase: open ? GitHubProjectAPI.phase(item.status) : .done,
+                          assignee: item.assignees.first.map { TeamMember(id: $0, name: $0) })
     }
 }
 
