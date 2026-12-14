@@ -439,10 +439,10 @@ private struct TaskTimeline: View {
                     .font(.title2.weight(.semibold))
                     .textSelection(.enabled)
                 if !task.details.isEmpty {
-                    Text(verbatim: task.details)
-                        .foregroundStyle(.secondary)
-                        .lineSpacing(2)
-                        .textSelection(.enabled)
+                    // Trackers and agents write Markdown: headings, tables, code and links drawn as such.
+                    MarkdownText(text: task.details)
+                        .foregroundStyle(.primary.opacity(0.85))
+                        .padding(.top, 4)
                 }
                 let files = TaskAttachments.files(of: task.id)
                 if !files.isEmpty {
@@ -1013,10 +1013,8 @@ struct TrackerText: View {
                 switch part {
                 case .text(let text):
                     // Trackers write Markdown: bold, code and links shown as such, the lines as they are.
-                    Text((try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text))
-                        .font(.callout)
+                    MarkdownText(text: text, font: .callout)
                         .foregroundStyle(.primary.opacity(0.85))
-                        .textSelection(.enabled)
                 case .file(let name):
                     TrackerPicture(file: TaskAttachments.folder(of: task).appending(path: name), name: name)
                 }

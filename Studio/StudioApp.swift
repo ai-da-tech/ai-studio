@@ -445,7 +445,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             TaskSourceConfig(kind: .gitlabMergeRequests(server: "https://gitlab.acme.com", project: "base/shine"), assignee: "andrey", handTo: "review", isEnabled: false),
         ]
         try database.projects.update(configured)
-        let task = try database.tasks.add(ProjectTask(projectID: project.id, title: "Cancel stops the whole process group", details: "When an agent's task is cancelled, ProcessRunner must stop the command at once and every process it started; output for the model is clipped at 20 KB."))
+        let task = try database.tasks.add(ProjectTask(projectID: project.id, title: "Cancel stops the whole process group", details: """
+            When an agent's task is cancelled, **ProcessRunner** must stop the command at once and every process it started; output for the model is clipped at `20 KB`.
+
+            ## How to check
+
+            | Command | Children | Stopped in |
+            | --- | --- | --- |
+            | `sleep 100` | 0 | 0.1 s |
+            | `make -j8` | 8 | 0.3 s |
+
+            1. Start a long command and press **Stop**.
+            2. Check that no process is left:
+               - `pgrep -g <group>` finds nothing.
+
+            ```sh
+            pgrep -g "$PGID" || echo "none left"
+            ```
+
+            [Process groups](https://developer.apple.com/documentation/kernel) · https://github.com/ai-da-tech/ai-studio/issues/12
+            """))
         try database.tasks.handOff(task.id, to: "dev", note: "")
         try database.tasks.setStatus(.running, of: task.id)
         try database.tasks.append(TaskEntry(taskID: task.id, kind: .turn(agentID: "dev", prompt: "Make cancel stop the whole process group, with tests.", answer: "The command now runs in its own process group: cancelling sends SIGTERM to the group and SIGKILL two seconds later. Output is clipped at 20 KB with a note. Two new tests pass.", steps: ["read_file BuiltinTools/Support.swift", "edit_file BuiltinTools/Support.swift", "edit_file ProcessRunnerTests.swift", "shell swift test"], error: nil,
