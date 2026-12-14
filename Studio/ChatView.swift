@@ -31,6 +31,9 @@ struct ChatView<History: View>: View {
     /// Whether the conversation is scrolled to its end: an answer coming in is followed only then, so reading
     /// further up isn't pulled down by it.
     @State private var atEnd = true
+    /// The one follow of the end waiting, so the updates of an answer coming in make a smooth scroll now and then
+    /// rather than a jump each (the user, 2026-12-14: the task's scrolling jerked).
+    @State private var follow: Task<Void, Never>?
     /// The suggestion picked with ↑ and ↓ while an @ is being typed.
     @State private var mentionPick = 0
 
@@ -79,7 +82,9 @@ struct ChatView<History: View>: View {
                     // A finished turn giving way to its shorter kept entry left empty space under the answer: back
                     // to the end — each time the content gets shorter, not only the first; a bounce at the end
                     // doesn't change the height and is left alone.
-                    if new.pastEnd, !old.pastEnd || new.height < old.height { proxy.scrollTo("end", anchor: .bottom) }
+                    if new.pastEnd, !old.pastEnd || new.height < old.height {
+                        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("end", anchor: .bottom) }
+                    }
                     if new.atBottom {
                         atEnd = true
                     } else if new.offset < old.offset - 1 {
@@ -87,12 +92,13 @@ struct ChatView<History: View>: View {
                     }
                 }
                 .onChange(of: session.turns.last?.transcript) {
-                    guard atEnd else { return }
-                    proxy.scrollTo("end", anchor: .bottom)
-                    // Once more after the new lines are laid out: the first scroll goes to the end as it was.
-                    Task { @MainActor in
-                        await Task.yield()
-                        if atEnd { proxy.scrollTo("end", anchor: .bottom) }
+                    guard atEnd, follow == nil else { return }
+                    // After the new lines are laid out, and the ones that come meanwhile with them.
+                    follow = Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(150))
+                        follow = nil
+                        guard atEnd else { return }
+                        withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo("end", anchor: .bottom) }
                     }
                 }
                 #if DEBUG
@@ -106,7 +112,7 @@ struct ChatView<History: View>: View {
                 // A new question goes to the end, wherever the reader was.
                 .onChange(of: session.turns.count) {
                     atEnd = true
-                    proxy.scrollTo("end", anchor: .bottom)
+                    withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo("end", anchor: .bottom) }
                 }
             }
             if let approval = session.approval {

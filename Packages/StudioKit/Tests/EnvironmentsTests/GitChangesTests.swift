@@ -128,3 +128,8 @@ import Testing
         #expect(EditorLink.url(path: "~/a", environment: .local) == nil)
     }
 }
+
+@Test func aLockedIndexIsToldFromOtherFailures() {
+    #expect(GitChanges.isLocked("fatal: Unable to create '/repo/.git/index.lock': File exists.\n\nAnother git process seems to be running in this repository"))
+    #expect(!GitChanges.isLocked("fatal: pathspec 'x' did not match any files"))
+}

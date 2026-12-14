@@ -242,7 +242,7 @@ struct TaskSourcesSyncLine: View {
                     Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.tertiary)
                     Text("Task sources read \(last, style: .relative) ago").font(.caption).foregroundStyle(.tertiary)
                 }
-                Button("Read Task Sources") { workspace.syncSources() }
+                Button("Read Task Sources") { workspace.syncSources(now: true) }
                     .controlSize(.small)
                     .buttonStyle(.borderless)
                     .disabled(workspace.isSyncing)

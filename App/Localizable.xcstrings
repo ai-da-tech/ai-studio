@@ -52245,6 +52245,86 @@
           }
         }
       }
+    },
+    "Every %lld seconds": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждые %lld с"
+          }
+        }
+      }
+    },
+    "Every hour": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый час"
+          }
+        }
+      }
+    },
+    "How often the tracker is read; never more often than every 30 seconds.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как часто читать трекер; не чаще раза в 30 секунд."
+          }
+        }
+      }
+    },
+    "What went wrong": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что пошло не так"
+          }
+        }
+      }
+    },
+    "Staging or reverting failed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось добавить в коммит или откатить"
+          }
+        }
+      }
+    },
+    "%@: committed, not pushed — the repository has no remote": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: закоммичено, но не отправлено — у репозитория нет remote"
+          }
+        }
+      }
+    },
+    "Each repository goes to the branch it tracks; a new branch to one of its own name on the remote, tracked from then on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый репозиторий уходит в отслеживаемую ветку; новая ветка — в одноимённую на remote и с этого момента отслеживает её"
+          }
+        }
+      }
+    },
+    "Commit, then push to the branch it tracks — a new branch to one of its own name, tracked from then on": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закоммитить и отправить в отслеживаемую ветку; новая ветка уйдёт в одноимённую и будет её отслеживать"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

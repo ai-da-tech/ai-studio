@@ -623,13 +623,15 @@ extension TaskWorkspace {
 
     // MARK: Task sources
 
-    static let syncInterval: Duration = .seconds(300)
+    /// How often the loop looks which sources are due: no source is read more often than this.
+    static let syncInterval: Duration = .seconds(TaskSourceConfig.minimumRefresh)
     /// New items given to an agent in one sync at most; the rest wait in the queue.
     static let handOffLimit = 5
 
-    /// Reads the project's enabled task sources and brings its tasks in step. The first time a source is read
+    /// Reads the project's enabled task sources that are due — each no more often than its refresh interval, at
+    /// least 30 seconds, unless `now` (Check Now) — and brings its tasks in step. The first time a source is read
     /// its items only queue up; after that, new ones go to the source's agent, if it has one.
-    func syncSources() {
+    func syncSources(now: Bool = false) {
         guard let store else { return }
         // Asked again while reading, as when a source is added: read again once this round is over, or the new
         // source would wait for the next round.
@@ -640,8 +642,14 @@ extension TaskWorkspace {
         #endif
         // A source taken out of the project takes the tasks it brought in that nobody worked on.
         _ = perform { try $0.removeLeftovers(in: project.id, keeping: Set(project.taskSources.map(\.id))) }
-        let sources = project.taskSources.filter(\.isEnabled)
+        let moment = Date.now
+        let sources = project.taskSources.filter { source in
+            guard source.isEnabled else { return false }
+            guard !now, let last = sourceReads[source.id] else { return true }
+            return moment.timeIntervalSince(last) >= Double(source.refreshInterval) - 1
+        }
         guard !sources.isEmpty else { return }
+        for source in sources { sourceReads[source.id] = moment }
         isSyncing = true
         let projectID = project.id
         Task {
@@ -665,6 +673,7 @@ extension TaskWorkspace {
             isSyncing = false
             if syncsAgain {
                 syncsAgain = false
+                // Only what is due by then, and a source just added, which never was read.
                 syncSources()
             }
         }

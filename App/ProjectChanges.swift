@@ -148,6 +148,9 @@ final class ProjectChanges {
     /// What went wrong with the last stage, unstage or revert.
     private(set) var actionError: String?
 
+    /// The error read, or no longer of interest (a commit went through).
+    func dismissActionError() { actionError = nil }
+
     /// Accepts the shown change into the index, or takes it back out. A file in conflict isn't put in: `git add`
     /// would take it as settled, its conflict markers and all — it is settled on Git's page (Merge…, Yours, Theirs).
     func toggleStaged(_ file: ChangedFile, in root: String) {
@@ -284,6 +287,7 @@ struct ChangesPanel: View {
     /// Files listed per repository; a folder of untracked files can hold thousands.
     static let shownLimit = 300
     @State private var filter = ""
+    @State private var showsActionError = false
     /// Repositories whose files are folded away, by root.
     @State private var folded = Set<String>()
     /// The files picked in the list — click, ⇧/⌘-click, ⌘A — for what their menu does to all of them.
@@ -321,9 +325,26 @@ struct ChangesPanel: View {
                         .accessibilityLabel("Commit Window")
                 }
                 if let error = changes.actionError {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(StudioColor.waiting)
-                        .help(Text(verbatim: error))
+                    // A button: the error was a hover away only, and stayed after the commit (the user, 2026-12-14).
+                    Button { showsActionError = true } label: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.waiting)
+                    }
+                    .buttonStyle(.borderless)
+                    .help(Text(verbatim: error))
+                    .accessibilityLabel("What went wrong")
+                    .popover(isPresented: $showsActionError, arrowEdge: .bottom) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Staging or reverting failed").font(.headline)
+                            Text(verbatim: error).font(.callout.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                            HStack {
+                                Spacer()
+                                Button("Dismiss") { showsActionError = false; changes.dismissActionError() }
+                                    .keyboardShortcut(.defaultAction)
+                            }
+                        }
+                        .padding(14)
+                        .frame(width: 380)
+                    }
                 }
                 Button {
                     changes.refresh()
@@ -476,7 +497,7 @@ struct ChangesPanel: View {
                 if committing { ProgressView().controlSize(.small) }
                 Button("Commit and Push") { Task { await commitTicked(thenPush: true) } }
                     .disabled(!canCommit)
-                    .help("Commit, then push to the branch it tracks")
+                    .help("Commit, then push to the branch it tracks — a new branch to one of its own name, tracked from then on")
                 Button(amend ? LocalizedStringKey("Amend") : LocalizedStringKey("Commit")) { Task { await commitTicked(thenPush: false) } }
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent)
@@ -509,8 +530,10 @@ struct ChangesPanel: View {
             }
             guard thenPush else { continue }
             do {
-                guard let target = try await repository.pushTarget(), target.tracks else {
-                    failures.append(String(localized: "\(name): committed, not pushed — its branch tracks nothing; push it from the Git page"))
+                // A new branch, tracking nothing yet, goes to the remote under its own name and tracks it from then on
+                // (`push -u`): it stopped here before (the user, 2026-12-14).
+                guard let target = try await repository.pushTarget() else {
+                    failures.append(String(localized: "\(name): committed, not pushed — the repository has no remote"))
                     continue
                 }
                 try await repository.push(to: target)
@@ -522,6 +545,7 @@ struct ChangesPanel: View {
         if failures.isEmpty {
             message = ""
             amend = false
+            changes.dismissActionError()
         } else {
             commitError = failures.joined(separator: "\n")
         }
@@ -666,6 +690,10 @@ struct DiffView: View {
     /// The change the view scrolled to last, among the diff's hunks; and the row asked for, which the lines scroll to.
     @State private var hunk = 0
     @State private var target: Int?
+    /// Where the diff's text scrolls: the row a change starts at, asked for anew each jump.
+    @State private var scrollRequest: DiffScroll?
+    /// Side by side's two columns scroll together.
+    @State private var scrollLink = DiffScrollLink()
 
     /// The rows the changes start at, in the layout shown.
     private var hunkRows: [Int] {
@@ -769,14 +797,12 @@ struct DiffView: View {
             .padding(.horizontal, 16)
             .frame(height: 40)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            ScrollViewReader { proxy in
-                content
-                    .onChange(of: target) { _, row in
-                        guard let row else { return }
-                        withAnimation(.snappy) { proxy.scrollTo(row, anchor: .topLeading) }
-                        target = nil
-                    }
-            }
+            content
+                .onChange(of: target) { _, row in
+                    guard let row else { return }
+                    scrollRequest = DiffScroll(line: row)
+                    target = nil
+                }
         }
         // Another file, or the other layout, starts from its first change.
         .onChange(of: shown.file.path) { hunk = 0 }
@@ -848,29 +874,18 @@ struct DiffView: View {
             } else if diff.lines.isEmpty {
                 note("No differences.")
             } else {
+                // One text a column, so lines are selected across and copied as code (the user, 2026-12-14).
                 if sideBySide {
-                    ScrollView(.vertical) {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(SideBySide.rows(diff).enumerated()), id: \.offset) { index, row in
-                                SideBySideRow(row: row, shown: shown).id(index)
-                            }
-                        }
-                        .padding(.vertical, 6)
-                        .textSelection(.enabled)
+                    let rows = SideBySide.rows(diff)
+                    HStack(spacing: 0) {
+                        DiffText(lines: rows.map { row in row.hunk.map { DiffTextLine($0, runs: nil) } ?? row.left.map { DiffTextLine($0, runs: runs(for: $0, in: shown)) } ?? DiffTextLine() },
+                                 numbers: .old, scroll: scrollRequest, linked: scrollLink)
+                        Rectangle().fill(StudioColor.hairline).frame(width: 1)
+                        DiffText(lines: rows.map { row in row.hunk.map { DiffTextLine($0, runs: nil) } ?? row.right.map { DiffTextLine($0, runs: runs(for: $0, in: shown)) } ?? DiffTextLine() },
+                                 numbers: .new, scroll: scrollRequest, linked: scrollLink)
                     }
                 } else {
-                    GeometryReader { proxy in
-                        let width = max(proxy.size.width, DiffRow.contentWidth(of: diff.lines))
-                        ScrollView([.vertical, .horizontal]) {
-                            LazyVStack(alignment: .leading, spacing: 0) {
-                                ForEach(Array(diff.lines.enumerated()), id: \.offset) { index, line in
-                                    DiffRow(line: line, runs: runs(for: line, in: shown), width: width).id(index)
-                                }
-                            }
-                            .padding(.vertical, 6)
-                            .textSelection(.enabled)
-                        }
-                    }
+                    DiffText(lines: diff.lines.map { DiffTextLine($0, runs: runs(for: $0, in: shown)) }, scroll: scrollRequest)
                 }
             }
         } else {

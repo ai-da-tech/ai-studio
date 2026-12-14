@@ -40,9 +40,20 @@ public struct TaskSourceConfig: Identifiable, Hashable, Sendable, Codable {
     /// The agent new tasks go to at once, without `@`; nil leaves them queued for the user.
     public var handTo: String?
     public var isEnabled: Bool
+    /// How often it is read, in seconds; `minimumRefresh` when nil, never more often (the user, 2026-12-14: a
+    /// tracker isn't asked more than once in 30 seconds).
+    public var refreshSeconds: Int?
 
-    public init(id: UUID = UUID(), kind: Kind, labels: [String] = [], assignee: String? = nil, handTo: String? = nil, isEnabled: Bool = true) {
+    public static let minimumRefresh = 30
+    public static let refreshChoices = [30, 60, 120, 300, 600, 900, 1800, 3600]
+
+    /// The time between two reads, never under `minimumRefresh`.
+    public var refreshInterval: Int { max(Self.minimumRefresh, refreshSeconds ?? Self.minimumRefresh) }
+
+    public init(id: UUID = UUID(), kind: Kind, labels: [String] = [], assignee: String? = nil, handTo: String? = nil, isEnabled: Bool = true,
+                refreshSeconds: Int? = nil) {
         self.id = id
+        self.refreshSeconds = refreshSeconds
         self.kind = kind
         self.labels = labels
         self.assignee = assignee

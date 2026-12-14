@@ -251,3 +251,17 @@ private func project(in database: StudioDatabase) throws -> Project {
     try database.tasks.append(TaskEntry(taskID: task.id, kind: .worktree(branch: "ai/1-cache", folders: [:])))
     #expect(try database.tasks.entries(of: task.id).worktree == nil)
 }
+
+@Test func aSourceIsNotReadMoreOftenThanEveryThirtySeconds() throws {
+    var source = TaskSourceConfig(kind: .linear(team: "ENG"))
+    #expect(source.refreshInterval == 30)
+    source.refreshSeconds = 5
+    #expect(source.refreshInterval == 30)
+    source.refreshSeconds = 300
+    #expect(source.refreshInterval == 300)
+    // Sources saved before the interval was kept read as they were.
+    var saved = try JSONSerialization.jsonObject(with: JSONEncoder().encode(source)) as! [String: Any]
+    saved["refreshSeconds"] = nil
+    let old = try JSONDecoder().decode(TaskSourceConfig.self, from: JSONSerialization.data(withJSONObject: saved))
+    #expect(old.refreshSeconds == nil && old.refreshInterval == 30)
+}

@@ -73,6 +73,8 @@ final class TaskWorkspace {
     /// Counts each task's status changes in AI Studio, so only the last of a quick run of them reaches its tracker.
     @ObservationIgnored var statusChanges: [ProjectTask.ID: Int] = [:]
     var lastSync: Date?
+    /// When each task source was last read, so that none is read more often than its interval.
+    @ObservationIgnored var sourceReads: [UUID: Date] = [:]
     var syncLoop: Task<Void, Never>?
     /// The sandbox's blocked requests waiting for the user, when the project runs in one.
     let network = SandboxNetworkWatch()

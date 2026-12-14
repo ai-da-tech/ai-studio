@@ -144,9 +144,23 @@ public enum GitChanges {
         try await run(command, in: repository, on: host)
     }
 
+    /// Runs a git call; one that met the index locked — by the changes' periodic read or a commit going on at the
+    /// same moment (the user, 2026-12-14: an error after Commit and Push) — is tried again a few times.
     private static func run(_ command: String, in repository: String, on host: any ProjectHost) async throws {
-        let result = try await host.run(command, in: repository, timeout: .seconds(60))
-        guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        var attempt = 0
+        while true {
+            let result = try await host.run(command, in: repository, timeout: .seconds(60))
+            if result.status == 0 { return }
+            let output = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            attempt += 1
+            guard isLocked(output), attempt < 6 else { throw HostFailure(output) }
+            try await Task.sleep(for: .milliseconds(150 * attempt))
+        }
+    }
+
+    /// Whether git failed for another git process holding the index.
+    static func isLocked(_ output: String) -> Bool {
+        output.contains("index.lock") && (output.contains("File exists") || output.contains("Another git process"))
     }
 
     /// `git status --porcelain=v1 -z`: `XY path\0`, a rename followed by its old path.

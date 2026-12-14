@@ -115,6 +115,12 @@ private struct TaskSourceRow: View {
                 ReportsBackToggle(sourceID: source.id)
                 TrackerSyncControls(source: source)
             }
+            Picker("Check", selection: refresh) {
+                ForEach(TaskSourceConfig.refreshChoices, id: \.self) { seconds in
+                    Text(Self.every(seconds)).tag(seconds)
+                }
+            }
+            .help("How often the tracker is read; never more often than every 30 seconds.")
             Picker("New tasks", selection: $source.handTo) {
                 Text("Wait for me").tag(String?.none)
                 ForEach(agentIDs, id: \.self) { id in
@@ -128,6 +134,15 @@ private struct TaskSourceRow: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    private var refresh: Binding<Int> {
+        Binding(get: { source.refreshInterval }, set: { source.refreshSeconds = $0 })
+    }
+
+    static func every(_ seconds: Int) -> String {
+        seconds < 60 ? String(localized: "Every \(seconds) seconds")
+            : seconds < 3600 ? String(localized: "Every \(seconds / 60) min") : String(localized: "Every hour")
     }
 
     @ViewBuilder private var fields: some View {
@@ -319,7 +334,7 @@ struct TaskSourcesStatus: View {
                         .foregroundStyle(.secondary)
                 }
                 if sources.contains(where: \.isEnabled) {
-                    Button("Check Now") { workspace.syncSources() }
+                    Button("Check Now") { workspace.syncSources(now: true) }
                         .controlSize(.small)
                         .disabled(workspace.isSyncing)
                 }

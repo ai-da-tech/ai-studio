@@ -409,7 +409,7 @@ struct CommitSheet: View {
                 Button("Cancel", action: done).keyboardShortcut(.cancelAction)
                 Button(chosenRoots.count > 1 ? LocalizedStringKey("Commit and Push") : LocalizedStringKey("Commit and Push…")) { Task { await commit(thenPush: true) } }
                     .disabled(!canCommit)
-                    .help(chosenRoots.count > 1 ? LocalizedStringKey("Each repository goes to the branch it tracks; one tracking nothing is left to push from the Git page")
+                    .help(chosenRoots.count > 1 ? LocalizedStringKey("Each repository goes to the branch it tracks; a new branch to one of its own name on the remote, tracked from then on")
                                                    : LocalizedStringKey("Commit, then choose where to push"))
                 Button(amend ? LocalizedStringKey("Amend Commit") : chosenRoots.count > 1 ? LocalizedStringKey("Commit \(chosenRoots.count) Repositories") : LocalizedStringKey("Commit")) { Task { await commit(thenPush: false) } }
                     .keyboardShortcut(.return, modifiers: .command)
@@ -514,8 +514,10 @@ struct CommitSheet: View {
             for root in committed {
                 guard let repository = git.repository(at: root) else { continue }
                 do {
-                    guard let target = try await repository.pushTarget(), target.tracks else {
-                        failures.append(String(localized: "\(name(root)): committed, not pushed — its branch tracks nothing; push it from the Git page"))
+                    // A new branch, tracking nothing yet, goes to the remote under its own name and tracks it from then on
+                    // (`push -u`): it stopped here before (the user, 2026-12-14).
+                    guard let target = try await repository.pushTarget() else {
+                        failures.append(String(localized: "\(name(root)): committed, not pushed — the repository has no remote"))
                         continue
                     }
                     try await repository.push(to: target)
