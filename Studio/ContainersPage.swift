@@ -214,17 +214,23 @@ struct ContainersPage: View {
     /// What to show, on which engine, and AI Studio's engine's settings.
     private var controls: some View {
         HStack(spacing: 8) {
+            // The engine first: everything after it — the lists, their actions, the settings — is that engine's.
+            engineMenu
             Picker("Show", selection: Binding(get: { showsEngine ? nil : kind }, set: { if let chosen = $0 { kind = chosen; showsEngine = false } })) {
                 ForEach(Kind.allCases) { Text($0.title).tag(Optional($0)) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
-            Button { showsEngine.toggle() } label: {
-                Label("AI Studio’s Engine", systemImage: "gearshape")
-                    .foregroundStyle(showsEngine ? StudioColor.accent : .primary)
+            // Settings only for an engine AI Studio runs: Colima's or Docker Desktop's are theirs (the user, 2026-12-13:
+            // the gear stayed with Colima chosen).
+            if engine?.isStudio == true || engine?.isIntel == true || showsEngine {
+                Button { showsEngine.toggle() } label: {
+                    Label("Engine Settings", systemImage: "gearshape")
+                        .foregroundStyle(showsEngine ? StudioColor.accent : .primary)
+                }
+                .help("AI Studio’s Docker Engine and its x86_64 machine: start and stop, resources, the docker command")
             }
-            .help("AI Studio’s Docker Engine and its x86_64 machine: start and stop, resources, the docker command")
             if showsEngine {
                 Spacer()
             } else {
@@ -240,6 +246,15 @@ struct ContainersPage: View {
                 TextField("Search", text: $search, prompt: Text("Search"))
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 220)
+            }
+        }
+        .onChange(of: engine?.id) {
+            if engine?.isStudio != true, engine?.isIntel != true { showsEngine = false }
+        }
+    }
+
+    /// Which engine the page is about, and for Colima its restart.
+    @ViewBuilder private var engineMenu: some View {
                 // Each engine is its own machine with its own containers, images and volumes: the menu says which is which
                 // ("Terminal's" and "AI Studio" side by side said nothing, the user, 2026-12-11).
                 Menu {
@@ -283,8 +298,6 @@ struct ContainersPage: View {
                         }
                     }
                 }
-            }
-        }
     }
 
     /// What an engine is to the user, under its name in the menu.

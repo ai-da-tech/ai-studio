@@ -38,7 +38,8 @@ struct DockerSettings: View {
                 Toggle("Stop when AI Studio quits", isOn: $stopsOnQuit)
                     .onChange(of: stopsOnQuit) { service.stopsOnQuit = stopsOnQuit }
             } header: {
-                Text("Docker Engine")
+                // Whose it is, in every header: "Docker Engine" alone read as Colima's (the user, 2026-12-13).
+                Text("AI Studio’s Docker Engine")
             } footer: {
                 Text("Docker’s own engine in a Linux machine on Apple’s virtualization, with Rosetta for amd64 images and your home folder shared — no Docker Desktop needed. The first setup downloads Ubuntu and Docker, a few minutes. Stopped with AI Studio, the machine gives back its memory; its containers stop with it and their images and volumes stay.")
             }
@@ -47,7 +48,7 @@ struct DockerSettings: View {
                 Stepper("Memory: \(resources.memoryGiB) GB", value: $resources.memoryGiB, in: 2...max(4, Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824) - 2))
                 Stepper("Disk: \(resources.diskGiB) GB", value: $resources.diskGiB, in: 20...1000, step: 20)
             } header: {
-                Text("Machine")
+                Text("AI Studio’s Engine · Machine")
             } footer: {
                 Text("Used when the machine is made; to change a machine that exists, remove it and set it up again. The disk takes only what is written on it.")
             }
@@ -69,7 +70,7 @@ struct DockerSettings: View {
                 ReleaseToolRow(label: "Compose", updates: ToolUpdates.compose, removeTitle: "Remove Compose")
                 ReleaseToolRow(label: "Buildx", updates: ToolUpdates.buildx, removeTitle: "Remove Buildx")
             } header: {
-                Text("Command line")
+                Text("AI Studio’s Engine · docker Command")
             } footer: {
                 Text("“Use This Engine” makes a docker context “ai-studio” and chooses it, so docker, docker compose and every tool that speaks Docker’s API work with this engine; compose and buildx join the docker command where it has none. Lima, Compose and Buildx come from their GitHub releases, checked against their SHA-256.")
             }
@@ -156,7 +157,7 @@ private struct IntelEngineSection: View {
                     .disabled(service.activity != nil)
             }
         } header: {
-            Text("x86_64 Engine · QEMU")
+            Text("AI Studio’s x86_64 Engine · QEMU")
         } footer: {
             Text("A whole Intel machine QEMU emulates, with Docker in it: many times slower than the engine above, for amd64 programs to debug — under Rosetta the debugger can’t stop them. Setting it up installs QEMU from Homebrew if it isn’t here. Pick it as a container configuration’s engine, or in Containers.")
         }

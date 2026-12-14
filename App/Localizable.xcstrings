@@ -49955,6 +49955,56 @@
           }
         }
       }
+    },
+    "AI Studio’s Docker Engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Engine AI Studio"
+          }
+        }
+      }
+    },
+    "AI Studio’s Engine · Machine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок AI Studio · машина"
+          }
+        }
+      }
+    },
+    "AI Studio’s Engine · docker Command": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок AI Studio · команда docker"
+          }
+        }
+      }
+    },
+    "AI Studio’s x86_64 Engine · QEMU": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "x86_64-движок AI Studio · QEMU"
+          }
+        }
+      }
+    },
+    "Engine Settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки движка"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
