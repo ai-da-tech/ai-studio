@@ -67,6 +67,9 @@ struct ReportSheet: View {
     let marksDone: Bool
     /// Opened as the task went back to work: the item is offered back too.
     var reopening = false
+    /// Text the user selected in the conversation: the comment is it alone (the user, 2026-12-14: only what I
+    /// select should go, not the whole last answer).
+    var selection: String?
     let finish: () -> Void
 
     @State private var writer: (any ItemWriter)?
@@ -93,6 +96,12 @@ struct ReportSheet: View {
 
     private var hasComment: Bool { !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
+    /// "Keep “In Progress”", or the status as it is when the tracker's isn't known.
+    private var keepTitle: String {
+        if let state = task.trackerState, !state.isEmpty { return String(localized: "Keep “\(state)”") }
+        return String(localized: "Keep the Current Status")
+    }
+
     private var sendTitle: LocalizedStringKey {
         if !hasComment, outcomeID == nil, assignee != .unchanged { return "Reassign" }
         return outcomeID == nil ? "Send Comment" : "Send and Move"
@@ -113,7 +122,7 @@ struct ReportSheet: View {
                         ProgressView().frame(maxWidth: .infinity)
                     } else if !outcomes.isEmpty {
                         Picker("Then", selection: $outcomeID) {
-                            Text("Only comment").tag(String?.none)
+                            Text(keepTitle).tag(String?.none)
                             ForEach(outcomes) { outcome in
                                 Text(name(of: outcome)).tag(Optional(outcome.id))
                             }
@@ -139,10 +148,26 @@ struct ReportSheet: View {
                     }
                     .task(id: personQuery) { await findPeople() }
                 }
-                Section("Comment") {
+                Section {
                     TextEditor(text: $comment)
                         .frame(minHeight: 180)
                         .scrollContentBackground(.hidden)
+                } header: {
+                    HStack {
+                        Text("Comment")
+                        Spacer()
+                        if let selection, !reopening {
+                            if comment == selection {
+                                Text("The text you selected").foregroundStyle(.secondary)
+                                Button("Use the Full Report") { comment = madeComment }
+                                    .buttonStyle(.link)
+                            } else if comment == madeComment {
+                                Button("Use the Selected Text") { comment = selection }
+                                    .buttonStyle(.link)
+                            }
+                        }
+                    }
+                    .font(.callout)
                 }
             }
             .formStyle(.grouped)
@@ -175,7 +200,7 @@ struct ReportSheet: View {
         .disabled(sending)
         .task { await load() }
         .onChange(of: workspace.entries[task.id]?.count) {
-            guard comment == madeComment, !reopening else { return }
+            guard comment == madeComment, !reopening, selection == nil || comment != selection else { return }
             madeComment = workspace.reportComment(for: task)
             comment = madeComment
         }
@@ -194,7 +219,7 @@ struct ReportSheet: View {
     private func load() async {
         defer { loading = false }
         madeComment = reopening ? String(localized: "Back in work in AI Studio.") : workspace.reportComment(for: task)
-        comment = madeComment
+        comment = selection ?? madeComment
         guard let origin = workspace.origin(of: task) else {
             errorMessage = String(localized: "The task’s source is gone from the project.")
             return
@@ -206,8 +231,9 @@ struct ReportSheet: View {
             }
             self.writer = writer
             outcomes = try await writer.outcomes(of: origin.reference)
-            // The finishing one is suggested; the user can pick another or none.
-            outcomeID = reopening ? outcomes.first(where: { !$0.isDone })?.id : outcomes.first(where: \.isDone)?.id
+            // Done suggests the finishing step, back in work an open one; a report alone keeps the status as it is
+            // (the user, 2026-12-14: the status needn't always move).
+            outcomeID = reopening ? outcomes.first(where: { !$0.isDone })?.id : marksDone ? outcomes.first(where: \.isDone)?.id : nil
         } catch {
             errorMessage = error.localizedDescription
         }

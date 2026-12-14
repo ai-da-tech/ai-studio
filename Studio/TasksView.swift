@@ -90,6 +90,7 @@ struct TaskDetail: View {
     @State private var publishing: Bool?
     /// The Report to the Tracker window, and whether "Done" opened it.
     @State private var reporting: ReportMode?
+    @State private var reportSelection: String?
 
     /// Why the Report to the Tracker window opened.
     private enum ReportMode { case asked, done, reopening }
@@ -154,11 +155,14 @@ struct TaskDetail: View {
                 let fromDone = publishing == true
                 publishing = nil
                 // "Done" goes on to the tracker once the changes are out, when the source answers back.
-                if fromDone, reportsOnDone { Task { try? await Task.sleep(for: .milliseconds(350)); reporting = .asked } }
+                if fromDone, reportsOnDone { Task { try? await Task.sleep(for: .milliseconds(350)); reporting = .done } }
             }
         }
         .sheet(isPresented: Binding(get: { reporting != nil }, set: { if !$0 { reporting = nil } })) {
-            ReportSheet(task: task, workspace: workspace, marksDone: reporting == .done, reopening: reporting == .reopening) { reporting = nil }
+            ReportSheet(task: task, workspace: workspace, marksDone: reporting == .done, reopening: reporting == .reopening, selection: reportSelection) {
+                reporting = nil
+                reportSelection = nil
+            }
         }
         .sheet(isPresented: $creatingInTracker) {
             CreateInTrackerSheet(task: task, workspace: workspace) { creatingInTracker = false }
@@ -284,8 +288,12 @@ struct TaskDetail: View {
                         .accessibilityLabel("Compact the conversation")
                 }
                 if workspace.canReport(task) {
-                    Button { reporting = .asked } label: { Image(systemName: "arrowshape.turn.up.left") }
-                        .help("Report to the Tracker…")
+                    Button {
+                        // What's selected in the conversation goes alone.
+                        reportSelection = SelectedText.grab()
+                        reporting = .asked
+                    } label: { Image(systemName: "arrowshape.turn.up.left") }
+                        .help("Report to the Tracker… — select text in the conversation first to send only it")
                         .accessibilityLabel("Report to the Tracker…")
                 }
                 if workspace.publishPlace != nil {

@@ -52445,6 +52445,66 @@
           }
         }
       }
+    },
+    "Keep “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оставить «%@»"
+          }
+        }
+      }
+    },
+    "Keep the Current Status": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оставить текущий статус"
+          }
+        }
+      }
+    },
+    "The text you selected": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выделенный вами текст"
+          }
+        }
+      }
+    },
+    "Use the Full Report": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Взять весь отчёт"
+          }
+        }
+      }
+    },
+    "Use the Selected Text": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Взять выделенный текст"
+          }
+        }
+      }
+    },
+    "Report to the Tracker… — select text in the conversation first to send only it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить в трекер… — выделите текст в разговоре, чтобы отправить только его"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
