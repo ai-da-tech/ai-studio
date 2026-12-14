@@ -471,7 +471,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                                                     cost: TurnCost(engine: "Claude · opus · high", inputTokens: 184_200, outputTokens: 3_100))))
         try database.tasks.handOff(task.id, to: "review", note: "Check the diff, especially the output clipping.")
         try database.tasks.append(TaskEntry(taskID: task.id, kind: .turn(agentID: "review", prompt: "Check the diff, especially the output clipping.", answer: "Clipping by bytes in Support.swift:74 can cut a UTF-8 character in half; cut at a character boundary instead.", steps: [], error: nil)))
-        try database.tasks.setStatus(.review, of: task.id)
+        try database.tasks.setStatus(.waiting, of: task.id)
         let lead = UserDefaults.standard.bool(forKey: "StudioDemoTeam") ? "lead" : "dev"
         for (agent, model, input, output) in [(lead, "gpt-5", 182_000, 9_400), ("scout", "gemini-flash-latest", 64_000, 1_200), ("review", "gpt-5-mini", 21_000, 2_100)] {
             try database.usage.record(UsageRecord(projectID: project.id, taskID: task.id, agentID: agent, provider: "openAI", model: model, inputTokens: input, outputTokens: output))
@@ -487,7 +487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try database.tasks.setStatus(.running, of: source.id)
         let settings = try database.tasks.add(ProjectTask(projectID: project.id, title: "Task source settings", details: "Turn sources on per project, with label filters.", parentID: goal.id))
         try database.tasks.handOff(settings.id, to: "review", note: "Check the settings screen.")
-        try database.tasks.setStatus(.review, of: settings.id)
+        try database.tasks.setStatus(.waiting, of: settings.id)
         try database.tasks.append(TaskEntry(taskID: goal.id, kind: .turn(agentID: "lead", prompt: "Plan it and see it through.", answer: "Split the goal into two tasks: the GitHub issues server for @dev, and the settings, now with @review.", steps: ["list_files Packages/StudioKit/Sources", "create_task GitHub issues MCP server", "create_task Task source settings"], error: nil)))
         let sessions = try database.tasks.add(ProjectTask(projectID: project.id, title: "Keep sessions in SQLite", details: "Store module: sessions and their turns."))
         // `-StudioDemoDeploy <folder>` adds a second project, the one that deploys, with a task passed on to it.

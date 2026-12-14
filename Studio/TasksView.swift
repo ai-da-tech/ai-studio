@@ -111,7 +111,10 @@ struct TaskDetail: View {
                 TaskPanel(task: task, workspace: workspace)
             }
         }
-        .onChange(of: task.id, initial: true) { _, id in workspace.shownTask = id }
+        .onChange(of: task.id, initial: true) { _, id in
+            workspace.shownTask = id
+            workspace.looked(at: id)
+        }
         .onDisappear { if workspace.shownTask == task.id { workspace.shownTask = nil } }
         .onAppear {
             workspace.watchEntries(of: task.id)

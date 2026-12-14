@@ -204,7 +204,34 @@ final class AgentSession {
     var turns: [Turn] = []
     /// The subagents the agent started and the colleagues it asked in this conversation, for the agent map.
     private(set) var helpers: [AgentHelper] = []
-    var isRunning = false
+    var isRunning = false {
+        didSet { if oldValue, !isRunning { deliverQueued() } }
+    }
+    /// What the user wrote while the agent was at work (the user, 2026-12-14: nothing could be added then): each
+    /// goes to the agent as the next turn once this one is over, in order, unless taken back.
+    var queued: [Queued] = []
+    /// How a queued message is sent — through the task, for a task's conversation; a plain `ask` otherwise.
+    var sendQueued: ((Queued) -> Void)?
+
+    struct Queued: Identifiable {
+        let id = UUID()
+        let text: String
+        let files: [URL]
+    }
+
+    func queue(_ text: String, files: [URL]) {
+        queued.append(Queued(text: text, files: files))
+    }
+
+    /// The next message waiting, after the turn's own follow-ups (a hand-off) have had their moment.
+    private func deliverQueued() {
+        Task { @MainActor [weak self] in
+            await Task.yield()
+            guard let self, !self.isRunning, !self.queued.isEmpty else { return }
+            let next = self.queued.removeFirst()
+            if let send = self.sendQueued { send(next) } else { self.ask(next.text, files: next.files) }
+        }
+    }
     var approval: Approval? {
         didSet { if (oldValue == nil) != (approval == nil) { onApprovalChanged(approval != nil) } }
     }

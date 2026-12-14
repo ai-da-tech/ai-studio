@@ -238,6 +238,26 @@ struct ChatView<History: View>: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
+            ForEach(session.queued) { message in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "clock").foregroundStyle(.secondary)
+                    Text(verbatim: message.text.isEmpty ? message.files.map(\.lastPathComponent).joined(separator: ", ") : message.text)
+                        .lineLimit(2)
+                    Spacer(minLength: 4)
+                    Text("After this turn").font(.caption).foregroundStyle(.secondary)
+                    Button {
+                        session.queued.removeAll { $0.id == message.id }
+                    } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.borderless)
+                    .help("Don't send it")
+                    .accessibilityLabel("Don't send it")
+                }
+                .font(.callout)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
             VStack(alignment: .leading, spacing: 6) {
                 mentionList
                     .animation(.snappy(duration: 0.2), value: mentionMatches.map(\.id))
@@ -293,6 +313,20 @@ struct ChatView<History: View>: View {
                     .buttonStyle(.borderless)
                     .help(voice.isListening ? "Stop dictation (Fn)" : "Dictate (Fn)")
                     .accessibilityLabel(voice.isListening ? "Stop dictation" : "Dictate")
+                    if session.isRunning, canSend {
+                        // Sent while the agent works: it waits for the turn to end.
+                        Button(action: submit) {
+                            Image(systemName: "text.badge.plus")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 30, height: 30)
+                                .background(StudioColor.accent, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .help("Send after this turn (⌘↩)")
+                        .accessibilityLabel("Send after this turn")
+                    }
                     if session.isRunning {
                         Button(action: session.stop) {
                             Image(systemName: "stop.fill")
@@ -405,8 +439,16 @@ struct ChatView<History: View>: View {
     }
 
     private func submit() {
-        guard !session.isRunning, canSend else { return }
+        guard canSend else { return }
         if voice.isListening { voice.stop() }
+        if let send { session.sendQueued = { send($0.text, $0.files) } }
+        // While the agent works, the message waits its turn rather than being refused.
+        if session.isRunning {
+            session.queue(draft.trimmingCharacters(in: .whitespacesAndNewlines), files: attachments)
+            draft = ""
+            attachments = []
+            return
+        }
         var message = draft
         // `@dev …` gives the conversation to that agent, as picking it below does.
         if let mention = Mention.parse(draft, agents: agents.map(\.id)), let agent = agents.first(where: { $0.id == mention.agent }) {

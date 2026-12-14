@@ -14,7 +14,8 @@ struct InboxView: View {
     private var items: [(project: Project, task: ProjectTask)] {
         var result: [(project: Project, task: ProjectTask)] = []
         for project in projects.projects {
-            for task in workspaces.workspace(for: project).tasks where task.status == .waiting || task.status == .review {
+            // The user's turn: an agent finished or asks; a task in review the user has seen already.
+            for task in workspaces.workspace(for: project).tasks where task.status == .waiting {
                 result.append((project, task))
             }
         }
@@ -38,8 +39,7 @@ struct InboxView: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
-                        group("Waiting for your answer", symbol: "hand.raised", items.filter { $0.task.status == .waiting })
-                        group("To review", symbol: "eye", items.filter { $0.task.status == .review })
+                        group("Waiting for You", symbol: "hand.raised", items)
                     }
                     .pageWidth(.reading)
                     .padding(20)
@@ -101,7 +101,7 @@ private struct InboxRow: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .background(task.status.color.opacity(0.14), in: Capsule())
-            if task.status == .review {
+            if task.status == .waiting {
                 Button(action: markDone) { Image(systemName: "checkmark.circle") }
                     .buttonStyle(.borderless)
                     .help("Mark done")

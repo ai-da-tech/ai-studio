@@ -152,6 +152,13 @@ extension TaskWorkspace {
         perform { try $0.update(task) }
     }
 
+    /// The user opened the task: a queued one is in review from then on — looked at, nobody on it yet. Only here:
+    /// the tracker isn't told, its review being another thing.
+    func looked(at id: ProjectTask.ID) {
+        guard let task = task(id), task.status == .queued, sessions[id]?.isRunning != true else { return }
+        setStatus(.review, of: task, inTracker: false)
+    }
+
     /// Sets the status; with sync on for the task's source, the tracker's item moves along too, unless
     /// `inTracker` is false, as when a report has just moved it.
     func setStatus(_ status: TaskStatus, of task: ProjectTask, inTracker: Bool = true) {
@@ -252,7 +259,7 @@ extension TaskWorkspace {
     /// Whether its agent finished while the task wasn't open.
     func finishedUnseen(_ taskID: ProjectTask.ID) -> Bool {
         #if DEBUG
-        if UserDefaults.standard.bool(forKey: "StudioDemoActivity"), task(taskID)?.status == .review, shownTask != taskID { return true }
+        if UserDefaults.standard.bool(forKey: "StudioDemoActivity"), task(taskID)?.status == .waiting, shownTask != taskID { return true }
         #endif
         return finishedUnseen.contains(taskID)
     }
@@ -336,7 +343,14 @@ extension TaskWorkspace {
             guard let self else { return [] }
             // The lead runs a goal with its task tools as well; everyone gets the task's diff and the project's MCP servers.
             let diff = TaskDiffTool { [weak self] in await self?.taskDiff(taskID) }
-            return (self.isLead(agent.id) ? self.leadTools(for: taskID) : []) + [diff] + self.passTools(for: taskID, by: agent.id)
+            let finish = FinishTaskTool { [weak self] in
+                await MainActor.run {
+                    guard let self, let task = self.task(taskID) else { return "The task is gone." }
+                    self.setStatus(.done, of: task)
+                    return nil
+                }
+            }
+            return (self.isLead(agent.id) ? self.leadTools(for: taskID) : []) + [diff, finish] + self.passTools(for: taskID, by: agent.id)
                 + self.serverJobTools(for: taskID) + BrowserTools.tools(self.browser) + self.mcp.tools
         }
         sessions[task.id] = session
@@ -449,8 +463,9 @@ extension TaskWorkspace {
                                                                          cost: TurnCost(engine: turn.engine ?? "", inputTokens: turn.usage.input, outputTokens: turn.usage.output, cachedTokens: turn.usage.cached)))) }
         guard let task = perform({ try $0.task(taskID) }) ?? nil else { return }
         if task.status == .running || task.status == .waiting {
-            // An automation's answer is read in the Feed: done, not one more task to review in the Inbox.
-            let finished: TaskStatus = if case .automation = task.source { .done } else { .review }
+            // A finished turn is the user's turn — done is theirs to say, or the agent's when told (`finish_task`);
+            // an automation's answer is read in the Feed: done, not one more task in the Inbox.
+            let finished: TaskStatus = if case .automation = task.source { .done } else { .waiting }
             setStatus(turn.errorMessage == nil ? finished : .waiting, of: task)
         }
         if isLead(turn.agentID) {

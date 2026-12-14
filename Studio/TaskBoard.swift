@@ -12,7 +12,7 @@ struct TaskBoard: View {
     let open: (ProjectTask.ID) -> Void
     let newTask: () -> Void
 
-    private static let columns: [TaskStatus] = [.queued, .running, .waiting, .review, .done]
+    private static let columns: [TaskStatus] = [.queued, .review, .running, .waiting, .done]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

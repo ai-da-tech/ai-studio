@@ -52325,6 +52325,46 @@
           }
         }
       }
+    },
+    "After this turn": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После этого хода"
+          }
+        }
+      }
+    },
+    "Don't send it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не отправлять"
+          }
+        }
+      }
+    },
+    "Send after this turn (⌘↩)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить после этого хода (⌘↩)"
+          }
+        }
+      }
+    },
+    "Send after this turn": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить после этого хода"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

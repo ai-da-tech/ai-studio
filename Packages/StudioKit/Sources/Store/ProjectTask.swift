@@ -46,13 +46,15 @@ public struct ProjectTask: Identifiable, Hashable, Sendable, Codable {
 }
 
 public enum TaskStatus: String, Hashable, Sendable, Codable, CaseIterable {
-    /// Nobody works on it yet.
+    // The flow (the user, 2026-12-14): a new task queues; opened, it is in review — the user has looked at it;
+    // an agent at work runs it; finished, it waits for the user; done is the user's call, or an agent's when told.
+    /// Nobody has looked at it yet.
     case queued
     /// An agent works on it.
     case running
-    /// An agent waits for the user: an approval or a question.
+    /// It's the user's turn: an agent finished, or waits for an approval or an answer.
     case waiting
-    /// An agent finished; the user or another agent looks at the result.
+    /// The user has looked at it; nobody works on it.
     case review
     case done
 }
