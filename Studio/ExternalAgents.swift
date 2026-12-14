@@ -160,7 +160,14 @@ final class ExternalAgents {
         }
         guard var command = agent.command(platform: platform) else { throw HostFailure(String(localized: "\(agent.name) has no build for \(platform).")) }
         // Claude 5 thinks with its thinking sent empty unless a summary is asked for; the adapter asks when told so.
-        if agent.id == "claude-acp" { command = "env CLAUDE_CODE_THINKING_DISPLAY=summarized " + command }
+        // And it sums its conversation up where Providers says, for every step reads all of it again.
+        if agent.id == "claude-acp" {
+            // Its subagents' reading jobs on the cheaper model, as with `claude -p` (ClaudeCodeSession.environment).
+            let extra = ClaudeCodeSession.environment(token: nil, subagentModel: ProviderSettings.subagentModel(for: .claudeSubscription),
+                                                      compactWindow: ProviderSettings.compactWindow)
+                .map { " \($0.key)=\($0.value)" }.joined()
+            command = "env CLAUDE_CODE_THINKING_DISPLAY=summarized\(extra) " + command
+        }
         // In a Docker Sandbox the key stays on the Mac with sbx: the agent holds a placeholder, which the sandbox's
         // proxy replaces in its requests to its API.
         if host is SandboxHost, let variable = agent.apiKeyVariable, let apiHost = agent.apiHost, let key = apiKey(for: agent) {

@@ -85,12 +85,14 @@ struct ChatView<History: View>: View {
                 }
                 .onChange(of: session.turns.last?.transcript) {
                     guard atEnd, follow == nil else { return }
-                    // After the new lines are laid out, and the ones that come meanwhile with them.
+                    // After the new lines are laid out, and the ones that come meanwhile with them. Without an animation:
+                    // one animated every 150 ms kept the whole conversation laid out again at every frame while an
+                    // agent wrote, and AI Studio took a whole core (the user, 2026-12-14).
                     follow = Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(150))
+                        try? await Task.sleep(for: .milliseconds(300))
                         follow = nil
                         guard atEnd else { return }
-                        withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo("end", anchor: .bottom) }
+                        proxy.scrollTo("end", anchor: .bottom)
                     }
                 }
                 #if DEBUG

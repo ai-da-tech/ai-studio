@@ -236,6 +236,11 @@ import Testing
         // Claude's defaults, unknown values and a resume id a shell would read add nothing.
         #expect(ClaudeCodeSession.command(skipPermissions: false, model: "default", effort: "turbo", resume: "x; rm -rf ~")
             == ClaudeCodeSession.command(skipPermissions: false))
+        // Compacting at the window asked for, never under Claude Code's least; the subagents' model as given.
+        let environment = ClaudeCodeSession.environment(token: nil, subagentModel: "sonnet", compactWindow: 200_000)
+        #expect(environment.map(\.key) == ["ENABLE_TOOL_SEARCH", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
+        #expect(environment.last?.value == "200000")
+        #expect(ClaudeCodeSession.environment(token: nil, subagentModel: nil, compactWindow: 50_000).map(\.key) == ["ENABLE_TOOL_SEARCH"])
         // Ultracode is a setting, with the Workflow tool allowed: `-p` asks no one.
         let ultracode = ClaudeCodeSession.command(skipPermissions: false, ultracode: true)
         #expect(ultracode.contains(#"--settings '{"showThinkingSummaries":true,"ultracode":true,"permissions":{"allow":["Workflow"]}}'"#))

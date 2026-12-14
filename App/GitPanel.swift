@@ -307,6 +307,13 @@ struct GitPanel: View {
                 }
                 .help(git.state.conflicts.isEmpty ? "Update Project: rebase the branch on its upstream, local changes put aside and back" : "Settle the files in conflict first: Git can't update over them")
                 .disabled(!git.state.conflicts.isEmpty || git.state.operation != nil)
+                if let base = rebaseBase {
+                    Button { git.perform(String(localized: "Rebasing on \(base)…")) { try await $0.rebaseOnDefault() } } label: {
+                        Label("Rebase on \(base)", systemImage: "arrow.triangle.pull")
+                    }
+                    .help(git.state.conflicts.isEmpty ? "Fetch, then rebase this branch on the remote’s \(base), local changes put aside and back" : "Settle the files in conflict first: Git can't rebase over them")
+                    .disabled(!git.state.conflicts.isEmpty || git.state.operation != nil)
+                }
                 Button { git.showsPush = true } label: {
                     Label(currentBranch.map { $0.ahead > 0 ? String(localized: "Push \($0.ahead)") : String(localized: "Push") } ?? String(localized: "Push"),
                           systemImage: "arrow.up.circle")
@@ -359,6 +366,13 @@ struct GitPanel: View {
     }
 
     private var currentBranch: GitBranch? { git.branches.first(where: \.isCurrent) }
+
+    /// The default branch's name, when a branch other than it is checked out: what Rebase puts the branch on.
+    private var rebaseBase: String? {
+        guard let base = git.defaultBranch.map({ $0.hasPrefix("origin/") ? String($0.dropFirst("origin/".count)) : $0 }),
+              let branch = git.state.branch, branch != base else { return nil }
+        return base
+    }
 
 }
 

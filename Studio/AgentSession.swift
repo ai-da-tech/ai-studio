@@ -990,17 +990,31 @@ final class AgentSession {
     static func optionKey(agent: String, option: String) -> String { "AgentOption.\(agent).\(option)" }
 
     /// Takes a new ACP session's options: the user's earlier choices set again, then followed as they change.
+    /// The effort a role on an engine works at: its own, else its provider's, else medium for @dev and @review —
+    /// their long runs' thinking and answers were a good part of what a task spent (the user, 2026-12-14); through
+    /// Claude Code's ACP adapter as through `claude -p`.
+    func engineEffort(_ rules: AgentPolicy) -> String? {
+        rules.effort ?? ProviderSettings.effort(for: rules.provider) ?? (["dev", "review"].contains(agent.id) ? "medium" : nil)
+    }
+
+    /// Claude Code's Ultracode as Providers sets it, for its ACP adapter's own option (`ultracode`, `on` or `off`):
+    /// agents on Claude Code run through it as often as through `claude -p`, where the setting goes in `--settings`.
+    static func ultracode(_ option: AgentConfigOption) -> String? {
+        guard option.id == "ultracode", ProviderSettings.ultracode, option.choices.contains(where: { $0.value == "on" }) else { return nil }
+        return "on"
+    }
+
     func adopt(_ session: ExternalAgentSession) async {
         let agentID = agent.id
         if engineProgram != nil {
             // A role's engine names its model and effort: the agent's nearest choices are set.
             let rules = policy(agent)
-            let effort = rules.effort ?? ProviderSettings.effort(for: rules.provider)
+            let effort = engineEffort(rules)
             for option in await session.configOptions {
                 let wanted: String? = switch option.category {
                 case "model": rules.model == SubscriptionBackend.defaultModel ? nil : Self.closest(rules.model, in: option.choices)
                 case "thought_level": effort.flatMap { level in option.choices.first { $0.value == level }?.value }
-                default: nil
+                default: Self.ultracode(option)
                 }
                 if let wanted, wanted != option.currentValue { try? await session.setOption(option.id, to: wanted) }
             }
@@ -1012,7 +1026,7 @@ final class AgentSession {
             return
         }
         for option in await session.configOptions {
-            guard let wanted = UserDefaults.standard.string(forKey: Self.optionKey(agent: agentID, option: option.id)),
+            guard let wanted = UserDefaults.standard.string(forKey: Self.optionKey(agent: agentID, option: option.id)) ?? Self.ultracode(option),
                   wanted != option.currentValue, option.choices.contains(where: { $0.value == wanted }) else { continue }
             try? await session.setOption(option.id, to: wanted)
         }

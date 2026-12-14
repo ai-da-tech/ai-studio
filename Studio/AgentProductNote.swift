@@ -31,6 +31,11 @@ enum AgentProductNote {
         or the like on the machine, and don't go after credentials or kubeconfigs to do what a tool here does. When AI \
         Studio has no tool for something the task needs, say so and ask, instead of setting one up.
         """
+        // Measured on a task of 155 steps: files read through the shell and rewritten by Python scripts were 60% of what
+        // its steps read again (the user, 2026-12-14).
+        text += external
+            ? "\nKeep the conversation small: every line in it is read again at every later step. Read files with your Read tool — the lines you need of a long one — and change them with Edit, not with cat, sed or scripts that rewrite them; hand wide searches and reading through many files to an Explore subagent, which brings back only what it found."
+            : "\nKeep the conversation small: every line in it is read again at every later step. Read the lines you need of a long file, and change files with the edit tool, not with scripts that rewrite them."
         if !groups.isEmpty {
             text += "\nAI Studio's tools you have here:\n" + groups.map { "- \($0.title): \($0.names.joined(separator: ", "))" }.joined(separator: "\n")
         }

@@ -98,6 +98,12 @@ struct PushSheet: View {
         do {
             remotes = try await repository.remotes()
             target = try await repository.pushTarget()
+            // A feature branch rebased on the default one has diverged from its remote copy: only a force push
+            // sends it, so that is chosen already. Never for the default branch itself.
+            let base = git.defaultBranch.map { $0.hasPrefix("origin/") ? String($0.dropFirst("origin/".count)) : $0 }
+            if let branch = git.branches.first(where: \.isCurrent), branch.ahead > 0, branch.behind > 0, branch.name != base {
+                force = true
+            }
         } catch {
             self.error = error.localizedDescription
         }

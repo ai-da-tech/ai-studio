@@ -112,7 +112,16 @@ public actor MCPConnection {
 
     /// Stops the server's program, if AI Studio started one.
     public func stop() {
-        if let process, process.isRunning { process.terminate() }
+        if let process, process.isRunning {
+            process.terminate()
+            // Killed if SIGTERM didn't stop it within a second: atlassian-mcp, for one, goes on, and a task source read
+            // every 30 s left a hundred of them running (the user, 2026-12-14).
+            let pid = process.processIdentifier
+            Task.detached {
+                try? await Task.sleep(for: .seconds(1))
+                if kill(pid, 0) == 0 { kill(pid, SIGKILL) }
+            }
+        }
         process = nil
         isConnected = false
         Task { [client] in await client.disconnect() }

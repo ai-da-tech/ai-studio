@@ -104,6 +104,7 @@ private struct SubscriptionsSection: View {
 /// Claude Code's Ultracode, for the agents that run on Claude Code.
 private struct UltracodeRow: View {
     @AppStorage(ProviderSettings.ultracodeKey) private var ultracode = false
+    @AppStorage(ProviderSettings.compactWindowKey) private var compactWindow = ProviderSettings.defaultCompactWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -111,6 +112,19 @@ private struct UltracodeRow: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
             Text("Agents on Claude Code plan a workflow of many subagents for each substantive task — more thorough, and many more tokens. Takes effect when an agent's session starts again; needs a model with Extra High effort.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Picker("Sum the conversation up at", selection: $compactWindow) {
+                Text(verbatim: "150K").tag(150_000)
+                Text(verbatim: "200K").tag(200_000)
+                Text(verbatim: "300K").tag(300_000)
+                Text("Claude Code’s own (about 400K)").tag(0)
+            }
+            .controlSize(.small)
+            .fixedSize()
+            .padding(.top, 6)
+            Text("Every step of an agent reads its whole conversation again: summed up sooner, a long task costs far fewer tokens, and the agent keeps less of the detail.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

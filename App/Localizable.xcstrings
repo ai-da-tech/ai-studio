@@ -53635,6 +53635,96 @@
           }
         }
       }
+    },
+    "Sum the conversation up at": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сжимать разговор при"
+          }
+        }
+      }
+    },
+    "Claude Code’s own (about 400K)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как в Claude Code (около 400K)"
+          }
+        }
+      }
+    },
+    "Every step of an agent reads its whole conversation again: summed up sooner, a long task costs far fewer tokens, and the agent keeps less of the detail.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый шаг агента заново читает весь разговор: если сжимать раньше, длинная задача стоит намного меньше токенов, но агент помнит меньше подробностей."
+          }
+        }
+      }
+    },
+    "Rebasing on %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перебазирование на %@…"
+          }
+        }
+      }
+    },
+    "Rebase on %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebase на %@"
+          }
+        }
+      }
+    },
+    "Fetch, then rebase this branch on the remote’s %@, local changes put aside and back": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить изменения и перебазировать эту ветку на %@ с удалённого репозитория; локальные изменения откладываются и возвращаются"
+          }
+        }
+      }
+    },
+    "Settle the files in conflict first: Git can't rebase over them": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала разрешите конфликты в файлах: Git не может перебазировать поверх них"
+          }
+        }
+      }
+    },
+    "HEAD is detached: check a branch out to rebase it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HEAD отсоединён: переключитесь на ветку, чтобы её перебазировать."
+          }
+        }
+      }
+    },
+    "This is the default branch itself: Update brings it up to the remote.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это сама основная ветка: Update подтягивает её до удалённой."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

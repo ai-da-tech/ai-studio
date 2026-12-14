@@ -130,11 +130,7 @@ private struct SessionDot: View {
             .frame(width: 7, height: 7)
             .background {
                 if pulses {
-                    Circle()
-                        .stroke(color, lineWidth: 1.5)
-                        .phaseAnimator([false, true]) { ring, out in
-                            ring.scaleEffect(out ? 2.6 : 1).opacity(out ? 0 : 0.9)
-                        } animation: { out in out ? .easeOut(duration: 1.3) : .linear(duration: 0) }
+                    PulseRing(color: color)
                 }
             }
     }

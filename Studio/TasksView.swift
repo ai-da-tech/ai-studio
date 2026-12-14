@@ -36,13 +36,7 @@ struct TaskActivityDot: View {
             Circle()
                 .fill(StudioColor.accent)
                 .frame(width: 8, height: 8)
-                .background {
-                    Circle()
-                        .stroke(StudioColor.accent, lineWidth: 1.5)
-                        .phaseAnimator([false, true]) { ring, out in
-                            ring.scaleEffect(out ? 2.6 : 1).opacity(out ? 0 : 0.9)
-                        } animation: { out in out ? .easeOut(duration: 1.3) : .linear(duration: 0) }
-                }
+                .background { PulseRing(color: StudioColor.accent) }
                 .accessibilityLabel(Text("An agent is working"))
         } else {
             StatusDot(status: status)

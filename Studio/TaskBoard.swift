@@ -167,8 +167,7 @@ private struct BoardCard: View {
         .overlay {
             let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
             if isWorking {
-                shape.strokeBorder(StudioColor.accent, lineWidth: 1.5)
-                    .phaseAnimator([false, true]) { border, bright in border.opacity(bright ? 1 : 0.3) } animation: { _ in .easeInOut(duration: 0.9) }
+                PulseBorder(color: StudioColor.accent, cornerRadius: 8)
             } else if finished {
                 shape.strokeBorder(StudioColor.success.opacity(0.8), lineWidth: 1.5)
             } else if news > 0 {

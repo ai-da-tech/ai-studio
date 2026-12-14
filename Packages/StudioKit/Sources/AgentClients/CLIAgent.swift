@@ -62,12 +62,12 @@ public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
     /// `model`, `effort`, `resume` and `ultracode` are Claude's (see `ClaudeCodeSession.command`).
     public func session(on host: any ProjectHost, in folder: String, freely: Bool, claudeToken: String? = nil,
                         model: String? = nil, effort: String? = nil, resume: String? = nil, ultracode: Bool = false,
-                        tools: StudioToolsServer? = nil, subagentModel: String? = nil) throws -> any CodingAgentSession {
+                        tools: StudioToolsServer? = nil, subagentModel: String? = nil, compactWindow: Int? = nil) throws -> any CodingAgentSession {
         switch self {
         case .claude:
             // Outside a sandbox the tools that need approval are refused, so Claude reads and answers.
             // Through `env`: hosts start a command with `exec`, which takes no assignments before it.
-            let token = "env " + ClaudeCodeSession.environment(token: claudeToken, subagentModel: subagentModel)
+            let token = "env " + ClaudeCodeSession.environment(token: claudeToken, subagentModel: subagentModel, compactWindow: compactWindow)
                 .map { "\($0.key)=\(CodexSession.quote($0.value))" }.joined(separator: " ") + " "
             let command = ClaudeCodeSession.command(skipPermissions: freely, model: model, effort: effort, resume: resume,
                                                     ultracode: ultracode, tools: tools)

@@ -28,6 +28,22 @@ import Testing
         func remove() { try? FileManager.default.removeItem(at: root) }
     }
 
+    /// One button: a feature branch goes onto what others pushed to main since, without the local main moving,
+    /// its uncommitted change kept; on main itself it refuses.
+    @Test func rebaseOnDefaultFetchesAndPutsTheBranchOnTheRemotesMain() async throws {
+        let git = try await Fixture()
+        defer { git.remove() }
+        try await git.sh("git checkout -q -b feature && printf 'f\\n' > f.txt && git add f.txt && git commit -qm feature && printf 'dirty\\n' >> a.txt")
+        _ = try await git.host.run("git clone -q origin.git other && cd other && git config user.email o@o && git config user.name o && git config commit.gpgsign false && printf 'x\\n' > b.txt && git add b.txt && git commit -qm theirs && git push -q", in: git.root.path(percentEncoded: false), timeout: .seconds(120))
+        let onto = try await git.repository.rebaseOnDefault()
+        #expect(onto == "origin/main")
+        #expect(try await git.sh("git log -3 --format=%s") == "feature\ntheirs\ninit")
+        #expect(try await git.sh("git log -1 --format=%s main") == "init")
+        #expect(try await git.sh("tail -1 a.txt") == "dirty")
+        try await git.sh("git checkout -q -f main")
+        await #expect(throws: (any Error).self) { try await git.repository.rebaseOnDefault() }
+    }
+
     @Test func mergedAndGoneBranchesCanGoButNotTheCurrentOrMain() async throws {
         let git = try await Fixture()
         defer { git.remove() }

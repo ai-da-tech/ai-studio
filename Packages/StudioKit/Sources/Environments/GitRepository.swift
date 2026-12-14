@@ -285,6 +285,25 @@ public struct GitRepository: Sendable {
         try await stoppable("rebase --autostash \(Shell.quote(onto))")
     }
 
+    /// Rebases the current branch on the default one as the remote has it now, in one go: every remote fetched,
+    /// then the rebase onto the remote's default branch (the local one when no remote has it), local changes put
+    /// aside and back. Conflicts stop it as any rebase. Returns what it rebased onto.
+    @discardableResult
+    public func rebaseOnDefault() async throws -> String {
+        try await fetch()
+        let base = try await defaultBranch()
+        let name = base.hasPrefix("origin/") ? String(base.dropFirst("origin/".count)) : base
+        var onto = base
+        if onto == name, (try? await git("rev-parse -q --verify \(Shell.quote("refs/remotes/origin/\(name)"))")) != nil {
+            onto = "origin/\(name)"
+        }
+        let branch = (try? await git("symbolic-ref -q --short HEAD"))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !branch.isEmpty else { throw HostFailure(String(localized: "HEAD is detached: check a branch out to rebase it.")) }
+        guard branch != name else { throw HostFailure(String(localized: "This is the default branch itself: Update brings it up to the remote.")) }
+        try await rebase(onto: onto)
+        return onto
+    }
+
     /// Merges `branch` into the current one, local changes put aside and back.
     public func merge(_ branch: String) async throws {
         try await stoppable("merge --autostash --no-edit \(Shell.quote(branch))")

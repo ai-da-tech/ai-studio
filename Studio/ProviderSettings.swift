@@ -211,6 +211,15 @@ enum ProviderSettings {
     /// subagents for each substantive task (the user, 2026-12-14).
     static let ultracodeKey = "ultracode.claude"
     static var ultracode: Bool { UserDefaults.standard.bool(forKey: ultracodeKey) }
+    /// Where agents on Claude Code sum their conversation up, in tokens; 0 leaves Claude Code's own (about 400K on
+    /// its 1M models). Each step reads the whole conversation again: a task of 150 steps grown to 300K read some 27M
+    /// tokens (the user, 2026-12-14), so it is 200K unless chosen.
+    static let compactWindowKey = "claude.compactWindow"
+    static let defaultCompactWindow = 200_000
+    static var compactWindow: Int? {
+        let chosen = UserDefaults.standard.object(forKey: compactWindowKey) as? Int ?? defaultCompactWindow
+        return chosen >= ClaudeCodeSession.minimumCompactWindow ? chosen : nil
+    }
     static func contextKey(for provider: ProviderKind) -> String { "context.\(provider.rawValue)" }
 
     /// The effort chosen for the provider's models; nil leaves each model's default.
