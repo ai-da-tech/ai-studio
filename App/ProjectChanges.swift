@@ -284,7 +284,8 @@ struct ChangesPanel: View {
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 6)
-            if count > 0 {
+            // The filter only where there is something to look for: a short list shows whole.
+            if count > 12 || !filter.isEmpty {
                 TextField("Filter", text: $filter, prompt: Text("Filter files"))
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
@@ -404,7 +405,7 @@ struct ChangesPanel: View {
                         .allowsHitTesting(false)
                 }
             }
-            .frame(height: 72)
+            .frame(height: 52)
             .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.05)))
             .overlay(RoundedRectangle(cornerRadius: 7).stroke(StudioColor.hairline))
             if let commitError {

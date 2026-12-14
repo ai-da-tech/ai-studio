@@ -23,7 +23,7 @@ struct GitBranchesView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if git.roots.count > 1 { repositoryPicker }
+            // The repository is picked beside the project's name (GitBranchMenu), not here too.
             branchFilterField
             list
         }

@@ -138,12 +138,14 @@ extension ProjectView {
         }
     }
 
-    /// ⌘9: Git's history — branches and log — as a tab beside the files; again, back to the tab before.
+    /// ⌘9: Git's tab in the bottom panel — branches and the log under the code, as JetBrains has them; again, the
+    /// panel hides.
     func toggleGit() {
-        if activeTab == .history, mode == .editor || layout != .modes {
-            closeHistory()
+        let runs = workspace.runs
+        if runs.showsPanel, runs.panelTab == .git, mode == .editor || layout != .modes {
+            withAnimation(.snappy) { runs.showsPanel = false }
         } else {
-            showHistory()
+            showGit()
         }
     }
 
@@ -155,14 +157,13 @@ extension ProjectView {
         git.root = root
     }
 
-    /// Opens the History tab beside the files, with the side panel shown.
-    func showHistory() {
+    /// Shows Git's tab in the bottom panel, under the code.
+    func showGit() {
+        guard hasGit else { return }
         if layout == .modes || mode.isResource { mode = layout == .modes ? .editor : modeBeforeGit }
         if mode.isResource { mode = Self.home }
-        if !showsHistory, activeTab != .history { tabBeforeGit = activeTab }
-        showsHistory = true
-        activeTab = .history
-        showsPanel = true
+        workspace.runs.panelTab = .git
+        withAnimation(.snappy) { workspace.runs.showsPanel = true }
     }
 
     /// The file the code shows when it comes back: the one shown last while it is open, else the first.
@@ -171,25 +172,10 @@ extension ProjectView {
         return files.urls.first
     }
 
-    func closeHistory() {
-        showsHistory = false
-        guard activeTab == .history else { return }
-        if case .file(let url)? = tabBeforeGit, files.urls.contains(url) {
-            activeTab = .file(url)
-        } else if tabBeforeGit == .diff, workspace.changes.shown != nil {
-            activeTab = .diff
-        } else if tabBeforeGit == .tasks, showsTasksTab {
-            activeTab = .tasks
-        } else {
-            activeTab = fallbackTab
-        }
-    }
-
-    /// The tab shown when the one in front goes and Tasks isn't one: a file, else the diff, else the log.
+    /// The tab shown when the one in front goes and Tasks isn't one: a file, else the diff.
     var fallbackTab: Tab {
         if let fileToShow { return .file(fileToShow) }
         if workspace.changes.shown != nil { return .diff }
-        if showsHistory { return .history }
         return .tasks
     }
 
@@ -227,7 +213,7 @@ extension ProjectView {
                     if !maximized {
                         BottomPanelHandle(height: Binding(get: { height }, set: { runPanelShare = total > 0 ? $0 / total : runPanelShare }))
                     }
-                    RunPanel(runs: workspace.runs, debugger: workspace.debugger)
+                    RunPanel(runs: workspace.runs, debugger: workspace.debugger, git: hasGit ? { AnyView(GitPanel(git: workspace.git, changes: workspace.changes, askAgents: newTaskFromGit)) } : nil)
                         .frame(maxHeight: maximized ? .infinity : height)
                         .frame(height: maximized ? nil : height)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -268,13 +254,6 @@ extension ProjectView {
                 .opacity(shownTab == activeTab ? 1 : 0)
                 .allowsHitTesting(shownTab == activeTab)
                 .disabled(shownTab != activeTab)
-            }
-            // Kept while its tab is open, hidden behind another: the commit chosen and the log's scroll stay.
-            if showsHistory {
-                GitPanel(git: workspace.git, changes: workspace.changes, askAgents: newTaskFromGit)
-                    .opacity(shownTab == .history ? 1 : 0)
-                    .allowsHitTesting(shownTab == .history)
-                    .disabled(shownTab != .history)
             }
             if let shown = workspace.changes.shown {
                 diffPage(shown)

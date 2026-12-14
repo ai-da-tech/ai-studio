@@ -134,7 +134,7 @@ extension ProjectView {
 
     /// The tab bar shows in every layout but the Tasks side of Tasks | Code.
     var showsTabBar: Bool {
-        !mode.isResource && (layout != .modes || mode == .editor) && (showsTasksTab || showsHistory || !files.urls.isEmpty || workspace.changes.shown != nil)
+        !mode.isResource && (layout != .modes || mode == .editor) && (showsTasksTab || !files.urls.isEmpty || workspace.changes.shown != nil)
     }
 
     /// The first tab: the task or the board in One Bar, the board in IDE; Tasks | Code keeps tasks to its Tasks side.
@@ -422,7 +422,7 @@ extension ProjectView {
 
     /// A page the project no longer has (its server removed) goes back to where the project was.
     func leaveMissingPage() {
-        if showsHistory, !hasGit { closeHistory() }
+        if !hasGit, workspace.runs.panelTab == .git { workspace.runs.panelTab = .run }
         let missing = mode == .git || (mode == .databases && !hasDatabases) || (mode == .kubernetes && !hasKubernetes)
         if missing { mode = [.git, .databases, .kubernetes].contains(modeBeforeGit) ? Self.home : modeBeforeGit }
     }
@@ -491,6 +491,13 @@ extension ProjectView {
             #endif
         }
         .sharedBackgroundVisibility(.hidden)
+        // The repository and branch Git works on, beside the project, wherever the code shows.
+        if hasGit, !mode.isResource, layout != .modes || mode == .editor {
+            ToolbarItem(placement: .navigation) {
+                GitBranchMenu(git: workspace.git, showLog: showGit)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
         // With no tabs in the middle, what runs and the panels keep to the right.
         ToolbarSpacer(.flexible)
         ToolbarItem(placement: .primaryAction) {
@@ -610,7 +617,7 @@ extension ProjectView {
     var changedFiles: Int { changeCounts.values.reduce(0, +) }
 
     /// The side panel: the files, and under them — on one screen, nothing to switch (the user, 2026-12-13) — what
-    /// is changed with the commit, and a line with the repository's branch and the way to its history.
+    /// is changed with the commit. The branch is beside the project's name, the log in the bottom panel's Git tab.
     var sidePanel: some View {
         VStack(spacing: 0) {
             if hasGit {
@@ -622,8 +629,6 @@ extension ProjectView {
                             .padding(.top, 6)
                     }
                 }
-                Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                GitStatusLine(git: workspace.git, showHistory: showHistory)
             } else {
                 filesPanel
             }
@@ -641,7 +646,7 @@ extension ProjectView {
                      decorations: workspace.changes.decorations,
                      showInGit: { root in
                          workspace.git.root = root
-                         showHistory()
+                         showGit()
                      },
                      addFolder: folderAdding,
                      editProject: edit,

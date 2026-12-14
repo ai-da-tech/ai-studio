@@ -49895,6 +49895,26 @@
           }
         }
       }
+    },
+    "Git Log": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лог Git"
+          }
+        }
+      }
+    },
+    "The repository and branch Git works on: the open file’s. Branches, Fetch, Update, Push, Commit; the log is ⌘9": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозиторий и ветка, с которыми работает Git, — открытого файла. Ветки, Fetch, Update, Push, Commit; лог — ⌘9"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

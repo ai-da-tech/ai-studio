@@ -114,15 +114,9 @@ struct ProjectView: View {
         case file(URL)
         /// The diff of a changed file, one tab at a time.
         case diff
-        /// Git's history: the log, branches, tags and stashes.
-        case history
 
         var isFile: Bool { if case .file = self { true } else { false } }
     }
-    /// Whether the History tab is open.
-    @State var showsHistory = false
-    /// The tab open before Git was shown, which leaving Git brings back.
-    @State var tabBeforeGit: Tab?
     /// The file shown last: the code comes back to it from the tasks and from Git, not to the first tab.
     @State var lastFile: URL?
 
@@ -134,11 +128,9 @@ struct ProjectView: View {
     private var page: some View {
         VStack(spacing: 0) {
             if showsTabBar {
-                TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, showsGit: showsHistory, diff: workspace.changes.shown, active: $activeTab, close: close) {
+                TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, diff: workspace.changes.shown, active: $activeTab, close: close) {
                     workspace.changes.closeDiff()
                     if activeTab == .diff { activeTab = showsTasksTab ? .tasks : fallbackTab }
-                } closeHistory: {
-                    closeHistory()
                 }
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
             }
@@ -218,8 +210,14 @@ struct ProjectView: View {
             #if DEBUG
             // `-StudioMode editor` opens in that mode, for screenshots.
             if let forced = UserDefaults.standard.string(forKey: "StudioMode").flatMap(Mode.init) { mode = forced }
-            // `-StudioGit YES` opens the Git page.
-            if UserDefaults.standard.bool(forKey: "StudioGit") { showHistory() }
+            // `-StudioGit YES` opens Git's tab in the bottom panel.
+            // The repositories are read after the page appears, so it waits for them.
+            if UserDefaults.standard.bool(forKey: "StudioGit") {
+                Task {
+                    try? await Task.sleep(for: .seconds(4))
+                    showGit()
+                }
+            }
             // `-StudioNetwork YES` opens the sandbox's network window.
             if UserDefaults.standard.bool(forKey: "StudioNetwork") { showsNetwork = true }
             // `-StudioSheet projectSymbols` opens Go to Symbol in Project, empty, so no language server is asked.
@@ -247,9 +245,9 @@ struct ProjectView: View {
         .onChange(of: project.id) { mode = Self.home }
         .onChange(of: [hasGit, hasDatabases, hasKubernetes]) { leaveMissingPage() }
         .onChange(of: mode) { _, mode in
-            // Git is no page of its own now: its history is a tab beside the code.
+            // Git is no page of its own now: its log is the bottom panel's Git tab, under the code.
             if mode == .git {
-                showHistory()
+                showGit()
                 return
             }
             UserDefaults.standard.set(mode.rawValue, forKey: Mode.key(project.id))

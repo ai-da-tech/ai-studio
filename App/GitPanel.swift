@@ -3,9 +3,10 @@ import Environments
 import StudioArt
 import SwiftUI
 
-/// The project's Git history, a tab beside the code's files, after JetBrains' Git log: the log of what is chosen in
-/// the branches on its left with its graph, the chosen commit beside it; Commit, Fetch, Update and Push in the bar
-/// above. The changes with the commit are under the files in the side panel; GitStatusLine opens this.
+/// Git's tab in the bottom panel, beside Run, Debug and Terminal, after JetBrains' Git tool window: the branches on
+/// the left, the log of what is chosen there with its graph, the chosen commit beside it; Fetch, Update, Push and
+/// Commit in the bar above. The changes with the commit are under the files in the side panel, the repository and
+/// branch beside the project's name (GitBranchMenu).
 struct GitPanel: View {
     let git: ProjectGit
     /// The working copy's changes, read again after what Git does here.
@@ -125,11 +126,10 @@ struct GitPanel: View {
 
     // MARK: Bar
 
-    /// The branch, the search through the log, and the actions.
+    /// The search through the log, and the actions. The repository and branch are beside the project's name only
+    /// (GitBranchMenu): one place for each.
     private var bar: some View {
         HStack(spacing: 10) {
-            branchLabel
-            Spacer(minLength: 8)
             HStack(spacing: 4) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
                 TextField(git.showsStashes ? "Stash message" : "Message, author, hash", text: $search)
@@ -145,31 +145,13 @@ struct GitPanel: View {
             // The search gives way on a narrow page; the actions keep their words.
             .frame(minWidth: 110, idealWidth: 220, maxWidth: 220, minHeight: 24, maxHeight: 24)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+            Spacer(minLength: 8)
             actions
         }
         .padding(.horizontal, 12)
         .frame(height: 40)
     }
 
-    /// The repository (when there are several), the branch and how far it is from its upstream.
-    private var branchLabel: some View {
-        HStack(spacing: 5) {
-            if git.roots.count > 1, let root = git.root {
-                Image(systemName: "shippingbox").foregroundStyle(StudioColor.accent)
-                Text(verbatim: (root as NSString).lastPathComponent).fontWeight(.semibold)
-                Text(verbatim: "·").foregroundStyle(.tertiary)
-            }
-            Image(systemName: "arrow.triangle.branch").foregroundStyle(StudioColor.accent)
-            Text(verbatim: git.state.branch ?? (git.branches.isEmpty ? "" : String(localized: "detached HEAD"))).fontWeight(.semibold)
-            if let current = currentBranch {
-                if current.ahead > 0 { Text(verbatim: "↑\(current.ahead)").foregroundStyle(StudioColor.success) }
-                if current.behind > 0 { Text(verbatim: "↓\(current.behind)").foregroundStyle(StudioColor.accent) }
-            }
-        }
-        .font(.callout.monospacedDigit())
-        .lineLimit(1)
-        .fixedSize()
-    }
 
     /// What is going on, then Fetch, Update, Push, the rest in a menu, and Commit.
     private var actions: some View {
