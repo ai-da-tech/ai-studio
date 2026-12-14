@@ -154,7 +154,7 @@ final class ExternalAgents {
                 agent = agent.at(version: earlier)
             } else {
                 progress(String(localized: "Downloading \(agent.name) \(agent.version) — the first time takes a few minutes…"))
-                let result = try await host.run(script, in: folder, timeout: .seconds(900))
+                let result = try await install(agent, script: script, on: host, in: folder, progress: progress)
                 guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
             }
         }
@@ -191,6 +191,29 @@ final class ExternalAgents {
 
     /// Agents being downloaded in the background, by agent, version and host, so each downloads once.
     private static var downloading: Set<String> = []
+
+    /// Runs an install script, telling every two seconds how much of the agent's download has come so far: a package
+    /// of a hundred and more megabytes looked stuck at "Installing…" (the user, 2026-12-14).
+    private func install(_ agent: ExternalAgent, script: String, on host: any ProjectHost, in folder: String,
+                         progress: (String) -> Void) async throws -> CommandOutput {
+        let state = InstallState()
+        let running = Task {
+            defer { state.isDone = true }
+            return try await host.run(script, in: folder, timeout: .seconds(900))
+        }
+        let sizeScript = "du -sk \"\(agent.installFolder).partial-\"*/download 2>/dev/null | awk '{s+=$1} END {print s+0}'"
+        while !state.isDone {
+            try? await Task.sleep(for: .seconds(2))
+            if Task.isCancelled { running.cancel() }
+            guard !state.isDone, let output = try? await host.run(sizeScript, in: folder, timeout: .seconds(10)).output,
+                  let kilobytes = Int(output.trimmingCharacters(in: .whitespacesAndNewlines)), kilobytes > 0, !state.isDone else { continue }
+            let megabytes = kilobytes / 1024
+            progress(String(localized: "Downloading \(agent.name): \(megabytes) MB…"))
+        }
+        return try await running.value
+    }
+
+    @MainActor private final class InstallState { var isDone = false }
 
     private func download(_ agent: ExternalAgent, script: String, on host: any ProjectHost, in folder: String) {
         let key = "\(agent.id)/\(agent.version)@\(String(describing: host))"
@@ -229,7 +252,7 @@ final class ExternalAgents {
         if !(try await host.run(agent.checkScript(platform: platform), in: folder, timeout: .seconds(30)).output.contains("yes")) {
             guard let script = agent.installScript(platform: platform) else { throw HostFailure(String(localized: "Codex has no build for this host.")) }
             progress(String(localized: "Installing Codex…"))
-            let result = try await host.run(script, in: folder, timeout: .seconds(900))
+            let result = try await install(agent, script: script, on: host, in: folder, progress: progress)
             guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
         }
         return "\"\(agent.installFolder)/\(build.command.hasPrefix("./") ? String(build.command.dropFirst(2)) : build.command)\""

@@ -52975,6 +52975,16 @@
           }
         }
       }
+    },
+    "Downloading %@: %lld MB…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивается %1$@: %2$lld МБ…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

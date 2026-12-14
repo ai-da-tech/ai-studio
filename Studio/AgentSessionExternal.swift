@@ -304,7 +304,10 @@ extension AgentSession {
         // Downloading and starting it shows in the turn, not as thinking.
         let session = try await ExternalAgents.shared.start(agent, on: place.host, in: place.folder, progress: { [weak self] note in
             guard let self, self.turns.indices.contains(index) else { return }
-            self.record(.text(note + "\n"), in: index)
+            // One line that changes — "Downloading Codex: 120 MB…" every two seconds — not a line each time.
+            self.flushStream()
+            self.turns[index].transcript = RunTranscript()
+            self.turns[index].transcript.apply(.text(note))
         }) { [weak self] request in
             await self?.decideExternal(request, handle: handle)
         }
