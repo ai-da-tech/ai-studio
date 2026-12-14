@@ -20,9 +20,17 @@ struct ChatView<History: View>: View {
     var subtasks: [AgentMapTask] = []
     var openTask: ((UUID) -> Void)?
     @ViewBuilder var history: () -> History
-    @State private var draft = ""
+    /// What is typed and not sent yet, kept with the conversation: switching to another task and back left it empty
+    /// (the user, 2026-12-14).
+    private var draft: String {
+        get { session.draft }
+        nonmutating set { session.draft = newValue }
+    }
     /// Files to go with the next message: chosen, dropped on the chat or pasted.
-    @State private var attachments: [URL] = []
+    private var attachments: [URL] {
+        get { session.draftFiles }
+        nonmutating set { session.draftFiles = newValue }
+    }
     @State private var choosesFiles = false
     @State private var isDropTarget = false
     /// Takes ⌘V in the composer when the clipboard holds files or a picture, which a text field won't paste.
@@ -297,7 +305,7 @@ struct ChatView<History: View>: View {
                     .fileImporter(isPresented: $choosesFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                         if case .success(let files) = result { attach(files) }
                     }
-                    TextField(voice.isListening ? "Listening…" : "Message \("@" + session.agent.id)…", text: $draft, axis: .vertical)
+                    TextField(voice.isListening ? "Listening…" : "Message \("@" + session.agent.id)…", text: Binding(get: { session.draft }, set: { session.draft = $0 }), axis: .vertical)
                         .textFieldStyle(.plain)
                         .lineLimit(1...8)
                         .focused($composerFocused)
