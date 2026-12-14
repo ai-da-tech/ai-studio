@@ -33,6 +33,14 @@ public struct ClaudeTranscriptMeter: Sendable {
         return "\(home)/projects/\(name)/\(sessionID).jsonl"
     }
 
+    /// The transcript as a shell word on the host Claude Code runs on — an SSH host, a sandbox — its folder found
+    /// there; nil for a session id that isn't one.
+    public static func shellPath(folder: String, sessionID: String) -> String? {
+        guard !sessionID.isEmpty, sessionID.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return nil }
+        let name = String(folder.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+        return "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/\(name)/\(sessionID).jsonl\""
+    }
+
     /// What was spent since the last reading; nothing while the transcript isn't there.
     public mutating func read() -> TokenUsage {
         guard let handle = FileHandle(forReadingAtPath: path) else { return TokenUsage(input: 0, output: 0) }
@@ -50,9 +58,34 @@ public struct ClaudeTranscriptMeter: Sendable {
             rest = lines
             return TokenUsage(input: 0, output: 0)
         }
+        return count(lines.split(separator: UInt8(ascii: "\n")).map { Data($0) })
+    }
+
+    /// The transcript's lines read so far, where it is read by lines on another host.
+    public private(set) var linesRead = 0
+
+    /// Starts after `lines` lines: a transcript on another host, read with `tail -n`.
+    public init(lines: Int) {
+        path = ""
+        offset = 0
+        linesRead = lines
+    }
+
+    /// Counts the lines that `tail -n +<linesRead + 1>` printed, followed by `@@END`: a last line without its
+    /// newline is still being written, and is read again next time.
+    public mutating func consume(lines text: String) -> TokenUsage {
+        guard let end = text.range(of: "@@END", options: .backwards) else { return TokenUsage(input: 0, output: 0) }
+        var pieces = text[..<end.lowerBound].split(separator: "\n", omittingEmptySubsequences: false)
+        pieces.removeLast()
+        linesRead += pieces.count
+        return count(pieces.map { Data($0.utf8) })
+    }
+
+    /// The usage of the model calls in these lines, each call once, its later blocks only by what grew.
+    private mutating func count(_ lines: [Data]) -> TokenUsage {
         var spent = TokenUsage(input: 0, output: 0)
-        for line in lines.split(separator: UInt8(ascii: "\n")) {
-            guard let entry = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
+        for line in lines {
+            guard let entry = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
                   entry["type"] as? String == "assistant",
                   let message = entry["message"] as? [String: Any], let id = message["id"] as? String,
                   let usage = message["usage"] as? [String: Any] else { continue }
@@ -75,6 +108,11 @@ public struct ClaudeTranscriptMeter: Sendable {
         let size = (try? handle.seekToEnd()) ?? 0
         try? handle.seek(toOffset: size > 1_000_000 ? size - 1_000_000 : 0)
         guard let data = try? handle.readToEnd() else { return nil }
+        return lastContext(in: data)
+    }
+
+    /// The same, from the transcript's last lines as text: `tail` on another host.
+    public static func lastContext(in data: Data) -> Int? {
         for line in data.split(separator: UInt8(ascii: "\n")).reversed() {
             guard let entry = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
                   entry["type"] as? String == "assistant", let message = entry["message"] as? [String: Any],

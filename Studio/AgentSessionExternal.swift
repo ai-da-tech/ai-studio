@@ -201,14 +201,23 @@ extension AgentSession {
     }
 
     /// The size of the Claude Code session's conversation when its last turn finished, if it is over the setting's
-    /// limit and the turn ended by itself: one stopped, or over its budget, goes on where it was.
+    /// limit and the turn ended by itself: one stopped, or over its budget, goes on where it was. Read where the
+    /// program runs: this Mac, an SSH host, a sandbox.
     private func largeFinishedSession() async -> Int? {
         let limit = ProviderSettings.freshSessionAbove
         guard limit > 0, lastExternalFinish == "end_turn", acpResume == nil, claudeResume == nil,
               (ExternalAgents.shared.cliAgent(for: agent) ?? engineProgram) == .claude,
-              let place = place(), place.host is LocalHost, let id = keptSession else { return nil }
-        let path = ClaudeTranscriptMeter.path(folder: place.folder, sessionID: id)
-        let size = await Task.detached { ClaudeTranscriptMeter.lastContext(path: path) }.value
+              let place = place(), let id = keptSession else { return nil }
+        let size: Int?
+        if place.host is LocalHost {
+            let path = ClaudeTranscriptMeter.path(folder: place.folder, sessionID: id)
+            size = await Task.detached { ClaudeTranscriptMeter.lastContext(path: path) }.value
+        } else if let file = ClaudeTranscriptMeter.shellPath(folder: place.folder, sessionID: id),
+                  let tail = try? await place.host.run("[ -f \(file) ] && tail -n 300 \(file)", in: place.folder, timeout: .seconds(30), limit: 8_000_000) {
+            size = ClaudeTranscriptMeter.lastContext(in: Data(tail.output.utf8))
+        } else {
+            size = nil
+        }
         return size.flatMap { $0 > limit ? $0 : nil }
     }
 
@@ -218,32 +227,51 @@ extension AgentSession {
         return await ProjectMap.make(folder: place.folder, host: place.host)
     }
 
-    /// Reads Claude Code's transcript every 15 seconds while a turn runs on this Mac, handing on what was spent since;
-    /// nil for other programs and places. The session's id is looked up until it has one (`claude -p` learns it
-    /// from its first event); the transcript is read from where it was then, what came before counted already.
+    /// Reads Claude Code's transcript every 15 seconds while a turn runs, handing on what was spent since: on this
+    /// Mac from the file, on an SSH host or in a sandbox its new lines with `tail`. Nil for other programs. The
+    /// session's id is looked up until it has one (`claude -p` learns it from its first event); the transcript is
+    /// read from where it was then, what came before counted already.
     private func claudeMeter(_ session: any CodingAgentSession, spent: @escaping @MainActor (TokenUsage) -> Void) -> Task<Void, Never>? {
-        guard (ExternalAgents.shared.cliAgent(for: agent) ?? engineProgram) == .claude,
-              let place = place(), place.host is LocalHost else { return nil }
-        let folder = place.folder
+        guard (ExternalAgents.shared.cliAgent(for: agent) ?? engineProgram) == .claude, let place = place() else { return nil }
+        let folder = place.folder, host = place.host, local = host is LocalHost
         return Task { @MainActor in
             var meter: ClaudeTranscriptMeter?
+            var remote: String?
             while !Task.isCancelled {
                 if meter == nil {
                     let id: String? = if let acp = session as? ExternalAgentSession { await acp.sessionID }
                         else if let cli = session as? ClaudeCodeSession { await cli.sessionID } else { nil }
-                    if let id { meter = ClaudeTranscriptMeter(folder: folder, sessionID: id) }
+                    if let id, local {
+                        meter = ClaudeTranscriptMeter(folder: folder, sessionID: id)
+                    } else if let id, let file = ClaudeTranscriptMeter.shellPath(folder: folder, sessionID: id) {
+                        let counted = try? await host.run("[ -f \(file) ] && wc -l < \(file) || echo 0", in: folder, timeout: .seconds(30))
+                        if let lines = counted.flatMap({ Int($0.output.trimmingCharacters(in: .whitespacesAndNewlines)) }) {
+                            meter = ClaudeTranscriptMeter(lines: lines)
+                            remote = file
+                        }
+                    }
                 }
                 try? await Task.sleep(for: .seconds(15))
                 if Task.isCancelled { return }
-                guard let reading = meter else { continue }
-                let used = await Task.detached { () -> (ClaudeTranscriptMeter, TokenUsage) in
-                    var reading = reading
-                    let usage = reading.read()
-                    return (reading, usage)
-                }.value
+                guard var reading = meter else { continue }
+                let used: TokenUsage
+                if let remote {
+                    guard let text = try? await host.run("[ -f \(remote) ] && tail -n +\(reading.linesRead + 1) \(remote) | head -n 4000; echo @@END",
+                                                         in: folder, timeout: .seconds(30), limit: 8_000_000) else { continue }
+                    used = reading.consume(lines: text.output)
+                } else {
+                    let start = reading
+                    let read = await Task.detached { () -> (ClaudeTranscriptMeter, TokenUsage) in
+                        var reading = start
+                        let usage = reading.read()
+                        return (reading, usage)
+                    }.value
+                    reading = read.0
+                    used = read.1
+                }
                 if Task.isCancelled { return }
-                meter = used.0
-                if used.1.input > 0 || used.1.output > 0 { spent(used.1) }
+                meter = reading
+                if used.input > 0 || used.output > 0 { spent(used) }
             }
         }
     }

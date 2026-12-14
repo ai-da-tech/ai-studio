@@ -38,6 +38,26 @@ import Testing
         #expect(ClaudeTranscriptMeter.lastContext(path: path) == 127_003)
     }
 
+    /// On another host the new lines come from `tail -n`, then `@@END`: a line without its newline is read again.
+    @Test func readsAnotherHostsTranscriptByLines() throws {
+        var meter = ClaudeTranscriptMeter(lines: 3)
+        let a = line("a", input: 2, cached: 900, written: 100, output: 10), b = line("b", input: 1, cached: 1000, written: 20, output: 5)
+        #expect(meter.consume(lines: a + a.replacingOccurrences(of: "10}", with: "40}") + String(b.prefix(30)) + "@@END") == TokenUsage(input: 1002, output: 40, cached: 900, cacheWrite: 100))
+        #expect(meter.linesRead == 5)
+        #expect(meter.consume(lines: b + "@@END") == TokenUsage(input: 1021, output: 5, cached: 1000, cacheWrite: 20))
+        #expect(meter.linesRead == 6)
+        #expect(meter.consume(lines: "@@END") == TokenUsage(input: 0, output: 0))
+        #expect(meter.consume(lines: "ssh: connection refused") == TokenUsage(input: 0, output: 0))
+        #expect(meter.linesRead == 6)
+        #expect(ClaudeTranscriptMeter.lastContext(in: Data((a + b).utf8)) == 1021)
+    }
+
+    @Test func theTranscriptsPathOnAnotherHost() {
+        #expect(ClaudeTranscriptMeter.shellPath(folder: "/home/me/t.project", sessionID: "61ca-08a6")
+            == #""${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/-home-me-t-project/61ca-08a6.jsonl""#)
+        #expect(ClaudeTranscriptMeter.shellPath(folder: "/x", sessionID: "a; rm -rf ~") == nil)
+    }
+
     @Test func namesTheTranscriptAsClaudeCodeDoes() {
         #expect(ClaudeTranscriptMeter.path(folder: "/Users/me/Sources/t.project", sessionID: "61ca", home: "/h/.claude")
             == "/h/.claude/projects/-Users-me-Sources-t-project/61ca.jsonl")
