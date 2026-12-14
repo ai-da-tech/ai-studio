@@ -100,7 +100,7 @@ extension AgentSession {
                 let session = try await start()
                 if let problem = toolsProblem {
                     toolsProblem = nil
-                    turns[index].transcript.apply(.text(String(localized: "Without AI Studio’s tools here: \(problem)") + "\n\n"))
+                    record(.text(String(localized: "Without AI Studio’s tools here: \(problem)") + "\n\n"), in: index)
                 }
                 external = session
                 externalAgentID = self.agent.id
@@ -116,22 +116,23 @@ extension AgentSession {
                 for await update in try await session.prompt(prompt) {
                     switch update {
                     case .message(let text):
-                        turns[index].transcript.apply(.text(text))
+                        record(.text(text), in: index)
                     case .thought(let text):
-                        turns[index].transcript.think(text)
+                        recordThought(text, in: index)
                     case .toolDetail(let id, let input, let output, let changes):
+                        flushStream()
                         turns[index].transcript.detail(id, input: input, output: output, changes: changes)
                     case .tool(let id, let title, let kind, let status):
                         if calls[id] == nil {
                             let call = ToolCall(id: id, name: kind ?? "tool", arguments: .object(["name": .string(title ?? "")]))
                             calls[id] = call
-                            turns[index].transcript.apply(.toolStarted(call))
+                            record(.toolStarted(call), in: index)
                         } else if let title, !title.isEmpty, !Self.genericTitles.contains(title) {
                             // The first word is often only "Terminal" or "Read": the command or file comes after.
                             turns[index].transcript.describe(id, as: title)
                         }
                         if let call = calls[id], status == "completed" || status == "failed" {
-                            turns[index].transcript.apply(.toolFinished(call, ToolResult("", isError: status == "failed")))
+                            record(.toolFinished(call, ToolResult("", isError: status == "failed")), in: index)
                         }
                     case .plan:
                         break
@@ -144,8 +145,8 @@ extension AgentSession {
                         onUsage(agent.id, spend.provider, spend.model, usage)
                     case .finished(let reason):
                         turns[index].engine = externalEngine
-                        if reason == "refusal" { turns[index].transcript.apply(.refused) }
-                        turns[index].transcript.apply(.finished([]))
+                        if reason == "refusal" { record(.refused, in: index) }
+                        record(.finished([]), in: index)
                     }
                 }
                 // Kept, so the next launch goes on with this session rather than starting over from a summary.
@@ -177,7 +178,7 @@ extension AgentSession {
         if let external { return external }
         let place = try await cliPlace(agent) { [weak self] note in
             guard let self, self.turns.indices.contains(index) else { return }
-            self.turns[index].transcript.apply(.text(note + "\n"))
+            self.record(.text(note + "\n"), in: index)
         }
         let found = try await place.host.run(Self.presence(of: agent), in: place.folder, timeout: .seconds(60))
         guard found.output.contains("yes") else {
@@ -303,7 +304,7 @@ extension AgentSession {
         // Downloading and starting it shows in the turn, not as thinking.
         let session = try await ExternalAgents.shared.start(agent, on: place.host, in: place.folder, progress: { [weak self] note in
             guard let self, self.turns.indices.contains(index) else { return }
-            self.turns[index].transcript.apply(.text(note + "\n"))
+            self.record(.text(note + "\n"), in: index)
         }) { [weak self] request in
             await self?.decideExternal(request, handle: handle)
         }
@@ -328,7 +329,7 @@ extension AgentSession {
         let handle = self.agent.id
         let session = try await ExternalAgents.shared.startCodex(on: place.host, in: place.folder, tools: await studioTools(on: place.host), progress: { [weak self] note in
             guard let self, self.turns.indices.contains(index) else { return }
-            self.turns[index].transcript.apply(.text(note + "\n"))
+            self.record(.text(note + "\n"), in: index)
         }) { [weak self] request in
             await self?.decideExternal(request, handle: handle)
         }
@@ -429,7 +430,7 @@ extension AgentSession {
         task = nil
         // The turn ends here, not when the agent says so: its running steps show as stopped, not spinning on.
         if let index = turns.indices.last, !turns[index].transcript.isFinished {
-            turns[index].transcript.apply(.finished([]))
+            record(.finished([]), in: index)
         }
         // Not running first, so the denied request doesn't read as the agent going on.
         isRunning = false

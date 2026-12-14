@@ -210,11 +210,64 @@ final class AgentSession {
     /// Whether the agents' panel over the message field is open.
     var showsAgents = false
     var isRunning = false {
-        didSet { if oldValue, !isRunning { deliverQueued() } }
+        didSet {
+            // A turn ending writes out what it streamed last, before anything reads its answer.
+            if !isRunning { flushStream() }
+            if oldValue, !isRunning { deliverQueued() }
+        }
     }
     /// What the user wrote while the agent was at work (the user, 2026-12-14: nothing could be added then): each
     /// goes to the agent as the next turn once this one is over, in order, unless taken back.
     var queued: [Queued] = []
+
+    /// Text and thinking as they stream, not yet in their turn: written there at most 25 times a second rather than
+    /// once per fragment, so a fast answer redraws the conversation a few times a second instead of dozens.
+    @ObservationIgnored private var streamed: [Turn.ID: (thought: String, text: String)] = [:]
+    @ObservationIgnored private var streamFlush: Task<Void, Never>?
+
+    /// Adds an event to a turn: text waits a moment with what follows it; anything else writes out what waits first,
+    /// so the order stays as it came.
+    func record(_ event: AgentEvent, in index: Int) {
+        guard turns.indices.contains(index) else { return }
+        if case .text(let fragment) = event {
+            streamed[turns[index].id, default: ("", "")].text += fragment
+            scheduleFlush()
+            return
+        }
+        flushStream()
+        turns[index].transcript.apply(event)
+    }
+
+    /// Thinking as it streams, written with the text.
+    func recordThought(_ text: String, in index: Int) {
+        guard turns.indices.contains(index) else { return }
+        // Thinking after text is a new thought: the text before it goes first.
+        if streamed[turns[index].id]?.text.isEmpty == false { flushStream() }
+        streamed[turns[index].id, default: ("", "")].thought += text
+        scheduleFlush()
+    }
+
+    private func scheduleFlush() {
+        guard streamFlush == nil else { return }
+        streamFlush = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(40))
+            self?.flushStream()
+        }
+    }
+
+    /// Writes what streamed into its turns now.
+    func flushStream() {
+        streamFlush?.cancel()
+        streamFlush = nil
+        guard !streamed.isEmpty else { return }
+        let waiting = streamed
+        streamed = [:]
+        for (id, parts) in waiting {
+            guard let index = turns.firstIndex(where: { $0.id == id }) else { continue }
+            if !parts.thought.isEmpty { turns[index].transcript.think(parts.thought) }
+            if !parts.text.isEmpty { turns[index].transcript.apply(.text(parts.text)) }
+        }
+    }
     /// How a queued message is sent — through the task, for a task's conversation; a plain `ask` otherwise.
     var sendQueued: ((Queued) -> Void)?
 
@@ -456,7 +509,7 @@ final class AgentSession {
             }
             let profileID = profile.id
             Task {
-                for await event in subagentEvents { turns[index].transcript.apply(event) }
+                for await event in subagentEvents { record(event, in: index) }
             }
             Task {
                 for await progress in subagentProgress { helpers.apply(progress) }
@@ -474,7 +527,7 @@ final class AgentSession {
                 // The text of the model turn under way: a restart takes it back from what was answered.
                 var turnText = ""
                 for try await event in runtime.run(profile, messages: conversation) {
-                    turns[index].transcript.apply(event)
+                    record(event, in: index)
                     switch event {
                     case .text(let fragment):
                         answered += fragment
@@ -810,7 +863,7 @@ final class AgentSession {
         let file = UserDefaults.standard.string(forKey: "StudioDemoAnswer")
         let answer = file.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? "The build fails because the test target doesn't link the module."
         Task { @MainActor in
-            @MainActor func apply(_ event: AgentEvent) { turns[index].transcript.apply(event) }
+            @MainActor func apply(_ event: AgentEvent) { record(event, in: index) }
             let steps = max(UserDefaults.standard.integer(forKey: "StudioDemoSteps"), 1)
             for step in 0..<steps {
                 apply(.thinking("Looking at step \(step): the adapter and its tests"))
