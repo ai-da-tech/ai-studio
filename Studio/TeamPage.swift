@@ -531,6 +531,17 @@ struct TeamEditor: View {
     @State private var fieldName = "Team[Team]"
     @State private var projects = ""
     @State private var problem: String?
+    /// People on the projects' recent issues, to add with a click.
+    @State private var suggested: [TeamMember] = []
+    @State private var loadingSuggested = false
+    @State private var showsAllSuggested = false
+    /// What the last search was for, while it runs and after: "Searching…", or nobody found.
+    @State private var searchingPeople = false
+    @State private var searchedPeople = ""
+    @State private var searchingGroups = false
+    @State private var searchedGroups = ""
+    @State private var peopleSearch: Task<Void, Never>?
+    @State private var groupSearch: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -553,15 +564,44 @@ struct TeamEditor: View {
                                 .accessibilityLabel("Remove")
                         }
                     }
-                    TextField("Find in Jira", text: $personQuery, prompt: Text("Name or email"))
-                        .onSubmit { findPeople() }
-                        .onChange(of: personQuery) { findPeople() }
-                    ForEach(foundPeople.filter { found in !team.members.contains { $0.id == found.id } }) { person in
-                        Button { team.members.append(person) } label: {
-                            Label { Text(verbatim: person.name + (person.email.map { "  " + $0 } ?? "")) } icon: { Image(systemName: "plus.circle") }
-                        }
-                        .buttonStyle(.borderless)
+                    HStack {
+                        TextField("Find in Jira", text: $personQuery, prompt: Text("Any part of a name or email, in Latin or Cyrillic"))
+                            .onSubmit { findPeople(now: true) }
+                            .onChange(of: personQuery) { findPeople() }
+                        if searchingPeople { ProgressView().controlSize(.small) }
                     }
+                    ForEach(foundPeople.filter { found in !team.members.contains { $0.id == found.id } }) { person in
+                        addPersonButton(person)
+                    }
+                    if !searchingPeople, !searchedPeople.isEmpty, searchedPeople == personQuery, foundPeople.isEmpty {
+                        Text("Nobody found for “\(searchedPeople)”. Try another part of the name, or the email.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Section {
+                    let shown = suggested.filter { person in !team.members.contains { $0.id == person.id } }
+                    if loadingSuggested {
+                        HStack { ProgressView().controlSize(.small); Text("Reading who works on the projects’ issues…").foregroundStyle(.secondary) }
+                    } else if shown.isEmpty {
+                        Text(suggested.isEmpty ? "Nobody on the projects’ issues of the last two months." : "Everyone from the recent issues is in the team.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    ForEach(showsAllSuggested ? shown : Array(shown.prefix(10))) { person in
+                        addPersonButton(person)
+                    }
+                    if shown.count > 10 {
+                        Button(showsAllSuggested ? "Fewer" : "All \(shown.count)") { showsAllSuggested.toggle() }
+                            .buttonStyle(.link)
+                    }
+                } header: {
+                    HStack {
+                        Text("From recent issues")
+                        Spacer()
+                        Button("Read Again") { loadSuggested() }.buttonStyle(.link).font(.caption)
+                    }
+                } footer: {
+                    Text("Who has or opened issues of the team’s projects in the last two months, most active first; of all the projects you see when none are named below.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Jira groups") {
                     ForEach(team.groups, id: \.self) { group in
@@ -573,12 +613,18 @@ struct TeamEditor: View {
                                 .accessibilityLabel("Remove")
                         }
                     }
-                    TextField("Find a group", text: $groupQuery, prompt: Text("Part of its name"))
-                        .onSubmit { findGroups() }
-                        .onChange(of: groupQuery) { findGroups() }
+                    HStack {
+                        TextField("Find a group", text: $groupQuery, prompt: Text("Part of its name"))
+                            .onSubmit { findGroups(now: true) }
+                            .onChange(of: groupQuery) { findGroups() }
+                        if searchingGroups { ProgressView().controlSize(.small) }
+                    }
                     ForEach(foundGroups.filter { !team.groups.contains($0) }, id: \.self) { group in
                         Button { team.groups.append(group) } label: { Label { Text(verbatim: group) } icon: { Image(systemName: "plus.circle") } }
                             .buttonStyle(.borderless)
+                    }
+                    if !searchingGroups, !searchedGroups.isEmpty, searchedGroups == groupQuery, foundGroups.isEmpty {
+                        Text("No group’s name holds “\(searchedGroups)”.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Section {
@@ -629,28 +675,81 @@ struct TeamEditor: View {
             fieldName = team.teamField?.field ?? "Team[Team]"
             fieldValue = team.teamField?.value ?? ""
             projects = team.projects.joined(separator: ", ")
+            loadSuggested()
         }
     }
 
-    private func findPeople() {
-        let query = personQuery
-        guard query.count >= 2 else { foundPeople = []; return }
+    private var projectKeys: [String] {
+        projects.split(whereSeparator: { $0 == "," || $0 == " " }).map { $0.uppercased() }
+    }
+
+    private func addPersonButton(_ person: TeamMember) -> some View {
+        Button { team.members.append(person) } label: {
+            Label {
+                HStack {
+                    Text(verbatim: person.name)
+                    if let email = person.email { Text(verbatim: email).foregroundStyle(.secondary) }
+                }
+            } icon: { Image(systemName: "plus.circle") }
+        }
+        .buttonStyle(.borderless)
+    }
+
+    private func loadSuggested() {
+        loadingSuggested = true
+        let keys = projectKeys
         Task {
+            defer { loadingSuggested = false }
             do {
-                let found = try await jira(team).people(matching: query)
-                if query == personQuery { foundPeople = found; problem = nil }
-            } catch { problem = error.localizedDescription }
+                suggested = try await jira(team).recentPeople(in: keys)
+                problem = nil
+            } catch {
+                problem = error.localizedDescription
+            }
         }
     }
 
-    private func findGroups() {
-        let query = groupQuery
-        guard query.count >= 2 else { foundGroups = []; return }
-        Task {
+    /// Searches a moment after typing stops, not on every letter; the field shows it working and what it found.
+    private func findPeople(now: Bool = false) {
+        peopleSearch?.cancel()
+        let query = personQuery.trimmingCharacters(in: .whitespaces)
+        guard query.count >= 2 else { foundPeople = []; searchedPeople = ""; searchingPeople = false; return }
+        let keys = projectKeys, known = suggested
+        peopleSearch = Task {
+            if !now { guard (try? await Task.sleep(for: .milliseconds(350))) != nil else { return } }
+            searchingPeople = true
+            defer { if query == personQuery.trimmingCharacters(in: .whitespaces) { searchingPeople = false } }
+            do {
+                let found = try await jira(team).people(matching: query, projects: keys, known: known)
+                guard !Task.isCancelled, query == personQuery.trimmingCharacters(in: .whitespaces) else { return }
+                foundPeople = found
+                searchedPeople = personQuery
+                problem = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                problem = error.localizedDescription
+            }
+        }
+    }
+
+    private func findGroups(now: Bool = false) {
+        groupSearch?.cancel()
+        let query = groupQuery.trimmingCharacters(in: .whitespaces)
+        guard query.count >= 2 else { foundGroups = []; searchedGroups = ""; searchingGroups = false; return }
+        groupSearch = Task {
+            if !now { guard (try? await Task.sleep(for: .milliseconds(350))) != nil else { return } }
+            searchingGroups = true
+            defer { if query == groupQuery.trimmingCharacters(in: .whitespaces) { searchingGroups = false } }
             do {
                 let found = try await jira(team).groups(matching: query)
-                if query == groupQuery { foundGroups = found; problem = nil }
-            } catch { problem = error.localizedDescription }
+                guard !Task.isCancelled, query == groupQuery.trimmingCharacters(in: .whitespaces) else { return }
+                foundGroups = found
+                searchedGroups = groupQuery
+                problem = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                problem = error.localizedDescription
+            }
         }
     }
 }

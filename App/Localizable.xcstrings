@@ -52985,6 +52985,86 @@
           }
         }
       }
+    },
+    "Any part of a name or email, in Latin or Cyrillic": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Любая часть имени или почты, латиницей или кириллицей"
+          }
+        }
+      }
+    },
+    "Nobody found for “%@”. Try another part of the name, or the email.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По «%@» никого не нашли. Попробуйте другую часть имени или почту."
+          }
+        }
+      }
+    },
+    "Reading who works on the projects’ issues…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смотрю, кто работает над задачами проектов…"
+          }
+        }
+      }
+    },
+    "Nobody on the projects’ issues of the last two months.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "За последние два месяца в задачах проектов никого нет."
+          }
+        }
+      }
+    },
+    "Everyone from the recent issues is in the team.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все из недавних задач уже в команде."
+          }
+        }
+      }
+    },
+    "From recent issues": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из недавних задач"
+          }
+        }
+      }
+    },
+    "Who has or opened issues of the team’s projects in the last two months, most active first; of all the projects you see when none are named below.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто вёл или заводил задачи проектов команды за последние два месяца, самые активные сверху; если проекты ниже не указаны — по всем видимым вам проектам."
+          }
+        }
+      }
+    },
+    "No group’s name holds “%@”.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет группы, в названии которой есть «%@»."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

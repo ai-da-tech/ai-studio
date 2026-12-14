@@ -204,12 +204,77 @@ public struct JiraTeam: Sendable {
     // MARK: People
 
     /// People of the site by part of a name or email.
-    public func people(matching query: String) async throws -> [TeamMember] {
-        let found = try await client.get("rest/api/3/user/search", query: [
-            URLQueryItem(name: "query", value: query.trimmingCharacters(in: .whitespaces)), URLQueryItem(name: "maxResults", value: "20"),
-        ]) as? [[String: Any]] ?? []
-        // Apps and bots have no email and an account type of their own.
-        return found.filter { ($0["accountType"] as? String ?? "atlassian") == "atlassian" }.compactMap(Self.person)
+    /// People found by part of their name or email — Jira's own search matches only the start of a word, and a
+    /// Latin "smirnov" never found "Смирнов" (the user, 2026-12-14) — so also those who may be given the projects'
+    /// issues, and `known` people, matched by any part, in Latin or Cyrillic.
+    public func people(matching query: String, projects: [String] = [], known: [TeamMember] = []) async throws -> [TeamMember] {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        var found = known.filter { Self.person($0, matches: text) }
+        var problem: Error?
+        var searches = [("rest/api/3/user/search", [URLQueryItem(name: "query", value: text)])]
+        for variant in Self.spellings(of: text) where variant != text {
+            searches.append(("rest/api/3/user/search", [URLQueryItem(name: "query", value: variant)]))
+        }
+        if !projects.isEmpty {
+            searches.append(("rest/api/3/user/assignable/multiProjectSearch",
+                             [URLQueryItem(name: "query", value: text), URLQueryItem(name: "projectKeys", value: projects.joined(separator: ","))]))
+        }
+        for (path, query) in searches {
+            do {
+                let list = try await client.get(path, query: query + [URLQueryItem(name: "maxResults", value: "20")]) as? [[String: Any]] ?? []
+                // Apps and bots have no email and an account type of their own.
+                for person in list.filter({ ($0["accountType"] as? String ?? "atlassian") == "atlassian" }).compactMap(Self.person)
+                where !found.contains(where: { $0.id == person.id }) {
+                    found.append(person)
+                }
+            } catch {
+                problem = problem ?? error
+            }
+        }
+        if found.isEmpty, let problem { throw problem }
+        return found
+    }
+
+    /// The people on the projects' issues of the last two months — who has them and who opened them — most often
+    /// seen first: those a team is made of, to be picked without typing.
+    public func recentPeople(in projects: [String]) async throws -> [TeamMember] {
+        let scope = projects.isEmpty ? "" : "project in (\(projects.joined(separator: ", "))) AND "
+        var counts: [String: (person: TeamMember, count: Int)] = [:]
+        var token: String?
+        var pages = 0
+        repeat {
+            var query = [URLQueryItem(name: "jql", value: scope + "updated >= -60d ORDER BY updated DESC"),
+                         URLQueryItem(name: "fields", value: "assignee,reporter"), URLQueryItem(name: "maxResults", value: "100")]
+            if let token { query.append(URLQueryItem(name: "nextPageToken", value: token)) }
+            let page = try await client.get("rest/api/3/search/jql", query: query) as? [String: Any]
+            for issue in page?["issues"] as? [[String: Any]] ?? [] {
+                let fields = issue["fields"] as? [String: Any]
+                for key in ["assignee", "reporter"] {
+                    guard let person = (fields?[key] as? [String: Any]).flatMap(Self.person) else { continue }
+                    counts[person.id, default: (person, 0)].count += key == "assignee" ? 2 : 1
+                }
+            }
+            token = page?["isLast"] as? Bool == true ? nil : page?["nextPageToken"] as? String
+            pages += 1
+        } while token != nil && pages < 3
+        return counts.values.sorted { $0.count != $1.count ? $0.count > $1.count : $0.person.name < $1.person.name }.map(\.person)
+    }
+
+    /// The query as written and in the other alphabet: "smirnov" and "смирнов".
+    static func spellings(of text: String) -> [String] {
+        var all = [text]
+        for transform in [StringTransform.latinToCyrillic, StringTransform.toLatin] {
+            if let other = text.applyingTransform(transform, reverse: false), !all.contains(other) { all.append(other) }
+        }
+        return all
+    }
+
+    /// Whether any part of the person's name or email holds the query, in either alphabet, any case.
+    public static func person(_ person: TeamMember, matches query: String) -> Bool {
+        let wanted = spellings(of: query.lowercased()).map { $0.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil) }
+        let haystack = [person.name, person.email ?? "", person.name.applyingTransform(.toLatin, reverse: false) ?? ""]
+            .joined(separator: " ").lowercased().folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+        return wanted.contains { !$0.isEmpty && haystack.contains($0) }
     }
 
     /// Groups by part of their name.
