@@ -125,11 +125,22 @@ public enum StudioServers {
         }
     }
 
-    /// AI Studio's tool specs as MCP lists them.
-    private static func mcpTools(_ specs: [AgentKit.ToolSpec]) -> [MCP.Tool] {
+    /// AI Studio's tool specs as MCP lists them, with their risk as MCP's hints: without them every tool of a built-in
+    /// server — Figma's, GitLab's reading ones — counted as reaching the outside world, and an agent allowed only to
+    /// read (@review) got none of them (2026-12-14).
+    static func mcpTools(_ specs: [AgentKit.ToolSpec]) -> [MCP.Tool] {
         specs.map { spec in
             MCP.Tool(name: spec.name, description: spec.description,
-                     inputSchema: (try? JSONDecoder().decode(Value.self, from: JSONEncoder().encode(spec.inputSchema))) ?? .object([:]))
+                     inputSchema: (try? JSONDecoder().decode(Value.self, from: JSONEncoder().encode(spec.inputSchema))) ?? .object([:]),
+                     annotations: annotations(for: spec.risk))
+        }
+    }
+
+    static func annotations(for risk: AgentKit.ToolRisk) -> MCP.Tool.Annotations {
+        switch risk {
+        case .read: .init(readOnlyHint: true, openWorldHint: false)
+        case .write: .init(readOnlyHint: false, openWorldHint: false)
+        case .external: .init(readOnlyHint: false, openWorldHint: true)
         }
     }
 
@@ -147,7 +158,7 @@ public enum StudioServers {
         await server.withMethodHandler(ListTools.self) { _ in ListTools.Result(tools: tools()) }
         await server.withMethodHandler(CallTool.self) { params in await call(params.name, params.arguments ?? [:]) }
         do {
-            try await server.start(transport: StdioTransport())
+            try await server.start(transport: LenientStdio.transport())
             let watching = watch.map { watch in Task { await watch(server) } }
             await server.waitUntilCompleted()
             watching?.cancel()
