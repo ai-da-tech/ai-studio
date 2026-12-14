@@ -62,7 +62,7 @@ struct TurnView: View, Equatable {
                         HaloMark(isThinking: true)
                             .frame(width: 14, height: 14)
                     }
-                    TurnEngineLabel(engine: turn.engine, usage: turn.usage)
+                    TurnEngineLabel(engine: turn.engine, usage: turn.usage, estimated: turn.estimated)
                 }
                 if turn.transcript.isCompacted {
                     Label("The earlier conversation was summed up to keep within the model’s context.", systemImage: "rectangle.compress.vertical")

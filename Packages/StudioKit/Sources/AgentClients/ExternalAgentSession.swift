@@ -14,6 +14,9 @@ public enum AgentUpdate: Sendable, Equatable {
     case plan([String])
     /// The tokens the turn took, as far as the agent says.
     case usage(TokenUsage)
+    /// Tokens guessed while the turn runs, a call to the model at a time (`ACPUsageEstimate`): the agent's own
+    /// count at the end, where it gives one, replaces them.
+    case estimated(TokenUsage)
     /// The turn ended: `end_turn`, `max_tokens`, `refusal`, `cancelled`…
     case finished(String)
 }
@@ -88,6 +91,9 @@ public actor ExternalAgentSession {
     /// Whether a session closed can be continued in a new process.
     public var canContinue: Bool { resumes || loads }
     private var updates: AsyncStream<AgentUpdate>.Continuation?
+    /// What the session's calls to the model take, guessed from what passes; kept between turns, as the
+    /// conversation is.
+    private var estimate = ACPUsageEstimate()
     /// Notifications taken off the connection's stream and handled.
     private var handled = 0
     /// Who waits for a count of handled notifications: woken when it's reached, or after two seconds.
@@ -239,6 +245,7 @@ public actor ExternalAgentSession {
         let (stream, continuation) = AsyncStream.makeStream(of: AgentUpdate.self)
         updates?.finish()
         updates = continuation
+        estimate.asked(text.count)
         Task {
             do {
                 let (result, notifications) = try await connection.counted("session/prompt", .object([
@@ -247,6 +254,7 @@ public actor ExternalAgentSession {
                 ]))
                 // The turn's last words came as notifications before the answer: they go out before it ends.
                 await handled(notifications)
+                if let written = estimate.flush() { updates?.yield(.estimated(written)) }
                 if let usage = Self.usage(result["usage"]) { updates?.yield(.usage(usage)) }
                 finishUpdates(result["stopReason"]?.stringValue ?? "end_turn")
             } catch {
@@ -321,6 +329,9 @@ public actor ExternalAgentSession {
         case "current_mode_update":
             if let mode = update["currentModeId"]?.stringValue { setCurrent(AgentConfigOption.modesID, mode) }
             return
+        case "usage_update":
+            if let used = update["used"]?.intValue { estimate.told(used: used) }
+            return
         default:
             break
         }
@@ -328,11 +339,23 @@ public actor ExternalAgentSession {
         guard let updates, !replaying else { return }
         switch update["sessionUpdate"]?.stringValue {
         case "agent_message_chunk":
-            if let text = update["content"]?["text"]?.stringValue { updates.yield(.message(text)) }
+            if let text = update["content"]?["text"]?.stringValue {
+                spoke(text.count)
+                updates.yield(.message(text))
+            }
         case "agent_thought_chunk":
-            if let text = update["content"]?["text"]?.stringValue { updates.yield(.thought(text)) }
+            if let text = update["content"]?["text"]?.stringValue {
+                spoke(text.count)
+                updates.yield(.thought(text))
+            }
         case "tool_call", "tool_call_update":
             guard let id = update["toolCallId"]?.stringValue else { return }
+            if update["sessionUpdate"]?.stringValue == "tool_call" {
+                spoke(max(40, update["rawInput"].map { "\($0)".count } ?? 0))
+            }
+            if let status = update["status"]?.stringValue, status == "completed" || status == "failed" {
+                if let written = estimate.returned(Self.resultSize(update)) { updates.yield(.estimated(written)) }
+            }
             // What it is about, once the agent says: what a command is for, or the file, from its input, else its title.
             let input = update["rawInput"]
             let subject = ["description", "file_path", "path", "pattern", "url", "query", "command"].lazy
@@ -349,6 +372,19 @@ public actor ExternalAgentSession {
             updates.yield(.plan(entries))
         default:
             break
+        }
+    }
+
+    /// The agent said `characters` more: a call to the model starts if one had ended.
+    private func spoke(_ characters: Int) {
+        if let read = estimate.said(characters) { updates?.yield(.estimated(read)) }
+    }
+
+    /// How much of a finished tool call goes back to the model: its text content or raw output, its diffs' new text.
+    static func resultSize(_ update: JSONValue) -> Int {
+        if case .string(let raw)? = update["rawOutput"] { return raw.count }
+        return (update["content"]?.arrayValue ?? []).reduce(0) { size, item in
+            size + (item["content"]?["text"]?.stringValue?.count ?? 0) + (item["newText"]?.stringValue?.count ?? 0)
         }
     }
 

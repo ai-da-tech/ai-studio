@@ -43,6 +43,8 @@ final class AgentSession {
         var engine: String?
         /// The tokens the turn took, its teammates' and subagents' with it, as far as the engine says.
         var usage = TokenUsage(input: 0, output: 0)
+        /// `usage` is guessed (an ACP agent that tells its tokens only at the end, or never), shown with ≈.
+        var estimated = false
     }
 
     /// Where the project is and how to work there, for the agent's instructions; nil outside projects.

@@ -76,9 +76,14 @@ final class ExternalAgents {
         return catalog.first { $0.id == id } ?? AgentCatalog.builtIn.first { $0.id == id }
     }
 
-    /// The registry's agents to add: all but the adapters @claude and @codex already are.
+    /// The registry's agents offered, in this order: the well-known coding agents, not the dozens of others. One
+    /// added before stays.
+    static let popular = ["kilo", "gemini", "qwen-code", "goose", "cline", "amp-acp", "auggie", "factory-droid",
+                          "junie", "mistral-vibe", "kimi-code"]
+
+    /// The registry's agents to add: the popular ones, but not the adapters the command-line agents already are.
     var addable: [ExternalAgent] {
-        catalog.filter { !Self.adapterIDs.values.contains($0.id) }
+        catalog.filter { !Self.adapterIDs.values.contains($0.id) && (Self.popular.contains($0.id) || addedIDs.contains($0.id)) }
     }
 
     /// A project's agent id as it is now: `claude-acp` and `codex-acp` became `@claude` and `@codex`.

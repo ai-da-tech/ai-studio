@@ -53915,6 +53915,16 @@
           }
         }
       }
+    },
+    "Guessed from what the agent said and its tools returned: it doesn’t tell its tokens while it works.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оценка по тому, что сказал агент и что вернули его инструменты: сам он не сообщает токены во время работы."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

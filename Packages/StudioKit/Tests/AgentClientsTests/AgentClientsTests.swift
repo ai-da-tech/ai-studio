@@ -411,7 +411,7 @@ struct LiveSandboxAgentTests {
                 titles[id] = title
             case .plan(let steps): plan = steps
             case .finished(let reason): finished = reason
-            case .usage: break
+            case .usage, .estimated: break
             case .toolDetail(let id, _, let output, let changed):
                 if let output { outputs[id] = output }
                 changes += changed

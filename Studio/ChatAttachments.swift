@@ -79,6 +79,7 @@ enum Thumbnails {
 struct TurnEngineLabel: View {
     let engine: String?
     let usage: TokenUsage
+    var estimated = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -87,6 +88,10 @@ struct TurnEngineLabel: View {
             }
             if engine?.isEmpty == false, usage.input + usage.output > 0 {
                 Text(verbatim: "·")
+            }
+            if estimated, usage.input + usage.output > 0 {
+                Text(verbatim: "≈")
+                    .help(Text("Guessed from what the agent said and its tools returned: it doesn’t tell its tokens while it works."))
             }
             if usage.input + usage.output > 0 {
                 if usage.cached > 0 {

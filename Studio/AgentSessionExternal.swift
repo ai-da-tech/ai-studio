@@ -129,8 +129,7 @@ extension AgentSession {
                 // Held only for the turn: the meter stops at its end.
                 let budget = ProviderSettings.turnBudget
                 // Over the turn's budget it stops, to go on in the same session when asked: Claude Code's spending
-                // as its transcript is read, Codex's as it tells it during the turn; agents telling only at a
-                // turn's end aren't stopped.
+                // as its transcript is read, Codex's as it tells it during the turn, other ACP agents' as guessed.
                 let overBudget = { @MainActor [self] (spent: TokenUsage) in
                     meterCounted.turn = meterCounted.turn + spent
                     guard budget > 0, !meterCounted.stopped, meterCounted.turn.input + meterCounted.turn.output >= budget else { return }
@@ -170,8 +169,22 @@ extension AgentSession {
                         }
                     case .plan:
                         break
+                    case .estimated(let step):
+                        // Claude Code's transcript counts it exactly: the guess is for the other ACP agents.
+                        guard meter == nil else { break }
+                        meterCounted.estimate = meterCounted.estimate + step
+                        turns[index].usage = turns[index].usage + step
+                        turns[index].estimated = true
+                        overBudget(step)
                     case .usage(let total):
                         meter?.cancel()
+                        // The agent's own count replaces the guess.
+                        if meterCounted.estimate.input + meterCounted.estimate.output > 0 {
+                            turns[index].usage = ClaudeTranscriptMeter.growth(from: meterCounted.estimate, to: turns[index].usage)
+                            meterCounted.turn = ClaudeTranscriptMeter.growth(from: meterCounted.estimate, to: meterCounted.turn)
+                            meterCounted.estimate = TokenUsage(input: 0, output: 0)
+                            turns[index].estimated = false
+                        }
                         let usage = ClaudeTranscriptMeter.growth(from: meterCounted.usage, to: total)
                         meterCounted.usage = TokenUsage(input: 0, output: 0)
                         turns[index].usage = turns[index].usage + usage
@@ -182,6 +195,12 @@ extension AgentSession {
                         onUsage(agent.id, spend.provider, spend.model, usage)
                         overBudget(usage)
                     case .finished(let reason):
+                        // No count of its own came: the guess goes into the project's spend, as it was shown.
+                        if meterCounted.estimate.input + meterCounted.estimate.output > 0 {
+                            let spend = externalSpend
+                            onUsage(agent.id, spend.provider, spend.model, meterCounted.estimate)
+                            meterCounted.estimate = TokenUsage(input: 0, output: 0)
+                        }
                         lastExternalFinish = meterCounted.stopped ? "budget" : reason
                         turns[index].engine = externalEngine
                         if reason == "refusal" { record(.refused, in: index) }
@@ -636,6 +655,8 @@ extension AgentSession {
 @MainActor
 private final class MeterTally {
     var usage = TokenUsage(input: 0, output: 0)
+    /// What an ACP agent's turn was guessed to take, until the agent tells its own count.
+    var estimate = TokenUsage(input: 0, output: 0)
     /// All the turn has spent so far, whoever told it: held against the turn's budget.
     var turn = TokenUsage(input: 0, output: 0)
     /// Stopped over the turn's budget.

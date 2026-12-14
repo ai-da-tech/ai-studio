@@ -526,8 +526,8 @@ private struct ExternalAgentCatalog: View {
     @State private var agents = ExternalAgents.shared
     @State private var search = ""
 
-    /// The well-known coding agents first, in this order; the rest by name.
-    private static let featured = ["gemini", "qwen-code", "goose"]
+    /// In the order of `ExternalAgents.popular`; one added before and no longer there after them.
+    private static let featured = ExternalAgents.popular
 
     private var shown: [ExternalAgent] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
