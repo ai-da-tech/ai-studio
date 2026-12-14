@@ -5,11 +5,19 @@ import Foundation
 /// the end. Escaped `\$`, `\}` and `\\` stay as characters.
 public enum Snippet {
     public static func expand(_ snippet: String) -> (text: String, selection: NSRange) {
+        let expanded = places(snippet)
+        return (expanded.text, expanded.stops[0])
+    }
+
+    /// The text and its places in the order Tab visits them — `$1`, `$2`… then `$0`, else the end — as UTF-16
+    /// ranges of the text.
+    public static func places(_ snippet: String) -> (text: String, stops: [NSRange]) {
         var parser = Parser(characters: Array(snippet))
         let text = parser.parse(until: nil)
         let length = (text as NSString).length
-        let first = parser.stops.filter { $0.key > 0 }.min { $0.key < $1.key }?.value
-        return (text, first ?? parser.stops[0] ?? NSRange(location: length, length: 0))
+        var stops = parser.stops.filter { $0.key > 0 }.sorted { $0.key < $1.key }.map(\.value)
+        stops.append(parser.stops[0] ?? NSRange(location: length, length: 0))
+        return (text, stops)
     }
 
     private struct Parser {

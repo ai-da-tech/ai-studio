@@ -59,6 +59,7 @@ final class ProjectLanguages {
         completion.preselect = item.preselect
         completion.deprecated = item.deprecated
         completion.labelDetail = item.labelDetail
+        completion.commitCharacters = Set(item.commitCharacters)
         if item.raw != .null {
             completion.resolve = { await server.resolve(item).map { editorCompletion($0, resolving: server) } }
         }

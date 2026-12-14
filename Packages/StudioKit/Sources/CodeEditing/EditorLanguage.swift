@@ -23,6 +23,8 @@ public struct EditorCompletion: Sendable, Equatable {
     public var deprecated = false
     /// The signature or module beside the label.
     public var labelDetail: String?
+    /// Characters that, typed while it is picked in the list, put it in and then themselves: `.` after a name.
+    public var commitCharacters: Set<String> = []
     /// Asks the server for what it left out — the import, the documentation — once the item is chosen.
     public var resolve: (@Sendable () async -> EditorCompletion?)?
 
@@ -170,6 +172,13 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     /// The list is incomplete, and what was typed when it was asked.
     private var incomplete = false
     private var askedWith = ""
+    /// The item picked in the list now: the first until the arrows move.
+    private var picked: EditorCompletion?
+    /// A snippet put in: its places still to visit with Tab, as offsets of the text, and the one the cursor is in.
+    private var snippetStops: [NSRange] = []
+    private var snippetIndex = 0
+    private var snippetLength = 0
+    private var keyMonitor: Any?
 
 
     public init() { SuggestionHighlight.install() }
@@ -278,7 +287,10 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         let offset = min(cursorPosition.range.location, text.length)
         guard let anchor, offset >= anchor else { return nil }
         let prefix = text.substring(with: NSRange(location: anchor, length: offset - anchor))
-        guard prefix.allSatisfy(Self.isWord) else { return nil }
+        guard prefix.allSatisfy(Self.isWord) else {
+            commitIfTyped(prefix, at: offset, in: textView)
+            return nil
+        }
         // An incomplete list — clangd sends a hundred at most — is asked again for the longer word: closing it
         // here has the editor ask anew.
         if incomplete, prefix.count > askedWith.count, prefix.hasPrefix(askedWith) { return nil }
@@ -302,7 +314,9 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
             start = min(Self.offset(of: (range.startLine, range.startCharacter), in: text), offset)
             end = max(Self.offset(of: (range.endLine, range.endCharacter), in: text), offset)
         }
-        let (insert, selection) = completion.isSnippet ? Snippet.expand(completion.insert) : (completion.insert, NSRange(location: (completion.insert as NSString).length, length: 0))
+        let places = completion.isSnippet ? Snippet.places(completion.insert) : (text: completion.insert, stops: [NSRange(location: (completion.insert as NSString).length, length: 0)])
+        let insert = places.text
+        let selection = places.stops[0]
         remember(completion)
         let textView = textView
         textView.textView.undoManager?.beginUndoGrouping()
@@ -312,6 +326,10 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         textView.textView.undoManager?.endUndoGrouping()
         textView.setCursorPositions([CursorPosition(range: NSRange(location: start + shift + selection.location, length: selection.length))])
         anchor = nil
+        // Places to fill in after the first: Tab goes on to them.
+        if places.stops.count > 1 {
+            startSnippet(places.stops.map { NSRange(location: $0.location + start + shift, length: $0.length) }, in: textView)
+        }
         // Servers that leave the import out of the list give it when the item is chosen.
         guard completion.extraEdits.isEmpty, let resolve = completion.resolve else { return }
         let placed = start + shift
@@ -326,6 +344,98 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
             textView.textView.undoManager?.endUndoGrouping()
             textView.setCursorPositions([CursorPosition(range: NSRange(location: cursor.location + moved, length: cursor.length))])
         }
+    }
+
+    /// The character just typed after a name, when the item picked takes it — `.` after a variable in TypeScript —
+    /// puts the item in first and the character after it, as VS Code does.
+    private func commitIfTyped(_ prefix: String, at offset: Int, in textView: TextViewController) {
+        guard let typed = prefix.last, let picked, picked.commitCharacters.contains(String(typed)) else { return }
+        let word = prefix.dropLast()
+        guard !word.isEmpty, word.allSatisfy(Self.isWord), picked.label != String(word) || picked.insert != String(word) else { return }
+        let item = Suggestion(completion: picked)
+        // After the editor has finished with the key.
+        DispatchQueue.main.async { [weak self, weak textView] in
+            MainActor.assumeIsolated {
+                guard let self, let textView else { return }
+                let now = textView.text as NSString
+                guard offset <= now.length, offset > 0, now.substring(with: NSRange(location: offset - 1, length: 1)) == String(typed) else { return }
+                textView.textView.replaceCharacters(in: NSRange(location: offset - 1, length: 1), with: "")
+                self.anchor = offset - 1 - (word as NSString).length
+                self.completionWindowApplyCompletion(item: item, textView: textView, cursorPosition: CursorPosition(range: NSRange(location: offset - 1, length: 0)))
+                self.endSnippet()
+                guard let cursor = textView.cursorPositions.first?.range else { return }
+                textView.textView.replaceCharacters(in: NSRange(location: cursor.location, length: cursor.length), with: String(typed))
+                textView.setCursorPositions([CursorPosition(range: NSRange(location: cursor.location + 1, length: 0))])
+            }
+        }
+    }
+
+    // MARK: Snippet places
+
+    private func startSnippet(_ stops: [NSRange], in textView: TextViewController) {
+        snippetStops = stops
+        snippetIndex = 0
+        snippetLength = (textView.text as NSString).length
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let (code, shift, window) = (event.keyCode, event.modifierFlags.contains(.shift), event.windowNumber)
+            let handled = MainActor.assumeIsolated { () -> Bool in
+                guard let self, let controller = self.controller, !self.snippetStops.isEmpty,
+                      controller.textView.window?.firstResponder === controller.textView, controller.textView.window?.windowNumber == window,
+                      // The list open takes its keys.
+                      self.anchor == nil else { return false }
+                switch code {
+                case 48:
+                    self.moveInSnippet(shift ? -1 : 1)
+                    return true
+                case 53:
+                    self.endSnippet()
+                    return false
+                default:
+                    return false
+                }
+            }
+            return handled ? nil : event
+        }
+    }
+
+    /// Text typed in the place the cursor is in moves the places after it.
+    func snippetTextChanged() {
+        guard !snippetStops.isEmpty, let controller else { return }
+        let length = (controller.text as NSString).length
+        let delta = length - snippetLength
+        snippetLength = length
+        guard delta != 0 else { return }
+        let current = snippetStops[snippetIndex]
+        guard let cursor = controller.cursorPositions.first?.range.location,
+              cursor >= current.location, cursor <= current.location + max(current.length + delta, 0) else {
+            // Typing somewhere else ends it.
+            endSnippet()
+            return
+        }
+        snippetStops[snippetIndex].length = max(current.length + delta, 0)
+        for index in snippetStops.indices where index != snippetIndex && snippetStops[index].location >= current.location + current.length {
+            snippetStops[index].location += delta
+        }
+    }
+
+    private func moveInSnippet(_ step: Int) {
+        guard let controller else { return }
+        let next = snippetIndex + step
+        guard snippetStops.indices.contains(next) else {
+            if step > 0 { endSnippet() }
+            return
+        }
+        snippetIndex = next
+        controller.setCursorPositions([CursorPosition(range: snippetStops[next])])
+        // The last place is where the cursor ends: the snippet is done.
+        if next == snippetStops.count - 1 { endSnippet() }
+    }
+
+    func endSnippet() {
+        snippetStops = []
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
     }
 
     /// Makes edits, bottom up; gives how far the text at `before` moved.
@@ -346,7 +456,13 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
 
     /// The offered completions for what was typed, best first.
     private func filtered(prefix: String) -> [CodeSuggestionEntry] {
-        Self.ranked(offered, typed: prefix, recent: Self.recent).prefix(200).map { Suggestion(completion: $0) }
+        let items = Self.ranked(offered, typed: prefix, recent: Self.recent).prefix(200)
+        picked = items.first
+        return items.map { Suggestion(completion: $0) }
+    }
+
+    public func completionWindowDidSelect(item: CodeSuggestionEntry) {
+        if let item = item as? Suggestion { picked = item.completion }
     }
 
     /// Items chosen lately, newest last: what was picked once comes first again, as in VS Code.
@@ -398,10 +514,11 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         let completion: EditorCompletion
         var label: String { completion.label }
         var detail: String? { completion.labelDetail ?? completion.detail }
-        var documentation: String? { completion.documentation }
+        /// The prose of its documentation; its first code block shows above it, highlighted.
+        var documentation: String? { completion.documentation.flatMap { CompletionDocs.split($0).text } }
         var pathComponents: [String]? { nil }
         var targetPosition: CursorPosition? { nil }
-        var sourcePreview: String? { nil }
+        var sourcePreview: String? { completion.documentation.flatMap { CompletionDocs.split($0).code } }
         var deprecated: Bool { completion.deprecated }
 
         var image: Image {
@@ -647,7 +764,7 @@ final class EditorLanguageCoordinator: @preconcurrency TextViewCoordinator {
                 controller.setCursorPositions([CursorPosition(range: NSRange(location: end, length: 0))])
                 // "⏎" presses Return, after a pause for the completions; the rest is typed quickly, as people do.
                 for character in typed {
-                    let keys: [Character: (String, UInt16)] = ["⏎": ("\r", 36), "↓": ("\u{F701}", 125), "↑": ("\u{F700}", 126)]
+                    let keys: [Character: (String, UInt16)] = ["⏎": ("\r", 36), "⇥": ("\t", 48), "↓": ("\u{F701}", 125), "↑": ("\u{F700}", 126)]
                     if let (characters, code) = keys[character], let window = controller.view.window {
                         try? await Task.sleep(for: .seconds(2))
                         if let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: code == 36 ? [] : [.numericPad, .function],
@@ -678,11 +795,13 @@ final class EditorLanguageCoordinator: @preconcurrency TextViewCoordinator {
 
     func textViewDidChangeText(controller: TextViewController) {
         language.showProblems()
+        language.snippetTextChanged()
         language.textChanged()
     }
 
     func destroy() {
         language.closeSignature()
+        language.endSnippet()
     }
 }
 

@@ -117,3 +117,19 @@ func filesGetTheirLanguage(path: String, expected: String) {
         #expect(EditorLanguage.ranked([filtered], typed: "vec").count == 1)
     }
 }
+
+@Suite struct SnippetPlacesAndDocsTests {
+    @Test func tabGoesThroughThePlacesThenTheEnd() {
+        let places = Snippet.places("for ${1:i} in ${2:items} {\n\t$0\n}")
+        #expect(places.text == "for i in items {\n\t\n}")
+        #expect(places.stops == [NSRange(location: 4, length: 1), NSRange(location: 9, length: 5), NSRange(location: 18, length: 0)])
+        #expect(Snippet.places("print($1)").stops == [NSRange(location: 6, length: 0), NSRange(location: 7, length: 0)])
+    }
+
+    @Test func documentationShowsItsCodeApartAndItsProsePlain() {
+        let docs = CompletionDocs.split("```swift\nfunc hasPrefix(_ prefix: String) -> Bool\n```\n# Returns\n**True** if the string starts with `prefix`; see [the guide](https://x.y).\n\n\n- one")
+        #expect(docs.code == "func hasPrefix(_ prefix: String) -> Bool")
+        #expect(docs.text == "Returns\nTrue if the string starts with prefix; see the guide.\n\n• one")
+        #expect(CompletionDocs.split("Plain words.").code == nil)
+    }
+}

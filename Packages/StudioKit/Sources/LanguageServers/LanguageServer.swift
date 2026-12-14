@@ -157,6 +157,8 @@ public struct LSPCompletion: Sendable, Equatable {
     public var deprecated = false
     /// The signature or module beside the label (`labelDetails`).
     public var labelDetail: String?
+    /// Characters that accept it as they are typed: its own, else the server's for every item.
+    public var commitCharacters: [String] = []
     /// The item as the server sent it, for `completionItem/resolve`.
     public var raw: JSONValue = .null
 
@@ -356,10 +358,11 @@ public actor LanguageServer {
                             "snippetSupport": .bool(true), "documentationFormat": .array([.string("markdown"), .string("plaintext")]),
                             "deprecatedSupport": .bool(true), "tagSupport": .object(["valueSet": .array([.number(1)])]),
                             "preselectSupport": .bool(true), "labelDetailsSupport": .bool(true), "insertReplaceSupport": .bool(true),
+                            "commitCharactersSupport": .bool(true),
                             "resolveSupport": .object(["properties": .array([.string("documentation"), .string("detail"), .string("additionalTextEdits")])]),
                         ]),
                         "contextSupport": .bool(true),
-                        "completionList": .object(["itemDefaults": .array([.string("editRange"), .string("insertTextFormat"), .string("data")])]),
+                        "completionList": .object(["itemDefaults": .array([.string("editRange"), .string("insertTextFormat"), .string("data"), .string("commitCharacters")])]),
                     ]),
                     "signatureHelp": .object([
                         "signatureInformation": .object([
@@ -509,7 +512,12 @@ public actor LanguageServer {
             .map { (key: $1["sortText"]?.stringValue ?? $1["label"]?.stringValue ?? "", index: $0, item: $1) }
             .sorted { ($0.key, $0.index) < ($1.key, $1.index) }
             .map(\.item)
-        let found = items.compactMap { Self.completion($0, defaults: defaults) }
+        let all = capabilities["completionProvider"]?["allCommitCharacters"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        let found = items.compactMap { item -> LSPCompletion? in
+            var completion = Self.completion(item, defaults: defaults)
+            if completion?.commitCharacters.isEmpty == true { completion?.commitCharacters = defaults?["commitCharacters"]?.arrayValue?.compactMap(\.stringValue) ?? all }
+            return completion
+        }
         return (found, result["isIncomplete"] == .bool(true))
     }
 
@@ -538,6 +546,7 @@ public actor LanguageServer {
             return LSPTextEdit(range: range, text: text)
         }
         completion.filterText = item["filterText"]?.stringValue ?? earlier?.filterText
+        completion.commitCharacters = item["commitCharacters"]?.arrayValue?.compactMap(\.stringValue) ?? earlier?.commitCharacters ?? []
         completion.isSnippet = (item["insertTextFormat"]?.intValue ?? defaults?["insertTextFormat"]?.intValue) == 2 || (earlier?.isSnippet ?? false)
         completion.preselect = item["preselect"] == .bool(true)
         completion.deprecated = item["deprecated"] == .bool(true) || (item["tags"]?.arrayValue ?? []).contains(.number(1))
