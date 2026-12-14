@@ -627,8 +627,14 @@ struct DatabasesPage: View {
                             CollectionView(server: server, database: database, collection: name, target: model.target(item))
                                 .id(item)
                         case .mongo, .mongoShell, .server, .mongoUsers, .mongoOplog, .mongoProfiler, .mongoSharding, .mongoReplicaSet, .sqlConsole, .sqlTable, .sqlUsers, .sqlReplication, .vault, .redis, .redisUsers, .s3, .rabbit, .kafka:
-                            EmptyView()
+                            connecting(item.server)
                         }
+                    } else if let item = model.selection {
+                        // Chosen, not connected yet: said, not an empty page (the user, 2026-12-13).
+                        connecting(item.server)
+                    } else if let name = reached.sorted().first(where: { model.failure(of: $0) != nil }), let message = model.failure(of: name) {
+                        // Nothing chosen and a connection failed: why, in the middle, rather than an empty page.
+                        ConnectionUnreachable(name: name, message: message) { Task { await model.reconnect(name) } }
                     } else {
                         note("Choose a database in the panel.")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -859,5 +865,14 @@ struct DatabasesPage: View {
                 target.run { await database.query(target.query) }
             }
         }
+    }
+
+    /// A connection chosen while it connects.
+    private func connecting(_ name: String) -> some View {
+        VStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text("Connecting to \(name)…").foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

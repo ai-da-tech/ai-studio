@@ -22,56 +22,63 @@ struct ConnectionHeader: View {
     var body: some View {
         // One line, as a tree's connection: the name, then where it is in grey; what it is shows on hover.
         let shown = details.compactMap { $0 }.filter { !$0.isEmpty }
-        HStack(spacing: 5) {
-            if let isExpanded {
-                Button {
-                    withAnimation(.snappy) { isExpanded.wrappedValue.toggle() }
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .rotationEffect(.degrees(isExpanded.wrappedValue ? 90 : 0))
-                        .frame(width: 10)
-                        .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 5) {
+                if let isExpanded {
+                    Button {
+                        withAnimation(.snappy) { isExpanded.wrappedValue.toggle() }
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .rotationEffect(.degrees(isExpanded.wrappedValue ? 90 : 0))
+                            .frame(width: 10)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help(isExpanded.wrappedValue ? "Hide" : "Show")
+                }
+                // No smaller than the icons of the rows under it: the connection holds them.
+                Image(systemName: icon)
+                    .font(.system(size: 15))
+                    .foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
+                    .frame(width: 20)
+                // The size of the rows under it, as the left sidebar's project names are.
+                Text(verbatim: name)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(problem == nil ? .primary : .secondary)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                // Its state right after the name, as Servers has its hosts': green connected, red not (the user,
+                // 2026-12-13: a red dot at the line's far end, its reason only on hover).
+                Circle()
+                    .fill(problem == nil ? StudioColor.success : StudioColor.failure)
+                    .frame(width: 6, height: 6)
+                    .help(problem == nil ? Text("Connection open") : Text(verbatim: problem ?? ""))
+                if let place = shown.last {
+                    Text(verbatim: place)
+                        .font(.subheadline)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 2)
+                Button(action: reload) {
+                    Image(systemName: "arrow.clockwise").font(.callout)
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
-                .help(isExpanded.wrappedValue ? "Hide" : "Show")
+                .help(help)
+                .accessibilityLabel(help)
             }
-            // No smaller than the icons of the rows under it: the connection holds them.
-            Image(systemName: icon)
-                .font(.system(size: 15))
-                .foregroundStyle(problem == nil ? AnyShapeStyle(StudioColor.success) : AnyShapeStyle(.tertiary))
-                .frame(width: 20)
-            // The size of the rows under it, as the left sidebar's project names are.
-            Text(verbatim: name)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(problem == nil ? .primary : .secondary)
-                .lineLimit(1)
-                .layoutPriority(1)
+            // Why it can't be reached, readable under it rather than only on hover.
             if let problem {
                 Text(verbatim: ConnectionProblem.short(problem))
-                    .font(.subheadline)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            } else if let place = shown.last {
-                Text(verbatim: place)
-                    .font(.subheadline)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .font(.caption)
+                    .foregroundStyle(StudioColor.failure)
+                    .lineLimit(2)
+                    .padding(.leading, isExpanded == nil ? 25 : 40)
             }
-            Spacer(minLength: 2)
-            if problem != nil {
-                Circle().fill(StudioColor.failure.opacity(0.8)).frame(width: 6, height: 6)
-            }
-            Button(action: reload) {
-                Image(systemName: "arrow.clockwise").font(.callout)
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(.secondary)
-            .help(help)
-            .accessibilityLabel(help)
         }
         .help(Text(verbatim: ([name] + shown + [problem].compactMap { $0 }).joined(separator: "\n")))
         .textCase(nil)

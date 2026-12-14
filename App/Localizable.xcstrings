@@ -50005,6 +50005,16 @@
           }
         }
       }
+    },
+    "Connection open": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключено"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
