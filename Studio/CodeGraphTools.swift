@@ -147,14 +147,19 @@ extension TaskWorkspace {
         var near: URL?
         if let file, !file.isEmpty {
             let found = try await codeFile(file)
-            _ = await languages.symbols(found.url, text: found.text)
+            _ = await patiently { await self.languages.symbols(found.url, text: found.text) }
             near = found.url
         } else if let sample = try await sourceFile() {
             // A server answers once a file of its language is open: one of the project's sources starts it.
-            _ = await languages.symbols(sample.url, text: sample.text)
+            _ = await patiently { await self.languages.symbols(sample.url, text: sample.text) }
             near = sample.url
         }
-        let symbols = await languages.workspaceSymbols(query, near: near)
+        // Servers match loosely and list their build folders too: the project's own symbols whose names hold the
+        // query come first, the rest only when there are none.
+        let all = await patiently { await self.languages.workspaceSymbols(query, near: near) }
+            .filter { !$0.location.path.contains("/.build/") && !$0.location.path.contains("/node_modules/") }
+        let named = all.filter { $0.name.localizedCaseInsensitiveContains(query) }
+        let symbols = (named.isEmpty ? all : named).sorted { ($0.name.caseInsensitiveCompare(query) == .orderedSame ? 0 : 1, $0.name.count) < ($1.name.caseInsensitiveCompare(query) == .orderedSame ? 0 : 1, $1.name.count) }
         guard !symbols.isEmpty else {
             return "Nothing named like “\(query)” — or the language server is still reading the project; try again in a moment, or grep."
         }
@@ -162,6 +167,20 @@ extension TaskWorkspace {
             let container = symbol.container.map { " in \($0)" } ?? ""
             return "\(CodeGraphTool.kind(symbol.kind)) \(symbol.name)\(container) — \(shown(symbol.location.path)):\(symbol.location.line + 1)"
         }.joined(separator: "\n") + (symbols.count > 60 ? "\n… \(symbols.count - 60) more; narrow the name." : "")
+    }
+
+    /// Asks again while the answer is empty and a server is still starting or has only just opened the file:
+    /// a server opened by the question answers nothing until it has read the file, for up to 20 seconds.
+    private func patiently<T>(_ ask: () async -> [T]) async -> [T] {
+        var waited = Duration.zero
+        var pause = Duration.milliseconds(300)
+        while true {
+            let found = await ask()
+            guard found.isEmpty, waited < .seconds(20), !Task.isCancelled else { return found }
+            try? await Task.sleep(for: pause)
+            waited += pause
+            pause = min(pause * 2, .seconds(3))
+        }
     }
 
     /// One of the project's source files, for a language server to start on.
@@ -184,12 +203,14 @@ extension TaskWorkspace {
         }
         let position = (line: line - 1, character: column)
         if references {
+            var seen = Set<String>()
             let usages = try await languages.usages(file.url, text: file.text, at: position)
+                .filter { seen.insert("\($0.location.path):\($0.location.line)").inserted }
             guard !usages.isEmpty else { return "No uses of \(symbol) found." }
             return usages.prefix(100).map { "\(shown($0.location.path)):\($0.location.line + 1): \($0.text.trimmingCharacters(in: .whitespaces))" }
                 .joined(separator: "\n") + (usages.count > 100 ? "\n… \(usages.count - 100) more." : "")
         }
-        let places = await languages.definitions(file.url, text: file.text, at: position)
+        let places = await patiently { await self.languages.definitions(file.url, text: file.text, at: position) }
         guard !places.isEmpty else { return "No definition of \(symbol) found: it may come from a library the server doesn't see." }
         var answer: [String] = []
         for place in places.prefix(10) {
@@ -203,7 +224,7 @@ extension TaskWorkspace {
 
     private func outline(_ given: String) async throws -> String {
         let file = try await codeFile(given)
-        let symbols = await languages.symbols(file.url, text: file.text)
+        let symbols = await patiently { await self.languages.symbols(file.url, text: file.text) }
         guard !symbols.isEmpty else { return "No outline: no language server reads this kind of file, or it is still starting." }
         let lines = file.text.split(separator: "\n", omittingEmptySubsequences: false).count
         return "\(shown(file.url.path(percentEncoded: false))) — \(lines) lines\n" + symbols.prefix(300).map { symbol in

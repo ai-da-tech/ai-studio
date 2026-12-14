@@ -78,6 +78,27 @@ extension ProjectView {
                 guard let debugger, let runs else { return }
                 await debugger.reload(host: host, folders: folders, runs: runs.configurations)
             }
+            #if DEBUG && !EDITOR_ONLY
+            // `-StudioCodeGraph <file>`: runs the code graph tools' calls listed in the file — a line each,
+            // `tool<TAB>JSON arguments` — and writes their answers next to it, `.out`, for checking them without an agent.
+            if let list = UserDefaults.standard.string(forKey: "StudioCodeGraph"), let calls = try? String(contentsOfFile: list, encoding: .utf8) {
+                let tools = workspace.codeGraphTools()
+                Task {
+                    var out = ""
+                    for line in calls.split(separator: "\n") {
+                        let parts = line.split(separator: "\t", maxSplits: 1).map(String.init)
+                        guard parts.count == 2, let tool = tools.first(where: { $0.spec.name == parts[0] }),
+                              let arguments = try? JSONDecoder().decode(JSONValue.self, from: Data(parts[1].utf8)) else { continue }
+                        let started = Date.now
+                        let result = try? await tool.call(arguments)
+                        out += "## \(parts[0]) \(parts[1]) — \(String(format: "%.1f", Date.now.timeIntervalSince(started))) s\(result?.isError == true ? " ERROR" : "")\n\(result?.content ?? "nil")\n\n"
+                        try? out.write(toFile: list + ".out", atomically: true, encoding: .utf8)
+                    }
+                    out += "folders: \(workspace.languages.folders)\nhost: \(type(of: workspace.languages.host))\nstatus: \(workspace.languages.status)\n"
+                    try? (out + "DONE\n").write(toFile: list + ".out", atomically: true, encoding: .utf8)
+                }
+            }
+            #endif
             #if DEBUG
             // `-StudioRun <name>` runs that configuration once found, for screenshots.
             if let name = UserDefaults.standard.string(forKey: "StudioRun"), let configuration = workspace.runs.configurations.first(where: { $0.name == name }) {
