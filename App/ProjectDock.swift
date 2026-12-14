@@ -56,6 +56,8 @@ struct ProjectDock: View {
 
     let items: [Item]
     let chosen: ProjectView.Mode
+    /// Tasks or Code in a window of its own, from their buttons' menu.
+    var openInWindow: ((ProjectView.Mode) -> Void)?
     let pick: (ProjectView.Mode) -> Void
 
     var body: some View {
@@ -63,6 +65,11 @@ struct ProjectDock: View {
             Spacer(minLength: 0)
             ForEach(items, id: \.mode) { item in
                 DockButton(item: item, isChosen: item.mode == chosen) { pick(item.mode) }
+                    .contextMenu {
+                        if let openInWindow, item.mode == .agents || item.mode == .editor {
+                            Button(item.mode == .agents ? "Open Tasks in New Window" : "Open Code in New Window") { openInWindow(item.mode) }
+                        }
+                    }
             }
         }
         .padding(.horizontal, 10)

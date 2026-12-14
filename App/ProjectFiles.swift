@@ -523,6 +523,18 @@ final class OpenFiles {
         contents = [:]
     }
 
+    /// Each project's open files, the same in each of its windows: an edit in the Code window is the Tasks window's
+    /// too, and no two windows hold the same file apart.
+    private static var byProject: [UUID: OpenFiles] = [:]
+
+    /// `project`'s open files.
+    static func of(_ project: UUID) -> OpenFiles {
+        if let files = byProject[project] { return files }
+        let files = OpenFiles()
+        byProject[project] = files
+        return files
+    }
+
     func buffer(_ url: URL) -> FileBuffer? {
         if case .text(let buffer)? = contents[url] { buffer } else { nil }
     }

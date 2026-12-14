@@ -27,6 +27,9 @@ extension FocusedValues {
     @Entry var goToResource: ProjectMenuAction?
     /// Find in Files in the project shown.
     @Entry var findInFiles: ProjectMenuAction?
+    /// The project's Tasks, or its Code, in a window of its own — for another desktop.
+    @Entry var openTasksWindow: ProjectMenuAction?
+    @Entry var openCodeWindow: ProjectMenuAction?
 }
 
 /// File → New Chat, Add Project…, Open Project…: projects come in from here, not from the sidebar.
@@ -35,6 +38,8 @@ struct FileCommands: Commands {
     @FocusedValue(\.goToFile) private var goToFile
     @FocusedValue(\.findInFiles) private var findInFiles
     @FocusedValue(\.goToResource) private var goToResource
+    @FocusedValue(\.openTasksWindow) private var openTasksWindow
+    @FocusedValue(\.openCodeWindow) private var openCodeWindow
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
@@ -91,5 +96,15 @@ struct FileCommands: Commands {
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(findInFiles == nil)
         }
+        #if !EDITOR_ONLY
+        // A project's tasks on one desktop and its code on another (the user, 2026-12-14).
+        CommandGroup(before: .windowList) {
+            Button("Open Tasks in New Window") { openTasksWindow?.run() }
+                .disabled(openTasksWindow == nil)
+            Button("Open Code in New Window") { openCodeWindow?.run() }
+                .disabled(openCodeWindow == nil)
+            Divider()
+        }
+        #endif
     }
 }

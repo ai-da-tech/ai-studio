@@ -17,6 +17,8 @@
 
 Меню File: New Chat (⌘N), Add Project… (⇧⌘N), Open Project… (⌘O). Меню View → Project Layout: раскладка страницы проекта.
 
+Окно проекта (2026-12-14): Window → Open Tasks in New Window / Open Code in New Window или правый щелчок по Tasks или Code внизу проекта открывают его задачи или код в отдельном окне — например, задачи на одном рабочем столе, код на другом. Это тот же проект: задачи, агенты, запуски и открытые файлы общие для всех его окон; в меню Window окно называется «проект — Tasks» или «проект — Code».
+
 ## AI Studio Code
 
 Отдельное приложение — только редактор, из тех же исходников (схема `AIStudioCode`, `Editor/`). Одно окно: слева список проектов (общий с AI Studio; контекстное меню — Edit Project…, Show in Finder, Remove from the List; пустой — «Open a Folder…» и «Add a Project…»), справа страница проекта как в AI Studio с раскладкой Tasks | Code, но без задач: внизу иконка Code; файлы, Git и Project справа, история Git — вкладкой, Run/Debug и устройство Flutter на панели, нижняя панель Runs · Debug · Terminal. Нет агентов, чатов, баз данных, Kubernetes, контейнеров и песочниц; Edit Project и New Project — только репозитории и где проект работает (два шага); Settings — General (с обновлениями), Editor, Languages; меню AI Studio Code → Check for Updates… — окно Software Update. Папка, брошенная на значок в Dock, открытая через Finder → «Открыть в программе» или `open -a "AI Studio Code" <папка>`, открывается проектом (тем, где она уже есть, или новым). К Keychain не обращается: секреты в памяти.

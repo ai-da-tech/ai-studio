@@ -25,6 +25,10 @@ struct ProjectView: View {
     @Binding var taskID: ProjectTask.ID?
     let edit: () -> Void
     let newTask: () -> Void
+    /// The page a window opened for it starts on: Tasks or Code; nil for the project's usual one.
+    var startMode: Mode?
+    /// Opens Tasks or Code in a window of its own, for another desktop; nil where there are no such windows.
+    var openInWindow: ((Mode) -> Void)?
     /// The repository the files show alone; nil for all. Run and Debug offer its configurations only.
     @State var focusedRoot: URL?
 
@@ -38,7 +42,8 @@ struct ProjectView: View {
         return fileRoots.map(FileTree.key).filter { selected == $0 || selected.hasPrefix($0 + "/") }.max { $0.count < $1.count }
     }
     @State var showsNetwork = false
-    @State var files = OpenFiles()
+    /// The project's open files, shared by its windows.
+    var files: OpenFiles { OpenFiles.of(project.id) }
     /// The repositories' folders on the project's host, as the file panel shows them.
     @State var fileRoots: [URL] = []
     /// Why the host's files can't be shown, such as an SSH host that doesn't answer.
@@ -190,7 +195,7 @@ struct ProjectView: View {
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 // Git is no page of its own (the user, 2026-12-13): it is the code's — the changes and the commit
                 // under the files, the history a tab beside them — so the code and Git are one screen.
-                ProjectDock(items: dockItems, chosen: mode) { page in
+                ProjectDock(items: dockItems, chosen: mode, openInWindow: openInWindow) { page in
                     // Tasks and Code are switched between, never toggled: Code picked while shown stays Code.
                     // Databases or Kubernetes picked again goes back home.
                     mode = mode == page && page.isResource ? Self.home : page
@@ -205,7 +210,7 @@ struct ProjectView: View {
         .toolbar { projectToolbar }
         .onAppear {
             // The Agents/Editor switch went (2026-12-02): a project shows its tasks, files open beside them.
-            mode = Self.home
+            mode = startMode ?? Self.home
             #if DEBUG
             // `-StudioMode editor` opens in that mode, for screenshots.
             if let forced = UserDefaults.standard.string(forKey: "StudioMode").flatMap(Mode.init) { mode = forced }
@@ -215,6 +220,13 @@ struct ProjectView: View {
                 Task {
                     try? await Task.sleep(for: .seconds(4))
                     showGit()
+                }
+            }
+            // `-StudioProjectWindow code|tasks` opens the project's Code or Tasks in a window of its own.
+            if let which = UserDefaults.standard.string(forKey: "StudioProjectWindow"), startMode == nil, let openInWindow {
+                Task {
+                    try? await Task.sleep(for: .seconds(1))
+                    openInWindow(which == "code" ? .editor : .agents)
                 }
             }
             // `-StudioNetwork YES` opens the sandbox's network window.
@@ -241,7 +253,7 @@ struct ProjectView: View {
             }
             #endif
         }
-        .onChange(of: project.id) { mode = Self.home }
+        .onChange(of: project.id) { mode = startMode ?? Self.home }
         .onChange(of: [hasGit, hasDatabases, hasKubernetes]) { leaveMissingPage() }
         .onChange(of: mode) { _, mode in
             // Git is no page of its own now: its log is the bottom panel's Git tab, under the code.
@@ -290,7 +302,7 @@ struct ProjectView: View {
             // The DEBUG flags below want the project's folders; a project of several repositories finds them later.
             for _ in 0..<40 where fileRoots.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
             #if !EDITOR_ONLY
-            if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.string(forKey: "StudioMode") == nil, !UserDefaults.standard.bool(forKey: "StudioGit") { taskID = workspace.tasks.first(where: { $0.assignee == "lead" })?.id }
+            if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.string(forKey: "StudioMode") == nil, !UserDefaults.standard.bool(forKey: "StudioGit"), startMode != .editor { taskID = workspace.tasks.first(where: { $0.assignee == "lead" })?.id }
             #if DEBUG
             // `-StudioOpenTask <title>` opens that task.
             // A project of many repositories reads its tasks later: looked for a while.
@@ -393,10 +405,18 @@ struct ProjectView: View {
         }
         #endif
         .onChange(of: project.id) {
-            files.closeAll()
+            // Each project keeps its open files, so another of its windows keeps them too.
             activeTab = .tasks
             treeSelection = nil
+            split.unsplit()
         }
+        // A file closed in another window of the project goes here too.
+        .onChange(of: files.urls) { _, urls in
+            for url in split.urls where !urls.contains(url) { split.forget(url) }
+            if case .file(let url) = activeTab, !urls.contains(url) { activeTab = fallbackTab }
+        }
+        .focusedSceneValue(\.openTasksWindow, openInWindow.map { open in ProjectMenuAction { open(.agents) } })
+        .focusedSceneValue(\.openCodeWindow, openInWindow.map { open in ProjectMenuAction { open(.editor) } })
         // In IDE the task's chat is beside the code; the tab stays.
         .onChange(of: taskID) { if layout != .ide { activeTab = .tasks } }
         // In Tasks | Code a file or a diff opened from anywhere shows on the Code side.

@@ -56,6 +56,13 @@ struct StudioApp: App {
             TreeCommands()
         }
 
+        // A project's Tasks or Code in a window of its own, to put on another desktop; File → Open … in New Window or
+        // the menu of Tasks or Code at the project's bottom.
+        WindowGroup(id: "project", for: ProjectWindowTarget.self) { $target in
+            ProjectWindow(target: target, projects: appDelegate.projects, workspaces: appDelegate.workspaces)
+        }
+        .defaultSize(width: 1100, height: 760)
+        .windowResizability(.contentMinSize)
         Window("About", id: "about") {
             AboutView()
         }

@@ -369,7 +369,8 @@ struct MainWindow: View {
                     workspace: workspaces.workspace(for: project),
                     taskID: taskSelection(in: project),
                     edit: { editedProject = project },
-                    newTask: { newTaskProject = project }
+                    newTask: { newTaskProject = project },
+                    openInWindow: { mode in openWindow(id: "project", value: ProjectWindowTarget(project: project.id, code: mode == .editor)) }
                 )
             } else {
                 InboxView(projects: projects, workspaces: workspaces) { project, task in selection = .task(project.id, task.id) }

@@ -50175,6 +50175,66 @@
           }
         }
       }
+    },
+    "Open Tasks in New Window": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть задачи в новом окне"
+          }
+        }
+      }
+    },
+    "Open Code in New Window": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть код в новом окне"
+          }
+        }
+      }
+    },
+    "%@ — Code": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — код"
+          }
+        }
+      }
+    },
+    "%@ — Tasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — задачи"
+          }
+        }
+      }
+    },
+    "The project is gone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проекта больше нет"
+          }
+        }
+      }
+    },
+    "It was removed from AI Studio. Close this window.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Он удалён из AI Studio. Закройте это окно."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
