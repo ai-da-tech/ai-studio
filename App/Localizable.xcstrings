@@ -52595,6 +52595,176 @@
           }
         }
       }
+    },
+    "When an agent finishes or asks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда агент закончил или спрашивает"
+          }
+        }
+      }
+    },
+    "When a tracker brings a new task or comment": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда из трекера пришла новая задача или комментарий"
+          }
+        }
+      }
+    },
+    "Not for the task you're looking at. A click opens the task; the menu bar icon pulses while agents work and shows a dot while tasks wait for you.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кроме задачи, которую вы смотрите. Щелчок открывает задачу; иконка в строке меню пульсирует, пока агенты работают, и показывает точку, пока задачи ждут вас."
+          }
+        }
+      }
+    },
+    "Tracker news": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новости из трекера"
+          }
+        }
+      }
+    },
+    "%lld new tasks, comments on %lld.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новых задач: %1$lld, задач с комментариями: %2$lld."
+          }
+        }
+      }
+    },
+    "%lld new comments in the tracker.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новых комментариев в трекере: %lld."
+          }
+        }
+      }
+    },
+    "A new task from the tracker, in the queue.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая задача из трекера, в очереди."
+          }
+        }
+      }
+    },
+    "Get Packages": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получить пакеты"
+          }
+        }
+      }
+    },
+    "Outdated": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Устаревшие"
+          }
+        }
+      }
+    },
+    "Upgrade to Major Versions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить до мажорных версий"
+          }
+        }
+      }
+    },
+    "Downgrade": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откатить версии"
+          }
+        }
+      }
+    },
+    "Show Dependencies": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать зависимости"
+          }
+        }
+      }
+    },
+    "Generate Code (build_runner)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сгенерировать код (build_runner)"
+          }
+        }
+      }
+    },
+    "Watch and Generate (build_runner)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Генерировать при изменениях (build_runner)"
+          }
+        }
+      }
+    },
+    "Clean (flutter clean)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить (flutter clean)"
+          }
+        }
+      }
+    },
+    "Doctor (flutter doctor)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить окружение (flutter doctor)"
+          }
+        }
+      }
+    },
+    "More pub commands": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другие команды pub"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -623,6 +623,8 @@ struct FileViewer: View {
     var flutter: FlutterTargets?
     /// The project's language servers, for completions, definitions and problems.
     var languages: ProjectLanguages?
+    /// Runs a command in the Run panel: the bar over a pubspec.yaml uses it.
+    var run: ((RunConfiguration) -> Void)?
     @State private var editorProblem: String?
     @State private var showsHistory = false
     @State private var showsAnnotate = false
@@ -699,6 +701,12 @@ struct FileViewer: View {
                     if let flutter, url.pathExtension == "dart", let place = flutterPlace {
                         FlutterDeviceMenu(targets: flutter, folder: place.folder, host: files.host, localRoot: place.localRoot)
                     }
+                }
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            }
+            if let run, url.lastPathComponent == "pubspec.yaml", case .text(let buffer)? = files.contents[url] {
+                PubspecBar(text: buffer.text, folder: url.deletingLastPathComponent().path(percentEncoded: false), run: run) {
+                    Task { await buffer.save() }
                 }
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
             }
@@ -880,6 +888,66 @@ private struct EntryBar<Trailing: View>: View {
         case .release: "Release"
         case .profile: "Profile"
         }
+    }
+}
+
+/// Over a pubspec.yaml, as the Flutter extension puts them: Get Packages, Upgrade, Outdated and the rest, run in the
+/// package's folder with `flutter` for a Flutter package and `dart` for the others; the file is saved first.
+private struct PubspecBar: View {
+    let text: String
+    let folder: String
+    let run: (RunConfiguration) -> Void
+    let save: () -> Void
+
+    private var isFlutter: Bool { text.contains("sdk: flutter") }
+    private var tool: String { isFlutter ? "flutter" : "dart" }
+    private var usesBuildRunner: Bool { text.contains("build_runner:") }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            command("Get Packages", "\(tool) pub get", symbol: "arrow.down.circle", tint: StudioColor.success)
+            command("Upgrade", "\(tool) pub upgrade", symbol: "arrow.up.circle")
+            command("Outdated", "\(tool) pub outdated", symbol: "clock.badge.exclamationmark")
+            Menu {
+                Button("Upgrade to Major Versions") { start("\(tool) pub upgrade --major-versions") }
+                Button("Downgrade") { start("\(tool) pub downgrade") }
+                Button("Show Dependencies") { start("\(tool) pub deps") }
+                if usesBuildRunner {
+                    Divider()
+                    Button("Generate Code (build_runner)") { start("dart run build_runner build --delete-conflicting-outputs") }
+                    Button("Watch and Generate (build_runner)") { start("dart run build_runner watch --delete-conflicting-outputs") }
+                }
+                if isFlutter {
+                    Divider()
+                    Button("Clean (flutter clean)") { start("flutter clean") }
+                    Button("Doctor (flutter doctor)") { start("flutter doctor -v") }
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("More pub commands")
+            Text(verbatim: isFlutter ? "Flutter" : "Dart")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 32)
+    }
+
+    private func command(_ title: LocalizedStringKey, _ line: String, symbol: String, tint: Color? = nil) -> some View {
+        Button { start(line) } label: { Label(title, systemImage: symbol) }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .tint(tint)
+            .help(Text(verbatim: line))
+    }
+
+    private func start(_ line: String) {
+        save()
+        run(RunConfiguration(name: line, source: isFlutter ? .flutter : .dart, steps: [.init(command: line, folder: folder)]))
     }
 }
 

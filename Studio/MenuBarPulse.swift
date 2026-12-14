@@ -1,0 +1,65 @@
+import AppKit
+import Observation
+import SwiftUI
+
+/// The menu bar icon while AI Studio works: its spark breathes while an agent is at work, and a dot marks tasks
+/// waiting for the user. Looked at once a second; the pulse turns at 12 frames a second only while it runs.
+@MainActor
+@Observable
+final class MenuBarPulse {
+    private(set) var working = 0
+    private(set) var waiting = 0
+    private(set) var frame = 0
+    private var loop: Task<Void, Never>?
+
+    static let frames = 24
+
+    /// The breathing, as frames: the spark from 70 % to full size and back, the ring a little fainter at its smallest.
+    private static let pulse: [NSImage] = (0..<frames).map { index in
+        let wave = (1 - cos(Double(index) / Double(frames) * 2 * .pi)) / 2
+        return StudioGlyph.image(spark: 0.7 + 0.3 * wave, ring: 0.55 + 0.45 * wave)
+    }
+    private static let pulseWaiting: [NSImage] = (0..<frames).map { index in
+        let wave = (1 - cos(Double(index) / Double(frames) * 2 * .pi)) / 2
+        return StudioGlyph.image(spark: 0.7 + 0.3 * wave, ring: 0.55 + 0.45 * wave, badge: true)
+    }
+    private static let waitingImage = StudioGlyph.image(badge: true)
+
+    var image: NSImage {
+        if working > 0 { return (waiting > 0 ? Self.pulseWaiting : Self.pulse)[frame % Self.frames] }
+        return waiting > 0 ? Self.waitingImage : StudioGlyph.menuBar
+    }
+
+    func start(projects: ProjectList, workspaces: TaskWorkspaces) {
+        guard loop == nil else { return }
+        loop = Task { [weak self] in
+            var tick = 0
+            while !Task.isCancelled, let self {
+                if tick % 12 == 0 {
+                    let items = AgentActivity.items(projects: projects, workspaces: workspaces)
+                    let working = items.filter { $0.task.status == .running }.count
+                    let waiting = items.count - working
+                    if working != self.working { self.working = working }
+                    if waiting != self.waiting { self.waiting = waiting }
+                }
+                if self.working > 0 { self.frame = (self.frame + 1) % Self.frames }
+                tick += 1
+                try? await Task.sleep(for: .milliseconds(83))
+            }
+        }
+    }
+}
+
+/// The menu bar's icon: the pulse's frame, with what it means for VoiceOver.
+struct MenuBarGlyph: View {
+    let pulse: MenuBarPulse
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Image(nsImage: pulse.image)
+            .accessibilityLabel(Text(verbatim: "AIStudio"))
+            .accessibilityValue(pulse.working > 0 ? Text("Working now: \(pulse.working)") : pulse.waiting > 0 ? Text("Waiting for you") : Text(verbatim: ""))
+            // The menu bar is there even with every window closed: a notification's click opens the main one from here.
+            .onAppear { AppDelegate.current?.openWindowAction = openWindow }
+    }
+}

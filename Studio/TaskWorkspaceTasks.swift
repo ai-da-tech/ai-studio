@@ -408,7 +408,10 @@ extension TaskWorkspace {
         if isWaiting, current.status == .running {
             setStatus(.waiting, of: current)
             if case .automation = current.source {
-                Notifier.post(title: current.title, body: String(localized: "An agent asks to go on."), needsYou: true)
+                Notifier.post(title: current.title, body: String(localized: "An agent asks to go on."), needsYou: true, task: current.id)
+            } else if Notifier.aboutAgents, !Notifier.isInView(current.id, shown: shownTask) {
+                Notifier.post(title: current.title, body: String(localized: "An agent asks to go on."), needsYou: true,
+                              subtitle: project.name + " · " + String(localized: "Needs you"), task: current.id)
             }
         }
         if !isWaiting, current.status == .waiting, sessions[task.id]?.isRunning == true { setStatus(.running, of: current) }
@@ -466,7 +469,14 @@ extension TaskWorkspace {
         changes.refresh()
         // An automation's work tells the user when it is done or needs them; theirs they see themselves.
         if let task = self.task(taskID), case .automation = task.source {
-            Notifier.post(title: task.title, body: turn.errorMessage ?? turn.transcript.text, needsYou: turn.errorMessage != nil)
+            Notifier.post(title: task.title, body: turn.errorMessage ?? turn.transcript.text, needsYou: turn.errorMessage != nil, task: taskID)
+        } else if let task = self.task(taskID), task.parentID == nil, Notifier.aboutAgents, !Notifier.isInView(taskID, shown: shownTask),
+                  sessions[taskID]?.queued.isEmpty ?? true {
+            // The user's own task: told once an agent is done with a turn and it is theirs again — not a lead's
+            // subtask, whose lead reports, nor a turn with the user's next message queued after it.
+            let agent = turn.agentID.isEmpty ? "" : "@" + turn.agentID + " · "
+            Notifier.post(title: task.title, body: turn.errorMessage ?? turn.transcript.text, needsYou: true,
+                          subtitle: project.name + " · " + agent + (turn.errorMessage == nil ? String(localized: "Waiting for you") : String(localized: "Failed")), task: taskID)
         }
         let steps = turn.transcript.steps.map { $0.subject.isEmpty ? $0.tool : "\($0.tool) \($0.subject)" }
         perform { try $0.append(TaskEntry(taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.question, answer: turn.transcript.text, steps: steps, error: turn.errorMessage,
@@ -486,6 +496,28 @@ extension TaskWorkspace {
             deliverReports(to: taskID)
         } else if let parentID = task.parentID, let goal = perform({ try $0.task(parentID) }) ?? nil, isLead(goal.assignee) {
             report(task.report(agent: turn.agentID, answer: turn.transcript.text, error: turn.errorMessage), to: goal)
+        }
+    }
+
+    /// Tells the user of comments on tasks they aren't looking at and of new tasks a tracker brought: one
+    /// notification per task, or one for many.
+    private func notifyTrackerNews(_ result: SourceSyncResult, from source: TaskSourceConfig) {
+        guard Notifier.aboutTracker else { return }
+        let commented = result.commented.filter { !Notifier.isInView($0.key, shown: shownTask) }
+        let tracker = project.name + " · " + source.title
+        if commented.count + result.created.count > 4 {
+            Notifier.post(title: tracker, body: String(localized: "\(result.created.count) new tasks, comments on \(commented.count)."), needsYou: false,
+                          subtitle: String(localized: "Tracker news"))
+            return
+        }
+        for (id, count) in commented {
+            guard let task = self.task(id) else { continue }
+            Notifier.post(title: task.title, body: String(localized: "\(count) new comments in the tracker."), needsYou: false,
+                          subtitle: tracker, task: id)
+        }
+        for task in result.created {
+            Notifier.post(title: task.title, body: String(localized: "A new task from the tracker, in the queue."), needsYou: false,
+                          subtitle: tracker, task: task.id)
         }
     }
 
@@ -719,6 +751,7 @@ extension TaskWorkspace {
                     // items' old comments, which are nothing new.
                     if !isFirst {
                         for (id, count) in result.commented where id != shownTask { trackerNews[id, default: 0] += count }
+                        notifyTrackerNews(result, from: source)
                     }
                     guard !isFirst, let handle = source.handTo, let agent = agents.first(where: { $0.id == handle }) else { continue }
                     for task in result.created where handedOut < Self.handOffLimit {

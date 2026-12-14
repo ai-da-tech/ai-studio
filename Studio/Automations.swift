@@ -1,3 +1,4 @@
+import AppKit
 import AgentKit
 import BuiltinTools
 import Environments
@@ -177,18 +178,59 @@ final class Automations {
     }
 }
 
-/// Notifications for what matters: an automation's work that finished or needs the user.
+/// Notifications for what matters: an agent that finished or needs the user, an automation's work, news from a
+/// tracker. A click opens the task. Settings → General turns each kind off; a Focus filter can quiet them.
 enum Notifier {
-    static func post(title: String, body: String, needsYou: Bool) {
+    static let agentsKey = "NotifyAgents"
+    static let trackerKey = "NotifyTracker"
+
+    /// Whether an agent finishing or asking tells the user.
+    static var aboutAgents: Bool { UserDefaults.standard.object(forKey: agentsKey) as? Bool ?? true }
+    /// Whether new comments and tasks from trackers do.
+    static var aboutTracker: Bool { UserDefaults.standard.object(forKey: trackerKey) as? Bool ?? true }
+
+    static func post(title: String, body: String, needsYou: Bool, subtitle: String? = nil, task: UUID? = nil) {
         guard FocusSettings.allows(needsYou: needsYou) else { return }
+        #if DEBUG
+        // A copy started for screenshots says nothing.
+        if UserDefaults.standard.bool(forKey: "StudioDemo") { return }
+        #endif
         let center = UNUserNotificationCenter.current()
         Task {
             guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
             let content = UNMutableNotificationContent()
             content.title = title
-            content.subtitle = needsYou ? String(localized: "Needs you") : String(localized: "Done")
+            content.subtitle = subtitle ?? (needsYou ? String(localized: "Needs you") : String(localized: "Done"))
             content.body = String(body.trimmingCharacters(in: .whitespacesAndNewlines).prefix(240))
-            try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+            content.sound = .default
+            if let task {
+                content.userInfo = ["task": task.uuidString]
+                // One notification per task: a newer one replaces the older.
+                content.threadIdentifier = task.uuidString
+            }
+            try? await center.add(UNNotificationRequest(identifier: task.map { $0.uuidString + "." + UUID().uuidString } ?? UUID().uuidString, content: content, trigger: nil))
         }
+    }
+
+    /// Whether the user looks at the task now — AI Studio in front with it open — and needs no notification.
+    @MainActor static func isInView(_ task: UUID, shown: UUID?) -> Bool {
+        NSApp.isActive && shown == task
+    }
+}
+
+/// Shows notifications while AI Studio is in front too, and opens the task a click is on.
+final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate, Sendable {
+    static let shared = NotificationRouter()
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let id = (response.notification.request.content.userInfo["task"] as? String).flatMap(UUID.init) else { return }
+        await MainActor.run { AppDelegate.current?.openMainWindow() }
+        // The window, just opened, listens a moment later.
+        try? await Task.sleep(for: .milliseconds(400))
+        await MainActor.run { NotificationCenter.default.post(name: SidebarItem.openTaskNotification, object: id) }
     }
 }

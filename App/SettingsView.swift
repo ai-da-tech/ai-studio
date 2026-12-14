@@ -276,6 +276,7 @@ private struct GeneralSettings: View {
                 Text("The editor’s colours follow: JetBrains Light or Dark.")
             }
             #if !EDITOR_ONLY
+            NotificationSettings()
             DictationSettings()
             Section {
                 Toggle("Hide from the Dock", isOn: $hidesFromDock)
@@ -300,6 +301,23 @@ private struct GeneralSettings: View {
 }
 
 #if !EDITOR_ONLY
+/// Which notifications AI Studio posts: an agent done or asking, news from trackers. A click opens the task.
+private struct NotificationSettings: View {
+    @AppStorage("NotifyAgents") private var agents = true
+    @AppStorage("NotifyTracker") private var tracker = true
+
+    var body: some View {
+        Section {
+            Toggle("When an agent finishes or asks", isOn: $agents)
+            Toggle("When a tracker brings a new task or comment", isOn: $tracker)
+        } header: {
+            Text("Notifications")
+        } footer: {
+            Text("Not for the task you're looking at. A click opens the task; the menu bar icon pulses while agents work and shows a dot while tasks wait for you.")
+        }
+    }
+}
+
 /// Dictation into chats and tasks: its language and the glossary of words speech recognition doesn't know.
 private struct DictationSettings: View {
     @AppStorage(Dictation.languageKey) private var language = Dictation.locale.identifier

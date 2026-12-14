@@ -340,7 +340,7 @@ extension ProjectView {
             url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url),
             editorTarget: EditorTarget(path: url.path(percentEncoded: false), line: workspace.debugger.marks(for: url.path(percentEncoded: false)).executionLine, environment: project.environment),
             entryActions: { entryActions(url, $0) }, flutter: workspace.flutter, languages: workspace.languages,
-            openFile: openFile
+            run: { [runs = workspace.runs] in runs.run($0) }, openFile: openFile
         )
     }
 

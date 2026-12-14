@@ -7,6 +7,7 @@ import Store
 import StudioArt
 import StudioServers
 import SwiftUI
+import UserNotifications
 
 /// AI Studio, or — as `AIStudio mcp <name>` — one of its own MCP servers on stdin and stdout, without any window; or,
 /// as `AIStudio sql-dump <connection file> <script>`, a SQL Server or ClickHouse dump the Databases page runs.
@@ -94,8 +95,7 @@ struct StudioApp: App {
         MenuBarExtra {
             StatusMenu()
         } label: {
-            Image(nsImage: StudioGlyph.menuBar)
-                .accessibilityLabel(Text(verbatim: "AIStudio"))
+            MenuBarGlyph(pulse: appDelegate.pulse)
         }
     }
 }
@@ -179,6 +179,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let softwareUpdate = SoftwareUpdate.shared
     let automations: Automations
     let serverJobs: ServerJobs
+    /// The menu bar icon's state: pulsing while agents work, marked while tasks wait.
+    let pulse = MenuBarPulse()
 
     override init() {
         do {
@@ -223,7 +225,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SecretPresence.shared.preload()
     }
 
+    /// Opens the main window, closed or not, and brings AI Studio forward: a notification's click.
+    var openWindowAction: OpenWindowAction?
+
+    func openMainWindow() {
+        if let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" }) {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            openWindowAction?(id: "main")
+        }
+        NSApp.activate()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = NotificationRouter.shared
+        pulse.start(projects: projects, workspaces: workspaces)
         // Writing to a program that has quit — an adapter, an MCP server, sbx — fails with EPIPE instead of
         // ending AI Studio.
         signal(SIGPIPE, SIG_IGN)

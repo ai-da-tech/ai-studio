@@ -316,10 +316,11 @@ struct MainWindow: View {
             SidebarItem.pending = nil
         }
         .onReceive(NotificationCenter.default.publisher(for: SidebarItem.openTaskNotification)) { note in
+            // Any task a notification names: at work, waiting, or one a tracker brought news of.
             guard let id = note.object as? ProjectTask.ID,
-                  let item = AgentActivity.items(projects: projects, workspaces: workspaces).first(where: { $0.task.id == id })
+                  let project = projects.projects.first(where: { workspaces.workspace(for: $0).tasks.contains { $0.id == id } })
             else { selection = .section(.inbox); return }
-            selection = .task(item.project.id, id)
+            selection = .task(project.id, id)
         }
         .onChange(of: projects.projects) {
             // A removed project's page has nothing left to show.
