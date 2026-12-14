@@ -18,6 +18,18 @@ public struct TrackerComment: Sendable, Equatable {
         self.created = created
     }
 
+    /// A day as trackers write a due date: `2026-12-20`, or a full time.
+    static func day(_ value: Any?) -> Date? {
+        guard let text = (value as? String)?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
+        if text.count == 10 {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyy-MM-dd"
+            return formatter.date(from: text)
+        }
+        return date(text)
+    }
+
     /// A tracker's time: ISO 8601 with or without fractions, with `Z`, `+03:00` or Jira's `+0300`.
     static func date(_ value: Any?) -> Date? {
         guard var text = (value as? String)?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }

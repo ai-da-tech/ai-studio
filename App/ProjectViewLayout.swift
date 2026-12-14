@@ -380,6 +380,9 @@ extension ProjectView {
 
     /// The first Flutter app in the folders, three levels down at most (`apps/frontend`): a pubspec.yaml that
     /// depends on the Flutter SDK, beside a lib/main.dart.
+    /// The Flutter app found in each set of folders, nil inside when there is none.
+    @MainActor static var flutterApps: [[URL]: URL?] = [:]
+
     nonisolated static func flutterApp(in roots: [URL]) async -> URL? {
         let skipped: Set<String> = ["node_modules", "build", "Pods", "ios", "android", "macos", "linux", "windows", "web"]
         func search(_ folder: URL, depth: Int) -> URL? {

@@ -114,7 +114,8 @@ struct RedmineIssues: ItemReader {
                               (person["id"] as? Int).map { TeamMember(id: String($0), name: person["name"] as? String ?? String($0)) }
                           },
                           updated: TrackerComment.date(issue["updated_on"]),
-                          priority: (issue["priority"] as? [String: Any])?["name"] as? String)
+                          priority: (issue["priority"] as? [String: Any])?["name"] as? String,
+                          due: TrackerComment.day(issue["due_date"]))
     }
 }
 
@@ -122,6 +123,39 @@ struct RedmineIssues: ItemReader {
 struct RedmineWriter: ItemWriter {
     let api: RedmineAPI
     var trackerName: String { "Redmine" }
+    var canAssign: Bool { true }
+    var hasPriorities: Bool { true }
+
+    /// The project's members, those who can be given its issues; people go by their user id.
+    func assignees(of reference: String, matching query: String) async throws -> [TrackerPerson] {
+        let found = try await api.client.get("projects/\(api.project)/memberships.json", query: [URLQueryItem(name: "limit", value: "100")]) as? [String: Any]
+        let all = (found?["memberships"] as? [[String: Any]] ?? []).compactMap { membership -> TrackerPerson? in
+            guard let user = membership["user"] as? [String: Any], let id = user["id"] as? Int else { return nil }
+            return TrackerPerson(id: String(id), name: user["name"] as? String ?? String(id))
+        }
+        return people(all, matching: query)
+    }
+
+    func assign(_ reference: String, to person: TrackerPerson?) async throws {
+        guard let id = RedmineIssues.id(reference) else { throw TaskSourceError("“\(reference)” isn’t a Redmine issue.") }
+        _ = try await api.client.put("issues/\(id).json", body: ["issue": ["assigned_to_id": person.map { $0.id as Any } ?? ""]])
+    }
+
+    private func priorityList() async throws -> [(id: Int, name: String)] {
+        let found = try await api.client.get("enumerations/issue_priorities.json") as? [String: Any]
+        return (found?["issue_priorities"] as? [[String: Any]] ?? []).compactMap { priority in
+            guard let id = priority["id"] as? Int, let name = priority["name"] as? String, priority["active"] as? Bool != false else { return nil }
+            return (id, name)
+        }
+    }
+
+    func priorities(of reference: String) async throws -> [String] { try await priorityList().map(\.name) }
+
+    func setPriority(_ reference: String, to name: String) async throws {
+        guard let id = RedmineIssues.id(reference) else { throw TaskSourceError("“\(reference)” isn’t a Redmine issue.") }
+        guard let priority = try await priorityList().first(where: { $0.name == name }) else { throw TaskSourceError("Redmine has no priority \(name).") }
+        _ = try await api.client.put("issues/\(id).json", body: ["issue": ["priority_id": priority.id]])
+    }
 
     func outcomes(of reference: String) async throws -> [TrackerOutcome] {
         try await api.statuses().map { TrackerOutcome(id: String($0.id), name: $0.name, isDone: $0.isClosed) }

@@ -64,18 +64,28 @@ final class ProjectChanges {
         Task {
             let before = repositories.map(\.files)
             var ignored: [String: [String]] = [:]
-            for index in repositories.indices {
-                let root = repositories[index].root
+            // Read into a copy and set once: each repository set alone redrew the project page again.
+            var read = repositories
+            for index in read.indices {
+                let root = read[index].root
                 do {
-                    repositories[index].files = try await GitChanges.files(in: root, on: host)
-                    repositories[index].error = nil
+                    read[index].files = try await GitChanges.files(in: root, on: host)
+                    read[index].error = nil
                     ignored[root] = (try? await GitChanges.ignored(in: root, on: host)) ?? []
                 } catch {
-                    repositories[index].files = []
-                    repositories[index].error = error.localizedDescription
+                    read[index].files = []
+                    read[index].error = error.localizedDescription
                 }
             }
-            let marks = GitDecorations(repositories.map { (root: $0.root, files: $0.files) }, ignored: ignored)
+            // The roots may have changed while reading: then the read is dropped and done again.
+            if read.map(\.root) == repositories.map(\.root) {
+                if read.map(\.files) != before || read.map(\.error) != repositories.map(\.error) { repositories = read }
+            } else {
+                readAgain = readAgain ?? true
+            }
+            // Thousands of ignored paths make the marks: worked out away from the main thread.
+            let lists = repositories.map { (root: $0.root, files: $0.files) }
+            let marks = await Task.detached(priority: .utility) { GitDecorations(lists, ignored: ignored) }.value
             if marks != decorations { decorations = marks }
             isLoading = false
             if let shown, !all.contains(where: { $0.root == shown.root && $0.file.path == shown.file.path }) {

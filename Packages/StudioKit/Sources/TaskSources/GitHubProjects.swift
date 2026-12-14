@@ -181,6 +181,23 @@ struct GitHubProjectWriter: ItemWriter {
     let token: String?
     let transport: HTTPTransport
     var trackerName: String { "GitHub" }
+    var canAssign: Bool { true }
+
+    /// The issue's repository and number: `owner/repo#12`; nil for a draft.
+    private func issue(_ reference: String) -> (api: GitHubAPI, number: Int)? {
+        guard !reference.hasPrefix("draft:"), let hash = reference.lastIndex(of: "#"), let number = Int(reference[reference.index(after: hash)...]) else { return nil }
+        return (GitHubAPI(repository: String(reference[..<hash]), token: token, transport: transport), number)
+    }
+
+    func assignees(of reference: String, matching query: String) async throws -> [TrackerPerson] {
+        guard let issue = issue(reference) else { return [] }
+        return try await issue.api.assignees(matching: query)
+    }
+
+    func assign(_ reference: String, to person: TrackerPerson?) async throws {
+        guard let issue = issue(reference) else { throw TaskSourceError("A draft on a GitHub board is given to nobody: turn it into an issue first.") }
+        try await issue.api.assign(issue.number, to: person)
+    }
 
     func outcomes(of reference: String) async throws -> [TrackerOutcome] {
         try await api.boardInfo().columns.map { TrackerOutcome(id: "status:" + $0.id, name: $0.name, isDone: GitHubProjectAPI.isDone($0.name)) }

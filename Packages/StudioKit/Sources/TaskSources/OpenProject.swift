@@ -120,7 +120,8 @@ struct OpenProjectWorkPackages: ItemReader {
                               (link["href"] as? String).flatMap { $0.split(separator: "/").last.map(String.init) }.map { TeamMember(id: $0, name: link["title"] as? String ?? $0) }
                           },
                           updated: TrackerComment.date(element["updatedAt"]),
-                          priority: ((element["_links"] as? [String: Any])?["priority"] as? [String: Any])?["title"] as? String)
+                          priority: ((element["_links"] as? [String: Any])?["priority"] as? [String: Any])?["title"] as? String,
+                          due: TrackerComment.day(element["dueDate"]))
     }
 }
 
@@ -128,6 +129,46 @@ struct OpenProjectWorkPackages: ItemReader {
 struct OpenProjectWriter: ItemWriter {
     let api: OpenProjectAPI
     var trackerName: String { "OpenProject" }
+    var canAssign: Bool { true }
+    var hasPriorities: Bool { true }
+
+    /// Those OpenProject lets the work package be given to; people go by their user id.
+    func assignees(of reference: String, matching query: String) async throws -> [TrackerPerson] {
+        guard let id = OpenProjectWorkPackages.id(reference) else { return [] }
+        let found = try await api.client.get("work_packages/\(id)/available_assignees") as? [String: Any]
+        let all = ((found?["_embedded"] as? [String: Any])?["elements"] as? [[String: Any]] ?? []).compactMap { user -> TrackerPerson? in
+            guard let number = user["id"] as? Int else { return nil }
+            return TrackerPerson(id: String(number), name: user["name"] as? String ?? String(number), email: user["email"] as? String)
+        }
+        return people(all, matching: query)
+    }
+
+    func assign(_ reference: String, to person: TrackerPerson?) async throws {
+        try await change(reference, ["assignee": person.map { ["href": "/api/v3/users/\($0.id)"] as Any } ?? ["href": NSNull()]])
+    }
+
+    private func priorityList() async throws -> [(id: Int, name: String)] {
+        let found = try await api.client.get("priorities") as? [String: Any]
+        return ((found?["_embedded"] as? [String: Any])?["elements"] as? [[String: Any]] ?? []).compactMap { priority in
+            guard let id = priority["id"] as? Int, let name = priority["name"] as? String, priority["isActive"] as? Bool != false else { return nil }
+            return (id, name)
+        }
+    }
+
+    func priorities(of reference: String) async throws -> [String] { try await priorityList().map(\.name) }
+
+    func setPriority(_ reference: String, to name: String) async throws {
+        guard let priority = try await priorityList().first(where: { $0.name == name }) else { throw TaskSourceError("OpenProject has no priority \(name).") }
+        try await change(reference, ["priority": ["href": "/api/v3/priorities/\(priority.id)"]])
+    }
+
+    /// Changes links of the work package, naming the version it was made on, so two people's edits don't overwrite
+    /// each other.
+    private func change(_ reference: String, _ links: [String: Any]) async throws {
+        guard let id = OpenProjectWorkPackages.id(reference) else { throw TaskSourceError("“\(reference)” isn’t an OpenProject work package.") }
+        let current = try await api.client.get("work_packages/\(id)") as? [String: Any]
+        _ = try await api.client.patch("work_packages/\(id)", body: ["lockVersion": current?["lockVersion"] as? Int ?? 0, "_links": links])
+    }
 
     func outcomes(of reference: String) async throws -> [TrackerOutcome] {
         try await api.statuses().map { TrackerOutcome(id: String($0.id), name: $0.name, isDone: $0.isClosed) }

@@ -20,7 +20,18 @@ final class ProjectMCP {
     /// Every connected server's tools, as agents get them.
     private(set) var tools: [any AgentKit.Tool] = []
     private var hub: MCPHub?
-    private(set) var servers: [MCPServerConfig]
+    private(set) var servers: [MCPServerConfig] {
+        didSet { if servers != oldValue { readKinds() } }
+    }
+    /// What the servers reach, worked out when they change: the project page asks on every redraw whether to show
+    /// Databases and Kubernetes, and parsing every server's settings each time slowed switching projects.
+    private(set) var reachesDatabaseServers = false
+    private(set) var kubeTargetList: [KubeTarget] = []
+
+    private func readKinds() {
+        reachesDatabaseServers = servers.contains(where: Self.reachesDatabase)
+        kubeTargetList = Self.kubeTargets(of: servers)
+    }
     private var workingDirectory: URL?
     private var connecting: Task<Void, Never>?
     /// Where the servers' secrets are; their configs hold references to them.
@@ -64,9 +75,7 @@ final class ProjectMCP {
 
     /// Whether any server reaches a database, storage, a broker or a stream, by its settings alone — no secrets
     /// read — for the project's tabs.
-    func reachesDatabases() -> Bool {
-        servers.contains(where: Self.reachesDatabase)
-    }
+    func reachesDatabases() -> Bool { reachesDatabaseServers }
 
     /// Whether this server is a database's, storage's, a broker's or a stream's, by its settings alone.
     static func reachesDatabase(_ server: MCPServerConfig) -> Bool {
@@ -80,6 +89,7 @@ final class ProjectMCP {
         self.servers = servers
         self.workingDirectory = workingDirectory
         self.vault = vault
+        readKinds()
     }
 
     /// Connects the servers the first time the project is opened.
@@ -280,7 +290,9 @@ final class ProjectMCP {
         var allowsChanges = false
     }
 
-    func kubeTargets() -> [KubeTarget] {
+    func kubeTargets() -> [KubeTarget] { kubeTargetList }
+
+    static func kubeTargets(of servers: [MCPServerConfig]) -> [KubeTarget] {
         servers.compactMap { server in
             guard case .stdio(let command, _, let env) = server.transport,
                   command.hasSuffix("k8s-mcp") || env.keys.contains(where: { $0.hasPrefix("KUBE_") })

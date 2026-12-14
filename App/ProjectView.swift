@@ -299,7 +299,12 @@ struct ProjectView: View {
             if layout != .ide { activeTab = .tasks }
         }
         .task(id: fileRoots) {
-            flutterRoot = project.environment == .local ? await Self.flutterApp(in: fileRoots) : nil
+            guard project.environment == .local else { flutterRoot = nil; return }
+            // Looked for once per set of folders: switching back to a project doesn't walk its folders again.
+            if let known = Self.flutterApps[fileRoots] { flutterRoot = known; return }
+            let found = await Self.flutterApp(in: fileRoots)
+            Self.flutterApps[fileRoots] = .some(found)
+            flutterRoot = found
         }
     }
 

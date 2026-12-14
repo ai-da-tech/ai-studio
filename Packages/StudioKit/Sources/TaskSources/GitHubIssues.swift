@@ -83,7 +83,9 @@ public struct GitHubIssues: Sendable {
             assignee: (issue["assignee"] as? [String: Any]).flatMap { person in
                 (person["login"] as? String).map { TeamMember(id: $0, name: $0) }
             },
-            updated: TrackerComment.date(issue["updated_at"])
+            updated: TrackerComment.date(issue["updated_at"]),
+            // GitHub's issues have no due date of their own; their milestone's is the nearest thing.
+            due: TrackerComment.date((issue["milestone"] as? [String: Any])?["due_on"])
         )
     }
 }

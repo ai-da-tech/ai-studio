@@ -21,6 +21,15 @@ struct YouTrackAPI: Sendable {
 
     static let issueFields = "idReadable,summary,description,resolved,updated,customFields(name,value(name,login,fullName,isResolved))"
 
+    /// The issue's Due Date field: milliseconds since 1970, as YouTrack keeps dates.
+    static func due(of issue: [String: Any]) -> Date? {
+        for field in issue["customFields"] as? [[String: Any]] ?? [] {
+            guard let name = (field["name"] as? String)?.lowercased(), ["due date", "срок", "дата исполнения"].contains(name) else { continue }
+            return (field["value"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
+        }
+        return nil
+    }
+
     /// The issue's Assignee and Priority fields.
     static func field(_ names: Set<String>, of issue: [String: Any]) -> [String: Any]? {
         for field in issue["customFields"] as? [[String: Any]] ?? [] {
@@ -102,7 +111,8 @@ struct YouTrackIssues: ItemReader {
                               (person["login"] as? String).map { TeamMember(id: $0, name: person["fullName"] as? String ?? $0) }
                           },
                           updated: (issue["updated"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) },
-                          priority: YouTrackAPI.field(["priority", "приоритет"], of: issue)?["name"] as? String)
+                          priority: YouTrackAPI.field(["priority", "приоритет"], of: issue)?["name"] as? String,
+                          due: YouTrackAPI.due(of: issue))
     }
 }
 
@@ -111,20 +121,51 @@ struct YouTrackIssues: ItemReader {
 struct YouTrackWriter: ItemWriter {
     let api: YouTrackAPI
     var trackerName: String { "YouTrack" }
+    var canAssign: Bool { true }
+    var hasPriorities: Bool { true }
 
-    func outcomes(of reference: String) async throws -> [TrackerOutcome] {
+    /// Those the issue may be given to: the users YouTrack finds by part of a name, login or email.
+    func assignees(of reference: String, matching query: String) async throws -> [TrackerPerson] {
+        let found = try await api.client.get("users", query: [
+            URLQueryItem(name: "query", value: query.trimmingCharacters(in: .whitespaces)),
+            URLQueryItem(name: "fields", value: "login,fullName,email,banned,guest"), URLQueryItem(name: "$top", value: "50"),
+        ]) as? [[String: Any]] ?? []
+        return found.filter { $0["banned"] as? Bool != true && $0["guest"] as? Bool != true }.compactMap { user in
+            (user["login"] as? String).map { TrackerPerson(id: $0, name: user["fullName"] as? String ?? $0, email: user["email"] as? String) }
+        }
+    }
+
+    func assign(_ reference: String, to person: TrackerPerson?) async throws {
+        _ = try await api.client.post("commands", body: ["query": "Assignee \(Self.word(person?.id ?? "Unassigned"))", "issues": [["idReadable": reference]]])
+    }
+
+    /// The values of the issue's Priority field, in its project's order.
+    func priorities(of reference: String) async throws -> [String] {
+        try await values(of: ["priority", "приоритет"], in: reference).map(\.name)
+    }
+
+    func setPriority(_ reference: String, to name: String) async throws {
+        _ = try await api.client.post("commands", body: ["query": "Priority \(Self.word(name))", "issues": [["idReadable": reference]]])
+    }
+
+    /// A field's values as its project offers them, archived ones left out.
+    private func values(of names: Set<String>, in reference: String) async throws -> [(field: String, name: String, resolved: Bool)] {
         let fields = try await api.client.get("issues/\(reference)/customFields", query: [
             URLQueryItem(name: "fields", value: "name,projectCustomField(bundle(values(name,isResolved,archived)))"),
         ])
         for field in fields as? [[String: Any]] ?? [] {
-            guard let name = field["name"] as? String, ["state", "состояние"].contains(name.lowercased()) else { continue }
+            guard let name = field["name"] as? String, names.contains(name.lowercased()) else { continue }
             let values = ((field["projectCustomField"] as? [String: Any])?["bundle"] as? [String: Any])?["values"] as? [[String: Any]] ?? []
             return values.compactMap { value in
-                guard let state = value["name"] as? String, value["archived"] as? Bool != true else { return nil }
-                return TrackerOutcome(id: "\(name)\u{1}\(state)", name: state, isDone: value["isResolved"] as? Bool ?? false)
+                guard let text = value["name"] as? String, value["archived"] as? Bool != true else { return nil }
+                return (name, text, value["isResolved"] as? Bool ?? false)
             }
         }
         return []
+    }
+
+    func outcomes(of reference: String) async throws -> [TrackerOutcome] {
+        try await values(of: ["state", "состояние"], in: reference).map { TrackerOutcome(id: "\($0.field)\u{1}\($0.name)", name: $0.name, isDone: $0.resolved) }
     }
 
     func report(_ reference: String, comment: String, outcome: TrackerOutcome?) async throws {

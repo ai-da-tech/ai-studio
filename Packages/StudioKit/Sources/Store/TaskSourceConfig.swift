@@ -161,9 +161,15 @@ public struct SourceItem: Hashable, Sendable {
     /// When it last changed, and its priority by the tracker's name, where read.
     public var updated: Date?
     public var priority: String?
+    /// When it is due, and when work on it started, where the tracker says: the Team page's overdue and stuck.
+    public var due: Date?
+    public var started: Date?
 
     public init(reference: String, title: String, details: String, url: String, isOpen: Bool, state: String? = nil, phase: TrackerPhase? = nil,
-                isCancelled: Bool = false, assignee: TeamMember? = nil, updated: Date? = nil, priority: String? = nil) {
+                isCancelled: Bool = false, assignee: TeamMember? = nil, updated: Date? = nil, priority: String? = nil, due: Date? = nil,
+                started: Date? = nil) {
+        self.due = due
+        self.started = started
         self.assignee = assignee
         self.updated = updated
         self.priority = priority

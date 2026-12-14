@@ -175,8 +175,9 @@ struct ItemWriterTests {
     }
 
     @Test func trackersWithoutAssigningSaySo() async throws {
-        let writer = GitHubWriter(api: GitHubAPI(repository: "o/r", token: nil, transport: Recorder([:]).transport), closes: true)
+        // Merge requests to review are the author's: they aren't given to anyone from here.
+        let writer = GitLabWriter(api: try GitLabAPI(server: "gitlab.com", project: "o/r", token: nil, transport: Recorder([:]).transport), isIssues: false)
         #expect(!writer.canAssign)
-        await #expect(throws: TaskSourceError.self) { try await writer.assign("o/r#1", to: nil) }
+        await #expect(throws: TaskSourceError.self) { try await writer.assign("o/r!1", to: nil) }
     }
 }

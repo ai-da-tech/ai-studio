@@ -45,6 +45,10 @@ public protocol ItemWriter: Sendable {
     func assignees(of reference: String, matching query: String) async throws -> [TrackerPerson]
     /// Gives the item to a person, or to nobody.
     func assign(_ reference: String, to person: TrackerPerson?) async throws
+    /// Whether the item's priority can be set here, and to which, by name.
+    var hasPriorities: Bool { get }
+    func priorities(of reference: String) async throws -> [String]
+    func setPriority(_ reference: String, to name: String) async throws
     /// Ends what the writer started, such as an MCP server's program.
     func close() async
 }
@@ -55,6 +59,31 @@ extension ItemWriter {
     public func assignees(of reference: String, matching query: String) async throws -> [TrackerPerson] { [] }
     public func assign(_ reference: String, to person: TrackerPerson?) async throws {
         throw TaskSourceError("\(trackerName) items can’t be reassigned from AI Studio.")
+    }
+    public var hasPriorities: Bool { false }
+    public func priorities(of reference: String) async throws -> [String] { [] }
+    public func setPriority(_ reference: String, to name: String) async throws {
+        throw TaskSourceError("Priorities of \(trackerName) items aren’t set from AI Studio.")
+    }
+}
+
+/// People found by part of a name or email among those a tracker listed whole; all of them for an empty query.
+func people(_ all: [TrackerPerson], matching query: String) -> [TrackerPerson] {
+    let text = query.trimmingCharacters(in: .whitespaces)
+    guard !text.isEmpty else { return all }
+    return all.filter { JiraTeam.person(TeamMember(id: $0.id, name: $0.name, email: $0.email), matches: text) || $0.id.localizedCaseInsensitiveContains(text) }
+}
+
+extension GitHubAPI {
+    /// Those an issue of the repository can be given to, by login.
+    func assignees(matching query: String) async throws -> [TrackerPerson] {
+        let found = try await client.get("repos/\(repository)/assignees", query: [URLQueryItem(name: "per_page", value: "100")]) as? [[String: Any]] ?? []
+        return people(found.compactMap { ($0["login"] as? String).map { TrackerPerson(id: $0, name: $0) } }, matching: query)
+    }
+
+    /// Gives the issue to one person, or to nobody.
+    func assign(_ number: Int, to person: TrackerPerson?) async throws {
+        _ = try await client.patch("repos/\(repository)/issues/\(number)", body: ["assignees": person.map { [$0.id] } ?? []])
     }
 }
 
@@ -126,6 +155,16 @@ struct GitHubWriter: ItemWriter {
     /// Issues close; pull requests are only commented on, their merge is the user's.
     let closes: Bool
     var trackerName: String { "GitHub" }
+    var canAssign: Bool { true }
+
+    func assignees(of reference: String, matching query: String) async throws -> [TrackerPerson] {
+        try await api.assignees(matching: query)
+    }
+
+    func assign(_ reference: String, to person: TrackerPerson?) async throws {
+        guard let number = number(in: reference) else { throw TaskSourceError("“\(reference)” isn’t an issue of \(api.repository).") }
+        try await api.assign(number, to: person)
+    }
 
     /// Closing an open issue, or reopening a closed one.
     func outcomes(of reference: String) async throws -> [TrackerOutcome] {
@@ -156,6 +195,37 @@ struct GitHubWriter: ItemWriter {
 struct LinearWriter: ItemWriter {
     let client: JSONClient
     var trackerName: String { "Linear" }
+    var canAssign: Bool { true }
+    var hasPriorities: Bool { true }
+
+    /// Linear's priorities, fixed: their numbers in its API.
+    static let priorities: [(name: String, value: Int)] = [("Urgent", 1), ("High", 2), ("Medium", 3), ("Low", 4), ("No priority", 0)]
+
+    func assignees(of reference: String, matching query: String) async throws -> [TrackerPerson] {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        let filter: [String: Any] = text.isEmpty ? ["active": ["eq": true]]
+            : ["active": ["eq": true], "or": [["name": ["containsIgnoreCase": text]], ["displayName": ["containsIgnoreCase": text]], ["email": ["containsIgnoreCase": text]]]]
+        let data = try await self.query("query($filter: UserFilter) { users(filter: $filter, first: 50) { nodes { id name email } } }", ["filter": filter])
+        let nodes = (data["users"] as? [String: Any])?["nodes"] as? [[String: Any]] ?? []
+        return nodes.compactMap { user in
+            (user["id"] as? String).map { TrackerPerson(id: $0, name: user["name"] as? String ?? $0, email: user["email"] as? String) }
+        }
+    }
+
+    func assign(_ reference: String, to person: TrackerPerson?) async throws {
+        let id = try await issue(reference)["id"] as? String ?? reference
+        _ = try await query("mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }",
+                            ["id": id, "input": ["assigneeId": person.map { $0.id as Any } ?? NSNull()]])
+    }
+
+    func priorities(of reference: String) async throws -> [String] { Self.priorities.map(\.name) }
+
+    func setPriority(_ reference: String, to name: String) async throws {
+        guard let value = Self.priorities.first(where: { $0.name == name })?.value else { throw TaskSourceError("Linear has no priority \(name).") }
+        let id = try await issue(reference)["id"] as? String ?? reference
+        _ = try await query("mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }",
+                            ["id": id, "input": ["priority": value]])
+    }
 
     init(apiKey: String, transport: @escaping HTTPTransport, api: URL = URL(string: "https://api.linear.app/graphql")!) {
         client = JSONClient(base: api, headers: ["Authorization": apiKey], transport: transport, name: "Linear") { status in

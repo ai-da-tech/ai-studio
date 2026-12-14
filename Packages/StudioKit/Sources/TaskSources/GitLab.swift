@@ -104,7 +104,8 @@ struct GitLabIssues: ItemReader {
                           assignee: (issue["assignee"] as? [String: Any]).flatMap { person in
                               (person["username"] as? String).map { TeamMember(id: $0, name: person["name"] as? String ?? $0) }
                           },
-                          updated: TrackerComment.date(issue["updated_at"]))
+                          updated: TrackerComment.date(issue["updated_at"]),
+                          due: TrackerComment.day(issue["due_date"]))
     }
 }
 
@@ -166,6 +167,7 @@ struct GitLabWriter: ItemWriter {
     }
 
     func assign(_ reference: String, to person: TrackerPerson?) async throws {
+        guard isIssues else { throw TaskSourceError("GitLab merge requests aren’t given to anyone from AI Studio.") }
         guard let iid = GitLabAPI.iid(in: reference) else { throw TaskSourceError("“\(reference)” isn’t an item of \(api.project).") }
         var ids: [Int] = []
         if let person {

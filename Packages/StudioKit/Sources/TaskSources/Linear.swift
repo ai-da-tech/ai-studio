@@ -19,7 +19,7 @@ struct LinearIssues: ItemReader {
         }
     }
 
-    private static let fields = "identifier title description url updatedAt priorityLabel state { type name } assignee { id name email }"
+    private static let fields = "identifier title description url updatedAt startedAt dueDate priorityLabel state { type name } assignee { id name email }"
     private static let closed: Set<String> = ["completed", "canceled"]
 
     func open() async throws -> [SourceItem] {
@@ -75,7 +75,8 @@ struct LinearIssues: ItemReader {
                               (person["id"] as? String).map { TeamMember(id: $0, name: person["name"] as? String ?? $0, email: person["email"] as? String) }
                           },
                           updated: TrackerComment.date(issue["updatedAt"]),
-                          priority: (issue["priorityLabel"] as? String).flatMap { $0 == "No priority" ? nil : $0 })
+                          priority: (issue["priorityLabel"] as? String).flatMap { $0 == "No priority" ? nil : $0 },
+                          due: TrackerComment.day(issue["dueDate"]), started: TrackerComment.date(issue["startedAt"]))
     }
 }
 

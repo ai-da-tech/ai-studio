@@ -76,7 +76,7 @@ struct SourceTeam: TeamTracker {
 
     var hasGroups: Bool { false }
     var hasTeamField: Bool { false }
-    var hasPriorities: Bool { false }
+    var hasPriorities: Bool { writer?.hasPriorities ?? false }
     var canAssign: Bool { writer?.canAssign ?? false }
 
     /// The source's open items as issues: the team's people's, and those nobody has — in its projects, where it
@@ -99,6 +99,8 @@ struct SourceTeam: TeamTracker {
         TeamIssue(key: item.reference, summary: item.title, status: item.state ?? (item.isOpen ? "Open" : "Closed"),
                   phase: item.phase ?? (item.isOpen ? .toDo : .done), assignee: item.assignee, priority: item.priority,
                   project: project(of: item.reference), updated: item.updated,
+                  // When work began where the tracker says; else its last change, so "stuck" reads as untouched that long.
+                  phaseSince: item.phase == .inProgress ? item.started ?? item.updated : nil, due: item.due,
                   url: URL(string: item.url) ?? URL(string: "about:blank")!)
     }
 
@@ -156,10 +158,15 @@ struct SourceTeam: TeamTracker {
         try await writer.assign(key, to: person.map { TrackerPerson(id: $0.id, name: $0.name, email: $0.email) })
     }
 
-    func priorities() async throws -> [String] { [] }
+    /// The tracker's priorities, as an open item of the source offers them.
+    func priorities() async throws -> [String] {
+        guard let writer, writer.hasPriorities, let reference = try await reader.open().first?.reference else { return [] }
+        return try await writer.priorities(of: reference)
+    }
 
     func setPriority(_ key: String, to name: String) async throws {
-        throw TaskSourceError("Priorities of \(trackerName) items aren’t set from AI Studio.")
+        guard let writer else { throw TaskSourceError("Priorities of \(trackerName) items aren’t set from AI Studio.") }
+        try await writer.setPriority(key, to: name)
     }
 
     func comment(_ key: String, _ markdown: String) async throws {
