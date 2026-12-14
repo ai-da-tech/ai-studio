@@ -155,7 +155,8 @@ extension ProjectView {
         case .databases:
             DatabasesPage(model: workspace.databases, mcp: workspace.mcp, addServer: addServer, removeServer: removeServer(named:))
         case .kubernetes:
-            KubernetesPage(model: workspace.kubernetes, mcp: workspace.mcp, editProject: edit, contextsChanged: allowKubeContexts)
+            KubernetesPage(model: workspace.kubernetes, mcp: workspace.mcp, editProject: edit, contextsChanged: allowKubeContexts,
+                           allowChanges: allowKubeChanges)
                 // An ExternalSecret's keys open on the Vault page.
                 .environment(\.vaultLinks, VaultLinks(entries: workspace.mcp.vaultConnections()) { name, path in
                     mode = .databases
@@ -266,6 +267,19 @@ extension ProjectView {
         guard next != allowed else { return }
         env["KUBE_CONTEXTS_ALLOWED"] = next.joined(separator: ", ")
         edited.mcpServers[index].transport = .stdio(command: command, args: args, env: env)
+        _ = projects.update(edited)
+    }
+
+    /// Lets the project's Kubernetes servers change the cluster (`READ_ONLY_MODE=false`) — scale, restart, delete,
+    /// Helm — or makes them read only again; asked for on the Kubernetes page itself.
+    func allowKubeChanges(_ allow: Bool) {
+        var edited = project
+        for index in edited.mcpServers.indices {
+            guard case .stdio(let command, let args, var env) = edited.mcpServers[index].transport,
+                  command.hasSuffix("k8s-mcp") || env.keys.contains(where: { $0.hasPrefix("KUBE_") }) else { continue }
+            env["READ_ONLY_MODE"] = allow ? "false" : "true"
+            edited.mcpServers[index].transport = .stdio(command: command, args: args, env: env)
+        }
         _ = projects.update(edited)
     }
 

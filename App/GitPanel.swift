@@ -6,8 +6,8 @@ import SwiftUI
 /// Git, one page among the code's tabs (the user, 2026-12-14: the diff and Git are the same thing): Changes — the
 /// changed files with their boxes and the commit, and the picked file's diff beside them across the page — and
 /// History — the branches on the left, the log of what is chosen there with its graph, the chosen commit and its
-/// diff, after JetBrains' Git tool window. Fetch, Update, Push and Commit are in the bar above both; the repository
-/// and branch are beside the project's name (GitBranchMenu).
+/// diff, after JetBrains' Git tool window. The repository shown, Fetch, Update, Push and Commit are in the bar above
+/// both.
 struct GitPanel: View {
     let git: ProjectGit
     /// The working copy's changes, read again after what Git does here.
@@ -211,10 +211,11 @@ struct GitPanel: View {
 
     // MARK: Bar
 
-    /// The search through the log, and the actions. The repository and branch are beside the project's name only
-    /// (GitBranchMenu): one place for each.
+    /// Whose Git this is, then the search through the log, and the actions. The repository leads the bar in the
+    /// accent (the user, 2026-12-14: opening Git it wasn't clear whose it was); with several it is a menu of them.
     private var bar: some View {
         HStack(spacing: 10) {
+            repositoryTitle
             Picker("Git", selection: Binding(get: { git.part }, set: { git.part = $0 })) {
                 Text(changedHere > 0 ? "Changes · \(changedHere)" : "Changes").tag(ProjectGit.Part.changes)
                 Text("History").tag(ProjectGit.Part.history)
@@ -246,6 +247,48 @@ struct GitPanel: View {
         .frame(height: 40)
     }
 
+
+    private var repositoryTitle: some View {
+        let name = git.root.map { ($0 as NSString).lastPathComponent } ?? ""
+        let label = HStack(spacing: 5) {
+            Image(systemName: "shippingbox.fill").foregroundStyle(StudioColor.accent)
+            Text(verbatim: name).fontWeight(.semibold).lineLimit(1)
+            if let branch = git.state.branch {
+                Image(systemName: "arrow.triangle.branch").font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: branch).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+            if git.roots.count > 1 {
+                Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.tertiary)
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, 8)
+        .frame(height: 24)
+        .background(RoundedRectangle(cornerRadius: 6).fill(StudioColor.accent.opacity(0.14)))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(StudioColor.accent.opacity(0.35)))
+        .frame(maxWidth: 260, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .help(Text(verbatim: git.root ?? ""))
+        return Group {
+            if git.roots.count > 1 {
+                Menu {
+                    ForEach(git.roots, id: \.self) { root in
+                        Toggle(isOn: Binding(get: { git.root == root }, set: { if $0 { git.root = root } })) {
+                            Text(verbatim: (root as NSString).lastPathComponent)
+                            if let branch = git.summaries[root]?.branch { Text(verbatim: branch) }
+                        }
+                    }
+                } label: { label }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("The repository Git shows: \(git.roots.count) in the project")
+            } else {
+                label
+            }
+        }
+    }
 
     /// What is going on, then Fetch, Update, Push, the rest in a menu, and Commit.
     private var actions: some View {

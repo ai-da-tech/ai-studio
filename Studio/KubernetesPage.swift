@@ -418,6 +418,10 @@ struct KubernetesPage: View {
     let editProject: () -> Void
     /// Contexts that joined the kubeconfig and those that left it, for the project's allowed ones.
     var contextsChanged: (_ added: [String], _ removed: [String]) -> Void = { _, _ in }
+    /// Makes the project's Kubernetes server allow changes, or read only again.
+    var allowChanges: (Bool) -> Void = { _ in }
+    /// The cluster whose changes are asked to be allowed, while the question is open.
+    @State private var allowing: KubeCluster?
     /// Create a Local Cluster or Connect a Managed Cluster, while it is open.
     @State private var makingCluster: KubeClusterMaking?
     /// What the last of them added, shown under the clusters until closed.
@@ -427,6 +431,22 @@ struct KubernetesPage: View {
     @State private var folded: Set<String> = []
     /// The cluster Go to Resource searches, while it is open.
     @State private var goingTo: KubeCluster?
+
+    /// Over the cluster's pages: why Scale, Restart, Delete and Helm are off, and the way to turn them on here.
+    private func readOnlyBanner(_ cluster: KubeCluster) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "lock.fill").foregroundStyle(StudioColor.waiting)
+            Text("\(cluster.context.name) is read only in this project: Scale, Restart, Delete, Apply and Helm are off.")
+                .lineLimit(2)
+            Spacer(minLength: 8)
+            Button("Allow Changes…") { allowing = cluster }
+                .controlSize(.small)
+        }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(StudioColor.waiting.opacity(0.12))
+    }
 
     var body: some View {
         Group {
@@ -472,6 +492,11 @@ struct KubernetesPage: View {
                         }
                     }
                     .frame(minWidth: 500, maxWidth: .infinity, maxHeight: .infinity)
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if let cluster = model.selection.flatMap({ model.cluster($0.context) }), case .connected = cluster.state, !cluster.allowsChanges {
+                            readOnlyBanner(cluster)
+                        }
+                    }
                 } navigator: {
                     VStack(spacing: 0) {
                         NavigatorPanel(title: "Clusters (\(model.clusters.count))", symbol: "helm") { sidebar }
@@ -484,6 +509,15 @@ struct KubernetesPage: View {
                     }
                 }
             }
+        }
+        .confirmationDialog(Text("Allow changes in \(allowing?.context.name ?? "")?"),
+                            isPresented: Binding(get: { allowing != nil }, set: { if !$0 { allowing = nil } }), presenting: allowing) { _ in
+            Button("Allow Changes", role: .destructive) { allowChanges(true); allowing = nil }
+            Button("Cancel", role: .cancel) { allowing = nil }
+        } message: { cluster in
+            Text(cluster.context.looksLikeProduction
+                 ? "This looks like a production cluster. Scale, Restart, Delete, Apply and Helm will change it, for you and the project's agents; each still asks first."
+                 : "Scale, Restart, Delete, Apply and Helm will change the cluster, for you and the project's agents; each still asks first. The project's Kubernetes server is set to READ_ONLY_MODE=false.")
         }
         .task(id: mcp.kubeTargets()) {
             await model.sync(mcp.kubeTargets())

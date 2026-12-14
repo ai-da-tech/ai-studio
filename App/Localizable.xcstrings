@@ -51375,6 +51375,106 @@
           }
         }
       }
+    },
+    "Checked out in another worktree: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Взята в другом worktree: %@"
+          }
+        }
+      }
+    },
+    "Show the Worktree in Finder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать worktree в Finder"
+          }
+        }
+      }
+    },
+    "%lld can't go: the branch checked out, or one in another worktree": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нельзя удалить: %lld — текущая ветка или взятая в другом worktree"
+          }
+        }
+      }
+    },
+    "it is checked out in the worktree %@; remove that worktree first": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "она взята в worktree %@; сначала уберите этот worktree"
+          }
+        }
+      }
+    },
+    "%@ is read only in this project: Scale, Restart, Delete, Apply and Helm are off.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ в этом проекте только для чтения: Scale, Restart, Delete, Apply и Helm выключены."
+          }
+        }
+      }
+    },
+    "Allow Changes…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить изменения…"
+          }
+        }
+      }
+    },
+    "Allow Changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить изменения"
+          }
+        }
+      }
+    },
+    "Allow changes in %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить изменения в %@?"
+          }
+        }
+      }
+    },
+    "This looks like a production cluster. Scale, Restart, Delete, Apply and Helm will change it, for you and the project's agents; each still asks first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Похоже на продакшн-кластер. Scale, Restart, Delete, Apply и Helm будут его менять — и у вас, и у агентов проекта; каждое действие всё равно спрашивает."
+          }
+        }
+      }
+    },
+    "Scale, Restart, Delete, Apply and Helm will change the cluster, for you and the project's agents; each still asks first. The project's Kubernetes server is set to READ_ONLY_MODE=false.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scale, Restart, Delete, Apply и Helm будут менять кластер — и у вас, и у агентов проекта; каждое действие всё равно спрашивает. Kubernetes-серверу проекта ставится READ_ONLY_MODE=false."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

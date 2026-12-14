@@ -177,11 +177,25 @@ import Testing
         #expect(try await git.sh("ls f*.txt | tr '\\n' ' '") == "f1.txt f2.txt f3.txt")
     }
 
+    @Test func aBranchInAnotherWorktreeIsMarkedAndNotDeleted() async throws {
+        let git = try await Fixture()
+        defer { git.remove() }
+        let other = git.root.appending(path: "other").path(percentEncoded: false)
+        try await git.sh("git branch lime && git worktree add -q \(Shell.quote(other)) lime")
+        let lime = try #require(try await git.repository.branches().first { $0.name == "lime" })
+        #expect(lime.worktree?.hasSuffix("/other") == true)
+        #expect(GitRepository.removable([lime], defaultBranch: "main").isEmpty)
+        let failed = await git.repository.deleteBranches(["lime"], force: true)
+        #expect(failed.count == 1 && failed[0].error.contains("worktree"))
+    }
+
     @Test func parsesBranchesAndState() {
-        let line = ["refs/heads/feature/x", "*", "origin/feature/x", "ahead 2, behind 1", "abc", "1700000000", "Fix it"].joined(separator: "\0")
-        let remoteHead = ["refs/remotes/origin/HEAD", " ", "", "", "abc", "1700000000", "x"].joined(separator: "\0")
-        let branches = GitRepository.parseBranches(line + "\n" + remoteHead + "\n")
-        #expect(branches.count == 1)
+        let line = ["refs/heads/feature/x", "*", "origin/feature/x", "ahead 2, behind 1", "abc", "1700000000", "", "Fix it"].joined(separator: "\0")
+        let remoteHead = ["refs/remotes/origin/HEAD", " ", "", "", "abc", "1700000000", "", "x"].joined(separator: "\0")
+        let elsewhere = ["refs/heads/lime", " ", "", "", "abc", "1700000000", "/w/lime", "Merge it"].joined(separator: "\0")
+        let branches = GitRepository.parseBranches(line + "\n" + remoteHead + "\n" + elsewhere + "\n")
+        #expect(branches.count == 2)
+        #expect(branches[0].worktree == nil && branches[1].worktree == "/w/lime" && branches[1].subject == "Merge it")
         #expect(branches[0].name == "feature/x" && branches[0].isCurrent && branches[0].ahead == 2 && branches[0].behind == 1 && !branches[0].upstreamGone)
 
         let state = GitRepository.parseState("branch=\nop=rebase-merge\nstep=3/7\nrebasing=feature\nonto=main\nstopped=Add it\n@@\na.txt\0dir/b.txt\0")

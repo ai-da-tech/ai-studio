@@ -17,6 +17,8 @@ public struct GitBranch: Hashable, Sendable, Identifiable {
     public let date: Date
     /// Its commits are all in the default branch.
     public var isMerged = false
+    /// The folder of another worktree that has it checked out: git won't delete it, or check it out here.
+    public var worktree: String?
 
     public var id: String { (isRemote ? "remotes/" : "heads/") + name }
 
@@ -27,7 +29,7 @@ public struct GitBranch: Hashable, Sendable, Identifiable {
     }
 
     public init(name: String, isRemote: Bool, isCurrent: Bool, upstream: String?, ahead: Int, behind: Int, upstreamGone: Bool,
-                commit: String, subject: String, date: Date, isMerged: Bool = false) {
+                commit: String, subject: String, date: Date, isMerged: Bool = false, worktree: String? = nil) {
         self.name = name
         self.isRemote = isRemote
         self.isCurrent = isCurrent
@@ -39,6 +41,7 @@ public struct GitBranch: Hashable, Sendable, Identifiable {
         self.subject = subject
         self.date = date
         self.isMerged = isMerged
+        self.worktree = worktree
     }
 }
 
@@ -157,7 +160,7 @@ public struct GitRepository: Sendable {
     // MARK: Branches
 
     static let branchFormat = ["%(refname)", "%(HEAD)", "%(upstream:short)", "%(upstream:track,nobracket)", "%(objectname)",
-                               "%(committerdate:unix)", "%(subject)"].joined(separator: "%00")
+                               "%(committerdate:unix)", "%(worktreepath)", "%(subject)"].joined(separator: "%00")
 
     /// Local and remote branches, the current first, then by their last commit, newest first; each marked
     /// merged when the default branch has all its commits.
@@ -190,7 +193,7 @@ public struct GitRepository: Sendable {
     public static func removable(_ branches: [GitBranch], defaultBranch: String?) -> [GitBranch] {
         let base = defaultBranch.map { $0.hasPrefix("origin/") ? String($0.dropFirst("origin/".count)) : $0 }
         return branches.filter { branch in
-            !branch.isRemote && !branch.isCurrent && branch.name != base && branch.name != defaultBranch
+            !branch.isRemote && !branch.isCurrent && branch.worktree == nil && branch.name != base && branch.name != defaultBranch
                 && !["main", "master", "develop"].contains(branch.name) && (branch.isMerged || branch.upstreamGone)
         }
     }
@@ -199,7 +202,12 @@ public struct GitRepository: Sendable {
     /// looks like that). Returns what wasn't deleted, with git's reason.
     public func deleteBranches(_ names: [String], force: Bool) async -> [(name: String, error: String)] {
         var failed: [(String, String)] = []
+        let held = Dictionary(((try? await branches()) ?? []).compactMap { b in b.worktree.map { (b.name, $0) } }) { a, _ in a }
         for name in names {
+            if let worktree = held[name] {
+                failed.append((name, String(localized: "it is checked out in the worktree \(worktree); remove that worktree first")))
+                continue
+            }
             do { _ = try await git("branch \(force ? "-D" : "-d") -- \(Shell.quote(name))") } catch { failed.append((name, error.localizedDescription)) }
         }
         return failed
@@ -488,7 +496,7 @@ public struct GitRepository: Sendable {
     static func parseBranches(_ output: String) -> [GitBranch] {
         output.split(separator: "\n").compactMap { line in
             let fields = line.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
-            guard fields.count >= 7 else { return nil }
+            guard fields.count >= 8 else { return nil }
             let ref = fields[0]
             let isRemote = ref.hasPrefix("refs/remotes/")
             let name = String(ref.dropFirst(isRemote ? "refs/remotes/".count : "refs/heads/".count))
@@ -501,8 +509,10 @@ public struct GitRepository: Sendable {
             return GitBranch(
                 name: name, isRemote: isRemote, isCurrent: fields[1] == "*", upstream: fields[2].isEmpty ? nil : fields[2],
                 ahead: count("ahead"), behind: count("behind"), upstreamGone: track == "gone",
-                commit: fields[4], subject: fields[6...].joined(separator: " "),
-                date: Date(timeIntervalSince1970: TimeInterval(fields[5]) ?? 0)
+                commit: fields[4], subject: fields[7...].joined(separator: " "),
+                date: Date(timeIntervalSince1970: TimeInterval(fields[5]) ?? 0),
+                // The current branch's worktree is this one.
+                worktree: fields[1] == "*" || fields[6].isEmpty ? nil : fields[6]
             )
         }
     }

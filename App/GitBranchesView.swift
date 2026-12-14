@@ -66,7 +66,7 @@ struct GitBranchesView: View {
     /// The branches among the places that can go: not the one checked out.
     private func deletable(_ places: Set<Place>) -> [GitBranch] {
         places.compactMap { place -> GitBranch? in
-            guard case .branch(let name) = place, let branch = branch(named: name), !branch.isCurrent else { return nil }
+            guard case .branch(let name) = place, let branch = branch(named: name), !branch.isCurrent, branch.worktree == nil else { return nil }
             return branch
         }
         .sorted { $0.name < $1.name }
@@ -195,10 +195,14 @@ struct GitBranchesView: View {
                 let branches = deletable(places)
                 Button(String(localized: "Delete \(branches.count) Branches…"), role: .destructive) { deleting = branches }
                     .disabled(branches.isEmpty)
+                let held = places.filter { if case .branch = $0 { true } else { false } }.count - branches.count
+                if held > 0 {
+                    Text("\(held) can't go: the branch checked out, or one in another worktree")
+                }
             }
         } primaryAction: { places in
             // Double-click: check the branch out, as JetBrains does.
-            guard places.count == 1, case .branch(let name) = places.first, let branch = branch(named: name), !branch.isCurrent else { return }
+            guard places.count == 1, case .branch(let name) = places.first, let branch = branch(named: name), !branch.isCurrent, branch.worktree == nil else { return }
             git.perform(String(localized: "Checking out \(branch.name)…")) { try await $0.checkout(branch) }
         }
     }
@@ -321,6 +325,12 @@ struct GitBranchesView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 4)
+                if let worktree = branch.worktree {
+                    Image(systemName: "square.on.square")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .help(Text("Checked out in another worktree: \(worktree)"))
+                }
                 if branch.isRemote {
                     // Already taken to this Mac: a local branch follows it.
                     if let local = localTracking(branch) {
@@ -382,6 +392,7 @@ struct GitBranchesView: View {
         let current = git.state.branch ?? "HEAD"
         if !branch.isCurrent {
             Button("Checkout") { git.perform(String(localized: "Checking out \(branch.name)…")) { try await $0.checkout(branch) } }
+                .disabled(branch.worktree != nil)
         }
         Button("New Branch from “\(branch.name)”…") { ask(GitNaming(kind: .newBranch(from: branch.name))) }
         if !branch.isCurrent {
@@ -411,6 +422,11 @@ struct GitBranchesView: View {
                         if !failed.isEmpty { throw HostFailure(failed.map { "\($0.name): \($0.error)" }.joined(separator: "\n")) }
                     }
                 }
+            } else if let worktree = branch.worktree {
+                Button("Delete", role: .destructive) {}
+                    .disabled(true)
+                    .help(Text("Checked out in another worktree: \(worktree)"))
+                Button("Show the Worktree in Finder") { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: worktree) }
             } else {
                 Button("Delete", role: .destructive) {
                     git.perform(String(localized: "Deleting…")) { repository in
