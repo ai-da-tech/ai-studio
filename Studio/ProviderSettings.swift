@@ -207,10 +207,11 @@ enum ProviderSettings {
     // MARK: Effort and context
 
     static func effortKey(for provider: ProviderKind) -> String { "effort.\(provider.rawValue)" }
-    /// Claude Code's Ultracode, for every agent that runs on Claude Code: on, Claude plans a workflow of many
-    /// subagents for each substantive task (the user, 2026-12-14).
-    static let ultracodeKey = "ultracode.claude"
-    static var ultracode: Bool { UserDefaults.standard.bool(forKey: ultracodeKey) }
+    /// Claude Code's Ultracode, per agent, set on its card where it runs on Claude Code: on, Claude plans a workflow
+    /// of many subagents for each substantive task. One switch for every agent on Providers was hard to find and
+    /// belonged with the agent (the user, 2026-12-14).
+    static func ultracodeKey(_ agentID: String) -> String { "ultracode.\(agentID)" }
+    static func ultracode(for agentID: String) -> Bool { UserDefaults.standard.bool(forKey: ultracodeKey(agentID)) }
     /// Where agents on Claude Code sum their conversation up, in tokens; 0 leaves Claude Code's own (about 400K on
     /// its 1M models). Each step reads the whole conversation again: a task of 150 steps grown to 300K read some 27M
     /// tokens (the user, 2026-12-14), so it is 200K unless chosen.

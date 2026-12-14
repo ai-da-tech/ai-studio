@@ -997,10 +997,10 @@ final class AgentSession {
         rules.effort ?? ProviderSettings.effort(for: rules.provider) ?? (["dev", "review"].contains(agent.id) ? "medium" : nil)
     }
 
-    /// Claude Code's Ultracode as Providers sets it, for its ACP adapter's own option (`ultracode`, `on` or `off`):
-    /// agents on Claude Code run through it as often as through `claude -p`, where the setting goes in `--settings`.
-    static func ultracode(_ option: AgentConfigOption) -> String? {
-        guard option.id == "ultracode", ProviderSettings.ultracode, option.choices.contains(where: { $0.value == "on" }) else { return nil }
+    /// Claude Code's Ultracode as the agent's card sets it, for its ACP adapter's own option (`ultracode`, `on` or
+    /// `off`): agents on Claude Code run through it as often as through `claude -p`, where it goes in `--settings`.
+    func ultracode(_ option: AgentConfigOption) -> String? {
+        guard option.id == "ultracode", ProviderSettings.ultracode(for: agent.id), option.choices.contains(where: { $0.value == "on" }) else { return nil }
         return "on"
     }
 
@@ -1014,7 +1014,7 @@ final class AgentSession {
                 let wanted: String? = switch option.category {
                 case "model": rules.model == SubscriptionBackend.defaultModel ? nil : Self.closest(rules.model, in: option.choices)
                 case "thought_level": effort.flatMap { level in option.choices.first { $0.value == level }?.value }
-                default: Self.ultracode(option)
+                default: ultracode(option)
                 }
                 if let wanted, wanted != option.currentValue { try? await session.setOption(option.id, to: wanted) }
             }
@@ -1026,7 +1026,7 @@ final class AgentSession {
             return
         }
         for option in await session.configOptions {
-            guard let wanted = UserDefaults.standard.string(forKey: Self.optionKey(agent: agentID, option: option.id)) ?? Self.ultracode(option),
+            guard let wanted = UserDefaults.standard.string(forKey: Self.optionKey(agent: agentID, option: option.id)) ?? ultracode(option),
                   wanted != option.currentValue, option.choices.contains(where: { $0.value == wanted }) else { continue }
             try? await session.setOption(option.id, to: wanted)
         }

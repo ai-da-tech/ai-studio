@@ -53725,6 +53725,56 @@
           }
         }
       }
+    },
+    "Keys & Subscriptions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключи и подписки"
+          }
+        }
+      }
+    },
+    "Coding Agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты для кода"
+          }
+        }
+      }
+    },
+    "Kept in the keychain. Models on this Mac need no key.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранятся в связке ключей. Моделям на этом Mac ключ не нужен."
+          }
+        }
+      }
+    },
+    "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Pro/Max и ChatGPT Plus/Pro через Claude Code и Codex, в которые вы вошли на этом Mac. Ultracode — в карточке каждого агента, в разделе Runs on."
+          }
+        }
+      }
+    },
+    "Claude plans a workflow of many subagents for each substantive task — more thorough, and many more tokens. Takes effect when the agent's session starts again; meant for Extra High effort.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude планирует для каждой содержательной задачи workflow из многих субагентов — тщательнее, но намного больше токенов. Действует, когда сессия агента начинается заново; рассчитан на effort Extra High."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

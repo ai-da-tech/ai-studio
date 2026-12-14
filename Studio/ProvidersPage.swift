@@ -24,8 +24,9 @@ struct ProvidersPage: View {
                     // API keys, so every tab looked the same (the user, 2026-12-13).
                     Picker("Section", selection: $part) {
                         Text("Default Model").tag(Part.defaults)
-                        Text("API Providers").tag(Part.api)
-                        Text("Subscriptions & Coding Agents").tag(Part.coding)
+                        // API keys and subscriptions on one tab: both are what a model is paid through (the user, 2026-12-14).
+                        Text("Keys & Subscriptions").tag(Part.api)
+                        Text("Coding Agents").tag(Part.coding)
                         Text("On This Mac").tag(Part.mac)
                     }
                     .pickerStyle(.segmented)
@@ -63,10 +64,7 @@ private struct ProvidersPart: View {
             APIProvidersForm(showsKeys: true)
         case .coding:
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    SubscriptionsSection()
-                    ExternalAgentsSection()
-                }
+                ExternalAgentsSection()
                 .pageWidth(.reading)
                 .padding(20)
             }
@@ -76,59 +74,18 @@ private struct ProvidersPart: View {
     }
 }
 
-/// The subscriptions chats can talk to as a model: Claude Code's and Codex's logins on this Mac. Working on a project
-/// with them is their agents' cards, below.
-private struct SubscriptionsSection: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Subscriptions").font(.title3.weight(.semibold))
-                Text("Claude Pro/Max and ChatGPT Plus/Pro as a model for chats and agents, through Claude Code and Codex signed in on this Mac.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            AgentList {
-                ForEach(ProviderKind.allCases.filter { $0.subscription != nil }) { kind in
-                    VStack(alignment: .leading, spacing: 10) {
-                        ProviderKeyRow(kind: kind) {}
-                        if kind == .claudeSubscription { UltracodeRow() }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                }
-            }
-        }
-    }
-}
-
-/// Claude Code's Ultracode, for the agents that run on Claude Code.
-private struct UltracodeRow: View {
-    @AppStorage(ProviderSettings.ultracodeKey) private var ultracode = false
+/// Where agents on Claude Code sum their conversation up, under its subscription's row.
+private struct CompactWindowRow: View {
     @AppStorage(ProviderSettings.compactWindowKey) private var compactWindow = ProviderSettings.defaultCompactWindow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Toggle("Ultracode", isOn: $ultracode)
-                .toggleStyle(.switch)
-                .controlSize(.small)
-            Text("Agents on Claude Code plan a workflow of many subagents for each substantive task — more thorough, and many more tokens. Takes effect when an agent's session starts again; needs a model with Extra High effort.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Picker("Sum the conversation up at", selection: $compactWindow) {
-                Text(verbatim: "150K").tag(150_000)
-                Text(verbatim: "200K").tag(200_000)
-                Text(verbatim: "300K").tag(300_000)
-                Text("Claude Code’s own (about 400K)").tag(0)
-            }
-            .controlSize(.small)
-            .fixedSize()
-            .padding(.top, 6)
-            Text("Every step of an agent reads its whole conversation again: summed up sooner, a long task costs far fewer tokens, and the agent keeps less of the detail.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        Picker("Sum the conversation up at", selection: $compactWindow) {
+            Text(verbatim: "150K").tag(150_000)
+            Text(verbatim: "200K").tag(200_000)
+            Text(verbatim: "300K").tag(300_000)
+            Text("Claude Code’s own (about 400K)").tag(0)
         }
+        .help("Every step of an agent reads its whole conversation again: summed up sooner, a long task costs far fewer tokens, and the agent keeps less of the detail.")
     }
 }
 
@@ -172,7 +129,7 @@ private struct OnThisMacForm: View {
 /// API providers: the default model, which agents without their own use, the limits every agent keeps, and each
 /// provider's key, saved in its row.
 private struct APIProvidersForm: View {
-    /// The API keys (the API Providers tab), or the default model and the limits every agent keeps (Default Model).
+    /// The API keys (the Keys & Subscriptions tab), or the default model and the limits every agent keeps (Default Model).
     let showsKeys: Bool
     @AppStorage(ProviderSettings.providerKey) private var providerID = ProviderKind.openAI.rawValue
     @State private var model = ""
@@ -243,9 +200,19 @@ private struct APIProvidersForm: View {
                 } header: {
                     Text("Keys")
                 } footer: {
-                    Text("Kept in the keychain. Subscriptions and coding agents sign in on their own tab, models on this Mac need no key.")
+                    Text("Kept in the keychain. Models on this Mac need no key.")
                 }
                 .id(keysVersion)
+                Section {
+                    ForEach(ProviderKind.allCases.filter { $0.subscription != nil }) { kind in
+                        ProviderKeyRow(kind: kind) {}
+                        if kind == .claudeSubscription { CompactWindowRow() }
+                    }
+                } header: {
+                    Text("Subscriptions")
+                } footer: {
+                    Text("Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.")
+                }
             }
         }
         .formStyle(.grouped)

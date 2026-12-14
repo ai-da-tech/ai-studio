@@ -570,6 +570,9 @@ private struct BuiltInAgentInspector: View {
                 Section("Runs on") {
                     EngineRows(provider: $providerID, model: $model, effort: $effort)
                         .id(commonProviderID)
+                    if (ProviderKind(rawValue: providerID.isEmpty ? commonProviderID : providerID)) == .claudeSubscription {
+                        UltracodeToggle(agentID: agent.id)
+                    }
                     ForEach(overrides, id: \.project.id) { item in
                         LabeledContent {
                             HStack(spacing: 6) {
@@ -635,6 +638,9 @@ private struct TeamMemberInspector: View {
                     EngineRows(provider: bind(\.provider), model: bind(\.model),
                                effort: Binding(get: { member.effort ?? "" }, set: { bind(\.effort).wrappedValue = $0.isEmpty ? nil : $0 }),
                                inherited: AgentEngineText.inherited(member.handle))
+                    if UltracodeToggle.runsOnClaudeCode(provider: member.provider, handle: member.handle) {
+                        UltracodeToggle(agentID: member.handle)
+                    }
                 }
                 Section("Works") {
                     MemberModePicker(handle: member.handle, mode: bind(\.mode))
@@ -702,6 +708,26 @@ struct AgentModePicker: View {
         .labelsHidden(!labeled)
         .fixedSize(horizontal: !labeled, vertical: false)
         .help(Text(modes.mode(for: agentID).summary))
+    }
+}
+
+/// Claude Code's Ultracode for one agent, in its Runs on where it runs on Claude Code.
+struct UltracodeToggle: View {
+    @AppStorage private var on: Bool
+
+    init(agentID: String) {
+        _on = AppStorage(wrappedValue: false, ProviderSettings.ultracodeKey(agentID))
+    }
+
+    /// A team member with no provider of its own runs on the built-in agent's of its handle, else Settings'.
+    static func runsOnClaudeCode(provider: String, handle: String) -> Bool {
+        let chosen = provider.isEmpty ? UserDefaults.standard.string(forKey: ProviderSettings.agentProviderKey(handle)) ?? "" : provider
+        return (ProviderKind(rawValue: chosen) ?? ProviderSettings.provider) == .claudeSubscription
+    }
+
+    var body: some View {
+        Toggle("Ultracode", isOn: $on)
+            .help("Claude plans a workflow of many subagents for each substantive task — more thorough, and many more tokens. Takes effect when the agent's session starts again; meant for Extra High effort.")
     }
 }
 

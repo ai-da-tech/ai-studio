@@ -114,6 +114,17 @@ extension AgentSession {
                 externalTurnOpen = true
                 defer { externalTurnOpen = false }
                 pendingHandOff = nil
+                // Claude Code tells a turn's tokens only at its end: its transcript is read as it goes, and the end's
+                // total brings only what that didn't count.
+                let meterCounted = MeterTally()
+                // Held only for the turn: the meter stops at its end.
+                let meter = claudeMeter(session) { [self] spent in
+                    meterCounted.usage = meterCounted.usage + spent
+                    turns[index].usage = turns[index].usage + spent
+                    let spend = externalSpend
+                    onUsage(agent.id, spend.provider, spend.model, spent)
+                }
+                defer { meter?.cancel() }
                 for await update in try await session.prompt(prompt) {
                     switch update {
                     case .message(let text):
@@ -137,7 +148,10 @@ extension AgentSession {
                         }
                     case .plan:
                         break
-                    case .usage(let usage):
+                    case .usage(let total):
+                        meter?.cancel()
+                        let usage = ClaudeTranscriptMeter.growth(from: meterCounted.usage, to: total)
+                        meterCounted.usage = TokenUsage(input: 0, output: 0)
                         turns[index].usage = turns[index].usage + usage
                         // Every agent's program counts toward the project's spend: a role on a subscription as its
                         // API turns do, Claude Code, Codex and ACP agents under their own names. Left out, their
@@ -165,6 +179,36 @@ extension AgentSession {
             onTurnFinished(turns[index])
             // A program handed the task on through the bridge: the next agent takes it, as after AI Studio's own turn.
             passOn(finished: !Task.isCancelled)
+        }
+    }
+
+    /// Reads Claude Code's transcript every 15 seconds while a turn runs on this Mac, handing on what was spent since;
+    /// nil for other programs and places. The session's id is looked up until it has one (`claude -p` learns it
+    /// from its first event); the transcript is read from where it was then, what came before counted already.
+    private func claudeMeter(_ session: any CodingAgentSession, spent: @escaping @MainActor (TokenUsage) -> Void) -> Task<Void, Never>? {
+        guard (ExternalAgents.shared.cliAgent(for: agent) ?? engineProgram) == .claude,
+              let place = place(), place.host is LocalHost else { return nil }
+        let folder = place.folder
+        return Task { @MainActor in
+            var meter: ClaudeTranscriptMeter?
+            while !Task.isCancelled {
+                if meter == nil {
+                    let id: String? = if let acp = session as? ExternalAgentSession { await acp.sessionID }
+                        else if let cli = session as? ClaudeCodeSession { await cli.sessionID } else { nil }
+                    if let id { meter = ClaudeTranscriptMeter(folder: folder, sessionID: id) }
+                }
+                try? await Task.sleep(for: .seconds(15))
+                if Task.isCancelled { return }
+                guard let reading = meter else { continue }
+                let used = await Task.detached { () -> (ClaudeTranscriptMeter, TokenUsage) in
+                    var reading = reading
+                    let usage = reading.read()
+                    return (reading, usage)
+                }.value
+                if Task.isCancelled { return }
+                meter = used.0
+                if used.1.input > 0 || used.1.output > 0 { spent(used.1) }
+            }
         }
     }
 
@@ -215,7 +259,7 @@ extension AgentSession {
         // Going on with its session, it has the briefing and everything it found already.
         if resume != nil { externalAsked = true }
         return try agent.session(on: place.host, in: place.folder, freely: place.freely, claudeToken: token,
-                                 model: model, effort: effort, resume: resume, ultracode: agent == .claude && ProviderSettings.ultracode,
+                                 model: model, effort: effort, resume: resume, ultracode: agent == .claude && ProviderSettings.ultracode(for: self.agent.id),
                                  tools: await studioTools(on: place.host),
                                  subagentModel: agent == .claude ? ProviderSettings.subagentModel(for: .claudeSubscription) : nil,
                                  compactWindow: agent == .claude ? ProviderSettings.compactWindow : nil)
@@ -516,4 +560,10 @@ extension AgentSession {
         let wanted = auto ? allowing.first { $0.id.contains("auto") } : allowing.first { $0.kind == "allow_once" }
         return (wanted ?? allowing.first)?.id
     }
+}
+
+/// What a turn's transcript reading has counted so far, kept between its readings and the turn's end.
+@MainActor
+private final class MeterTally {
+    var usage = TokenUsage(input: 0, output: 0)
 }

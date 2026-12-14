@@ -24,7 +24,8 @@ public actor ClaudeCodeSession: CodingAgentSession {
 
     /// What Claude Code runs with, as `env` assignments (the user, 2026-12-14: tokens spent): MCP tools' descriptions
     /// looked up when needed (`ENABLE_TOOL_SEARCH`) rather than sent with every step — AI Studio's bridge carries the
-    /// project's MCP servers, dozens of tools — and the subagents' model, cheaper than the agent's, when one is set.
+    /// project's MCP servers, dozens of tools — and the subagents' model, cheaper than the agent's, when one is set, for
+    /// every subagent.
     /// `compactWindow`: the tokens at which Claude Code sums the conversation up (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`,
     /// 100K at least); every step reads the whole conversation again, so a long task's steps cost less under it.
     public static func environment(token: String?, subagentModel: String?, compactWindow: Int? = nil) -> [(key: String, value: String)] {
@@ -32,6 +33,9 @@ public actor ClaudeCodeSession: CodingAgentSession {
         if let token { values.append(("CLAUDE_CODE_OAUTH_TOKEN", token)) }
         if let subagentModel, !subagentModel.isEmpty, subagentModel.allSatisfy({ $0.isLetter || $0.isNumber || "-._".contains($0) }) {
             values.append(("CLAUDE_CODE_SUBAGENT_MODEL", subagentModel))
+            // Alone it leaves Explore and Plan — the reading subagents it is for — on the agent's own model, and gives
+            // way to a model Claude names when it starts one: the user's choice is forced (seen 2026-12-14: Explore on Opus).
+            values.append(("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "1"))
         }
         if let compactWindow, compactWindow >= minimumCompactWindow { values.append(("CLAUDE_CODE_AUTO_COMPACT_WINDOW", String(compactWindow))) }
         return values

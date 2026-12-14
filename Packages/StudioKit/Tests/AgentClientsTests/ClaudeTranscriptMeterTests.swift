@@ -1,0 +1,35 @@
+import AgentKit
+import Foundation
+import Testing
+@testable import AgentClients
+
+@Suite struct ClaudeTranscriptMeterTests {
+    private func line(_ id: String, input: Int, cached: Int, written: Int, output: Int) -> String {
+        #"{"type":"assistant","message":{"id":"\#(id)","usage":{"input_tokens":\#(input),"cache_read_input_tokens":\#(cached),"cache_creation_input_tokens":\#(written),"output_tokens":\#(output)}}}"# + "\n"
+    }
+
+    /// What the session spent before is skipped; a call's blocks count once, its later ones only by what grew;
+    /// a line half written waits for the next reading.
+    @Test func countsEachCallOnceAsTheTranscriptGrows() throws {
+        let path = FileManager.default.temporaryDirectory.appending(path: "meter-\(UUID().uuidString).jsonl").path(percentEncoded: false)
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        try line("old", input: 5, cached: 1000, written: 0, output: 50).write(toFile: path, atomically: true, encoding: .utf8)
+        var meter = ClaudeTranscriptMeter(path: path)
+        let handle = try #require(FileHandle(forWritingAtPath: path))
+        handle.seekToEndOfFile()
+        let first = line("a", input: 2, cached: 900, written: 100, output: 10) + #"{"type":"user","message":{}}"# + "\n" + line("a", input: 2, cached: 900, written: 100, output: 40)
+        handle.write(Data(first.utf8))
+        let half = line("b", input: 1, cached: 1000, written: 20, output: 5)
+        handle.write(Data(half.prefix(30).utf8))
+        #expect(meter.read() == TokenUsage(input: 1002, output: 40, cached: 900, cacheWrite: 100))
+        handle.write(Data(half.dropFirst(30).utf8))
+        #expect(meter.read() == TokenUsage(input: 1021, output: 5, cached: 1000, cacheWrite: 20))
+        #expect(meter.read() == TokenUsage(input: 0, output: 0))
+        try handle.close()
+    }
+
+    @Test func namesTheTranscriptAsClaudeCodeDoes() {
+        #expect(ClaudeTranscriptMeter.path(folder: "/Users/me/Sources/t.project", sessionID: "61ca", home: "/h/.claude")
+            == "/h/.claude/projects/-Users-me-Sources-t-project/61ca.jsonl")
+    }
+}

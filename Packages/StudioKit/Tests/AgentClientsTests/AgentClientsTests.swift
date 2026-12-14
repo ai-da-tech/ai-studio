@@ -238,7 +238,7 @@ import Testing
             == ClaudeCodeSession.command(skipPermissions: false))
         // Compacting at the window asked for, never under Claude Code's least; the subagents' model as given.
         let environment = ClaudeCodeSession.environment(token: nil, subagentModel: "sonnet", compactWindow: 200_000)
-        #expect(environment.map(\.key) == ["ENABLE_TOOL_SEARCH", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
+        #expect(environment.map(\.key) == ["ENABLE_TOOL_SEARCH", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
         #expect(environment.last?.value == "200000")
         #expect(ClaudeCodeSession.environment(token: nil, subagentModel: nil, compactWindow: 50_000).map(\.key) == ["ENABLE_TOOL_SEARCH"])
         // Ultracode is a setting, with the Workflow tool allowed: `-p` asks no one.
